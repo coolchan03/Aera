@@ -77,3 +77,30 @@ def test_statement_editor_preserves_a_leading_newline():
     document = tinyhtml5.parse(data["html"])
     editor = next(el for el in document.iter() if el.get("id") == "statement-notes")
     assert editor.text == data["expected"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "close",
+        "list-open",
+        "late-date",
+        "readonly",
+        "list-newer",
+        "pending-save-close",
+        "late-date-navigation",
+        "refresh-list-newer",
+        "refresh-list-navigation",
+        "updated-dates",
+    ],
+)
+def test_statement_pack_in_the_real_report_framework(scenario):
+    result = subprocess.run(
+        ["node", str(ROOT / "tests/js/statement_notes_framework_probe.cjs"), scenario],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr

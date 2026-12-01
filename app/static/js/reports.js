@@ -325,47 +325,67 @@ const ReportsPage = {
         App.addressShown();
     },
 
+    async _savedReportsHtml(saved) {
+        let savedHtml = '';
+        if (saved && saved.length) {
+            // A list, not a wall of cards: thirty saved reports must not
+            // push the Report Center off the screen. Collapsed by default
+            // once there are more than a handful; the choice sticks.
+            let collapsed = false;
+            try { collapsed = localStorage.getItem('sb_saved_reports_collapsed') === '1'; } catch (e) { /* ignore */ }
+            let chosen = null;
+            try { chosen = window.localStorage ? window.localStorage.getItem('sb_saved_reports_collapsed') : null; } catch (e) { chosen = null; }
+            if (saved.length > 6 && chosen === null) collapsed = true;
+            const period = (p) => !p ? '' : (p.as_of_date ? `as of ${escapeHtml(p.as_of_date)}` : (p.start_date ? `${escapeHtml(p.start_date)} → ${escapeHtml(p.end_date || '')}` : (p.period ? escapeHtml(String(p.period).replace(/_/g, ' ')) : '')));
+            const names = await ReportsPage._savedNames(saved);
+            const rows = saved.slice().sort((a, b) => a.name.localeCompare(b.name)).map(s => `
+                <tr class="saved-report-row">
+                    <td><a href="javascript:void(0)" onclick="ReportsPage.openSaved(${s.id})" style="font-weight:600;">${escapeHtml(s.name)}</a></td>
+                    <td>${escapeHtml(ReportsPage._savedTitle(s, names))}</td>
+                    <td style="color:var(--text-muted);">${period(s.parameters)}</td>
+                    <td class="actions">
+                        <button class="btn btn-sm btn-secondary" onclick="ReportsPage.openSaved(${s.id})">Open</button>
+                        <button data-destructive class="btn btn-sm btn-secondary" aria-label="Delete saved report" onclick="ReportsPage.deleteSaved(${s.id})">Delete</button>
+                    </td>
+                </tr>`).join('');
+            savedHtml = `
+                <div style="display:flex; align-items:center; gap:10px; margin:0 0 8px;">
+                    <button type="button" class="btn btn-sm btn-secondary" id="saved-reports-toggle" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="saved-reports-list" onclick="ReportsPage.toggleSaved()">${collapsed ? '▸' : '▾'}</button>
+                    <h3 style="font-size:13px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin:0;">Saved Reports (${saved.length})</h3>
+                    ${saved.length > 8 ? `<input type="text" id="saved-reports-filter" placeholder="Filter…" style="width:160px;" oninput="ReportsPage.filterSaved(this.value)">` : ''}
+                </div>
+                <div id="saved-reports-list" ${collapsed ? 'hidden' : ''} style="margin-bottom:20px;">
+                    <div class="table-container"><table>
+                        <thead><tr><th scope="col">Name</th><th scope="col">Report</th><th scope="col">Period</th><th scope="col">Actions</th></tr></thead>
+                        <tbody>${rows}</tbody>
+                    </table></div>
+                </div>`;
+        }
+        return savedHtml;
+    },
+
+    async refreshSavedSection() {
+        const section = document.getElementById('saved-reports-section');
+        if (!section) return;
+        const navigation = App._navSeq;
+        const request = ReportsPage._savedRefreshSeq = (ReportsPage._savedRefreshSeq || 0) + 1;
+        const current = () => navigation === App._navSeq && request === ReportsPage._savedRefreshSeq
+            && document.getElementById('saved-reports-section') === section;
+        try {
+            const saved = await API.get('/saved-reports');
+            const html = await ReportsPage._savedReportsHtml(saved);
+            if (current()) section.innerHTML = html;
+        } catch (err) {
+            if (current()) toast('Template saved; refresh the Report Center to update its list.', 'error');
+        }
+    },
+
     async render() {
         // Fetch saved reports separately so the page still renders if the
         // call fails (network blip, table missing, etc.).
         let savedHtml = '';
-        try {
-            const saved = await API.get('/saved-reports');
-            if (saved && saved.length) {
-                // A list, not a wall of cards: thirty saved reports must not
-                // push the Report Center off the screen. Collapsed by default
-                // once there are more than a handful; the choice sticks.
-                let collapsed = false;
-                try { collapsed = localStorage.getItem('sb_saved_reports_collapsed') === '1'; } catch (e) { /* ignore */ }
-                let chosen = null;
-                try { chosen = window.localStorage ? window.localStorage.getItem('sb_saved_reports_collapsed') : null; } catch (e) { chosen = null; }
-                if (saved.length > 6 && chosen === null) collapsed = true;
-                const period = (p) => !p ? '' : (p.as_of_date ? `as of ${escapeHtml(p.as_of_date)}` : (p.start_date ? `${escapeHtml(p.start_date)} → ${escapeHtml(p.end_date || '')}` : (p.period ? escapeHtml(String(p.period).replace(/_/g, ' ')) : '')));
-                const names = await ReportsPage._savedNames(saved);
-                const rows = saved.slice().sort((a, b) => a.name.localeCompare(b.name)).map(s => `
-                    <tr class="saved-report-row">
-                        <td><a href="javascript:void(0)" onclick="ReportsPage.openSaved(${s.id})" style="font-weight:600;">${escapeHtml(s.name)}</a></td>
-                        <td>${escapeHtml(ReportsPage._savedTitle(s, names))}</td>
-                        <td style="color:var(--text-muted);">${period(s.parameters)}</td>
-                        <td class="actions">
-                            <button class="btn btn-sm btn-secondary" onclick="ReportsPage.openSaved(${s.id})">Open</button>
-                            <button data-destructive class="btn btn-sm btn-secondary" aria-label="Delete saved report" onclick="ReportsPage.deleteSaved(${s.id})">Delete</button>
-                        </td>
-                    </tr>`).join('');
-                savedHtml = `
-                    <div style="display:flex; align-items:center; gap:10px; margin:0 0 8px;">
-                        <button type="button" class="btn btn-sm btn-secondary" id="saved-reports-toggle" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="saved-reports-list" onclick="ReportsPage.toggleSaved()">${collapsed ? '▸' : '▾'}</button>
-                        <h3 style="font-size:13px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin:0;">Saved Reports (${saved.length})</h3>
-                        ${saved.length > 8 ? `<input type="text" id="saved-reports-filter" placeholder="Filter…" style="width:160px;" oninput="ReportsPage.filterSaved(this.value)">` : ''}
-                    </div>
-                    <div id="saved-reports-list" ${collapsed ? 'hidden' : ''} style="margin-bottom:20px;">
-                        <div class="table-container"><table>
-                            <thead><tr><th scope="col">Name</th><th scope="col">Report</th><th scope="col">Period</th><th scope="col">Actions</th></tr></thead>
-                            <tbody>${rows}</tbody>
-                        </table></div>
-                    </div>`;
-            }
-        } catch (e) { /* render anyway */ }
+        try { savedHtml = await ReportsPage._savedReportsHtml(await API.get('/saved-reports')); }
+        catch (e) { /* render anyway */ }
 
         // The starred cards (#395, #794): the preference report_center_pins,
         // read beside the saved reports. Never set is the company's starting
@@ -392,7 +412,7 @@ const ReportsPage = {
         return `
             <div class="page-header"><h2>Reports</h2></div>
             <div class="card-grid" id="starred-reports" style="margin-bottom:20px;">${ReportsPage._starredGrid()}</div>
-            ${savedHtml}
+            <div id="saved-reports-section">${savedHtml}</div>
             <div style="display:flex; align-items:center; gap:10px; margin:0 0 8px;">
                 <button type="button" class="btn btn-sm btn-secondary" id="all-reports-toggle" aria-expanded="${open}" aria-controls="all-reports" onclick="ReportsPage.toggleAll()">${open ? '▾' : '▸'} All reports</button>
             </div>
@@ -685,8 +705,12 @@ const ReportsPage = {
     },
 
     async openSaved(id) {
+        const navigation = App._navSeq;
+        const request = ReportsPage._savedOpenSeq = (ReportsPage._savedOpenSeq || 0) + 1;
+        const current = () => navigation === App._navSeq && request === ReportsPage._savedOpenSeq;
         try {
             const all = await API.get('/saved-reports');
+            if (!current()) return;
             const saved = all.find(s => s.id === id);
             if (!saved) { toast('Saved report not found', 'error'); return; }
             // Through the view's address, as a bookmark would open it: the
@@ -700,7 +724,7 @@ const ReportsPage = {
             const params = saved.report_type === 'financial_statements'
                 ? { template_id: saved.id } : (saved.parameters || {});
             await App.navigate(ReportsPage.viewUrl(name, params));
-        } catch (err) { toast(err.message || 'Failed to open', 'error'); }
+        } catch (err) { if (current()) toast(err.message || 'Failed to open', 'error'); }
     },
 
     async saveCurrent(reportType, params) {
@@ -1511,7 +1535,16 @@ const ReportsPage = {
         // (Refresh, or after a change, #482): the figures change in place,
         // with no "Loading" in between; the dialog keeps its scroll, and
         // focus on a link in the report comes back to the same link.
+        const navigation = App._navSeq;
+        let renderSequence = 0;
         const render = async (how = {}) => {
+            const request = ++renderSequence;
+            // The editable statement pack must not revive a closed view or
+            // replace newer choices when an All dates lookup finishes late.
+            const current = () => !opts.guardNavigation || (navigation === App._navSeq
+                && request === renderSequence && ReportsPage._live?.render === render
+                && ReportsPage._liveShown());
+            if (!current()) return;
             const again = !first && how && how.again === true;
             const modal = document.getElementById('modal');
             const scroll = modal ? modal.scrollTop : 0;
@@ -1541,10 +1574,13 @@ const ReportsPage = {
                     if (custom && endInput.value !== asOfDate) endInput.value = asOfDate;
                     currentParams = { period: select.value, as_of_date: asOfDate };
                     if (view) ReportsPage.setAddress(view, { ...params(), ...currentParams });
-                    content.innerHTML = await loadContent(select.value, { as_of_date: asOfDate }, params());
+                    const html = await loadContent(select.value, { as_of_date: asOfDate }, params());
+                    if (!current()) return;
+                    content.innerHTML = html;
                     stickyScrollbars(content);
                 } else {
                     if (select.value === 'all_dates') await ReportsPage.loadFirstDate();
+                    if (!current()) return;
                     const range = ReportsPage.getDateRange(select.value, startInput.value, endInput.value);
                     // the boxes show the dates the report runs on: a date the
                     // address had that the box refused is replaced by the
@@ -1553,7 +1589,9 @@ const ReportsPage = {
                     lastRange = range;
                     currentParams = { period: select.value, start_date: range.start, end_date: range.end };
                     if (view) ReportsPage.setAddress(view, { ...params(), ...currentParams });
-                    content.innerHTML = await loadContent(select.value, range, params());
+                    const html = await loadContent(select.value, range, params());
+                    if (!current()) return;
+                    content.innerHTML = html;
                     stickyScrollbars(content);
                 }
                 const restored = ReportsPage._refocusRow(content);
@@ -1567,9 +1605,9 @@ const ReportsPage = {
                     if (said) said.textContent = `Refreshed ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
                 }
             } catch (err) {
-                content.innerHTML = `<div class="empty-state"><p>${escapeHtml(err.message)}</p></div>`;
+                if (current()) content.innerHTML = `<div class="empty-state"><p>${escapeHtml(err.message)}</p></div>`;
             } finally {
-                content.removeAttribute('aria-busy');
+                if (current()) content.removeAttribute('aria-busy');
             }
             first = false;
         };
@@ -4024,7 +4062,7 @@ ReportsPage.financialStatementsPdf = async function (prefill) {
                 Paper size follows Settings → PDF Paper Size.</div>
             <div class="form-group">
                 <label for="statement-notes">Notes to the financial statements</label>
-                <textarea id="statement-notes" rows="9" maxlength="16000" style="width:100%;"
+                <textarea id="statement-notes" data-write rows="9" maxlength="16000" style="width:100%;"
                     aria-describedby="statement-notes-help statement-notes-status"
                     oninput="ReportsPage.statementNotesChanged(this.value)">
 ${escapeHtml(state.notes)}</textarea>
@@ -4038,7 +4076,7 @@ ${escapeHtml(state.notes)}</textarea>
                 <button id="statement-pack-print" type="button" class="btn btn-secondary" ${blocked ? 'disabled' : ''} onclick="ReportsPage.openStatementPack('print')">Print</button>
                 <button id="statement-pack-pdf" type="button" class="btn btn-primary" ${blocked ? 'disabled' : ''} onclick="ReportsPage.openStatementPack('pdf')">Save PDF</button>
             </div>`;
-    }, 'Dates', false, { view: 'financial-statements', prefill: restored, params, toolbar: basisOpts.toolbar, fileOnly: true });
+    }, 'Dates', false, { view: 'financial-statements', prefill: restored, params, toolbar: basisOpts.toolbar, fileOnly: true, guardNavigation: true });
 };
 
 ReportsPage.statementNotesChanged = function (notes) {
@@ -4092,6 +4130,9 @@ ReportsPage.saveStatementTemplate = async function (asNew) {
             await ReportsPage.refresh();
         }
     }
+    // Update the underlying list without navigating or discarding an edited
+    // draft. A save completed after Close still belongs in that same list.
+    if (succeeded && navigation === App._navSeq) await ReportsPage.refreshSavedSection();
 };
 
 ReportsPage.openStatementPack = function (kind) {
