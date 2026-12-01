@@ -693,7 +693,10 @@ const ReportsPage = {
                 toast(`No opener registered for "${saved.report_type}"`, 'error');
                 return;
             }
-            await App.navigate(ReportsPage.viewUrl(name, saved.parameters || {}));
+            // Disclosures stay in the company file, not browser history or URLs.
+            const params = saved.report_type === 'financial_statements'
+                ? { template_id: saved.id } : (saved.parameters || {});
+            await App.navigate(ReportsPage.viewUrl(name, params));
         } catch (err) { toast(err.message || 'Failed to open', 'error'); }
     },
 
@@ -3978,23 +3981,107 @@ ReportsPage.reconciliationReports = async function () {
         <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
 };
 
-// Financial statements pack — one PDF with P&L, Balance Sheet, Trial Balance.
+// The statements pack reuses Saved Reports for dates, basis and disclosures.
+// Only a template ID enters addresses; note text is saved explicitly in the DB.
 ReportsPage.financialStatementsPdf = async function (prefill) {
-    await ReportsPage.openPeriodModal("Financial Statements Pack", ReportsPage.defaultPeriod(), async (_period, range) => {
-        const qs = `start_date=${range.start}&end_date=${range.end}`;
-        window.open(`/api/reports/financial-statements/pdf?${qs}`, '_blank');
-        // Said for both: a browser opens a tab, the desktop app saves the PDF,
-        // opens it in a window of its own and says where it saved it (F24).
-        // Print (#683) beside Save PDF: the pack as a page to print.
-        return `<div style="text-align:right; margin-bottom:6px;">
-                <button type="button" class="btn btn-sm btn-secondary" onclick="window.open('/api/reports/financial-statements/print?${qs}','_blank')">Print</button>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="window.open('/api/reports/financial-statements/pdf?${qs}','_blank')">Save PDF</button>
+    let saved = null;
+    const given = { ...(prefill || {}) };
+    if (given.template_id !== undefined) {
+        const id = Number(given.template_id);
+        if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Choose a valid statement template');
+        saved = await API.get(`/saved-reports/${id}`);
+        if (saved.report_type !== 'financial_statements') throw new Error('Choose a financial statements template');
+    }
+    const restored = { ...(saved ? saved.parameters : {}), ...given };
+    // Neither the period-dialog address nor its prefill needs the note text.
+    delete restored.notes;
+    const basisOpts = ReportsPage._basisOpts(restored);
+    const params = { ...basisOpts.params };
+    if (saved) params.template_id = saved.id;
+    const notes = saved ? (saved.parameters.notes || '') : '';
+    const state = { id: saved ? saved.id : null, notes, savedNotes: notes, params,
+        templateParameters: saved ? saved.parameters : {}, range: null, period: null, saving: false };
+    ReportsPage._statementPack = state;
+    await ReportsPage.openPeriodModal('Financial Statements Pack', ReportsPage.defaultPeriod(), async (period, range) => {
+        state.range = range;
+        state.period = period;
+        const dirty = state.notes !== state.savedNotes;
+        return `<div style="font-size:12px;margin-bottom:12px;">${T('P&L')} and Trial Balance for
+                ${escapeHtml(range.start)} — ${escapeHtml(range.end)}, ${T('Balance Sheet')} as of ${escapeHtml(range.end)}.
+                Paper size follows Settings → PDF Paper Size.</div>
+            <div class="form-group">
+                <label for="statement-notes">Notes to the financial statements</label>
+                <textarea id="statement-notes" rows="9" maxlength="8000" style="width:100%;"
+                    aria-describedby="statement-notes-help statement-notes-status"
+                    oninput="ReportsPage.statementNotesChanged(this.value)">${escapeHtml(state.notes)}</textarea>
+                <div id="statement-notes-help" class="hint">Optional plain text, up to 8,000 characters. Number notes and separate paragraphs with blank lines.
+                    Save the template to include edited notes. Saved templates regenerate the statements from the current books.</div>
+                <div id="statement-notes-status" role="status" aria-live="polite">${dirty ? 'Unsaved notes — save the template before exporting.' : 'Notes are ready for export.'}</div>
             </div>
-            <div style="font-size:12px;">The statements pack has opened as a PDF —
-            ${T('P&L')} and Trial Balance for ${escapeHtml(range.start)} — ${escapeHtml(range.end)},
-            ${T('Balance Sheet')} as of ${escapeHtml(range.end)}. Paper size follows
-            Settings → PDF Paper Size.</div>`;
-    }, "Dates", false, { view: 'financial-statements', prefill, fileOnly: true });
+            <div class="form-actions">
+                ${state.id ? '<button type="button" class="btn btn-secondary" data-write onclick="ReportsPage.saveStatementTemplate(false)">Save changes</button>' : ''}
+                <button type="button" class="btn btn-secondary" data-write onclick="ReportsPage.saveStatementTemplate(true)">Save as template…</button>
+                <button id="statement-pack-print" type="button" class="btn btn-secondary" ${dirty ? 'disabled' : ''} onclick="ReportsPage.openStatementPack('print')">Print</button>
+                <button id="statement-pack-pdf" type="button" class="btn btn-primary" ${dirty ? 'disabled' : ''} onclick="ReportsPage.openStatementPack('pdf')">Save PDF</button>
+            </div>`;
+    }, 'Dates', false, { view: 'financial-statements', prefill: restored, params, toolbar: basisOpts.toolbar, fileOnly: true });
+};
+
+ReportsPage.statementNotesChanged = function (notes) {
+    const state = ReportsPage._statementPack;
+    if (!state) return;
+    state.notes = notes;
+    const dirty = state.notes !== state.savedNotes;
+    for (const id of ['statement-pack-print', 'statement-pack-pdf']) {
+        const button = document.getElementById(id);
+        if (button) button.disabled = dirty;
+    }
+    const status = document.getElementById('statement-notes-status');
+    if (status) status.textContent = dirty ? 'Unsaved notes — save the template before exporting.' : 'Notes are ready for export.';
+};
+
+ReportsPage.saveStatementTemplate = async function (asNew) {
+    const state = ReportsPage._statementPack;
+    if (!state || !state.range || state.saving) return;
+    if (state.notes.length > 8000) { toast('Statement notes may contain at most 8,000 characters', 'error'); return; }
+    const create = asNew || !state.id;
+    const name = create ? prompt('Name for this statement template:') : null;
+    if (create && (!name || !name.trim())) return;
+    const parameters = { ...state.templateParameters, ...state.params, period: state.period,
+        start_date: state.range.start, end_date: state.range.end, notes: state.notes };
+    delete parameters.template_id;
+    state.saving = true;
+    try {
+        const saved = create
+            ? await API.post('/saved-reports', { name: name.trim(), report_type: 'financial_statements', parameters })
+            : await API.put(`/saved-reports/${state.id}`, { parameters });
+        // A save can finish after this dialog has been replaced. Do not
+        // redraw a different report or discard notes typed while saving.
+        if (ReportsPage._statementPack !== state) return;
+        state.id = saved.id;
+        state.params.template_id = saved.id;
+        state.savedNotes = parameters.notes;
+        state.templateParameters = parameters;
+        toast('Statement template saved in Saved Reports');
+        await ReportsPage.refresh();
+    } catch (err) { toast(err.message || 'Statement template could not be saved', 'error'); }
+    finally { state.saving = false; }
+};
+
+ReportsPage.openStatementPack = function (kind) {
+    const state = ReportsPage._statementPack;
+    if (!state || !state.range || !['pdf', 'print'].includes(kind)) return;
+    if (state.notes !== state.savedNotes) {
+        toast('Save the template before exporting edited notes', 'error');
+        return;
+    }
+    const query = new URLSearchParams({ start_date: state.range.start, end_date: state.range.end });
+    if (state.params.basis) query.set('basis', state.params.basis);
+    if (state.id) query.set('template_id', state.id);
+    const qs = query.toString();
+    // Keep the GET download/print paths handled by the existing desktop shim.
+    const url = kind === 'print' ? `/api/reports/financial-statements/print?${qs}` : `/api/reports/financial-statements/pdf?${qs}`;
+    window.open(url, '_blank');
 };
 
 // With customer_id (from the customer's page, #238) the API keeps that

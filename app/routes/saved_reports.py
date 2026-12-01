@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.saved_reports import SavedReport
 from app.routes._helpers import get_or_404
+from app.services.report_notes import financial_statement_notes
 
 # Cap serialized parameters at 64 KB. A saved report is just dates + a
 # handful of IDs — 64K is already a thousand times what it needs.
@@ -29,6 +30,7 @@ router = APIRouter(prefix="/api/saved-reports", tags=["saved-reports"])
 
 
 _ALLOWED_TYPES = {
+    "financial_statements",  # dates, basis and reusable plain-text disclosures
     "profit_loss",
     # the by-class grid and one class's own P&L (#232, #235): parameters
     # carry the dates and the class or column choice, as the view's
@@ -129,6 +131,8 @@ def create_saved_report(data: SavedReportCreate, db: Session = Depends(get_db)):
     if not data.name.strip():
         raise HTTPException(status_code=400, detail="name is required")
     _validate_params_size(data.parameters or {})
+    if data.report_type == "financial_statements":
+        financial_statement_notes(data.parameters or {})
 
     report = SavedReport(
         name=data.name.strip(),
@@ -159,6 +163,8 @@ def update_saved_report(
         report.name = data.name.strip()
     if data.parameters is not None:
         _validate_params_size(data.parameters)
+        if report.report_type == "financial_statements":
+            financial_statement_notes(data.parameters)
         report.parameters = data.parameters
     db.commit()
     db.refresh(report)

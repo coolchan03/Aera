@@ -24,6 +24,9 @@
                 Generated {{ generated_on }}
             </div>
         </div>
+        {% if section.disclosure %}
+        <div class="statement-disclosure" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.5;">{{ section.disclosure }}</div>
+        {% else %}
         {% set cap = section | word_cap(paper_size, landscape) %}
         <table class="report" id="report-{{ loop.index }}">
             <thead>
@@ -49,6 +52,7 @@
                 {% endfor %}
             </tbody>
         </table>
+        {% endif %}
         {% if section.note %}<p class="report-note" style="margin-top:10px; font-size:10px; color:#666;">{{ section.note }}</p>{% endif %}
     </div>
     {% endfor %}
