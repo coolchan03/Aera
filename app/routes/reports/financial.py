@@ -367,6 +367,10 @@ def _period_columns(db, start: date, end: date, columns: str) -> list[dict]:
 
     from app.services.fiscal_year import start_month
 
+    if start > end:
+        raise HTTPException(
+            status_code=400, detail="start_date must be on or before end_date"
+        )
     step = {"month": 1, "quarter": 3, "year": 12}[columns]
     first_month = start_month(db) if columns == "quarter" else 1
     # the column the start date falls in: its month, or the fiscal quarter

@@ -219,3 +219,19 @@ def test_final_supported_calendar_year_does_not_construct_year_10000(db_session)
             "end_date": "9999-12-31",
         }
     ]
+
+
+@pytest.mark.parametrize("suffix", ["", "/pdf", "/csv", "/print"])
+@pytest.mark.parametrize("end_date", ["2024-01-01", "2023-12-31"])
+def test_reversed_annual_window_is_refused_on_every_output(client, suffix, end_date):
+    response = client.get(
+        PL + suffix,
+        params={
+            "start_date": "2024-12-31",
+            "end_date": end_date,
+            "columns": "year",
+        },
+    )
+    assert response.status_code == 400, response.text[:300]
+    assert "start_date" in response.json()["detail"]
+    assert "end_date" in response.json()["detail"]
