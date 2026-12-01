@@ -13,6 +13,7 @@ import enum
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
@@ -72,6 +73,12 @@ class FixedAssetType(Base):
 
 class FixedAsset(Base):
     __tablename__ = "fixed_assets"
+    __table_args__ = (
+        CheckConstraint(
+            "placed_in_service_date >= purchase_date",
+            name="ck_asset_service_after_purchase",
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     asset_number = Column(String(40), unique=True, nullable=False)
@@ -83,6 +90,7 @@ class FixedAsset(Base):
         Enum(FixedAssetStatus), nullable=False, default=FixedAssetStatus.REGISTERED
     )
     purchase_date = Column(Date, nullable=False)
+    placed_in_service_date = Column(Date, nullable=False)
     purchase_price = Column(Numeric(15, 2), nullable=False, default=0)
     salvage_value = Column(Numeric(15, 2), nullable=False, default=0)
     description = Column(Text, nullable=True)

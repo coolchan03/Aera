@@ -3,8 +3,8 @@
 # disposal, CSV import.
 #
 # Depreciation runs are month-granular: a run covers the FULL months
-# between the asset's depreciation start (purchase date, or the day
-# after the last run) and the run date. Straight-line spreads
+# from the later of the service date and the last run/opening cutoff
+# through the run date. Straight-line spreads
 # (cost - salvage) over the effective life; declining-balance applies
 # the annual rate to current book value. Both cap so book value never
 # drops below salvage.
@@ -66,6 +66,14 @@ def check_amounts(purchase_price, salvage_value) -> None:
         )
 
 
+def check_service_date(purchase_date: date, service_date: date) -> None:
+    if service_date < purchase_date:
+        raise HTTPException(
+            status_code=400,
+            detail="The placed-in-service date must be on or after the purchase date.",
+        )
+
+
 def book_value(asset: FixedAsset) -> Decimal:
     return _q(
         Decimal(str(asset.purchase_price))
@@ -119,7 +127,10 @@ def period_depreciation(asset: FixedAsset, run_date: date) -> Decimal:
     """Depreciation to post for the period ending run_date."""
     if asset.status != FixedAssetStatus.REGISTERED:
         return Decimal("0")
-    start = asset.last_depreciation_date or asset.purchase_date
+    start = max(
+        asset.placed_in_service_date,
+        asset.last_depreciation_date or asset.placed_in_service_date,
+    )
     months = _full_months_between(start, run_date)
     if months <= 0:
         return Decimal("0")
@@ -162,6 +173,8 @@ def run_depreciation(db: Session, run_date: date) -> dict:
     assets = (
         db.query(FixedAsset)
         .filter(FixedAsset.status == FixedAssetStatus.REGISTERED)
+        .order_by(FixedAsset.id)
+        .with_for_update()
         .all()
     )
     posted = 0
@@ -305,7 +318,7 @@ def dispose_asset(
 
 def import_assets_csv(db: Session, csv_text: str) -> dict:
     """Import assets from the CSV template:
-    name,asset_type,purchase_date,purchase_price,salvage_value,description
+    name,asset_type,purchase_date,purchase_price,salvage_value,description,placed_in_service_date
 
     Asset types are matched by exact name and must exist (strict, like
     the IIF importer's vendor handling): a typo'd type surfaces as a row
@@ -350,6 +363,24 @@ def import_assets_csv(db: Session, csv_text: str) -> dict:
             )
             continue
 
+        raw_service = (row.get("placed_in_service_date") or "").strip()
+        try:
+            service_date = (
+                date.fromisoformat(raw_service) if raw_service else purchase_date
+            )
+            check_service_date(purchase_date, service_date)
+        except ValueError:
+            errors.append(
+                {
+                    "row": i,
+                    "message": "invalid placed_in_service_date (expected YYYY-MM-DD)",
+                }
+            )
+            continue
+        except HTTPException as exc:
+            errors.append({"row": i, "message": exc.detail})
+            continue
+
         amounts = {}
         bad_amount = False
         for field in ("purchase_price", "salvage_value"):
@@ -388,6 +419,7 @@ def import_assets_csv(db: Session, csv_text: str) -> dict:
                     name=name,
                     asset_type_id=atype.id,
                     purchase_date=purchase_date,
+                    placed_in_service_date=service_date,
                     purchase_price=amounts["purchase_price"],
                     salvage_value=amounts["salvage_value"],
                     description=(row.get("description") or "").strip() or None,
@@ -684,6 +716,11 @@ def post_acquisition(db: Session, asset: FixedAsset, acq):
                     "Depreciation already taken must be between $0.00 and "
                     f"{money_text(depreciable)} (the cost less the salvage value)."
                 ),
+            )
+        if taken > 0 and as_of < asset.placed_in_service_date:
+            raise HTTPException(
+                status_code=400,
+                detail="Opening depreciation must be zero before the placed-in-service date.",
             )
         if taken and Decimal(str(asset.accumulated_depreciation or 0)):
             raise HTTPException(

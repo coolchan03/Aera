@@ -20,6 +20,7 @@ const FixedAssetsPage = {
                 { label: 'Name', key: 'name' },
                 { label: 'Type', key: 'asset_type_name' },
                 { label: 'Purchased', key: 'purchase_date' },
+                { label: 'In service', key: 'placed_in_service_date' },
                 { label: 'Status', key: 'status' },
                 { label: 'Cost', cls: 'amount', key: 'purchase_price' },
                 { label: 'Accum. Depr.', cls: 'amount', key: 'accumulated_depreciation' },
@@ -33,6 +34,7 @@ const FixedAssetsPage = {
                     <td>${escapeHtml(a.name)}</td>
                     <td>${escapeHtml(a.asset_type_name || '')}</td>
                     <td>${formatDate(a.purchase_date)}</td>
+                    <td>${formatDate(a.placed_in_service_date)}</td>
                     <td>${escapeHtml(a.status)}</td>
                     <td class="amount">${formatCurrency(a.purchase_price)}</td>
                     <td class="amount">${formatCurrency(a.accumulated_depreciation)}</td>
@@ -174,8 +176,13 @@ const FixedAssetsPage = {
                         <input name="name" required></div>
                     <div class="form-group"><label>Asset Type *</label>
                         <select name="asset_type_id" required>${typeOpts}</select></div>
-                    <div class="form-group"><label>Purchase Date *</label>
-                        <input name="purchase_date" type="date" required value="${todayISO()}"></div>
+                    <div class="form-group"><label for="fa-purchased">Purchase Date *</label>
+                        <input id="fa-purchased" name="purchase_date" type="date" required value="${todayISO()}"
+                            oninput="this.form.placed_in_service_date.min = this.value"></div>
+                    <div class="form-group"><label for="fa-in-service">Placed in Service</label>
+                        <input id="fa-in-service" name="placed_in_service_date" type="date" min="${todayISO()}"
+                            aria-describedby="fa-service-help">
+                        <small id="fa-service-help">Leave blank to use the purchase date.</small></div>
                     <div class="form-group"><label>Purchase Price *</label>
                         <input name="purchase_price" type="number" step="0.01" min="0.01" required></div>
                     <div class="form-group"><label>Salvage Value ${hint('No more than the purchase price.', 'Salvage Value')}</label>
@@ -204,6 +211,7 @@ const FixedAssetsPage = {
                 name: form.name.value,
                 asset_type_id: parseInt(form.asset_type_id.value),
                 purchase_date: form.purchase_date.value,
+                placed_in_service_date: form.placed_in_service_date.value || form.purchase_date.value,
                 purchase_price: form.purchase_price.value,
                 salvage_value: form.salvage_value.value || '0',
                 description: form.description.value || null,
@@ -251,7 +259,7 @@ const FixedAssetsPage = {
                 <div style="font-size:11px; color:var(--text-muted); margin:8px 0;">
                     Posts one journal per asset (DR depreciation expense /
                     CR accumulated depreciation) for the full months elapsed
-                    since each asset's last run.
+                    from the service date or the last run, whichever is later.
                 </div>
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
@@ -312,7 +320,8 @@ const FixedAssetsPage = {
         openModal('Import Assets from CSV', `
             <form onsubmit="FixedAssetsPage.importCsv(event)">
                 <div class="form-group">
-                    <label>CSV file (columns: name, asset_type, purchase_date, purchase_price, salvage_value, description)</label>
+                    <label for="fa-import-file">CSV file</label>
+                    <small>Required columns are name, asset_type, purchase_date and purchase_price. Optional columns are placed_in_service_date, salvage_value and description.</small>
                     <input type="file" id="fa-import-file" accept=".csv" required>
                 </div>
                 <div class="form-actions">

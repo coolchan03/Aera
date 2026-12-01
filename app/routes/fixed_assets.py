@@ -25,6 +25,7 @@ from app.services.fixed_assets import (
     book_value,
     books_cover,
     check_amounts,
+    check_service_date,
     dispose_asset,
     import_assets_csv,
     next_asset_number,
@@ -77,6 +78,7 @@ class AssetCreate(StrictModel):
     name: str
     asset_type_id: int
     purchase_date: date
+    placed_in_service_date: Optional[date] = None
     purchase_price: Decimal
     salvage_value: Decimal = Decimal("0")
     description: Optional[str] = None
@@ -89,6 +91,7 @@ class AssetUpdate(StrictModel):
     name: Optional[str] = None
     asset_type_id: Optional[int] = None
     purchase_date: Optional[date] = None
+    placed_in_service_date: Optional[date] = None
     purchase_price: Optional[Decimal] = None
     salvage_value: Optional[Decimal] = None
     description: Optional[str] = None
@@ -130,6 +133,7 @@ def _asset_payload(a: FixedAsset, posted: dict | None = None) -> dict:
         "asset_type_name": a.asset_type.name if a.asset_type else None,
         "status": a.status.value,
         "purchase_date": a.purchase_date.isoformat(),
+        "placed_in_service_date": a.placed_in_service_date.isoformat(),
         "purchase_price": float(a.purchase_price),
         "salvage_value": float(a.salvage_value or 0),
         "accumulated_depreciation": float(a.accumulated_depreciation or 0),
@@ -215,9 +219,12 @@ def create_asset(data: AssetCreate, db: Session = Depends(get_db)):
     if not db.get(FixedAssetType, data.asset_type_id):
         raise HTTPException(status_code=404, detail="Asset type not found")
     check_amounts(data.purchase_price, data.salvage_value)
+    service_date = data.placed_in_service_date or data.purchase_date
+    check_service_date(data.purchase_date, service_date)
     asset = FixedAsset(
         asset_number=next_asset_number(db),
-        **data.model_dump(exclude={"acquisition"}),
+        placed_in_service_date=service_date,
+        **data.model_dump(exclude={"acquisition", "placed_in_service_date"}),
     )
     db.add(asset)
     db.flush()
@@ -233,7 +240,7 @@ def create_asset(data: AssetCreate, db: Session = Depends(get_db)):
 def post_purchase(asset_id: int, data: AssetAcquisition, db: Session = Depends(get_db)):
     """Put the purchase of an asset registered before it was asked for —
     or registered as already in the books when it wasn't — in the books."""
-    asset = db.get(FixedAsset, asset_id)
+    asset = db.get(FixedAsset, asset_id, with_for_update=True)
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
     if asset.status == FixedAssetStatus.DISPOSED:
@@ -264,7 +271,7 @@ def post_purchase(asset_id: int, data: AssetAcquisition, db: Session = Depends(g
 
 @router.put("/{asset_id}")
 def update_asset(asset_id: int, data: AssetUpdate, db: Session = Depends(get_db)):
-    asset = db.get(FixedAsset, asset_id)
+    asset = db.get(FixedAsset, asset_id, with_for_update=True)
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
     if asset.status == FixedAssetStatus.DISPOSED:
@@ -275,18 +282,34 @@ def update_asset(asset_id: int, data: AssetUpdate, db: Session = Depends(get_db)
             fields.get("purchase_price", asset.purchase_price),
             fields.get("salvage_value", asset.salvage_value),
         )
-    posted_fields = {
-        key
-        for key in ("purchase_price", "purchase_date", "asset_type_id")
-        if key in fields and fields[key] != getattr(asset, key)
-    }
-    if posted_fields and asset.id in acquisition_transactions(db, [asset.id]):
+    if (
+        "purchase_date" in fields
+        and asset.placed_in_service_date == asset.purchase_date
+    ):
+        # A purchase-only edit from an older client moves the default start with it.
+        fields.setdefault("placed_in_service_date", fields["purchase_date"])
+    changed = {key for key, value in fields.items() if value != getattr(asset, key)}
+    date_fields = {"purchase_date", "placed_in_service_date"}
+    if changed & date_fields:
+        check_service_date(
+            fields.get("purchase_date", asset.purchase_date),
+            fields.get("placed_in_service_date", asset.placed_in_service_date),
+        )
+        if asset.last_depreciation_date or asset.accumulated_depreciation:
+            raise HTTPException(
+                status_code=400,
+                detail="This asset has a depreciation history. Its dates cannot change.",
+            )
+    purchase_fields = date_fields | {"purchase_price", "asset_type_id"}
+    if changed & purchase_fields and asset.id in acquisition_transactions(
+        db, [asset.id]
+    ):
         raise HTTPException(
             status_code=400,
             detail=(
                 "This asset's purchase is posted to the books, so its price, "
-                "purchase date and type can't change here. Post a correcting "
-                "journal entry, or dispose of it and register it again."
+                "purchase date, placed-in-service date and type can't change here. "
+                "Post a correcting journal entry, or dispose of it and register it again."
             ),
         )
     for key, value in fields.items():
@@ -306,7 +329,7 @@ def depreciation_run(data: DepreciationRunRequest, db: Session = Depends(get_db)
 
 @router.post("/{asset_id}/dispose")
 def dispose(asset_id: int, data: DisposalRequest, db: Session = Depends(get_db)):
-    asset = db.get(FixedAsset, asset_id)
+    asset = db.get(FixedAsset, asset_id, with_for_update=True)
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
     return dispose_asset(
