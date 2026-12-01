@@ -6,6 +6,9 @@ from io import BytesIO
 
 from pypdf import PdfReader
 import pytest
+from sqlalchemy import select
+
+from app.models.transactions import Transaction, TransactionLine
 
 from tests.test_cash_basis_reports import (  # noqa: F401
     pdf_sections_fixture,
@@ -40,6 +43,31 @@ def test_notes_save_and_update_through_existing_templates(client):
     assert client.get(path).json()["parameters"] == params
     listed = client.get("/api/saved-reports?report_type=financial_statements").json()
     assert [row["id"] for row in listed] == [saved["id"]]
+
+
+def test_saving_rendering_and_deleting_notes_never_changes_ledger(
+    client, db_session, scene
+):
+    def ledger():
+        return {
+            model.__tablename__: db_session.execute(
+                select(model.__table__).order_by(model.id)
+            ).all()
+            for model in (Transaction, TransactionLine)
+        }
+
+    before = ledger()
+    assert before["transactions"] and before["transaction_lines"]
+    saved = _save(client)
+    path = f"/api/saved-reports/{saved['id']}"
+    assert (
+        client.put(path, json={"parameters": {"notes": "Revised"}}).status_code == 200
+    )
+    result = client.get(PACK + "/print", params={**DATES, "template_id": saved["id"]})
+    assert result.status_code == 200, result.text
+    assert "Revised" in result.text
+    assert client.delete(path).status_code == 200
+    assert ledger() == before
 
 
 @pytest.mark.parametrize("basis", ["cash", "accrual"])

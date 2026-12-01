@@ -11,7 +11,7 @@ const ctx = {
     window: { open: (url) => calls.opened.push(url) },
     document: { addEventListener() {}, getElementById: element },
     location: { hash: '#/reports/financial-statements' }, history: { replaceState() {} },
-    App: { settings: {}, navigate: async url => calls.routes.push(url) },
+    App: { settings: {}, _navSeq: 1, navigate: async url => calls.routes.push(url) },
     $: selector => element(selector.replace('#', '')), T: s => s,
     Terms: { text: s => s, isNonprofit: () => false, isConstruction: () => false },
     escapeHtml, hint: () => '', toast: (...args) => calls.messages.push(args), prompt: () => 'New disclosures',
@@ -29,9 +29,11 @@ let render;
 report.openPeriodModal = async (_title, _period, load, _dates, _asOf, options) => {
     calls.options = options;
     render = () => load('custom', { start: '2024-01-01', end: '2024-12-31' }, options.params);
+    report._live = { view: 'financial-statements', params: options.params, render };
     calls.html = await render();
 };
 report.refresh = async () => { calls.html = await render(); };
+report._liveShown = () => true;
 (async () => {
     await report.financialStatementsPdf({ template_id: '7' });
     assert.equal(calls.options.params.basis, 'cash');
