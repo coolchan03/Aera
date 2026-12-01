@@ -1,0 +1,254 @@
+{
+  "checked_at_utc": "2026-12-01T03:42:01.186043+00:00",
+  "source_sha256": "386199260749bd5ad22a792df8bbf526b3332aeb663a977f33c172031cc94fe1",
+  "checks": 30,
+  "passed": 30,
+  "results": [
+    {
+      "mode": "light",
+      "foreground": "text",
+      "background": "background",
+      "ratio": 14.8438,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "text",
+      "background": "surface",
+      "ratio": 15.9205,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "text",
+      "background": "surface_alt",
+      "ratio": 14.1444,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "muted_text",
+      "background": "surface",
+      "ratio": 6.3853,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "muted_text",
+      "background": "surface_alt",
+      "ratio": 5.673,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "on_primary",
+      "background": "primary",
+      "ratio": 6.7016,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "on_accent",
+      "background": "accent",
+      "ratio": 5.4733,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "selected_text",
+      "background": "selected_bg",
+      "ratio": 7.9902,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "success_text",
+      "background": "success_bg",
+      "ratio": 6.1155,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "warning_text",
+      "background": "warning_bg",
+      "ratio": 6.3489,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "danger_text",
+      "background": "danger_bg",
+      "ratio": 5.9327,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "control_border",
+      "background": "surface",
+      "ratio": 3.6418,
+      "required": 3.0,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "control_border",
+      "background": "surface_alt",
+      "ratio": 3.2355,
+      "required": 3.0,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "focus",
+      "background": "surface",
+      "ratio": 6.7016,
+      "required": 3.0,
+      "passed": true
+    },
+    {
+      "mode": "light",
+      "foreground": "focus",
+      "background": "background",
+      "ratio": 6.2484,
+      "required": 3.0,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "text",
+      "background": "background",
+      "ratio": 16.052,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "text",
+      "background": "surface",
+      "ratio": 14.6223,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "text",
+      "background": "surface_alt",
+      "ratio": 13.0137,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "muted_text",
+      "background": "surface",
+      "ratio": 8.4769,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "muted_text",
+      "background": "surface_alt",
+      "ratio": 7.5443,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "on_primary",
+      "background": "primary",
+      "ratio": 8.5248,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "on_accent",
+      "background": "accent",
+      "ratio": 8.9742,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "selected_text",
+      "background": "selected_bg",
+      "ratio": 9.8674,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "success_text",
+      "background": "success_bg",
+      "ratio": 8.2124,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "warning_text",
+      "background": "warning_bg",
+      "ratio": 8.7611,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "danger_text",
+      "background": "danger_bg",
+      "ratio": 8.5473,
+      "required": 4.5,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "control_border",
+      "background": "surface",
+      "ratio": 3.6351,
+      "required": 3.0,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "control_border",
+      "background": "surface_alt",
+      "ratio": 3.2352,
+      "required": 3.0,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "focus",
+      "background": "surface",
+      "ratio": 8.1928,
+      "required": 3.0,
+      "passed": true
+    },
+    {
+      "mode": "dark",
+      "foreground": "focus",
+      "background": "background",
+      "ratio": 8.9939,
+      "required": 3.0,
+      "passed": true
+    }
+  ],
+  "scope": "Opaque palette pairs only; keyboard, layout, zoom, and rendered UI remain to be checked.",
+  "method": "WCAG sRGB relative luminance and contrast ratio",
+  "references": [
+    "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
+    "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html"
+  ]
+}

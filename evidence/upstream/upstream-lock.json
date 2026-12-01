@@ -1,0 +1,1567 @@
+{
+  "schema_version": 1,
+  "scope": "18 supplemental candidate repositories",
+  "repositories": [
+    {
+      "id": "gnucash-pocket--gnucash-android",
+      "url": "https://github.com/GnuCash-Pocket/gnucash-android",
+      "revision": "3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501",
+      "commit_url": "https://github.com/GnuCash-Pocket/gnucash-android/commit/3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501",
+      "commit_date_utc": "2026-10-22T14:19:55Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/GnuCash-Pocket/gnucash-android/zip/3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501",
+      "archive_path": "archives/gnucash-pocket--gnucash-android/3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501.zip",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "usage": "isolated reference; no runtime integration",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "archive_sha256": "4600255ed97e8817a56690ac4c04661ee3541d971891584c1b5b79d8313230a7",
+      "archive_bytes": 3504127,
+      "acquisition_status": "acquired",
+      "verified_at_utc": "2026-12-01T03:24:38.499148+00:00",
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358,
+          "archive_member": "gnucash-android-3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501/LICENSE",
+          "retained_license_path": "licenses/gnucash-pocket--gnucash-android/LICENSE"
+        }
+      ],
+      "archive_file_count": 1203,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "declared_top_level_license": "Apache-2.0",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "joshuabach--gnucash-web",
+      "url": "https://github.com/joshuabach/gnucash-web",
+      "revision": "0b1769c7727a098a3a80e6522744bfe0f5e898d9",
+      "commit_url": "https://github.com/joshuabach/gnucash-web/commit/0b1769c7727a098a3a80e6522744bfe0f5e898d9",
+      "commit_date_utc": "2024-01-07T14:23:33Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/joshuabach/gnucash-web/zip/0b1769c7727a098a3a80e6522744bfe0f5e898d9",
+      "archive_path": "archives/joshuabach--gnucash-web/0b1769c7727a098a3a80e6522744bfe0f5e898d9.zip",
+      "archive_sha256": "4a1cbb2d8fbf40bbd8701c8b453cae9b7d018db3ba14fa972e1e53bb64a2dead",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "bytes": 35149,
+          "archive_member": "gnucash-web-0b1769c7727a098a3a80e6522744bfe0f5e898d9/LICENSE",
+          "retained_license_path": "licenses/joshuabach--gnucash-web/LICENSE"
+        }
+      ],
+      "archive_file_count": 43,
+      "symlink_members": [
+        "src/README.md",
+        "src/encrypted_session/__init__.py",
+        "src/gnucash_web/static/bootstrap",
+        "src/gnucash_web/static/bootstrap-icon-font",
+        "src/gnucash_web/static/img/official",
+        "src/gnucash_web/static/selectize"
+      ],
+      "gitmodules": "[submodule \"src/bootstrap\"]\n\tpath = src/bootstrap\n\turl = https://github.com/twbs/bootstrap.git\n[submodule \"src/EncryptedSession\"]\n\tpath = src/EncryptedSession\n\turl = https://github.com/SaintFlipper/EncryptedSession.git\n[submodule \"src/gnucash\"]\n\tpath = src/gnucash\n\turl = https://github.com/Gnucash/gnucash\n[submodule \"src/selectize\"]\n\tpath = src/selectize\n\turl = https://github.com/selectize/selectize.js.git\n[submodule \"src/bootstrap-icons\"]\n\tpath = src/bootstrap-icons\n\turl = https://github.com/twbs/icons.git\n",
+      "lfs_attributes": null,
+      "archive_bytes": 907787,
+      "verified_at_utc": "2026-12-01T03:26:50.644458+00:00",
+      "declared_top_level_license": "GPL-3.0-or-later",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "sdementen--piecash",
+      "url": "https://github.com/sdementen/piecash",
+      "revision": "20c2f847e6ba780169a9df233fe0291592cb5ef5",
+      "commit_url": "https://github.com/sdementen/piecash/commit/20c2f847e6ba780169a9df233fe0291592cb5ef5",
+      "commit_date_utc": "2026-07-27T06:43:17Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/sdementen/piecash/zip/20c2f847e6ba780169a9df233fe0291592cb5ef5",
+      "archive_path": "archives/sdementen--piecash/20c2f847e6ba780169a9df233fe0291592cb5ef5.zip",
+      "archive_sha256": "66a831647da93a40aa28321944d1976655ed6d31b68a651b3eb1aea3713005f9",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "09b9931bbff11631b56fcd61228772fcdaf6344e68ff3cb763fc8892e6f92cad",
+          "bytes": 1156,
+          "archive_member": "piecash-20c2f847e6ba780169a9df233fe0291592cb5ef5/LICENSE",
+          "retained_license_path": "licenses/sdementen--piecash/LICENSE"
+        }
+      ],
+      "archive_file_count": 170,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 1147303,
+      "verified_at_utc": "2026-12-01T03:26:50.643635+00:00",
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "frappe--erpnext",
+      "url": "https://github.com/frappe/erpnext",
+      "revision": "8e58d95b6f88ff7666ad4497321e0eaed991f3aa",
+      "commit_url": "https://github.com/frappe/erpnext/commit/8e58d95b6f88ff7666ad4497321e0eaed991f3aa",
+      "commit_date_utc": "2026-11-30T21:05:05Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/frappe/erpnext/zip/8e58d95b6f88ff7666ad4497321e0eaed991f3aa",
+      "archive_path": "archives/frappe--erpnext/8e58d95b6f88ff7666ad4497321e0eaed991f3aa.zip",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "usage": "isolated reference; no runtime integration",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "archive_sha256": "705c9a2b40e1fdf1df6f33a0bdd78f73b6a5231a7019db528ba02785485e361f",
+      "archive_bytes": 40852196,
+      "acquisition_status": "acquired",
+      "verified_at_utc": "2026-12-01T03:25:45.121925+00:00",
+      "license_files": [
+        {
+          "path": "attributions.md",
+          "sha256": "7e4843b6db5c2804cb1f5c3459c6942b86959d9b914ccd1707a33f3bf479ce26",
+          "bytes": 200,
+          "archive_member": "erpnext-8e58d95b6f88ff7666ad4497321e0eaed991f3aa/attributions.md",
+          "retained_license_path": "licenses/frappe--erpnext/attributions.md"
+        },
+        {
+          "path": "license.txt",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "bytes": 35149,
+          "archive_member": "erpnext-8e58d95b6f88ff7666ad4497321e0eaed991f3aa/license.txt",
+          "retained_license_path": "licenses/frappe--erpnext/license.txt"
+        }
+      ],
+      "archive_file_count": 6102,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "declared_top_level_license": "GPL-3.0 text",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "frappe--hrms",
+      "url": "https://github.com/frappe/hrms",
+      "revision": "0cc0a84c4e59e6963be852edbfaf11852e588ce4",
+      "commit_url": "https://github.com/frappe/hrms/commit/0cc0a84c4e59e6963be852edbfaf11852e588ce4",
+      "commit_date_utc": "2026-12-01T02:03:26Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/frappe/hrms/zip/0cc0a84c4e59e6963be852edbfaf11852e588ce4",
+      "archive_path": "archives/frappe--hrms/0cc0a84c4e59e6963be852edbfaf11852e588ce4.zip",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "usage": "isolated reference; no runtime integration",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "archive_sha256": "8e9cc62f31fea575bf6183edea83494e7e5817eb32ebd9d15157e1196582133e",
+      "archive_bytes": 14299609,
+      "acquisition_status": "acquired",
+      "verified_at_utc": "2026-12-01T03:26:29.103225+00:00",
+      "license_files": [
+        {
+          "path": "license.txt",
+          "sha256": "f333043685c88280b1a0a41b4f8e2eacb02079f0bfca4d467e52c8834c658cea",
+          "bytes": 34916,
+          "archive_member": "hrms-0cc0a84c4e59e6963be852edbfaf11852e588ce4/license.txt",
+          "retained_license_path": "licenses/frappe--hrms/license.txt"
+        }
+      ],
+      "archive_file_count": 1733,
+      "symlink_members": [],
+      "gitmodules": "[submodule \"frappe-ui\"]\n\tpath = frappe-ui\n\turl = https://github.com/frappe/frappe-ui\n",
+      "lfs_attributes": null,
+      "declared_top_level_license": "GPL-3.0 text",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "frappe--frappe",
+      "url": "https://github.com/frappe/frappe",
+      "revision": "42eb50e3f2e0598723c2cf712842fb47d34129af",
+      "commit_url": "https://github.com/frappe/frappe/commit/42eb50e3f2e0598723c2cf712842fb47d34129af",
+      "commit_date_utc": "2026-12-01T01:37:08Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/frappe/frappe/zip/42eb50e3f2e0598723c2cf712842fb47d34129af",
+      "archive_path": "archives/frappe--frappe/42eb50e3f2e0598723c2cf712842fb47d34129af.zip",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "usage": "isolated reference; no runtime integration",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "archive_sha256": "fb7e6585bd204f1030b84f3deb8f046ba39eac5e66b8f8411712743403d59275",
+      "archive_bytes": 39298825,
+      "acquisition_status": "acquired",
+      "verified_at_utc": "2026-12-01T03:29:25.025319+00:00",
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "bc6001a54ffcc4ab520424d7dbb85b293578efcdcb7d8f8055e00dddf942e5d7",
+          "bytes": 1118,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/LICENSE",
+          "retained_license_path": "licenses/frappe--frappe/LICENSE"
+        },
+        {
+          "path": "attributions.md",
+          "sha256": "9f2c1e7961d18fea428b90e67bcb19e5e33f255b8fc57989094a8c99cca8489e",
+          "bytes": 1344,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/attributions.md",
+          "retained_license_path": "licenses/frappe--frappe/attributions.md"
+        },
+        {
+          "path": "flow/harness/LICENSE",
+          "sha256": "c1fbda802fd0b3d7fab7de59f3c1fd59989cf430f8093767f2b7460e9a80b6af",
+          "bytes": 1086,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/flow/harness/LICENSE"
+        },
+        {
+          "path": "frappe/core/doctype/package/licenses/GNU Affero General Public License.md",
+          "sha256": "449dbeb3063fbcbdc69a5ff3b583c630177b5ae3c90677dd5b0d537ff29b3af7",
+          "bytes": 32089,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/core/doctype/package/licenses/GNU Affero General Public License.md"
+        },
+        {
+          "path": "frappe/core/doctype/package/licenses/GNU General Public License.md",
+          "sha256": "f6a47bd8c172bd741bd1472712d361516593e8cc158e3ff47746d0d3a644c88f",
+          "bytes": 32168,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/core/doctype/package/licenses/GNU General Public License.md"
+        },
+        {
+          "path": "frappe/core/doctype/package/licenses/MIT License.md",
+          "sha256": "ef829d650539a7511e520191e05f01785e18dcffabf298532f014084bbb00ea1",
+          "bytes": 1040,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/core/doctype/package/licenses/MIT License.md"
+        },
+        {
+          "path": "frappe/public/images/flags/LICENSE",
+          "sha256": "b9f0c157ed4ebe4b4e0a2e470f913d22ed1276e53d516878d4a58564c2879236",
+          "bytes": 1181,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/public/images/flags/LICENSE"
+        },
+        {
+          "path": "frappe/public/js/lib/jquery/LICENCE.txt",
+          "sha256": "f0c55560c68cf4c6e23c4bb86c1f90830ce6ba381103ea699cd5142327871c8f",
+          "bytes": 1605,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/public/js/lib/jquery/LICENCE.txt"
+        },
+        {
+          "path": "frappe/public/js/lib/leaflet/LICENSE",
+          "sha256": "a25a5b42dd55589aeb3ffcb72c945dcd2d43b9cdc6c74311611f6e8e3cd96849",
+          "bytes": 1360,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/public/js/lib/leaflet/LICENSE"
+        },
+        {
+          "path": "frappe/public/js/lib/leaflet_control_locate/LICENSE",
+          "sha256": "905a616fbe3d4e842e71d77b1940198f0141e68d96fecda4c6d309572711a86d",
+          "bytes": 1080,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/public/js/lib/leaflet_control_locate/LICENSE"
+        },
+        {
+          "path": "frappe/public/js/lib/leaflet_easy_button/LICENSE",
+          "sha256": "593ea67b44aed94289f7379c7b6f81d0ea722cd794332b2cf44e9e72966291c0",
+          "bytes": 1058,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/public/js/lib/leaflet_easy_button/LICENSE"
+        },
+        {
+          "path": "frappe/www/attribution.html",
+          "sha256": "3d002006e4a294b63aba9075ea3a944fbb5166a0e4936606469344993b6cf0af",
+          "bytes": 2177,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/www/attribution.html"
+        },
+        {
+          "path": "frappe/www/attribution.py",
+          "sha256": "2c1abb9a480192a51a8ce44fe3e4b71684ce076cb6be3d269e2aad2e9617be44",
+          "bytes": 928,
+          "archive_member": "frappe-42eb50e3f2e0598723c2cf712842fb47d34129af/frappe/www/attribution.py"
+        }
+      ],
+      "archive_file_count": 6036,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "payroll-engine--payrollengine",
+      "url": "https://github.com/Payroll-Engine/PayrollEngine",
+      "revision": "12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be",
+      "commit_url": "https://github.com/Payroll-Engine/PayrollEngine/commit/12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be",
+      "commit_date_utc": "2026-11-18T14:08:55Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/Payroll-Engine/PayrollEngine/zip/12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be",
+      "archive_path": "archives/payroll-engine--payrollengine/12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be.zip",
+      "archive_sha256": "3d54560683a2c79ec5b5deac2409249a06233717fe6b42b59f0dcc41e2019c82",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "e7206bec3befb2cdb736d461ca0d5084377b8296a747ad5b9991605163742f84",
+          "bytes": 1087,
+          "archive_member": "PayrollEngine-12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be/LICENSE",
+          "retained_license_path": "licenses/payroll-engine--payrollengine/LICENSE"
+        }
+      ],
+      "archive_file_count": 642,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 15398967,
+      "verified_at_utc": "2026-12-01T03:30:29.528716+00:00",
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "actualbudget--actual",
+      "url": "https://github.com/actualbudget/actual",
+      "revision": "65b7beca7658bb23c5692e92701b8ce34e6accf3",
+      "commit_url": "https://github.com/actualbudget/actual/commit/65b7beca7658bb23c5692e92701b8ce34e6accf3",
+      "commit_date_utc": "2026-11-30T22:50:28Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/actualbudget/actual/zip/65b7beca7658bb23c5692e92701b8ce34e6accf3",
+      "archive_path": "archives/actualbudget--actual/65b7beca7658bb23c5692e92701b8ce34e6accf3.zip",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "usage": "isolated reference; no runtime integration",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "archive_sha256": "0b394cdc2432ac14a609ff8e6965dc37e106dbe1e0cb729e688d34b3183e6a56",
+      "archive_bytes": 80027414,
+      "acquisition_status": "acquired",
+      "verified_at_utc": "2026-12-01T03:28:23.475033+00:00",
+      "license_files": [
+        {
+          "path": "LICENSE.txt",
+          "sha256": "71e4b3053e4622e1f5fc5d8aa5336350de32ead39247924c596d659b89b47b6f",
+          "bytes": 1045,
+          "archive_member": "actual-65b7beca7658bb23c5692e92701b8ce34e6accf3/LICENSE.txt",
+          "retained_license_path": "licenses/actualbudget--actual/LICENSE.txt"
+        },
+        {
+          "path": "packages/docs/blog/authors.yml",
+          "sha256": "4ea7fba29025ee44a36be062bf3180e6f35eaa39543a6c27502b857e77388f5a",
+          "bytes": 996,
+          "archive_member": "actual-65b7beca7658bb23c5692e92701b8ce34e6accf3/packages/docs/blog/authors.yml"
+        },
+        {
+          "path": "packages/sync-server/LICENSE",
+          "sha256": "71e4b3053e4622e1f5fc5d8aa5336350de32ead39247924c596d659b89b47b6f",
+          "bytes": 1045,
+          "archive_member": "actual-65b7beca7658bb23c5692e92701b8ce34e6accf3/packages/sync-server/LICENSE"
+        }
+      ],
+      "archive_file_count": 4797,
+      "symlink_members": [
+        ".agents/skills/committing-actual-changes",
+        ".agents/skills/proving-actual-changes",
+        ".agents/skills/review-actual-pr",
+        ".agents/skills/running-vrts",
+        ".agents/skills/writing-actual-docs",
+        ".agents/skills/writing-release-notes"
+      ],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "simplefin--simplefin-example",
+      "url": "https://github.com/simplefin/simplefin-example",
+      "revision": "76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8",
+      "commit_url": "https://github.com/simplefin/simplefin-example/commit/76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8",
+      "commit_date_utc": "2013-04-17T04:48:14Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/simplefin/simplefin-example/zip/76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8",
+      "archive_path": "archives/simplefin--simplefin-example/76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8.zip",
+      "archive_sha256": "9f08e092877faafd941a091a5190fc6c8d41d25f09b6446d3f0049d26818348d",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "No top-level grant established; copying code remains blocked pending an explicit grant",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [],
+      "archive_file_count": 5,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 125131,
+      "verified_at_utc": "2026-12-01T03:29:25.040927+00:00",
+      "declared_top_level_license": null,
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "plaid--plaid-python",
+      "url": "https://github.com/plaid/plaid-python",
+      "revision": "a7deb7b5298a4154c17cef39769450a68eb14351",
+      "commit_url": "https://github.com/plaid/plaid-python/commit/a7deb7b5298a4154c17cef39769450a68eb14351",
+      "commit_date_utc": "2026-11-17T21:01:30Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/plaid/plaid-python/zip/a7deb7b5298a4154c17cef39769450a68eb14351",
+      "archive_path": "archives/plaid--plaid-python/a7deb7b5298a4154c17cef39769450a68eb14351.zip",
+      "archive_sha256": "521862a73d294e057575d647d76814eb7f6072ec656b2fc8fdb14b799ff4ae5b",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "fc28355905d70a5146fb814e73dd433f0fc2152105c85fc7336fb9a122ca8422",
+          "bytes": 1095,
+          "archive_member": "plaid-python-a7deb7b5298a4154c17cef39769450a68eb14351/LICENSE",
+          "retained_license_path": "licenses/plaid--plaid-python/LICENSE"
+        }
+      ],
+      "archive_file_count": 2481,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 7412433,
+      "verified_at_utc": "2026-12-01T03:31:47.280630+00:00",
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "intuitdeveloper--qbxml_sdk_samples",
+      "url": "https://github.com/IntuitDeveloper/QBXML_SDK_Samples",
+      "revision": "86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67",
+      "commit_url": "https://github.com/IntuitDeveloper/QBXML_SDK_Samples/commit/86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67",
+      "commit_date_utc": "2026-09-17T20:43:28Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/IntuitDeveloper/QBXML_SDK_Samples/zip/86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67",
+      "archive_path": "archives/intuitdeveloper--qbxml_sdk_samples/86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67.zip",
+      "archive_sha256": "431630d7686fac0e5f09e948929b3669c0f2f3cdcdf66e0a6fda724940e544d2",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "e78a1f1bf9e68a2841ac72f04a326dbbf3bfa21fced61506c30ee3e21e14c6b4",
+          "bytes": 11303,
+          "archive_member": "QBXML_SDK_Samples-86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67/LICENSE",
+          "retained_license_path": "licenses/intuitdeveloper--qbxml_sdk_samples/LICENSE"
+        },
+        {
+          "path": "NOTICE",
+          "sha256": "05044ec647ad4dd03667e1bee8294d9bf1c723d3b4c09e91603c1c3df412c4d5",
+          "bytes": 153,
+          "archive_member": "QBXML_SDK_Samples-86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67/NOTICE",
+          "retained_license_path": "licenses/intuitdeveloper--qbxml_sdk_samples/NOTICE"
+        }
+      ],
+      "archive_file_count": 1070,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 23227262,
+      "verified_at_utc": "2026-12-01T03:32:58.683928+00:00",
+      "declared_top_level_license": "Apache-2.0",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "intuitdeveloper--sampleapp-quickbooksv3api-python",
+      "url": "https://github.com/IntuitDeveloper/SampleApp-QuickBooksV3API-Python",
+      "revision": "c8f452a8c3e0a25509337f5ef2d1babc4180afe5",
+      "commit_url": "https://github.com/IntuitDeveloper/SampleApp-QuickBooksV3API-Python/commit/c8f452a8c3e0a25509337f5ef2d1babc4180afe5",
+      "commit_date_utc": "2026-09-17T20:45:03Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/IntuitDeveloper/SampleApp-QuickBooksV3API-Python/zip/c8f452a8c3e0a25509337f5ef2d1babc4180afe5",
+      "archive_path": "archives/intuitdeveloper--sampleapp-quickbooksv3api-python/c8f452a8c3e0a25509337f5ef2d1babc4180afe5.zip",
+      "archive_sha256": "ed0abaeca894cbad4c3487c89fb8cb1f787b99cf310614e7e63d9bd4c474224b",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "e78a1f1bf9e68a2841ac72f04a326dbbf3bfa21fced61506c30ee3e21e14c6b4",
+          "bytes": 11303,
+          "archive_member": "SampleApp-QuickBooksV3API-Python-c8f452a8c3e0a25509337f5ef2d1babc4180afe5/LICENSE",
+          "retained_license_path": "licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/LICENSE"
+        },
+        {
+          "path": "NOTICE",
+          "sha256": "19754b691f1d5564b5595efe574ec283a017c0bdbdfc88e358915ee3457ae8a5",
+          "bytes": 168,
+          "archive_member": "SampleApp-QuickBooksV3API-Python-c8f452a8c3e0a25509337f5ef2d1babc4180afe5/NOTICE",
+          "retained_license_path": "licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE"
+        },
+        {
+          "path": "NOTICE.txt",
+          "sha256": "f35f3ae2d73026677df28da996cfa6f50426bb54f8583daf7e08b047f72a53e1",
+          "bytes": 557,
+          "archive_member": "SampleApp-QuickBooksV3API-Python-c8f452a8c3e0a25509337f5ef2d1babc4180afe5/NOTICE.txt",
+          "retained_license_path": "licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE.txt"
+        }
+      ],
+      "archive_file_count": 22,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 74440,
+      "verified_at_utc": "2026-12-01T03:33:36.309489+00:00",
+      "declared_top_level_license": "Apache-2.0",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "nextlevelbuilder--ui-ux-pro-max-skill",
+      "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "revision": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+      "commit_url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/commit/8dcc92c1970fa40d204dcdcce42bda9862371501",
+      "commit_date_utc": "2026-11-30T07:04:37Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/nextlevelbuilder/ui-ux-pro-max-skill/zip/8dcc92c1970fa40d204dcdcce42bda9862371501",
+      "archive_path": "archives/nextlevelbuilder--ui-ux-pro-max-skill/8dcc92c1970fa40d204dcdcce42bda9862371501.zip",
+      "license_review": "MIT development-tool source copy; original license retained and copied-file hashes verified",
+      "compatibility": "pending integration decision and component-specific review",
+      "usage": "isolated reference; no runtime integration",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "archive_sha256": "3290332295ff6734311751f1432c63df83f0c4c21bb438987776dd1eed1f7740",
+      "archive_bytes": 8992893,
+      "acquisition_status": "acquired",
+      "verified_at_utc": "2026-12-01T03:31:58.032696+00:00",
+      "license_files": [
+        {
+          "path": ".claude/skills/ui-styling/LICENSE.txt",
+          "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+          "bytes": 11357,
+          "archive_member": "ui-ux-pro-max-skill-8dcc92c1970fa40d204dcdcce42bda9862371501/.claude/skills/ui-styling/LICENSE.txt"
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014",
+          "bytes": 1075,
+          "archive_member": "ui-ux-pro-max-skill-8dcc92c1970fa40d204dcdcce42bda9862371501/LICENSE",
+          "retained_license_path": "licenses/nextlevelbuilder--ui-ux-pro-max-skill/LICENSE"
+        },
+        {
+          "path": "cli/assets/skills/ui-styling/LICENSE.txt",
+          "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+          "bytes": 11357,
+          "archive_member": "ui-ux-pro-max-skill-8dcc92c1970fa40d204dcdcce42bda9862371501/cli/assets/skills/ui-styling/LICENSE.txt"
+        }
+      ],
+      "archive_file_count": 761,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "project_local_development_tool",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": [
+        "src/ui-ux-pro-max/scripts/search.py"
+      ],
+      "development_tool_installed": true,
+      "reused_file_manifest": "ui-skill-files.json"
+    },
+    {
+      "id": "morluto--rea",
+      "url": "https://github.com/morluto/rea",
+      "revision": "ff3c1d23b4e63f5fac48081bf13a667d0c835da8",
+      "commit_url": "https://github.com/morluto/rea/commit/ff3c1d23b4e63f5fac48081bf13a667d0c835da8",
+      "commit_date_utc": "2026-12-01T02:56:33Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/morluto/rea/zip/ff3c1d23b4e63f5fac48081bf13a667d0c835da8",
+      "archive_path": "archives/morluto--rea/ff3c1d23b4e63f5fac48081bf13a667d0c835da8.zip",
+      "archive_sha256": "06d56057a785f4a1464c82b52b2884e19f6a08b84f6a43ab415a3897f8fbb211",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "798f9e4d18e49b30bf2f12696c8ced73dc4e1413da375a333d01281543a1ea8b",
+          "bytes": 1064,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/LICENSE",
+          "retained_license_path": "licenses/morluto--rea/LICENSE"
+        },
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "sha256": "ee37c5d2f73a71e0ab06f246d39aedff80fc806c696ce99475bc8a4bab0719ac",
+          "bytes": 27781,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/THIRD_PARTY_NOTICES.md",
+          "retained_license_path": "licenses/morluto--rea/THIRD_PARTY_NOTICES.md"
+        },
+        {
+          "path": "licenses/Apache-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/Apache-2.0.txt"
+        },
+        {
+          "path": "licenses/GCC-Runtime-Library-Exception-3.1.txt",
+          "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+          "bytes": 3324,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/GCC-Runtime-Library-Exception-3.1.txt"
+        },
+        {
+          "path": "licenses/GPL-3.0.txt",
+          "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+          "bytes": 35147,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/GPL-3.0.txt"
+        },
+        {
+          "path": "licenses/LGPL-2.0.txt",
+          "sha256": "cc535c21133c895b56b374c8a1dc1eb948d99003ed2b47372069456b62f42b24",
+          "bytes": 25270,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/LGPL-2.0.txt"
+        },
+        {
+          "path": "licenses/MIT-template.txt",
+          "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "bytes": 1078,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/MIT-template.txt"
+        },
+        {
+          "path": "licenses/MinGW-w64-runtime.txt",
+          "sha256": "e9b2dc02451ea29092a1f25fa0f3c07207ed421f1807dffb0c4e6dce69dee7bd",
+          "bytes": 10936,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/MinGW-w64-runtime.txt"
+        },
+        {
+          "path": "licenses/Node-22.19.0-LICENSE.txt",
+          "sha256": "e991d81497a85bb24fc6bffae0a3637a6accd6c6bc5ce1f2c5698bd555cf9d49",
+          "bytes": 143299,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/Node-22.19.0-LICENSE.txt"
+        },
+        {
+          "path": "licenses/README.md",
+          "sha256": "f2cff65ad0d7d3837ede2c62298c350066be8877adb6b61eebaf27ce17b26130",
+          "bytes": 9325,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/README.md"
+        },
+        {
+          "path": "licenses/cfworker-MIT.txt",
+          "sha256": "376944252ab78ca6b41aee44ddea8894927ee67891e77e61eb9d59af63e35094",
+          "bytes": 1070,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/cfworker-MIT.txt"
+        },
+        {
+          "path": "licenses/dotnet-runtime-MIT.txt",
+          "sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+          "bytes": 1116,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/dotnet-runtime-MIT.txt"
+        },
+        {
+          "path": "licenses/frida-17.23.2-COPYING.txt",
+          "sha256": "5ea1544b51a28bc823b03159190d4108f9fb4f4ef912389f5137c6d295e175b2",
+          "bytes": 2416,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/frida-17.23.2-COPYING.txt"
+        },
+        {
+          "path": "licenses/ghidra-12.2-DISCLAIMER.txt",
+          "sha256": "324f4544abe620362f7bc66fbd8ec3c90e62e1aeac249fb850aef67e71c8b24d",
+          "bytes": 1792,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/ghidra-12.2-DISCLAIMER.txt"
+        },
+        {
+          "path": "licenses/ghidra-12.2-LICENSE.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "bytes": 11357,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/ghidra-12.2-LICENSE.txt"
+        },
+        {
+          "path": "licenses/ghidra-12.2-NOTICE.txt",
+          "sha256": "ad4b2bb6e75e908251226180081b5afa01c7161d7710e08b603d0c340a08a23f",
+          "bytes": 2281,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/ghidra-12.2-NOTICE.txt"
+        },
+        {
+          "path": "licenses/microsoft-uf2-MIT.txt",
+          "sha256": "c581accf1e5449482b70ac5fcdfb171599317ccff559cf0794d771671486f800",
+          "bytes": 1120,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/microsoft-uf2-MIT.txt"
+        },
+        {
+          "path": "licenses/napi-rs-MIT.txt",
+          "sha256": "3f1ce66533302df3a32edbfdfc0b78f0dd34659e4c1f5817162e5ea3c2297215",
+          "bytes": 2138,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/napi-rs-MIT.txt"
+        },
+        {
+          "path": "licenses/nativeaot-parser-MIT.txt",
+          "sha256": "7f6ad98b7d1d65a39daf369ab2bda361b617f9bb01cc3706a5217d7578ed6b05",
+          "bytes": 1448,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/nativeaot-parser-MIT.txt"
+        },
+        {
+          "path": "licenses/npm-dependencies.txt",
+          "sha256": "25849a0b77b5999c9e5baed18b75267f77a130b14ef12d0a63a6d3c3b341954a",
+          "bytes": 350627,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/npm-dependencies.txt"
+        },
+        {
+          "path": "licenses/npm-runtime-notices.txt",
+          "sha256": "79a78ff3635a589717aadb6a7bae57a2357a8ae6f1296b75220573f61ab2149b",
+          "bytes": 594979,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/npm-runtime-notices.txt"
+        },
+        {
+          "path": "licenses/pefile-2024.8.26-LICENSE.txt",
+          "sha256": "b44409c067c6da52bfb54bb6624fb11a7b52157c3a13ae1400232f8196e86ad3",
+          "bytes": 1083,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/pefile-2024.8.26-LICENSE.txt"
+        },
+        {
+          "path": "licenses/protobuf-es-v2.17.0-LICENSE.txt",
+          "sha256": "c04b4216f1cd4c5a4f7fb2f2a1b0ae70d847e9e0cac7c9dee9bf8cc03177c449",
+          "bytes": 11357,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/protobuf-es-v2.17.0-LICENSE.txt"
+        },
+        {
+          "path": "licenses/upstream-sources.json",
+          "sha256": "5027b9eb6a3ddebe5406418baee237db45397476b2c046f37402b8d1196d2fb0",
+          "bytes": 4359,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/upstream-sources.json"
+        },
+        {
+          "path": "licenses/xterm-MIT.txt",
+          "sha256": "b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd",
+          "bytes": 1261,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/licenses/xterm-MIT.txt"
+        },
+        {
+          "path": "tests/fixtures/graphql/LICENSE",
+          "sha256": "35a11da7e877009ddc57405844209908cfc567adda0ec1daf410368c9f5b0d01",
+          "bytes": 1072,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/tests/fixtures/graphql/LICENSE"
+        },
+        {
+          "path": "tests/fixtures/openapi/LICENSE.petstore.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "bytes": 11357,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/tests/fixtures/openapi/LICENSE.petstore.txt"
+        },
+        {
+          "path": "third_party/evmole/LICENSE",
+          "sha256": "701d6a12a5032369058ad20f89f46af29873c8896e09f7cd3ef4f8de588d8575",
+          "bytes": 1070,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/third_party/evmole/LICENSE"
+        },
+        {
+          "path": "third_party/pwndbg/LICENSE.md",
+          "sha256": "74cea7f91601cc4bd9ccd9333fd4c8b29b0245cda0675c5c3edecd6bfedd3a8d",
+          "bytes": 1098,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/third_party/pwndbg/LICENSE.md"
+        },
+        {
+          "path": "website/public/assets/licenses/dinosaur.txt",
+          "sha256": "0887eb94753240855c62150dd8a6219e68de8bcfcd7363863ee03346deaf3fab",
+          "bytes": 1701,
+          "archive_member": "rea-ff3c1d23b4e63f5fac48081bf13a667d0c835da8/website/public/assets/licenses/dinosaur.txt"
+        }
+      ],
+      "archive_file_count": 10022,
+      "symlink_members": [],
+      "gitmodules": "[submodule \"third_party/jadx-headless-mcp\"]\n\tpath = third_party/jadx-headless-mcp\n\turl = https://github.com/1013503897/jadx-headless-mcp.git\n[submodule \"third_party/binwalk\"]\n\tpath = third_party/binwalk\n\turl = https://github.com/ReFirmLabs/binwalk.git\n[submodule \"third_party/unblob\"]\n\tpath = third_party/unblob\n\turl = https://github.com/onekey-sec/unblob.git\n[submodule \"third_party/ghidra-nativeaot\"]\n\tpath = third_party/ghidra-nativeaot\n\turl = https://github.com/Washi1337/ghidra-nativeaot.git\n[submodule \"third_party/wakaru\"]\n\tpath = third_party/wakaru\n\turl = https://github.com/pionxzh/wakaru.git\n",
+      "lfs_attributes": null,
+      "archive_bytes": 39454383,
+      "verified_at_utc": "2026-12-01T03:36:35.928633+00:00",
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "paddlepaddle--paddleocr",
+      "url": "https://github.com/PaddlePaddle/PaddleOCR",
+      "revision": "dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf",
+      "commit_url": "https://github.com/PaddlePaddle/PaddleOCR/commit/dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf",
+      "commit_date_utc": "2026-09-16T03:30:53Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/PaddlePaddle/PaddleOCR/zip/dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf",
+      "archive_path": "archives/paddlepaddle--paddleocr/dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf.zip",
+      "archive_sha256": "b6b946dd693523666d3949dd8b9074507da2f191e4f89fb09f939c246a33ec59",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+          "bytes": 11376,
+          "archive_member": "PaddleOCR-dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf/LICENSE",
+          "retained_license_path": "licenses/paddlepaddle--paddleocr/LICENSE"
+        },
+        {
+          "path": "benchmark/PaddleOCR_DBNet/LICENSE.md",
+          "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a",
+          "bytes": 11324,
+          "archive_member": "PaddleOCR-dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf/benchmark/PaddleOCR_DBNet/LICENSE.md"
+        },
+        {
+          "path": "deploy/cpp_infer/THIRD_PARTY_LICENSES/tensorRT_Pro/LICENSE",
+          "sha256": "2a9a99a55e3174acd3b6a9ce1634f14b3fd829734dcb597855e999385a3285e0",
+          "bytes": 1068,
+          "archive_member": "PaddleOCR-dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf/deploy/cpp_infer/THIRD_PARTY_LICENSES/tensorRT_Pro/LICENSE"
+        },
+        {
+          "path": "deploy/ios_demo/NOTICE",
+          "sha256": "5f228c47d624ff0b4ee28dc7d102ec02b9f2ff4e01302c0b1464a489c7a86e26",
+          "bytes": 1382,
+          "archive_member": "PaddleOCR-dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf/deploy/ios_demo/NOTICE"
+        },
+        {
+          "path": "deploy/ios_demo/PaddleOCRDemo/ThirdParty/Clipper1/LICENSE",
+          "sha256": "c256cde3b70bdf669c850f607e80ce2ecb7e8efb13e8302fbaa7f31910bafecd",
+          "bytes": 1338,
+          "archive_member": "PaddleOCR-dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf/deploy/ios_demo/PaddleOCRDemo/ThirdParty/Clipper1/LICENSE"
+        }
+      ],
+      "archive_file_count": 2455,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 107066816,
+      "verified_at_utc": "2026-12-01T03:35:59.053417+00:00",
+      "declared_top_level_license": "Apache-2.0",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "ollama--ollama",
+      "url": "https://github.com/ollama/ollama",
+      "revision": "07798c63ed74a0ec8bfec0d825b01df8350f9bdc",
+      "commit_url": "https://github.com/ollama/ollama/commit/07798c63ed74a0ec8bfec0d825b01df8350f9bdc",
+      "commit_date_utc": "2026-12-01T02:05:39Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/ollama/ollama/zip/07798c63ed74a0ec8bfec0d825b01df8350f9bdc",
+      "archive_path": "archives/ollama--ollama/07798c63ed74a0ec8bfec0d825b01df8350f9bdc.zip",
+      "archive_sha256": "d5a58f4057646787d0ab6b9d400a57cd85341e48b096e6de3702a692e4885a4f",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "5934ed2ce0d15154bcdb9c85203210abac0da4314af34081e36df4599f90b226",
+          "bytes": 1058,
+          "archive_member": "ollama-07798c63ed74a0ec8bfec0d825b01df8350f9bdc/LICENSE",
+          "retained_license_path": "licenses/ollama--ollama/LICENSE"
+        },
+        {
+          "path": "app/dialog/LICENSE",
+          "sha256": "669701ec80712fc9b331f0901bf63b1b8ed213130c81d0a6aed749b5af0f2f38",
+          "bytes": 750,
+          "archive_member": "ollama-07798c63ed74a0ec8bfec0d825b01df8350f9bdc/app/dialog/LICENSE"
+        },
+        {
+          "path": "cmd/bench/prompts/LICENSE",
+          "sha256": "bcba3de214851cce46ed5af42d6698044616eeace887c3231bc7a20474ab639e",
+          "bytes": 1083,
+          "archive_member": "ollama-07798c63ed74a0ec8bfec0d825b01df8350f9bdc/cmd/bench/prompts/LICENSE"
+        }
+      ],
+      "archive_file_count": 1740,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 28332183,
+      "verified_at_utc": "2026-12-01T03:47:12.981119+00:00",
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "openclaw--openclaw",
+      "url": "https://github.com/openclaw/openclaw",
+      "revision": "bce9a7ba5922ae0b455fb348857fe4ca6220a0d8",
+      "commit_url": "https://github.com/openclaw/openclaw/commit/bce9a7ba5922ae0b455fb348857fe4ca6220a0d8",
+      "commit_date_utc": "2026-12-01T03:21:17Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/openclaw/openclaw/zip/bce9a7ba5922ae0b455fb348857fe4ca6220a0d8",
+      "archive_path": "archives/openclaw--openclaw/bce9a7ba5922ae0b455fb348857fe4ca6220a0d8.zip",
+      "archive_sha256": "1170c16a8113118cf1e768cd07a76f842bd00498095c4e283e43b0618fe4c6a3",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": ".agents/skills/openclaw-pr-maintainer/references/attribution.md",
+          "sha256": "9a7bca29f7cd611fda240ad6f89319cf8bdd0fbe0f682a37e94b1f9076980603",
+          "bytes": 1738,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/.agents/skills/openclaw-pr-maintainer/references/attribution.md"
+        },
+        {
+          "path": "LICENSE",
+          "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+          "bytes": 1076,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/LICENSE",
+          "retained_license_path": "licenses/openclaw--openclaw/LICENSE"
+        },
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "sha256": "22a4a6a5792c99c23c8ff22c007aa7a8c0755a62075c1b66b4f98adf0486dc6b",
+          "bytes": 15002,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/THIRD_PARTY_NOTICES.md",
+          "retained_license_path": "licenses/openclaw--openclaw/THIRD_PARTY_NOTICES.md"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Accompanist Drawable Painter.txt",
+          "sha256": "e3aff3e270b7b582b6796f15feaabfcd0ff751e13a3f032ba3815d39e96c416f",
+          "bytes": 11524,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Accompanist Drawable Painter.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidSVG.txt",
+          "sha256": "6c1ab18f8b0bfc6f97a65ee41ad16ed44b9a0152287f42aeddc67332a547f8df",
+          "bytes": 11488,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidSVG.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX CameraX.txt",
+          "sha256": "dd523e6eeb5ace9d7e9c9d6e7cae86c8821b03196cf207cb2327f41cef0feccb",
+          "bytes": 10472,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX CameraX.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX Compose.txt",
+          "sha256": "c4207649bf955b3ba48d70e64561be6b38680fe23b668168215ece8920a4feda",
+          "bytes": 464,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX Compose.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX Media3.txt",
+          "sha256": "9f7bf1a26c0900656fab5d0b1ba6aadf56b4de133583cd7a6a54478170f27e49",
+          "bytes": 644,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX Media3.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX Room.txt",
+          "sha256": "8595c8ca76756063c206dd82f975d6d2042848ce56046210e5fcd1bb30f90537",
+          "bytes": 10288,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX Room.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX SQLite.txt",
+          "sha256": "892a37091f9b36f30f333487c88e28a2c0a2898b745cb4903e62da4f11de07f8",
+          "bytes": 10320,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX SQLite.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX Wear.txt",
+          "sha256": "d56acaf75aa23f6a7aa7de11818d76b4956d69fce6a4fdaa4a0707d2e199e6df",
+          "bytes": 727,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX Wear.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX WebKit.txt",
+          "sha256": "bcc4e4cdf02864bb0655bf894220350ef680855c6c21354e0e6d2ca76257dc24",
+          "bytes": 628,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX WebKit.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX WindowManager.txt",
+          "sha256": "475b54944829e7936c0641701d0bcbd6824f56a7469d9ef1e05a089ec38d86f6",
+          "bytes": 492,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/AndroidX WindowManager.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Bouncy Castle Provider.txt",
+          "sha256": "046b24f2b0fe883e8c934a6ba99244dcdd2d952ef83a70e807aea62d5cfd5741",
+          "bytes": 1238,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Bouncy Castle Provider.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/CodexBar.txt",
+          "sha256": "0bdc061b39236d3d69843f56817b9fe3de90ecf71d92e3da80c6672c89350589",
+          "bytes": 1246,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/CodexBar.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Coil.txt",
+          "sha256": "b69847cc1f15d10b7ef59779a585bcd0a171b6d5750c3a8449c9e3308d478e7e",
+          "bytes": 664,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Coil.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/CommonMark Java.txt",
+          "sha256": "0ee0d88634dd85d1b509e5d87715d221145a6aa19d61e72f50254bebb411b37d",
+          "bytes": 1560,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/CommonMark Java.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/DOMPurify.txt",
+          "sha256": "bc69767687b87431dbb3fda20fbba8a4ff32ef2d4f28c5c7e489c0fdcdd5a16b",
+          "bytes": 28085,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/DOMPurify.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/JNA.txt",
+          "sha256": "bb28c48e3e078166e91cfc2b6db7ffebb8a0973b9e23b3df060561292d8d69ec",
+          "bytes": 10140,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/JNA.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/KaTeX.txt",
+          "sha256": "7293a3d99b1734ec706744e12fd86c702fb01e5d0ae60074bcfa97b97029434b",
+          "bytes": 5331,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/KaTeX.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Kotlin Libraries.txt",
+          "sha256": "625ea10986fcd3a9edacb900c0a3958047dc31e7b2a245751355707247eda76b",
+          "bytes": 10417,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Kotlin Libraries.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Lobe Icons.txt",
+          "sha256": "35497b273f3a122894c3da2cd76f70d9aae40542f71de771161a493f7b7683f5",
+          "bytes": 1216,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Lobe Icons.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Lucide.txt",
+          "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+          "bytes": 3208,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Lucide.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Manrope.txt",
+          "sha256": "e01b637272e0cbdfb240184dd98ea5cc671556d9894dae2668d92ab2c906787c",
+          "bytes": 4384,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Manrope.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Markdown.txt",
+          "sha256": "407f1930d2e88d01afb79eb2d7748bc454f58329a8e0216d689a5c1380f1349e",
+          "bytes": 1497,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Markdown.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/OkHttp and Okio.txt",
+          "sha256": "fd0f927215cfc8c580ad1e786b27f60091057a05438505d047230df5ce7f1641",
+          "bytes": 10351,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/OkHttp and Okio.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Pele.txt",
+          "sha256": "311bccc30de6f7b9cbfb64232bb0c911ccb2191abe316550813ae25b2c7925b9",
+          "bytes": 1934,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/Pele.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/SLF4J API.txt",
+          "sha256": "0c7d1b66f7489e56dc80fa9332fa318f783b09c81b3773e875e92a1b902a72ec",
+          "bytes": 1213,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/SLF4J API.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/dnsjava.txt",
+          "sha256": "5def9b84004c19824c546fde2159c6a3c53bbf39c120aa6a46e826ddff611f63",
+          "bytes": 1657,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/dnsjava.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/libffi.txt",
+          "sha256": "2c9c2acb9743e6b007b91350475308aee44691d96aa20eacef8e199988c8c388",
+          "bytes": 1132,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/libffi.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/libsodium.txt",
+          "sha256": "508a76d186356c0dd807a670ef510964f8724557024796a2c426c6c0e19ab683",
+          "bytes": 823,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/libsodium.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/llama.cpp.txt",
+          "sha256": "f67b78cd4e78f8197550e70b546b23f33040d4d35b045bea1d613cea08648dff",
+          "bytes": 1255,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/llama.cpp.txt"
+        },
+        {
+          "path": "apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/nibor autolink.txt",
+          "sha256": "49280b97baeb6d2ecb624cadbb73c848123c8e39b3a1096dc5902f85f7dd02b2",
+          "bytes": 1132,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/android/THIRD_PARTY_LICENSES/openclaw/licenses/nibor autolink.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/BigInt.txt",
+          "sha256": "1f352774077e70825e61baeaa78cf9aca955ee9818a9ac079679b830aa28d8e3",
+          "bytes": 1102,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/BigInt.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/CodexBar Provider Icons.txt",
+          "sha256": "57b5cc0e93f2e3fb6c7e8d0ba6bf0e7ce2d13bf024f02daa0ccac8f0ad2c595d",
+          "bytes": 1401,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/CodexBar Provider Icons.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/DOMPurify.txt",
+          "sha256": "bc69767687b87431dbb3fda20fbba8a4ff32ef2d4f28c5c7e489c0fdcdd5a16b",
+          "bytes": 28085,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/DOMPurify.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/ESPProvision.txt",
+          "sha256": "997118d10fb628f95c89adae86874e0184715cbe464a7ff2205932ef27bd1545",
+          "bytes": 11446,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/ESPProvision.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/ElevenLabsKit.txt",
+          "sha256": "14293556b79940745123d0160c71d27ed0e9fe9b8a848093f3ed78f4853caafe",
+          "bytes": 1074,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/ElevenLabsKit.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/GRDB.txt",
+          "sha256": "b239a71dc1af88456acda8d846270d28b72076d144310839781bf5fe6e256160",
+          "bytes": 1061,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/GRDB.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/GitHub Octicons.txt",
+          "sha256": "da259c8bd0de62713ccdcf88910aebca810644f98c2c912bad814fc79ea778df",
+          "bytes": 1068,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/GitHub Octicons.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Inter.txt",
+          "sha256": "6e65ee8dfead2a96d4ecce5e77121cd6eaeebd415d3964fa0203ca0396b536f5",
+          "bytes": 4261,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Inter.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/JetBrains Mono.txt",
+          "sha256": "d0f6060091f880b9d4dfac9181b486dfb39aa6b246de563be02e9980c861ce78",
+          "bytes": 4277,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/JetBrains Mono.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/KaTeX.txt",
+          "sha256": "7293a3d99b1734ec706744e12fd86c702fb01e5d0ae60074bcfa97b97029434b",
+          "bytes": 5331,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/KaTeX.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Lobe Icons.txt",
+          "sha256": "add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a",
+          "bytes": 1064,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Lobe Icons.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Lucide.txt",
+          "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+          "bytes": 3208,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Lucide.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Markdown.txt",
+          "sha256": "407f1930d2e88d01afb79eb2d7748bc454f58329a8e0216d689a5c1380f1349e",
+          "bytes": 1497,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Markdown.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Octicons.txt",
+          "sha256": "da259c8bd0de62713ccdcf88910aebca810644f98c2c912bad814fc79ea778df",
+          "bytes": 1068,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Octicons.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Pele.txt",
+          "sha256": "311bccc30de6f7b9cbfb64232bb0c911ccb2191abe316550813ae25b2c7925b9",
+          "bytes": 1934,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Pele.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Red Hat Display.txt",
+          "sha256": "c535fc3f102bcd9f8397fd03b447c0036799d0ab0320c132e48a60ed98976351",
+          "bytes": 4301,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Red Hat Display.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/SRP.txt",
+          "sha256": "8ee6d7dc01d0c9a1e5777c79ee31d78942d145938ff18b849ecb3c4c3112911f",
+          "bytes": 1090,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/SRP.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Swift CMark.txt",
+          "sha256": "c22e885f33b821bddb24cf007145e5540655b6c0f403e49e6c76a93c28e6d9a9",
+          "bytes": 7567,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Swift CMark.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Swift Markdown.txt",
+          "sha256": "69c97f9afee4195c6f206ca7fc0c590b84fb04ba8a7e0d93e003e250bf33a472",
+          "bytes": 13120,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Swift Markdown.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/Swift Sodium.txt",
+          "sha256": "15fdfdbb1a1dcafd6328ab5de1ef5a85ee135e207f235c5a53b85b4275720129",
+          "bytes": 772,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/Swift Sodium.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/SwiftMath.txt",
+          "sha256": "3324bd79a8ecf748d60803614900f6ddb26bc14d128b52f1846384a4c4cd5021",
+          "bytes": 1198,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/SwiftMath.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/SwiftProtobuf.txt",
+          "sha256": "186c5f0192a754714a7e542233ddaaad28745626e0ad32e358d3f5af00afb84a",
+          "bytes": 11757,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/SwiftProtobuf.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/SwiftUI Siri Waveform.txt",
+          "sha256": "be659a58f0f73f8c70b825f5ee643ea6ed229432593d0d5bc5cc7cd74c635324",
+          "bytes": 1071,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/SwiftUI Siri Waveform.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/WebRTC.txt",
+          "sha256": "843529896bae499c92af3ecade86855128f930334ba97530695ccecef56e966d",
+          "bytes": 2992,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/WebRTC.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/libsodium.txt",
+          "sha256": "508a76d186356c0dd807a670ef510964f8724557024796a2c426c6c0e19ab683",
+          "bytes": 823,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/libsodium.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/llama.cpp.txt",
+          "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
+          "bytes": 1078,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/llama.cpp.txt"
+        },
+        {
+          "path": "apps/ios/Resources/Licenses/str0m.txt",
+          "sha256": "536ba4c3e6fe172ab630d7fa028889300c5a303a76fe213245bfcfe6a430e333",
+          "bytes": 502018,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/Resources/Licenses/str0m.txt"
+        },
+        {
+          "path": "apps/ios/ThirdParty/ESPProvision/LICENSE",
+          "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+          "bytes": 11356,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/ios/ThirdParty/ESPProvision/LICENSE"
+        },
+        {
+          "path": "apps/linux/src-tauri/updater-plugin/LICENSE.spdx",
+          "sha256": "eb8a6c84630461b352badcab1dbe5d0168c56d377358b2b8c86b51003272d5ef",
+          "bytes": 888,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/linux/src-tauri/updater-plugin/LICENSE.spdx"
+        },
+        {
+          "path": "apps/linux/src-tauri/updater-plugin/LICENSE_APACHE-2.0",
+          "sha256": "0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9",
+          "bytes": 10173,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/linux/src-tauri/updater-plugin/LICENSE_APACHE-2.0"
+        },
+        {
+          "path": "apps/linux/src-tauri/updater-plugin/LICENSE_MIT",
+          "sha256": "89ff9689dcf9dd53968785d05a26f7898bb169dbfcada8d032b3e68cf0d55607",
+          "bytes": 1089,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/linux/src-tauri/updater-plugin/LICENSE_MIT"
+        },
+        {
+          "path": "apps/macos/Sources/OpenClaw/Resources/DeviceModels/LICENSE.apple-device-identifiers.txt",
+          "sha256": "d0540793459c1549debd39e393b459273a9404af680ec7b29517b1b39d0a50ec",
+          "bytes": 1074,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/macos/Sources/OpenClaw/Resources/DeviceModels/LICENSE.apple-device-identifiers.txt"
+        },
+        {
+          "path": "apps/macos/Sources/OpenClaw/Resources/DeviceModels/NOTICE.md",
+          "sha256": "1785ac0884e0deac5939bae8b49db075da8486380b0bd54b15eaca2c85b3259b",
+          "bytes": 413,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/macos/Sources/OpenClaw/Resources/DeviceModels/NOTICE.md"
+        },
+        {
+          "path": "apps/macos/Sources/OpenClaw/Resources/ProviderIcons/ATTRIBUTION.md",
+          "sha256": "08f98f79be36d70b334e2361a4105aa0e2f0a95635ff8c93cebbfe745f87b473",
+          "bytes": 1811,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/macos/Sources/OpenClaw/Resources/ProviderIcons/ATTRIBUTION.md"
+        },
+        {
+          "path": "apps/macos/Sources/OpenClaw/Resources/ProviderIcons/NOTICE.md",
+          "sha256": "359646742269ab493af0b2d62f3f5420d4320143e9f23dcd4a4ca89cf5799d91",
+          "bytes": 1897,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/macos/Sources/OpenClaw/Resources/ProviderIcons/NOTICE.md"
+        },
+        {
+          "path": "apps/swabble/LICENSE",
+          "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+          "bytes": 1076,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/apps/swabble/LICENSE"
+        },
+        {
+          "path": "crates/openclaw-iroh-ffi/LICENSE",
+          "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+          "bytes": 1076,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/crates/openclaw-iroh-ffi/LICENSE"
+        },
+        {
+          "path": "extensions/beam/packet-contract/LICENSE",
+          "sha256": "6ae2daf92d73e912aef033d56ce374df997ae0ad1d88ca9ef76f0c11123aae27",
+          "bytes": 1065,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/extensions/beam/packet-contract/LICENSE"
+        },
+        {
+          "path": "extensions/facetime/LICENSE",
+          "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+          "bytes": 1076,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/extensions/facetime/LICENSE"
+        },
+        {
+          "path": "extensions/facetime/THIRD_PARTY_NOTICES.md",
+          "sha256": "68caecca634aa9921d1d23acf6e9ac4c4a123228fac17f4eab78768e1294dcda",
+          "bytes": 788,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/extensions/facetime/THIRD_PARTY_NOTICES.md"
+        },
+        {
+          "path": "extensions/knowledge/THIRD_PARTY_NOTICES.md",
+          "sha256": "1583027426af62085aa2785f0c5aba85737eacb225b70339b3151968efa29b1b",
+          "bytes": 16630,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/extensions/knowledge/THIRD_PARTY_NOTICES.md"
+        },
+        {
+          "path": "extensions/skill-workshop/src/notice.ts",
+          "sha256": "1ec9a348f0b3a435ce4756a86eeef0c5c90df6ba697b9b46e1a1e8b4f07cfab1",
+          "bytes": 771,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/extensions/skill-workshop/src/notice.ts"
+        },
+        {
+          "path": "extensions/typesafe/LICENSE",
+          "sha256": "73571b25326281d369087f469842c02444fe39faaecebda4d82ed21ff3a1c29d",
+          "bytes": 1170,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/extensions/typesafe/LICENSE"
+        },
+        {
+          "path": "packages/ai/LICENSE",
+          "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+          "bytes": 1076,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/packages/ai/LICENSE"
+        },
+        {
+          "path": "packages/gateway-client/LICENSE",
+          "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+          "bytes": 1076,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/packages/gateway-client/LICENSE"
+        },
+        {
+          "path": "packages/gateway-protocol/LICENSE",
+          "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+          "bytes": 1076,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/packages/gateway-protocol/LICENSE"
+        },
+        {
+          "path": "packages/mermaid-renderer/native/NOTICE.txt",
+          "sha256": "8fa2c2d1c8534983370570b9646fe07a25ee8afad54b37f3abb7bec67544dde2",
+          "bytes": 13527,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/packages/mermaid-renderer/native/NOTICE.txt"
+        },
+        {
+          "path": "scripts/lib/codex-live-docker-security/LICENSE",
+          "sha256": "7c87873291f289713ac5df48b1f2010eb6963752bbd6b530416ab99fc37914a8",
+          "bytes": 10765,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/scripts/lib/codex-live-docker-security/LICENSE"
+        },
+        {
+          "path": "scripts/lib/codex-live-docker-security/NOTICE",
+          "sha256": "b40ec5b16182103ef1cd69d42a21c98369e35bd483b3973902da4807c0755446",
+          "bytes": 642,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/scripts/lib/codex-live-docker-security/NOTICE"
+        },
+        {
+          "path": "skills/skill-creator/license.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "bytes": 11358,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/skills/skill-creator/license.txt"
+        },
+        {
+          "path": "src/agents/blobster-fixtures/LICENSE.txt",
+          "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+          "bytes": 1076,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/src/agents/blobster-fixtures/LICENSE.txt"
+        },
+        {
+          "path": "test/fixtures/beam-live-handoff-client/LICENSE",
+          "sha256": "6ae2daf92d73e912aef033d56ce374df997ae0ad1d88ca9ef76f0c11123aae27",
+          "bytes": 1065,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/test/fixtures/beam-live-handoff-client/LICENSE"
+        },
+        {
+          "path": "ui/public/cloud-provider-icons/LICENSE-devicon",
+          "sha256": "121194741d4a915b9f5890fdd6dd95121f9b1f816517c792358d72d7c838d664",
+          "bytes": 1072,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/ui/public/cloud-provider-icons/LICENSE-devicon"
+        },
+        {
+          "path": "ui/public/cloud-provider-icons/LICENSE-simple-icons",
+          "sha256": "9046848b63a5c92bff14e4accca80bd987e0623b74adf9226ce5198d312b79d5",
+          "bytes": 6569,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/ui/public/cloud-provider-icons/LICENSE-simple-icons"
+        },
+        {
+          "path": "ui/public/provider-icons/ATTRIBUTION.md",
+          "sha256": "4b976bd8c0340b16a1549fb05aacb9bfa35d3bf657692474271f77ec53c0313d",
+          "bytes": 9973,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/ui/public/provider-icons/ATTRIBUTION.md"
+        },
+        {
+          "path": "ui/public/provider-icons/NOTICE.md",
+          "sha256": "9a53371da3fdb78180dd771b951b4184806d90232cbbecf9734c08ac2fbc5957",
+          "bytes": 908,
+          "archive_member": "openclaw-bce9a7ba5922ae0b455fb348857fe4ca6220a0d8/ui/public/provider-icons/NOTICE.md"
+        }
+      ],
+      "archive_file_count": 68451,
+      "symlink_members": [
+        ".agents/skills/CLAUDE.md",
+        ".claude/skills",
+        "apps/macos/Tests/OpenClawIPCTests/GatewayTLSStoreFixture.swift"
+      ],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 278801985,
+      "verified_at_utc": "2026-12-01T03:38:08.823951+00:00",
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    },
+    {
+      "id": "modelcontextprotocol--python-sdk",
+      "url": "https://github.com/modelcontextprotocol/python-sdk",
+      "revision": "77001c96f9507be0f4d009b83210a384a5e08bda",
+      "commit_url": "https://github.com/modelcontextprotocol/python-sdk/commit/77001c96f9507be0f4d009b83210a384a5e08bda",
+      "commit_date_utc": "2026-11-05T10:45:39Z",
+      "selection": "default-branch HEAD snapshot",
+      "archive_url": "https://codeload.github.com/modelcontextprotocol/python-sdk/zip/77001c96f9507be0f4d009b83210a384a5e08bda",
+      "archive_path": "archives/modelcontextprotocol--python-sdk/77001c96f9507be0f4d009b83210a384a5e08bda.zip",
+      "archive_sha256": "2a002a07014187e792c452a447ed65abd89288ffeb7062fa08819a94ed49ab0a",
+      "acquisition_status": "acquired",
+      "usage": "isolated reference; no runtime integration",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "compatibility": "pending integration decision and component-specific review",
+      "runtime_installed": false,
+      "binaries_executed": false,
+      "license_files": [
+        {
+          "path": "LICENSE",
+          "sha256": "5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d",
+          "bytes": 1071,
+          "archive_member": "python-sdk-77001c96f9507be0f4d009b83210a384a5e08bda/LICENSE",
+          "retained_license_path": "licenses/modelcontextprotocol--python-sdk/LICENSE"
+        }
+      ],
+      "archive_file_count": 1726,
+      "symlink_members": [],
+      "gitmodules": null,
+      "lfs_attributes": null,
+      "archive_bytes": 5633725,
+      "verified_at_utc": "2026-12-01T03:38:43.696594+00:00",
+      "declared_top_level_license": "MIT",
+      "reuse_decision": "isolated_reference",
+      "aera_runtime_integrated": false,
+      "source_tools_executed": []
+    }
+  ],
+  "expected_repository_urls": [
+    "https://github.com/GnuCash-Pocket/gnucash-android",
+    "https://github.com/joshuabach/gnucash-web",
+    "https://github.com/sdementen/piecash",
+    "https://github.com/frappe/erpnext",
+    "https://github.com/frappe/hrms",
+    "https://github.com/frappe/frappe",
+    "https://github.com/Payroll-Engine/PayrollEngine",
+    "https://github.com/actualbudget/actual",
+    "https://github.com/simplefin/simplefin-example",
+    "https://github.com/plaid/plaid-python",
+    "https://github.com/IntuitDeveloper/QBXML_SDK_Samples",
+    "https://github.com/IntuitDeveloper/SampleApp-QuickBooksV3API-Python",
+    "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+    "https://github.com/morluto/rea",
+    "https://github.com/PaddlePaddle/PaddleOCR",
+    "https://github.com/ollama/ollama",
+    "https://github.com/openclaw/openclaw",
+    "https://github.com/modelcontextprotocol/python-sdk"
+  ],
+  "storage_policy": "P: only",
+  "source_storage": "Complete pinned source ZIPs; root licenses separately retained.",
+  "submodules_and_lfs": "Submodule contents and LFS payloads are not obtained by source archives.",
+  "created_at_utc": "2026-12-01T03:21:47.352572+00:00",
+  "last_operation": {
+    "command": "snapshot",
+    "completed_at_utc": "2026-12-01T03:47:13.019122+00:00",
+    "repositories": 18,
+    "failures": [],
+    "success": true
+  },
+  "last_snapshot_at_utc": "2026-12-01T03:47:13.019316+00:00",
+  "reviewed_at_utc": "2026-12-01T03:55:42.595913+00:00",
+  "runtime_status_definition": "runtime_installed describes the Aera application runtime; development source tools are recorded separately."
+}

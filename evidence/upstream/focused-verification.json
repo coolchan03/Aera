@@ -1,0 +1,21 @@
+{
+  "checks": [
+    {
+      "check": "unit-tests",
+      "exit_code": 0
+    },
+    {
+      "check": "design-token-check",
+      "exit_code": 0
+    },
+    {
+      "check": "design-system-generation",
+      "exit_code": 1
+    }
+  ],
+  "ui_files_verified": 50,
+  "missing_artifacts": [
+    "design-system/aera/MASTER.md"
+  ],
+  "source_archive_verification": "Run separately after all 18 acquisition jobs finish."
+}

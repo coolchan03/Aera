@@ -1,0 +1,141 @@
+{
+  "reviewed_at_utc": "2026-12-01T03:55:42.595913+00:00",
+  "scope": "Top-level declarations and intended use; future component/distribution compatibility remains pending.",
+  "repositories": [
+    {
+      "id": "gnucash-pocket--gnucash-android",
+      "revision": "3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501",
+      "license": "Apache-2.0",
+      "notice_files": 1,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "joshuabach--gnucash-web",
+      "revision": "0b1769c7727a098a3a80e6522744bfe0f5e898d9",
+      "license": "GPL-3.0-or-later",
+      "notice_files": 1,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "sdementen--piecash",
+      "revision": "20c2f847e6ba780169a9df233fe0291592cb5ef5",
+      "license": "MIT",
+      "notice_files": 1,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "frappe--erpnext",
+      "revision": "8e58d95b6f88ff7666ad4497321e0eaed991f3aa",
+      "license": "GPL-3.0 text",
+      "notice_files": 2,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "frappe--hrms",
+      "revision": "0cc0a84c4e59e6963be852edbfaf11852e588ce4",
+      "license": "GPL-3.0 text",
+      "notice_files": 1,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "frappe--frappe",
+      "revision": "42eb50e3f2e0598723c2cf712842fb47d34129af",
+      "license": "MIT",
+      "notice_files": 13,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "payroll-engine--payrollengine",
+      "revision": "12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be",
+      "license": "MIT",
+      "notice_files": 1,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "actualbudget--actual",
+      "revision": "65b7beca7658bb23c5692e92701b8ce34e6accf3",
+      "license": "MIT",
+      "notice_files": 3,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "simplefin--simplefin-example",
+      "revision": "76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8",
+      "license": null,
+      "notice_files": 0,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "plaid--plaid-python",
+      "revision": "a7deb7b5298a4154c17cef39769450a68eb14351",
+      "license": "MIT",
+      "notice_files": 1,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "intuitdeveloper--qbxml_sdk_samples",
+      "revision": "86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67",
+      "license": "Apache-2.0",
+      "notice_files": 2,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "intuitdeveloper--sampleapp-quickbooksv3api-python",
+      "revision": "c8f452a8c3e0a25509337f5ef2d1babc4180afe5",
+      "license": "Apache-2.0",
+      "notice_files": 3,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "nextlevelbuilder--ui-ux-pro-max-skill",
+      "revision": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+      "license": "MIT",
+      "notice_files": 3,
+      "reuse_decision": "project_local_development_tool"
+    },
+    {
+      "id": "morluto--rea",
+      "revision": "ff3c1d23b4e63f5fac48081bf13a667d0c835da8",
+      "license": "MIT",
+      "notice_files": 30,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "paddlepaddle--paddleocr",
+      "revision": "dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf",
+      "license": "Apache-2.0",
+      "notice_files": 5,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "ollama--ollama",
+      "revision": "07798c63ed74a0ec8bfec0d825b01df8350f9bdc",
+      "license": "MIT",
+      "notice_files": 3,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "openclaw--openclaw",
+      "revision": "bce9a7ba5922ae0b455fb348857fe4ca6220a0d8",
+      "license": "MIT",
+      "notice_files": 89,
+      "reuse_decision": "isolated_reference"
+    },
+    {
+      "id": "modelcontextprotocol--python-sdk",
+      "revision": "77001c96f9507be0f4d009b83210a384a5e08bda",
+      "license": "MIT",
+      "notice_files": 1,
+      "reuse_decision": "isolated_reference"
+    }
+  ],
+  "ui_files_verified": 50,
+  "ui_generator_revision": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+  "generated_master_sha256": "a3dd1fa3d8cba8025966f6d156f58ef013bd6fad8ea68180964a38c3e2a4d124",
+  "generator_queries": [
+    "accounting dashboard desktop",
+    "accounting dashboard"
+  ],
+  "generator_review": "Financial Dashboard/Minimalism match accepted as seed; marketing navigation, font downloads, and light-mode label overridden.",
+  "upstream_binaries_executed": false
+}

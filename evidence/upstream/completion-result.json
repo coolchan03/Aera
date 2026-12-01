@@ -1,0 +1,8 @@
+{
+  "generator_exit_code": 0,
+  "source_verify_exit_code": 0,
+  "repositories_reviewed": 18,
+  "ui_files_verified": 50,
+  "master_sha256": "a3dd1fa3d8cba8025966f6d156f58ef013bd6fad8ea68180964a38c3e2a4d124",
+  "persistence_resolution": "Explicitly authorized --force retry on the missing owned master; installed upstream files unchanged."
+}

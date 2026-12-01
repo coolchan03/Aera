@@ -1,0 +1,19 @@
+VERIFY gnucash-pocket--gnucash-android 3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501
+VERIFY joshuabach--gnucash-web 0b1769c7727a098a3a80e6522744bfe0f5e898d9
+VERIFY sdementen--piecash 20c2f847e6ba780169a9df233fe0291592cb5ef5
+VERIFY frappe--erpnext 8e58d95b6f88ff7666ad4497321e0eaed991f3aa
+VERIFY frappe--hrms 0cc0a84c4e59e6963be852edbfaf11852e588ce4
+VERIFY frappe--frappe 42eb50e3f2e0598723c2cf712842fb47d34129af
+VERIFY payroll-engine--payrollengine 12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be
+VERIFY actualbudget--actual 65b7beca7658bb23c5692e92701b8ce34e6accf3
+VERIFY simplefin--simplefin-example 76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8
+VERIFY plaid--plaid-python a7deb7b5298a4154c17cef39769450a68eb14351
+VERIFY intuitdeveloper--qbxml_sdk_samples 86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67
+VERIFY intuitdeveloper--sampleapp-quickbooksv3api-python c8f452a8c3e0a25509337f5ef2d1babc4180afe5
+VERIFY nextlevelbuilder--ui-ux-pro-max-skill 8dcc92c1970fa40d204dcdcce42bda9862371501
+VERIFY morluto--rea ff3c1d23b4e63f5fac48081bf13a667d0c835da8
+VERIFY paddlepaddle--paddleocr dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf
+VERIFY ollama--ollama 07798c63ed74a0ec8bfec0d825b01df8350f9bdc
+VERIFY openclaw--openclaw bce9a7ba5922ae0b455fb348857fe4ca6220a0d8
+VERIFY modelcontextprotocol--python-sdk 77001c96f9507be0f4d009b83210a384a5e08bda
+{"command": "verify", "completed_at_utc": "2026-12-01T04:00:42.509892+00:00", "repositories": 18, "failures": [], "success": true}
