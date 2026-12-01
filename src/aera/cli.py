@@ -1,0 +1,144 @@
+"""Small JSON command-line workflow for synthetic foundation companies."""
+import argparse
+from dataclasses import asdict
+from datetime import date
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import sys
+
+from .company import CompanyService, command_from_dict, company_path, list_companies
+from .engine import GnuCashEngine, NativeEngineError, NativeRuntimeUnavailable
+from .storage import CompanyStore
+from .templates import TEMPLATES
+from .validation import ValidationError
+
+def _reject_nonfinite(value):
+    raise ValueError("Nonfinite JSON values are unsupported.")
+
+def _json_file(path):
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"), parse_constant=_reject_nonfinite)
+
+def _print(value, stream=None):
+    print(json.dumps(value, ensure_ascii=True, allow_nan=False, indent=2), file=stream or sys.stdout)
+
+def _engine(args):
+    return GnuCashEngine(Path(args.gnucash_python), Path(args.stage_root),
+                         module_paths=args.module_path, dll_paths=args.dll_path)
+
+def parser():
+    command = argparse.ArgumentParser(
+        prog="aera", description="Aera foundation: plaintext synthetic companies; native GnuCash required for ledger work.")
+    default_runtime = r"P:\AeraToolchains\msys64\ucrt64\bin\python.exe"
+    command.add_argument("--gnucash-python", default=os.environ.get("AERA_GNUCASH_PYTHON", default_runtime))
+    command.add_argument("--stage-root", default=str(Path(__file__).resolve().parents[2] / ".runtime" / "native"))
+    command.add_argument("--module-path", action="append",
+                         default=[p for p in os.environ.get("AERA_GNUCASH_MODULE_PATH", "").split(os.pathsep) if p])
+    command.add_argument("--dll-path", action="append",
+                         default=[p for p in os.environ.get("AERA_GNUCASH_DLL_PATH", "").split(os.pathsep) if p])
+    actions = command.add_subparsers(dest="action", required=True)
+    actions.add_parser("templates", help="Show empty starter account charts.")
+    create = actions.add_parser("create", help="Create a new native-backed company without opening balances.")
+    create.add_argument("path")
+    create.add_argument("--name", required=True)
+    create.add_argument("--template", choices=tuple(TEMPLATES), default="business")
+    create.add_argument("--currency", default="USD")
+    create.add_argument("--fiscal-start-month", type=int, default=1)
+    listing = actions.add_parser("list", help="List .aera company metadata in a directory.")
+    listing.add_argument("directory")
+    info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
+    info.add_argument("path")
+    info.add_argument("--native", action="store_true")
+    for action in ("validate", "post"):
+        posting = actions.add_parser(action, help="Validate or approve one ordinary same-currency journal.")
+        posting.add_argument("path")
+        posting.add_argument("posting_json")
+        if action == "post":
+            posting.add_argument("--expected-generation", type=int, required=True)
+            posting.add_argument("--actor", required=True)
+            posting.add_argument("--approve", action="store_true")
+            posting.add_argument("--draft-id")
+            posting.add_argument("--draft-revision", type=int)
+    draft_save = actions.add_parser("draft-save", help="Autosave incomplete JSON without affecting the ledger.")
+    draft_save.add_argument("path")
+    draft_save.add_argument("draft_id")
+    draft_save.add_argument("draft_json")
+    draft_save.add_argument("--expected-revision", type=int, required=True)
+    draft_show = actions.add_parser("draft-show", help="Read an autosaved draft.")
+    draft_show.add_argument("path")
+    draft_show.add_argument("draft_id")
+    close = actions.add_parser("close-period", help="Close posting dates through an inclusive date.")
+    close.add_argument("path")
+    close.add_argument("closed_through")
+    close.add_argument("--expected-generation", type=int, required=True)
+    close.add_argument("--actor", required=True)
+    close.add_argument("--approve", action="store_true")
+    return command
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        if args.action == "templates":
+            result = {name: [asdict(a) for a in accounts] for name, accounts in TEMPLATES.items()}
+        elif args.action == "list":
+            result = list_companies(args.directory)
+        elif args.action == "create":
+            store = CompanyService(_engine(args)).create(
+                args.path, name=args.name, template=args.template, currency=args.currency,
+                fiscal_year_start_month=args.fiscal_start_month)
+            snapshot = store.read()
+            result = {"path": str(store.path), "metadata": snapshot.metadata,
+                      "generation": snapshot.generation, "payload_hash": snapshot.payload_hash}
+        elif args.action == "info":
+            snapshot = CompanyStore(company_path(args.path)).read()
+            result = {"metadata": snapshot.metadata, "generation": snapshot.generation,
+                      "payload_hash": snapshot.payload_hash,
+                      "closed_through": snapshot.closed_through.isoformat() if snapshot.closed_through else None}
+            if args.native:
+                result["native"] = _engine(args).inspect(snapshot.native_payload, snapshot.metadata).details
+        elif args.action in ("validate", "post"):
+            posting = command_from_dict(_json_file(args.posting_json))
+            service = CompanyService(_engine(args))
+            if args.action == "validate":
+                checked = service.validate(args.path, posting)
+                result = {**checked.as_dict(), "request_hash": checked.request_hash}
+            else:
+                receipt = service.post(args.path, posting, expected_generation=args.expected_generation,
+                                       actor=args.actor, approved=args.approve,
+                                       draft_id=args.draft_id, draft_revision=args.draft_revision)
+                result = asdict(receipt)
+        elif args.action == "draft-save":
+            revision = CompanyStore(company_path(args.path)).save_draft(
+                args.draft_id, _json_file(args.draft_json), args.expected_revision)
+            result = {"draft_id": args.draft_id, "revision": revision}
+        elif args.action == "draft-show":
+            result = CompanyStore(company_path(args.path)).get_draft(args.draft_id)
+            if result is None:
+                raise ValueError("Draft was not found.")
+        elif args.action == "close-period":
+            if not args.approve:
+                raise PermissionError("Closing a period requires explicit approval.")
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", args.closed_through):
+                raise ValueError("Use a YYYY-MM-DD close date.")
+            generation = CompanyStore(company_path(args.path)).close_period(
+                date.fromisoformat(args.closed_through), actor=args.actor,
+                expected_generation=args.expected_generation)
+            result = {"generation": generation, "closed_through": args.closed_through}
+        else:
+            raise ValueError("Unsupported command.")
+        _print(result)
+        return 0
+    except ValidationError as error:
+        _print({"error": "validation", "issues": [asdict(issue) for issue in error.issues]}, sys.stderr)
+        return 2
+    except NativeRuntimeUnavailable as error:
+        _print({"error": "native_runtime_unavailable", "message": str(error)}, sys.stderr)
+        return 3
+    except NativeEngineError as error:
+        _print({"error": "native_failure", "message": str(error)}, sys.stderr)
+        return 4
+    except (OSError, ValueError, PermissionError, sqlite3.Error) as error:
+        _print({"error": type(error).__name__, "message": str(error)}, sys.stderr)
+        return 2

@@ -1,0 +1,408 @@
+"""Real native tests. These are not replaced by a fake accounting backend."""
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from uuid import uuid4
+from aera.company import CompanyService
+from aera.engine import GnuCashEngine
+from aera.models import PostingCommand, SplitInput
+from aera.storage import CompanyStore
+
+@unittest.skipUnless(os.environ.get("AERA_RUN_NATIVE") == "1",
+    "Native GnuCash build/capability gate is not enabled; this is not a passed integration test.")
+class NativeIntegrationTests(unittest.TestCase):
+    def test_create_post_save_reopen_and_invalid_post_preserve_native_book(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-company-", dir=runtime) as folder:
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage")
+            service = CompanyService(engine)
+            path = Path(folder) / "Native company.aera"
+            service.create(path, name="Native synthetic company")
+            initial = CompanyStore(path).read()
+            native = engine.inspect(initial.native_payload, initial.metadata)
+            cash = next(a for a in native.book.accounts if a.account_type == "BANK" and not a.placeholder)
+            income = next(a for a in native.book.accounts if a.account_type == "INCOME" and not a.placeholder)
+            entry = PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-11-30",
+                "USD", "Native integration receipt", (SplitInput(cash.account_id, "125.25"),
+                                                     SplitInput(income.account_id, "-125.25")))
+            result = service.post(path, entry, expected_generation=0, actor="synthetic-test", approved=True)
+            reopened = CompanyStore(path).read()
+            self.assertEqual(reopened.generation, 1)
+            details = engine.inspect(reopened.native_payload, reopened.metadata)
+            self.assertIn(result.native_transaction_id, {t["id"] for t in details.details["transactions"]})
+            cash_balance = details.details["balances"][cash.account_id]
+            self.assertEqual(cash_balance["num"] * 100, 12525 * cash_balance["denom"])
+            self.assertEqual(len(native.book.accounts), len(details.book.accounts))
+            self.assertEqual(len(details.details["transactions"]), 1)
+            transaction = details.details["transactions"][0]
+            self.assertEqual(transaction["posted_on"], "2026-11-30")
+            self.assertEqual(transaction["currency"], "USD")
+            self.assertEqual(len(transaction["splits"]), 2)
+            expected = {cash.account_id: 12525, income.account_id: -12525}
+            for split in transaction["splits"]:
+                value, amount = split["value"], split["amount"]
+                self.assertEqual(value["num"] * 100, expected[split["account_id"]] * value["denom"])
+                self.assertEqual(amount["num"] * 100, expected[split["account_id"]] * amount["denom"])
+            self.assertFalse(any(p.name.startswith("aera-native-") for p in (Path(folder) / "stage").iterdir()))
+            retry = service.post(path, entry, expected_generation=0, actor="synthetic-test", approved=True)
+            self.assertEqual(retry, result)
+            bad = PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-11-30",
+                "USD", "Invalid receipt", (SplitInput(cash.account_id, "1"), SplitInput(income.account_id, "-2")))
+            with self.assertRaises(ValueError):
+                service.post(path, bad, expected_generation=1, actor="synthetic-test", approved=True)
+            self.assertEqual(CompanyStore(path).read().payload_hash, reopened.payload_hash)
+
+
+# These protocol tests use controlled worker responses. They do not replace the
+# real GnuCash integration test above or claim native ledger verification.
+from copy import deepcopy
+from dataclasses import asdict
+from datetime import date
+from unittest.mock import patch
+
+from aera.company import CompanyProfile
+from aera.engine import NativeEngineError, NativeResult
+from aera.models import AccountView, BookView, ValidatedPosting, ValidatedSplit
+from aera.templates import TemplateAccount
+
+_PROTOCOL_COMPANY = "11111111-1111-4111-8111-111111111111"
+_PROTOCOL_ROOT = "c" * 32
+_PROTOCOL_CASH = "a" * 32
+_PROTOCOL_INCOME = "b" * 32
+_PROTOCOL_TX = "d" * 32
+
+def _protocol_snapshot(posted):
+    accounts = (
+        AccountView(_PROTOCOL_ROOT, _PROTOCOL_COMPANY, "USD", 100, "ROOT", True),
+        AccountView(_PROTOCOL_CASH, _PROTOCOL_COMPANY, "USD", 100, "BANK"),
+        AccountView(_PROTOCOL_INCOME, _PROTOCOL_COMPANY, "USD", 100, "INCOME"),
+    )
+    book = BookView(_PROTOCOL_COMPANY, "USD", 100, accounts)
+    details = {
+        "accounts": [
+            {"id": _PROTOCOL_ROOT, "name": "Synthetic protocol", "code": "",
+             "description": "Aera company " + _PROTOCOL_COMPANY, "type": "ROOT",
+             "parent_id": None, "currency": "USD", "fraction": 100,
+             "placeholder": True, "hidden": False},
+            {"id": _PROTOCOL_CASH, "name": "Cash", "code": "1010", "description": "",
+             "type": "BANK", "parent_id": _PROTOCOL_ROOT, "currency": "USD",
+             "fraction": 100, "placeholder": False, "hidden": False},
+            {"id": _PROTOCOL_INCOME, "name": "Income", "code": "4100", "description": "",
+             "type": "INCOME", "parent_id": _PROTOCOL_ROOT, "currency": "USD",
+             "fraction": 100, "placeholder": False, "hidden": False}],
+        "transactions": [],
+        "balances": {_PROTOCOL_ROOT: {"num": 0, "denom": 1},
+                     _PROTOCOL_CASH: {"num": 12525 if posted else 0, "denom": 100},
+                     _PROTOCOL_INCOME: {"num": -12525 if posted else 0, "denom": 100}},
+        "runtime": {"name": "GnuCash", "version": "5.17", "revision": "5.17", "build_id": "test-protocol"},
+    }
+    if posted:
+        details["transactions"] = [{
+            "id": _PROTOCOL_TX, "posted_on": "2026-11-30",
+            "entered_at": "2026-11-30T10:00:00", "currency": "USD",
+            "description": "Synthetic receipt", "number": "", "notes": None,
+            "read_only": None, "closing": False, "type": "\x00",
+            "splits": [
+                {"id": "e" * 32, "account_id": _PROTOCOL_CASH,
+                 "value": {"num": 12525, "denom": 100}, "amount": {"num": 12525, "denom": 100},
+                 "memo": "", "action": "", "reconcile": "n", "reconciled_at": "1970-01-01T00:00:00"},
+                {"id": "f" * 32, "account_id": _PROTOCOL_INCOME,
+                 "value": {"num": -12525, "denom": 100}, "amount": {"num": -12525, "denom": 100},
+                 "memo": "", "action": "", "reconcile": "n", "reconciled_at": "1970-01-01T00:00:00"}],
+        }]
+    return NativeResult(b"TEST-ONLY-CANDIDATE-NATIVE-BYTES", book,
+                        _PROTOCOL_TX if posted else None, details)
+
+class _ProtocolEngine(GnuCashEngine):
+    def __init__(self, candidate, reopened):
+        root = Path(__file__).parents[1] / ".runtime"
+        super().__init__(root / "protocol-unused-python.exe", root / "protocol-unused-stage",
+                         module_paths=(), dll_paths=())
+        self.candidate, self.reopened = candidate, reopened
+        self.operations = []
+
+    def _run(self, operation, metadata, payload, **arguments):
+        self.operations.append(operation)
+        if operation == "inspect":
+            if payload != self.candidate.native_payload:
+                raise AssertionError("The exact saved candidate must be reopened.")
+            return self.reopened
+        if operation not in ("create", "post"):
+            raise AssertionError("Unexpected worker operation.")
+        return self.candidate
+
+class NativeProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.profile = CompanyProfile(_PROTOCOL_COMPANY, "Synthetic protocol", "business", "USD", 1)
+        self.posting = ValidatedPosting(
+            "33333333-3333-4333-8333-333333333333", _PROTOCOL_COMPANY, date(2026, 11, 30),
+            "USD", 100, "Synthetic receipt",
+            (ValidatedSplit(_PROTOCOL_CASH, 12525, ""), ValidatedSplit(_PROTOCOL_INCOME, -12525, "")))
+
+    def test_create_rejects_changed_saved_snapshot_before_returning(self):
+        candidate = _protocol_snapshot(False)
+        details = deepcopy(candidate.details)
+        details["accounts"][0]["name"] = "Changed during save"
+        reopened = NativeResult(candidate.native_payload, candidate.book, details=details)
+        engine = _ProtocolEngine(candidate, reopened)
+        template = (TemplateAccount("1010", "Cash", "BANK"), TemplateAccount("4100", "Income", "INCOME"))
+        with self.assertRaises(NativeEngineError):
+            engine.create(self.profile, template)
+
+    def test_post_rejects_changed_root_transaction_or_balance(self):
+        for change in ("root", "transaction", "balance", "reconcile_date"):
+            candidate = _protocol_snapshot(True)
+            details = deepcopy(candidate.details)
+            if change == "root":
+                details["accounts"][0]["name"] = "Changed root"
+            elif change == "transaction":
+                details["transactions"][0]["description"] = "Changed transaction"
+            elif change == "reconcile_date":
+                details["transactions"][0]["splits"][0]["reconciled_at"] = "2026-11-30T00:00:00"
+            else:
+                details["balances"][_PROTOCOL_CASH]["num"] = 12526
+            reopened = NativeResult(candidate.native_payload, candidate.book, details=details)
+            engine = _ProtocolEngine(candidate, reopened)
+            with self.subTest(change=change), self.assertRaises(NativeEngineError):
+                engine.post(b"TEST-ONLY-PRIOR-BYTES", asdict(self.profile), self.posting)
+
+    def test_post_accepts_equivalent_rationals_and_returns_reopened_state(self):
+        candidate = _protocol_snapshot(True)
+        details = deepcopy(candidate.details)
+        details["balances"][_PROTOCOL_CASH] = {"num": 501, "denom": 4}
+        details["balances"][_PROTOCOL_INCOME] = {"num": -501, "denom": 4}
+        reopened = NativeResult(candidate.native_payload, candidate.book, details=details)
+        engine = _ProtocolEngine(candidate, reopened)
+        result = engine.post(b"TEST-ONLY-PRIOR-BYTES", asdict(self.profile), self.posting)
+        self.assertEqual(engine.operations, ["post", "inspect"])
+        self.assertEqual(result.details["balances"][_PROTOCOL_CASH], {"num": 501, "denom": 4})
+        self.assertEqual(result.transaction_id, _PROTOCOL_TX)
+        self.assertEqual(result.native_payload, candidate.native_payload)
+
+    def test_worker_environment_removes_host_lot_scrubbing_opt_in(self):
+        result = _protocol_snapshot(False)
+        engine = _ProtocolEngine(result, result)
+        with patch.dict(os.environ, {"GNC_AUTO_SCRUB_LOTS": "0"}, clear=True), patch.object(Path, "mkdir"):
+            child = engine._environment(engine.stage_root)
+            self.assertFalse("GNC_AUTO_SCRUB_LOTS" in child,
+                             "Host lot-scrubbing hook must not reach the worker.")
+            self.assertEqual(os.environ["GNC_AUTO_SCRUB_LOTS"], "0")
+            self.assertEqual(child["GSETTINGS_BACKEND"], "memory")
+
+
+class NativeEnvironmentTests(unittest.TestCase):
+    def environment(self, parent, *, module_paths=(), dll_paths=()):
+        root = Path(__file__).parents[1] / ".runtime" / "synthetic-environment"
+        engine = GnuCashEngine(root / "python" / "python.exe", root / "stage",
+                              module_paths=module_paths, dll_paths=dll_paths)
+        with patch.dict(os.environ, parent, clear=True), patch.object(Path, "mkdir"):
+            child = engine._environment(engine.stage_root)
+        return engine, child
+
+    def test_worker_environment_excludes_control_plane_api_key(self):
+        _, child = self.environment({
+            "CONTROL_PLANE_API_KEY": "AERA_SYNTHETIC_CONTROL_CREDENTIAL_FOR_TESTS_ONLY",
+            "AERA_UNRELATED_SERVICE_SETTING": "synthetic",
+        })
+        self.assertFalse("CONTROL_PLANE_API_KEY" in child,
+                         "The worker must exclude the synthetic service credential.")
+        self.assertFalse("AERA_UNRELATED_SERVICE_SETTING" in child,
+                         "Unrelated service configuration must not reach the native worker.")
+
+    def test_worker_environment_preserves_only_explicit_runtime_paths_and_settings(self):
+        root = Path(__file__).parents[1] / ".runtime" / "synthetic-environment"
+        system = root / "windows"
+        modules, libraries = root / "configured-modules", root / "configured-libraries"
+        engine, child = self.environment({
+            "SYSTEMROOT": str(system), "WINDIR": str(system),
+            "PATH": str(root / "unrelated-service-programs"),
+            "PYTHONHOME": str(root / "unrelated-python"),
+            "PYTHONPATH": str(root / "unrelated-modules"),
+            "GNC_HOME": str(root / "unrelated-gnucash"),
+            "GUILE_LOAD_PATH": str(root / "unrelated-guile"),
+            "GNC_AUTO_SCRUB_LOTS": "0",
+            "APPDATA": str(root / "unrelated-profile"),
+            "LOCALAPPDATA": str(root / "unrelated-local-profile"),
+            "USERPROFILE": str(root / "unrelated-user-profile"),
+        }, module_paths=(modules,), dll_paths=(libraries,))
+        folders = {"TEMP", "TMP", "TMPDIR", "GNC_DATA_HOME", "GNC_CONFIG_HOME",
+                   "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+                   "APPDATA", "LOCALAPPDATA", "USERPROFILE"}
+        allowed = folders | {"SYSTEMROOT", "WINDIR", "PATH", "PYTHONPATH",
+                             "PYTHONDONTWRITEBYTECODE", "PYTHONNOUSERSITE",
+                             "PYTHONUTF8", "GSETTINGS_BACKEND", "GUILE_AUTO_COMPILE"}
+        self.assertTrue(set(child) == allowed,
+                        "Only the documented runtime variable names may reach the worker.")
+        expected_path = os.pathsep.join((str(engine.python_executable.parent),
+                                        str(libraries.absolute()), str(system / "System32"), str(system)))
+        self.assertEqual(child["PATH"], expected_path)
+        self.assertEqual(child["PYTHONPATH"], str(modules.absolute()))
+        self.assertEqual(child["SYSTEMROOT"], str(system))
+        self.assertEqual(child["WINDIR"], str(system))
+        for name in folders:
+            self.assertEqual(child[name], str(engine.stage_root / name.lower()))
+        self.assertEqual(child["GSETTINGS_BACKEND"], "memory")
+        self.assertEqual(child["GUILE_AUTO_COMPILE"], "0")
+        self.assertEqual(child["PYTHONNOUSERSITE"], "1")
+        self.assertEqual(child["PYTHONDONTWRITEBYTECODE"], "1")
+        self.assertEqual(child["PYTHONUTF8"], "1")
+
+
+class NativeInspectionBoundaryTests(unittest.TestCase):
+    """Native-API-shaped fixtures only; these do not exercise real bindings."""
+
+    @staticmethod
+    def fixture(*, child_currency="USD", child_fraction=100, child_scu=100,
+                child_namespace="CURRENCY", root_scu=100, transaction_namespace=None,
+                transaction_currency="USD", transaction_fraction=100):
+        from types import SimpleNamespace
+        from datetime import datetime, timezone
+        kinds = ("ROOT", "BANK", "CASH", "ASSET", "LIABILITY", "CREDIT", "EQUITY",
+                 "INCOME", "EXPENSE", "RECEIVABLE", "PAYABLE", "STOCK", "MUTUAL", "TRADING")
+        transactions = []
+
+        class FixtureQuery:
+            def search_for(self, name):
+                if name != "Trans":
+                    raise AssertionError("Unexpected native query type.")
+            def set_book(self, book):
+                pass
+            def run(self):
+                return list(transactions)
+            def destroy(self):
+                pass
+
+        gnc = SimpleNamespace(Query=FixtureQuery, Transaction=lambda instance: instance, **{
+            "ACCT_TYPE_" + name: index for index, name in enumerate(kinds)})
+        descendants = []
+
+        def numeric(value):
+            return SimpleNamespace(check=lambda: 0, num=lambda: value, denom=lambda: 1)
+
+        def account(identity, kind, parent, currency, commodity_fraction, effective_scu,
+                    namespace="CURRENCY"):
+            commodity = SimpleNamespace(get_namespace=lambda: namespace,
+                get_mnemonic=lambda: currency, get_fraction=lambda: commodity_fraction)
+            return SimpleNamespace(
+                GetGUID=lambda: SimpleNamespace(to_string=lambda: identity),
+                GetDescription=lambda: ("Aera company " + _PROTOCOL_COMPANY) if kind == "ROOT" else "",
+                GetCommodity=lambda: commodity,
+                GetCommoditySCU=lambda: effective_scu,
+                GetCommoditySCUi=lambda: 0 if kind == "ROOT" else effective_scu,
+                GetType=lambda: getattr(gnc, "ACCT_TYPE_" + kind),
+                get_parent=lambda: parent,
+                GetPlaceholder=lambda: kind == "ROOT",
+                GetName=lambda: "Synthetic root" if kind == "ROOT" else "Synthetic account",
+                GetCode=lambda: "" if kind == "ROOT" else "1010",
+                GetHidden=lambda: False,
+                GetBalance=lambda: numeric(0),
+                get_descendants=lambda: list(descendants) if kind == "ROOT" else [])
+
+        root = account(_PROTOCOL_ROOT, "ROOT", None, "USD", 100, root_scu)
+        child = account(_PROTOCOL_CASH, "BANK", root, child_currency, child_fraction,
+                        child_scu, child_namespace)
+        descendants.append(child)
+        transaction = None
+        if transaction_namespace is not None:
+            stamp = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+            currency = SimpleNamespace(get_namespace=lambda: transaction_namespace,
+                get_mnemonic=lambda: transaction_currency, get_fraction=lambda: transaction_fraction)
+
+            def split(identity, value):
+                return SimpleNamespace(
+                    GetGUID=lambda: SimpleNamespace(to_string=lambda: identity),
+                    GetAccount=lambda: child, GetLot=lambda: None,
+                    GetValue=lambda: numeric(value), GetAmount=lambda: numeric(value),
+                    GetMemo=lambda: "", GetAction=lambda: "", GetReconcile=lambda: "n",
+                    GetDateReconciled=lambda: datetime(1970, 1, 1, tzinfo=timezone.utc))
+
+            splits = [split("e" * 32, 1), split("f" * 32, -1)]
+            transaction = SimpleNamespace(
+                GetCurrency=lambda: currency, GetSplitList=lambda: list(splits),
+                GetGUID=lambda: SimpleNamespace(to_string=lambda: _PROTOCOL_TX),
+                GetDate=lambda: stamp, GetDateEntered=lambda: stamp.replace(minute=1),
+                GetDescription=lambda: "Synthetic transaction unit fixture",
+                GetNum=lambda: "", GetNotes=lambda: None, GetReadOnly=lambda: None,
+                GetIsClosingTxn=lambda: False, GetTxnType=lambda: "\x00",
+                GetImbalanceValue=lambda: numeric(0))
+            transactions.append(transaction)
+        book = SimpleNamespace(use_trading_accounts=lambda: False,
+                               get_root_account=lambda: root, synthetic_transaction=transaction)
+        metadata = {"company_id": _PROTOCOL_COMPANY, "currency": "USD", "fraction": 100}
+        return gnc, book, metadata, root
+
+    def test_inspection_rejects_foreign_currency_and_unsupported_namespace(self):
+        from aera._gnucash_worker import NativeInvariantError, state
+        for changes in ({"child_currency": "EUR"}, {"child_namespace": "UNSUPPORTED"}):
+            with self.subTest(changes=changes), self.assertRaises(NativeInvariantError):
+                gnc, book, metadata, _ = self.fixture(**changes)
+                state(gnc, book, metadata)
+
+    def test_inspection_rejects_commodity_fraction_or_effective_scu_mismatch(self):
+        from aera._gnucash_worker import NativeInvariantError, state
+        for changes in ({"child_fraction": 1000}, {"child_scu": 1000}, {"root_scu": 1000}):
+            with self.subTest(changes=changes), self.assertRaises(NativeInvariantError):
+                gnc, book, metadata, _ = self.fixture(**changes)
+                state(gnc, book, metadata)
+
+    def test_inspection_preserves_structural_root_and_uses_effective_scu(self):
+        from aera._gnucash_worker import state
+        gnc, book, metadata, root = self.fixture()
+        self.assertEqual(root.GetCommoditySCUi(), 0)
+        self.assertEqual(root.GetCommoditySCU(), 100)
+        view, details, objects = state(gnc, book, metadata)
+        structural = next(item for item in view["accounts"] if item["account_id"] == _PROTOCOL_ROOT)
+        self.assertEqual(structural["account_type"], "ROOT")
+        self.assertTrue(structural["placeholder"])
+        self.assertEqual(structural["currency"], "USD")
+        self.assertEqual(structural["fraction"], 100)
+        self.assertEqual(set(objects), {_PROTOCOL_ROOT, _PROTOCOL_CASH})
+        self.assertEqual(details["transactions"], [])
+
+
+class NativeTransactionUnitBoundaryTests(unittest.TestCase):
+    """Synthetic transaction commodity checks at both read-back call sites."""
+
+    @staticmethod
+    def expectation():
+        posting = {"description": "Synthetic transaction unit fixture", "posted_on": "2026-11-30",
+                   "currency": "USD", "fraction": 100}
+        expected = {
+            "e" * 32: {"account_id": _PROTOCOL_CASH, "value_minor": 100, "memo": ""},
+            "f" * 32: {"account_id": _PROTOCOL_CASH, "value_minor": -100, "memo": ""},
+        }
+        return posting, expected
+
+    def test_state_rejects_transaction_commodity_mismatches(self):
+        from aera._gnucash_worker import NativeInvariantError, state
+        for changes in ({"transaction_namespace": "UNSUPPORTED"},
+                        {"transaction_currency": "EUR"}, {"transaction_fraction": 1000}):
+            args = {"transaction_namespace": "CURRENCY", **changes}
+            with self.subTest(changes=changes), self.assertRaises(NativeInvariantError):
+                gnc, book, metadata, _ = NativeInspectionBoundaryTests.fixture(**args)
+                state(gnc, book, metadata)
+
+    def test_precommit_readback_rejects_transaction_commodity_mismatches(self):
+        from aera._gnucash_worker import NativeInvariantError, check_new_transaction
+        posting, expected = self.expectation()
+        for changes in ({"transaction_namespace": "UNSUPPORTED"},
+                        {"transaction_currency": "EUR"}, {"transaction_fraction": 1000}):
+            args = {"transaction_namespace": "CURRENCY", **changes}
+            with self.subTest(changes=changes), self.assertRaises(NativeInvariantError):
+                _, book, _, _ = NativeInspectionBoundaryTests.fixture(**args)
+                check_new_transaction(book.synthetic_transaction, posting, expected)
+
+    def test_matching_transaction_units_are_accepted_at_both_call_sites(self):
+        from aera._gnucash_worker import state, check_new_transaction
+        gnc, book, metadata, _ = NativeInspectionBoundaryTests.fixture(transaction_namespace="CURRENCY")
+        _, details, _ = state(gnc, book, metadata)
+        self.assertEqual(len(details["transactions"]), 1)
+        self.assertEqual(details["transactions"][0]["currency"], "USD")
+        posting, expected = self.expectation()
+        checked = check_new_transaction(book.synthetic_transaction, posting, expected)
+        self.assertEqual(checked["id"], _PROTOCOL_TX)
+        self.assertEqual(checked["currency"], "USD")
+
+if __name__ == "__main__":
+    unittest.main()
