@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/Gnucash/gnucash-docs",
+  "selected_ref": "5.17",
+  "revision": "6627658b6b47bef1e4e89afe2e2cb3af9db938cd",
+  "failed_attempt": {
+    "process_id": 23928,
+    "url": "https://github.com/Gnucash/gnucash-docs/releases/download/5.17/gnucash-docs-5.17.tar.gz",
+    "observed_error": "HTTP Error 404: Not Found",
+    "receipt": "evidence/gnucash/archive-prefetch-first-attempt.json"
+  },
+  "verified_release_metadata": {
+    "source": "https://api.github.com/repos/Gnucash/gnucash/releases/tags/5.17",
+    "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-docs-5.17.tar.gz",
+    "published_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+    "published_size_bytes": 117817930
+  },
+  "correction_reason": "The documentation source archive is hosted as an asset of the GnuCash engine release. Its source repository and commit pin remain unchanged.",
+  "independent_retry": {
+    "process_id": 22976,
+    "status": "Corrected script AST and SHA readback observed; first failed receipt preserved; retry launched; final docs result must be checked in archive-prefetch.json",
+    "script_sha256": "f2490eb7c672906b91aff50bfc415a472b4e92560f978b765d19a9e493f0d1ea"
+  },
+  "active_acquisition": {
+    "process_id": 24792,
+    "script": "scripts/gnucash-acquire.py",
+    "status": "running old in-memory URL; source file not edited while active",
+    "required_before_future_clean_run": "Replace the one documentation archive URL with verified_release_metadata.archive_url after the active job ends."
+  },
+  "provenance_rule": "A retained cached archive must retain its actual acquisition URL and observed digest; do not claim a successful download from the failed URL.",
+  "upstream_build_status": "not_attempted",
+  "committed_entrypoint": {
+    "script": "scripts/gnucash-prepare.py",
+    "status": "reviewed acquisition source with corrected documentation URL; active legacy script remains unchanged"
+  }
+}

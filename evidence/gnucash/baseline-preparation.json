@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "scope": "Baseline preparation only; no completed native engine build",
+  "selected_baseline": {
+    "repository": "https://github.com/Gnucash/gnucash",
+    "ref": "5.17",
+    "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+    "configuration": "library, SQL, Python; no GUI",
+    "build_status": "not verified"
+  },
+  "verification": {
+    "python_syntax": "checked before saving the scripts",
+    "synthetic_environment_tests": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "observed_duration_seconds": 0.005,
+      "exit_code": 0,
+      "log": "evidence/gnucash/build-environment-tests.txt"
+    },
+    "native_configuration": "not_attempted",
+    "native_compilation": "not_attempted",
+    "upstream_tests": "not_attempted",
+    "native_installation": "not_attempted",
+    "native_python_import": "not_attempted",
+    "native_accounting_roundtrip": "not_attempted"
+  },
+  "independent_verified_archive_receipts": [
+    {
+      "name": "gnucash-on-windows",
+      "repository": "https://github.com/Gnucash/gnucash-on-windows",
+      "selected_ref": "master",
+      "revision": "9e7588894098355f432eac05e3aa8ea13df4d467",
+      "archive_url": "https://codeload.github.com/Gnucash/gnucash-on-windows/zip/9e7588894098355f432eac05e3aa8ea13df4d467",
+      "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-on-windows-9e7588894098355f432eac05e3aa8ea13df4d467.zip",
+      "published_sha256": null,
+      "published_digest_source": null,
+      "extraction": "archive_only",
+      "build_status": "not_attempted",
+      "test_status": "not_attempted",
+      "observed_sha256": "65bc8a506372c57efaa125b8f7886ae9d8091f40fba5b20a5d12cf2e84bbdc28",
+      "size_bytes": 147577,
+      "acquisition_status": "downloaded_and_verified",
+      "published_digest_matches": null,
+      "license_inventory": {
+        "regular_file_count": 74,
+        "license_files": [],
+        "review_status": "inventory_only; no license compatibility conclusion"
+      }
+    },
+    {
+      "name": "gnucash",
+      "repository": "https://github.com/Gnucash/gnucash",
+      "selected_ref": "5.17",
+      "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+      "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-5.17.tar.gz",
+      "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-0e302675fff4bf6dccf62ba876c7d306b7152d0e.tar.gz",
+      "published_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+      "published_digest_source": "https://gnucash.org/news.phtml?lang=en_US",
+      "extraction": "archive_only",
+      "build_status": "not_attempted",
+      "test_status": "not_attempted",
+      "observed_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+      "size_bytes": 22288025,
+      "acquisition_status": "downloaded_and_verified",
+      "published_digest_matches": true,
+      "license_inventory": {
+        "regular_file_count": 2387,
+        "license_files": [
+          {
+            "path": "gnucash-5.17/AUTHORS",
+            "size": 14741,
+            "sha256": "c6b24a6f049ece30664c233acda24a951ec9f61573e75e2ed577929167692742"
+          },
+          {
+            "path": "gnucash-5.17/LICENSE",
+            "size": 19423,
+            "sha256": "94063db55ef325a24ef806dcd8e6d868c88722bd0239c6c0202b2224fa0e8be8"
+          },
+          {
+            "path": "gnucash-5.17/borrowed/guile-json/AUTHORS",
+            "size": 415,
+            "sha256": "41f848a0c737bd7a9a7fdc303e55e61c46f4ebafc401177181eea9e9766aab42"
+          },
+          {
+            "path": "gnucash-5.17/borrowed/guile-json/COPYING",
+            "size": 35147,
+            "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+          },
+          {
+            "path": "gnucash-5.17/common/cmake_modules/COPYING-CMAKE-SCRIPTS.txt",
+            "size": 1565,
+            "sha256": "9737ac35f89829d77ecc05af992645a9474508f2216a992d2b9c2d4bed82ff36"
+          }
+        ],
+        "review_status": "inventory_only; no license compatibility conclusion"
+      }
+    },
+    {
+      "name": "gnucash-docs",
+      "repository": "https://github.com/Gnucash/gnucash-docs",
+      "selected_ref": "5.17",
+      "revision": "6627658b6b47bef1e4e89afe2e2cb3af9db938cd",
+      "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-docs-5.17.tar.gz",
+      "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-docs-6627658b6b47bef1e4e89afe2e2cb3af9db938cd.tar.gz",
+      "published_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+      "published_digest_source": "https://gnucash.org/news.phtml?lang=en_US",
+      "extraction": "archive_only",
+      "build_status": "not_attempted",
+      "test_status": "not_attempted",
+      "observed_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+      "size_bytes": 117817930,
+      "acquisition_status": "downloaded_and_verified",
+      "published_digest_matches": true,
+      "license_inventory": {
+        "regular_file_count": 2015,
+        "license_files": [
+          {
+            "path": "gnucash-docs-5.17/AUTHORS",
+            "size": 663,
+            "sha256": "82f9f1626f4dbfa724df57b87c6f047f199e81c0411aaeae863d1b6e2a475a70"
+          },
+          {
+            "path": "gnucash-docs-5.17/COPYING",
+            "size": 18092,
+            "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+          },
+          {
+            "path": "gnucash-docs-5.17/COPYING-DOCS",
+            "size": 18109,
+            "sha256": "a2568ce279669091b3df5371c64e4195258c33111284d2788a059d2094f90f85"
+          },
+          {
+            "path": "gnucash-docs-5.17/xsl/AUTHORS",
+            "size": 96,
+            "sha256": "83f36184252c07d4e31edec95bd21e3e17310c01ea60836e5fcbe592d9f64fd7"
+          },
+          {
+            "path": "gnucash-docs-5.17/xsl/COPYING",
+            "size": 18112,
+            "sha256": "82a3332b2decb9c26802d7d1e1d9c02b06a832e41a3914f5110ed4ccd6d58574"
+          },
+          {
+            "path": "gnucash-docs-5.17/xsl/copyright.xsl",
+            "size": 1507,
+            "sha256": "ae1b7b551b8c071f7500bd150f72f53d28ec6d79f347d98dacfa1363ca033676"
+          }
+        ],
+        "review_status": "inventory_only; no license compatibility conclusion"
+      }
+    }
+  ],
+  "docs_archive": {
+    "repository": "https://github.com/Gnucash/gnucash-docs",
+    "ref": "5.17",
+    "revision": "6627658b6b47bef1e4e89afe2e2cb3af9db938cd",
+    "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-docs-5.17.tar.gz",
+    "published_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+    "published_size_bytes": 117817930,
+    "status": "downloaded_and_verified",
+    "receipt": "evidence/gnucash/archive-prefetch.json",
+    "observed_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+    "observed_size_bytes": 117817930
+  },
+  "toolchain": {
+    "archive_url": "https://github.com/msys2/msys2-installer/releases/download/2026-11-20/msys2-base-x86_64-20261120.tar.xz",
+    "observed_archive_sha256": "bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a",
+    "archive_status": "downloaded_and_sha256_verified",
+    "extraction_status": "latest observed output is EXTRACT msys64 materialized_hardlinks=0; completion unverified",
+    "acquisition_process_id": 24792
+  },
+  "environment_boundary": "Native build children start from an empty mapping, retain only Windows system-directory identity, and receive explicit toolchain/P runtime paths. Synthetic checks use no host credential values.",
+  "filesystem_observation": "P is exFAT; metadata and writes have shown long delays. No filesystem repair/remount was performed and no cause for the latency has been established.",
+  "legacy_process_recheck": "evidence/gnucash/superseded-process-recheck.json",
+  "observation_note": "This is a frozen preparation checkpoint from observed process output. Later acquisition/build receipts supersede its pending states.",
+  "resolved_refs": [
+    {
+      "name": "gnucash",
+      "url": "https://github.com/Gnucash/gnucash",
+      "ref": "5.17",
+      "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+      "published_archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052"
+    },
+    {
+      "name": "gnucash-on-windows",
+      "url": "https://github.com/Gnucash/gnucash-on-windows",
+      "ref": "master",
+      "revision": "9e7588894098355f432eac05e3aa8ea13df4d467"
+    },
+    {
+      "name": "gnucash-docs",
+      "url": "https://github.com/Gnucash/gnucash-docs",
+      "ref": "5.17",
+      "revision": "6627658b6b47bef1e4e89afe2e2cb3af9db938cd",
+      "published_archive_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699"
+    }
+  ],
+  "auxiliary_refs": [
+    {
+      "name": "gnucash-on-windows-future",
+      "url": "https://github.com/Gnucash/gnucash-on-windows",
+      "ref": "future",
+      "revision": "45354b1233ee11847d3ddc1264bc05eebea324f8",
+      "observed_archive_sha256": "0812f860ca29d405a092d96f34cc95e52ef60ff38a08af1217ffae01c5e40645"
+    }
+  ],
+  "proof_policy": "This checkpoint is written once for the preparation commit. Acquisition/build jobs do not mutate it. Use its canonical JSON hash as the manifest source-pin evidence; active upstream-lock.json is not the committed evidence.",
+  "recorded_at_utc": "2026-12-01T05:11:18.736157+00:00",
+  "artifact_sha256": {
+    "scripts/gnucash-build-runner.py": "508472a7a9debaed12c29e7553a01adcade6594dd696922a9028364281fc0887",
+    "scripts/gnucash-test-build-environment.py": "2cd365ec045b18cc5ad84c9983ac9129b504ebeaaa71f5193ee1b5f5a392c96a",
+    "scripts/gnucash-prefetch-archives.py": "f2490eb7c672906b91aff50bfc415a472b4e92560f978b765d19a9e493f0d1ea",
+    "evidence/gnucash/build-environment-tests.txt": "c0c410cba7f5861b7c2da4cdab8450def48b2922dd14b904d4351f0cd97e910c",
+    "scripts/gnucash-prepare.py": "1e20733ecf887d0b923e6c320693d25af274f7605e75275e8d16e563b97680a9",
+    "docs/GNUCASH_BASELINE.md": "9de1f2ee8ed615e78dc28f037db49ee28b5fe636ec7fcaaf5a291ab78878e587",
+    "evidence/gnucash/acquisition-url-correction.json": "bc476682948dd7513e985167980f38007dd8b48fced20ef6109e9119c98ce6e3",
+    "evidence/gnucash/superseded-process-recheck.json": "9f90b70941572b0a119593f042ca623ca6fbd95c51ccde3fa596004381cb0bd9"
+  }
+}
