@@ -1,0 +1,14 @@
+upstream/
+references/
+*.aera
+*.taxora
+.env
+.env.*
+*.db
+*.sqlite*
+*.log
+node_modules/
+build/
+*.xlsx
+*.xls
+*.pdf

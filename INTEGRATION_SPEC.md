@@ -1,0 +1,2 @@
+# Aera–Taxora v1 (draft)
+Versioned export, permanent company/client IDs, tax year, currency, accounting basis, adjusted trial balance, account/split IDs and tax mappings, source hashes, payroll, ownership, assets (acquisition, placed-in-service, depreciable status, cost, business use, disposal, book and tax basis), mileage by vehicle and trip purpose (business/personal/commuting/other), actual expense evidence; idempotent imports, reconciliation, explicit approval of AJEs. Never transmit secrets. Validate before posting.

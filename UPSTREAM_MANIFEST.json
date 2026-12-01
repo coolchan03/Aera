@@ -1,0 +1,110 @@
+{
+  "status": "candidate; not yet pinned",
+  "repositories": [
+    {
+      "url": "https://github.com/Gnucash/gnucash",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/Gnucash/gnucash-on-windows",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/Gnucash/gnucash-docs",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/GnuCash-Pocket/gnucash-android",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/joshuabach/gnucash-web",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/sdementen/piecash",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/frappe/erpnext",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/frappe/hrms",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/frappe/frappe",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/Payroll-Engine/PayrollEngine",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/actualbudget/actual",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/simplefin/simplefin-example",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/plaid/plaid-python",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/IntuitDeveloper/QBXML_SDK_Samples",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/IntuitDeveloper/SampleApp-QuickBooksV3API-Python",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/morluto/rea",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/PaddlePaddle/PaddleOCR",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/ollama/ollama",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/openclaw/openclaw",
+      "revision": null,
+      "license_review": "pending"
+    },
+    {
+      "url": "https://github.com/modelcontextprotocol/python-sdk",
+      "revision": null,
+      "license_review": "pending"
+    }
+  ]
+}
