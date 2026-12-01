@@ -95,6 +95,23 @@ def test_the_show_in_folder_bridge_accepts_the_documents_folders(home, monkeypat
 
 def test_the_statements_pack_does_not_promise_a_new_tab():
     js = REPORTS_JS.read_text(encoding="utf-8")
-    pack = js[js.index("ReportsPage.financialStatementsPdf = ") :][:1200]
+    pack = js[
+        js.index("ReportsPage.financialStatementsPdf = ") : js.index(
+            "ReportsPage.statementNotesChanged = "
+        )
+    ]
     assert "new tab" not in pack
-    assert "The statements pack has opened as a PDF" in pack
+    # Aera reviews dates/notes before exporting. Opening the editor must
+    # not claim that a PDF has already opened or bypass the explicit action.
+    assert "The statements pack has opened as a PDF" not in pack
+    assert "window.open(" not in pack
+    assert "Save PDF" in pack
+    assert "ReportsPage.openStatementPack('pdf')" in pack
+    export = js[
+        js.index("ReportsPage.openStatementPack = ") : js.index(
+            "ReportsPage.jobProfitability = "
+        )
+    ]
+    assert "new tab" not in export
+    assert "/api/reports/financial-statements/pdf?" in export
+    assert "window.open(url, '_blank')" in export  # existing desktop PDF shim
