@@ -1,0 +1,31 @@
+test_consumed_draft_id_rejects_reuse_and_stale_edit (aera_storage_memory_regression.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit) ... 
+  test_consumed_draft_id_rejects_reuse_and_stale_edit (aera_storage_memory_regression.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit) (revision=0) ... FAIL
+  test_consumed_draft_id_rejects_reuse_and_stale_edit (aera_storage_memory_regression.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit) (revision=1) ... FAIL
+test_consumed_draft_id_rejects_reuse_and_stale_edit (aera_storage_memory_regression.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit) ... FAIL
+test_failed_consumption_does_not_retire_or_lose_draft (aera_storage_memory_regression.DraftMemoryTests.test_failed_consumption_does_not_retire_or_lose_draft) ... ok
+
+======================================================================
+FAIL: test_consumed_draft_id_rejects_reuse_and_stale_edit (aera_storage_memory_regression.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit) (revision=0)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<string>", line 59, in test_consumed_draft_id_rejects_reuse_and_stale_edit
+AssertionError: RevisionConflict not raised
+
+======================================================================
+FAIL: test_consumed_draft_id_rejects_reuse_and_stale_edit (aera_storage_memory_regression.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit) (revision=1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<string>", line 59, in test_consumed_draft_id_rejects_reuse_and_stale_edit
+AssertionError: RevisionConflict not raised
+
+======================================================================
+FAIL: test_consumed_draft_id_rejects_reuse_and_stale_edit (aera_storage_memory_regression.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<string>", line 61, in test_consumed_draft_id_rejects_reuse_and_stale_edit
+AssertionError: {'draft_id': 'draft-1', 'revision': 2, 'payload': {'description': 'stale'}, 'updated_at': '2026-12-01T04:06:34.177147+00:00'} is not None
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.037s
+
+FAILED (failures=3)

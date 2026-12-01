@@ -1,0 +1,143 @@
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from datetime import date
+from aera.storage import (CompanyStore, RevisionConflict, IdempotencyConflict,
+                          CompanyFormatError, PeriodLocked)
+from test_validation import COMPANY, COMMAND
+
+META = {"company_id": COMPANY, "name": "Synthetic company", "currency": "USD",
+        "fraction": 100, "template": "business", "fiscal_year_start_month": 1,
+        "protection": "plaintext-development", "engine": "test-double-only"}
+HASH = hashlib.sha256(b"synthetic command").hexdigest()
+NATIVE_ID = "cccccccccccccccccccccccccccccccc"
+
+class StorageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        runtime.mkdir(exist_ok=True)
+        cls.tmp = tempfile.TemporaryDirectory(prefix="storage-tests-", dir=runtime)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.path = Path(self.tmp.name) / (self._testMethodName + ".aera")
+        self.store = CompanyStore.create(self.path, META, b"opaque native fixture v1")
+
+    def publish(self, **changes):
+        args = dict(expected_generation=0, command_id=COMMAND, request_hash=HASH,
+                    native_payload=b"opaque native fixture v2", native_transaction_id=NATIVE_ID,
+                    actor="synthetic-test", posted_on=date(2026, 11, 30))
+        args.update(changes)
+        return self.store.publish(**args)
+
+    def test_reopen_preserves_native_bytes_metadata_and_digest(self):
+        snapshot = CompanyStore(self.path).read()
+        self.assertEqual(snapshot.generation, 0)
+        self.assertEqual(snapshot.native_payload, b"opaque native fixture v1")
+        self.assertEqual(snapshot.metadata["company_id"], COMPANY)
+        self.assertEqual(snapshot.payload_hash, hashlib.sha256(snapshot.native_payload).hexdigest())
+        with sqlite3.connect(self.path) as db:
+            tables = {row[0] for row in db.execute("select name from sqlite_master where type='table'")}
+        self.assertNotIn("balances", tables)
+        self.assertNotIn("transactions", tables)
+
+    def test_creation_never_overwrites_existing_company(self):
+        before = self.path.read_bytes()
+        with self.assertRaises(FileExistsError):
+            CompanyStore.create(self.path, META, b"replacement")
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_atomic_publication_is_durable_and_idempotent(self):
+        first = self.publish()
+        self.assertEqual(first.generation, 1)
+        again = CompanyStore(self.path).publish(expected_generation=0, command_id=COMMAND,
+            request_hash=HASH, native_payload=b"ignored retry payload",
+            native_transaction_id=NATIVE_ID, actor="synthetic-test", posted_on=date(2026, 11, 30))
+        self.assertEqual(first, again)
+        snapshot = self.store.read()
+        self.assertEqual(snapshot.native_payload, b"opaque native fixture v2")
+        self.assertEqual(len(self.store.audit_events()), 2)
+
+    def test_reused_id_with_different_request_is_rejected(self):
+        self.publish()
+        with self.assertRaises(IdempotencyConflict):
+            self.publish(request_hash=hashlib.sha256(b"changed").hexdigest())
+        self.assertEqual(self.store.read().generation, 1)
+
+    def test_optimistic_revision_prevents_lost_updates(self):
+        self.publish()
+        with self.assertRaises(RevisionConflict):
+            self.publish(command_id="44444444-4444-4444-8444-444444444444")
+        self.assertEqual(self.store.read().native_payload, b"opaque native fixture v2")
+
+    def test_audit_write_failure_rolls_back_native_payload_and_receipt(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_events "
+                       "BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.publish()
+        self.assertEqual(self.store.read().generation, 0)
+        self.assertEqual(self.store.read().native_payload, b"opaque native fixture v1")
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM receipts").fetchone()[0], 0)
+
+    def test_draft_autosave_recovers_and_rejects_stale_edit(self):
+        revision = self.store.save_draft("entry-1", {"description": "", "splits": ["unfinished"]}, 0)
+        self.assertEqual(revision, 1)
+        reopened = CompanyStore(self.path)
+        self.assertEqual(reopened.get_draft("entry-1")["payload"]["splits"], ["unfinished"])
+        self.assertEqual(reopened.read().generation, 0)
+        self.assertEqual(reopened.save_draft("entry-1", {"description": "continued"}, 1), 2)
+        with self.assertRaises(RevisionConflict):
+            reopened.save_draft("entry-1", {"description": "stale"}, 1)
+        self.assertEqual(reopened.get_draft("entry-1")["payload"]["description"], "continued")
+
+    def test_posting_draft_removal_is_atomic(self):
+        self.store.save_draft("entry-1", {"description": "unposted"}, 0)
+        self.publish(draft_id="entry-1", draft_revision=1)
+        self.assertIsNone(self.store.get_draft("entry-1"))
+        self.assertEqual(self.store.read().generation, 1)
+
+    def test_stale_draft_prevents_publication(self):
+        self.store.save_draft("entry-1", {"description": "changed"}, 0)
+        with self.assertRaises(RevisionConflict):
+            self.publish(draft_id="entry-1", draft_revision=0)
+        self.assertEqual(self.store.read().generation, 0)
+
+    def test_period_lock_enforced_again_at_commit(self):
+        self.store.close_period(date(2026, 11, 30), actor="synthetic-test", expected_generation=0)
+        with self.assertRaises(PeriodLocked):
+            self.publish(expected_generation=1)
+        self.assertEqual(self.store.read().native_payload, b"opaque native fixture v1")
+        with self.assertRaises(PeriodLocked):
+            self.store.close_period(date(2026, 10, 31), actor="synthetic-test", expected_generation=1)
+
+    def test_corrupt_payload_and_unknown_schema_fail_closed(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE company_state SET native_payload=?", (b"tampered",))
+        with self.assertRaises(CompanyFormatError):
+            self.store.read()
+        with sqlite3.connect(self.path) as db:
+            db.execute("PRAGMA user_version=999")
+        with self.assertRaises(CompanyFormatError):
+            CompanyStore(self.path).read()
+
+    def test_open_missing_file_does_not_create_it(self):
+        missing = Path(self.tmp.name) / "missing.aera"
+        with self.assertRaises(FileNotFoundError):
+            CompanyStore(missing).read()
+        self.assertFalse(missing.exists())
+
+    def test_draft_rejects_nonfinite_json(self):
+        with self.assertRaises(ValueError):
+            self.store.save_draft("bad", {"value": float("nan")}, 0)
+
+if __name__ == "__main__":
+    unittest.main()

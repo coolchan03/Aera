@@ -1,0 +1,6 @@
+test_durable_publish_receipt_and_consumed_draft (aera_storage_disk_smoke.StorageDiskSmoke.test_durable_publish_receipt_and_consumed_draft) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 478.207s
+
+OK

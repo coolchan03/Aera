@@ -1,0 +1,42 @@
+{
+  "recorded_at_utc": "2026-12-01T05:01:09.768501+00:00",
+  "scope": "Storage format v2 and draft Taxora contracts; synthetic payloads are test-only",
+  "pure_tests": {
+    "run": 19,
+    "passed": true,
+    "modules": [
+      "test_validation",
+      "test_validation_boundaries",
+      "test_storage_memory"
+    ]
+  },
+  "disk_test": {
+    "run": 1,
+    "passed": true,
+    "evidence": "evidence/storage-disk-smoke.txt",
+    "native_gnucash_payload": false,
+    "scope": "Creation, reopen, publish, reopen, hash, receipt, idempotent retry, stale generation and consumed-draft rejection; not a crash/power-loss certification"
+  },
+  "unverified": [
+    "Full 13-case disk suite",
+    "Native GnuCash configure/build/upstream tests",
+    "Real GnuCash company creation and posting round trip",
+    "Encryption, production multi-user operation and crash recovery certification",
+    "Executable Taxora transfer and approval workflow"
+  ],
+  "taxora_schema_check": "JSON syntax and draft declaration checked; no runtime transfer implemented",
+  "sha256": {
+    "src/aera/storage.py": "ccc479ba97885fc9300cbecb478fe03dbb43ad4f4c01395f198e44e2d4387067",
+    "tests/test_storage.py": "48f280ab148cfad5326e8e214cc2b1bdd061dc4f4e4f5203aa73747dd7935ecd",
+    "tests/test_storage_lifetime.py": "299effa041bc2968b0bd7c491741d5b286bad66663e74e692c80f4053a0dae01",
+    "tests/test_storage_memory.py": "db341843e6142b459d22fc71a8c5db501f2ad737a174d6f25dfef7658febc96a",
+    "tests/test_storage_disk_smoke.py": "914b586091a88fe1103ac3a89bcc54b61adf0a4da90a1bb6402b762af2d96012",
+    "evidence/storage-red.txt": "16243a07e7c1d7dc178b0dcb8c169e0d587775bdc52113af569e69c5271f1c6b",
+    "evidence/storage-memory-red.txt": "39dd403b7c201b899ad08690d09c26c5111eb4fe527097363440930e74b19a8c",
+    "evidence/storage-memory-green.txt": "adb65f9c80706ed7e3b5fd02e3232ab1a0aafa8dac9dccad208124fe43d09e32",
+    "evidence/storage-disk-smoke.txt": "3a8338fa1b81dbc72048a299a8755cd558cd73e362799fcccd0eeda96c9c4866",
+    "INTEGRATION_SPEC.md": "b6445592fb46201afa883347939e2670e823f3f4279aec61ced75ca4154c28c2",
+    "schemas/taxora-transfer-v1.schema.json": "e233c0597cfd71a0342ca8ed8bd192316191f0bf4abde870f163aa57a3b87138",
+    "schemas/taxora-adjustment-v1.schema.json": "eff34fbfe626e044f5ce406527a35df6aab19da32f3dcffa3a451f5286a73c50"
+  }
+}

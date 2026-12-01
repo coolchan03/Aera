@@ -1,0 +1,7 @@
+test_consumed_draft_id_rejects_reuse_and_stale_edit (aera_storage_memory_regression.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit) ... ok
+test_failed_consumption_does_not_retire_or_lose_draft (aera_storage_memory_regression.DraftMemoryTests.test_failed_consumption_does_not_retire_or_lose_draft) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.017s
+
+OK

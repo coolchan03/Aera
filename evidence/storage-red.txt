@@ -1,0 +1,22 @@
+test_storage (unittest.loader._FailedTest.test_storage) ... ERROR
+
+======================================================================
+ERROR: test_storage (unittest.loader._FailedTest.test_storage)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_storage
+Traceback (most recent call last):
+  File "C:\Users\Alex\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 403, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Alex\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 346, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "P:\AI Projects\Aera-workspaces\foundation\tests\test_storage.py", line 8, in <module>
+    from aera.storage import (CompanyStore, RevisionConflict, IdempotencyConflict,
+                              CompanyFormatError, PeriodLocked)
+ModuleNotFoundError: No module named 'aera.storage'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (errors=1)

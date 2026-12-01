@@ -1,0 +1,621 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aera:taxora:transfer:1-draft",
+  "title": "Aera-Taxora source-backed transfer envelope, draft v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "package_id",
+    "company_id",
+    "tax_year",
+    "currency",
+    "accounting_basis",
+    "period",
+    "source",
+    "sections"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "aera-taxora/1.0-draft"
+    },
+    "package_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "company_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "taxora_client_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tax_year": {
+      "type": "integer",
+      "minimum": 1900,
+      "maximum": 9999
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "accounting_basis": {
+      "enum": [
+        "accrual",
+        "cash",
+        "tax"
+      ]
+    },
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date"
+        },
+        "end": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "company_generation",
+        "book_payload_sha256",
+        "aera_version",
+        "engine_version",
+        "generated_at"
+      ],
+      "properties": {
+        "company_generation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "book_payload_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "aera_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "engine_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "mapping_version": {
+          "type": "string"
+        }
+      }
+    },
+    "sections": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trial_balance",
+        "accounts",
+        "tax_mappings",
+        "transactions",
+        "fixed_assets",
+        "vehicles",
+        "mileage",
+        "actual_vehicle_expenses",
+        "payroll",
+        "ownership",
+        "supporting_records"
+      ],
+      "properties": {
+        "trial_balance": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/section"
+            },
+            {
+              "properties": {
+                "records": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/trial_balance_record"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "accounts": {
+          "$ref": "#/$defs/section"
+        },
+        "tax_mappings": {
+          "$ref": "#/$defs/section"
+        },
+        "transactions": {
+          "$ref": "#/$defs/section"
+        },
+        "fixed_assets": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/section"
+            },
+            {
+              "properties": {
+                "records": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/fixed_asset_record"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "vehicles": {
+          "$ref": "#/$defs/section"
+        },
+        "mileage": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/section"
+            },
+            {
+              "properties": {
+                "records": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/mileage_record"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "actual_vehicle_expenses": {
+          "$ref": "#/$defs/section"
+        },
+        "payroll": {
+          "$ref": "#/$defs/section"
+        },
+        "ownership": {
+          "$ref": "#/$defs/section"
+        },
+        "supporting_records": {
+          "$ref": "#/$defs/section"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "records"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "not_applicable",
+            "unavailable"
+          ]
+        },
+        "records": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "available"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "records": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "not_applicable",
+                  "unavailable"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "records": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "trial_balance_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account_id",
+        "account_name",
+        "net_debit_balance",
+        "source_split_ids"
+      ],
+      "properties": {
+        "account_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "account_name": {
+          "type": "string"
+        },
+        "net_debit_balance": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+          "description": "Exact decimal string; never binary floating point."
+        },
+        "source_split_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          }
+        },
+        "tax_mapping_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "fixed_asset_record": {
+      "type": "object",
+      "required": [
+        "asset_id",
+        "acquisition_date",
+        "placed_in_service_date",
+        "depreciable",
+        "cost",
+        "business_use_percent",
+        "book_basis",
+        "tax_basis"
+      ],
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "acquisition_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "placed_in_service_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "depreciable": {
+          "type": "boolean"
+        },
+        "classification_reason": {
+          "type": "string"
+        },
+        "cost": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+          "description": "Exact decimal string; never binary floating point."
+        },
+        "business_use_percent": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+          "description": "Exact decimal string; never binary floating point."
+        },
+        "book_basis": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+          "description": "Exact decimal string; never binary floating point."
+        },
+        "tax_basis": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+              "description": "Exact decimal string; never binary floating point."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "improvements": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "disposition": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "source_record_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mileage_record": {
+      "type": "object",
+      "required": [
+        "trip_id",
+        "vehicle_id",
+        "date",
+        "purpose_category",
+        "distance",
+        "distance_unit",
+        "business_purpose"
+      ],
+      "properties": {
+        "trip_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "vehicle_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "purpose_category": {
+          "enum": [
+            "business",
+            "personal",
+            "commuting",
+            "other"
+          ]
+        },
+        "distance": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+          "description": "Exact decimal string; never binary floating point."
+        },
+        "distance_unit": {
+          "enum": [
+            "mile",
+            "kilometer"
+          ]
+        },
+        "odometer_start": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+          "description": "Exact decimal string; never binary floating point."
+        },
+        "odometer_end": {
+          "type": "string",
+          "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+          "description": "Exact decimal string; never binary floating point."
+        },
+        "business_purpose": {
+          "type": "string"
+        },
+        "source_record_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "adjustment_proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposal_id",
+        "company_id",
+        "source_package_id",
+        "source_book_sha256",
+        "scope",
+        "tax_year",
+        "reason",
+        "journal",
+        "source_company_generation"
+      ],
+      "properties": {
+        "proposal_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "company_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "source_package_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "source_book_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "scope": {
+          "enum": [
+            "financial_book",
+            "tax_only"
+          ]
+        },
+        "tax_year": {
+          "type": "integer",
+          "minimum": 1900,
+          "maximum": 9999
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "journal": {
+          "$ref": "#/$defs/posting_journal"
+        },
+        "supporting_record_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_company_generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "A proposal carries no posting authority. Financial-book approval is recorded locally in Aera; tax_only cannot use the ledger posting route."
+    },
+    "posting_journal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command_id",
+        "company_id",
+        "posted_on",
+        "currency",
+        "description",
+        "kind",
+        "splits"
+      ],
+      "properties": {
+        "command_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "company_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "posted_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "kind": {
+          "const": "journal"
+        },
+        "splits": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "account_id",
+              "value",
+              "memo"
+            ],
+            "properties": {
+              "account_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "Exact decimal string. Currency precision, bounds and balance are checked by the accounting validator."
+              },
+              "memo": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
