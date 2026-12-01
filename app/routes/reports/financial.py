@@ -285,7 +285,8 @@ def profit_loss(
     columns: Annotated[
         Optional[str],
         Query(
-            description="month or quarter: one column per month or quarter of "
+            description="month, quarter or year: one column per calendar month, "
+            "fiscal quarter or calendar year of "
             "the period, and a Total column (#478)"
         ),
     ] = None,
@@ -296,14 +297,14 @@ def profit_loss(
     basis = cash_basis.resolve_basis(db, basis if isinstance(basis, str) else None)
     hide_zero = _flag(hide_zero)
     columns = columns if isinstance(columns, str) and columns else None
-    if columns not in (None, "month", "quarter"):
+    if columns not in (None, "month", "quarter", "year"):
         raise HTTPException(
-            status_code=422, detail="columns must be month, quarter or left out"
+            status_code=422, detail="columns must be month, quarter, year or left out"
         )
     if columns and compare:
         raise HTTPException(
             status_code=400,
-            detail="A P&L by month or quarter has no prior-year comparison",
+            detail="A P&L by month, quarter or year has no prior-year comparison",
         )
     exclude_adjusting = _flag(exclude_adjusting)
     sort = sort if isinstance(sort, str) else "number"
@@ -337,7 +338,7 @@ def profit_loss(
     return _pl_layout(db, period(start_date, end_date), chart)
 
 
-# A P&L by month or quarter (#478) has at most this many columns: five
+# A P&L by month, quarter or year has at most this many columns: five
 # years of months. Past it the request is refused, not a grid nobody reads.
 MAX_PERIOD_COLUMNS = 60
 # the grid's column keys (P&L by Class's, _pl_pivot) and the P&L's own
@@ -358,18 +359,18 @@ _COLUMN_KEYS = {
 
 
 def _period_columns(db, start: date, end: date, columns: str) -> list[dict]:
-    """The period cut into months, or quarters of the fiscal year (#444),
+    """The period cut into months, fiscal quarters or calendar years,
     the first and last clipped to the dates asked: [{key, name, start_date,
     end_date}]. A whole month reads "Jan 2026", a whole quarter "Jan–Mar
-    2026", a clipped one by its own dates."""
+    2026", a whole year "2026", a clipped one by its own dates."""
     import calendar
 
     from app.services.fiscal_year import start_month
 
-    step = 1 if columns == "month" else 3
+    step = {"month": 1, "quarter": 3, "year": 12}[columns]
     first_month = start_month(db) if columns == "quarter" else 1
     # the column the start date falls in: its month, or the fiscal quarter
-    m = start.month
+    m = 1 if columns == "year" else start.month
     if step == 3:
         m = start.month - ((start.month - first_month) % 3)
     y = start.year if m <= start.month else start.year - 1
@@ -396,6 +397,8 @@ def _period_columns(db, start: date, end: date, columns: str) -> list[dict]:
             )
         elif step == 1:
             name = f"{lo:%b} {lo.year}"
+        elif step == 12:
+            name = str(lo.year)
         else:
             name = f"{lo:%b}–{hi:%b} {hi.year}"
         out.append(
@@ -412,6 +415,10 @@ def _period_columns(db, start: date, end: date, columns: str) -> list[dict]:
                 detail=f"At most {MAX_PERIOD_COLUMNS} columns: choose a shorter period"
                 + (" or quarters" if step == 1 else ""),
             )
+        # Do not construct the next year after the final requested bucket,
+        # especially when the requested period ends in date.max's year.
+        if col_end >= end:
+            break
         m += step
         while m > 12:
             m -= 12
@@ -420,7 +427,7 @@ def _period_columns(db, start: date, end: date, columns: str) -> list[dict]:
 
 
 def _pl_columns(db, start_date, end_date, columns, period, sort, chart) -> dict:
-    """The P&L with one column per month or quarter and a Total (#478),
+    """The P&L with one column per month, quarter or year and a Total,
     in P&L by Class's grid shape (_pl_pivot), so its screen, PDF and CSV are
     the grid's: `columns` with each period's totals, `accounts` by section
     with amounts[] across them and the account's total. The P&L runs once
@@ -2541,7 +2548,7 @@ def _grid_sections(data: dict, title: str, columns: list, t=None) -> list[dict]:
 
 def _pl_columns_title(data: dict, t) -> str:
     """ "Profit & Loss by Month", one class's with its name (#478)."""
-    by = "Month" if data.get("columns_by") == "month" else "Quarter"
+    by = {"month": "Month", "quarter": "Quarter", "year": "Year"}[data["columns_by"]]
     cls = data.get("class_name")
     return f"{t('Profit & Loss')} by {by}" + (f" — {cls}" if cls else "")
 
@@ -3244,9 +3251,11 @@ def profit_loss_csv_route(
     )
     t = terms_from_db(db)
     if data.get("columns_by"):
-        # by month or quarter (#478): the by-class grid's spreadsheet
+        # by month, quarter or year: the by-class grid's spreadsheet
         data["report_name"] = _pl_columns_title(data, t)
-        data["dimension"] = "Month" if data["columns_by"] == "month" else "Quarter"
+        data["dimension"] = {"month": "Month", "quarter": "Quarter", "year": "Year"}[
+            data["columns_by"]
+        ]
         return _csv_download(
             profit_loss_by_class_csv(
                 data, data["columns"], _company_name(db), t, layout=layout
