@@ -1,0 +1,171 @@
+"""Process-isolated adapter to the pinned native GnuCash engine."""
+from dataclasses import asdict, dataclass, field
+from fractions import Fraction
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from .models import AccountView, BookView, ValidatedPosting
+
+SUPPORTED_VERSION = "5.17"
+SUPPORTED_REVISION = "0e302675fff4bf6dccf62ba876c7d306b7152d0e"
+
+class NativeRuntimeUnavailable(RuntimeError):
+    """The supported interpreter/bindings are unavailable; no fallback ledger."""
+
+class NativeEngineError(RuntimeError):
+    """The native operation failed or did not satisfy its read-back invariants."""
+
+@dataclass(frozen=True)
+class NativeResult:
+    native_payload: bytes
+    book: BookView
+    transaction_id: str | None = None
+    details: dict = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class _SnapshotNumber:
+    numerator: int
+    denominator: int
+
+def _snapshot_value(value):
+    """Compare exact native numeric values independently of fraction reduction."""
+    if isinstance(value, dict):
+        if set(value) == {"num", "denom"}:
+            num, denom = value["num"], value["denom"]
+            if type(num) is not int or type(denom) is not int or denom <= 0:
+                raise NativeEngineError("Invalid exact numeric in native read-back.")
+            exact = Fraction(num, denom)
+            return _SnapshotNumber(exact.numerator, exact.denominator)
+        return {key: _snapshot_value(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return tuple(_snapshot_value(item) for item in value)
+    if value is None or type(value) in (str, int, bool):
+        return (type(value).__name__, value)
+    raise NativeEngineError("Unsupported value in native read-back.")
+
+class GnuCashEngine:
+    def __init__(self, python_executable: Path, stage_root: Path, *,
+                 module_paths=None, dll_paths=None, timeout=90):
+        self.python_executable = Path(python_executable).absolute()
+        self.stage_root = Path(stage_root).absolute()
+        if module_paths is None:
+            module_paths = [p for p in os.environ.get("AERA_GNUCASH_MODULE_PATH", "").split(os.pathsep) if p]
+        if dll_paths is None:
+            dll_paths = [p for p in os.environ.get("AERA_GNUCASH_DLL_PATH", "").split(os.pathsep) if p]
+        self.module_paths = tuple(str(Path(p).absolute()) for p in module_paths)
+        self.dll_paths = tuple(str(Path(p).absolute()) for p in dll_paths)
+        if type(timeout) not in (int, float) or timeout <= 0:
+            raise ValueError("Native worker timeout must be positive.")
+        self.timeout = timeout
+
+    def create(self, profile, template):
+        metadata = asdict(profile)
+        candidate = self._run("create", metadata, None,
+                              template=[asdict(account) for account in template])
+        return self._verify_saved(candidate, metadata)
+
+    def inspect(self, payload, metadata):
+        return self._run("inspect", metadata, payload)
+
+    def post(self, payload, metadata, posting):
+        if not isinstance(posting, ValidatedPosting):
+            raise TypeError("Native posting requires a validated command.")
+        candidate = self._run("post", metadata, payload, posting=posting.as_dict())
+        return self._verify_saved(candidate, metadata)
+
+    def _verify_saved(self, candidate, metadata):
+        # _run starts a fresh subprocess for every invocation. Inspection opens
+        # the exact serialized candidate in a second isolated native worker.
+        reopened = self.inspect(candidate.native_payload, metadata)
+        before = {"book": asdict(candidate.book), "details": candidate.details}
+        after = {"book": asdict(reopened.book), "details": reopened.details}
+        if (reopened.native_payload != candidate.native_payload
+                or _snapshot_value(before) != _snapshot_value(after)):
+            raise NativeEngineError("Saved native data changed on reopen; publication is refused.")
+        return NativeResult(candidate.native_payload, reopened.book,
+                            candidate.transaction_id, reopened.details)
+
+    def _environment(self, stage):
+        # The worker is a native runtime, not a child of the tunnel/service
+        # environment. Only Windows loader essentials may be inherited.
+        env = {}
+        for name in ("SYSTEMROOT", "WINDIR"):
+            value = os.environ.get(name)
+            if value:
+                env[name] = value
+        for name in ("TEMP", "TMP", "TMPDIR", "GNC_DATA_HOME", "GNC_CONFIG_HOME",
+                     "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+                     "APPDATA", "LOCALAPPDATA", "USERPROFILE"):
+            folder = stage / name.lower()
+            folder.mkdir()
+            env[name] = str(folder)
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["PYTHONNOUSERSITE"] = "1"
+        env["PYTHONUTF8"] = "1"
+        env["GSETTINGS_BACKEND"] = "memory"
+        env["GUILE_AUTO_COMPILE"] = "0"
+        if self.module_paths:
+            env["PYTHONPATH"] = os.pathsep.join(self.module_paths)
+        native_path = [str(self.python_executable.parent), *self.dll_paths]
+        windows_root = env.get("SYSTEMROOT") or env.get("WINDIR")
+        if windows_root:
+            native_path.extend((str(Path(windows_root) / "System32"), windows_root))
+        env["PATH"] = os.pathsep.join(dict.fromkeys(native_path))
+        return env
+
+    def _run(self, operation, metadata, payload, **arguments):
+        if not self.python_executable.is_file():
+            raise NativeRuntimeUnavailable(
+                "Supported GnuCash Python interpreter was not found. Configure AERA_GNUCASH_PYTHON.")
+        if not isinstance(metadata, dict):
+            raise ValueError("Native company metadata must be an object.")
+        if operation != "create" and (not isinstance(payload, bytes) or not payload):
+            raise ValueError("An existing native payload is required.")
+        self.stage_root.mkdir(parents=True, exist_ok=True)
+        worker = Path(__file__).with_name("_gnucash_worker.py").resolve()
+        with tempfile.TemporaryDirectory(prefix="aera-native-", dir=self.stage_root) as folder:
+            stage = Path(folder)
+            book_path = stage / "book.gnucash"
+            if payload is not None:
+                book_path.write_bytes(payload)
+            request = {"operation": operation, "metadata": metadata,
+                       "book_path": str(book_path), "dll_paths": list(self.dll_paths),
+                       "expected_version": SUPPORTED_VERSION,
+                       "expected_revision": SUPPORTED_REVISION, **arguments}
+            request_path, response_path = stage / "request.json", stage / "response.json"
+            request_path.write_text(json.dumps(request, ensure_ascii=True, allow_nan=False),
+                                    encoding="utf-8")
+            try:
+                completed = subprocess.run(
+                    [str(self.python_executable), "-B", str(worker), str(request_path), str(response_path)],
+                    cwd=stage, env=self._environment(stage),
+                    capture_output=True, timeout=self.timeout, check=False,
+                )
+            except (FileNotFoundError, PermissionError, OSError) as error:
+                raise NativeRuntimeUnavailable("Unable to start the configured GnuCash interpreter.") from error
+            except subprocess.TimeoutExpired as error:
+                raise NativeEngineError("Native worker timed out; the staged book was discarded.") from error
+            if not response_path.is_file():
+                raise NativeEngineError(
+                    f"Native worker exited without a verified result (exit {completed.returncode}).")
+            try:
+                response = json.loads(response_path.read_text(encoding="utf-8"))
+                if response.get("error") == "runtime_unavailable":
+                    raise NativeRuntimeUnavailable(response.get("message", "Supported native runtime unavailable."))
+                if completed.returncode != 0 or response.get("ok") is not True:
+                    raise NativeEngineError(response.get("message", "Native operation failed; staged changes discarded."))
+                raw_book = response["book"]
+                accounts = tuple(AccountView(**a) for a in raw_book["accounts"])
+                book = BookView(raw_book["company_id"], raw_book["currency"], raw_book["fraction"], accounts)
+                if book.company_id != metadata["company_id"] or book.currency != metadata["currency"]:
+                    raise NativeEngineError("Native response identity does not match the company.")
+                result_payload = book_path.read_bytes() if operation != "inspect" else payload
+                if not result_payload:
+                    raise NativeEngineError("Native engine did not serialize a book.")
+                return NativeResult(result_payload, book, response.get("transaction_id"),
+                                    response["details"])
+            except (KeyError, TypeError, ValueError, OSError) as error:
+                raise NativeEngineError("Native worker returned an invalid result.") from error

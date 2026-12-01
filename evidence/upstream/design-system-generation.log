@@ -1,0 +1,19 @@
+Traceback (most recent call last):
+  File "P:\AI Projects\Aera-workspaces\upstream-audit\.agents\skills\ui-ux-pro-max\scripts\search.py", line 170, in <module>
+    result = generate_design_system(
+        args.query,
+    ...<12 lines>...
+        direction=args.direction,
+    )
+  File "P:\AI Projects\Aera-workspaces\upstream-audit\.agents\skills\ui-ux-pro-max\scripts\design_system.py", line 1187, in generate_design_system
+    persistence_result = persist_design_system(
+        design_system, page, output_dir, query, force=force,
+        token_format=token_format, tokens=tokens,
+    )
+  File "P:\AI Projects\Aera-workspaces\upstream-audit\.agents\skills\ui-ux-pro-max\scripts\design_system.py", line 1297, in persist_design_system
+    _write_persisted_file(master_file, master_content, force)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "P:\AI Projects\Aera-workspaces\upstream-audit\.agents\skills\ui-ux-pro-max\scripts\design_system.py", line 1246, in _write_persisted_file
+    os.link(temp_name, path)
+    ~~~~~~~^^^^^^^^^^^^^^^^^
+OSError: [WinError 1] Incorrect function: 'P:\\AI Projects\\Aera-workspaces\\upstream-audit\\design-system\\aera\\.MASTER.md.uip36goq.tmp' -> 'P:\\AI Projects\\Aera-workspaces\\upstream-audit\\design-system\\aera\\MASTER.md'

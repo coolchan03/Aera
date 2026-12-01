@@ -1,110 +1,668 @@
 {
-  "status": "candidate; not yet pinned",
+  "status": "source_archives_verified_runtime_unverified",
   "repositories": [
     {
       "url": "https://github.com/Gnucash/gnucash",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+      "license_review": "pending",
+      "license_review_ref": "evidence/gnucash/baseline-preparation.json",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "acquisition_status": "downloaded_and_verified",
+      "build_status": "not verified",
+      "source_evidence": {
+        "lock": "evidence/gnucash/baseline-preparation.json",
+        "ref": "5.17",
+        "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+        "baseline_acquisition_status": "downloaded_and_verified",
+        "observed_archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+        "acquisition_record": {
+          "name": "gnucash",
+          "repository": "https://github.com/Gnucash/gnucash",
+          "selected_ref": "5.17",
+          "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+          "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-5.17.tar.gz",
+          "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-0e302675fff4bf6dccf62ba876c7d306b7152d0e.tar.gz",
+          "published_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+          "published_digest_source": "https://gnucash.org/news.phtml?lang=en_US",
+          "extraction": "archive_only",
+          "build_status": "not_attempted",
+          "test_status": "not_attempted",
+          "observed_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+          "size_bytes": 22288025,
+          "acquisition_status": "downloaded_and_verified",
+          "published_digest_matches": true
+        },
+        "archive_verification": "verified",
+        "resolved_ref_published_archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+        "published_archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+        "baseline_preparation_canonical_json_sha256": "1006b982b604569c91ea5b44df6775c44d27c0316e30d301a392e40c1d660b1b",
+        "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-0e302675fff4bf6dccf62ba876c7d306b7152d0e.tar.gz",
+        "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-5.17.tar.gz",
+        "archive_bytes": 22288025,
+        "archive_receipt": "evidence/gnucash/baseline-preparation.json",
+        "archive_receipt_canonical_json_sha256": "1006b982b604569c91ea5b44df6775c44d27c0316e30d301a392e40c1d660b1b",
+        "archive_license_inventory_ref": "evidence/gnucash/baseline-preparation.json",
+        "archive_license_inventory_field": "independent_verified_archive_receipts",
+        "archive_license_inventory_count": 5,
+        "archive_license_inventory": {
+          "regular_file_count": 2387,
+          "license_files": [
+            {
+              "path": "gnucash-5.17/AUTHORS",
+              "size": 14741,
+              "sha256": "c6b24a6f049ece30664c233acda24a951ec9f61573e75e2ed577929167692742"
+            },
+            {
+              "path": "gnucash-5.17/LICENSE",
+              "size": 19423,
+              "sha256": "94063db55ef325a24ef806dcd8e6d868c88722bd0239c6c0202b2224fa0e8be8"
+            },
+            {
+              "path": "gnucash-5.17/borrowed/guile-json/AUTHORS",
+              "size": 415,
+              "sha256": "41f848a0c737bd7a9a7fdc303e55e61c46f4ebafc401177181eea9e9766aab42"
+            },
+            {
+              "path": "gnucash-5.17/borrowed/guile-json/COPYING",
+              "size": 35147,
+              "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+            },
+            {
+              "path": "gnucash-5.17/common/cmake_modules/COPYING-CMAKE-SCRIPTS.txt",
+              "size": 1565,
+              "sha256": "9737ac35f89829d77ecc05af992645a9474508f2216a992d2b9c2d4bed82ff36"
+            }
+          ],
+          "review_status": "inventory_only; no license compatibility conclusion"
+        },
+        "extraction_status": "archive_only",
+        "archive_receipt_build_status": "not_attempted",
+        "archive_receipt_test_status": "not_attempted"
+      }
     },
     {
       "url": "https://github.com/Gnucash/gnucash-on-windows",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "9e7588894098355f432eac05e3aa8ea13df4d467",
+      "license_review": "pending",
+      "license_review_ref": "evidence/gnucash/baseline-preparation.json",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "acquisition_status": "downloaded_and_verified",
+      "build_status": "not verified",
+      "source_evidence": {
+        "lock": "evidence/gnucash/baseline-preparation.json",
+        "ref": "master",
+        "revision": "9e7588894098355f432eac05e3aa8ea13df4d467",
+        "baseline_acquisition_status": "downloaded_and_verified",
+        "observed_archive_sha256": "65bc8a506372c57efaa125b8f7886ae9d8091f40fba5b20a5d12cf2e84bbdc28",
+        "acquisition_record": {
+          "name": "gnucash-on-windows",
+          "repository": "https://github.com/Gnucash/gnucash-on-windows",
+          "selected_ref": "master",
+          "revision": "9e7588894098355f432eac05e3aa8ea13df4d467",
+          "archive_url": "https://codeload.github.com/Gnucash/gnucash-on-windows/zip/9e7588894098355f432eac05e3aa8ea13df4d467",
+          "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-on-windows-9e7588894098355f432eac05e3aa8ea13df4d467.zip",
+          "published_sha256": null,
+          "published_digest_source": null,
+          "extraction": "archive_only",
+          "build_status": "not_attempted",
+          "test_status": "not_attempted",
+          "observed_sha256": "65bc8a506372c57efaa125b8f7886ae9d8091f40fba5b20a5d12cf2e84bbdc28",
+          "size_bytes": 147577,
+          "acquisition_status": "downloaded_and_verified",
+          "published_digest_matches": null
+        },
+        "archive_verification": "verified",
+        "auxiliary_refs": [
+          {
+            "name": "gnucash-on-windows-future",
+            "url": "https://github.com/Gnucash/gnucash-on-windows",
+            "ref": "future",
+            "revision": "45354b1233ee11847d3ddc1264bc05eebea324f8",
+            "observed_archive_sha256": "0812f860ca29d405a092d96f34cc95e52ef60ff38a08af1217ffae01c5e40645"
+          }
+        ],
+        "baseline_preparation_canonical_json_sha256": "1006b982b604569c91ea5b44df6775c44d27c0316e30d301a392e40c1d660b1b",
+        "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-on-windows-9e7588894098355f432eac05e3aa8ea13df4d467.zip",
+        "archive_url": "https://codeload.github.com/Gnucash/gnucash-on-windows/zip/9e7588894098355f432eac05e3aa8ea13df4d467",
+        "archive_bytes": 147577,
+        "archive_receipt": "evidence/gnucash/baseline-preparation.json",
+        "archive_receipt_canonical_json_sha256": "1006b982b604569c91ea5b44df6775c44d27c0316e30d301a392e40c1d660b1b",
+        "archive_license_inventory_ref": "evidence/gnucash/baseline-preparation.json",
+        "archive_license_inventory_field": "independent_verified_archive_receipts",
+        "archive_license_inventory_count": 0,
+        "archive_license_inventory": {
+          "regular_file_count": 74,
+          "license_files": [],
+          "review_status": "inventory_only; no license compatibility conclusion"
+        },
+        "extraction_status": "archive_only",
+        "archive_receipt_build_status": "not_attempted",
+        "archive_receipt_test_status": "not_attempted"
+      }
     },
     {
       "url": "https://github.com/Gnucash/gnucash-docs",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "6627658b6b47bef1e4e89afe2e2cb3af9db938cd",
+      "license_review": "pending",
+      "license_review_ref": "evidence/gnucash/baseline-preparation.json",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "acquisition_status": "downloaded_and_verified",
+      "build_status": "not verified",
+      "source_evidence": {
+        "lock": "evidence/gnucash/baseline-preparation.json",
+        "ref": "5.17",
+        "revision": "6627658b6b47bef1e4e89afe2e2cb3af9db938cd",
+        "baseline_acquisition_status": "downloaded_and_verified",
+        "observed_archive_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+        "acquisition_record": {
+          "name": "gnucash-docs",
+          "repository": "https://github.com/Gnucash/gnucash-docs",
+          "selected_ref": "5.17",
+          "revision": "6627658b6b47bef1e4e89afe2e2cb3af9db938cd",
+          "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-docs-5.17.tar.gz",
+          "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-docs-6627658b6b47bef1e4e89afe2e2cb3af9db938cd.tar.gz",
+          "published_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+          "published_digest_source": "https://gnucash.org/news.phtml?lang=en_US",
+          "extraction": "archive_only",
+          "build_status": "not_attempted",
+          "test_status": "not_attempted",
+          "observed_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+          "size_bytes": 117817930,
+          "acquisition_status": "downloaded_and_verified",
+          "published_digest_matches": true
+        },
+        "archive_verification": "verified",
+        "resolved_ref_published_archive_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+        "published_archive_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+        "baseline_preparation_canonical_json_sha256": "1006b982b604569c91ea5b44df6775c44d27c0316e30d301a392e40c1d660b1b",
+        "archive_path": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-docs-6627658b6b47bef1e4e89afe2e2cb3af9db938cd.tar.gz",
+        "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-docs-5.17.tar.gz",
+        "archive_bytes": 117817930,
+        "archive_receipt": "evidence/gnucash/baseline-preparation.json",
+        "archive_receipt_canonical_json_sha256": "1006b982b604569c91ea5b44df6775c44d27c0316e30d301a392e40c1d660b1b",
+        "archive_license_inventory_ref": "evidence/gnucash/baseline-preparation.json",
+        "archive_license_inventory_field": "independent_verified_archive_receipts",
+        "archive_license_inventory_count": 6,
+        "archive_license_inventory": {
+          "regular_file_count": 2015,
+          "license_files": [
+            {
+              "path": "gnucash-docs-5.17/AUTHORS",
+              "size": 663,
+              "sha256": "82f9f1626f4dbfa724df57b87c6f047f199e81c0411aaeae863d1b6e2a475a70"
+            },
+            {
+              "path": "gnucash-docs-5.17/COPYING",
+              "size": 18092,
+              "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+            },
+            {
+              "path": "gnucash-docs-5.17/COPYING-DOCS",
+              "size": 18109,
+              "sha256": "a2568ce279669091b3df5371c64e4195258c33111284d2788a059d2094f90f85"
+            },
+            {
+              "path": "gnucash-docs-5.17/xsl/AUTHORS",
+              "size": 96,
+              "sha256": "83f36184252c07d4e31edec95bd21e3e17310c01ea60836e5fcbe592d9f64fd7"
+            },
+            {
+              "path": "gnucash-docs-5.17/xsl/COPYING",
+              "size": 18112,
+              "sha256": "82a3332b2decb9c26802d7d1e1d9c02b06a832e41a3914f5110ed4ccd6d58574"
+            },
+            {
+              "path": "gnucash-docs-5.17/xsl/copyright.xsl",
+              "size": 1507,
+              "sha256": "ae1b7b551b8c071f7500bd150f72f53d28ec6d79f347d98dacfa1363ca033676"
+            }
+          ],
+          "review_status": "inventory_only; no license compatibility conclusion"
+        },
+        "extraction_status": "archive_only",
+        "archive_receipt_build_status": "not_attempted",
+        "archive_receipt_test_status": "not_attempted"
+      }
     },
     {
       "url": "https://github.com/GnuCash-Pocket/gnucash-android",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "Apache-2.0",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "gnucash-pocket--gnucash-android",
+        "revision": "3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501",
+        "archive_url": "https://codeload.github.com/GnuCash-Pocket/gnucash-android/zip/3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501",
+        "archive_path": "archives/gnucash-pocket--gnucash-android/3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501.zip",
+        "observed_archive_sha256": "4600255ed97e8817a56690ac4c04661ee3541d971891584c1b5b79d8313230a7",
+        "archive_bytes": 3504127,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/joshuabach/gnucash-web",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "0b1769c7727a098a3a80e6522744bfe0f5e898d9",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "GPL-3.0-or-later",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "joshuabach--gnucash-web",
+        "revision": "0b1769c7727a098a3a80e6522744bfe0f5e898d9",
+        "archive_url": "https://codeload.github.com/joshuabach/gnucash-web/zip/0b1769c7727a098a3a80e6522744bfe0f5e898d9",
+        "archive_path": "archives/joshuabach--gnucash-web/0b1769c7727a098a3a80e6522744bfe0f5e898d9.zip",
+        "observed_archive_sha256": "4a1cbb2d8fbf40bbd8701c8b453cae9b7d018db3ba14fa972e1e53bb64a2dead",
+        "archive_bytes": 907787,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/sdementen/piecash",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "20c2f847e6ba780169a9df233fe0291592cb5ef5",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "sdementen--piecash",
+        "revision": "20c2f847e6ba780169a9df233fe0291592cb5ef5",
+        "archive_url": "https://codeload.github.com/sdementen/piecash/zip/20c2f847e6ba780169a9df233fe0291592cb5ef5",
+        "archive_path": "archives/sdementen--piecash/20c2f847e6ba780169a9df233fe0291592cb5ef5.zip",
+        "observed_archive_sha256": "66a831647da93a40aa28321944d1976655ed6d31b68a651b3eb1aea3713005f9",
+        "archive_bytes": 1147303,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/frappe/erpnext",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "8e58d95b6f88ff7666ad4497321e0eaed991f3aa",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "GPL-3.0 text",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "frappe--erpnext",
+        "revision": "8e58d95b6f88ff7666ad4497321e0eaed991f3aa",
+        "archive_url": "https://codeload.github.com/frappe/erpnext/zip/8e58d95b6f88ff7666ad4497321e0eaed991f3aa",
+        "archive_path": "archives/frappe--erpnext/8e58d95b6f88ff7666ad4497321e0eaed991f3aa.zip",
+        "observed_archive_sha256": "705c9a2b40e1fdf1df6f33a0bdd78f73b6a5231a7019db528ba02785485e361f",
+        "archive_bytes": 40852196,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/frappe/hrms",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "0cc0a84c4e59e6963be852edbfaf11852e588ce4",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "GPL-3.0 text",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "frappe--hrms",
+        "revision": "0cc0a84c4e59e6963be852edbfaf11852e588ce4",
+        "archive_url": "https://codeload.github.com/frappe/hrms/zip/0cc0a84c4e59e6963be852edbfaf11852e588ce4",
+        "archive_path": "archives/frappe--hrms/0cc0a84c4e59e6963be852edbfaf11852e588ce4.zip",
+        "observed_archive_sha256": "8e9cc62f31fea575bf6183edea83494e7e5817eb32ebd9d15157e1196582133e",
+        "archive_bytes": 14299609,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/frappe/frappe",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "42eb50e3f2e0598723c2cf712842fb47d34129af",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "frappe--frappe",
+        "revision": "42eb50e3f2e0598723c2cf712842fb47d34129af",
+        "archive_url": "https://codeload.github.com/frappe/frappe/zip/42eb50e3f2e0598723c2cf712842fb47d34129af",
+        "archive_path": "archives/frappe--frappe/42eb50e3f2e0598723c2cf712842fb47d34129af.zip",
+        "observed_archive_sha256": "fb7e6585bd204f1030b84f3deb8f046ba39eac5e66b8f8411712743403d59275",
+        "archive_bytes": 39298825,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/Payroll-Engine/PayrollEngine",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "payroll-engine--payrollengine",
+        "revision": "12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be",
+        "archive_url": "https://codeload.github.com/Payroll-Engine/PayrollEngine/zip/12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be",
+        "archive_path": "archives/payroll-engine--payrollengine/12e29bdeca3c95c8a6c80dac3b9c0502f6ed31be.zip",
+        "observed_archive_sha256": "3d54560683a2c79ec5b5deac2409249a06233717fe6b42b59f0dcc41e2019c82",
+        "archive_bytes": 15398967,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/actualbudget/actual",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "65b7beca7658bb23c5692e92701b8ce34e6accf3",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "actualbudget--actual",
+        "revision": "65b7beca7658bb23c5692e92701b8ce34e6accf3",
+        "archive_url": "https://codeload.github.com/actualbudget/actual/zip/65b7beca7658bb23c5692e92701b8ce34e6accf3",
+        "archive_path": "archives/actualbudget--actual/65b7beca7658bb23c5692e92701b8ce34e6accf3.zip",
+        "observed_archive_sha256": "0b394cdc2432ac14a609ff8e6965dc37e106dbe1e0cb729e688d34b3183e6a56",
+        "archive_bytes": 80027414,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/simplefin/simplefin-example",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8",
+      "license_review": "No top-level grant established; copying code remains blocked pending an explicit grant",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": null,
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "simplefin--simplefin-example",
+        "revision": "76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8",
+        "archive_url": "https://codeload.github.com/simplefin/simplefin-example/zip/76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8",
+        "archive_path": "archives/simplefin--simplefin-example/76d24f84c03cd9f27d21d57ba1e9e9211d5a0ae8.zip",
+        "observed_archive_sha256": "9f08e092877faafd941a091a5190fc6c8d41d25f09b6446d3f0049d26818348d",
+        "archive_bytes": 125131,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/plaid/plaid-python",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "a7deb7b5298a4154c17cef39769450a68eb14351",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "plaid--plaid-python",
+        "revision": "a7deb7b5298a4154c17cef39769450a68eb14351",
+        "archive_url": "https://codeload.github.com/plaid/plaid-python/zip/a7deb7b5298a4154c17cef39769450a68eb14351",
+        "archive_path": "archives/plaid--plaid-python/a7deb7b5298a4154c17cef39769450a68eb14351.zip",
+        "observed_archive_sha256": "521862a73d294e057575d647d76814eb7f6072ec656b2fc8fdb14b799ff4ae5b",
+        "archive_bytes": 7412433,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/IntuitDeveloper/QBXML_SDK_Samples",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "Apache-2.0",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "intuitdeveloper--qbxml_sdk_samples",
+        "revision": "86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67",
+        "archive_url": "https://codeload.github.com/IntuitDeveloper/QBXML_SDK_Samples/zip/86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67",
+        "archive_path": "archives/intuitdeveloper--qbxml_sdk_samples/86c1f9b9b8af90664ee7a8dc80ef6a83a0c0ed67.zip",
+        "observed_archive_sha256": "431630d7686fac0e5f09e948929b3669c0f2f3cdcdf66e0a6fda724940e544d2",
+        "archive_bytes": 23227262,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/IntuitDeveloper/SampleApp-QuickBooksV3API-Python",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "c8f452a8c3e0a25509337f5ef2d1babc4180afe5",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "Apache-2.0",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "intuitdeveloper--sampleapp-quickbooksv3api-python",
+        "revision": "c8f452a8c3e0a25509337f5ef2d1babc4180afe5",
+        "archive_url": "https://codeload.github.com/IntuitDeveloper/SampleApp-QuickBooksV3API-Python/zip/c8f452a8c3e0a25509337f5ef2d1babc4180afe5",
+        "archive_path": "archives/intuitdeveloper--sampleapp-quickbooksv3api-python/c8f452a8c3e0a25509337f5ef2d1babc4180afe5.zip",
+        "observed_archive_sha256": "ed0abaeca894cbad4c3487c89fb8cb1f787b99cf310614e7e63d9bd4c474224b",
+        "archive_bytes": 74440,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+      "license_review": "MIT development-tool source copy; original license retained and copied-file hashes verified",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "project_local_development_tool",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": true,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "nextlevelbuilder--ui-ux-pro-max-skill",
+        "revision": "8dcc92c1970fa40d204dcdcce42bda9862371501",
+        "archive_url": "https://codeload.github.com/nextlevelbuilder/ui-ux-pro-max-skill/zip/8dcc92c1970fa40d204dcdcce42bda9862371501",
+        "archive_path": "archives/nextlevelbuilder--ui-ux-pro-max-skill/8dcc92c1970fa40d204dcdcce42bda9862371501.zip",
+        "observed_archive_sha256": "3290332295ff6734311751f1432c63df83f0c4c21bb438987776dd1eed1f7740",
+        "archive_bytes": 8992893,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/morluto/rea",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "ff3c1d23b4e63f5fac48081bf13a667d0c835da8",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "morluto--rea",
+        "revision": "ff3c1d23b4e63f5fac48081bf13a667d0c835da8",
+        "archive_url": "https://codeload.github.com/morluto/rea/zip/ff3c1d23b4e63f5fac48081bf13a667d0c835da8",
+        "archive_path": "archives/morluto--rea/ff3c1d23b4e63f5fac48081bf13a667d0c835da8.zip",
+        "observed_archive_sha256": "06d56057a785f4a1464c82b52b2884e19f6a08b84f6a43ab415a3897f8fbb211",
+        "archive_bytes": 39454383,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/PaddlePaddle/PaddleOCR",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "Apache-2.0",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "paddlepaddle--paddleocr",
+        "revision": "dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf",
+        "archive_url": "https://codeload.github.com/PaddlePaddle/PaddleOCR/zip/dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf",
+        "archive_path": "archives/paddlepaddle--paddleocr/dab3fe35379033fdcb2d0e9572fac0b36c9a9ebf.zip",
+        "observed_archive_sha256": "b6b946dd693523666d3949dd8b9074507da2f191e4f89fb09f939c246a33ec59",
+        "archive_bytes": 107066816,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/ollama/ollama",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "07798c63ed74a0ec8bfec0d825b01df8350f9bdc",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "ollama--ollama",
+        "revision": "07798c63ed74a0ec8bfec0d825b01df8350f9bdc",
+        "archive_url": "https://codeload.github.com/ollama/ollama/zip/07798c63ed74a0ec8bfec0d825b01df8350f9bdc",
+        "archive_path": "archives/ollama--ollama/07798c63ed74a0ec8bfec0d825b01df8350f9bdc.zip",
+        "observed_archive_sha256": "d5a58f4057646787d0ab6b9d400a57cd85341e48b096e6de3702a692e4885a4f",
+        "archive_bytes": 28332183,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/openclaw/openclaw",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "bce9a7ba5922ae0b455fb348857fe4ca6220a0d8",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "openclaw--openclaw",
+        "revision": "bce9a7ba5922ae0b455fb348857fe4ca6220a0d8",
+        "archive_url": "https://codeload.github.com/openclaw/openclaw/zip/bce9a7ba5922ae0b455fb348857fe4ca6220a0d8",
+        "archive_path": "archives/openclaw--openclaw/bce9a7ba5922ae0b455fb348857fe4ca6220a0d8.zip",
+        "observed_archive_sha256": "1170c16a8113118cf1e768cd07a76f842bd00498095c4e283e43b0618fe4c6a3",
+        "archive_bytes": 278801985,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     },
     {
       "url": "https://github.com/modelcontextprotocol/python-sdk",
-      "revision": null,
-      "license_review": "pending"
+      "revision": "77001c96f9507be0f4d009b83210a384a5e08bda",
+      "license_review": "Top-level source declaration reviewed; component and combined-distribution compatibility pending",
+      "license_review_ref": "docs/UPSTREAM_REVIEW.md",
+      "declared_top_level_license": "MIT",
+      "acquisition_status": "acquired",
+      "reuse_decision": "isolated_reference",
+      "runtime_installed": false,
+      "aera_runtime_integrated": false,
+      "development_tool_installed": false,
+      "source_evidence": {
+        "lock": "evidence/upstream/upstream-lock.json",
+        "entry_id": "modelcontextprotocol--python-sdk",
+        "revision": "77001c96f9507be0f4d009b83210a384a5e08bda",
+        "archive_url": "https://codeload.github.com/modelcontextprotocol/python-sdk/zip/77001c96f9507be0f4d009b83210a384a5e08bda",
+        "archive_path": "archives/modelcontextprotocol--python-sdk/77001c96f9507be0f4d009b83210a384a5e08bda.zip",
+        "observed_archive_sha256": "2a002a07014187e792c452a447ed65abd89288ffeb7062fa08819a94ed49ab0a",
+        "archive_bytes": 5633725,
+        "verification": "evidence/upstream/verify-result.json",
+        "archive_verification": "verified"
+      }
     }
-  ]
+  ],
+  "pinning_evidence": {
+    "updated_at_utc": "2026-12-01T04:42:04.906474+00:00",
+    "supplemental_lock": {
+      "path": "evidence/upstream/upstream-lock.json",
+      "canonical_json_sha256": "fbabd8bb6196094503eeb31791e8ee938757291ee554709300ffa41b72bacc9a"
+    },
+    "baseline_lock": {
+      "path": "evidence/gnucash/baseline-preparation.json",
+      "canonical_json_sha256": "1006b982b604569c91ea5b44df6775c44d27c0316e30d301a392e40c1d660b1b"
+    },
+    "repositories_pinned": 21,
+    "supplemental_archives_verified": 18,
+    "baseline_primary_refs": 3,
+    "runtime_readiness_claimed": false,
+    "hash_serialization": "UTF-8 JSON; sort_keys=True; separators=(comma,colon); ensure_ascii=False",
+    "baseline_archive_receipt": {
+      "path": "evidence/gnucash/baseline-preparation.json",
+      "canonical_json_sha256": "1006b982b604569c91ea5b44df6775c44d27c0316e30d301a392e40c1d660b1b"
+    },
+    "baseline_archives_verified": 3,
+    "total_archives_verified": 21,
+    "archive_receipt_merged_at_utc": "2026-12-01T05:27:56.004462+00:00"
+  }
 }

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "source": "Reviewed Aera overrides to the pinned UI UX Pro Max generated design seed",
+  "font": {
+    "body": [
+      "Segoe UI",
+      "Arial",
+      "sans-serif"
+    ],
+    "body_px": 16,
+    "data_px": 14,
+    "numeric_variant": "tabular-nums"
+  },
+  "spacing_px": [
+    2,
+    4,
+    8,
+    12,
+    16,
+    24,
+    32
+  ],
+  "density": {
+    "compact_row_px": 32,
+    "comfortable_row_px": 40,
+    "touch_row_px": 48,
+    "minimum_touch_target_px": 44
+  },
+  "radii_px": {
+    "control": 4,
+    "panel": 6
+  },
+  "theme_default": "system",
+  "themes": {
+    "light": {
+      "background": "#F5F7FB",
+      "surface": "#FFFFFF",
+      "surface_alt": "#EDF2F8",
+      "text": "#182235",
+      "muted_text": "#526075",
+      "border": "#D7DEEA",
+      "control_border": "#7A879B",
+      "primary": "#1D4ED8",
+      "on_primary": "#FFFFFF",
+      "accent": "#0F766E",
+      "on_accent": "#FFFFFF",
+      "focus": "#1D4ED8",
+      "selected_bg": "#E8F0FF",
+      "selected_text": "#123EAA",
+      "success_bg": "#ECFDF3",
+      "success_text": "#146C43",
+      "warning_bg": "#FFF6E8",
+      "warning_text": "#8A4B00",
+      "danger_bg": "#FFF0EE",
+      "danger_text": "#B42318"
+    },
+    "dark": {
+      "background": "#0B1220",
+      "surface": "#121C2E",
+      "surface_alt": "#18263D",
+      "text": "#E8EEF7",
+      "muted_text": "#AAB8CC",
+      "border": "#34445E",
+      "control_border": "#607595",
+      "primary": "#8CB4FF",
+      "on_primary": "#101828",
+      "accent": "#5DD6C0",
+      "on_accent": "#062721",
+      "focus": "#8CB4FF",
+      "selected_bg": "#213D66",
+      "selected_text": "#EDF4FF",
+      "success_bg": "#102F23",
+      "success_text": "#77D6A3",
+      "warning_bg": "#33260E",
+      "warning_text": "#F0C070",
+      "danger_bg": "#391B1B",
+      "danger_text": "#FFAAA0"
+    }
+  }
+}

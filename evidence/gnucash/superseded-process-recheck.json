@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "prior_receipt": "evidence/gnucash/superseded-process-cleanup.json",
+  "recheck_process_id": 19544,
+  "recheck_method": "Read-only Windows kernel Get-Process query for 21012/11984; targeted metadata query for legacy PID3884",
+  "observation_source": "Parent agent observed the completed read-only recheck and reported both Git PIDs absent and LEGACY_PID_3884_NOT_PRESENT.",
+  "confirmed_absent_pids": [
+    21012,
+    11984,
+    3884
+  ],
+  "interpretation": "The prior original_root_still_running=true field for11984 was an immediate CIM observation after its parent was terminated, not a verified surviving process. The later kernel query found neither Git process.",
+  "termination_attribution": "taskkill of21012 succeeded and also terminated child11984. The later duplicate taskkill11984 found no running instance. PID3884 was not matched or terminated by the guarded cleanup; it was absent at the later check.",
+  "further_termination_performed": false,
+  "partial_files_preserved": true
+}

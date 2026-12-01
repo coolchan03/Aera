@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "method": "Two read-only Win32_Process snapshots of acquisition24792 and its descendant tree; no command lines or environment values captured.",
+  "snapshots": [
+    {
+      "task": "owned-msys-extraction-readonly",
+      "root_pid": 24792,
+      "observed_utc": "2026-12-01T05:09:56.5893517Z",
+      "processes": [
+        {
+          "pid": 24792,
+          "parent_pid": 10992,
+          "name": "powershell.exe",
+          "created_utc": "2026-12-01T04:03:32.1753910Z",
+          "read_bytes": 219814,
+          "written_bytes": 120,
+          "read_operations": 61,
+          "write_operations": 2,
+          "user_time_100ns": 10937500,
+          "kernel_time_100ns": 9531250,
+          "thread_count": 8
+        },
+        {
+          "pid": 4376,
+          "parent_pid": 24792,
+          "name": "conhost.exe",
+          "created_utc": "2026-12-01T04:03:32.5347840Z",
+          "read_bytes": 10248,
+          "written_bytes": 0,
+          "read_operations": 1,
+          "write_operations": 0,
+          "user_time_100ns": 156250,
+          "kernel_time_100ns": 781250,
+          "thread_count": 3
+        },
+        {
+          "pid": 19152,
+          "parent_pid": 24792,
+          "name": "python.exe",
+          "created_utc": "2026-12-01T04:04:15.2583620Z",
+          "read_bytes": 87100265,
+          "written_bytes": 42464132,
+          "read_operations": 5522,
+          "write_operations": 53,
+          "user_time_100ns": 154687500,
+          "kernel_time_100ns": 149218750,
+          "thread_count": 3
+        },
+        {
+          "pid": 24048,
+          "parent_pid": 19152,
+          "name": "tar.exe",
+          "created_utc": "2026-12-01T04:08:38.5289420Z",
+          "read_bytes": 327680,
+          "written_bytes": 1154785,
+          "read_operations": 5,
+          "write_operations": 79,
+          "user_time_100ns": 4062500,
+          "kernel_time_100ns": 2605781250,
+          "thread_count": 2
+        }
+      ]
+    },
+    {
+      "task": "owned-msys-extraction-readonly",
+      "root_pid": 24792,
+      "observed_utc": "2026-12-01T05:10:57.1588053Z",
+      "processes": [
+        {
+          "pid": 24792,
+          "parent_pid": 10992,
+          "name": "powershell.exe",
+          "created_utc": "2026-12-01T04:03:32.1753910Z",
+          "read_bytes": 219814,
+          "written_bytes": 120,
+          "read_operations": 61,
+          "write_operations": 2,
+          "user_time_100ns": 10937500,
+          "kernel_time_100ns": 9531250,
+          "thread_count": 9
+        },
+        {
+          "pid": 4376,
+          "parent_pid": 24792,
+          "name": "conhost.exe",
+          "created_utc": "2026-12-01T04:03:32.5347840Z",
+          "read_bytes": 10248,
+          "written_bytes": 0,
+          "read_operations": 1,
+          "write_operations": 0,
+          "user_time_100ns": 156250,
+          "kernel_time_100ns": 781250,
+          "thread_count": 2
+        },
+        {
+          "pid": 19152,
+          "parent_pid": 24792,
+          "name": "python.exe",
+          "created_utc": "2026-12-01T04:04:15.2583620Z",
+          "read_bytes": 87100265,
+          "written_bytes": 42464132,
+          "read_operations": 5522,
+          "write_operations": 53,
+          "user_time_100ns": 154687500,
+          "kernel_time_100ns": 149218750,
+          "thread_count": 2
+        },
+        {
+          "pid": 24048,
+          "parent_pid": 19152,
+          "name": "tar.exe",
+          "created_utc": "2026-12-01T04:08:38.5289420Z",
+          "read_bytes": 393216,
+          "written_bytes": 1236845,
+          "read_operations": 6,
+          "write_operations": 81,
+          "user_time_100ns": 4062500,
+          "kernel_time_100ns": 2653281250,
+          "thread_count": 1
+        }
+      ]
+    }
+  ],
+  "extraction_process_delta": {
+    "elapsed_seconds": 60.5694536,
+    "process_id": 24048,
+    "parent_process_id": 19152,
+    "created_utc": "2026-12-01T04:08:38.5289420Z",
+    "read_bytes": 65536,
+    "written_bytes": 82060,
+    "read_operations": 1,
+    "write_operations": 2,
+    "user_seconds": 0,
+    "kernel_seconds": 4.75
+  },
+  "interpretation": "The same owned tar process made measurable progress during this interval. Extraction was extremely slow; these observations do not establish a complete stall or diagnose the underlying cause.",
+  "files_or_processes_mutated": true,
+  "read_only_snapshots": true,
+  "stop_verification": {
+    "verification": [
+      {
+        "kernel_present": false,
+        "pid": 24792
+      },
+      {
+        "kernel_present": false,
+        "pid": 19152
+      },
+      {
+        "started_utc": "2026-12-01T04:08:38.5289423Z",
+        "pid": 24048,
+        "kernel_present": true,
+        "has_exited": true
+      }
+    ],
+    "attempted_root": 24792,
+    "identity_checks": [
+      {
+        "status": "exact_identity_verified",
+        "pid": 24792,
+        "name": "powershell.exe",
+        "parent_pid": 10992,
+        "created_utc": "2026-12-01T04:03:32.1753910Z"
+      },
+      {
+        "status": "exact_identity_verified",
+        "pid": 19152,
+        "name": "python.exe",
+        "parent_pid": 24792,
+        "created_utc": "2026-12-01T04:04:15.2583620Z"
+      },
+      {
+        "status": "exact_identity_verified",
+        "pid": 24048,
+        "name": "tar.exe",
+        "parent_pid": 19152,
+        "created_utc": "2026-12-01T04:08:38.5289420Z"
+      },
+      {
+        "status": "exact_identity_verified",
+        "pid": 4376,
+        "name": "conhost.exe",
+        "parent_pid": 24792,
+        "created_utc": "2026-12-01T04:03:32.5347840Z"
+      }
+    ],
+    "verified_utc": "2026-12-01T05:16:26.8626289Z",
+    "original_processes_absent": false,
+    "taskkill_output": "SUCCESS: The process with PID 24048 (child process of PID 19152) has been terminated.\r\nSUCCESS: The process with PID 4376 (child process of PID 24792) has been terminated.\r\nSUCCESS: The process with PID 19152 (child process of PID 24792) has been terminated.\r\nSUCCESS: The process with PID 24792 (child process of PID 10992) has been terminated.\r\n",
+    "taskkill_exit_code": 0,
+    "checked_utc": "2026-12-01T05:16:22.0286717Z",
+    "partial_files_preserved": true
+  },
+  "status": "extraction stopped incomplete due extreme host I/O latency; configure/build/upstream tests not attempted",
+  "final_kernel_recheck": {
+    "method": "Read-only Win32 OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION); ERROR_INVALID_PARAMETER identifies an absent nonzero PID; every opened handle is closed.",
+    "attempts": [
+      {
+        "observed_utc": "2026-12-01T05:21:38.597086+00:00",
+        "processes": [
+          {
+            "pid": 24792,
+            "kernel_present": false,
+            "win32_error": 87
+          },
+          {
+            "pid": 19152,
+            "kernel_present": false,
+            "win32_error": 87
+          },
+          {
+            "pid": 24048,
+            "kernel_present": false,
+            "win32_error": 87
+          }
+        ]
+      }
+    ],
+    "original_processes_absent": true,
+    "prior_report_sha256": "9e4a86faee33fc6d37ce37a9cf6c3bd80303cc11dee8cf1c2bcc4f74e706195d"
+  },
+  "verification_note": "The initial check observed tar.HasExited=true while its process object remained visible. The later read-only check records whether all three requested PIDs have become absent; no further process termination was attempted."
+}

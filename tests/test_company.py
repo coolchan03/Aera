@@ -1,0 +1,261 @@
+from pathlib import Path
+import tempfile
+import unittest
+from aera.company import CompanyService, validate_profile, company_path
+from aera.engine import GnuCashEngine, NativeRuntimeUnavailable
+from aera.templates import TEMPLATES
+
+class CompanyTests(unittest.TestCase):
+    def test_four_templates_have_unique_codes_and_valid_parents(self):
+        self.assertEqual(set(TEMPLATES), {"business", "hoa", "nonprofit", "government"})
+        for key, accounts in TEMPLATES.items():
+            with self.subTest(template=key):
+                seen = set()
+                for item in accounts:
+                    self.assertNotIn(item.code, seen)
+                    if item.parent_code:
+                        self.assertIn(item.parent_code, seen)
+                    seen.add(item.code)
+                self.assertTrue(any(a.account_type == "BANK" and not a.placeholder for a in accounts))
+                self.assertTrue(any(a.account_type == "INCOME" and not a.placeholder for a in accounts))
+                self.assertFalse(any("imbalance" in a.name.lower() for a in accounts))
+
+    def test_profile_validates_settings_without_inventing_balances(self):
+        profile = validate_profile("  Example HOA  ", "hoa", "USD", 7)
+        self.assertEqual(profile.name, "Example HOA")
+        self.assertEqual(profile.fiscal_year_start_month, 7)
+        self.assertEqual(profile.currency, "USD")
+        self.assertNotEqual(profile.company_id, validate_profile("Example HOA", "hoa", "USD", 7).company_id)
+
+    def test_bad_profile_fails_before_native_work(self):
+        for changes in (dict(name=""), dict(name="bad" + chr(0)),
+                        dict(template="unknown"), dict(currency="BTC"),
+                        dict(fiscal_year_start_month=0), dict(fiscal_year_start_month=True)):
+            args = dict(name="Synthetic", template="business", currency="USD", fiscal_year_start_month=1)
+            args.update(changes)
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_profile(**args)
+
+    def test_file_name_is_validated_without_silent_extension_change(self):
+        self.assertEqual(company_path(Path("Example.aera")).name, "Example.aera")
+        for name in ("Example.sqlite", "Example.aera-journal", "CON.aera", "Example.aera."):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                company_path(Path(name))
+
+    def test_missing_native_interpreter_fails_without_company_file(self):
+        root = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="company-tests-", dir=root) as folder:
+            target = Path(folder) / "Example.aera"
+            engine = GnuCashEngine(Path(folder) / "missing-python.exe", Path(folder) / "native")
+            service = CompanyService(engine)
+            with self.assertRaises(NativeRuntimeUnavailable):
+                service.create(target, name="Synthetic", template="business")
+            self.assertFalse(target.exists())
+
+    def test_existing_company_path_is_never_passed_to_engine(self):
+        class NeverCalledEngine:
+            def create(self, *args, **kwargs):
+                raise AssertionError("Existing file must be rejected before native mutation.")
+        root = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="company-no-overwrite-", dir=root) as folder:
+            target = Path(folder) / "Existing.aera"
+            target.write_bytes(b"existing synthetic content")
+            with self.assertRaises(FileExistsError):
+                CompanyService(NeverCalledEngine()).create(target, name="Synthetic")
+            self.assertEqual(target.read_bytes(), b"existing synthetic content")
+
+
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import asdict, replace, FrozenInstanceError
+from datetime import date
+import io
+import json
+import sys
+from uuid import uuid4
+
+from aera.cli import main
+from aera.company import command_from_dict, list_companies
+from aera.engine import NativeResult
+from aera.models import AccountView, BookView, PostingCommand, SplitInput
+from aera.storage import CompanyStore, IdempotencyConflict, RevisionConflict
+from aera.validation import ValidationError
+
+class WorkflowOnlyEngine:
+    """Opaque test double for service orchestration; never a ledger substitute."""
+    @staticmethod
+    def view(metadata):
+        identity = metadata["company_id"]
+        return BookView(identity, "USD", 100, (
+            AccountView("a" * 32, identity, "USD", 100, "BANK"),
+            AccountView("b" * 32, identity, "USD", 100, "INCOME"),
+        ))
+
+    def create(self, profile, template):
+        metadata = asdict(profile)
+        return NativeResult(b"TEST-ONLY-NOT-GNUCASH", self.view(metadata))
+
+    def inspect(self, payload, metadata):
+        return NativeResult(payload, self.view(metadata))
+
+    def post(self, payload, metadata, posting):
+        return NativeResult(b"TEST-ONLY-POSTED-" + posting.command_id.encode("ascii"),
+                            self.view(metadata), uuid4().hex)
+
+class CompanyWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(__file__).resolve().parents[1] / ".runtime"
+        root.mkdir(exist_ok=True)
+        self.folder = tempfile.TemporaryDirectory(prefix="workflow-tests-", dir=root)
+        self.addCleanup(self.folder.cleanup)
+        self.path = Path(self.folder.name) / "Workflow.aera"
+        self.service = CompanyService(WorkflowOnlyEngine())
+        self.store = self.service.create(self.path, name="Synthetic workflow only")
+        self.initial = self.store.read()
+        self.command = PostingCommand(str(uuid4()), self.initial.metadata["company_id"],
+            "2026-11-30", "USD", "Synthetic receipt",
+            (SplitInput("a" * 32, "125.25"), SplitInput("b" * 32, "-125.25")))
+
+    def post(self, command=None, **changes):
+        args = {"expected_generation": 0, "actor": "synthetic-test", "approved": True}
+        args.update(changes)
+        return self.service.post(self.path, command or self.command, **args)
+
+    def test_post_requires_explicit_approval_and_actor(self):
+        for approval in (False, None, 1, "yes"):
+            with self.subTest(approval=approval), self.assertRaises(PermissionError):
+                self.post(approved=approval)
+        with self.assertRaises(ValueError):
+            self.post(actor=" ")
+        self.assertEqual(self.store.read(), self.initial)
+
+    def test_retry_survives_stale_generation_and_period_close(self):
+        receipt = self.post()
+        self.store.close_period(date(2026, 11, 30), actor="closer", expected_generation=1)
+        alias = replace(self.command, command_id=self.command.command_id.replace("-", ""))
+        self.assertEqual(self.post(alias), receipt)
+        self.assertEqual(self.store.read().generation, 2)
+        self.assertEqual([event["action"] for event in self.store.audit_events()],
+                         ["company.created", "journal.posted", "period.closed"])
+
+    def test_reused_id_with_changed_content_conflicts(self):
+        self.post()
+        saved = self.store.read()
+        with self.assertRaises(IdempotencyConflict):
+            self.post(replace(self.command, description="Different approved content"))
+        self.assertEqual(self.store.read(), saved)
+
+    def test_stale_new_command_and_locked_period_leave_payload_unchanged(self):
+        with self.assertRaises(RevisionConflict):
+            self.post(expected_generation=1)
+        self.store.close_period(date(2026, 11, 30), actor="closer", expected_generation=0)
+        closed = self.store.read()
+        with self.assertRaises(ValidationError):
+            self.post(expected_generation=1)
+        self.assertEqual(self.store.read(), closed)
+        self.assertEqual(closed.native_payload, self.initial.native_payload)
+
+    def test_invalid_journal_does_not_publish(self):
+        bad = replace(self.command, splits=(SplitInput("a" * 32, "1"), SplitInput("b" * 32, "-2")))
+        with self.assertRaises(ValidationError):
+            self.post(bad)
+        self.assertEqual(self.store.read(), self.initial)
+        self.assertEqual(len(self.store.audit_events()), 1)
+
+    def test_exact_draft_revision_is_consumed_with_post(self):
+        self.store.save_draft("reviewed", json.loads(json.dumps(asdict(self.command))), 0)
+        receipt = self.post(draft_id="reviewed", draft_revision=1)
+        self.assertIsNone(self.store.get_draft("reviewed"))
+        self.assertEqual(self.store.read().generation, receipt.generation)
+        self.assertIsNotNone(self.store.get_receipt(receipt.command_id,
+                             self.service.validate(self.path, self.command).request_hash))
+
+    def test_unrelated_or_stale_draft_is_preserved(self):
+        other = replace(self.command, description="Other draft")
+        payload = json.loads(json.dumps(asdict(other)))
+        self.store.save_draft("unrelated", payload, 0)
+        for revision in (1, 2):
+            with self.subTest(revision=revision), self.assertRaises(RevisionConflict):
+                self.post(draft_id="unrelated", draft_revision=revision)
+        self.assertEqual(self.store.get_draft("unrelated")["payload"], payload)
+        self.assertEqual(self.store.read(), self.initial)
+
+    def test_command_json_rejects_unknown_fields_and_preserves_numeric_types(self):
+        payload = json.loads(json.dumps(asdict(self.command)))
+        with self.assertRaises(ValueError):
+            command_from_dict({**payload, "silent_adjustment": True})
+        payload["splits"][0]["value"] = 125.25
+        with self.assertRaises(ValidationError):
+            self.service.validate(self.path, command_from_dict(payload))
+
+    def test_cli_drafts_and_info_work_without_native_runtime(self):
+        source = Path(self.folder.name) / "incomplete.json"
+        source.write_text('{"description":"unfinished","splits":[]}', encoding="utf-8")
+        output, errors = io.StringIO(), io.StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            status = main(["--gnucash-python", str(Path(self.folder.name) / "missing.exe"),
+                           "draft-save", str(self.path), "draft", str(source), "--expected-revision", "0"])
+        self.assertEqual(status, 0, errors.getvalue())
+        self.assertEqual(json.loads(output.getvalue())["revision"], 1)
+        self.assertEqual(self.store.read(), self.initial)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(main(["info", str(self.path)]), 0)
+        self.assertEqual(json.loads(output.getvalue())["generation"], 0)
+
+    def test_company_profile_is_immutable(self):
+        profile = validate_profile("Synthetic")
+        with self.assertRaises(FrozenInstanceError):
+            profile.name = "Changed"
+
+    def test_windows_reserved_and_trailing_names_are_rejected(self):
+        for name in ("LPT1.aera", "com2.aera", "Example.aera ", "bad?.aera"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                company_path(Path(name))
+
+    def test_company_list_preserves_valid_entries_beside_invalid_file(self):
+        bad = Path(self.folder.name) / "Broken.aera"
+        bad.write_bytes(b"not a database")
+        entries = list_companies(self.folder.name)
+        valid = [item for item in entries if "metadata" in item]
+        invalid = [item for item in entries if "error" in item]
+        self.assertEqual(len(valid), 1)
+        self.assertEqual(valid[0]["metadata"]["company_id"], self.initial.metadata["company_id"])
+        self.assertEqual(len(invalid), 1)
+
+    def test_worker_revalidates_constructed_commands_before_native_mutation(self):
+        from aera._gnucash_worker import post as native_post, NativeInvariantError
+        checked = self.service.validate(self.path, self.command).as_dict()
+        view = asdict(WorkflowOnlyEngine.view(self.initial.metadata))
+        class NoNativeMutation:
+            def Transaction(self, *args):
+                raise AssertionError("Invalid command reached native mutation.")
+        class Session:
+            book = None
+        changes = (
+            ("description", "bad" + chr(0)),
+            ("command_id", "invalid"),
+            ("posted_on", "1399-12-31"),
+        )
+        for field, value in changes:
+            request = {**checked, field: value}
+            with self.subTest(field=field), self.assertRaises((ValidationError, NativeInvariantError)):
+                native_post(NoNativeMutation(), Session(), self.initial.metadata, request, view, {})
+
+    def test_unsupported_bindings_fail_closed_through_real_worker_process(self):
+        fake_modules = Path(self.folder.name) / "unsupported-runtime"
+        fake_modules.mkdir()
+        (fake_modules / "gnucash.py").write_text(
+            "from types import SimpleNamespace\n"
+            "_sw_core_utils = SimpleNamespace(gnc_version=lambda: '99.0', "
+            "gnc_vcs_rev=lambda: '99.0', gnc_build_id=lambda: 'test-only-unsupported')\n",
+            encoding="utf-8")
+        stage = Path(self.folder.name) / "unsupported-stage"
+        target = Path(self.folder.name) / "Must not exist.aera"
+        engine = GnuCashEngine(Path(sys.executable), stage, module_paths=(fake_modules,), dll_paths=())
+        with self.assertRaises(NativeRuntimeUnavailable):
+            CompanyService(engine).create(target, name="Synthetic runtime rejection")
+        self.assertFalse(target.exists())
+        self.assertEqual(list(stage.iterdir()), [])
+
+if __name__ == "__main__":
+    unittest.main()

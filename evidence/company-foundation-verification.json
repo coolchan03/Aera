@@ -1,0 +1,92 @@
+{
+  "base_commit": "031e031c15041d5a522600f0e01b4f30e47d0359",
+  "cli": {
+    "command": "python -B -m aera templates",
+    "contains_posted_balances": false,
+    "exit_code": 0,
+    "template_account_counts": {
+      "business": 18,
+      "government": 18,
+      "hoa": 19,
+      "nonprofit": 18
+    }
+  },
+  "company_boundaries_breakdown": {
+    "filesystem_guards": 2,
+    "pure_profile_template_path": 4
+  },
+  "full_company_disk_workflows": "UNVERIFIED; fourteen CompanyWorkflowTests cases were not run",
+  "generated_at_utc": "2026-12-01T05:37:32+00:00",
+  "native_boundaries_breakdown": {
+    "account_units": 3,
+    "environment": 2,
+    "protocol": 4,
+    "real_native_roundtrip_skipped": 1,
+    "transaction_units": 3
+  },
+  "native_gnucash_roundtrip": "UNVERIFIED; explicitly disabled, no real bindings exercised",
+  "professional_release": "NOT ACCEPTED; this is a scoped foundation checkpoint",
+  "retained_checks": {
+    "affected_adapter_suite": "Rerun after the final transaction commodity guard",
+    "company_boundaries_and_cli": "Observed at the preceding v4 installation; related company/template/CLI implementations are unchanged"
+  },
+  "root_storage_dependency": {
+    "included_in_this_company_change": false,
+    "path": "src/aera/storage.py",
+    "sha256": "ccc479ba97885fc9300cbecb478fe03dbb43ad4f4c01395f198e44e2d4387067"
+  },
+  "schema": 1,
+  "scope": "Initial company boundaries and controlled native API/protocol/environment tests",
+  "source_hash_kind": "SHA-256 of exact working-tree file bytes at this checkpoint",
+  "source_sha256": {
+    "COMPANY_WORKFLOW.md": "98a00464b61dbce07269ae26fe5c28b22724640903eec046577d2464e1f69184",
+    "scripts/aera.ps1": "c956d303d6846012a2216b2a51830a930d070207777b91d83faca9442503826d",
+    "scripts/test-foundation.ps1": "2633158da2d19f7fb105d24bf89cf344a90ed4b704784dbb0d36f95fb18def99",
+    "src/aera/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+    "src/aera/_gnucash_worker.py": "28031cca308f21f3b7556f71ada85b9fed2b731078a11474461dd893b73fefa7",
+    "src/aera/cli.py": "474e17efd97f2aaf5283c3f2f06e4217ddd9df6efb69e6f6c458c90893759bb6",
+    "src/aera/company.py": "bdd47c8e4c15e6759794e71423df2639a302e93f88c7155c57d0bc674af4972e",
+    "src/aera/engine.py": "ba746dde81e6b71ce9f268a60be11205af4130cd7f77221d022281f7b379576a",
+    "src/aera/templates.py": "d91eaa099f68a40e52a0b347fab431ea4f81871e7d5262a4e56eda154081feb3",
+    "tests/test_company.py": "9b156c0c1971e50155533006d0aae44f7ff3e34725894ee7137d102fed48ae30",
+    "tests/test_native.py": "1080a43ce20159c7af2d0d11a05bf1b4e96f47163e9aacf4af6c6635bebb03c8"
+  },
+  "test_groups": {
+    "ACCOUNT_UNITS_RED": {
+      "command": "python -B -m unittest test_native.NativeInspectionBoundaryTests -v",
+      "errors": 0,
+      "exit_code": 1,
+      "failure_records": 4,
+      "skipped": 0,
+      "successful": false,
+      "tests": 3
+    },
+    "COMPANY_BOUNDARIES_GREEN": {
+      "command": "python -B -m unittest test_company.CompanyTests -v",
+      "errors": 0,
+      "exit_code": 0,
+      "failure_records": 0,
+      "skipped": 0,
+      "successful": true,
+      "tests": 6
+    },
+    "NATIVE_BOUNDARIES_GREEN": {
+      "command": "python -B -m unittest test_native -v",
+      "errors": 0,
+      "exit_code": 0,
+      "failure_records": 0,
+      "skipped": 1,
+      "successful": true,
+      "tests": 13
+    },
+    "TRANSACTION_UNITS_RED": {
+      "command": "python -B -m unittest test_native.NativeTransactionUnitBoundaryTests -v",
+      "errors": 0,
+      "exit_code": 1,
+      "failure_records": 4,
+      "skipped": 0,
+      "successful": false,
+      "tests": 3
+    }
+  }
+}

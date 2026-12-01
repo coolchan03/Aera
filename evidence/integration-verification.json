@@ -1,0 +1,2192 @@
+{
+  "recorded_at_utc": "2026-12-01T07:40:15.677105+00:00",
+  "local_date": "2026-12-01",
+  "timezone": "America/Chicago",
+  "scope": "Integrated development foundation; no complete product milestone accepted",
+  "parent_commit": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
+  "source_checkpoints": {
+    "foundation": {
+      "commit": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
+      "recipe_sha256": "e3863886617319dbf8787b871799969276b949673a47fcfd325942eedb308daa"
+    },
+    "upstream": {
+      "commit": "5048c2287e5519cb5e443d02d7693201aa70b8d9",
+      "recipe_sha256": "3f3fc63075dca51c6b76b0d19ac3ee1ac9087e648450cc094c35206367f1ac65"
+    },
+    "baseline": {
+      "commit": "35a8beba31a5a99c2aa47fb3c0c881ed7908a10f",
+      "recipe_sha256": "eb6cd1a56903c8e3268a6148c9e5704869cc6cec8e41435b9bf7e6fa1d9d3693"
+    },
+    "company": {
+      "commit": "4f94cca5426d92c2b1a82b59efb089f478ed1083",
+      "recipe_sha256": "f9aa916c456077dee32d08c54f570726275a916229e4698be9e293020983689d",
+      "static_retry_review": {
+        "method": "Static review of immutable company, storage and validation commit blobs; no additional tests or source edits.",
+        "conclusion": "Exact valid command retries return their original receipt before generation and period checks; storage repeats the receipt check inside BEGIN IMMEDIATE.",
+        "changed_content": "Canonical command identity with different valid posting content raises IdempotencyConflict; invalid content can fail validation earlier.",
+        "precision": "Accepted decimal strings are converted exactly to integer minor units; excess precision is rejected.",
+        "limitation": "Service receipt lookup still requires native inspection and a readable supported account catalogue.",
+        "company_workflow_tests": "Fourteen full company workflow tests remain unrun."
+      }
+    }
+  },
+  "checkpoint_paths": {
+    "upstream": [
+      ".agents/.gitattributes",
+      ".agents/skills/ui-ux-pro-max/LICENSE",
+      ".agents/skills/ui-ux-pro-max/SKILL.md",
+      ".agents/skills/ui-ux-pro-max/data/app-interface.csv",
+      ".agents/skills/ui-ux-pro-max/data/catalog-summary.json",
+      ".agents/skills/ui-ux-pro-max/data/charts.csv",
+      ".agents/skills/ui-ux-pro-max/data/colors.csv",
+      ".agents/skills/ui-ux-pro-max/data/data-provenance.json",
+      ".agents/skills/ui-ux-pro-max/data/google-font-licenses.json",
+      ".agents/skills/ui-ux-pro-max/data/google-fonts.csv",
+      ".agents/skills/ui-ux-pro-max/data/icons.csv",
+      ".agents/skills/ui-ux-pro-max/data/landing.csv",
+      ".agents/skills/ui-ux-pro-max/data/motion.csv",
+      ".agents/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json",
+      ".agents/skills/ui-ux-pro-max/data/products.csv",
+      ".agents/skills/ui-ux-pro-max/data/react-performance.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/angular.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/astro.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/avalonia.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/flutter.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/html-tailwind.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/javafx.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/jetpack-compose.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/laravel.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/nextjs.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/nuxt-ui.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/nuxtjs.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/pyside6-qss.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/react-native.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/react.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/shadcn.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/svelte.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/swiftui.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/threejs.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/uno.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/uwp.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/vue.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/winui.csv",
+      ".agents/skills/ui-ux-pro-max/data/stacks/wpf.csv",
+      ".agents/skills/ui-ux-pro-max/data/styles.csv",
+      ".agents/skills/ui-ux-pro-max/data/typography.csv",
+      ".agents/skills/ui-ux-pro-max/data/ui-reasoning.csv",
+      ".agents/skills/ui-ux-pro-max/data/ux-guidelines.csv",
+      ".agents/skills/ui-ux-pro-max/references/pro-rules.md",
+      ".agents/skills/ui-ux-pro-max/references/quick-reference.md",
+      ".agents/skills/ui-ux-pro-max/scripts/core.py",
+      ".agents/skills/ui-ux-pro-max/scripts/design_system.py",
+      ".agents/skills/ui-ux-pro-max/scripts/preview.py",
+      ".agents/skills/ui-ux-pro-max/scripts/reasoning_contract.py",
+      ".agents/skills/ui-ux-pro-max/scripts/search.py",
+      ".agents/skills/ui-ux-pro-max/scripts/validate_data.py",
+      "design-system/.gitattributes",
+      "design-system/aera/MASTER.md",
+      "design-system/aera/README.md",
+      "design-system/aera/aera-tokens.json",
+      "design-system/aera/pages/desktop-workspace.md",
+      "docs/PACKED_CHECKPOINT.md",
+      "docs/REA_REVIEW.md",
+      "docs/UPSTREAM_REVIEW.md",
+      "evidence/upstream/.gitattributes",
+      "evidence/upstream/PROGRESS_FRAGMENT.md",
+      "evidence/upstream/archive-verification.log",
+      "evidence/upstream/completion-result.json",
+      "evidence/upstream/design-system-generation-retry.log",
+      "evidence/upstream/design-system-generation.log",
+      "evidence/upstream/design-token-check.log",
+      "evidence/upstream/design-token-contrast.json",
+      "evidence/upstream/focused-verification.json",
+      "evidence/upstream/index-byte-verification.json",
+      "evidence/upstream/licenses/actualbudget--actual/LICENSE.txt",
+      "evidence/upstream/licenses/frappe--erpnext/attributions.md",
+      "evidence/upstream/licenses/frappe--erpnext/license.txt",
+      "evidence/upstream/licenses/frappe--frappe/LICENSE",
+      "evidence/upstream/licenses/frappe--frappe/attributions.md",
+      "evidence/upstream/licenses/frappe--hrms/license.txt",
+      "evidence/upstream/licenses/gnucash-pocket--gnucash-android/LICENSE",
+      "evidence/upstream/licenses/intuitdeveloper--qbxml_sdk_samples/LICENSE",
+      "evidence/upstream/licenses/intuitdeveloper--qbxml_sdk_samples/NOTICE",
+      "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/LICENSE",
+      "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE",
+      "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE.txt",
+      "evidence/upstream/licenses/joshuabach--gnucash-web/LICENSE",
+      "evidence/upstream/licenses/modelcontextprotocol--python-sdk/LICENSE",
+      "evidence/upstream/licenses/morluto--rea/LICENSE",
+      "evidence/upstream/licenses/morluto--rea/THIRD_PARTY_NOTICES.md",
+      "evidence/upstream/licenses/nextlevelbuilder--ui-ux-pro-max-skill/LICENSE",
+      "evidence/upstream/licenses/ollama--ollama/LICENSE",
+      "evidence/upstream/licenses/openclaw--openclaw/LICENSE",
+      "evidence/upstream/licenses/openclaw--openclaw/THIRD_PARTY_NOTICES.md",
+      "evidence/upstream/licenses/paddlepaddle--paddleocr/LICENSE",
+      "evidence/upstream/licenses/payroll-engine--payrollengine/LICENSE",
+      "evidence/upstream/licenses/plaid--plaid-python/LICENSE",
+      "evidence/upstream/licenses/sdementen--piecash/LICENSE",
+      "evidence/upstream/packed-helper-tests.json",
+      "evidence/upstream/review-result.json",
+      "evidence/upstream/snapshot-result.json",
+      "evidence/upstream/ui-skill-files.json",
+      "evidence/upstream/unit-tests.log",
+      "evidence/upstream/upstream-lock.json",
+      "evidence/upstream/verify-result.json",
+      "scripts/check_design_tokens.py",
+      "scripts/install_ui_skill.py",
+      "scripts/packed_checkpoint.py",
+      "scripts/upstream_sources.py",
+      "tests/test_packed_checkpoint.py",
+      "tests/test_upstream_sources.py"
+    ],
+    "baseline": [
+      "docs/GNUCASH_BASELINE.md",
+      "evidence/gnucash/acquisition-url-correction.json",
+      "evidence/gnucash/baseline-preparation.json",
+      "evidence/gnucash/build-environment-tests.txt",
+      "evidence/gnucash/msys-extraction-progress.json",
+      "evidence/gnucash/superseded-process-recheck.json",
+      "scripts/gnucash-build-runner.py",
+      "scripts/gnucash-prefetch-archives.py",
+      "scripts/gnucash-prepare.py",
+      "scripts/gnucash-test-build-environment.py"
+    ],
+    "company": [
+      "COMPANY_WORKFLOW.md",
+      "evidence/company-foundation-verification.json",
+      "scripts/aera.ps1",
+      "scripts/test-foundation.ps1",
+      "src/aera/__main__.py",
+      "src/aera/_gnucash_worker.py",
+      "src/aera/cli.py",
+      "src/aera/company.py",
+      "src/aera/engine.py",
+      "src/aera/templates.py",
+      "tests/test_company.py",
+      "tests/test_native.py"
+    ]
+  },
+  "exact_integration_paths": [
+    ".agents/.gitattributes",
+    ".agents/skills/ui-ux-pro-max/LICENSE",
+    ".agents/skills/ui-ux-pro-max/SKILL.md",
+    ".agents/skills/ui-ux-pro-max/data/app-interface.csv",
+    ".agents/skills/ui-ux-pro-max/data/catalog-summary.json",
+    ".agents/skills/ui-ux-pro-max/data/charts.csv",
+    ".agents/skills/ui-ux-pro-max/data/colors.csv",
+    ".agents/skills/ui-ux-pro-max/data/data-provenance.json",
+    ".agents/skills/ui-ux-pro-max/data/google-font-licenses.json",
+    ".agents/skills/ui-ux-pro-max/data/google-fonts.csv",
+    ".agents/skills/ui-ux-pro-max/data/icons.csv",
+    ".agents/skills/ui-ux-pro-max/data/landing.csv",
+    ".agents/skills/ui-ux-pro-max/data/motion.csv",
+    ".agents/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json",
+    ".agents/skills/ui-ux-pro-max/data/products.csv",
+    ".agents/skills/ui-ux-pro-max/data/react-performance.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/angular.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/astro.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/avalonia.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/flutter.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/html-tailwind.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/javafx.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/jetpack-compose.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/laravel.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/nextjs.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/nuxt-ui.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/nuxtjs.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/pyside6-qss.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/react-native.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/react.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/shadcn.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/svelte.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/swiftui.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/threejs.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/uno.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/uwp.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/vue.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/winui.csv",
+    ".agents/skills/ui-ux-pro-max/data/stacks/wpf.csv",
+    ".agents/skills/ui-ux-pro-max/data/styles.csv",
+    ".agents/skills/ui-ux-pro-max/data/typography.csv",
+    ".agents/skills/ui-ux-pro-max/data/ui-reasoning.csv",
+    ".agents/skills/ui-ux-pro-max/data/ux-guidelines.csv",
+    ".agents/skills/ui-ux-pro-max/references/pro-rules.md",
+    ".agents/skills/ui-ux-pro-max/references/quick-reference.md",
+    ".agents/skills/ui-ux-pro-max/scripts/core.py",
+    ".agents/skills/ui-ux-pro-max/scripts/design_system.py",
+    ".agents/skills/ui-ux-pro-max/scripts/preview.py",
+    ".agents/skills/ui-ux-pro-max/scripts/reasoning_contract.py",
+    ".agents/skills/ui-ux-pro-max/scripts/search.py",
+    ".agents/skills/ui-ux-pro-max/scripts/validate_data.py",
+    "ARCHITECTURE.md",
+    "COMPANY_WORKFLOW.md",
+    "MASTER_PLAN.md",
+    "MILESTONES.md",
+    "PROGRESS.md",
+    "README.md",
+    "UPSTREAM_MANIFEST.json",
+    "design-system/.gitattributes",
+    "design-system/aera/MASTER.md",
+    "design-system/aera/README.md",
+    "design-system/aera/aera-tokens.json",
+    "design-system/aera/pages/desktop-workspace.md",
+    "docs/GNUCASH_BASELINE.md",
+    "docs/PACKED_CHECKPOINT.md",
+    "docs/REA_REVIEW.md",
+    "docs/UPSTREAM_REVIEW.md",
+    "evidence/company-foundation-verification.json",
+    "evidence/gnucash/acquisition-url-correction.json",
+    "evidence/gnucash/baseline-preparation.json",
+    "evidence/gnucash/build-environment-tests.txt",
+    "evidence/gnucash/msys-extraction-progress.json",
+    "evidence/gnucash/superseded-process-recheck.json",
+    "evidence/integration-verification.json",
+    "evidence/upstream/.gitattributes",
+    "evidence/upstream/PROGRESS_FRAGMENT.md",
+    "evidence/upstream/archive-verification.log",
+    "evidence/upstream/completion-result.json",
+    "evidence/upstream/design-system-generation-retry.log",
+    "evidence/upstream/design-system-generation.log",
+    "evidence/upstream/design-token-check.log",
+    "evidence/upstream/design-token-contrast.json",
+    "evidence/upstream/focused-verification.json",
+    "evidence/upstream/index-byte-verification.json",
+    "evidence/upstream/licenses/actualbudget--actual/LICENSE.txt",
+    "evidence/upstream/licenses/frappe--erpnext/attributions.md",
+    "evidence/upstream/licenses/frappe--erpnext/license.txt",
+    "evidence/upstream/licenses/frappe--frappe/LICENSE",
+    "evidence/upstream/licenses/frappe--frappe/attributions.md",
+    "evidence/upstream/licenses/frappe--hrms/license.txt",
+    "evidence/upstream/licenses/gnucash-pocket--gnucash-android/LICENSE",
+    "evidence/upstream/licenses/intuitdeveloper--qbxml_sdk_samples/LICENSE",
+    "evidence/upstream/licenses/intuitdeveloper--qbxml_sdk_samples/NOTICE",
+    "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/LICENSE",
+    "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE",
+    "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE.txt",
+    "evidence/upstream/licenses/joshuabach--gnucash-web/LICENSE",
+    "evidence/upstream/licenses/modelcontextprotocol--python-sdk/LICENSE",
+    "evidence/upstream/licenses/morluto--rea/LICENSE",
+    "evidence/upstream/licenses/morluto--rea/THIRD_PARTY_NOTICES.md",
+    "evidence/upstream/licenses/nextlevelbuilder--ui-ux-pro-max-skill/LICENSE",
+    "evidence/upstream/licenses/ollama--ollama/LICENSE",
+    "evidence/upstream/licenses/openclaw--openclaw/LICENSE",
+    "evidence/upstream/licenses/openclaw--openclaw/THIRD_PARTY_NOTICES.md",
+    "evidence/upstream/licenses/paddlepaddle--paddleocr/LICENSE",
+    "evidence/upstream/licenses/payroll-engine--payrollengine/LICENSE",
+    "evidence/upstream/licenses/plaid--plaid-python/LICENSE",
+    "evidence/upstream/licenses/sdementen--piecash/LICENSE",
+    "evidence/upstream/packed-helper-tests.json",
+    "evidence/upstream/review-result.json",
+    "evidence/upstream/snapshot-result.json",
+    "evidence/upstream/ui-skill-files.json",
+    "evidence/upstream/unit-tests.log",
+    "evidence/upstream/upstream-lock.json",
+    "evidence/upstream/verify-result.json",
+    "scripts/aera.ps1",
+    "scripts/check_design_tokens.py",
+    "scripts/gnucash-build-runner.py",
+    "scripts/gnucash-prefetch-archives.py",
+    "scripts/gnucash-prepare.py",
+    "scripts/gnucash-test-build-environment.py",
+    "scripts/install_ui_skill.py",
+    "scripts/packed_checkpoint.py",
+    "scripts/test-foundation.ps1",
+    "scripts/upstream_sources.py",
+    "src/aera/__main__.py",
+    "src/aera/_gnucash_worker.py",
+    "src/aera/cli.py",
+    "src/aera/company.py",
+    "src/aera/engine.py",
+    "src/aera/templates.py",
+    "tests/test_company.py",
+    "tests/test_native.py",
+    "tests/test_packed_checkpoint.py",
+    "tests/test_upstream_sources.py"
+  ],
+  "prepared_edits": {
+    "MASTER_PLAN.md": "ca7cd8cb95432ca628b50f271641dc94af6125a69caf060a70d851a997349648",
+    "README.md": "4ebc6dccc5e5c77d1e6f327b4fc70a9321e176639af4e52b1b83bde2f6220ca6",
+    "ARCHITECTURE.md": "2cc240fac1156bb5e3a6d16c36245fd2006008fe4f6f8771db9e6187cffc3d6b",
+    "MILESTONES.md": "04c43599d98bf2abed49494beff9c3115d7cf72cbad5a8c525ecdf85b003a393",
+    "scripts/gnucash-prepare.py": "7d37308ff6dcd0d7d534cc7334245aa64f543fae4afdfe84ef663c357f3f81b8",
+    "scripts/gnucash-build-runner.py": "881d30141b6e308522c27987d3ea98afc0efa0ffdfce4e9a8f7f83056b0f4f52",
+    "scripts/gnucash-prefetch-archives.py": "8e07a4087e82e93e89240bd2f536d46200622da5de60a0b7484f00eb513dc1bc",
+    "docs/GNUCASH_BASELINE.md": "4e6839aba117590b6dff8cf97babc42c0531fcec077c4a44acec73f53656db76"
+  },
+  "manifest_sha256": "45bc5866e9607ce6007b4693cef3223a54e2f7b6183058834458cfb5bdb5a8b6",
+  "primary_archives_verified": 21,
+  "runtime_readiness_claimed": false,
+  "focused_verification": {
+    "cli": {
+      "command": "aera templates (isolated Python runpy)",
+      "elapsed_seconds": 0.727,
+      "exit_code": 0,
+      "log_streams": {
+        "stderr": {
+          "bytes": 0,
+          "offset": 21252,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stdout": {
+          "bytes": 11796,
+          "offset": 9425,
+          "sha256": "e3a9fcab0274ac1408d1f8a8539ab7166ac5463678faf9d47ce250faed5e1f9d"
+        }
+      },
+      "success": true,
+      "template_account_counts": {
+        "business": 18,
+        "government": 18,
+        "hoa": 19,
+        "nonprofit": 18
+      },
+      "templates": {
+        "business": [
+          {
+            "account_type": "ASSET",
+            "code": "1000",
+            "name": "Assets",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "BANK",
+            "code": "1010",
+            "name": "Operating bank",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "CASH",
+            "code": "1020",
+            "name": "Cash on hand",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "RECEIVABLE",
+            "code": "1100",
+            "name": "Accounts receivable",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "ASSET",
+            "code": "1200",
+            "name": "Equipment",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "LIABILITY",
+            "code": "2000",
+            "name": "Liabilities",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "PAYABLE",
+            "code": "2010",
+            "name": "Accounts payable",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "CREDIT",
+            "code": "2100",
+            "name": "Credit card",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "LIABILITY",
+            "code": "2200",
+            "name": "Loans payable",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3000",
+            "name": "Equity",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3100",
+            "name": "Opening equity",
+            "parent_code": "3000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3200",
+            "name": "Accumulated results",
+            "parent_code": "3000",
+            "placeholder": false
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4000",
+            "name": "Income",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4100",
+            "name": "Sales",
+            "parent_code": "4000",
+            "placeholder": false
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4200",
+            "name": "Other income",
+            "parent_code": "4000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5000",
+            "name": "Expenses",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5100",
+            "name": "Operating expenses",
+            "parent_code": "5000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5200",
+            "name": "Office and administration",
+            "parent_code": "5000",
+            "placeholder": false
+          }
+        ],
+        "government": [
+          {
+            "account_type": "ASSET",
+            "code": "1000",
+            "name": "Assets",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "BANK",
+            "code": "1010",
+            "name": "General fund bank",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "CASH",
+            "code": "1020",
+            "name": "Cash on hand",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "RECEIVABLE",
+            "code": "1100",
+            "name": "Accounts receivable",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "ASSET",
+            "code": "1200",
+            "name": "Equipment",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "LIABILITY",
+            "code": "2000",
+            "name": "Liabilities",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "PAYABLE",
+            "code": "2010",
+            "name": "Accounts payable",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "CREDIT",
+            "code": "2100",
+            "name": "Credit card",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "LIABILITY",
+            "code": "2200",
+            "name": "Loans payable",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3000",
+            "name": "Fund balances",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3100",
+            "name": "Opening equity",
+            "parent_code": "3000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3200",
+            "name": "Accumulated results",
+            "parent_code": "3000",
+            "placeholder": false
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4000",
+            "name": "Income",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4100",
+            "name": "Revenues",
+            "parent_code": "4000",
+            "placeholder": false
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4200",
+            "name": "Other income",
+            "parent_code": "4000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5000",
+            "name": "Expenses",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5100",
+            "name": "Expenditures",
+            "parent_code": "5000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5200",
+            "name": "Office and administration",
+            "parent_code": "5000",
+            "placeholder": false
+          }
+        ],
+        "hoa": [
+          {
+            "account_type": "ASSET",
+            "code": "1000",
+            "name": "Assets",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "BANK",
+            "code": "1010",
+            "name": "Operating bank",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "CASH",
+            "code": "1020",
+            "name": "Cash on hand",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "BANK",
+            "code": "1030",
+            "name": "Reserve bank",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "RECEIVABLE",
+            "code": "1100",
+            "name": "Accounts receivable",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "ASSET",
+            "code": "1200",
+            "name": "Equipment",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "LIABILITY",
+            "code": "2000",
+            "name": "Liabilities",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "PAYABLE",
+            "code": "2010",
+            "name": "Accounts payable",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "CREDIT",
+            "code": "2100",
+            "name": "Credit card",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "LIABILITY",
+            "code": "2200",
+            "name": "Loans payable",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3000",
+            "name": "Fund balances",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3100",
+            "name": "Opening equity",
+            "parent_code": "3000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3200",
+            "name": "Accumulated results",
+            "parent_code": "3000",
+            "placeholder": false
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4000",
+            "name": "Income",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4100",
+            "name": "Assessments",
+            "parent_code": "4000",
+            "placeholder": false
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4200",
+            "name": "Other income",
+            "parent_code": "4000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5000",
+            "name": "Expenses",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5100",
+            "name": "Maintenance",
+            "parent_code": "5000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5200",
+            "name": "Office and administration",
+            "parent_code": "5000",
+            "placeholder": false
+          }
+        ],
+        "nonprofit": [
+          {
+            "account_type": "ASSET",
+            "code": "1000",
+            "name": "Assets",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "BANK",
+            "code": "1010",
+            "name": "Operating bank",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "CASH",
+            "code": "1020",
+            "name": "Cash on hand",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "RECEIVABLE",
+            "code": "1100",
+            "name": "Accounts receivable",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "ASSET",
+            "code": "1200",
+            "name": "Equipment",
+            "parent_code": "1000",
+            "placeholder": false
+          },
+          {
+            "account_type": "LIABILITY",
+            "code": "2000",
+            "name": "Liabilities",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "PAYABLE",
+            "code": "2010",
+            "name": "Accounts payable",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "CREDIT",
+            "code": "2100",
+            "name": "Credit card",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "LIABILITY",
+            "code": "2200",
+            "name": "Loans payable",
+            "parent_code": "2000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3000",
+            "name": "Net assets",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3100",
+            "name": "Opening equity",
+            "parent_code": "3000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EQUITY",
+            "code": "3200",
+            "name": "Accumulated results",
+            "parent_code": "3000",
+            "placeholder": false
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4000",
+            "name": "Income",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4100",
+            "name": "Contributions",
+            "parent_code": "4000",
+            "placeholder": false
+          },
+          {
+            "account_type": "INCOME",
+            "code": "4200",
+            "name": "Other income",
+            "parent_code": "4000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5000",
+            "name": "Expenses",
+            "parent_code": null,
+            "placeholder": true
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5100",
+            "name": "Program expenses",
+            "parent_code": "5000",
+            "placeholder": false
+          },
+          {
+            "account_type": "EXPENSE",
+            "code": "5200",
+            "name": "Office and administration",
+            "parent_code": "5000",
+            "placeholder": false
+          }
+        ]
+      },
+      "timed_out": false
+    },
+    "evidence": {
+      "log_path": "P:\\AI Projects\\Aera\\.tmp\\focused-integration-qrc7nmw8\\stdout-stderr.log",
+      "log_sha256": "79f4bdee7f396bc6041f2a5fb0236daad72605617d26d1ad2f73b14fb2878aed",
+      "result_path": "P:\\AI Projects\\Aera\\.tmp\\focused-integration-qrc7nmw8\\result.json"
+    },
+    "excluded_suites": [
+      "fourteen CompanyWorkflowTests",
+      "full disk suites",
+      "real-disk smoke",
+      "archive downloads",
+      "UI generation",
+      "real native execution"
+    ],
+    "expected_head": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
+    "finished_at_utc": "2026-12-01T07:38:52+00:00",
+    "groups": {
+      "auxiliary": {
+        "actual": {
+          "errors": 0,
+          "expected_failures": 0,
+          "failure_records": 0,
+          "passed": 18,
+          "skipped": 0,
+          "tests": 18,
+          "unexpected_successes": 0
+        },
+        "elapsed_seconds": 1.403,
+        "enabled": true,
+        "exit_code": 0,
+        "expected": {
+          "errors": 0,
+          "expected_failures": 0,
+          "failure_records": 0,
+          "passed": 18,
+          "skipped": 0,
+          "tests": 18,
+          "unexpected_successes": 0
+        },
+        "log_streams": {
+          "stderr": {
+            "bytes": 2748,
+            "offset": 6646,
+            "sha256": "274c3e6026d320302fc97a76aaf9e4717606422355ac9c0cc92fbfa9554172c8"
+          },
+          "stdout": {
+            "bytes": 179,
+            "offset": 6440,
+            "sha256": "da521f35215384ac32f5438e01c8c3965b041884654429c2f78a7a556a93935e"
+          }
+        },
+        "selection": [
+          "test_upstream_sources",
+          "test_packed_checkpoint"
+        ],
+        "skipped_tests": [],
+        "status": "PASSED",
+        "success": true,
+        "timed_out": false
+      },
+      "focused": {
+        "actual": {
+          "errors": 0,
+          "expected_failures": 0,
+          "failure_records": 0,
+          "passed": 37,
+          "skipped": 1,
+          "tests": 38,
+          "unexpected_successes": 0
+        },
+        "elapsed_seconds": 109.723,
+        "enabled": true,
+        "exit_code": 0,
+        "expected": {
+          "errors": 0,
+          "expected_failures": 0,
+          "failure_records": 0,
+          "passed": 37,
+          "skipped": 1,
+          "tests": 38,
+          "unexpected_successes": 0
+        },
+        "log_streams": {
+          "stderr": {
+            "bytes": 5967,
+            "offset": 446,
+            "sha256": "828fe95ac95e0c9449cb51071f29dcab8a8c65cdb8df97000b300eddb2db8107"
+          },
+          "stdout": {
+            "bytes": 397,
+            "offset": 24,
+            "sha256": "c6adbe79993f059e28b2e1419f5cd8707f566b181ecc18488a502cf84971bf2b"
+          }
+        },
+        "selection": [
+          "test_validation",
+          "test_validation_boundaries",
+          "test_storage_memory",
+          "test_company.CompanyTests",
+          "test_native"
+        ],
+        "skipped_tests": [
+          {
+            "reason": "Native GnuCash build/capability gate is not enabled; this is not a passed integration test.",
+            "test": "test_native.NativeIntegrationTests.test_create_post_save_reopen_and_invalid_post_preserve_native_book"
+          }
+        ],
+        "status": "PASSED",
+        "success": true,
+        "timed_out": false
+      }
+    },
+    "guard_failures": [],
+    "native_roundtrip": "UNVERIFIED; real native integration explicitly disabled",
+    "observed_head_after": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
+    "observed_head_before": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
+    "root": "P:\\AI Projects\\Aera-workspaces\\foundation",
+    "runner_sha256": "0d06934dc13ae941c6c8ce30665f28e54510f21f861dd2334accb7c1846506f5",
+    "schema": 1,
+    "source_bindings": {
+      "COMPANY_WORKFLOW.md": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "98a00464b61dbce07269ae26fe5c28b22724640903eec046577d2464e1f69184",
+        "recorded_match": "raw",
+        "recorded_sha256": "98a00464b61dbce07269ae26fe5c28b22724640903eec046577d2464e1f69184",
+        "working_sha256": "98a00464b61dbce07269ae26fe5c28b22724640903eec046577d2464e1f69184",
+        "working_vs_head": "not_in_head"
+      },
+      "evidence/company-foundation-verification.json": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "8dd0d1163d5284d2cfa3eda8ecf00a05d73924d48df9d2c77a1945dc1297646f",
+        "recorded_match": "raw",
+        "recorded_sha256": "8dd0d1163d5284d2cfa3eda8ecf00a05d73924d48df9d2c77a1945dc1297646f",
+        "working_sha256": "8dd0d1163d5284d2cfa3eda8ecf00a05d73924d48df9d2c77a1945dc1297646f",
+        "working_vs_head": "not_in_head"
+      },
+      "evidence/storage-verification.json": {
+        "binding": "expected_head_blob",
+        "committed_blob_id": "050a049db6648976bb0767c195a68282bbb220c3",
+        "committed_sha256": "bacce2117896a94e3e1b704b82be41baffc5e80f0b866d0484c188e450c60ba7",
+        "normalized_sha256": "bacce2117896a94e3e1b704b82be41baffc5e80f0b866d0484c188e450c60ba7",
+        "recorded_match": null,
+        "recorded_sha256": null,
+        "working_sha256": "bacce2117896a94e3e1b704b82be41baffc5e80f0b866d0484c188e450c60ba7",
+        "working_vs_head": "raw"
+      },
+      "scripts/aera.ps1": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "c956d303d6846012a2216b2a51830a930d070207777b91d83faca9442503826d",
+        "recorded_match": "raw",
+        "recorded_sha256": "c956d303d6846012a2216b2a51830a930d070207777b91d83faca9442503826d",
+        "working_sha256": "c956d303d6846012a2216b2a51830a930d070207777b91d83faca9442503826d",
+        "working_vs_head": "not_in_head"
+      },
+      "scripts/packed_checkpoint.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "d6eee885dbbbc242207c413474addc50d4fe0f3508d3f5694cdc14495d949199",
+        "recorded_match": "raw",
+        "recorded_sha256": "d6eee885dbbbc242207c413474addc50d4fe0f3508d3f5694cdc14495d949199",
+        "working_sha256": "d6eee885dbbbc242207c413474addc50d4fe0f3508d3f5694cdc14495d949199",
+        "working_vs_head": "not_in_head"
+      },
+      "scripts/test-foundation.ps1": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "2633158da2d19f7fb105d24bf89cf344a90ed4b704784dbb0d36f95fb18def99",
+        "recorded_match": "raw",
+        "recorded_sha256": "2633158da2d19f7fb105d24bf89cf344a90ed4b704784dbb0d36f95fb18def99",
+        "working_sha256": "2633158da2d19f7fb105d24bf89cf344a90ed4b704784dbb0d36f95fb18def99",
+        "working_vs_head": "not_in_head"
+      },
+      "scripts/upstream_sources.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "5a27ad8d8b7a7dbe29fdeb93a86fdccd329d3e8c9aeb21f69ed1234d5861a21d",
+        "recorded_match": "raw",
+        "recorded_sha256": "020002c093d820c3a83440d9b7b6802a14ef5e5f289a568a94310e8019969c6c",
+        "working_sha256": "020002c093d820c3a83440d9b7b6802a14ef5e5f289a568a94310e8019969c6c",
+        "working_vs_head": "not_in_head"
+      },
+      "src/aera/__init__.py": {
+        "binding": "expected_head_blob",
+        "committed_blob_id": "d12121ff2f2fe3ab4ddcc560fa13cc198010c4af",
+        "committed_sha256": "8b42da105a1ce15c5799f0bfc907adaf542f515dc17c3f6f721be30f9719c939",
+        "normalized_sha256": "8b42da105a1ce15c5799f0bfc907adaf542f515dc17c3f6f721be30f9719c939",
+        "recorded_match": null,
+        "recorded_sha256": null,
+        "working_sha256": "8b42da105a1ce15c5799f0bfc907adaf542f515dc17c3f6f721be30f9719c939",
+        "working_vs_head": "raw"
+      },
+      "src/aera/__main__.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+        "recorded_match": "raw",
+        "recorded_sha256": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+        "working_sha256": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+        "working_vs_head": "not_in_head"
+      },
+      "src/aera/_gnucash_worker.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "28031cca308f21f3b7556f71ada85b9fed2b731078a11474461dd893b73fefa7",
+        "recorded_match": "raw",
+        "recorded_sha256": "28031cca308f21f3b7556f71ada85b9fed2b731078a11474461dd893b73fefa7",
+        "working_sha256": "28031cca308f21f3b7556f71ada85b9fed2b731078a11474461dd893b73fefa7",
+        "working_vs_head": "not_in_head"
+      },
+      "src/aera/cli.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "474e17efd97f2aaf5283c3f2f06e4217ddd9df6efb69e6f6c458c90893759bb6",
+        "recorded_match": "raw",
+        "recorded_sha256": "474e17efd97f2aaf5283c3f2f06e4217ddd9df6efb69e6f6c458c90893759bb6",
+        "working_sha256": "474e17efd97f2aaf5283c3f2f06e4217ddd9df6efb69e6f6c458c90893759bb6",
+        "working_vs_head": "not_in_head"
+      },
+      "src/aera/company.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "bdd47c8e4c15e6759794e71423df2639a302e93f88c7155c57d0bc674af4972e",
+        "recorded_match": "raw",
+        "recorded_sha256": "bdd47c8e4c15e6759794e71423df2639a302e93f88c7155c57d0bc674af4972e",
+        "working_sha256": "bdd47c8e4c15e6759794e71423df2639a302e93f88c7155c57d0bc674af4972e",
+        "working_vs_head": "not_in_head"
+      },
+      "src/aera/engine.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "ba746dde81e6b71ce9f268a60be11205af4130cd7f77221d022281f7b379576a",
+        "recorded_match": "raw",
+        "recorded_sha256": "ba746dde81e6b71ce9f268a60be11205af4130cd7f77221d022281f7b379576a",
+        "working_sha256": "ba746dde81e6b71ce9f268a60be11205af4130cd7f77221d022281f7b379576a",
+        "working_vs_head": "not_in_head"
+      },
+      "src/aera/models.py": {
+        "binding": "expected_head_blob",
+        "committed_blob_id": "b61ce84969397ee4b89d939e9a9d1f95b3c6c2b1",
+        "committed_sha256": "798d46eba09e292088b4233dc0365d47f8aac7684bf4748ebfb99278793caa96",
+        "normalized_sha256": "798d46eba09e292088b4233dc0365d47f8aac7684bf4748ebfb99278793caa96",
+        "recorded_match": null,
+        "recorded_sha256": null,
+        "working_sha256": "798d46eba09e292088b4233dc0365d47f8aac7684bf4748ebfb99278793caa96",
+        "working_vs_head": "raw"
+      },
+      "src/aera/storage.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": "2624d2c9ef8200b5032f19aff6ddb28ab692a5ca",
+        "committed_sha256": "ccc479ba97885fc9300cbecb478fe03dbb43ad4f4c01395f198e44e2d4387067",
+        "normalized_sha256": "ccc479ba97885fc9300cbecb478fe03dbb43ad4f4c01395f198e44e2d4387067",
+        "recorded_match": "raw",
+        "recorded_sha256": "ccc479ba97885fc9300cbecb478fe03dbb43ad4f4c01395f198e44e2d4387067",
+        "working_sha256": "ccc479ba97885fc9300cbecb478fe03dbb43ad4f4c01395f198e44e2d4387067",
+        "working_vs_head": "raw"
+      },
+      "src/aera/templates.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "d91eaa099f68a40e52a0b347fab431ea4f81871e7d5262a4e56eda154081feb3",
+        "recorded_match": "raw",
+        "recorded_sha256": "d91eaa099f68a40e52a0b347fab431ea4f81871e7d5262a4e56eda154081feb3",
+        "working_sha256": "d91eaa099f68a40e52a0b347fab431ea4f81871e7d5262a4e56eda154081feb3",
+        "working_vs_head": "not_in_head"
+      },
+      "src/aera/validation.py": {
+        "binding": "expected_head_blob",
+        "committed_blob_id": "cee5612620b990faef95cc146fb23315ea8bc2fb",
+        "committed_sha256": "b1146cade1b7ca31002ce01af6ded5987e45a367d70b0576ce511da8c4d98220",
+        "normalized_sha256": "b1146cade1b7ca31002ce01af6ded5987e45a367d70b0576ce511da8c4d98220",
+        "recorded_match": null,
+        "recorded_sha256": null,
+        "working_sha256": "b1146cade1b7ca31002ce01af6ded5987e45a367d70b0576ce511da8c4d98220",
+        "working_vs_head": "raw"
+      },
+      "tests/test_company.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "9b156c0c1971e50155533006d0aae44f7ff3e34725894ee7137d102fed48ae30",
+        "recorded_match": "raw",
+        "recorded_sha256": "9b156c0c1971e50155533006d0aae44f7ff3e34725894ee7137d102fed48ae30",
+        "working_sha256": "9b156c0c1971e50155533006d0aae44f7ff3e34725894ee7137d102fed48ae30",
+        "working_vs_head": "not_in_head"
+      },
+      "tests/test_native.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "1080a43ce20159c7af2d0d11a05bf1b4e96f47163e9aacf4af6c6635bebb03c8",
+        "recorded_match": "raw",
+        "recorded_sha256": "1080a43ce20159c7af2d0d11a05bf1b4e96f47163e9aacf4af6c6635bebb03c8",
+        "working_sha256": "1080a43ce20159c7af2d0d11a05bf1b4e96f47163e9aacf4af6c6635bebb03c8",
+        "working_vs_head": "not_in_head"
+      },
+      "tests/test_packed_checkpoint.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "b4fee04fc9d017e3b5b0eb5f6836c2aa357502024edb8c8e6a5915f74616b61a",
+        "recorded_match": "raw",
+        "recorded_sha256": "b4fee04fc9d017e3b5b0eb5f6836c2aa357502024edb8c8e6a5915f74616b61a",
+        "working_sha256": "b4fee04fc9d017e3b5b0eb5f6836c2aa357502024edb8c8e6a5915f74616b61a",
+        "working_vs_head": "not_in_head"
+      },
+      "tests/test_storage_memory.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": "1768e0bf7c263645a78733e8da6d7b282c03e047",
+        "committed_sha256": "db341843e6142b459d22fc71a8c5db501f2ad737a174d6f25dfef7658febc96a",
+        "normalized_sha256": "db341843e6142b459d22fc71a8c5db501f2ad737a174d6f25dfef7658febc96a",
+        "recorded_match": "raw",
+        "recorded_sha256": "db341843e6142b459d22fc71a8c5db501f2ad737a174d6f25dfef7658febc96a",
+        "working_sha256": "db341843e6142b459d22fc71a8c5db501f2ad737a174d6f25dfef7658febc96a",
+        "working_vs_head": "raw"
+      },
+      "tests/test_upstream_sources.py": {
+        "binding": "approved_source_hash",
+        "committed_blob_id": null,
+        "committed_sha256": null,
+        "normalized_sha256": "a3692147ebf88023aff8b73c0cc1554fe214203ab4c07a77854a1ee0c2a842be",
+        "recorded_match": "raw",
+        "recorded_sha256": "a3692147ebf88023aff8b73c0cc1554fe214203ab4c07a77854a1ee0c2a842be",
+        "working_sha256": "a3692147ebf88023aff8b73c0cc1554fe214203ab4c07a77854a1ee0c2a842be",
+        "working_vs_head": "not_in_head"
+      },
+      "tests/test_validation.py": {
+        "binding": "expected_head_blob",
+        "committed_blob_id": "4bb5aa736df786d3428bc3f67a875aa69f3351f3",
+        "committed_sha256": "14f85b293551ea7e969f4ccc4bfc3a54b5f726a3c25cb00175c89275ed32c80b",
+        "normalized_sha256": "14f85b293551ea7e969f4ccc4bfc3a54b5f726a3c25cb00175c89275ed32c80b",
+        "recorded_match": null,
+        "recorded_sha256": null,
+        "working_sha256": "14f85b293551ea7e969f4ccc4bfc3a54b5f726a3c25cb00175c89275ed32c80b",
+        "working_vs_head": "raw"
+      },
+      "tests/test_validation_boundaries.py": {
+        "binding": "expected_head_blob",
+        "committed_blob_id": "b148400957856f4c6d0dbdae610e8490e0585c9f",
+        "committed_sha256": "fd312b5e742609d44e6b29319098704f02745aa4cb55154496b9f3774b44137b",
+        "normalized_sha256": "fd312b5e742609d44e6b29319098704f02745aa4cb55154496b9f3774b44137b",
+        "recorded_match": null,
+        "recorded_sha256": null,
+        "working_sha256": "fd312b5e742609d44e6b29319098704f02745aa4cb55154496b9f3774b44137b",
+        "working_vs_head": "raw"
+      }
+    },
+    "source_bindings_unchanged": true,
+    "started_at_utc": "2026-12-01T07:32:51+00:00",
+    "status": "PASSED"
+  },
+  "auxiliary_tests_passed": 18,
+  "build_environment_tests": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "observed_duration_seconds": 0.005,
+    "exit_code": 0,
+    "log": "evidence/gnucash/build-environment-tests.txt"
+  },
+  "protected_upstream_files": 76,
+  "working_sha256": {
+    ".agents/.gitattributes": "6f815bcaf0bd8b803bd938efe3c3fbc86a0f09fffdfd7502db74d96cb3260b60",
+    ".agents/skills/ui-ux-pro-max/LICENSE": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014",
+    ".agents/skills/ui-ux-pro-max/SKILL.md": "39a82568d06b2555ad248afa7dfd035ed991c5d8bd23ae53460bf955da3af967",
+    ".agents/skills/ui-ux-pro-max/data/app-interface.csv": "331e7cf2c0b222d80c566c5f255c63cb339f65bfd02e471a720f28e4864a9f08",
+    ".agents/skills/ui-ux-pro-max/data/catalog-summary.json": "d4ca4bdd69182bd45a55a4689ea85a5e64cec2db24de7b179c9463fb01717314",
+    ".agents/skills/ui-ux-pro-max/data/charts.csv": "80045f5793cbeca3b1373831851c992444a38967960cbba900c1472f1420e978",
+    ".agents/skills/ui-ux-pro-max/data/colors.csv": "f14cc97bc4c3527e6181b2ec3231704271249ca4ad56dcaa9bf562ab795a3dd7",
+    ".agents/skills/ui-ux-pro-max/data/data-provenance.json": "4b5069b0956d5c8148c1d575f1cb6a50ebaaa8b04289429a057a51e68d35b861",
+    ".agents/skills/ui-ux-pro-max/data/google-font-licenses.json": "35688523f2955795caa1a47c53b83099e60c1708461476f9cc3a050cf3b0148a",
+    ".agents/skills/ui-ux-pro-max/data/google-fonts.csv": "1c8c3b2ea1faf6a1012da463756def8b3889db33f2226f0343bb4daa80307d03",
+    ".agents/skills/ui-ux-pro-max/data/icons.csv": "50816c6012030178195a16ee481ebf58b47bd985d70e8ec58886cc83f6eddafc",
+    ".agents/skills/ui-ux-pro-max/data/landing.csv": "9a2edd3bb676c2a58f00ade7a062e285222d4297bfd847c8d5b056f0dbbf52d0",
+    ".agents/skills/ui-ux-pro-max/data/motion.csv": "f3fde3b915b2d9eeb7aed034ca728fc0a9cf497421b28ded07154dea69e66933",
+    ".agents/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json": "2399325233b277b5c97a80e6a5e8941154f5d057beee4e7613db87c87d700236",
+    ".agents/skills/ui-ux-pro-max/data/products.csv": "2b78d254f0fe0cc137ee811df280215c257868df24d2041264624d01f747f511",
+    ".agents/skills/ui-ux-pro-max/data/react-performance.csv": "3d925802539abac5afeb63ae8aa1960b7229ad271b3a47caed40ab2d97ad0734",
+    ".agents/skills/ui-ux-pro-max/data/stacks/angular.csv": "704be83f2bad30c7e6de01afb113ffa01e0c458762f48b7102f31ba2367b5553",
+    ".agents/skills/ui-ux-pro-max/data/stacks/astro.csv": "2c2f55fadaafc05e04cc321c8194a1a28b656e6757fe2ba316f41b16428299c6",
+    ".agents/skills/ui-ux-pro-max/data/stacks/avalonia.csv": "442fca14675a020683473e7e49f08abb27b9df0765c80efe54aef61f1a4ac258",
+    ".agents/skills/ui-ux-pro-max/data/stacks/flutter.csv": "64dba0ac17349f28bce517a0f5f48c54d9ed2e487ec0c0258303463b382f41a0",
+    ".agents/skills/ui-ux-pro-max/data/stacks/html-tailwind.csv": "d05a581d20af57b8ca0104a6d31d90a07c437d500662a96c3029fc2f9a4678ee",
+    ".agents/skills/ui-ux-pro-max/data/stacks/javafx.csv": "2e819b8d5abdd23ad4dae0991650fdb57af497aabd68b37463aa9c442944c869",
+    ".agents/skills/ui-ux-pro-max/data/stacks/jetpack-compose.csv": "699de218b286948eaec7d15767b6e1350ee299167e49bf476d82e3ff58724e0a",
+    ".agents/skills/ui-ux-pro-max/data/stacks/laravel.csv": "854ea4daa5fc61292d22235ad33b49ba3fe22423c3de8d3cb03758ffed3b59f9",
+    ".agents/skills/ui-ux-pro-max/data/stacks/nextjs.csv": "ecd2c27b2ea0127d203ae726060efcdd7335b5e83f96b99e4f3befbbfeebd5a4",
+    ".agents/skills/ui-ux-pro-max/data/stacks/nuxt-ui.csv": "9c0179d559abe39ad63b958b54cb29c82be1dd20706430476096ea8967bfa328",
+    ".agents/skills/ui-ux-pro-max/data/stacks/nuxtjs.csv": "3d9b54ed2d151bd9c86e9e5609b8a6f88a00c4c52fa601a30af96c49b2c4d176",
+    ".agents/skills/ui-ux-pro-max/data/stacks/pyside6-qss.csv": "95c9f067dc6b250ea0b0eb6175ec41fc1e366524d6971202a4b71267518ea238",
+    ".agents/skills/ui-ux-pro-max/data/stacks/react-native.csv": "ba31dd9c0c04da6bc02a74448bf121f9c0728ae5ba3b4d47b487778b0a1135b5",
+    ".agents/skills/ui-ux-pro-max/data/stacks/react.csv": "4dd176a9787e5c6306b5df94158d75955adcdc6edab41ce5286641a5842303c1",
+    ".agents/skills/ui-ux-pro-max/data/stacks/shadcn.csv": "e56cfde5b74907836ac3582a4779d5b7f3d206a702ab81b8669a1b668c3eeb51",
+    ".agents/skills/ui-ux-pro-max/data/stacks/svelte.csv": "f6e379ba802941ba26b01d4ffbe3cd39120f2587659a1d93851c707f66bc13db",
+    ".agents/skills/ui-ux-pro-max/data/stacks/swiftui.csv": "bdd9231ff3ad658f4e7c063e1eb49df2fd09ac8d90631a86df899b39833b9623",
+    ".agents/skills/ui-ux-pro-max/data/stacks/threejs.csv": "155d583b9c64da0df4b6c6cb060c02eab222505e0734d6353da02c9e2b5d982b",
+    ".agents/skills/ui-ux-pro-max/data/stacks/uno.csv": "a0474363e4225b5367214d5675fd3e075f137026f9500f0d04357882ef4f6d48",
+    ".agents/skills/ui-ux-pro-max/data/stacks/uwp.csv": "c409f08c1fbba1f1029f1acaa554e7b4471cc85517a5751c9f2e62465badcd5c",
+    ".agents/skills/ui-ux-pro-max/data/stacks/vue.csv": "b655f1ebb9dff2652d15981f31b1784c8a6d4759efd2815a14f3088257569f95",
+    ".agents/skills/ui-ux-pro-max/data/stacks/winui.csv": "e676dc1c13ee6c205c40b0746f1335150a346c7a49a0616d2545bc3d2c930c85",
+    ".agents/skills/ui-ux-pro-max/data/stacks/wpf.csv": "9781a9950b20333637b30a02e498b7efca21b618a3eeb8665836f3ac6e974da7",
+    ".agents/skills/ui-ux-pro-max/data/styles.csv": "a9b6cadbd1cb9e7cb8398a3b445e0691d01e42ed5e5efa60a5d0c08c99c8100d",
+    ".agents/skills/ui-ux-pro-max/data/typography.csv": "321fc446e89024488ebae96dda93efc4d2307bd8bddb240857ad51364f6782c8",
+    ".agents/skills/ui-ux-pro-max/data/ui-reasoning.csv": "60b8b1a0fc426d65c8d536fbd348e89e6c6484ab9cb54ddbcfe85b4339d960f9",
+    ".agents/skills/ui-ux-pro-max/data/ux-guidelines.csv": "03b89ae5e237ab2f23a2e9a7ecebd5d70e42776341d0d7eb7302393fbd79c26a",
+    ".agents/skills/ui-ux-pro-max/references/pro-rules.md": "d28442d61c310b49c054a4ea736f89fb3008beebdbbc38c4b3a540b8f7fadf23",
+    ".agents/skills/ui-ux-pro-max/references/quick-reference.md": "4e5083c3dd4f80f252066cff046716a52c8a1e9bb8f0f3a284d786f8c1fdc398",
+    ".agents/skills/ui-ux-pro-max/scripts/core.py": "c8cbb05e1156e61e6cf3f9974f58a81e9bbe502147d6bda11d3213c5fab07e13",
+    ".agents/skills/ui-ux-pro-max/scripts/design_system.py": "58bbfd0ab16ed5737195752bb15f458b661b39e7a6352421e6409ac1eb8e0fc7",
+    ".agents/skills/ui-ux-pro-max/scripts/preview.py": "ca34658b15afea5eeabeb19d09a6d7a11f3067ef43a6cc27deaa6f48f1b271fc",
+    ".agents/skills/ui-ux-pro-max/scripts/reasoning_contract.py": "b8bac1af82aa280d3e06f00aabaeac4337e632996b07fed874e2b6ee6e9c5913",
+    ".agents/skills/ui-ux-pro-max/scripts/search.py": "d6ae5b3421ff9fb7fde20c817d83b0b89feb557ebb9201d9effe2b3e3e8d89fc",
+    ".agents/skills/ui-ux-pro-max/scripts/validate_data.py": "78afcf554f71644cf6c2c5201fba6fded1c77c4a8e362376cf4826720374ae65",
+    "design-system/.gitattributes": "757c177c5293411319cab042ad2ecbfe8ff2f1a7bc101d9b10f6dd95cab6bc50",
+    "design-system/aera/MASTER.md": "a3dd1fa3d8cba8025966f6d156f58ef013bd6fad8ea68180964a38c3e2a4d124",
+    "design-system/aera/README.md": "512a3b23e7d0b61e0bbd652235fc50ac5ecd5445e31cc30ef7baf4e95dbfb9a2",
+    "design-system/aera/aera-tokens.json": "386199260749bd5ad22a792df8bbf526b3332aeb663a977f33c172031cc94fe1",
+    "design-system/aera/pages/desktop-workspace.md": "c5bd0a342ce67fffe25eb5e5c99f6e0fc033f993933a08353c02246239290291",
+    "docs/PACKED_CHECKPOINT.md": "a329023dbbc95aefa8d7928fa51c616eb403c72cf8d5c109153845fdd4697f91",
+    "docs/REA_REVIEW.md": "1d29ae73e48fba63d8ae2fbb669696eae07c76f0c9122fe88c16759e29980b02",
+    "docs/UPSTREAM_REVIEW.md": "e54156249d5346a6c2ea2c2b39c8b433a91df58b6294b0df7415eac4a28b58fc",
+    "evidence/upstream/.gitattributes": "0f7ae85880e3c0e77c1eeee72f380e8365229f5b36297045672a7a479884705a",
+    "evidence/upstream/PROGRESS_FRAGMENT.md": "57997173f8029b3ff195c79f07f6510244b5f460a1ace9d27e3f62448711b9ad",
+    "evidence/upstream/archive-verification.log": "91bbc27b3cfa66c26536dc588691eed6a6d4494eaa081d11894a0168a4ba7cb9",
+    "evidence/upstream/completion-result.json": "2126a13e90c1cb2e8f5386ea1ea3ef5832982138a7df22deb8f70bcd9d25f744",
+    "evidence/upstream/design-system-generation-retry.log": "0f07b62e92fa48af95a62d3a0ab39cc5cb9a29c70de52804e787f6b5701fc567",
+    "evidence/upstream/design-system-generation.log": "d31d2e9351eeaeab2e24476bf31b6b8733051fe4407e731fd86a790894f7d2ba",
+    "evidence/upstream/design-token-check.log": "6f9fc4c4f6a4c1b0a5a50b2e1407cb2356f75cdb34d0367053cbf94e34a4b698",
+    "evidence/upstream/design-token-contrast.json": "d36ecc989459658896141400de188ea39d4d2c55b32db511007abbe5e681ea95",
+    "evidence/upstream/focused-verification.json": "a2dfc7d18505bc672c67cb077bcc6ec01def44cf4f76b8239350aaf1107b0f7c",
+    "evidence/upstream/licenses/actualbudget--actual/LICENSE.txt": "71e4b3053e4622e1f5fc5d8aa5336350de32ead39247924c596d659b89b47b6f",
+    "evidence/upstream/licenses/frappe--erpnext/attributions.md": "7e4843b6db5c2804cb1f5c3459c6942b86959d9b914ccd1707a33f3bf479ce26",
+    "evidence/upstream/licenses/frappe--erpnext/license.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "evidence/upstream/licenses/frappe--frappe/LICENSE": "bc6001a54ffcc4ab520424d7dbb85b293578efcdcb7d8f8055e00dddf942e5d7",
+    "evidence/upstream/licenses/frappe--frappe/attributions.md": "9f2c1e7961d18fea428b90e67bcb19e5e33f255b8fc57989094a8c99cca8489e",
+    "evidence/upstream/licenses/frappe--hrms/license.txt": "f333043685c88280b1a0a41b4f8e2eacb02079f0bfca4d467e52c8834c658cea",
+    "evidence/upstream/licenses/gnucash-pocket--gnucash-android/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "evidence/upstream/licenses/intuitdeveloper--qbxml_sdk_samples/LICENSE": "e78a1f1bf9e68a2841ac72f04a326dbbf3bfa21fced61506c30ee3e21e14c6b4",
+    "evidence/upstream/licenses/intuitdeveloper--qbxml_sdk_samples/NOTICE": "05044ec647ad4dd03667e1bee8294d9bf1c723d3b4c09e91603c1c3df412c4d5",
+    "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/LICENSE": "e78a1f1bf9e68a2841ac72f04a326dbbf3bfa21fced61506c30ee3e21e14c6b4",
+    "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE": "19754b691f1d5564b5595efe574ec283a017c0bdbdfc88e358915ee3457ae8a5",
+    "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE.txt": "f35f3ae2d73026677df28da996cfa6f50426bb54f8583daf7e08b047f72a53e1",
+    "evidence/upstream/licenses/joshuabach--gnucash-web/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "evidence/upstream/licenses/modelcontextprotocol--python-sdk/LICENSE": "5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d",
+    "evidence/upstream/licenses/morluto--rea/LICENSE": "798f9e4d18e49b30bf2f12696c8ced73dc4e1413da375a333d01281543a1ea8b",
+    "evidence/upstream/licenses/morluto--rea/THIRD_PARTY_NOTICES.md": "ee37c5d2f73a71e0ab06f246d39aedff80fc806c696ce99475bc8a4bab0719ac",
+    "evidence/upstream/licenses/nextlevelbuilder--ui-ux-pro-max-skill/LICENSE": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014",
+    "evidence/upstream/licenses/ollama--ollama/LICENSE": "5934ed2ce0d15154bcdb9c85203210abac0da4314af34081e36df4599f90b226",
+    "evidence/upstream/licenses/openclaw--openclaw/LICENSE": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4",
+    "evidence/upstream/licenses/openclaw--openclaw/THIRD_PARTY_NOTICES.md": "22a4a6a5792c99c23c8ff22c007aa7a8c0755a62075c1b66b4f98adf0486dc6b",
+    "evidence/upstream/licenses/paddlepaddle--paddleocr/LICENSE": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+    "evidence/upstream/licenses/payroll-engine--payrollengine/LICENSE": "e7206bec3befb2cdb736d461ca0d5084377b8296a747ad5b9991605163742f84",
+    "evidence/upstream/licenses/plaid--plaid-python/LICENSE": "fc28355905d70a5146fb814e73dd433f0fc2152105c85fc7336fb9a122ca8422",
+    "evidence/upstream/licenses/sdementen--piecash/LICENSE": "09b9931bbff11631b56fcd61228772fcdaf6344e68ff3cb763fc8892e6f92cad",
+    "evidence/upstream/packed-helper-tests.json": "ab05ff51e40106e337406352139a3e655c1126590c3f8ca70a32bacef5018e73",
+    "evidence/upstream/review-result.json": "b7323ef0d3d4dd9771e5b1591962324ab0dd276118e9d29f434bba33c81432e0",
+    "evidence/upstream/snapshot-result.json": "68da8c1bd6419bb6e15e3a8b749221a9a9cdaac16c691eeefe4f0e0372178833",
+    "evidence/upstream/ui-skill-files.json": "96d61145cf1b564d505019c5819e7eeaf6e22f3d4002535c6188830e55cead3f",
+    "evidence/upstream/unit-tests.log": "5e0eac40eee0c68ffd33e115d61cefa0c1b66d367b788c8204c07b26472099ea",
+    "evidence/upstream/upstream-lock.json": "826ce3ebbbb619a4fb2685226e31827bc5174eeb90af0e3e81fd460e5dec5392",
+    "evidence/upstream/verify-result.json": "0bc90b58da6e576f7c6c10519b4d9e4ea2efae958d6cda778941f4d18c94a043",
+    "scripts/check_design_tokens.py": "d9238849b50844c4d300d8cce020c191ca97a316f93872e8b074db5b3320553e",
+    "scripts/install_ui_skill.py": "903b820cc1c63e9b44ad6406995da27342189d57ef998f1fbf1630d0d76ccd0f",
+    "scripts/packed_checkpoint.py": "d6eee885dbbbc242207c413474addc50d4fe0f3508d3f5694cdc14495d949199",
+    "scripts/upstream_sources.py": "020002c093d820c3a83440d9b7b6802a14ef5e5f289a568a94310e8019969c6c",
+    "tests/test_packed_checkpoint.py": "b4fee04fc9d017e3b5b0eb5f6836c2aa357502024edb8c8e6a5915f74616b61a",
+    "tests/test_upstream_sources.py": "a3692147ebf88023aff8b73c0cc1554fe214203ab4c07a77854a1ee0c2a842be",
+    "evidence/upstream/index-byte-verification.json": "089ce7e9230daa278846ddfe3ea20aba1dae74a364012ba9245b656e9624c636",
+    "scripts/gnucash-prepare.py": "7d37308ff6dcd0d7d534cc7334245aa64f543fae4afdfe84ef663c357f3f81b8",
+    "scripts/gnucash-build-runner.py": "881d30141b6e308522c27987d3ea98afc0efa0ffdfce4e9a8f7f83056b0f4f52",
+    "scripts/gnucash-test-build-environment.py": "2cd365ec045b18cc5ad84c9983ac9129b504ebeaaa71f5193ee1b5f5a392c96a",
+    "scripts/gnucash-prefetch-archives.py": "8e07a4087e82e93e89240bd2f536d46200622da5de60a0b7484f00eb513dc1bc",
+    "docs/GNUCASH_BASELINE.md": "4e6839aba117590b6dff8cf97babc42c0531fcec077c4a44acec73f53656db76",
+    "evidence/gnucash/baseline-preparation.json": "74e38ec6ce22ccef5a148f27167b00be9db46060c3b7385e7f3b334a8efbcded",
+    "evidence/gnucash/acquisition-url-correction.json": "bc476682948dd7513e985167980f38007dd8b48fced20ef6109e9119c98ce6e3",
+    "evidence/gnucash/superseded-process-recheck.json": "9f90b70941572b0a119593f042ca623ca6fbd95c51ccde3fa596004381cb0bd9",
+    "evidence/gnucash/msys-extraction-progress.json": "009e3b4b0d2fac72a894763c2c6358c97dd5fd1db834100b34aec6e0c5bbead8",
+    "evidence/gnucash/build-environment-tests.txt": "c0c410cba7f5861b7c2da4cdab8450def48b2922dd14b904d4351f0cd97e910c",
+    "src/aera/templates.py": "d91eaa099f68a40e52a0b347fab431ea4f81871e7d5262a4e56eda154081feb3",
+    "src/aera/company.py": "bdd47c8e4c15e6759794e71423df2639a302e93f88c7155c57d0bc674af4972e",
+    "src/aera/engine.py": "ba746dde81e6b71ce9f268a60be11205af4130cd7f77221d022281f7b379576a",
+    "src/aera/_gnucash_worker.py": "28031cca308f21f3b7556f71ada85b9fed2b731078a11474461dd893b73fefa7",
+    "src/aera/cli.py": "474e17efd97f2aaf5283c3f2f06e4217ddd9df6efb69e6f6c458c90893759bb6",
+    "src/aera/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+    "tests/test_company.py": "9b156c0c1971e50155533006d0aae44f7ff3e34725894ee7137d102fed48ae30",
+    "tests/test_native.py": "1080a43ce20159c7af2d0d11a05bf1b4e96f47163e9aacf4af6c6635bebb03c8",
+    "scripts/aera.ps1": "c956d303d6846012a2216b2a51830a930d070207777b91d83faca9442503826d",
+    "scripts/test-foundation.ps1": "2633158da2d19f7fb105d24bf89cf344a90ed4b704784dbb0d36f95fb18def99",
+    "COMPANY_WORKFLOW.md": "98a00464b61dbce07269ae26fe5c28b22724640903eec046577d2464e1f69184",
+    "evidence/company-foundation-verification.json": "8dd0d1163d5284d2cfa3eda8ecf00a05d73924d48df9d2c77a1945dc1297646f",
+    "MASTER_PLAN.md": "ca7cd8cb95432ca628b50f271641dc94af6125a69caf060a70d851a997349648",
+    "README.md": "4ebc6dccc5e5c77d1e6f327b4fc70a9321e176639af4e52b1b83bde2f6220ca6",
+    "ARCHITECTURE.md": "2cc240fac1156bb5e3a6d16c36245fd2006008fe4f6f8771db9e6187cffc3d6b",
+    "MILESTONES.md": "04c43599d98bf2abed49494beff9c3115d7cf72cbad5a8c525ecdf85b003a393",
+    "UPSTREAM_MANIFEST.json": "45bc5866e9607ce6007b4693cef3223a54e2f7b6183058834458cfb5bdb5a8b6",
+    "PROGRESS.md": "134f40579a9190a1367fa22bfa797b2f8d926d418af250c46e83a51d00807dbe"
+  },
+  "additional_evidence": [
+    {
+      "kind": "document_application",
+      "path": "P:\\AI Projects\\Aera\\.tmp\\integration-documents-zswbmrag\\application-receipt.json",
+      "sha256": "beb4e97b84c2512cdcc8e76c89f91484f9578478ebb277d92f8ddb2b213f6fda",
+      "record": {
+        "branch": "dev/foundation",
+        "company_commit_files": "UNTOUCHED",
+        "head": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
+        "master_original_prefix_sha256": "503a9e1029dddc40610b37722b27089eded004009fad363995b853dcedf52eda",
+        "native_roundtrip": "UNVERIFIED",
+        "paths": [
+          "MASTER_PLAN.md",
+          "README.md",
+          "ARCHITECTURE.md",
+          "MILESTONES.md"
+        ],
+        "payload_sha256": "c94daccd9bbf3b991d55e71f230f9234078bba9672e2e2a97e4c5c446de8d187",
+        "source_sha256": {
+          "ARCHITECTURE.md": "2cc240fac1156bb5e3a6d16c36245fd2006008fe4f6f8771db9e6187cffc3d6b",
+          "MASTER_PLAN.md": "ca7cd8cb95432ca628b50f271641dc94af6125a69caf060a70d851a997349648",
+          "MILESTONES.md": "04c43599d98bf2abed49494beff9c3115d7cf72cbad5a8c525ecdf85b003a393",
+          "README.md": "4ebc6dccc5e5c77d1e6f327b4fc70a9321e176639af4e52b1b83bde2f6220ca6"
+        },
+        "status": "FOUR_DOCUMENTS_APPLIED_AND_READ_BACK; NO_GIT_MUTATION",
+        "worktree": "P:\\AI Projects\\Aera-workspaces\\foundation"
+      }
+    },
+    {
+      "kind": "baseline_path_patch",
+      "path": "P:\\AI Projects\\Aera\\.tmp\\gnucash-integration-path-verification-2b0635799290459880f61fd4c87026ce.json",
+      "sha256": "3a5ebf01b1ecc0ae69b2573b9dba9abe91aa51d3f1048796ce71bc2fdb3b1102",
+      "record": {
+        "python_syntax_checked": 3,
+        "default_location_cases": 6,
+        "confinement_cases": 24,
+        "environment_tests": {
+          "exit_code": 0,
+          "output": "test_all_writable_runtime_paths_are_explicitly_on_p (__main__.BuildEnvironmentTests.test_all_writable_runtime_paths_are_explicitly_on_p) ... ok\ntest_missing_or_relative_windows_identity_fails_closed (__main__.BuildEnvironmentTests.test_missing_or_relative_windows_identity_fails_closed) ... ok\ntest_only_windows_identity_is_inherited (__main__.BuildEnvironmentTests.test_only_windows_identity_is_inherited) ... ok\ntest_path_is_constructed_without_ambient_entries (__main__.BuildEnvironmentTests.test_path_is_constructed_without_ambient_entries) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.004s\n\nOK\n",
+          "expected_tests": 4
+        },
+        "source_hashes": {
+          "scripts/gnucash-prepare.py": "7d37308ff6dcd0d7d534cc7334245aa64f543fae4afdfe84ef663c357f3f81b8",
+          "scripts/gnucash-build-runner.py": "881d30141b6e308522c27987d3ea98afc0efa0ffdfce4e9a8f7f83056b0f4f52",
+          "scripts/gnucash-prefetch-archives.py": "8e07a4087e82e93e89240bd2f536d46200622da5de60a0b7484f00eb513dc1bc",
+          "docs/GNUCASH_BASELINE.md": "4e6839aba117590b6dff8cf97babc42c0531fcec077c4a44acec73f53656db76"
+        },
+        "payload_sha256": "4f848cda9ab23f9f602593225e71c9b162afc5a7ce4d96230162339f7953fc0d",
+        "recorded_at_utc": "2026-12-01T07:32:09.049758+00:00"
+      }
+    },
+    {
+      "kind": "phase1_consolidation",
+      "path": "P:\\AI Projects\\Aera\\.tmp\\phase1-consolidation-execution-f414d8e230044bea965f3f372fa513e6.json",
+      "sha256": "a13c4ade3f33785b6aabf2971f2479a1327705f7d31fca1a1639867b27a13d92",
+      "record": {
+        "status": "PROMOTION_COMPLETED_AND_VERIFIED",
+        "recorded_at_utc": "2026-12-01T07:24:34.562716+00:00",
+        "plan": "P:\\AI Projects\\Aera\\.tmp\\phase1-consolidation-f414d8e230044bea965f3f372fa513e6.json",
+        "plan_sha256": "d058e60e3a668ba9ff7c27b54897c35133e9844d7b35ae29f409193fcd22b1ab",
+        "promoter_sha256": "0ef7bee0f277679d8fe5dd193d0835b485a19c74f3688612a3df27baa385436a",
+        "managed_process_id": 11980,
+        "observed_exit_code": 0,
+        "observed_completion_marker": "PROMOTION_COMPLETE 34",
+        "operations": 34,
+        "incoming_files": 128,
+        "completed_operations": [
+          "phase1-0001-upstream",
+          "phase1-0002-upstream",
+          "phase1-0003-upstream",
+          "phase1-0004-upstream",
+          "phase1-0005-upstream",
+          "phase1-0006-upstream",
+          "phase1-0007-upstream",
+          "phase1-0008-upstream",
+          "phase1-0009-upstream",
+          "phase1-0010-upstream",
+          "phase1-0011-upstream",
+          "phase1-0012-upstream",
+          "phase1-0013-baseline",
+          "phase1-0014-baseline",
+          "phase1-0015-baseline",
+          "phase1-0016-baseline",
+          "phase1-0017-baseline",
+          "phase1-0018-baseline",
+          "phase1-0019-baseline",
+          "phase1-0020-baseline",
+          "phase1-0021-baseline",
+          "phase1-0022-baseline",
+          "phase1-0023-company",
+          "phase1-0024-company",
+          "phase1-0025-company",
+          "phase1-0026-company",
+          "phase1-0027-company",
+          "phase1-0028-company",
+          "phase1-0029-company",
+          "phase1-0030-company",
+          "phase1-0031-company",
+          "phase1-0032-company",
+          "phase1-0033-company",
+          "phase1-0034-company"
+        ],
+        "preserved_old_destinations": [
+          "phase1-0029-company",
+          "phase1-0030-company"
+        ],
+        "journal": "P:\\AI Projects\\Aera\\.tmp\\phase1-consolidation-f414d8e230044bea965f3f372fa513e6.json.journal.jsonl",
+        "journal_sha256": "9103f7dc6f90ae4100012934b6f16d45a3889612eed8994311472ae2a63c5d33",
+        "journal_events": 72,
+        "verification": "Promoter verified each destination/source/backup state and repeated all-operation verification before its observed successful exit; this record also binds the complete journal.",
+        "git_ref_or_index_mutations": false
+      }
+    },
+    {
+      "kind": "foundation_checkpoint_completion",
+      "path": "P:\\AI Projects\\Aera\\.tmp\\packed-checkpoint-24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa.json",
+      "sha256": "6e332c13a98b5a037f245ecae6a290dfe47664839f70cede731d923becf151b8",
+      "record": {
+        "verification": {
+          "checked_at_utc": "2026-12-01T06:08:24.397341+00:00",
+          "mechanism": "Recovered completion from fresh independent read-only verification; no ref or index mutation",
+          "parent": "031e031c15041d5a522600f0e01b4f30e47d0359",
+          "git_policy": {
+            "custom_hook_path": false,
+            "active_hooks": [],
+            "commit_signing": false,
+            "autocrlf": "true"
+          },
+          "file_count": 0,
+          "files": [],
+          "scope": "Exact parent,15-file committed diff,32-file full tree/index,all expected working hashes,Git-clean and packed blob bytes,evidence gates,process absence,and temporary-ref cleanup independently verified."
+        },
+        "result": {
+          "commit": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
+          "parent": "031e031c15041d5a522600f0e01b4f30e47d0359",
+          "selected_files": 15,
+          "protected_files_verified": 0,
+          "excluded_dependencies_verified": 0,
+          "index_synchronized": true,
+          "allowed_unstaged_paths": [
+            "UPSTREAM_MANIFEST.json"
+          ],
+          "policy_bypassed": false,
+          "recovered_completion": true
+        },
+        "recovery": {
+          "original_final_marker_observed": false,
+          "original_final_receipt_absent": true,
+          "original_exit_code": "not recovered; no exit code inferred",
+          "authority": "Fresh independent verification recorded here; original managed-session output was lost",
+          "independent_verification": {
+            "commit": "24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa",
+            "parent": "031e031c15041d5a522600f0e01b4f30e47d0359",
+            "committed_diff_paths": [
+              "AGENTS.md",
+              "INTEGRATION_SPEC.md",
+              "PROGRESS.md",
+              "evidence/storage-disk-smoke.txt",
+              "evidence/storage-memory-green.txt",
+              "evidence/storage-memory-red.txt",
+              "evidence/storage-red.txt",
+              "evidence/storage-verification.json",
+              "schemas/taxora-adjustment-v1.schema.json",
+              "schemas/taxora-transfer-v1.schema.json",
+              "src/aera/storage.py",
+              "tests/test_storage.py",
+              "tests/test_storage_disk_smoke.py",
+              "tests/test_storage_lifetime.py",
+              "tests/test_storage_memory.py"
+            ],
+            "selected_files_verified": 15,
+            "full_tree_files": 32,
+            "git_clean_blobs_verified": 15,
+            "packed_blobs_verified": 15,
+            "index_synchronized": true,
+            "index_lock_present": false,
+            "allowed_tracked_modifications": [
+              "UPSTREAM_MANIFEST.json"
+            ],
+            "original_processes_absent": true,
+            "process_evidence": {
+              "sample_utc": "2026-12-01T06:08:21.145746+00:00",
+              "original_processes": [
+                {
+                  "pid": 12372,
+                  "state": "absent"
+                },
+                {
+                  "pid": 13688,
+                  "state": "absent"
+                },
+                {
+                  "pid": 25116,
+                  "state": "absent"
+                },
+                {
+                  "pid": 16212,
+                  "state": "absent"
+                },
+                {
+                  "pid": 340,
+                  "state": "absent"
+                }
+              ],
+              "original_live_ids": [],
+              "current_descendants": [],
+              "method": "Windows kernel snapshot, exact PID and creation-microsecond checks; no command lines or environments read"
+            },
+            "mechanics_receipt": "P:\\AI Projects\\Aera\\.tmp\\packed-checkpoint-24ef8478ffc8f597ed52ca7a2b9e3ced024de6fa.json",
+            "mechanics_receipt_valid": false,
+            "mechanics_receipt_sha256": null,
+            "temporary_refs_for_commit": [],
+            "mutation_performed": false,
+            "safe_to_resume_git": false
+          },
+          "ref_or_index_mutation_performed": false,
+          "helper_sha256": "d6eee885dbbbc242207c413474addc50d4fe0f3508d3f5694cdc14495d949199",
+          "recipe_sha256": "e3863886617319dbf8787b871799969276b949673a47fcfd325942eedb308daa",
+          "process_api_sources": [
+            "https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-process32firstw",
+            "https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-process32nextw"
+          ]
+        }
+      }
+    },
+    {
+      "kind": "upstream_checkpoint_completion",
+      "path": "P:\\AI Projects\\Aera\\.tmp\\packed-checkpoint-5048c2287e5519cb5e443d02d7693201aa70b8d9.json",
+      "sha256": "10cf1fce077c4d9013446bca9c14b119aff5287967839e1e38bbca372762a8cc",
+      "record": {
+        "verification": {
+          "checked_at_utc": "2026-12-01T06:08:56.021022+00:00",
+          "mechanism": "Packed temporary ref; Git-clean blob comparison; exact tree/parent/raw-byte gates; guarded branch update; native index synchronization",
+          "parent": "82980c38d3e649585eca023ec0c318d5137c46ae",
+          "git_policy": {
+            "custom_hook_path": false,
+            "active_hooks": [],
+            "commit_signing": false,
+            "autocrlf": "true"
+          },
+          "file_count": 76,
+          "files": [
+            {
+              "path": ".agents/skills/ui-ux-pro-max/LICENSE",
+              "sha256": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/SKILL.md",
+              "sha256": "39a82568d06b2555ad248afa7dfd035ed991c5d8bd23ae53460bf955da3af967"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/app-interface.csv",
+              "sha256": "331e7cf2c0b222d80c566c5f255c63cb339f65bfd02e471a720f28e4864a9f08"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/catalog-summary.json",
+              "sha256": "d4ca4bdd69182bd45a55a4689ea85a5e64cec2db24de7b179c9463fb01717314"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/charts.csv",
+              "sha256": "80045f5793cbeca3b1373831851c992444a38967960cbba900c1472f1420e978"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/colors.csv",
+              "sha256": "f14cc97bc4c3527e6181b2ec3231704271249ca4ad56dcaa9bf562ab795a3dd7"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/data-provenance.json",
+              "sha256": "4b5069b0956d5c8148c1d575f1cb6a50ebaaa8b04289429a057a51e68d35b861"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/google-font-licenses.json",
+              "sha256": "35688523f2955795caa1a47c53b83099e60c1708461476f9cc3a050cf3b0148a"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/google-fonts.csv",
+              "sha256": "1c8c3b2ea1faf6a1012da463756def8b3889db33f2226f0343bb4daa80307d03"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/icons.csv",
+              "sha256": "50816c6012030178195a16ee481ebf58b47bd985d70e8ec58886cc83f6eddafc"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/landing.csv",
+              "sha256": "9a2edd3bb676c2a58f00ade7a062e285222d4297bfd847c8d5b056f0dbbf52d0"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/motion.csv",
+              "sha256": "f3fde3b915b2d9eeb7aed034ca728fc0a9cf497421b28ded07154dea69e66933"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json",
+              "sha256": "2399325233b277b5c97a80e6a5e8941154f5d057beee4e7613db87c87d700236"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/products.csv",
+              "sha256": "2b78d254f0fe0cc137ee811df280215c257868df24d2041264624d01f747f511"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/react-performance.csv",
+              "sha256": "3d925802539abac5afeb63ae8aa1960b7229ad271b3a47caed40ab2d97ad0734"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/angular.csv",
+              "sha256": "704be83f2bad30c7e6de01afb113ffa01e0c458762f48b7102f31ba2367b5553"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/astro.csv",
+              "sha256": "2c2f55fadaafc05e04cc321c8194a1a28b656e6757fe2ba316f41b16428299c6"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/avalonia.csv",
+              "sha256": "442fca14675a020683473e7e49f08abb27b9df0765c80efe54aef61f1a4ac258"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/flutter.csv",
+              "sha256": "64dba0ac17349f28bce517a0f5f48c54d9ed2e487ec0c0258303463b382f41a0"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/html-tailwind.csv",
+              "sha256": "d05a581d20af57b8ca0104a6d31d90a07c437d500662a96c3029fc2f9a4678ee"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/javafx.csv",
+              "sha256": "2e819b8d5abdd23ad4dae0991650fdb57af497aabd68b37463aa9c442944c869"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/jetpack-compose.csv",
+              "sha256": "699de218b286948eaec7d15767b6e1350ee299167e49bf476d82e3ff58724e0a"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/laravel.csv",
+              "sha256": "854ea4daa5fc61292d22235ad33b49ba3fe22423c3de8d3cb03758ffed3b59f9"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/nextjs.csv",
+              "sha256": "ecd2c27b2ea0127d203ae726060efcdd7335b5e83f96b99e4f3befbbfeebd5a4"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/nuxt-ui.csv",
+              "sha256": "9c0179d559abe39ad63b958b54cb29c82be1dd20706430476096ea8967bfa328"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/nuxtjs.csv",
+              "sha256": "3d9b54ed2d151bd9c86e9e5609b8a6f88a00c4c52fa601a30af96c49b2c4d176"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/pyside6-qss.csv",
+              "sha256": "95c9f067dc6b250ea0b0eb6175ec41fc1e366524d6971202a4b71267518ea238"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/react-native.csv",
+              "sha256": "ba31dd9c0c04da6bc02a74448bf121f9c0728ae5ba3b4d47b487778b0a1135b5"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/react.csv",
+              "sha256": "4dd176a9787e5c6306b5df94158d75955adcdc6edab41ce5286641a5842303c1"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/shadcn.csv",
+              "sha256": "e56cfde5b74907836ac3582a4779d5b7f3d206a702ab81b8669a1b668c3eeb51"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/svelte.csv",
+              "sha256": "f6e379ba802941ba26b01d4ffbe3cd39120f2587659a1d93851c707f66bc13db"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/swiftui.csv",
+              "sha256": "bdd9231ff3ad658f4e7c063e1eb49df2fd09ac8d90631a86df899b39833b9623"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/threejs.csv",
+              "sha256": "155d583b9c64da0df4b6c6cb060c02eab222505e0734d6353da02c9e2b5d982b"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/uno.csv",
+              "sha256": "a0474363e4225b5367214d5675fd3e075f137026f9500f0d04357882ef4f6d48"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/uwp.csv",
+              "sha256": "c409f08c1fbba1f1029f1acaa554e7b4471cc85517a5751c9f2e62465badcd5c"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/vue.csv",
+              "sha256": "b655f1ebb9dff2652d15981f31b1784c8a6d4759efd2815a14f3088257569f95"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/winui.csv",
+              "sha256": "e676dc1c13ee6c205c40b0746f1335150a346c7a49a0616d2545bc3d2c930c85"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/stacks/wpf.csv",
+              "sha256": "9781a9950b20333637b30a02e498b7efca21b618a3eeb8665836f3ac6e974da7"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/styles.csv",
+              "sha256": "a9b6cadbd1cb9e7cb8398a3b445e0691d01e42ed5e5efa60a5d0c08c99c8100d"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/typography.csv",
+              "sha256": "321fc446e89024488ebae96dda93efc4d2307bd8bddb240857ad51364f6782c8"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/ui-reasoning.csv",
+              "sha256": "60b8b1a0fc426d65c8d536fbd348e89e6c6484ab9cb54ddbcfe85b4339d960f9"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/data/ux-guidelines.csv",
+              "sha256": "03b89ae5e237ab2f23a2e9a7ecebd5d70e42776341d0d7eb7302393fbd79c26a"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/references/pro-rules.md",
+              "sha256": "d28442d61c310b49c054a4ea736f89fb3008beebdbbc38c4b3a540b8f7fadf23"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/references/quick-reference.md",
+              "sha256": "4e5083c3dd4f80f252066cff046716a52c8a1e9bb8f0f3a284d786f8c1fdc398"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/scripts/core.py",
+              "sha256": "c8cbb05e1156e61e6cf3f9974f58a81e9bbe502147d6bda11d3213c5fab07e13"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/scripts/design_system.py",
+              "sha256": "58bbfd0ab16ed5737195752bb15f458b661b39e7a6352421e6409ac1eb8e0fc7"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/scripts/preview.py",
+              "sha256": "ca34658b15afea5eeabeb19d09a6d7a11f3067ef43a6cc27deaa6f48f1b271fc"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/scripts/reasoning_contract.py",
+              "sha256": "b8bac1af82aa280d3e06f00aabaeac4337e632996b07fed874e2b6ee6e9c5913"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/scripts/search.py",
+              "sha256": "d6ae5b3421ff9fb7fde20c817d83b0b89feb557ebb9201d9effe2b3e3e8d89fc"
+            },
+            {
+              "path": ".agents/skills/ui-ux-pro-max/scripts/validate_data.py",
+              "sha256": "78afcf554f71644cf6c2c5201fba6fded1c77c4a8e362376cf4826720374ae65"
+            },
+            {
+              "path": "design-system/aera/MASTER.md",
+              "sha256": "a3dd1fa3d8cba8025966f6d156f58ef013bd6fad8ea68180964a38c3e2a4d124"
+            },
+            {
+              "path": "design-system/aera/aera-tokens.json",
+              "sha256": "386199260749bd5ad22a792df8bbf526b3332aeb663a977f33c172031cc94fe1"
+            },
+            {
+              "path": "evidence/upstream/licenses/actualbudget--actual/LICENSE.txt",
+              "sha256": "71e4b3053e4622e1f5fc5d8aa5336350de32ead39247924c596d659b89b47b6f"
+            },
+            {
+              "path": "evidence/upstream/licenses/frappe--erpnext/attributions.md",
+              "sha256": "7e4843b6db5c2804cb1f5c3459c6942b86959d9b914ccd1707a33f3bf479ce26"
+            },
+            {
+              "path": "evidence/upstream/licenses/frappe--erpnext/license.txt",
+              "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+            },
+            {
+              "path": "evidence/upstream/licenses/frappe--frappe/LICENSE",
+              "sha256": "bc6001a54ffcc4ab520424d7dbb85b293578efcdcb7d8f8055e00dddf942e5d7"
+            },
+            {
+              "path": "evidence/upstream/licenses/frappe--frappe/attributions.md",
+              "sha256": "9f2c1e7961d18fea428b90e67bcb19e5e33f255b8fc57989094a8c99cca8489e"
+            },
+            {
+              "path": "evidence/upstream/licenses/frappe--hrms/license.txt",
+              "sha256": "f333043685c88280b1a0a41b4f8e2eacb02079f0bfca4d467e52c8834c658cea"
+            },
+            {
+              "path": "evidence/upstream/licenses/gnucash-pocket--gnucash-android/LICENSE",
+              "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+            },
+            {
+              "path": "evidence/upstream/licenses/intuitdeveloper--qbxml_sdk_samples/LICENSE",
+              "sha256": "e78a1f1bf9e68a2841ac72f04a326dbbf3bfa21fced61506c30ee3e21e14c6b4"
+            },
+            {
+              "path": "evidence/upstream/licenses/intuitdeveloper--qbxml_sdk_samples/NOTICE",
+              "sha256": "05044ec647ad4dd03667e1bee8294d9bf1c723d3b4c09e91603c1c3df412c4d5"
+            },
+            {
+              "path": "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/LICENSE",
+              "sha256": "e78a1f1bf9e68a2841ac72f04a326dbbf3bfa21fced61506c30ee3e21e14c6b4"
+            },
+            {
+              "path": "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE",
+              "sha256": "19754b691f1d5564b5595efe574ec283a017c0bdbdfc88e358915ee3457ae8a5"
+            },
+            {
+              "path": "evidence/upstream/licenses/intuitdeveloper--sampleapp-quickbooksv3api-python/NOTICE.txt",
+              "sha256": "f35f3ae2d73026677df28da996cfa6f50426bb54f8583daf7e08b047f72a53e1"
+            },
+            {
+              "path": "evidence/upstream/licenses/joshuabach--gnucash-web/LICENSE",
+              "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+            },
+            {
+              "path": "evidence/upstream/licenses/modelcontextprotocol--python-sdk/LICENSE",
+              "sha256": "5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d"
+            },
+            {
+              "path": "evidence/upstream/licenses/morluto--rea/LICENSE",
+              "sha256": "798f9e4d18e49b30bf2f12696c8ced73dc4e1413da375a333d01281543a1ea8b"
+            },
+            {
+              "path": "evidence/upstream/licenses/morluto--rea/THIRD_PARTY_NOTICES.md",
+              "sha256": "ee37c5d2f73a71e0ab06f246d39aedff80fc806c696ce99475bc8a4bab0719ac"
+            },
+            {
+              "path": "evidence/upstream/licenses/nextlevelbuilder--ui-ux-pro-max-skill/LICENSE",
+              "sha256": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014"
+            },
+            {
+              "path": "evidence/upstream/licenses/ollama--ollama/LICENSE",
+              "sha256": "5934ed2ce0d15154bcdb9c85203210abac0da4314af34081e36df4599f90b226"
+            },
+            {
+              "path": "evidence/upstream/licenses/openclaw--openclaw/LICENSE",
+              "sha256": "9efd316ecf1c4c60f6fd5d26433142fff2b6794d7d328e9bc6179b29bf9c82a4"
+            },
+            {
+              "path": "evidence/upstream/licenses/openclaw--openclaw/THIRD_PARTY_NOTICES.md",
+              "sha256": "22a4a6a5792c99c23c8ff22c007aa7a8c0755a62075c1b66b4f98adf0486dc6b"
+            },
+            {
+              "path": "evidence/upstream/licenses/paddlepaddle--paddleocr/LICENSE",
+              "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e"
+            },
+            {
+              "path": "evidence/upstream/licenses/payroll-engine--payrollengine/LICENSE",
+              "sha256": "e7206bec3befb2cdb736d461ca0d5084377b8296a747ad5b9991605163742f84"
+            },
+            {
+              "path": "evidence/upstream/licenses/plaid--plaid-python/LICENSE",
+              "sha256": "fc28355905d70a5146fb814e73dd433f0fc2152105c85fc7336fb9a122ca8422"
+            },
+            {
+              "path": "evidence/upstream/licenses/sdementen--piecash/LICENSE",
+              "sha256": "09b9931bbff11631b56fcd61228772fcdaf6344e68ff3cb763fc8892e6f92cad"
+            }
+          ],
+          "environment": "Narrow Windows/Git allowlist; P: TEMP/TMP; no credential variables forwarded",
+          "scope": "Proof published only when the helper verifies all selected bytes and the exact imported tree."
+        },
+        "result": {
+          "commit": "5048c2287e5519cb5e443d02d7693201aa70b8d9",
+          "parent": "82980c38d3e649585eca023ec0c318d5137c46ae",
+          "selected_files": 106,
+          "protected_files_verified": 76,
+          "excluded_dependencies_verified": 0,
+          "index_synchronized": true,
+          "allowed_unstaged_paths": [],
+          "policy_bypassed": false
+        }
+      }
+    },
+    {
+      "kind": "baseline_checkpoint_completion",
+      "path": "P:\\AI Projects\\Aera\\.tmp\\packed-checkpoint-35a8beba31a5a99c2aa47fb3c0c881ed7908a10f.json",
+      "sha256": "40ab104273faa9530bdb057b4acc9c1cf78370bfe0b4fed84dc9e2ebcede1dad",
+      "record": {
+        "verification": {
+          "checked_at_utc": "2026-12-01T06:50:00.647079+00:00",
+          "mechanism": "Fresh independent read-only recovery after the packed helper timed out",
+          "parent": "82980c38d3e649585eca023ec0c318d5137c46ae",
+          "git_policy": {
+            "custom_hook_path": false,
+            "active_hooks": [],
+            "commit_signing": false,
+            "autocrlf": "true"
+          },
+          "file_count": 0,
+          "files": [],
+          "scope": "All committed paths, parent and exact ten-path change scope, full stage-zero index, native clean hashes, packed object bytes, frozen selected raw bytes, evidence gates and original process exits verified; no ref/index replay."
+        },
+        "result": {
+          "commit": "35a8beba31a5a99c2aa47fb3c0c881ed7908a10f",
+          "parent": "82980c38d3e649585eca023ec0c318d5137c46ae",
+          "selected_files": 10,
+          "protected_files_verified": 0,
+          "excluded_dependencies_verified": 0,
+          "index_synchronized": true,
+          "allowed_unstaged_paths": [],
+          "policy_bypassed": false,
+          "recovered_completion": true
+        },
+        "recovery": {
+          "original_final_marker_observed": false,
+          "original_final_receipt_absent": true,
+          "original_exit_code": 1,
+          "authority": "Root authorized a tagged recovered completion only after fresh exact proof; original helper exited1 on Git timeout.",
+          "original_error": "Git operation timed out; no environment or output values logged",
+          "original_attempt_log": "P:\\AI Projects\\Aera\\.tmp\\gnucash-baseline-packed-82980c38-attempt1.log",
+          "original_attempt_log_sha256": "b1fe9a3240665e31c1f854bd7e8c0a585a62d2b3bafe701ba179b81d1ca5530f",
+          "independent_verification": {
+            "checked_at_utc": "2026-12-01T06:50:00.647079+00:00",
+            "full_tree_files": 17,
+            "packed_blobs_verified": 17,
+            "all_working_raw_sha256": {
+              ".gitignore": "51a2a14745a9c5c54334f0eb561f649db9e4aa156702f02237c875ffa873c182",
+              "AGENTS.md": "b823d16fa102d5e12eb8ec8b062ecee4b8b4d105c34b287ceb90981e404a44d5",
+              "CLAUDE.md": "40d3403d37a935c5097c9ba32c5bdafa978bc15e48ebf58118bf13dd04088e35",
+              "INTEGRATION_SPEC.md": "76dd78d06d940cdc2a6d84edfe9de9eb148f6c3ef47490947147f4f3143af453",
+              "MASTER_PLAN.md": "503a9e1029dddc40610b37722b27089eded004009fad363995b853dcedf52eda",
+              "PROGRESS.md": "0a1187d3b9fb70e65980b7e0d24b2fd0d19a743451598a347ca62b74dc05e2ef",
+              "UPSTREAM_MANIFEST.json": "aa6194dbfeccb9e95aa39564569283bf5c570781d42004584d254ebd75611065",
+              "docs/GNUCASH_BASELINE.md": "9de1f2ee8ed615e78dc28f037db49ee28b5fe636ec7fcaaf5a291ab78878e587",
+              "evidence/gnucash/acquisition-url-correction.json": "bc476682948dd7513e985167980f38007dd8b48fced20ef6109e9119c98ce6e3",
+              "evidence/gnucash/baseline-preparation.json": "74e38ec6ce22ccef5a148f27167b00be9db46060c3b7385e7f3b334a8efbcded",
+              "evidence/gnucash/build-environment-tests.txt": "c0c410cba7f5861b7c2da4cdab8450def48b2922dd14b904d4351f0cd97e910c",
+              "evidence/gnucash/msys-extraction-progress.json": "009e3b4b0d2fac72a894763c2c6358c97dd5fd1db834100b34aec6e0c5bbead8",
+              "evidence/gnucash/superseded-process-recheck.json": "9f90b70941572b0a119593f042ca623ca6fbd95c51ccde3fa596004381cb0bd9",
+              "scripts/gnucash-build-runner.py": "508472a7a9debaed12c29e7553a01adcade6594dd696922a9028364281fc0887",
+              "scripts/gnucash-prefetch-archives.py": "f2490eb7c672906b91aff50bfc415a472b4e92560f978b765d19a9e493f0d1ea",
+              "scripts/gnucash-prepare.py": "1e20733ecf887d0b923e6c320693d25af274f7605e75275e8d16e563b97680a9",
+              "scripts/gnucash-test-build-environment.py": "2cd365ec045b18cc5ad84c9983ac9129b504ebeaaa71f5193ee1b5f5a392c96a"
+            },
+            "selected_raw_sha256": {
+              "scripts/gnucash-prepare.py": "1e20733ecf887d0b923e6c320693d25af274f7605e75275e8d16e563b97680a9",
+              "scripts/gnucash-build-runner.py": "508472a7a9debaed12c29e7553a01adcade6594dd696922a9028364281fc0887",
+              "scripts/gnucash-test-build-environment.py": "2cd365ec045b18cc5ad84c9983ac9129b504ebeaaa71f5193ee1b5f5a392c96a",
+              "scripts/gnucash-prefetch-archives.py": "f2490eb7c672906b91aff50bfc415a472b4e92560f978b765d19a9e493f0d1ea",
+              "docs/GNUCASH_BASELINE.md": "9de1f2ee8ed615e78dc28f037db49ee28b5fe636ec7fcaaf5a291ab78878e587",
+              "evidence/gnucash/baseline-preparation.json": "74e38ec6ce22ccef5a148f27167b00be9db46060c3b7385e7f3b334a8efbcded",
+              "evidence/gnucash/acquisition-url-correction.json": "bc476682948dd7513e985167980f38007dd8b48fced20ef6109e9119c98ce6e3",
+              "evidence/gnucash/superseded-process-recheck.json": "9f90b70941572b0a119593f042ca623ca6fbd95c51ccde3fa596004381cb0bd9",
+              "evidence/gnucash/msys-extraction-progress.json": "009e3b4b0d2fac72a894763c2c6358c97dd5fd1db834100b34aec6e0c5bbead8",
+              "evidence/gnucash/build-environment-tests.txt": "c0c410cba7f5861b7c2da4cdab8450def48b2922dd14b904d4351f0cd97e910c"
+            },
+            "evidence_gates": [
+              {
+                "path": "evidence/gnucash/baseline-preparation.json",
+                "expect": {
+                  "selected_baseline.revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+                  "verification.synthetic_environment_tests.tests": 4,
+                  "verification.synthetic_environment_tests.failures": 0,
+                  "verification.synthetic_environment_tests.errors": 0,
+                  "verification.synthetic_environment_tests.exit_code": 0,
+                  "verification.native_configuration": "not_attempted",
+                  "verification.native_compilation": "not_attempted",
+                  "verification.upstream_tests": "not_attempted"
+                }
+              },
+              {
+                "path": "evidence/gnucash/msys-extraction-progress.json",
+                "expect": {
+                  "status": "extraction stopped incomplete due extreme host I/O latency; configure/build/upstream tests not attempted",
+                  "final_kernel_recheck.original_processes_absent": true
+                }
+              }
+            ],
+            "original_processes": [
+              {
+                "pid": 22636,
+                "created_at_utc": "2026-12-01T06:26:23.4655880Z",
+                "name": "powershell.exe",
+                "status": "absent",
+                "original_running": false
+              },
+              {
+                "pid": 11596,
+                "created_at_utc": "2026-12-01T06:26:29.7811390Z",
+                "name": "conhost.exe",
+                "status": "absent",
+                "original_running": false
+              },
+              {
+                "pid": 5240,
+                "created_at_utc": "2026-12-01T06:26:41.1296500Z",
+                "name": "python.exe",
+                "status": "absent",
+                "original_running": false
+              },
+              {
+                "pid": 23716,
+                "created_at_utc": "2026-12-01T06:27:34.8199450Z",
+                "name": "git.exe",
+                "status": "absent",
+                "original_running": false
+              },
+              {
+                "pid": 21308,
+                "created_at_utc": "2026-12-01T06:27:34.8883620Z",
+                "name": "git.exe",
+                "status": "absent",
+                "original_running": false
+              },
+              {
+                "pid": 15960,
+                "created_at_utc": "2026-12-01T06:33:57.1828800Z",
+                "name": "git.exe",
+                "status": "absent",
+                "original_running": false
+              },
+              {
+                "pid": 16176,
+                "created_at_utc": "2026-12-01T06:37:56.8860260Z",
+                "name": "git.exe",
+                "status": "absent",
+                "original_running": false
+              },
+              {
+                "pid": 25472,
+                "created_at_utc": "2026-12-01T06:37:56.9684830Z",
+                "name": "git.exe",
+                "status": "absent",
+                "original_running": false
+              }
+            ],
+            "all_original_processes_exited": true,
+            "index_lock_present": false,
+            "temporary_refs_retained": [],
+            "native_configure_build_upstream_tests": "not_attempted"
+          },
+          "ref_or_index_mutation_performed": false,
+          "helper_sha256": "d6eee885dbbbc242207c413474addc50d4fe0f3508d3f5694cdc14495d949199",
+          "recipe_sha256": "eb6cd1a56903c8e3268a6148c9e5704869cc6cec8e41435b9bf7e6fa1d9d3693",
+          "process_api_sources": [
+            "OpenProcess",
+            "GetProcessTimes",
+            "WaitForSingleObject"
+          ],
+          "original_helper_success_claimed": false
+        }
+      }
+    },
+    {
+      "kind": "company_checkpoint_completion",
+      "path": "P:\\AI Projects\\Aera\\.tmp\\packed-checkpoint-4f94cca5426d92c2b1a82b59efb089f478ed1083.json",
+      "sha256": "4d03905588b955882f802fbe261993d73cf43cc494e19db421f838d947df052e",
+      "record": {
+        "verification": {
+          "checked_at_utc": "2026-12-01T06:51:51.317753+00:00",
+          "mechanism": "Packed temporary ref; Git-clean blob comparison; exact tree/parent/raw-byte gates; guarded branch update; native index synchronization",
+          "parent": "031e031c15041d5a522600f0e01b4f30e47d0359",
+          "git_policy": {
+            "custom_hook_path": false,
+            "active_hooks": [],
+            "commit_signing": false,
+            "autocrlf": "true"
+          },
+          "file_count": 0,
+          "files": [],
+          "environment": "Narrow Windows/Git allowlist; P: TEMP/TMP; no credential variables forwarded",
+          "scope": "Proof published only when the helper verifies all selected bytes and the exact imported tree."
+        },
+        "result": {
+          "commit": "4f94cca5426d92c2b1a82b59efb089f478ed1083",
+          "parent": "031e031c15041d5a522600f0e01b4f30e47d0359",
+          "selected_files": 12,
+          "protected_files_verified": 0,
+          "excluded_dependencies_verified": 1,
+          "index_synchronized": true,
+          "allowed_unstaged_paths": [],
+          "policy_bypassed": false
+        }
+      }
+    }
+  ],
+  "unchanged_storage_evidence": {
+    "recorded_at_utc": "2026-12-01T05:01:09.768501+00:00",
+    "scope": "Storage format v2 and draft Taxora contracts; synthetic payloads are test-only",
+    "pure_tests": {
+      "run": 19,
+      "passed": true,
+      "modules": [
+        "test_validation",
+        "test_validation_boundaries",
+        "test_storage_memory"
+      ]
+    },
+    "disk_test": {
+      "run": 1,
+      "passed": true,
+      "evidence": "evidence/storage-disk-smoke.txt",
+      "native_gnucash_payload": false,
+      "scope": "Creation, reopen, publish, reopen, hash, receipt, idempotent retry, stale generation and consumed-draft rejection; not a crash/power-loss certification"
+    },
+    "unverified": [
+      "Full 13-case disk suite",
+      "Native GnuCash configure/build/upstream tests",
+      "Real GnuCash company creation and posting round trip",
+      "Encryption, production multi-user operation and crash recovery certification",
+      "Executable Taxora transfer and approval workflow"
+    ],
+    "taxora_schema_check": "JSON syntax and draft declaration checked; no runtime transfer implemented",
+    "sha256": {
+      "src/aera/storage.py": "ccc479ba97885fc9300cbecb478fe03dbb43ad4f4c01395f198e44e2d4387067",
+      "tests/test_storage.py": "48f280ab148cfad5326e8e214cc2b1bdd061dc4f4e4f5203aa73747dd7935ecd",
+      "tests/test_storage_lifetime.py": "299effa041bc2968b0bd7c491741d5b286bad66663e74e692c80f4053a0dae01",
+      "tests/test_storage_memory.py": "db341843e6142b459d22fc71a8c5db501f2ad737a174d6f25dfef7658febc96a",
+      "tests/test_storage_disk_smoke.py": "914b586091a88fe1103ac3a89bcc54b61adf0a4da90a1bb6402b762af2d96012",
+      "evidence/storage-red.txt": "16243a07e7c1d7dc178b0dcb8c169e0d587775bdc52113af569e69c5271f1c6b",
+      "evidence/storage-memory-red.txt": "39dd403b7c201b899ad08690d09c26c5111eb4fe527097363440930e74b19a8c",
+      "evidence/storage-memory-green.txt": "adb65f9c80706ed7e3b5fd02e3232ab1a0aafa8dac9dccad208124fe43d09e32",
+      "evidence/storage-disk-smoke.txt": "3a8338fa1b81dbc72048a299a8755cd558cd73e362799fcccd0eeda96c9c4866",
+      "INTEGRATION_SPEC.md": "b6445592fb46201afa883347939e2670e823f3f4279aec61ced75ca4154c28c2",
+      "schemas/taxora-transfer-v1.schema.json": "e233c0597cfd71a0342ca8ed8bd192316191f0bf4abde870f163aa57a3b87138",
+      "schemas/taxora-adjustment-v1.schema.json": "eff34fbfe626e044f5ce406527a35df6aab19da32f3dcffa3a451f5286a73c50"
+    }
+  },
+  "unverified": [
+    "Native GnuCash configure/build/install/upstream tests and bindings import",
+    "Real native create/post/save/reopen and fourteen company workflow tests",
+    "Full storage disk suite, power-loss recovery, encryption and production multi-user authorization",
+    "Executable Taxora transfers and nationwide payroll/tax coverage",
+    "Complete GUI desktop baseline, dependency lock and reproducible native rebuild",
+    "Whole-application distribution licensing and packaging"
+  ],
+  "self_hash_note": "The integration recipe binds this artifact; working_sha256 excludes this artifact's self hash."
+}
