@@ -275,6 +275,18 @@ class CompanyStore:
                                "updated_at=excluded.updated_at", (draft_id, revision, encoded, _now()))
             return revision
 
+    def list_drafts(self, *, limit: int = 100, offset: int = 0) -> list[dict]:
+        """List saved draft metadata, newest first, without loading payloads."""
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ValueError("Draft limit must be an integer from 1 to 1000.")
+        if type(offset) is not int or not 0 <= offset <= 9223372036854775807:
+            raise ValueError("Draft offset must be a nonnegative signed 64-bit integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT draft_id,revision,updated_at FROM drafts "
+                "ORDER BY updated_at DESC,draft_id ASC LIMIT ? OFFSET ?", (limit, offset))
+            return [dict(row) for row in rows]
+
     def get_draft(self, draft_id):
         with self._connection() as connection:
             row = connection.execute("SELECT * FROM drafts WHERE draft_id=?", (draft_id,)).fetchone()

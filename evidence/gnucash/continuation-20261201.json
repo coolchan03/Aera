@@ -1,0 +1,114 @@
+{
+  "date": "2026-12-01",
+  "scope": "Read-only source comparison and isolated P: extraction experiments; no native build or execution",
+  "gnucash": {
+    "version": "5.17",
+    "commit": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+    "archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+    "regular_files": 2387,
+    "directories": 177,
+    "unpacked_bytes": 118683594,
+    "links": 0,
+    "existing_tree_expected_paths_present": 95,
+    "existing_tree_expected_paths_missing": 2292,
+    "existing_tree_extra_paths": 14,
+    "git_control_present": true,
+    "first_mismatch": "ChangeLog.2012",
+    "first_mismatch_kind": "CRLF versus release archive LF",
+    "sampled_existing_files": 16,
+    "sampled_exact_files": 7,
+    "sampled_newline_only_differences": 9,
+    "archive": "P:\\AI Projects\\Aera\\build\\archive-prefetch-gnucash\\gnucash-0e302675fff4bf6dccf62ba876c7d306b7152d0e.tar.gz",
+    "archive_root": "gnucash-5.17"
+  },
+  "msys2": {
+    "version": "20261120",
+    "archive": "P:\\AI Projects\\Aera\\build\\downloads\\msys2-base-x86_64-20261120.tar.xz",
+    "archive_sha256": "bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a",
+    "archive_bytes": 42463788,
+    "regular_files": 13840,
+    "directories": 690,
+    "unpacked_bytes": 240348173,
+    "links": 0
+  },
+  "single_file_sample": {
+    "path": "P:\\AI Projects\\Aera\\build\\msys-small-file-canary-d3d93d00a780\\single-sample-01.bin",
+    "archive_member": "msys64/etc/bash.bashrc",
+    "bytes": 2403,
+    "sha256": "f7081237bc25341d46a4a1ba196350456e9e12560ef2e94331a2623150b19414",
+    "open_ms": 55.24,
+    "write_ms": 0.12,
+    "flush_ms": 0,
+    "fsync_ms": 484.05,
+    "close_ms": 525.64,
+    "readback_ms": 84.05
+  },
+  "native_tar_sample": {
+    "stage": "P:\\AI Projects\\Aera\\build\\staging\\gnucash-native-tar-canary-0f33fb98d09c",
+    "selected_files": 16,
+    "selected_bytes": 268330,
+    "timeout_seconds": 75,
+    "elapsed_ms": 77779.49,
+    "directory_creation_ms": 2720.43,
+    "verified_files": 14,
+    "verified_bytes": 247602,
+    "unexpected_paths": 0,
+    "missing": [
+      "bindings/python/example_scripts/latex_invoices.py",
+      "bindings/python/example_scripts/account_analysis.py"
+    ],
+    "complete": false
+  },
+  "native_acceptance": {
+    "source_ready": false,
+    "toolchain_ready": false,
+    "configured": false,
+    "compiled": false,
+    "upstream_tests_run": false,
+    "installed": false,
+    "python_bindings_imported": false,
+    "aera_native_roundtrip_verified": false
+  },
+  "python_four_worker_sample": {
+    "stage": "P:\\AI Projects\\Aera\\build\\staging\\gnucash-python4-canary-2c40f5fc21c5",
+    "selected_files": 16,
+    "selected_bytes": 268330,
+    "workers": 4,
+    "scheduling_deadline_seconds": 60,
+    "archive_verification_and_buffering_ms": 4506.58,
+    "stage_creation_ms": 8144.18,
+    "extraction_and_readback_elapsed_ms": 66485.41,
+    "total_elapsed_ms": 70996.92,
+    "scheduled": 13,
+    "verified_files": 9,
+    "verified_bytes": 179599,
+    "stopped_before_open": 2,
+    "preflight_errors": 2,
+    "not_scheduled": 3,
+    "error_members": [
+      "gnucash-5.17/LICENSE",
+      "gnucash-5.17/libgnucash/core-utils/binreloc.c"
+    ],
+    "errors": {
+      "type": "RuntimeError",
+      "winerror": null,
+      "message_recorded": false,
+      "cause": "Not established; do not infer archive defect or concurrent directory race."
+    },
+    "limits": [
+      "Ran concurrently with disk regression suite.",
+      "Used explicit per-file fsync, unlike native tar.",
+      "Two preflight errors are unresolved, making this an inconclusive throughput comparison."
+    ],
+    "complete": false
+  },
+  "storage": {
+    "drive": "P:",
+    "filesystem_observed": "exFAT",
+    "latency_root_cause": "Not established",
+    "durability_settings_weakened": false,
+    "filesystem_repair_or_remount": false,
+    "previous_stages_preserved": true
+  },
+  "summary": "Verified cached archive identities and diagnosed an incomplete existing source tree. Isolated extraction samples remain incomplete; the concurrent Python sample also had unresolved preflight errors. No source-readiness receipt, native build, upstream-test pass or GnuCash runtime claim is justified."
+}

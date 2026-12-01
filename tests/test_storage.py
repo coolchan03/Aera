@@ -1,3 +1,4 @@
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
@@ -43,7 +44,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(snapshot.native_payload, b"opaque native fixture v1")
         self.assertEqual(snapshot.metadata["company_id"], COMPANY)
         self.assertEqual(snapshot.payload_hash, hashlib.sha256(snapshot.native_payload).hexdigest())
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             tables = {row[0] for row in db.execute("select name from sqlite_master where type='table'")}
         self.assertNotIn("balances", tables)
         self.assertNotIn("transactions", tables)
@@ -78,14 +79,14 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.store.read().native_payload, b"opaque native fixture v2")
 
     def test_audit_write_failure_rolls_back_native_payload_and_receipt(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_events "
                        "BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
         with self.assertRaises(sqlite3.IntegrityError):
             self.publish()
         self.assertEqual(self.store.read().generation, 0)
         self.assertEqual(self.store.read().native_payload, b"opaque native fixture v1")
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             self.assertEqual(db.execute("SELECT count(*) FROM receipts").fetchone()[0], 0)
 
     def test_draft_autosave_recovers_and_rejects_stale_edit(self):
@@ -120,11 +121,11 @@ class StorageTests(unittest.TestCase):
             self.store.close_period(date(2026, 10, 31), actor="synthetic-test", expected_generation=1)
 
     def test_corrupt_payload_and_unknown_schema_fail_closed(self):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE company_state SET native_payload=?", (b"tampered",))
         with self.assertRaises(CompanyFormatError):
             self.store.read()
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("PRAGMA user_version=999")
         with self.assertRaises(CompanyFormatError):
             CompanyStore(self.path).read()

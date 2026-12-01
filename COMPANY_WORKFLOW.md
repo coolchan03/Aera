@@ -10,6 +10,7 @@ This implementation provides a command-line workflow for **synthetic, plaintext 
 - List company manifests, open an existing manifest, and inspect native accounts when the supported engine is available.
 - Validate and explicitly approve ordinary same-currency journals through one service.
 - Autosave incomplete JSON drafts without affecting the native payload; reject stale draft edits.
+- Find saved drafts after restart, reopen incomplete content, and resume with revision checks.
 - Post an exact reviewed draft revision and consume it in the same envelope transaction as the snapshot, audit event, and receipt.
 - Close periods through an inclusive date. Successful command retries return their original receipt after generation advances or the period closes.
 
@@ -74,6 +75,37 @@ Drafts accept incomplete form JSON; a posted draft must contain a complete posti
     .\scripts\aera.ps1 close-period 'P:\AI Projects\Aera\synthetic\Example.aera' 2026-11-30 --expected-generation 1 --actor synthetic-reviewer --approve
 
 The next draft save supplies its current revision. After posting consumes a draft, use a new draft ID for a new form; consumed IDs are retired. Period closing advances the company generation without altering native bytes. Reopening a period requires a future controlled workflow.
+
+## Find and resume saved drafts
+
+Use the draft list after restarting to find work without remembering its ID:
+
+    .\scripts\aera.ps1 draft-list 'P:\AI Projects\Aera\synthetic\Example.aera'
+    .\scripts\aera.ps1 draft-list 'P:\AI Projects\Aera\synthetic\Example.aera' --limit 50 --offset 50
+    .\scripts\aera.ps1 draft-show 'P:\AI Projects\Aera\synthetic\Example.aera' '<draft_id from draft-list>'
+
+Replace the placeholder with an ID returned by draft-list. The list is empty
+when no saved drafts remain, including after all drafts have been posted.
+
+The list returns a JSON array containing only each draft's ID, current revision,
+and last-updated timestamp. Payloads are retrieved separately with draft-show.
+The newest saved drafts appear first; equal timestamps are ordered by draft ID.
+The default page holds at most 100 drafts. --limit accepts integers from 1 to
+1000, and --offset accepts nonnegative signed 64-bit integers. An empty company
+or a page beyond the last draft returns [].
+
+Each page reflects the data at the time of that query. Concurrent autosaves can
+change the ordering between pages. Open the selected draft with draft-show,
+continue editing its incomplete JSON, and supply that returned revision to the
+next draft-save. A concurrent edit is rejected by the existing revision check;
+reload and review before retrying. Drafts already consumed by posting are
+excluded and their IDs remain retired.
+
+Listing and reopening saved drafts work without GnuCash. Listing leaves the
+native payload, company generation, drafts, command receipts and audit history
+unchanged. These are logical state guarantees; SQLite may still use its normal
+recovery files. The command adds restart discovery, not a desktop autosave
+interface or proof of recovery from a power loss.
 
 ## Native and envelope boundaries
 
@@ -140,3 +172,10 @@ The six CompanyTests boundaries passed: four pure profile/template/path cases an
 The final transaction guard changed only the worker, its synthetic boundary tests, this document and the compact verification record. The affected adapter module was rerun after that guard; the company-boundary and CLI results were retained from the immediately preceding verified installation, with their implementation files unchanged.
 
 The fourteen CompanyWorkflowTests cases and the real native GnuCash create/post/save/reopen test were not executed by this checkpoint. They remain required integration evidence. The compact evidence/company-foundation-verification.json records exact source hashes, test counts and CLI results; it contains no raw diagnostic stream. Root-owned storage.py is an exact, separately verified dependency and is excluded from this company change.
+
+
+## Draft recovery verification (2026-12-01)
+
+The project Python discovery suite completed 94 tests: 93 passed and 1 skipped, with no failures or errors. This includes all fourteen CompanyWorkflowTests that were unexecuted in the earlier checkpoint, plus eight draft-discovery tests and one real-disk fresh-process recovery test. See [the recovery verification record](evidence/draft-recovery-verification.json) for exact source hashes, scope and test groups.
+
+The disk recovery fixture stores explicitly synthetic opaque bytes. A fresh CLI process discovers a saved draft without knowing its ID, another process opens its incomplete JSON, and continued editing uses the returned revision while stale edits conflict. The native payload, company generation and audit history stay unchanged. This verifies envelope restart behavior; real GnuCash creation/posting, the unchanged upstream build/tests and power-loss recovery remain separate unverified gates.

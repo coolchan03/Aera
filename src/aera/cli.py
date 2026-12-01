@@ -66,6 +66,10 @@ def parser():
     draft_save.add_argument("draft_id")
     draft_save.add_argument("draft_json")
     draft_save.add_argument("--expected-revision", type=int, required=True)
+    draft_list = actions.add_parser("draft-list", help="Find saved drafts to resume after restarting.")
+    draft_list.add_argument("path")
+    draft_list.add_argument("--limit", type=int, default=100, help="Maximum drafts to return (1-1000; default 100).")
+    draft_list.add_argument("--offset", type=int, default=0, help="Drafts to skip in the current ordering (default 0).")
     draft_show = actions.add_parser("draft-show", help="Read an autosaved draft.")
     draft_show.add_argument("path")
     draft_show.add_argument("draft_id")
@@ -113,6 +117,8 @@ def main(argv=None):
             revision = CompanyStore(company_path(args.path)).save_draft(
                 args.draft_id, _json_file(args.draft_json), args.expected_revision)
             result = {"draft_id": args.draft_id, "revision": revision}
+        elif args.action == "draft-list":
+            result = CompanyStore(company_path(args.path)).list_drafts(limit=args.limit, offset=args.offset)
         elif args.action == "draft-show":
             result = CompanyStore(company_path(args.path)).get_draft(args.draft_id)
             if result is None:

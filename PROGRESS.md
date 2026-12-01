@@ -193,3 +193,22 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_native.py
 - tests/test_packed_checkpoint.py
 - tests/test_upstream_sources.py
+
+
+## 2026-12-01 draft recovery continuation
+
+Date: 2026-12-01 (America/Chicago). Base: 314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3. Work isolated on dev/draft-recovery-20261201; existing worktrees and recovery data retained. This is an M03 increment; all complete product milestone gates remain open.
+
+Implemented CompanyStore.list_drafts and the draft-list CLI command. Users can discover saved incomplete drafts after restarting, retrieve content with draft-show and continue with the existing revision checks. Pages contain only ID/revision/update time, default to 100 rows, reject invalid exact-integer bounds before file access, and sort newest timestamps first with draft-ID tie breaking. Pages reflect current data; concurrent autosaves can reorder them. Consumed drafts stay excluded and retired. No accounting, schema, posting, approval or durability policy changed.
+
+Verification: unchanged validator/draft-memory baseline 19 passed; expected missing-feature red run observed; focused green 27 passed. The full project discovery suite then ran 94 tests: 93 passed, 1 skipped, zero failures/errors. All fourteen previously unrun CompanyWorkflowTests passed. Eight new memory/CLI tests and one real-disk fresh-process recovery test passed. Full test groups, durations, source SHA-256 values and retained log hashes are in evidence/draft-recovery-verification.json. Native integration remains explicitly unverified; envelope/workflow fixtures contain synthetic opaque bytes or controlled native-API doubles, not a verified GnuCash book.
+
+The first full run completed 94 test methods (93 passed, one native skip), but StorageTests.tearDownClass failed with Windows file-in-use error 32. Five manual SQLite connections in the existing test fixture used transaction contexts without resource closure. They now use contextlib.closing alongside the same transaction contexts. The complete suite was rerun after that fix. Original failed-run evidence was retained; its generic passed counter had incorrectly subtracted the class cleanup error from method passes, which the final verification record corrects. No test assertion or production durability setting was weakened.
+
+Native continuation: cached GnuCash 5.17 and MSYS2 archive hashes were reverified. The existing GnuCash tree contains only 95 of 2,387 expected release-file paths, with 2,292 missing; the first compared file also has CRLF conversion. The original tree was preserved. Separate bounded extraction samples remain incomplete: Windows tar verified 14/16 files before its timeout; a four-worker Python sample verified 9/16 and also had two unresolved path-preflight errors. The latter ran alongside disk regressions and is an inconclusive throughput comparison. Evidence/paths/limitations are in evidence/gnucash/continuation-20261201.json. No complete source-readiness, compiler/toolchain, configure/build, upstream-test, installation, Python-binding or native-accounting gate is accepted.
+
+Build environment: P: is exFAT. [MSYS2 installation guidance](https://www.msys2.org/docs/installer/#what-are-the-installation-folder-recommendations) recommends a short ASCII-only path on NTFS and warns that tools may not work correctly outside those recommendations. This is a compatibility concern; it does not establish the cause of the observed I/O latency.
+
+Remaining blockers: complete verified native extraction/build/tests; real native create/post/save/reopen; crash/power-loss recovery; company encryption and backups; authenticated permissions and safe multi-user service; desktop/online/mobile UI and the remaining product milestones. P: I/O latency remains variable and its cause is not established. No filesystem repair/remount, C: toolchain install or deletion of required recovery files was performed.
+
+Exact changed files: src/aera/storage.py; src/aera/cli.py; tests/test_draft_recovery.py; tests/test_storage.py; COMPANY_WORKFLOW.md; docs/plans/draft-recovery-20261201.md; evidence/gnucash/continuation-20261201.json; evidence/draft-recovery-verification.json; PROGRESS.md.

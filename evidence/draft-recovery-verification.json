@@ -1,0 +1,647 @@
+{
+  "recorded_at_utc": "2026-12-01T16:28:13.813331+00:00",
+  "base_commit": "314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3",
+  "branch": "dev/draft-recovery-20261201",
+  "feature": "Bounded draft discovery and restart recovery; scoped M03 increment",
+  "changed_files": [
+    "src/aera/storage.py",
+    "src/aera/cli.py",
+    "tests/test_draft_recovery.py",
+    "tests/test_storage.py",
+    "COMPANY_WORKFLOW.md",
+    "docs/plans/draft-recovery-20261201.md",
+    "evidence/gnucash/continuation-20261201.json",
+    "evidence/draft-recovery-verification.json",
+    "PROGRESS.md"
+  ],
+  "baseline": {
+    "tests": 19,
+    "passed": 19
+  },
+  "red": {
+    "tests": 8,
+    "exit": 1,
+    "reason": "Missing list_drafts API and draft-list CLI action.",
+    "log": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\red-corrected.txt",
+    "initial_harness_attempt": "Superseded import-cache failure; not feature evidence."
+  },
+  "focused_green": {
+    "tests": 27,
+    "passed": 27,
+    "log": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\focused-green.txt"
+  },
+  "initial_full_regression": {
+    "test_methods_run": 94,
+    "method_passes": 93,
+    "skipped": 1,
+    "fixture_errors": [
+      "tearDownClass (test_storage.StorageTests)"
+    ],
+    "raw_counter_note": "The first recorder subtracted the class cleanup error from its passed field. Correct interpretation: 93 method passes, one native skip, plus one class teardown error.",
+    "fix": "Explicitly close the five manual SQLite fixture connections while preserving transaction contexts."
+  },
+  "full_regression": {
+    "stage": "full-regression-rerun-finished",
+    "tests_discovered": 94,
+    "tests_run": 94,
+    "passed": 93,
+    "failures": [],
+    "errors": [],
+    "fixture_errors": [],
+    "skipped": [
+      {
+        "test": "test_native.NativeIntegrationTests.test_create_post_save_reopen_and_invalid_post_preserve_native_book",
+        "reason": "Native GnuCash build/capability gate is not enabled; this is not a passed integration test."
+      }
+    ],
+    "expected_failures": [],
+    "unexpected_successes": [],
+    "seconds": 3347.1523,
+    "successful": true,
+    "source_hashes": {
+      "src/aera/storage.py": "05b0881edee85cc02fd6bea850c9aafc27663308a78a4d22836d4dc7d405d7dd",
+      "src/aera/cli.py": "8575c262f57ced478f8746804fd73bcb78e8b9071cfdcfebc182e7cf4a0798c2",
+      "tests/test_draft_recovery.py": "56c0567fc027fdcbd98170631cf1ba1deb9daebf5a09acc0509edbc8d07001fe",
+      "tests/test_storage.py": "ba2f33e78eae20b12946227a84ca8982011248b4d7ef4b87b36266ccfcbfc7e9"
+    },
+    "timings": [
+      {
+        "test": "test_storage.StorageTests.test_atomic_publication_is_durable_and_idempotent",
+        "seconds": 33.8618
+      },
+      {
+        "test": "test_storage.StorageTests.test_audit_write_failure_rolls_back_native_payload_and_receipt",
+        "seconds": 31.5711
+      },
+      {
+        "test": "test_storage.StorageTests.test_corrupt_payload_and_unknown_schema_fail_closed",
+        "seconds": 49.8171
+      },
+      {
+        "test": "test_storage.StorageTests.test_creation_never_overwrites_existing_company",
+        "seconds": 8.7782
+      },
+      {
+        "test": "test_storage.StorageTests.test_draft_autosave_recovers_and_rejects_stale_edit",
+        "seconds": 41.9711
+      },
+      {
+        "test": "test_storage.StorageTests.test_draft_rejects_nonfinite_json",
+        "seconds": 11.6169
+      },
+      {
+        "test": "test_storage.StorageTests.test_open_missing_file_does_not_create_it",
+        "seconds": 11.5868
+      },
+      {
+        "test": "test_storage.StorageTests.test_optimistic_revision_prevents_lost_updates",
+        "seconds": 21.6426
+      },
+      {
+        "test": "test_storage.StorageTests.test_period_lock_enforced_again_at_commit",
+        "seconds": 74.773
+      },
+      {
+        "test": "test_storage.StorageTests.test_posting_draft_removal_is_atomic",
+        "seconds": 115.057
+      },
+      {
+        "test": "test_storage.StorageTests.test_reopen_preserves_native_bytes_metadata_and_digest",
+        "seconds": 66.9189
+      },
+      {
+        "test": "test_storage.StorageTests.test_reused_id_with_different_request_is_rejected",
+        "seconds": 117.5341
+      },
+      {
+        "test": "test_storage.StorageTests.test_stale_draft_prevents_publication",
+        "seconds": 165.2738
+      },
+      {
+        "test": "test_draft_recovery.DraftRecoveryDiskTests.test_fresh_process_discovers_reopens_and_continues_incomplete_draft",
+        "seconds": 165.5681
+      },
+      {
+        "test": "test_company.CompanyTests.test_bad_profile_fails_before_native_work",
+        "seconds": 0.0004
+      },
+      {
+        "test": "test_company.CompanyTests.test_existing_company_path_is_never_passed_to_engine",
+        "seconds": 27.5307
+      },
+      {
+        "test": "test_company.CompanyTests.test_file_name_is_validated_without_silent_extension_change",
+        "seconds": 0.0005
+      },
+      {
+        "test": "test_company.CompanyTests.test_four_templates_have_unique_codes_and_valid_parents",
+        "seconds": 0.0004
+      },
+      {
+        "test": "test_company.CompanyTests.test_missing_native_interpreter_fails_without_company_file",
+        "seconds": 16.0221
+      },
+      {
+        "test": "test_company.CompanyTests.test_profile_validates_settings_without_inventing_balances",
+        "seconds": 0.0003
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_cli_drafts_and_info_work_without_native_runtime",
+        "seconds": 202.3314
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_command_json_rejects_unknown_fields_and_preserves_numeric_types",
+        "seconds": 98.9653
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_company_list_preserves_valid_entries_beside_invalid_file",
+        "seconds": 40.6053
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_company_profile_is_immutable",
+        "seconds": 74.2376
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_exact_draft_revision_is_consumed_with_post",
+        "seconds": 149.6996
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_invalid_journal_does_not_publish",
+        "seconds": 101.9972
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_post_requires_explicit_approval_and_actor",
+        "seconds": 81.9653
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_retry_survives_stale_generation_and_period_close",
+        "seconds": 128.357
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_reused_id_with_changed_content_conflicts",
+        "seconds": 196.9469
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_stale_new_command_and_locked_period_leave_payload_unchanged",
+        "seconds": 197.204
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_unrelated_or_stale_draft_is_preserved",
+        "seconds": 82.7579
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_unsupported_bindings_fail_closed_through_real_worker_process",
+        "seconds": 310.3441
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_windows_reserved_and_trailing_names_are_rejected",
+        "seconds": 96.2611
+      },
+      {
+        "test": "test_company.CompanyWorkflowTests.test_worker_revalidates_constructed_commands_before_native_mutation",
+        "seconds": 124.0849
+      },
+      {
+        "test": "test_draft_recovery.DraftDiscoveryTests.test_cli_invalid_page_has_structured_error_and_no_success_output",
+        "seconds": 0.0369
+      },
+      {
+        "test": "test_draft_recovery.DraftDiscoveryTests.test_cli_lists_then_shows_incomplete_work_without_native_runtime",
+        "seconds": 0.017
+      },
+      {
+        "test": "test_draft_recovery.DraftDiscoveryTests.test_consumed_draft_is_not_offered_for_recovery",
+        "seconds": 0.0032
+      },
+      {
+        "test": "test_draft_recovery.DraftDiscoveryTests.test_default_page_is_bounded_and_next_page_is_reachable",
+        "seconds": 0.0101
+      },
+      {
+        "test": "test_draft_recovery.DraftDiscoveryTests.test_empty_and_beyond_last_page_return_empty_lists",
+        "seconds": 0.0023
+      },
+      {
+        "test": "test_draft_recovery.DraftDiscoveryTests.test_invalid_pagination_is_rejected_before_opening_a_company",
+        "seconds": 0.0023
+      },
+      {
+        "test": "test_draft_recovery.DraftDiscoveryTests.test_listing_preserves_ledger_drafts_receipts_and_audit",
+        "seconds": 0.0034
+      },
+      {
+        "test": "test_draft_recovery.DraftDiscoveryTests.test_metadata_orders_newest_first_with_deterministic_ties",
+        "seconds": 0.0024
+      },
+      {
+        "test": "test_native.NativeEnvironmentTests.test_worker_environment_excludes_control_plane_api_key",
+        "seconds": 0.0015
+      },
+      {
+        "test": "test_native.NativeEnvironmentTests.test_worker_environment_preserves_only_explicit_runtime_paths_and_settings",
+        "seconds": 0.0053
+      },
+      {
+        "test": "test_native.NativeInspectionBoundaryTests.test_inspection_preserves_structural_root_and_uses_effective_scu",
+        "seconds": 0.0021
+      },
+      {
+        "test": "test_native.NativeInspectionBoundaryTests.test_inspection_rejects_commodity_fraction_or_effective_scu_mismatch",
+        "seconds": 0.0169
+      },
+      {
+        "test": "test_native.NativeInspectionBoundaryTests.test_inspection_rejects_foreign_currency_and_unsupported_namespace",
+        "seconds": 0.0021
+      },
+      {
+        "test": "test_native.NativeIntegrationTests.test_create_post_save_reopen_and_invalid_post_preserve_native_book",
+        "seconds": 0.0003
+      },
+      {
+        "test": "test_native.NativeProtocolTests.test_create_rejects_changed_saved_snapshot_before_returning",
+        "seconds": 0.0016
+      },
+      {
+        "test": "test_native.NativeProtocolTests.test_post_accepts_equivalent_rationals_and_returns_reopened_state",
+        "seconds": 0.0006
+      },
+      {
+        "test": "test_native.NativeProtocolTests.test_post_rejects_changed_root_transaction_or_balance",
+        "seconds": 0.0032
+      },
+      {
+        "test": "test_native.NativeProtocolTests.test_worker_environment_removes_host_lot_scrubbing_opt_in",
+        "seconds": 0.0029
+      },
+      {
+        "test": "test_native.NativeTransactionUnitBoundaryTests.test_matching_transaction_units_are_accepted_at_both_call_sites",
+        "seconds": 0.0006
+      },
+      {
+        "test": "test_native.NativeTransactionUnitBoundaryTests.test_precommit_readback_rejects_transaction_commodity_mismatches",
+        "seconds": 0.0004
+      },
+      {
+        "test": "test_native.NativeTransactionUnitBoundaryTests.test_state_rejects_transaction_commodity_mismatches",
+        "seconds": 0.0005
+      },
+      {
+        "test": "test_packed_checkpoint.PackedCheckpointTests.test_exact_tree_gate_detects_extra_missing_and_changed_paths",
+        "seconds": 0.0001
+      },
+      {
+        "test": "test_packed_checkpoint.PackedCheckpointTests.test_explicit_static_git_config_paths_are_preserved",
+        "seconds": 0.0016
+      },
+      {
+        "test": "test_packed_checkpoint.PackedCheckpointTests.test_git_clean_hash_selects_the_exact_lf_transform",
+        "seconds": 0.0002
+      },
+      {
+        "test": "test_packed_checkpoint.PackedCheckpointTests.test_inherited_git_redirection_is_refused",
+        "seconds": 0.0002
+      },
+      {
+        "test": "test_packed_checkpoint.PackedCheckpointTests.test_paths_reject_escape_internal_and_excluded_locations",
+        "seconds": 0.0003
+      },
+      {
+        "test": "test_packed_checkpoint.PackedCheckpointTests.test_protected_bytes_cannot_be_normalized",
+        "seconds": 0.0001
+      },
+      {
+        "test": "test_packed_checkpoint.PackedCheckpointTests.test_runtime_environment_excludes_credentials_and_unknown_values",
+        "seconds": 0.0001
+      },
+      {
+        "test": "test_packed_checkpoint.PackedCheckpointTests.test_unreviewed_clean_filters_are_refused",
+        "seconds": 0.0001
+      },
+      {
+        "test": "test_storage_disk_smoke.StorageDiskSmoke.test_durable_publish_receipt_and_consumed_draft",
+        "seconds": 146.5998
+      },
+      {
+        "test": "test_storage_lifetime.DraftLifetimeTests.test_consumed_id_cannot_be_reused_by_new_or_stale_editor",
+        "seconds": 322.3647
+      },
+      {
+        "test": "test_storage_memory.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit",
+        "seconds": 0.0015
+      },
+      {
+        "test": "test_storage_memory.DraftMemoryTests.test_failed_consumption_does_not_retire_or_lose_draft",
+        "seconds": 0.0025
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_archive_must_match_pinned_commit",
+        "seconds": 0.0071
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_archive_paths_reject_escape_and_windows_separators",
+        "seconds": 0.0004
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_exact_commit_identity_and_hash_shape",
+        "seconds": 0.0009
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_hash_mismatch_refuses_download_without_network",
+        "seconds": 0.0022
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_incomplete_or_duplicate_lock_is_rejected",
+        "seconds": 0.0003
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_non_p_output_is_refused",
+        "seconds": 0.0003
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_only_explicit_github_repository_urls",
+        "seconds": 0.0004
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_preserves_complete_nested_notice_inventory",
+        "seconds": 0.0016
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_submodule_requirement_is_explicit",
+        "seconds": 0.0009
+      },
+      {
+        "test": "test_upstream_sources.AcquisitionTests.test_symlinks_are_recorded_without_following_targets",
+        "seconds": 0.0006
+      },
+      {
+        "test": "test_validation.ValidationTests.test_account_must_exist_and_belong_to_company",
+        "seconds": 0.0009
+      },
+      {
+        "test": "test_validation.ValidationTests.test_balanced_journal_has_exact_units_and_stable_hash",
+        "seconds": 0.0015
+      },
+      {
+        "test": "test_validation.ValidationTests.test_currency_fraction_is_not_assumed_to_be_cents",
+        "seconds": 0.0005
+      },
+      {
+        "test": "test_validation.ValidationTests.test_decimal_equivalent_forms_share_canonical_hash",
+        "seconds": 0.0013
+      },
+      {
+        "test": "test_validation.ValidationTests.test_more_than_currency_precision_rejected_without_rounding",
+        "seconds": 0.0003
+      },
+      {
+        "test": "test_validation.ValidationTests.test_multicurrency_rejected_explicitly",
+        "seconds": 0.0004
+      },
+      {
+        "test": "test_validation.ValidationTests.test_no_zero_or_single_split_posting",
+        "seconds": 0.0009
+      },
+      {
+        "test": "test_validation.ValidationTests.test_nonpostable_accounts_rejected",
+        "seconds": 0.0029
+      },
+      {
+        "test": "test_validation.ValidationTests.test_nonposting_documents_and_malformed_identifiers_rejected",
+        "seconds": 0.0016
+      },
+      {
+        "test": "test_validation.ValidationTests.test_numeric_input_is_exact_and_bounded",
+        "seconds": 0.001
+      },
+      {
+        "test": "test_validation.ValidationTests.test_one_cent_imbalance_is_rejected",
+        "seconds": 0.0002
+      },
+      {
+        "test": "test_validation.ValidationTests.test_period_lock_is_inclusive_and_date_is_valid",
+        "seconds": 0.0006
+      },
+      {
+        "test": "test_validation.ValidationTests.test_same_account_can_have_distinct_splits",
+        "seconds": 0.0003
+      },
+      {
+        "test": "test_validation_boundaries.BoundaryTests.test_dates_obey_native_range",
+        "seconds": 0.0005
+      },
+      {
+        "test": "test_validation_boundaries.BoundaryTests.test_malformed_native_catalogue_is_structured_error",
+        "seconds": 0.0006
+      },
+      {
+        "test": "test_validation_boundaries.BoundaryTests.test_text_must_roundtrip_through_native_utf8_xml",
+        "seconds": 0.0014
+      },
+      {
+        "test": "test_validation_boundaries.BoundaryTests.test_uuid_aliases_have_one_idempotency_identity",
+        "seconds": 0.0011
+      }
+    ],
+    "method_outcomes": {
+      "test_storage.StorageTests.test_atomic_publication_is_durable_and_idempotent": "passed",
+      "test_storage.StorageTests.test_audit_write_failure_rolls_back_native_payload_and_receipt": "passed",
+      "test_storage.StorageTests.test_corrupt_payload_and_unknown_schema_fail_closed": "passed",
+      "test_storage.StorageTests.test_creation_never_overwrites_existing_company": "passed",
+      "test_storage.StorageTests.test_draft_autosave_recovers_and_rejects_stale_edit": "passed",
+      "test_storage.StorageTests.test_draft_rejects_nonfinite_json": "passed",
+      "test_storage.StorageTests.test_open_missing_file_does_not_create_it": "passed",
+      "test_storage.StorageTests.test_optimistic_revision_prevents_lost_updates": "passed",
+      "test_storage.StorageTests.test_period_lock_enforced_again_at_commit": "passed",
+      "test_storage.StorageTests.test_posting_draft_removal_is_atomic": "passed",
+      "test_storage.StorageTests.test_reopen_preserves_native_bytes_metadata_and_digest": "passed",
+      "test_storage.StorageTests.test_reused_id_with_different_request_is_rejected": "passed",
+      "test_storage.StorageTests.test_stale_draft_prevents_publication": "passed",
+      "test_draft_recovery.DraftRecoveryDiskTests.test_fresh_process_discovers_reopens_and_continues_incomplete_draft": "passed",
+      "test_company.CompanyTests.test_bad_profile_fails_before_native_work": "passed",
+      "test_company.CompanyTests.test_existing_company_path_is_never_passed_to_engine": "passed",
+      "test_company.CompanyTests.test_file_name_is_validated_without_silent_extension_change": "passed",
+      "test_company.CompanyTests.test_four_templates_have_unique_codes_and_valid_parents": "passed",
+      "test_company.CompanyTests.test_missing_native_interpreter_fails_without_company_file": "passed",
+      "test_company.CompanyTests.test_profile_validates_settings_without_inventing_balances": "passed",
+      "test_company.CompanyWorkflowTests.test_cli_drafts_and_info_work_without_native_runtime": "passed",
+      "test_company.CompanyWorkflowTests.test_command_json_rejects_unknown_fields_and_preserves_numeric_types": "passed",
+      "test_company.CompanyWorkflowTests.test_company_list_preserves_valid_entries_beside_invalid_file": "passed",
+      "test_company.CompanyWorkflowTests.test_company_profile_is_immutable": "passed",
+      "test_company.CompanyWorkflowTests.test_exact_draft_revision_is_consumed_with_post": "passed",
+      "test_company.CompanyWorkflowTests.test_invalid_journal_does_not_publish": "passed",
+      "test_company.CompanyWorkflowTests.test_post_requires_explicit_approval_and_actor": "passed",
+      "test_company.CompanyWorkflowTests.test_retry_survives_stale_generation_and_period_close": "passed",
+      "test_company.CompanyWorkflowTests.test_reused_id_with_changed_content_conflicts": "passed",
+      "test_company.CompanyWorkflowTests.test_stale_new_command_and_locked_period_leave_payload_unchanged": "passed",
+      "test_company.CompanyWorkflowTests.test_unrelated_or_stale_draft_is_preserved": "passed",
+      "test_company.CompanyWorkflowTests.test_unsupported_bindings_fail_closed_through_real_worker_process": "passed",
+      "test_company.CompanyWorkflowTests.test_windows_reserved_and_trailing_names_are_rejected": "passed",
+      "test_company.CompanyWorkflowTests.test_worker_revalidates_constructed_commands_before_native_mutation": "passed",
+      "test_draft_recovery.DraftDiscoveryTests.test_cli_invalid_page_has_structured_error_and_no_success_output": "passed",
+      "test_draft_recovery.DraftDiscoveryTests.test_cli_lists_then_shows_incomplete_work_without_native_runtime": "passed",
+      "test_draft_recovery.DraftDiscoveryTests.test_consumed_draft_is_not_offered_for_recovery": "passed",
+      "test_draft_recovery.DraftDiscoveryTests.test_default_page_is_bounded_and_next_page_is_reachable": "passed",
+      "test_draft_recovery.DraftDiscoveryTests.test_empty_and_beyond_last_page_return_empty_lists": "passed",
+      "test_draft_recovery.DraftDiscoveryTests.test_invalid_pagination_is_rejected_before_opening_a_company": "passed",
+      "test_draft_recovery.DraftDiscoveryTests.test_listing_preserves_ledger_drafts_receipts_and_audit": "passed",
+      "test_draft_recovery.DraftDiscoveryTests.test_metadata_orders_newest_first_with_deterministic_ties": "passed",
+      "test_native.NativeEnvironmentTests.test_worker_environment_excludes_control_plane_api_key": "passed",
+      "test_native.NativeEnvironmentTests.test_worker_environment_preserves_only_explicit_runtime_paths_and_settings": "passed",
+      "test_native.NativeInspectionBoundaryTests.test_inspection_preserves_structural_root_and_uses_effective_scu": "passed",
+      "test_native.NativeInspectionBoundaryTests.test_inspection_rejects_commodity_fraction_or_effective_scu_mismatch": "passed",
+      "test_native.NativeInspectionBoundaryTests.test_inspection_rejects_foreign_currency_and_unsupported_namespace": "passed",
+      "test_native.NativeIntegrationTests.test_create_post_save_reopen_and_invalid_post_preserve_native_book": "skipped",
+      "test_native.NativeProtocolTests.test_create_rejects_changed_saved_snapshot_before_returning": "passed",
+      "test_native.NativeProtocolTests.test_post_accepts_equivalent_rationals_and_returns_reopened_state": "passed",
+      "test_native.NativeProtocolTests.test_post_rejects_changed_root_transaction_or_balance": "passed",
+      "test_native.NativeProtocolTests.test_worker_environment_removes_host_lot_scrubbing_opt_in": "passed",
+      "test_native.NativeTransactionUnitBoundaryTests.test_matching_transaction_units_are_accepted_at_both_call_sites": "passed",
+      "test_native.NativeTransactionUnitBoundaryTests.test_precommit_readback_rejects_transaction_commodity_mismatches": "passed",
+      "test_native.NativeTransactionUnitBoundaryTests.test_state_rejects_transaction_commodity_mismatches": "passed",
+      "test_packed_checkpoint.PackedCheckpointTests.test_exact_tree_gate_detects_extra_missing_and_changed_paths": "passed",
+      "test_packed_checkpoint.PackedCheckpointTests.test_explicit_static_git_config_paths_are_preserved": "passed",
+      "test_packed_checkpoint.PackedCheckpointTests.test_git_clean_hash_selects_the_exact_lf_transform": "passed",
+      "test_packed_checkpoint.PackedCheckpointTests.test_inherited_git_redirection_is_refused": "passed",
+      "test_packed_checkpoint.PackedCheckpointTests.test_paths_reject_escape_internal_and_excluded_locations": "passed",
+      "test_packed_checkpoint.PackedCheckpointTests.test_protected_bytes_cannot_be_normalized": "passed",
+      "test_packed_checkpoint.PackedCheckpointTests.test_runtime_environment_excludes_credentials_and_unknown_values": "passed",
+      "test_packed_checkpoint.PackedCheckpointTests.test_unreviewed_clean_filters_are_refused": "passed",
+      "test_storage_disk_smoke.StorageDiskSmoke.test_durable_publish_receipt_and_consumed_draft": "passed",
+      "test_storage_lifetime.DraftLifetimeTests.test_consumed_id_cannot_be_reused_by_new_or_stale_editor": "passed",
+      "test_storage_memory.DraftMemoryTests.test_consumed_draft_id_rejects_reuse_and_stale_edit": "passed",
+      "test_storage_memory.DraftMemoryTests.test_failed_consumption_does_not_retire_or_lose_draft": "passed",
+      "test_upstream_sources.AcquisitionTests.test_archive_must_match_pinned_commit": "passed",
+      "test_upstream_sources.AcquisitionTests.test_archive_paths_reject_escape_and_windows_separators": "passed",
+      "test_upstream_sources.AcquisitionTests.test_exact_commit_identity_and_hash_shape": "passed",
+      "test_upstream_sources.AcquisitionTests.test_hash_mismatch_refuses_download_without_network": "passed",
+      "test_upstream_sources.AcquisitionTests.test_incomplete_or_duplicate_lock_is_rejected": "passed",
+      "test_upstream_sources.AcquisitionTests.test_non_p_output_is_refused": "passed",
+      "test_upstream_sources.AcquisitionTests.test_only_explicit_github_repository_urls": "passed",
+      "test_upstream_sources.AcquisitionTests.test_preserves_complete_nested_notice_inventory": "passed",
+      "test_upstream_sources.AcquisitionTests.test_submodule_requirement_is_explicit": "passed",
+      "test_upstream_sources.AcquisitionTests.test_symlinks_are_recorded_without_following_targets": "passed",
+      "test_validation.ValidationTests.test_account_must_exist_and_belong_to_company": "passed",
+      "test_validation.ValidationTests.test_balanced_journal_has_exact_units_and_stable_hash": "passed",
+      "test_validation.ValidationTests.test_currency_fraction_is_not_assumed_to_be_cents": "passed",
+      "test_validation.ValidationTests.test_decimal_equivalent_forms_share_canonical_hash": "passed",
+      "test_validation.ValidationTests.test_more_than_currency_precision_rejected_without_rounding": "passed",
+      "test_validation.ValidationTests.test_multicurrency_rejected_explicitly": "passed",
+      "test_validation.ValidationTests.test_no_zero_or_single_split_posting": "passed",
+      "test_validation.ValidationTests.test_nonpostable_accounts_rejected": "passed",
+      "test_validation.ValidationTests.test_nonposting_documents_and_malformed_identifiers_rejected": "passed",
+      "test_validation.ValidationTests.test_numeric_input_is_exact_and_bounded": "passed",
+      "test_validation.ValidationTests.test_one_cent_imbalance_is_rejected": "passed",
+      "test_validation.ValidationTests.test_period_lock_is_inclusive_and_date_is_valid": "passed",
+      "test_validation.ValidationTests.test_same_account_can_have_distinct_splits": "passed",
+      "test_validation_boundaries.BoundaryTests.test_dates_obey_native_range": "passed",
+      "test_validation_boundaries.BoundaryTests.test_malformed_native_catalogue_is_structured_error": "passed",
+      "test_validation_boundaries.BoundaryTests.test_text_must_roundtrip_through_native_utf8_xml": "passed",
+      "test_validation_boundaries.BoundaryTests.test_uuid_aliases_have_one_idempotency_identity": "passed"
+    },
+    "scope": "All project unittest discovery. Storage fixture class first, new disk recovery next. Real-disk envelopes use synthetic opaque bytes; actual native GnuCash integration is disabled."
+  },
+  "test_groups": {
+    "test_storage.StorageTests": 13,
+    "test_draft_recovery.DraftRecoveryDiskTests": 1,
+    "test_company.CompanyTests": 6,
+    "test_company.CompanyWorkflowTests": 14,
+    "test_draft_recovery.DraftDiscoveryTests": 8,
+    "test_native.NativeEnvironmentTests": 2,
+    "test_native.NativeInspectionBoundaryTests": 3,
+    "test_native.NativeIntegrationTests": 1,
+    "test_native.NativeProtocolTests": 4,
+    "test_native.NativeTransactionUnitBoundaryTests": 3,
+    "test_packed_checkpoint.PackedCheckpointTests": 8,
+    "test_storage_disk_smoke.StorageDiskSmoke": 1,
+    "test_storage_lifetime.DraftLifetimeTests": 1,
+    "test_storage_memory.DraftMemoryTests": 2,
+    "test_upstream_sources.AcquisitionTests": 10,
+    "test_validation.ValidationTests": 13,
+    "test_validation_boundaries.BoundaryTests": 4
+  },
+  "driver": {
+    "kind": "Programmatic unittest discovery in a fresh isolated Python process",
+    "selection": "All tests returned by unittest.defaultTestLoader.discover(repo/tests); the corrected StorageTests class ran first, then the new disk recovery case, followed by all remaining tests in discovery order.",
+    "reproduction": ".\\scripts\\test-foundation.ps1",
+    "python_version": "3.13.15",
+    "sqlite_version": "3.50.4",
+    "native_enabled": false
+  },
+  "logs": {
+    "baseline.txt": {
+      "path": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\baseline.txt",
+      "sha256": "846c281bfc95ebc7f7efb8cad7328b501752f48dfa3f1906e289360d80a63c94"
+    },
+    "red-corrected.txt": {
+      "path": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\red-corrected.txt",
+      "sha256": "c5b2dfe243b996edec3ce80b8ff5131bd36ffcbcb6090e2b3d6bd400a4ebe261"
+    },
+    "focused-green.txt": {
+      "path": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\focused-green.txt",
+      "sha256": "00562e68aa2ea266fa9b762f9b7ee87adb2012f5bd11281b26fc76bd53f1b25c"
+    },
+    "full-regression.txt": {
+      "path": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\full-regression.txt",
+      "sha256": "f9c99ba6e99a7288093dde84be09f1dc6b7c40f34926cecfc29034ab668bedee"
+    },
+    "full-regression.json": {
+      "path": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\full-regression.json",
+      "sha256": "7a5a16e6c2716c23cc8347d3b8de218fc9dcae9c930947e24de9a7221ad4b90d"
+    },
+    "full-regression-rerun.txt": {
+      "path": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\full-regression-rerun.txt",
+      "sha256": "f7a4c6853413af2c6ee79eeb030cbf79266f564bcd2bc853f2c69eefda9cde7c"
+    },
+    "full-regression-rerun.json": {
+      "path": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\full-regression-rerun.json",
+      "sha256": "b0a76203d9a68ff289c6b5bb25e1dce237964cb943f7b09112c3e7cf95459f17"
+    },
+    "run_full_regression.py": {
+      "path": "P:\\AI Projects\\Aera\\.tmp\\draft-recovery-3b606d4ca2754dedad6d02b3066408b5\\run_full_regression.py",
+      "sha256": "f43e64ac602297e60273b118b1d80465d43e41a7f824c42ff326183fe718baf2"
+    }
+  },
+  "source_hashes": {
+    "src/aera/storage.py": "05b0881edee85cc02fd6bea850c9aafc27663308a78a4d22836d4dc7d405d7dd",
+    "src/aera/cli.py": "8575c262f57ced478f8746804fd73bcb78e8b9071cfdcfebc182e7cf4a0798c2",
+    "tests/test_draft_recovery.py": "56c0567fc027fdcbd98170631cf1ba1deb9daebf5a09acc0509edbc8d07001fe",
+    "tests/test_storage.py": "ba2f33e78eae20b12946227a84ca8982011248b4d7ef4b87b36266ccfcbfc7e9",
+    "COMPANY_WORKFLOW.md": "75f2514182ccb0d8fb4a100f8c8fcf270bbc0c63571c240f5f4edfe9799d02ad",
+    "docs/plans/draft-recovery-20261201.md": "df08dd58081ad258bf8f12d3aaeadf8e58faadd585ea1e5fd4a21c30f5eb7006",
+    "evidence/gnucash/continuation-20261201.json": "7196f1bd2200f0be9fe00ea32993fa5a1ab5cf4d78de0b69254ddf4aa6d1ed0f",
+    "PROGRESS.md": "debd6626ae0c43e4de6e22dbb33cc540a2946f08c908a4aaaa3eeba8c1993774"
+  },
+  "native_diagnostic_record": "evidence/gnucash/continuation-20261201.json",
+  "limits": [
+    "Native GnuCash build, upstream tests and actual accounting round trip remain unverified.",
+    "Restart fixture uses real SQLite persistence with synthetic opaque native bytes.",
+    "No crash/power-loss, encryption, multi-user or full M03 acceptance claim.",
+    "Pagination reflects current data and may shift between concurrent saves."
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "/root/draft_final_review",
+    "purpose": "Preserve the completed GnuCash-based draft recovery increment as a legacy checkpoint before the user-authorized SlowBooks foundation migration.",
+    "critical_findings": [],
+    "important_findings": [],
+    "minor_findings": [
+      {
+        "finding": "Recovery example used an ID consumed by the preceding posting example.",
+        "resolution": "Corrected to use a draft_id actually returned by draft-list and explain the empty result."
+      }
+    ],
+    "declined_to_judge": [
+      "Native GnuCash accounting and upstream build/tests",
+      "Crash or power-loss recovery",
+      "Full M03 product acceptance",
+      "SlowBooks foundation correctness and migration"
+    ],
+    "root_rulings": [
+      "Accept the scoped legacy increment; retain all unverified native and product gates as open.",
+      "Use the user-authorized isolated branch rather than duplicate the existing P: worktree.",
+      "Retain the P: execution ledger because the skill POSIX helper is unavailable in this Windows environment.",
+      "Keep the explicit SQLite fixture closures; the complete rerun verifies the unchanged transaction semantics."
+    ],
+    "recorded_at_utc": "2026-12-01T16:30:58.404943+00:00"
+  }
+}
