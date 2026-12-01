@@ -1,6 +1,7 @@
 upstream/
 references/
 *.aera
+*.aera-*
 *.taxora
 .env
 .env.*
@@ -12,3 +13,12 @@ build/
 *.xlsx
 *.xls
 *.pdf
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.runtime/
+.cache/
+foundation-batch.json
+apply_batch.py
+.tmp/

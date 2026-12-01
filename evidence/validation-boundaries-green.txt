@@ -1,0 +1,22 @@
+test_account_must_exist_and_belong_to_company (test_validation.ValidationTests.test_account_must_exist_and_belong_to_company) ... ok
+test_balanced_journal_has_exact_units_and_stable_hash (test_validation.ValidationTests.test_balanced_journal_has_exact_units_and_stable_hash) ... ok
+test_currency_fraction_is_not_assumed_to_be_cents (test_validation.ValidationTests.test_currency_fraction_is_not_assumed_to_be_cents) ... ok
+test_decimal_equivalent_forms_share_canonical_hash (test_validation.ValidationTests.test_decimal_equivalent_forms_share_canonical_hash) ... ok
+test_more_than_currency_precision_rejected_without_rounding (test_validation.ValidationTests.test_more_than_currency_precision_rejected_without_rounding) ... ok
+test_multicurrency_rejected_explicitly (test_validation.ValidationTests.test_multicurrency_rejected_explicitly) ... ok
+test_no_zero_or_single_split_posting (test_validation.ValidationTests.test_no_zero_or_single_split_posting) ... ok
+test_nonpostable_accounts_rejected (test_validation.ValidationTests.test_nonpostable_accounts_rejected) ... ok
+test_nonposting_documents_and_malformed_identifiers_rejected (test_validation.ValidationTests.test_nonposting_documents_and_malformed_identifiers_rejected) ... ok
+test_numeric_input_is_exact_and_bounded (test_validation.ValidationTests.test_numeric_input_is_exact_and_bounded) ... ok
+test_one_cent_imbalance_is_rejected (test_validation.ValidationTests.test_one_cent_imbalance_is_rejected) ... ok
+test_period_lock_is_inclusive_and_date_is_valid (test_validation.ValidationTests.test_period_lock_is_inclusive_and_date_is_valid) ... ok
+test_same_account_can_have_distinct_splits (test_validation.ValidationTests.test_same_account_can_have_distinct_splits) ... ok
+test_dates_obey_native_range (test_validation_boundaries.BoundaryTests.test_dates_obey_native_range) ... ok
+test_malformed_native_catalogue_is_structured_error (test_validation_boundaries.BoundaryTests.test_malformed_native_catalogue_is_structured_error) ... ok
+test_text_must_roundtrip_through_native_utf8_xml (test_validation_boundaries.BoundaryTests.test_text_must_roundtrip_through_native_utf8_xml) ... ok
+test_uuid_aliases_have_one_idempotency_identity (test_validation_boundaries.BoundaryTests.test_uuid_aliases_have_one_idempotency_identity) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.016s
+
+OK

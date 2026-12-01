@@ -1,0 +1,21 @@
+test_validation (unittest.loader._FailedTest.test_validation) ... ERROR
+
+======================================================================
+ERROR: test_validation (unittest.loader._FailedTest.test_validation)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_validation
+Traceback (most recent call last):
+  File "C:\Users\Alex\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 403, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "C:\Users\Alex\AppData\Local\Programs\Python\Python313\Lib\unittest\loader.py", line 346, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "P:\AI Projects\Aera-workspaces\foundation\tests\test_validation.py", line 4, in <module>
+    from aera.models import AccountView, BookView, PostingCommand, SplitInput
+ModuleNotFoundError: No module named 'aera'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (errors=1)
