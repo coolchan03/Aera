@@ -90,7 +90,11 @@ class FixedAsset(Base):
         Enum(FixedAssetStatus), nullable=False, default=FixedAssetStatus.REGISTERED
     )
     purchase_date = Column(Date, nullable=False)
-    placed_in_service_date = Column(Date, nullable=False)
+    placed_in_service_date = Column(
+        Date,
+        nullable=False,
+        default=lambda context: context.get_current_parameters()["purchase_date"],
+    )
     purchase_price = Column(Numeric(15, 2), nullable=False, default=0)
     salvage_value = Column(Numeric(15, 2), nullable=False, default=0)
     description = Column(Text, nullable=True)

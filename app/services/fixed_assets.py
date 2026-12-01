@@ -20,6 +20,7 @@ from decimal import Decimal, InvalidOperation
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.database import begin_write
 from app.models.accounts import Account, AccountType, DetailType
 from app.models.bills import Bill, BillStatus
 from app.models.transactions import Transaction
@@ -332,6 +333,8 @@ def import_assets_csv(db: Session, csv_text: str) -> dict:
             status_code=400,
             detail=f"CSV must include columns: {sorted(required)}",
         )
+    # On SQLite a released savepoint otherwise commits before the batch commit.
+    begin_write(db)
     imported = 0
     errors = []
     for i, row in enumerate(reader, start=2):
@@ -413,27 +416,25 @@ def import_assets_csv(db: Session, csv_text: str) -> dict:
             continue
 
         try:
-            db.add(
-                FixedAsset(
-                    asset_number=next_asset_number(db),
-                    name=name,
-                    asset_type_id=atype.id,
-                    purchase_date=purchase_date,
-                    placed_in_service_date=service_date,
-                    purchase_price=amounts["purchase_price"],
-                    salvage_value=amounts["salvage_value"],
-                    description=(row.get("description") or "").strip() or None,
+            with db.begin_nested():
+                db.add(
+                    FixedAsset(
+                        asset_number=next_asset_number(db),
+                        name=name,
+                        asset_type_id=atype.id,
+                        purchase_date=purchase_date,
+                        placed_in_service_date=service_date,
+                        purchase_price=amounts["purchase_price"],
+                        salvage_value=amounts["salvage_value"],
+                        description=(row.get("description") or "").strip() or None,
+                    )
                 )
-            )
-            db.flush()
+                db.flush()
             imported += 1
         except Exception:
-            # Unexpected failures: log the detail server-side, return a
-            # generic row error, roll back so one bad row can't poison
-            # the batch.
+            # The row savepoint has rolled back. Earlier accepted rows stay pending.
             logger.exception("Asset CSV import failed on row %s", i)
             errors.append({"row": i, "message": "Unexpected error importing this row"})
-            db.rollback()
     db.commit()
     return {"imported": imported, "errors": errors}
 
