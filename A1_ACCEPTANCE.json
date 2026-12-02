@@ -1,0 +1,38 @@
+{
+  "base_commit": "e54fd31044f106c6f4d38bb81ebf16ee567410c6",
+  "gates": {
+    "M10": {
+      "status": "partial",
+      "new": "single-account adjusting-entry drill-down patch; integration verification pending"
+    },
+    "M11": {
+      "status": "partial",
+      "new": "selected nonconsecutive annual P&L columns and selected-only totals; standalone tests passed; integrated tests pending"
+    },
+    "M12": {
+      "status": "partial",
+      "new": "selected-year CSV and PDF wiring; existing statement notes"
+    },
+    "M13": {
+      "status": "recovery_pending"
+    },
+    "M14": {
+      "status": "partial",
+      "existing": "service date patch"
+    },
+    "M15": {
+      "status": "recovery_pending"
+    }
+  },
+  "verification": {
+    "standalone_tests_passed": 6,
+    "integration_tests": "not run",
+    "browser_visual": "not run",
+    "local_commit": "feature ref created by separate index; full runtime not accepted",
+    "exact_source_anchors_passed": 4,
+    "node_contract_tests_passed": 1,
+    "node_syntax": "pass",
+    "python_ast": "pass",
+    "p_drive_transfer": "verified"
+  }
+}

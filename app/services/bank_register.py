@@ -467,6 +467,7 @@ def account_register(
     class_id: int | None = None,
     job_id: int | None = None,
     basis: str = "accrual",
+    exclude_adjusting: bool = False,
 ) -> dict:
     """Every ledger line on `account`, natural-balance running balance,
     period totals, and — when a start date is given — the balance carried
@@ -495,6 +496,8 @@ def account_register(
         )
         if in_class is not None:
             before = before.filter(in_class)
+        if exclude_adjusting:
+            before = before.filter(Transaction.is_adjusting == False)  # noqa: E712
         dr, cr = before.execution_options(**reading).one()
         dr, cr = Decimal(str(dr)), Decimal(str(cr))
         opening = (dr - cr) if debit_normal else (cr - dr)
@@ -506,6 +509,8 @@ def account_register(
     )
     if in_class is not None:
         q = q.filter(in_class)
+    if exclude_adjusting:
+        q = q.filter(Transaction.is_adjusting == False)  # noqa: E712
     if start:
         q = q.filter(Transaction.date >= start)
     if end:

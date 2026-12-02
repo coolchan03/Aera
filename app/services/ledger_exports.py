@@ -531,7 +531,7 @@ def profit_loss_by_class_csv(
     """
     out = io.StringIO()
     w = _SafeWriter(out)
-    period = f"{data['start_date']} to {data['end_date']}"
+    period = data.get("period_description") or f"{data['start_date']} to {data['end_date']}"
     if data.get("filtered"):
         period += f" ({filtered_phrase(data, columns)})"
     if data.get("basis") == "cash":
@@ -542,6 +542,7 @@ def profit_loss_by_class_csv(
     dimension = data.get("dimension") or words("Class")
     # the grid's rows (#390: Other Income / Other Expense when it has them)
     sections = _grid_layout(data, words)
+    total_label = data.get("total_label") or ("Total (shown)" if data.get("filtered") else "Total")
     if layout == "long":
         w.writerow(["Section", "Account number", "Account name", dimension, "Amount"])
         for label, key, _sub, _col, _total in sections:
@@ -565,11 +566,10 @@ def profit_loss_by_class_csv(
                 ["", "", words("Net Income"), c["name"], _money(c["net_income"])]
             )
         w.writerow(
-            ["", "", words("Net Income"), "Total", _money(data["total_net_income"])]
+            ["", "", words("Net Income"), data.get("total_label") or "Total", _money(data["total_net_income"])]
         )
         return out.getvalue()
 
-    total_label = "Total (shown)" if data.get("filtered") else "Total"
     if data.get("tree") is not None:
         return _grid_tree_csv(data, columns, words, out, w, sections, total_label)
     w.writerow(

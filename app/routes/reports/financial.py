@@ -12,6 +12,9 @@ from app.models.transactions import Transaction, TransactionLine
 from app.routes.reports._router import router
 from app.schemas.common import BIGINT_MAX, BIGINT_MIN
 from app.services import cash_basis
+from app.services.a1_report_periods import (
+    selected_year_columns, selected_period_summary, selected_period_label,
+)
 from app.services.fiscal_year import fiscal_year_start
 from app.services.account_label import account_label
 from app.services.settings_service import use_account_numbers
@@ -292,19 +295,32 @@ def profit_loss(
     ] = None,
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
+    years: Annotated[Optional[str], Query(max_length=360,
+        description="Comma-separated whole calendar years for selected_years columns")] = None,
 ):
     _check_compare(compare)
     basis = cash_basis.resolve_basis(db, basis if isinstance(basis, str) else None)
     hide_zero = _flag(hide_zero)
     columns = columns if isinstance(columns, str) and columns else None
-    if columns not in (None, "month", "quarter", "year"):
+    if columns not in (None, "month", "quarter", "year", "selected_years"):
         raise HTTPException(
-            status_code=422, detail="columns must be month, quarter, year or left out"
+            status_code=422, detail="columns must be month, quarter, year, selected_years or left out"
         )
+    years = years if isinstance(years, str) else None
+    selected = None
+    if columns == "selected_years":
+        try:
+            selected = selected_year_columns(years)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        start_date = min(date.fromisoformat(c["start_date"]) for c in selected)
+        end_date = max(date.fromisoformat(c["end_date"]) for c in selected)
+    elif years is not None:
+        raise HTTPException(status_code=422, detail="years requires columns=selected_years")
     if columns and compare:
         raise HTTPException(
             status_code=400,
-            detail="A P&L by month, quarter or year has no prior-year comparison",
+            detail="A P&L by period has no prior-year comparison",
         )
     exclude_adjusting = _flag(exclude_adjusting)
     sort = sort if isinstance(sort, str) else "number"
@@ -330,7 +346,7 @@ def profit_loss(
         )
 
     if columns:
-        return _pl_columns(db, start_date, end_date, columns, period, sort, chart)
+        return _pl_columns(db, start_date, end_date, columns, period, sort, chart, selected=selected)
     if compare == "prior_year":
         current = period(start_date, end_date)
         prior = period(_year_earlier(start_date), _year_earlier(end_date))
@@ -430,7 +446,7 @@ def _period_columns(db, start: date, end: date, columns: str) -> list[dict]:
     return out
 
 
-def _pl_columns(db, start_date, end_date, columns, period, sort, chart) -> dict:
+def _pl_columns(db, start_date, end_date, columns, period, sort, chart, selected=None) -> dict:
     """The P&L with one column per month, quarter or year and a Total,
     in P&L by Class's grid shape (_pl_pivot), so its screen, PDF and CSV are
     the grid's: `columns` with each period's totals, `accounts` by section
@@ -439,12 +455,15 @@ def _pl_columns(db, start_date, end_date, columns, period, sort, chart) -> dict:
     it is the plain P&L's figures to the cent. `tree` is each section as
     the P&L prints it, sub-accounts beneath their parents with a total per
     family in every column (#416)."""
-    cols = _period_columns(db, start_date, end_date, columns)
-    whole = period(start_date, end_date)
+    cols = selected if selected is not None else _period_columns(db, start_date, end_date, columns)
     runs = [
         period(date.fromisoformat(c["start_date"]), date.fromisoformat(c["end_date"]))
         for c in cols
     ]
+    whole = (
+        selected_period_summary(cols, runs, _PL_SECTIONS, _COLUMN_KEYS.values())
+        if selected is not None else period(start_date, end_date)
+    )
     out_cols = []
     for c, run in zip(cols, runs):
         out_cols.append(
@@ -511,6 +530,10 @@ def _pl_columns(db, start_date, end_date, columns, period, sort, chart) -> dict:
     # the P&L's own keys too, for a reader that knows the plain P&L
     for v in _COLUMN_KEYS.values():
         data.setdefault(v, whole[v])
+    if selected is not None:
+        data["selected_years"] = [c["name"] for c in cols]
+        data["period_description"] = selected_period_label(cols)
+        data["total_label"] = "Total (selected)"
     return data
 
 
@@ -1375,8 +1398,10 @@ def account_transactions(
                 raise HTTPException(status_code=404, detail="Job not found")
             job_name = job.name
     out = account_register(
-        db, acct, start_date, end_date, class_id=class_id, job_id=job_id, basis=basis
+        db, acct, start_date, end_date, class_id=class_id, job_id=job_id, basis=basis,
+        exclude_adjusting=exclude_adjusting
     )
+    out["exclude_adjusting"] = exclude_adjusting
     out["basis"] = basis
     out["basis_note"] = cash_basis.receivable_note(db, end_date, basis)
     out["start_date"] = start_date.isoformat()
@@ -2469,7 +2494,7 @@ def _grid_sections(data: dict, title: str, columns: list, t=None) -> list[dict]:
     account's amounts[]. More than GRID_COLUMNS_PER_PAGE columns go over
     several landscape pages, numbered in the period line."""
     t = t or Terms()
-    total_label = "Total (shown)" if data.get("filtered") else "Total"
+    total_label = data.get("total_label") or ("Total (shown)" if data.get("filtered") else "Total")
     pages = [
         list(range(i, min(i + GRID_COLUMNS_PER_PAGE, len(columns))))
         for i in range(0, len(columns), GRID_COLUMNS_PER_PAGE)
@@ -2526,7 +2551,7 @@ def _grid_sections(data: dict, title: str, columns: list, t=None) -> list[dict]:
                 t("Net Income"), "net_income", data["total_net_income"], "grand-total"
             )
         )
-        period = f"{data['start_date']} — {data['end_date']}"
+        period = data.get("period_description") or f"{data['start_date']} — {data['end_date']}"
         if data.get("basis") == "cash":
             period += " (cash basis)"
         if len(pages) > 1:
@@ -2552,7 +2577,7 @@ def _grid_sections(data: dict, title: str, columns: list, t=None) -> list[dict]:
 
 def _pl_columns_title(data: dict, t) -> str:
     """ "Profit & Loss by Month", one class's with its name (#478)."""
-    by = {"month": "Month", "quarter": "Quarter", "year": "Year"}[data["columns_by"]]
+    by = {"month": "Month", "quarter": "Quarter", "year": "Year", "selected_years": "Selected Years"}[data["columns_by"]]
     cls = data.get("class_name")
     return f"{t('Profit & Loss')} by {by}" + (f" — {cls}" if cls else "")
 
@@ -2803,6 +2828,7 @@ def profit_loss_pdf(
     columns: Optional[str] = Query(default=None),
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
+    years: Optional[str] = Query(default=None, max_length=360),
 ):
     # class_id is a keyword: profit_loss takes db before it
     data = profit_loss(
@@ -2814,6 +2840,7 @@ def profit_loss_pdf(
         exclude_adjusting=exclude_adjusting,
         compare=compare,
         columns=columns,
+        years=years,
         basis=basis,
         hide_zero=hide_zero,
     )
@@ -3238,6 +3265,7 @@ def profit_loss_csv_route(
     ),
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
+    years: Optional[str] = Query(default=None, max_length=360),
 ):
     from app.services.ledger_exports import profit_loss_by_class_csv, profit_loss_csv
 
@@ -3250,6 +3278,7 @@ def profit_loss_csv_route(
         exclude_adjusting=exclude_adjusting,
         compare=compare,
         columns=columns,
+        years=years,
         basis=basis,
         hide_zero=hide_zero,
     )
@@ -3257,7 +3286,7 @@ def profit_loss_csv_route(
     if data.get("columns_by"):
         # by month, quarter or year: the by-class grid's spreadsheet
         data["report_name"] = _pl_columns_title(data, t)
-        data["dimension"] = {"month": "Month", "quarter": "Quarter", "year": "Year"}[
+        data["dimension"] = {"month": "Month", "quarter": "Quarter", "year": "Year", "selected_years": "Year"}[
             data["columns_by"]
         ]
         return _csv_download(

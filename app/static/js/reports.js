@@ -23,7 +23,7 @@ const ReportsPage = {
         'profit-loss-by-job':   { label: () => `${T('P&L')} by ${T('Job')}`, open: (p) => ReportsPage.profitLossByJob(p) },
         'account-transactions': { label: 'Drill-down',         open: (p) => (p.section || p.family)
             ? ReportsPage.openSetDrillDown({ section: p.section, family: p.family }, null, p.start_date, p.end_date, p.class_id || null, null, p.from || null, { job_id: p.job_id, period: p.period || null, exclude_adjusting: p.exclude_adjusting, basis: p.basis || '' })
-            : (ReportsPage._addrBasis = p.basis || '', ReportsPage.openDrillDown(p.account_id, null, p.start_date, p.end_date, p.class_id || null, null, p.from || null, { job_id: p.job_id, period: p.period || null })) },
+            : (ReportsPage._addrBasis = p.basis || '', ReportsPage.openDrillDown(p.account_id, null, p.start_date, p.end_date, p.class_id || null, null, p.from || null, { job_id: p.job_id, period: p.period || null, exclude_adjusting: p.exclude_adjusting })) },
         'ar-aging':             { label: () => T('Accounts Receivable Aging'), open: (p) => ReportsPage.arAging(p), asOf: true },
         'ap-aging':             { label: 'Accounts Payable Aging',    open: (p) => ReportsPage.apAging(p), asOf: true },
         'sales-tax':            { label: 'Sales Tax Report',   open: (p) => ReportsPage.salesTax(p) },
@@ -808,7 +808,7 @@ const ReportsPage = {
         // three with its period (#241).
         // (The period and dates fill their places, so the address reads
         // account, dates, class, from — as a link to it is written.)
-        const params = { account_id: accountId, period: undefined, start_date: undefined, end_date: undefined, class_id: classId, job_id: jobOn ? String(jobId) : undefined, basis: ReportsPage._drillBasis(extra, back) || undefined, from: back || (backPage ? 'classes' : undefined) };
+        const params = { account_id: accountId, period: undefined, start_date: undefined, end_date: undefined, class_id: classId, job_id: jobOn ? String(jobId) : undefined, basis: ReportsPage._drillBasis(extra, back) || undefined, exclude_adjusting: ['1', 'true', true].includes(extra.exclude_adjusting) ? 'true' : undefined, from: back || (backPage ? 'classes' : undefined) };
         ReportsPage._leaveFrom();
         // The account and class lists are asked for afresh each time the
         // drill-down opens: a class made, or an account first posted to,
@@ -862,6 +862,7 @@ const ReportsPage = {
             if (params.class_id) q.set('class_id', params.class_id);
             if (params.job_id !== undefined && params.job_id !== null && params.job_id !== '') q.set('job_id', params.job_id);
             if (params.basis) q.set('basis', params.basis);
+            if (params.exclude_adjusting) q.set('exclude_adjusting', 'true');
             // The report's account list first (kept per dates and class, so
             // once), then the transactions: the one request a watcher of
             // this view sees last is the view's own.
@@ -1725,18 +1726,39 @@ const ReportsPage = {
         const plParams = { ...opts.params, ...ReportsPage._compareParams(prefill) };
         // One column per month, quarter or year: a param like the others,
         // and the grid of P&L by Class in place of the statement's table.
-        const by = prefill && ['month', 'quarter', 'year'].includes(prefill.columns) ? prefill.columns : '';
+        const by = prefill && ['month', 'quarter', 'year', 'selected_years'].includes(prefill.columns) ? prefill.columns : '';
         if (by) { plParams.columns = by; delete plParams.compare; delete plParams.hide_changes; }
+        if (by === 'selected_years' && typeof prefill.years === 'string') plParams.years = prefill.years;
         const columnsBox = `<div class="form-group">
                     <label for="report-columns-select">Columns</label>
-                    <select id="report-columns-select" data-no-search onchange="ReportsPage.setParam('columns', this.value)">
+                    <select id="report-columns-select" data-no-search onchange="ReportsPage.setPLColumns(this.value)">
                         <option value="" ${by ? '' : 'selected'}>Total only</option>
                         <option value="month" ${by === 'month' ? 'selected' : ''}>Month</option>
                         <option value="quarter" ${by === 'quarter' ? 'selected' : ''}>Quarter</option>
                         <option value="year" ${by === 'year' ? 'selected' : ''}>Year</option>
+                        <option value="selected_years" ${by === 'selected_years' ? 'selected' : ''}>Selected years</option>
                     </select>
+                </div>
+                <div class="form-group" id="report-selected-years-wrap" ${by === 'selected_years' ? '' : 'hidden'}>
+                    <label for="report-selected-years">Calendar years</label>
+                    <input type="text" id="report-selected-years" maxlength="360" placeholder="2022, 2024, 2025"
+                        value="${escapeHtml(plParams.years || '')}" aria-describedby="report-selected-years-help"
+                        onchange="ReportsPage.setParam('years', this.value)">
+                    <small id="report-selected-years-help">Whole calendar years, comma separated. Replaces the Dates selection.</small>
                 </div>`;
         await ReportsPage.openPeriodModal(T("Profit & Loss"), ReportsPage.defaultPeriod(), async (_period, range, params) => {
+            const selected = params.columns === 'selected_years';
+            const wrap = $('#report-selected-years-wrap');
+            if (wrap) wrap.hidden = !selected;
+            // Selected years are authoritative. Disable the unused date controls.
+            for (const id of ['report-period-select', 'report-custom-start', 'report-custom-end']) {
+                const field = $('#' + id);
+                if (field) field.disabled = selected;
+            }
+            if (selected) for (const id of ['report-period-prev', 'report-period-next']) {
+                const field = $('#' + id);
+                if (field) field.disabled = true;
+            }
             if (params.columns) return ReportsPage._plByPeriod(range, params);
             const cmpBox = $('#cmp-prior');
             if (cmpBox) { cmpBox.disabled = false; cmpBox.title = ''; }
@@ -1798,6 +1820,12 @@ const ReportsPage = {
         }, "Dates", false, { reportType: 'profit_loss', view: 'profit-loss', prefill, params: plParams, toolbar: opts.toolbar + columnsBox + ReportsPage._compareToolbar(plParams, 'Compare to same period last year'), wide: plParams.compare === 'prior_year' || !!plParams.columns, afterRender: () => { if (plParams.columns) ReportsPage._gridFit(); } });
     },
 
+    setPLColumns(value) {
+        const field = $('#report-selected-years');
+        ReportsPage.setParam('columns', value, false);
+        ReportsPage.setParam('years', value === 'selected_years' && field ? field.value : '', true);
+    },
+
     // The P&L by month, quarter or year: the period run once per column
     // and once for the Total, on P&L by Class's grid (frozen Account column,
     // Go to, ‹ Prev / Next ›, ←/→). An amount opens that account's lines
@@ -1806,6 +1834,7 @@ const ReportsPage = {
     // comparison is off while the columns are on: one or the other.
     async _plByPeriod(range, params) {
         const by = params.columns;
+        const selected = by === 'selected_years';
         delete params.compare;
         delete params.hide_changes;
         ReportsPage._cmpSync(params);
@@ -1816,18 +1845,21 @@ const ReportsPage = {
         // _cmpSync measured the dialog narrow and raised the sidebar over
         // it; measured again wide, the sidebar stays under the grid.
         if (window.App && App.syncBack) App.syncBack();
-        const qs = `start_date=${range.start}&end_date=${range.end}${ReportsPage._sortQs(params)}&columns=${by}`;
+        const qs = `start_date=${range.start}&end_date=${range.end}${ReportsPage._sortQs(params)}&columns=${by}`
+            + (selected ? `&years=${encodeURIComponent(params.years || '')}` : '');
         const data = await API.get(`/reports/profit-loss?${qs}`);
-        ReportsPage._viewReturn['profit-loss'] = { ...ReportsPage._cmpKeep(params), start_date: range.start, end_date: range.end };
+        ReportsPage._viewReturn['profit-loss'] = { ...ReportsPage._cmpKeep(params), basis: data.basis, start_date: range.start, end_date: range.end };
         const args = (...xs) => xs.map(x => JSON.stringify(x)).join(',');
         const scope = params.exclude_adjusting ? { exclude_adjusting: 'true' } : {};
-        const noun = by;
-        const columnLabel = { month: 'Month', quarter: 'Quarter', year: 'Year' }[by];
+        const noun = selected ? 'year' : by;
+        const columnLabel = { month: 'Month', quarter: 'Quarter', year: 'Year', selected_years: 'Selected Years' }[by];
+        const reportPeriod = selected ? data.period_description : `${data.start_date} — ${data.end_date}, a column per ${noun}`;
+        const totalLabel = selected ? data.total_label : 'Total';
         const set = (section, c) => `ReportsPage.openSetDrillDown(${args({ section }, null, c.start_date, c.end_date, null, null, 'profit-loss', scope)})`;
         return `${ReportsPage._exportButtons('profit-loss', qs)}
             <div style="font-size:11px; color:var(--gray-500); margin-bottom:8px;">
-                ${escapeHtml(data.start_date)} — ${escapeHtml(data.end_date)}, a column per ${noun}${params.exclude_adjusting ? ', adjusting entries left out' : ''}${data.basis === 'cash' ? ', cash basis' : ''}${data.hide_zero ? ', zero balances hidden' : ''}.
-                ${hint(`Click an amount for the transactions behind it; the Total column is the ${escapeHtml(T('Profit & Loss'))} for the whole period.`, `${T('Profit & Loss')} by ${columnLabel}`)}
+                ${escapeHtml(reportPeriod)}${params.exclude_adjusting ? ', adjusting entries left out' : ''}${data.basis === 'cash' ? ', cash basis' : ''}${data.hide_zero ? ', zero balances hidden' : ''}.
+                ${hint(selected ? 'Select a year amount for its transactions. Total (selected) excludes omitted years; combined total drill-down is unavailable.' : `Click an amount for the transactions behind it; the Total column is the ${escapeHtml(T('Profit & Loss'))} for the whole period.`, `${T('Profit & Loss')} by ${columnLabel}`)}
             </div>
             ${ReportsPage._basisNote(data)}
             ${ReportsPage._pivotGrid({
@@ -1838,11 +1870,11 @@ const ReportsPage = {
                 accounts: data.accounts,
                 tree: data.tree,
                 totals: ReportsPage._gridTotals(data), hasOther: !!data.has_other,
-                totalLabel: 'Total',
-                drill: (a, c) => `ReportsPage.openDrillDown(${args(a.account_id, a.account_label || a.account_path || a.account_name, c.start_date, c.end_date, null, null, 'profit-loss')})`,
-                family: (r, c) => `ReportsPage.openSetDrillDown(${args({ family: r.account_id }, r.label, c ? c.start_date : range.start, c ? c.end_date : range.end, null, null, 'profit-loss', scope)})`,
+                totalLabel,
+                drill: (a, c) => `ReportsPage.openDrillDown(${args(a.account_id, a.account_label || a.account_path || a.account_name, c.start_date, c.end_date, null, null, 'profit-loss', scope)})`,
+                family: (r, c) => selected && !c ? null : `ReportsPage.openSetDrillDown(${args({ family: r.account_id }, r.label, c ? c.start_date : range.start, c ? c.end_date : range.end, null, null, 'profit-loss', scope)})`,
                 sum: (c, key) => ReportsPage._GRID_TOTAL_SETS[key] ? set(ReportsPage._GRID_TOTAL_SETS[key], c) : null,
-                total: (key) => ReportsPage._GRID_TOTAL_SETS[key] ? set(ReportsPage._GRID_TOTAL_SETS[key], { start_date: range.start, end_date: range.end }) : null,
+                total: (key) => !selected && ReportsPage._GRID_TOTAL_SETS[key] ? set(ReportsPage._GRID_TOTAL_SETS[key], { start_date: range.start, end_date: range.end }) : null,
             })}`;
     },
 
@@ -4837,7 +4869,7 @@ ReportsPage._compareParams = function (prefill) {
 // (sort, adjusting entries, comparison), not the drill-down's dates.
 ReportsPage._cmpKeep = function (params) {
     const keep = {};
-    for (const k of ['sort', 'exclude_adjusting', 'compare', 'hide_changes', 'columns', 'basis', 'hide_zero']) {
+    for (const k of ['sort', 'exclude_adjusting', 'compare', 'hide_changes', 'columns', 'years', 'basis', 'hide_zero']) {
         if (params && params[k]) keep[k] = params[k];
     }
     return keep;

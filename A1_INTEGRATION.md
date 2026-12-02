@@ -1,0 +1,15 @@
+# A1 cycle 2 integration
+
+Apply only to `P:\AI Projects\Aera-workspaces\A1-Financial-Features` on `a1/financial-features`, with the recovered base commit in its ancestry. Do not apply to the candidate or Codex foundation. Keep upstream LICENSE and attribution intact.
+
+1. From the extracted package, run `python apply_a1.py "P:\AI Projects\Aera-workspaces\A1-Financial-Features" --check` to validate anchors. Then run without `--check`.
+2. From the workspace, run `python -m pytest tests/test_a1_selected_years.py tests/test_pl_year_columns.py tests/test_pl_year_ui.py tests/test_cash_basis_reports.py tests/test_report_links.py tests/test_statement_notes.py tests/test_asset_service_dates.py -q`. Run `node tests/js/a1_selected_years.test.cjs` and `node --check app/static/js/reports.js`. Inspect `git diff --check`, exercise the browser with synthetic data, and record actual results before committing.
+3. Selected years are whole calendar years, entered comma separated in the display order requested. API: `GET /api/reports/profit-loss?columns=selected_years&years=2022,2024,2025&basis=cash`. This mode replaces the usual date range. Its Total includes only selected years; combined total drill-down is disabled to prevent a misleading contiguous query. Individual year and section drill-down remain available. The existing selected column cap is 60. The latest selected period's existing cash-basis note is retained.
+4. The API continues to use existing SlowBooks period computations. Selected totals use Decimal converted from the existing JSON-compatible numeric boundary. This does not change upstream's representation or independently certify its precision limits. No migrations or external dependencies.
+5. Files: app/routes/reports/financial.py, app/services/ledger_exports.py, app/services/bank_register.py, app/services/a1_report_periods.py, app/static/js/reports.js, tests/test_a1_selected_years.py, tests/js/a1_selected_years.test.cjs, A1 tracking documents. The adjusting-entry patch is feature-specific but touches the shared register service; coordinate review with the banking agent. No change to default register semantics when the flag is absent.
+6. Decisions: preserve user-entered year order, reject duplicates/invalid years rather than silently dropping them, no whole-interval ledger query in selected mode, no combined total drill-down until a disjoint transaction query exists. Prior-year comparisons and selected years are mutually exclusive. Existing contiguous annual reporting remains unchanged. No assertion of a green integrated suite.
+
+SlowBooks Pro 2026 — originally created by Trent Von Holten. See the unchanged upstream LICENSE in the recovered checkout.
+
+## Integration ref
+This cycle uses a separate index and a1/cycle2-selected-years to preserve the ongoing a1/financial-features checkout. Once the A1 checkout is complete, fast-forward it to the feature ref after inspecting the diff; do not apply the installer a second time. Run full regression before Codex merges.
