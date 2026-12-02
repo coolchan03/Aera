@@ -599,7 +599,12 @@ def add_all(
         )
     else:
         q = q.filter(BankTransaction.id.in_(only or [-1]))
-    rows = q.order_by(BankTransaction.date, BankTransaction.id).all()
+    rows = (
+        q.order_by(BankTransaction.date, BankTransaction.id)
+        .with_for_update()
+        .populate_existing()
+        .all()
+    )
     added, skipped, no_vendor = 0, [], []
 
     def skip(bt, reason):

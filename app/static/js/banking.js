@@ -1371,6 +1371,7 @@ const BankingPage = {
     async renderRegister(accountId, query) {
         const id = parseInt(accountId, 10);
         const drawing = ++BankingPage._drawing;
+        const company = BankingPage._loanPaymentCompany();
         // opened, not drawn again in place (#728): the page under it is not
         // this register (a filter changed, a save, a void redraw it in place)
         const bar = document.querySelector('#reg-filters');
@@ -1432,7 +1433,7 @@ const BankingPage = {
         // the class chosen, for + Entry to take (#663): one archived is not
         // in the form's list, so a new entry is not given it
         const chosen = f.class_id ? classes.find(c => String(c.id) === f.class_id) || null : null;
-        BankingPage._ctx = { accountId: id, accountName: reg.account_name, feedId: feed ? feed.bank_account_id : null, kind, lastReconciled: info.last_reconciled || null, className: reg.class_name || '', classId: chosen && !chosen.is_archived ? chosen.id : null };
+        BankingPage._ctx = { accountId: id, accountName: reg.account_name, feedId: feed ? feed.bank_account_id : null, company, kind, lastReconciled: info.last_reconciled || null, className: reg.class_name || '', classId: chosen && !chosen.is_archived ? chosen.id : null };
 
         let html = `
             <div class="page-header">
@@ -1705,6 +1706,7 @@ const BankingPage = {
                 <td style="white-space:nowrap;" data-write><div style="display:grid; grid-template-columns:1fr 1fr; gap:4px;" data-write>
                     <button class="btn btn-sm btn-primary" onclick="BankingPage.addLine(${t.id}, ${accountId})">Add</button>
                     ${t.suggested_payout ? `<button class="btn btn-sm btn-secondary" onclick="BankingPage.showPayout(${t.id}, ${accountId})" title="Record this deposit as a ${escapeHtml(t.suggested_payout.display_name)} payout, clearing the clearing account">Payout…</button>` : ''}
+                    ${BankingPage._canReviewLoanPayment(t, kind) ? `<button type="button" class="btn btn-sm btn-secondary" onclick="BankingPage.showLoanPayment(${t.id}, ${accountId})">Loan payment…</button>` : ''}
                     <button class="btn btn-sm btn-secondary" onclick="BankingPage.showMatch(${t.id}, ${accountId})">Match</button>
                     <button class="btn btn-sm btn-secondary" onclick="BankingPage.excludeLine(${t.id}, ${accountId})">Exclude</button>
                     <button class="btn btn-sm btn-secondary" onclick="BankingPage.ruleFromLine(${t.id}, ${accountId})" title="A bank rule from this payee and the category chosen">Rule…</button>
@@ -2150,6 +2152,264 @@ const BankingPage = {
             kids.slice(i + 1).forEach(n => content.appendChild(n));
         }
         if (box) box.scrollTop = at;
+    },
+
+    _canReviewLoanPayment(line, kind) {
+        return kind === 'bank' && line?.match_status === 'unmatched' && Number(line.amount) < 0;
+    },
+
+    _loanPaymentCompany() {
+        try { return window.localStorage?.getItem('slowbooks_company') || ''; } catch (err) { return ''; }
+    },
+
+    showLoanPayment(lineId, accountId) {
+        const register = BankingPage._ctx;
+        const line = BankingPage._reviewLines?.[lineId];
+        if (App.isLocked() || !BankingPage._onRegister(accountId) || register?.accountId !== accountId
+            || register.company !== BankingPage._loanPaymentCompany()
+            || !BankingPage._canReviewLoanPayment(line, register.kind) || line.bank_account_id !== register.feedId) return;
+        const ctx = {
+            register, line, lineId, accountId, date: line.date, amount: String(line.amount).slice(1),
+            hash: location.hash,
+            path: `/banking/transactions/${lineId}/loan-payment`, revision: 0, keys: new Map(),
+        };
+        const field = (name, label, control) => `<div class="form-group">
+            <label for="loan-payment-${name}">${label}</label>${control}
+            <span id="loan-payment-${name}-error" style="color:var(--text-danger)" hidden></span></div>`;
+        const accountField = (name, label, required = false) => field(name, label,
+            `<select id="loan-payment-${name}" aria-describedby="loan-payment-${name}-error" ${required ? 'required' : ''}><option value="">Choose an account</option></select>`);
+        const optionalFields = [['interest', 'Interest'], ['fee', 'Servicing fees'], ['escrow', 'Escrow']].map(([key, label]) =>
+            field(`${key}-amount`, `${label} amount`, `<input type="text" inputmode="decimal" id="loan-payment-${key}-amount"
+                aria-describedby="loan-payment-${key}-amount-error">`)
+            + accountField(`${key}-account`, `${label} account`)).join('');
+        BankingPage._loanPayment = ctx;
+        openModal('Loan payment', `
+            <form id="loan-payment-form" novalidate onsubmit="BankingPage.previewLoanPayment(event)"
+                oninput="BankingPage.loanPaymentChanged(this)" onchange="BankingPage.loanPaymentChanged(this)">
+                <p style="margin:0 0 8px; overflow-wrap:anywhere"><strong>${escapeHtml(formatCurrency(ctx.amount))}</strong>
+                    · ${escapeHtml(formatDate(ctx.date))} · ${escapeHtml(register.accountName)}</p>
+                <p style="margin:0 0 12px">Use the amounts on your lender statement. Leave unused amounts blank.
+                    Interest and servicing fees are expenses. Escrow stays in an asset account.
+                    The preview calculates the remaining principal from the amounts you enter.</p>
+                <div id="loan-payment-error" role="alert" tabindex="-1" style="color:var(--text-danger)"></div>
+                <fieldset id="loan-payment-fields" class="form-grid" style="border:0;margin:0;padding:0;min-width:0" disabled>
+                    <legend class="visually-hidden">Payment allocation</legend>
+                    <div class="full-width" style="grid-column:1 / -1">${accountField('principal-account', 'Principal liability account (required)', true)}</div>
+                    ${optionalFields}
+                </fieldset>
+                <div id="loan-payment-status" role="status" style="margin-top:8px"></div>
+                <div id="loan-payment-allocation" tabindex="-1" role="region" aria-label="Allocation preview" hidden></div>
+                <div class="form-actions" style="flex-wrap:wrap">
+                    <button type="button" id="loan-payment-cancel" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                    <button type="button" id="loan-payment-retry" class="btn btn-secondary" hidden
+                        onclick="BankingPage.loadLoanPaymentAccounts(this.form)">Retry loading accounts</button>
+                    <button type="submit" id="loan-payment-preview" class="btn btn-primary" data-write disabled>Preview allocation</button>
+                    <button type="button" id="loan-payment-record" class="btn btn-primary" data-write disabled
+                        onclick="BankingPage.recordLoanPayment(this.form)">Record payment</button>
+                </div>
+            </form>`, {
+            onClose: () => { if (BankingPage._loanPayment === ctx) BankingPage._loanPayment = null; },
+        });
+        ctx.form = document.getElementById('loan-payment-form');
+        return BankingPage.loadLoanPaymentAccounts(ctx.form);
+    },
+
+    _loanPaymentActive(ctx) {
+        const line = BankingPage._reviewLines?.[ctx.lineId];
+        return BankingPage._loanPayment === ctx && document.getElementById('loan-payment-form') === ctx.form
+            && !document.getElementById('modal-overlay')?.classList.contains('hidden')
+            && BankingPage._ctx === ctx.register && location.hash === ctx.hash
+            && BankingPage._loanPaymentCompany() === ctx.register.company && !App.isLocked()
+            && line === ctx.line && BankingPage._canReviewLoanPayment(line, ctx.register.kind)
+            && line.bank_account_id === ctx.register.feedId && line.date === ctx.date
+            && String(line.amount) === '-' + ctx.amount;
+    },
+
+    _loanPaymentField(ctx, name) {
+        return ctx.form.querySelector(`#loan-payment-${name}`);
+    },
+
+    _loanPaymentControls(ctx) {
+        const field = name => BankingPage._loanPaymentField(ctx, name);
+        field('retry').hidden = !!(ctx.loaded || ctx.busy);
+        field('fields').disabled = !ctx.loaded || ctx.busy === 'record';
+        field('preview').disabled = !ctx.loaded || !!ctx.busy;
+        field('record').disabled = !ctx.approved || !!ctx.busy;
+        field('status').textContent = {
+            accounts: 'Loading loan payment accounts…', preview: 'Previewing allocation…', record: 'Recording payment…',
+        }[ctx.busy] || '';
+    },
+
+    _loanPaymentError(ctx, message = '', name = null) {
+        const field = key => BankingPage._loanPaymentField(ctx, key);
+        if (ctx.invalidField) {
+            field(ctx.invalidField).removeAttribute('aria-invalid');
+            field(`${ctx.invalidField}-error`).hidden = true;
+        }
+        ctx.invalidField = name;
+        field('error').textContent = name ? '' : message;
+        if (name) {
+            field(name).setAttribute('aria-invalid', 'true');
+            field(`${name}-error`).textContent = message;
+            field(`${name}-error`).hidden = false;
+        }
+        if (message) focusFor(field(name || 'error'), _byKeyboard());
+    },
+
+    async loadLoanPaymentAccounts(form) {
+        const ctx = BankingPage._loanPayment;
+        if (!ctx || form !== ctx.form || !BankingPage._loanPaymentActive(ctx) || ctx.busy || ctx.loaded) return;
+        const field = name => BankingPage._loanPaymentField(ctx, name);
+        ctx.busy = 'accounts';
+        BankingPage._loanPaymentError(ctx);
+        BankingPage._loanPaymentControls(ctx);
+        try {
+            const accounts = await API.get('/banking/loan-payment-accounts');
+            if (!BankingPage._loanPaymentActive(ctx)) return;
+            const options = list => '<option value="">Choose an account</option>' + list.map(account =>
+                `<option value="${account.id}">${escapeHtml([account.account_number, account.name].filter(Boolean).join(' · '))}</option>`).join('');
+            field('principal-account').innerHTML = options(accounts.principal_accounts);
+            field('interest-account').innerHTML = field('fee-account').innerHTML = options(accounts.expense_accounts);
+            field('escrow-account').innerHTML = options(accounts.escrow_accounts);
+            ctx.loaded = accounts.principal_accounts.length > 0;
+            if (!ctx.loaded) {
+                BankingPage._loanPaymentError(ctx, 'There is no eligible loan liability account. Add or activate one in the chart of accounts.');
+            }
+        } catch (err) {
+            if (BankingPage._loanPaymentActive(ctx)) BankingPage._loanPaymentError(ctx, err.message);
+        } finally {
+            if (BankingPage._loanPaymentActive(ctx)) {
+                ctx.busy = null;
+                BankingPage._loanPaymentControls(ctx);
+                if (ctx.loaded && [field('cancel'), field('retry')].includes(document.activeElement)) {
+                    focusFor(field('principal-account'), _byKeyboard());
+                }
+            }
+        }
+    },
+
+    loanPaymentChanged(form) {
+        const ctx = BankingPage._loanPayment;
+        if (!ctx || form !== ctx.form || !BankingPage._loanPaymentActive(ctx) || ctx.busy === 'record') return;
+        ++ctx.revision;
+        ctx.approved = null;
+        const allocation = BankingPage._loanPaymentField(ctx, 'allocation');
+        allocation.innerHTML = '';
+        allocation.hidden = true;
+        BankingPage._loanPaymentError(ctx);
+        BankingPage._loanPaymentControls(ctx);
+    },
+
+    _loanPaymentBody(ctx) {
+        const value = name => BankingPage._loanPaymentField(ctx, name).value.trim();
+        const invalid = (field, message) => { throw Object.assign(new Error(message), { field }); };
+        const principal = value('principal-account');
+        if (!principal) invalid('principal-account', 'Choose a loan liability account.');
+        const body = {
+            account_id: ctx.accountId, statement_date: ctx.date, payment_amount: ctx.amount,
+            principal_account_id: Number(principal),
+        };
+        for (const component of ['interest', 'fee', 'escrow']) {
+            const amountField = `${component}-amount`;
+            const accountField = `${component}-account`;
+            const raw = value(amountField) || '0';
+            if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw)) {
+                invalid(amountField, 'Enter a positive amount or zero, with up to two decimal places.');
+            }
+            // Keep decimal text through the request; the server calculates principal.
+            const [whole, cents = ''] = raw.split('.');
+            const amount = `${whole.replace(/^0+(?=\d)/, '') || '0'}.${cents.padEnd(2, '0')}`;
+            const account = value(accountField);
+            if (amount !== '0.00' && !account) invalid(accountField, 'Choose an account for this amount.');
+            body[`${component}_amount`] = amount;
+            body[`${component}_account_id`] = account ? Number(account) : null;
+        }
+        // An omitted pick inherits the saved value on the server. Send null
+        // for every cleared control shown on this row, even if its own save
+        // failed. The Vendor box represents both a linked vendor and text.
+        const picks = BankingPage._reviewPicks(ctx.lineId);
+        for (const [control, keys] of [
+            ['class', ['class_id']], ['job', ['job_id']], ['customer', ['customer_id']],
+            ['vendor', ['vendor_id', 'payee']], ['memo', ['memo']],
+        ]) {
+            if (!document.getElementById(`rv-${control}-${ctx.lineId}`)) continue;
+            for (const key of keys) body[key] = picks[key] ?? null;
+        }
+        return body;
+    },
+
+    async previewLoanPayment(event) {
+        event.preventDefault();
+        const ctx = BankingPage._loanPayment;
+        if (!ctx || event.currentTarget !== ctx.form || !BankingPage._loanPaymentActive(ctx) || !ctx.loaded || ctx.busy) return;
+        BankingPage.loanPaymentChanged(ctx.form);
+        const revision = ctx.revision;
+        ctx.busy = 'preview';
+        BankingPage._loanPaymentControls(ctx);
+        try {
+            await Promise.allSettled([...BankingPage._pendingCategories]);
+            if (!BankingPage._loanPaymentActive(ctx) || revision !== ctx.revision) return;
+            const body = BankingPage._loanPaymentBody(ctx);
+            const preview = await API.post(`${ctx.path}/preview`, body);
+            if (!BankingPage._loanPaymentActive(ctx) || revision !== ctx.revision) return;
+            const allocation = BankingPage._loanPaymentField(ctx, 'allocation');
+            const rows = preview.allocations.map(row => `<tr><th scope="row">${escapeHtml(row.label)}</th>
+                <td style="overflow-wrap:anywhere">${escapeHtml(row.account_name)}</td>
+                <td class="amount">${escapeHtml(formatCurrency(row.amount))}</td></tr>`).join('');
+            allocation.innerHTML = `<h3>Allocation preview</h3>
+                ${preview.principal_amount === '0.00' ? '<p>No principal is applied for this payment.</p>' : ''}
+                <div class="table-container"><table aria-label="Loan payment allocation"><thead>
+                    <tr><th>Component</th><th>Account</th><th class="amount">Amount</th></tr>
+                </thead><tbody>${rows}</tbody></table></div>`;
+            allocation.hidden = false;
+            ctx.approved = body;
+            focusFor(allocation, _byKeyboard());
+        } catch (err) {
+            if (BankingPage._loanPaymentActive(ctx) && revision === ctx.revision) BankingPage._loanPaymentError(ctx, err.message, err.field);
+        } finally {
+            if (BankingPage._loanPaymentActive(ctx)) {
+                ctx.busy = null;
+                BankingPage._loanPaymentControls(ctx);
+            }
+        }
+    },
+
+    async recordLoanPayment(form) {
+        const ctx = BankingPage._loanPayment;
+        if (!ctx || form !== ctx.form || !BankingPage._loanPaymentActive(ctx) || !ctx.approved || ctx.busy) return;
+        const body = ctx.approved;
+        const identity = JSON.stringify(body);
+        ctx.busy = 'record';
+        BankingPage._loanPaymentError(ctx);
+        BankingPage._loanPaymentControls(ctx);
+        let paid;
+        try {
+            await Promise.allSettled([...BankingPage._pendingCategories]);
+            if (!BankingPage._loanPaymentActive(ctx)) return;
+            if (identity !== JSON.stringify(BankingPage._loanPaymentBody(ctx))) {
+                ctx.approved = null;
+                const allocation = BankingPage._loanPaymentField(ctx, 'allocation');
+                allocation.innerHTML = '';
+                allocation.hidden = true;
+                BankingPage._loanPaymentError(ctx, 'The payment details changed. Preview the allocation again.');
+                return;
+            }
+            if (!ctx.keys.has(identity)) ctx.keys.set(identity, App.requestKey());
+            paid = await API.post(ctx.path, body, undefined, { 'Idempotency-Key': ctx.keys.get(identity) });
+            if (!BankingPage._loanPaymentActive(ctx)) return;
+        } catch (err) {
+            if (BankingPage._loanPaymentActive(ctx)) BankingPage._loanPaymentError(ctx, err.message);
+            return;
+        } finally {
+            if (BankingPage._loanPaymentActive(ctx)) {
+                ctx.busy = null;
+                BankingPage._loanPaymentControls(ctx);
+            }
+        }
+        closeModal();
+        const outside = BankingPage._outsideFilter(BankingPage._lineDate(paid, ctx.lineId));
+        toast(outside ? `Loan payment recorded. ${outside}` : 'Loan payment recorded');
+        return BankingPage._dropReviewRow(ctx.lineId, ctx.accountId);
     },
 
     // Record a provider payout from the review queue (#584): the deposit

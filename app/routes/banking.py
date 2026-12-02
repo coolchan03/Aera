@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Optional
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import HTMLResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -27,6 +27,7 @@ from app.models.banking import (
     ReconciliationStatus,
 )
 from app.schemas.common import BIGINT_MAX, BIGINT_MIN, StrictModel
+from app.schemas.loan_payments import LoanPaymentAllocation
 from app.schemas.banking import (
     BankAccountCreate,
     BankAccountUpdate,
@@ -428,8 +429,15 @@ def list_bank_transactions(
     return _statement_out(rows, db)
 
 
-def _statement_line(db: Session, txn_id: int) -> BankTransaction:
-    bt = db.query(BankTransaction).filter(BankTransaction.id == txn_id).first()
+def _statement_line(db: Session, txn_id: int, *, lock: bool = True) -> BankTransaction:
+    # Every single-line mutation shares the same refreshed claim. Otherwise a
+    # loan allocation and ordinary Add / Pay Bills could both see an unposted
+    # line and create two withdrawals. SQLite uses the existing BEGIN IMMEDIATE
+    # hook; PostgreSQL locks this row. Read-only callers opt out explicitly.
+    query = db.query(BankTransaction).filter(BankTransaction.id == txn_id)
+    if lock:
+        query = query.with_for_update().populate_existing()
+    bt = query.first()
     if not bt:
         raise HTTPException(status_code=404, detail="Statement line not found")
     return bt
@@ -446,9 +454,73 @@ def statement_candidates(txn_id: int, days: str = "30", db: Session = Depends(ge
             status_code=422,
             detail="Pick a range of 30 days, 90 days, a year or all dates",
         )
-    bt = _statement_line(db, txn_id)
+    bt = _statement_line(db, txn_id, lock=False)
     acct = m._feed_account(db, bt)
     return m.candidate_lines(db, acct.id, bt.amount, bt.date, m.MATCH_RANGES[days])
+
+
+@router.get("/loan-payment-accounts")
+def loan_payment_accounts(db: Session = Depends(get_db)):
+    from app.services.loan_payments import account_choices
+
+    return account_choices(db)
+
+
+@router.post("/transactions/{txn_id}/loan-payment/preview")
+def preview_loan_payment(
+    txn_id: int, data: LoanPaymentAllocation, db: Session = Depends(get_db)
+):
+    """Calculate the proposed split without posting or reserving a request key."""
+    from app.services.loan_payments import prepare
+
+    prepared = prepare(db, _statement_line(db, txn_id, lock=False), data)
+    _review_memo(prepared.picks["memo"])
+    return prepared.preview
+
+
+@router.post(
+    "/transactions/{txn_id}/loan-payment", response_model=BankTransactionResponse
+)
+def record_loan_payment(
+    txn_id: int,
+    data: LoanPaymentAllocation,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Record an explicitly approved loan split through the ordinary Add path."""
+    from app.services import bank_matching, request_keys
+    from app.services.audit import _actor
+    from app.services.loan_payments import prepare
+
+    reservation = request_keys.reserve(
+        db,
+        request,
+        "POST /api/banking/transactions/loan-payment",
+        {
+            "statement_id": txn_id,
+            **data.model_dump(),
+            # Omission inherits a saved review pick; explicit null clears it.
+            # The model dump alone erases that difference in user intent.
+            "review_fields": sorted(
+                data.model_fields_set.intersection(bank_matching.PICKS)
+            ),
+        },
+        _actor(db),
+    )
+    if reservation is not None and not isinstance(
+        reservation, request_keys.Reservation
+    ):
+        return reservation
+    bt = _statement_line(db, txn_id)
+    prepared = prepare(db, bt, data, lock_accounts=True)
+    _review_memo(prepared.picks["memo"])
+    bt = bank_matching.add(db, bt, splits=prepared.splits, **prepared.picks)
+    db.flush()
+    out = BankTransactionResponse.model_validate(_statement_out([bt], db)[0])
+    request_keys.finish(db, reservation, 200, out.model_dump(mode="json"), response)
+    db.commit()
+    return out
 
 
 @router.post("/transactions/{txn_id}/match", response_model=BankTransactionResponse)
@@ -737,6 +809,9 @@ def feed_auto_match(account_id: int, db: Session = Depends(get_db)):
             BankTransaction.bank_account_id == ba.id,
             BankTransaction.match_status == "unmatched",
         )
+        .order_by(BankTransaction.date, BankTransaction.id)
+        .with_for_update()
+        .populate_existing()
         .all()
     )
     n = m.auto_match(db, ba, rows)
@@ -767,6 +842,9 @@ def feed_exclude_all(
             BankTransaction.match_status == "unmatched",
             BankTransaction.transaction_line_id.is_(None),
         )
+        .order_by(BankTransaction.date, BankTransaction.id)
+        .with_for_update()
+        .populate_existing()
         .all()
     )
     for bt in rows:
