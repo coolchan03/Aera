@@ -13,3 +13,17 @@ On P: five new standalone balance comparison tests passed; exact extracted balan
 
 ## Remaining
 Full HTTP/DB/PDF rendering/browser/desktop tests pending: existing test runtime lacks pytest, FastAPI, SQLAlchemy and openpyxl. No whole milestone marked accepted. No shared migration or central integration. Individual BS drill links use the native fiscal-year opening balance + movements, not a cross-date total. Loan, mileage and improvements recovery still outstanding. Other agents' workspaces untouched. No push or release.
+
+---
+
+# A1 financial features — cycle 4
+Independent recovery base: e54fd31044f106c6f4d38bb81ebf16ee567410c6.
+Recovery commit: c6796862d635efc04c8c3f2019b76e6839d9b2a5, tree e9fbe1fbda7a958d7850115fbc4935b8ee4d72ba.
+Recovered original archive from Library; 75 file hashes and all four historical patch trees matched. Selectively applied loan, mileage, fixed asset evidence patches (0010-0012) without A2 IIF patch or shared PROGRESS.md.
+New: native loan schedules UI/API, exact Decimal fixed and variable APR, simple actual/365 and compound equivalent rates, repayment cadence, extra principal, fees, escrow, explicit balloon, current and later principal forecasts, CSV. No ledger posting by planner. Recovered loan posting validation hardened against subcent and binary float input.
+Fresh tests: 39 asset, 25 mileage, 57 selected loan posting, 23 planning/precision, 25 Node = 169 passed. Full role tests and Stripe-dependent settings test excluded, final concurrency rerun timed out. Test environment: disposable temporary source and synthetic migrated SQLite. No production data, push or release.
+Cycle 3 source package remains preserved; its local commit f1fba457503eeb705daffaf5ef2e35e63b513a68 failed only the recorded whitespace check on tests/test_a1_balance_workbook.py. Repair and integrate separately. See import receipt for verified P: ref; no claim before receipt.
+
+## Final supplementary verification
+The previously timed-out combined concurrency rerun was split from the posting suite: all six recovered SQLite concurrency cases passed in 1.13 seconds. Completed focused total: 175 tests (169 plus six concurrency). Six separate migration-integrity checks also passed, verifying 121 preexisting tables, ORM schema agreement, empty downgrade/re-upgrade, refusal of populated downgrade, and SQLite integrity.
+Pack import returned pack 20572db5bd879649c711ef5b058d5ca92e7ed996. The imported commit tree independently resolves to e9fbe1fbda7a958d7850115fbc4935b8ee4d72ba; feature ref verification is recorded separately.

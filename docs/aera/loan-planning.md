@@ -1,0 +1,19 @@
+# Loan schedules — nonposting planning
+
+SlowBooks Pro 2026 was originally created by Trent Von Holten. Original LICENSE and provenance remain intact. This feature builds on the recovered guided loan-payment review, not a replacement ledger.
+
+Open **Banking → Loan schedules**. Enter a verified principal balance and the date of that balance (either origination or an existing lender balance), annual rate, term and payment frequency. A regular payment covers principal and interest only; recurring fees and escrow are separate. For constant-rate compound loans, leave the regular payment blank to calculate an equal installment. For simple or variable-rate loans, use the lender's regular payment. Optional rate changes and extra principal entries take effect on the indicated installment; put one `installment: value` on each line. An optional maturity balloon explicitly pays any residual principal on the final installment. The result is nonposting and can be exported to CSV. It is not a lender statement or a tax calculation.
+
+## Calculation rules
+
+- Simple mode uses actual elapsed calendar days divided by 365; the numerator includes leap days. No alternative day-count conventions or irregular payment dates yet.
+- Compound mode uses the nominal APR and specified compounding frequency to calculate an equal-period equivalent rate. It does not model irregular calendar-day compounding. Use the lender's convention, and verify the forecast against its actual statement.
+- Weekly and biweekly dates advance in 7/14-day intervals. Monthly/quarterly/annual dates stay anchored to the original date or its month-end. All interest and payment components are rounded to cents per installment, using Decimal and ROUND_HALF_UP. Underpayment of accrued interest is refused rather than silently capitalizing it. Extra principal and maturity payoff are capped to the remaining balance; a forecast stops once principal reaches zero.
+- The current-principal forecast is principal scheduled through the date one calendar year after the opening balance date. Later scheduled principal and any unclassified residual are separate. A residual after the modeled term is not silently labeled long-term debt. Classification remains a forecast, not a balance-sheet adjustment.
+- Actual payments still use the existing lender-reviewed allocation form and authoritative journal posting service; forecasts do not record transactions or reconcile a lender account. The returned per-installment principal, interest, fees and escrow fields can be used by A2 as proposed amounts only. The reviewed posting schema accepts decimal strings or whole integers and rejects subcent/binary-float amounts before normalization.
+
+## Integration
+
+`POST /api/loan-planning/preview` accepts the strict schema in `app/schemas/loan_planning.py`; `app/services/loan_planning.py::plan` is the calculation entry point. The route is registered with existing middleware. It is a POST and remains unavailable to readonly/accountant roles under upstream policy; no role exemption or new persistence is added. The native page uses the existing API wrapper, and rejects late preview responses after edits, company changes or navigation. This feature does not post, autoallocate a bank transaction without review, or create a second account balance.
+
+No new dependencies or migration are required by the planner itself. The recovered mileage/asset modules have their own additive migrations. Saved loan definitions, rate history persistence, lender statement reconciliation, formal current/noncurrent reclassification, accounting for origination fees, irregular date and day-count terms, and automated schedule-to-reviewed-payment matching remain outstanding. Codex owns migration chain and registration integration. A2 owns shared banking and transport changes. Do not enable production migrations on live books until all acceptance checks pass.

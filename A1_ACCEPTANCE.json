@@ -34,5 +34,30 @@
     "workbook_source_sha256": "922c7cfe8d50afb6095008fed4c41c3122e31b2c21861081f28f98da80963103",
     "full_http_db_pdf_browser": "pending",
     "commit_method": "separate feature ref; commit receipt retained outside tree"
+  },
+  "cycle4": {
+    "base_commit": "e54fd31044f106c6f4d38bb81ebf16ee567410c6",
+    "recovery_commit": "c6796862d635efc04c8c3f2019b76e6839d9b2a5",
+    "gates": {
+      "M10": "partial",
+      "M11": "partial",
+      "M12": "partial",
+      "M13": "partial: reviewed loan allocation recovered; nonposting planner implemented; saved loan profiles and lender reconciliation pending",
+      "M14": "partial: service dates, separate tax evidence and improvement links recovered; statutory depreciation calculations and full disposal workflow pending",
+      "M15": "partial: mileage log and actual-expense links recovered; full Taxora exchange and expanded GL source coverage pending"
+    },
+    "verification": {
+      "fresh_asset": 39,
+      "fresh_mileage": 25,
+      "fresh_loan_posting": 57,
+      "fresh_loan_planning_precision": 23,
+      "fresh_node": 25,
+      "full_authenticated": "pending",
+      "concurrency_rerun": "6 passed in standalone rerun",
+      "migration_integrity": 6,
+      "preexisting_tables_verified": 121,
+      "focused_total": 175
+    },
+    "production_accepted": false
   }
 }

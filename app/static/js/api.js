@@ -4,11 +4,22 @@
  */
 const API = {
     async request(method, path, body = null, headers = null) {
+        // A password prompt can span a company switch in another window.
+        // Bind every attempt to the original company, including retries;
+        // never send its entry IDs or closing password to the new company.
+        const selectedCompany = () => {
+            try { return window.localStorage?.getItem('slowbooks_company') || null; }
+            catch (err) { return null; }
+        };
+        const companyId = selectedCompany();
         // Set when a change refused for the closing date is sent again with
         // the override password the person typed. Used for that one change
         // only: never kept, never logged.
         let closingPassword = null;
         for (;;) {
+            if (selectedCompany() !== companyId) {
+                throw new Error('The company changed while this request was pending. Refresh and review the change in the intended company.');
+            }
             const opts = {
                 method,
                 credentials: 'same-origin',
@@ -18,8 +29,6 @@ const API = {
             };
             // null-safe: a window with no storage (WebKitGTK in pywebview's
             // private mode has a null localStorage) still makes every request
-            let companyId = null;
-            try { companyId = window.localStorage ? window.localStorage.getItem('slowbooks_company') : null; } catch (e) { companyId = null; }
             if (companyId) opts.headers['X-Company-Id'] = companyId;
             // Percent-encoded: a header value cannot carry every character
             // a password can.

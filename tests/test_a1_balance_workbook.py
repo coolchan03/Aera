@@ -42,4 +42,3 @@ class BalanceWorkbookTests(TestCase):
         self.assertEqual(ws['C6'].data_type,'s')
         self.assertEqual(ws['F6'].data_type,'s')
         self.assertIn('1 value(s)',ws['A4'].value)
-
