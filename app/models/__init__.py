@@ -32,6 +32,7 @@ from app.models.trade_packages import (  # noqa: F401 — registers the tables
     TradePackageSection,
 )
 from app.models.fixed_assets import FixedAsset, FixedAssetType  # noqa: F401
+from app.models.fixed_asset_evidence import FixedAssetTaxRecord, FixedAssetComponentLink  # noqa: F401
 from app.models.vehicle_mileage import (  # noqa: F401
     Vehicle, VehicleTrip, VehicleAnnualOdometer, VehicleExpenseLink,
 )

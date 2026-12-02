@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.routes._helpers import reject_null_updates
+from app.routes.fixed_asset_evidence import router as evidence_router
 from app.models.fixed_assets import (
     DepreciationMethod,
     FixedAsset,
@@ -371,3 +372,7 @@ def reconciliation(db: Session = Depends(get_db)):
         "total_accumulated": sum(r["accumulated_depreciation"] for r in rows),
         "total_book_value": sum(r["book_value"] for r in rows),
     }
+
+
+# Nonposting workpaper evidence stays within the existing asset API.
+router.include_router(evidence_router)

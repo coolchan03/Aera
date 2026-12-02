@@ -40,6 +40,7 @@ const FixedAssetsPage = {
                     <td class="amount">${formatCurrency(a.accumulated_depreciation)}</td>
                     <td class="amount">${formatCurrency(a.book_value)}</td>
                     <td class="actions">
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="FixedAssetEvidence.show(${a.id})">Tax evidence…</button>
                         ${a.status === 'registered' && !a.posted ? `<button class="btn btn-sm btn-secondary" title="This asset's purchase has no posting of its own" onclick="FixedAssetsPage.showPostPurchaseForm(${a.id})">Post purchase…</button>` : ''}
                         ${a.status === 'registered' ? `<button class="btn btn-sm btn-danger" onclick="FixedAssetsPage.showDisposeForm(${a.id})">Dispose</button>` : ''}
                     </td>
