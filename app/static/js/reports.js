@@ -342,7 +342,7 @@ const ReportsPage = {
                 <tr class="saved-report-row">
                     <td><a href="javascript:void(0)" onclick="ReportsPage.openSaved(${s.id})" style="font-weight:600;">${escapeHtml(s.name)}</a></td>
                     <td>${escapeHtml(ReportsPage._savedTitle(s, names))}</td>
-                    <td style="color:var(--text-muted);">${period(s.parameters)}</td>
+                    <td style="color:var(--text-muted);">${s.report_type==='financial_analysis'?ReportsPage._savedAnalysisPeriod(s.parameters):period(s.parameters)}</td>
                     <td class="actions">
                         <button class="btn btn-sm btn-secondary" onclick="ReportsPage.openSaved(${s.id})">Open</button>
                         <button data-destructive class="btn btn-sm btn-secondary" aria-label="Delete saved report" onclick="ReportsPage.deleteSaved(${s.id})">Delete</button>
@@ -646,8 +646,21 @@ const ReportsPage = {
     // "Drill-down — Checking · Lighting", "P&L by Job — No job", "P&L by
     // Class — 2 classes chosen". The type's code ("profit loss class",
     // "account transactions") said neither (NEW-27).
+    _savedAnalysisPeriod(parameters) {
+        const p=parameters?.filters||{};
+        if(p.years)return `Years ${escapeHtml(p.years)}`;
+        if(parameters?.kind==='budget-outlook')return `Budget ${escapeHtml(p.year)} · through month ${escapeHtml(p.through_month)}`;
+        if(p.as_of_date)return `As of ${escapeHtml(p.as_of_date)}${parameters?.kind==='cash-forecast'?` · ${escapeHtml(p.weeks||'13')} weeks`:''}`;
+        if(p.start_date)return `${escapeHtml(p.start_date)} → ${escapeHtml(p.end_date||'')}`;
+        return '';
+    },
+
     _savedTitle(s, names) {
         const type = String(s.report_type || '');
+        if (type === 'financial_analysis') {
+            const labels = {'cash-forecast':'Cash flow forecast','budget-outlook':'Budget outlook','common-size-pl':'Common-size P&L','common-size-bs':'Common-size Balance Sheet'};
+            return Object.hasOwn(labels,s.parameters?.kind) ? `Financial analysis — ${labels[s.parameters.kind]}` : 'Financial analysis';
+        }
         const view = ReportsPage._view(type.replace(/_/g, '-'));
         const label = view
             ? (typeof view.label === 'function' ? view.label() : view.label)
@@ -706,8 +719,10 @@ const ReportsPage = {
 
     async openSaved(id) {
         const navigation = App._navSeq;
+        const company = typeof Store !== 'undefined' ? Store.get('slowbooks_company') : null;
         const request = ReportsPage._savedOpenSeq = (ReportsPage._savedOpenSeq || 0) + 1;
-        const current = () => navigation === App._navSeq && request === ReportsPage._savedOpenSeq;
+        const current = () => navigation === App._navSeq && request === ReportsPage._savedOpenSeq &&
+            company === (typeof Store !== 'undefined' ? Store.get('slowbooks_company') : null);
         try {
             const all = await API.get('/saved-reports');
             if (!current()) return;
@@ -716,6 +731,11 @@ const ReportsPage = {
             // Through the view's address, as a bookmark would open it: the
             // report is then on the address bar and a step back in history.
             const name = String(saved.report_type).replace(/_/g, '-');
+            if (name === 'financial-analysis') {
+                // The scenario stays in the company file, not the address.
+                await App.navigate(`#/financial-analysis?saved_id=${encodeURIComponent(saved.id)}`);
+                return;
+            }
             if (!ReportsPage._view(name)) {
                 toast(`No opener registered for "${saved.report_type}"`, 'error');
                 return;
