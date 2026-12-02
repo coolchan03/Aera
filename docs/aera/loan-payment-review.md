@@ -48,7 +48,7 @@ manually entered payments can already use the register's split editor.
   servicing fees use active non-bank expense accounts. Escrow uses an active
   non-bank, non-control asset account. The server enforces these rules even if a
   request bypasses the UI or an account changes after preview.
-- Money is finite, nonnegative Decimal input, within the existing Numeric(15,2)
+- Money is a finite nonnegative decimal string (up to two decimal places), or a whole integer, within the existing Numeric(15,2)
   limit. Sub-cent values are rejected. Principal is the exact cent remainder;
   zero principal is permitted and negative principal is refused. Zero components
   produce no journal lines. Supplied accounts are checked even for zero amounts.
