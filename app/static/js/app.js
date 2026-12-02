@@ -109,6 +109,7 @@ const App = {
         '/expenses/:id':      { page: 'expenses',   label: 'Expense',       document: true, render: (id) => App.withDocument(() => ExpensesPage.render(), () => ExpensesPage.showDetail(id)) },
         // Phase 10: Quick Wins + Medium Effort Features
         '/budgets':       { page: 'budgets',         label: 'Budget vs Actual',   render: () => BudgetsPage.render() },
+        '/financial-analysis': { page: 'financial-analysis', label: 'Financial analysis', render: (_id, query) => FinancialAnalysisPage.render(query) },
         '/bank-rules':    { page: 'bank-rules',      label: 'Bank Rules',         render: () => BankRulesPage.render() },
         '/fixed-assets':  { page: 'fixed-assets',    label: 'Fixed Assets',       render: () => FixedAssetsPage.render() },
         '/vehicle-mileage': { page: 'vehicle-mileage', label: 'Vehicles & Mileage', render: (_id, query) => VehicleMileagePage.render(query) },

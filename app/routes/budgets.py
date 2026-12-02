@@ -5,17 +5,21 @@
 
 
 from datetime import date
+from decimal import Decimal, InvalidOperation
+from hmac import compare_digest
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException, Body
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy import func as sqlfunc
 
 from app.database import get_db
 from app.models.budgets import Budget
-from app.models.accounts import Account
+from app.models.accounts import Account, AccountType
 from app.models.transactions import Transaction, TransactionLine
-from app.schemas.budgets import BudgetCreate, BudgetResponse
+from app.schemas.budgets import BudgetCreate, BudgetResponse, BudgetSeedRequest, BudgetSeedApply
+from app.services.a1_budget_seed import preview_budget_seed
 
 router = APIRouter(prefix="/api/budgets", tags=["budgets"])
 
@@ -34,50 +38,96 @@ def list_budgets(
     return q.order_by(Budget.account_id, Budget.month).all()
 
 
+def _validate_budget_accounts(db, items):
+    ids = sorted({item.account_id for item in items})
+    account_types = {}
+    for i in range(0, len(ids), 500):
+        account_types.update(db.query(Account.id, Account.account_type).filter(
+            Account.id.in_(ids[i:i+500])).all())
+    allowed = {AccountType.INCOME, AccountType.EXPENSE, AccountType.COGS}
+    for aid in ids:
+        if account_types.get(aid) not in allowed:
+            raise HTTPException(status_code=422, detail=f"Account {aid} is missing or is not a P&L budget account.")
+
+
+def _save_budgets(db, items):
+    """Validate the whole batch before writes; preserve explicit zero cells."""
+    keys = [(item.account_id, item.year, item.month) for item in items]
+    if len(keys) != len(set(keys)):
+        raise HTTPException(status_code=422, detail="Duplicate account/year/month in budget request.")
+    _validate_budget_accounts(db, items)
+    # Reuse the existing company-local Budget table and unique key.
+    years = sorted({item.year for item in items})
+    requested = set(keys)
+    existing = {(b.account_id, b.year, b.month): b for b in
+                db.query(Budget).filter(Budget.year.in_(years)).all()
+                if (b.account_id, b.year, b.month) in requested} if years else {}
+    result = []
+    try:
+        for key, item in zip(keys, items):
+            b = existing.get(key)
+            if b is None:
+                b = Budget(**item.model_dump())
+                db.add(b)
+            else:
+                b.amount = item.amount
+            result.append(b)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Budget changed concurrently; reload and review before saving again.") from exc
+    return result
+
+
 @router.post("", response_model=BudgetResponse, status_code=201)
 def create_budget(data: BudgetCreate, db: Session = Depends(get_db)):
-    existing = (
-        db.query(Budget)
-        .filter(
-            Budget.account_id == data.account_id,
-            Budget.year == data.year,
-            Budget.month == data.month,
-        )
-        .first()
-    )
-    if existing:
-        existing.amount = data.amount
-        db.commit()
-        db.refresh(existing)
-        return existing
-    budget = Budget(**data.model_dump())
-    db.add(budget)
-    db.commit()
+    budget = _save_budgets(db, [data])[0]
     db.refresh(budget)
     return budget
 
 
 @router.post("/bulk")
-def bulk_upsert(items: list[BudgetCreate], db: Session = Depends(get_db)):
-    """Batch upsert budget entries."""
-    count = 0
-    for item in items:
-        existing = (
-            db.query(Budget)
-            .filter(
-                Budget.account_id == item.account_id,
-                Budget.year == item.year,
-                Budget.month == item.month,
-            )
-            .first()
-        )
-        if existing:
-            existing.amount = item.amount
-        else:
-            db.add(Budget(**item.model_dump()))
-        count += 1
-    db.commit()
-    return {"saved": count}
+def bulk_upsert(items: list[BudgetCreate] = Body(max_length=24000), db: Session = Depends(get_db)):
+    """Batch upsert budget entries atomically; invalid cells never partly save."""
+    return {"saved": len(_save_budgets(db, items))}
+
+
+def _seed_preview(db, data):
+    try:
+        return preview_budget_seed(db, data)
+    except (ValueError, InvalidOperation) as exc:
+        raise HTTPException(status_code=422, detail=str(exc) or "Invalid source amount.") from exc
+
+
+@router.post("/seed/preview")
+def preview_seed(data: BudgetSeedRequest, db: Session = Depends(get_db)):
+    return _seed_preview(db, data)
+
+
+@router.post("/seed/apply")
+def apply_seed(data: BudgetSeedApply, db: Session = Depends(get_db)):
+    result = _seed_preview(db, data)
+    if not compare_digest(data.review_token, result['review_token']):
+        raise HTTPException(status_code=409, detail="The budget preview changed; review it again before applying.")
+    # Do not use the upsert path: a target inserted after our review must
+    # fail atomically instead of overwriting a colleague's newly saved plan.
+    for row in result['rows']:
+        if row['action'] == 'insert':
+            db.add(Budget(account_id=row['account_id'], year=data.target_year,
+                          month=row['month'], amount=Decimal(row['proposed_amount'])))
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Target budget changed concurrently; preview and review again.") from exc
+    except OperationalError as exc:
+        db.rollback()
+        if db.get_bind().dialect.name == "sqlite" and any(
+            term in str(exc.orig).lower() for term in ("database is locked", "database table is locked", "database is busy")
+        ):
+            raise HTTPException(status_code=409, detail="Target budget is being edited concurrently; preview and review again.") from exc
+        raise
+    return {"inserted": result['insert_count'], "preserved": result['existing_count']}
 
 
 @router.get("/variance")

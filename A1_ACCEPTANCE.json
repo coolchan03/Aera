@@ -138,5 +138,75 @@
       "black_ruff": "not available in temporary environment; syntax and diff checks performed"
     },
     "production_accepted": false
+  },
+  "cycle7": {
+    "feature_base": "f77fab87ecf563fabf72b6cb495bcf389943d958",
+    "verified_prior_cumulative": "ed4b53d020d70e998de86510a5686da367653321",
+    "gates": {
+      "M10": {
+        "status": "partial",
+        "implemented": [
+          "common-size P&L and balance sheet",
+          "exact-cent native analysis readings",
+          "cash and accrual",
+          "real CSV, Excel and PDF exports"
+        ]
+      },
+      "M11": {
+        "status": "partial",
+        "implemented": [
+          "explicit statement dates",
+          "up to twelve distinct comparison years",
+          "monthly and quarterly budget columns"
+        ],
+        "remaining": [
+          "general-purpose custom formulas",
+          "custom dimensions",
+          "saved analysis configurations"
+        ]
+      },
+      "M12": {
+        "status": "partial",
+        "implemented": [
+          "basis-aware actual versus budget",
+          "elapsed-quarter and year outlook",
+          "missing-plan evidence",
+          "fill-only reviewed budget seed from earlier plans or posted actuals",
+          "current ratio and liabilities/assets"
+        ],
+        "remaining": [
+          "dedicated cash-flow forecast",
+          "broader profitability and financial ratios",
+          "explicit removal of existing budget cells",
+          "report snapshots"
+        ]
+      },
+      "M13": {
+        "status": "partial",
+        "note": "Earlier loan features preserved; A2 integration pending"
+      },
+      "M14": {
+        "status": "partial",
+        "note": "Earlier reviewed book asset workflows preserved; statutory depreciation and Taxora exchange pending"
+      },
+      "M15": {
+        "status": "partial",
+        "note": "Earlier mileage evidence preserved; broader vehicle expense coverage and Taxora exchange pending"
+      }
+    },
+    "verification": {
+      "focused_python_passed": 68,
+      "focused_node_passed": 18,
+      "legacy_python_passed": 65,
+      "total_passing_cases": 151,
+      "legacy_role_test_not_run": 1,
+      "actual_pdf_rendered_and_parsed": true,
+      "real_migrated_sqlite": true,
+      "schema_migration_added": false,
+      "full_authenticated_application": "pending",
+      "real_browser_desktop_postgresql_encrypted_company": "pending",
+      "cumulative_runtime": "pending"
+    },
+    "production_accepted": false
   }
 }

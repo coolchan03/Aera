@@ -221,14 +221,14 @@ def bs_group_of(account_type, detail) -> tuple[str | None, tuple[int, int]]:
     return side, _bs_rank(side, detail)
 
 
-def bs_group_totals(lines: list[dict], side: str) -> dict:
+def bs_group_totals(lines: list[dict], side: str, exact_amounts=False) -> dict:
     """Every subtotal of one side, zero for a group with no line."""
     totals = {key: Decimal("0") for _h, key, _d in BS_GROUPS[side]}
     for line in lines:
         g, _ = _bs_rank(side, _group_detail(line))
         key = BS_GROUPS[side][g][1]
         totals[key] += Decimal(str(line.get("amount") or 0))
-    return {k: float(v) for k, v in totals.items()}
+    return totals if exact_amounts else {k: float(v) for k, v in totals.items()}
 
 
 # ── Sub-accounts under their parents (#416) ──────────────────────────────
