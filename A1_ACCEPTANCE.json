@@ -106,5 +106,37 @@
       "migration": "passed SQLite disposable database upgrade/empty downgrade/re-upgrade/populated downgrade refusal and ORM columns"
     },
     "release_accepted": false
+  },
+  "cycle6": {
+    "cycle": 6,
+    "feature_base": "0fcaf64a3895a847075fb99d76c4f2debbc3e0b2",
+    "prior_cumulative": "41b61ec19e338ca2fe83dc39ac13e04c2966cc19",
+    "migration": {
+      "revision": "a85d6e73f0b8",
+      "down_revision": "a84c5d62f9a7",
+      "additive": true,
+      "downgrade_protected": true
+    },
+    "gates": {
+      "M10-M12": "unchanged; previous reporting and financial planning gates remain partial",
+      "M13": "unchanged; previous saved loans and lender comparison remain partial",
+      "M14": "partial: explicit nondepreciable types, native reviewed book posting, disposal, journal history, nonposting forecast and register reconciliation implemented; statutory tax calculations, automatic improvement basis and broader integration pending",
+      "M15": "unchanged; prior mileage and actual-expense evidence remain partial"
+    },
+    "verification": {
+      "python_asset_api_and_evidence": 80,
+      "python_migration_concurrency": 3,
+      "python_legacy_acquisition_dates_imports": 24,
+      "python_total": 107,
+      "node_contracts": 11,
+      "focused_total": 118,
+      "failed_in_final_isolated_runs": 0,
+      "earlier_combined_timeout_resolved_by_isolated_rerun": true,
+      "database": "disposable synthetic migrated SQLite; route-only harness plus direct migration and concurrency tests",
+      "full_authenticated_app": "pending",
+      "browser_postgresql_encrypted_desktop": "pending",
+      "black_ruff": "not available in temporary environment; syntax and diff checks performed"
+    },
+    "production_accepted": false
   }
 }

@@ -43,11 +43,26 @@ DISPOSAL_ACCOUNT_NUMBER = "7999"
 DISPOSAL_ACCOUNT_NAME = "Gain/Loss on Asset Disposal"
 
 
+def exact_asset_money(value) -> Decimal:
+    """A value that the native NUMERIC(15,2) columns can store unchanged."""
+    try:
+        amount = Decimal(str(value))
+        if (not amount.is_finite() or abs(amount) > Decimal("9999999999999.99")
+                or _q(amount) != amount):
+            raise ValueError("Use an amount within the ledger's cent precision.")
+        return _q(amount)
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError("Use an amount within the ledger's cent precision.") from None
+
+
 def check_amounts(purchase_price, salvage_value) -> None:
     """Cost must be something, and salvage between nothing and the cost. A
     salvage value above cost was accepted (exploratory 2.17.3, W-M19)."""
-    price = _q(Decimal(str(purchase_price or 0)))
-    salvage = _q(Decimal(str(salvage_value or 0)))
+    try:
+        price = exact_asset_money(purchase_price if purchase_price is not None else 0)
+        salvage = exact_asset_money(salvage_value if salvage_value is not None else 0)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     if price <= 0:
         raise HTTPException(
             status_code=400,
@@ -143,6 +158,8 @@ def period_depreciation(asset: FixedAsset, run_date: date) -> Decimal:
         return Decimal("0")
 
     atype = asset.asset_type
+    if not atype.book_depreciable:
+        return Decimal("0")
     if atype.depreciation_method == DepreciationMethod.STRAIGHT_LINE:
         life = Decimal(str(atype.effective_life_years or 0))
         if life <= 0:
@@ -164,73 +181,63 @@ def period_depreciation(asset: FixedAsset, run_date: date) -> Decimal:
     return min(amount, _q(depreciable_remaining))
 
 
-def run_depreciation(db: Session, run_date: date) -> dict:
-    """Post depreciation for every registered asset up to run_date.
+def post_period_depreciation(db: Session, asset: FixedAsset, run_date: date, amount: Decimal):
+    """Use the native journal path; the caller owns the transaction."""
+    from app.services.fixed_asset_book import validate_depreciation_accounts
 
-    One journal entry per asset (DR depreciation expense / CR accumulated
-    depreciation) so drill-down stays per-asset. Assets with nothing to
-    post (fully depreciated, < 1 month elapsed) are skipped and counted.
-    """
-    assets = (
-        db.query(FixedAsset)
-        .filter(FixedAsset.status == FixedAssetStatus.REGISTERED)
-        .order_by(FixedAsset.id)
-        .with_for_update()
-        .all()
+    atype = asset.asset_type
+    validate_depreciation_accounts(db, atype)
+    txn = create_journal_entry(
+        db, run_date, f"Depreciation — {asset.asset_number} {asset.name}",
+        [
+            {"account_id": atype.depreciation_expense_account_id, "debit": amount,
+             "credit": Decimal("0"), "description": f"Depreciation {asset.asset_number}"},
+            {"account_id": atype.accumulated_depreciation_account_id, "debit": Decimal("0"),
+             "credit": amount, "description": f"Accumulated depreciation {asset.asset_number}"},
+        ], source_type="depreciation", source_id=asset.id,
     )
-    posted = 0
-    skipped = 0
-    total = Decimal("0")
-    for asset in assets:
-        amount = period_depreciation(asset, run_date)
-        if amount <= 0:
-            skipped += 1
-            continue
-        atype = asset.asset_type
-        _require_type_accounts(atype)
-        create_journal_entry(
-            db,
-            run_date,
-            f"Depreciation — {asset.asset_number} {asset.name}",
-            [
-                {
-                    "account_id": atype.depreciation_expense_account_id,
-                    "debit": amount,
-                    "credit": Decimal("0"),
-                    "description": f"Depreciation {asset.asset_number}",
-                },
-                {
-                    "account_id": atype.accumulated_depreciation_account_id,
-                    "debit": Decimal("0"),
-                    "credit": amount,
-                    "description": f"Accumulated depreciation {asset.asset_number}",
-                },
-            ],
-            source_type="depreciation",
-            source_id=asset.id,
-        )
-        asset.accumulated_depreciation = _q(
-            Decimal(str(asset.accumulated_depreciation or 0)) + amount
-        )
-        asset.last_depreciation_date = run_date
-        posted += 1
-        total += amount
+    asset.accumulated_depreciation = _q(Decimal(str(asset.accumulated_depreciation or 0)) + amount)
+    asset.last_depreciation_date = run_date
+    return txn
+
+
+def run_depreciation(db: Session, run_date: date, expected_preview_token=None) -> dict:
+    """Post the reviewed book-only amounts under the existing write lock."""
+    from app.services.fixed_asset_book import (
+        depreciation_review, lock_asset_types, require_preview,
+    )
+    from app.services.closing_date import check_closing_date
+
+    begin_write(db)
+    assets = (db.query(FixedAsset)
+              .filter(FixedAsset.status == FixedAssetStatus.REGISTERED)
+              .order_by(FixedAsset.id).with_for_update().all())
+    lock_asset_types(db, assets)
+    review = depreciation_review(db, run_date, assets)
+    require_preview(expected_preview_token, review)
+    if review["blocked_count"]:
+        raise HTTPException(409, "One or more assets have inconsistent linked book journals. Review the depreciation preview and asset history before posting.")
+    if review["posting_count"]:
+        check_closing_date(db, run_date, document="Fixed asset depreciation")
+    by_id = {asset.id: asset for asset in assets}
+    for row in review["assets"]:
+        amount = Decimal(row["proposed_depreciation"])
+        if amount:
+            post_period_depreciation(db, by_id[row["asset_id"]], run_date, amount)
     db.commit()
-    return {"posted": posted, "skipped": skipped, "total": float(_q(total))}
+    return {"posted": review["posting_count"], "skipped": review["skipped_count"],
+            "total": float(Decimal(review["total_depreciation"]))}
 
 
 def _disposal_account_id(db: Session) -> int:
-    acct = (
-        db.query(Account)
-        .filter(Account.account_number == DISPOSAL_ACCOUNT_NUMBER)
-        .first()
-    ) or db.query(Account).filter(Account.name == DISPOSAL_ACCOUNT_NAME).first()
+    from app.services.fixed_asset_book import find_disposal_account
+
+    acct = find_disposal_account(db)
     if not acct:
         acct = Account(
             name=DISPOSAL_ACCOUNT_NAME,
             account_number=DISPOSAL_ACCOUNT_NUMBER,
             account_type=AccountType.EXPENSE,
-            # below the operating line, as QuickBooks files it (#390)
             detail_type=DetailType.OTHER_EXPENSE,
             is_system=True,
         )
@@ -240,81 +247,53 @@ def _disposal_account_id(db: Session) -> int:
 
 
 def dispose_asset(
-    db: Session,
-    asset: FixedAsset,
-    disposal_date: date,
-    proceeds: Decimal,
-    deposit_account_id: int,
+    db: Session, asset: FixedAsset, disposal_date: date, proceeds: Decimal,
+    deposit_account_id: int | None, catch_up_depreciation: bool = False,
+    expected_preview_token: str | None = None,
 ) -> dict:
-    """Sell/dispose: derecognize cost + accumulated, book proceeds, and
-    post the residual as gain (credit) or loss (debit) on disposal."""
-    if asset.status == FixedAssetStatus.DISPOSED:
-        raise HTTPException(status_code=400, detail="Asset is already disposed")
+    """One atomic transaction for optional final book depreciation and sale."""
+    from app.services.fixed_asset_book import disposal_review, lock_asset_types, require_preview
+    from app.services.closing_date import check_closing_date
+
+    lock_asset_types(db, [asset])
+    review = disposal_review(db, asset, disposal_date, proceeds, deposit_account_id,
+                             catch_up_depreciation)
+    require_preview(expected_preview_token, review)
+    check_closing_date(db, disposal_date, document="Fixed asset disposal")
+    catch_up = Decimal(review["proposed_depreciation"])
+    depreciation_transaction_id = None
+    if catch_up:
+        depreciation_transaction_id = post_period_depreciation(db, asset, disposal_date, catch_up).id
     atype = asset.asset_type
-    if not atype.asset_account_id:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Asset type '{atype.name}' has no fixed-asset account mapped",
-        )
-    _require_type_accounts(atype)
-
-    cost = _q(Decimal(str(asset.purchase_price)))
-    accumulated = _q(Decimal(str(asset.accumulated_depreciation or 0)))
-    proceeds = _q(Decimal(str(proceeds or 0)))
-
+    cost = Decimal(review["cost"])
+    accumulated = Decimal(review["accumulated_at_disposal"])
+    proceeds = Decimal(review["proceeds"])
+    residual = Decimal(review["gain_loss"])
     lines = []
     if proceeds > 0:
-        lines.append(
-            {
-                "account_id": deposit_account_id,
-                "debit": proceeds,
-                "credit": Decimal("0"),
-                "description": f"Disposal proceeds {asset.asset_number}",
-            }
-        )
+        lines.append({"account_id": deposit_account_id, "debit": proceeds,
+                      "credit": Decimal("0"), "description": f"Disposal proceeds {asset.asset_number}"})
     if accumulated > 0:
-        lines.append(
-            {
-                "account_id": atype.accumulated_depreciation_account_id,
-                "debit": accumulated,
-                "credit": Decimal("0"),
-                "description": f"Derecognize accumulated {asset.asset_number}",
-            }
-        )
-    lines.append(
-        {
-            "account_id": atype.asset_account_id,
-            "debit": Decimal("0"),
-            "credit": cost,
-            "description": f"Derecognize cost {asset.asset_number}",
-        }
-    )
-    residual = proceeds + accumulated - cost  # >0 gain, <0 loss
+        lines.append({"account_id": atype.accumulated_depreciation_account_id,
+                      "debit": accumulated, "credit": Decimal("0"),
+                      "description": f"Derecognize accumulated {asset.asset_number}"})
+    lines.append({"account_id": atype.asset_account_id, "debit": Decimal("0"),
+                  "credit": cost, "description": f"Derecognize cost {asset.asset_number}"})
     if residual != 0:
-        lines.append(
-            {
-                "account_id": _disposal_account_id(db),
-                "debit": -residual if residual < 0 else Decimal("0"),
-                "credit": residual if residual > 0 else Decimal("0"),
-                "description": f"{'Gain' if residual > 0 else 'Loss'} on disposal {asset.asset_number}",
-            }
-        )
-    txn = create_journal_entry(
-        db,
-        disposal_date,
-        f"Disposal — {asset.asset_number} {asset.name}",
-        lines,
-        source_type="asset_disposal",
-        source_id=asset.id,
-    )
+        lines.append({"account_id": _disposal_account_id(db),
+                      "debit": -residual if residual < 0 else Decimal("0"),
+                      "credit": residual if residual > 0 else Decimal("0"),
+                      "description": f"{'Gain' if residual > 0 else 'Loss'} on disposal {asset.asset_number}"})
+    txn = create_journal_entry(db, disposal_date, f"Disposal — {asset.asset_number} {asset.name}",
+                               lines, source_type="asset_disposal", source_id=asset.id)
     asset.status = FixedAssetStatus.DISPOSED
     asset.disposal_date = disposal_date
     asset.disposal_proceeds = proceeds
     db.commit()
-    return {
-        "transaction_id": txn.id,
-        "gain_loss": float(_q(residual)),
-    }
+    return {"transaction_id": txn.id, "gain_loss": float(residual),
+            "depreciation_transaction_id": depreciation_transaction_id,
+            "final_book_depreciation": review["proposed_depreciation"],
+            "carrying_value_at_disposal": review["carrying_value_at_disposal"]}
 
 
 def import_assets_csv(db: Session, csv_text: str) -> dict:
@@ -389,12 +368,12 @@ def import_assets_csv(db: Session, csv_text: str) -> dict:
         for field in ("purchase_price", "salvage_value"):
             raw = (row.get(field) or "0").strip() or "0"
             try:
-                amounts[field] = _q(Decimal(raw))
-            except InvalidOperation:
+                amounts[field] = exact_asset_money(raw)
+            except ValueError:
                 errors.append(
                     {
                         "row": i,
-                        "message": f"invalid {field} {raw!r} (expected a number)",
+                        "message": f"invalid {field} (expected a finite amount within ledger cent precision)",
                     }
                 )
                 bad_amount = True
@@ -464,21 +443,18 @@ _ACQUISITION_SOURCES = ("asset_acquisition", "opening_balance")
 
 
 def acquisition_transactions(db: Session, asset_ids) -> dict[int, int]:
-    """asset id -> the journal entry that put its purchase in the books
-    (a voided one doesn't count)."""
+    """asset id -> its live purchase journal, never a coincidental opening id."""
     ids = [int(i) for i in asset_ids]
     if not ids:
         return {}
-    rows = (
-        db.query(Transaction.source_id, Transaction.id)
-        .filter(
-            Transaction.source_type.in_(_ACQUISITION_SOURCES),
-            Transaction.source_id.in_(ids),
-        )
-        .all()
-    )
-    voided = voided_transaction_ids(db, [txn_id for _, txn_id in rows])
-    return {aid: txn_id for aid, txn_id in rows if txn_id not in voided}
+    numbers = dict(db.query(FixedAsset.id, FixedAsset.asset_number).filter(FixedAsset.id.in_(ids)).all())
+    rows = (db.query(Transaction.source_id, Transaction.id, Transaction.source_type, Transaction.description)
+            .filter(Transaction.source_type.in_(_ACQUISITION_SOURCES), Transaction.source_id.in_(numbers))
+            .order_by(Transaction.id).all())
+    rows = [(aid, tid) for aid, tid, source, desc in rows if source != "opening_balance" or
+            (desc or "").startswith(f"Opening balance: {numbers[aid]} ")]
+    voided = voided_transaction_ids(db, [tid for _, tid in rows])
+    return {aid: tid for aid, tid in rows if tid not in voided}
 
 
 def _asset_account(atype: FixedAssetType) -> int:
@@ -708,8 +684,13 @@ def post_acquisition(db: Session, asset: FixedAsset, acq):
                     "An asset bought after that was paid from a bank or card account."
                 ),
             )
-        taken = _q(Decimal(str(acq.accumulated_depreciation or 0)))
-        depreciable = cost - _q(Decimal(str(asset.salvage_value or 0)))
+        try:
+            taken = exact_asset_money(acq.accumulated_depreciation if acq.accumulated_depreciation is not None else 0)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        if not atype.book_depreciable and taken:
+            raise HTTPException(400, "A nondepreciable book asset cannot have opening depreciation.")
+        depreciable = (cost - _q(Decimal(str(asset.salvage_value or 0)))) if atype.book_depreciable else Decimal("0")
         if taken < 0 or taken > depreciable:
             raise HTTPException(
                 status_code=400,

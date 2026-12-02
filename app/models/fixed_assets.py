@@ -24,6 +24,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    true,
 )
 from sqlalchemy.orm import relationship
 
@@ -58,6 +59,8 @@ class FixedAssetType(Base):
         nullable=False,
         default=DepreciationMethod.STRAIGHT_LINE,
     )
+    # Book classification is independent of every tax workpaper.
+    book_depreciable = Column(Boolean, nullable=False, default=True, server_default=true())
     # STRAIGHT_LINE uses effective life; DECLINING_BALANCE uses annual rate
     effective_life_years = Column(Numeric(8, 2), nullable=True)
     annual_rate = Column(Numeric(8, 4), nullable=True)  # e.g. 0.2000 = 20%/yr

@@ -39,3 +39,22 @@ POST `/profiles/{id}/bank-payment-proposal` accepts `{"revision": 1, "period": 1
 Three company-local tables only; no new ledger, balance field or financial transaction. No new external packages. Existing admin/bookkeeper permissions allow writes; accountant/read-only roles can use GET routes to view/regenerate saved evidence. Existing middleware must enforce these rules; do not weaken authentication. Concurrent SQLite writes use the native write lock plus expected revision and unique constraints. Postgres locking is implemented but not runtime-verified. Migration downgrade refuses populated evidence and recommends restoring the pre-migration backup.
 
 Run the focused Python, Node and migration tests listed in A1_PROGRESS.md, then full upstream app/role tests, actual browser, desktop and company isolation/backup/encryption checks in a complete environment. Prior-cycle integration records remain applicable. Release acceptance remains false.
+
+---
+
+# A1 cycle 6 integration handoff
+
+Apply only to A1's cycle-5 feature commit `0fcaf64a3895a847075fb99d76c4f2debbc3e0b2` or merge that feature history into the verified prior cumulative `41b61ec19e338ca2fe83dc39ac13e04c2966cc19`. Retain prior reporting and loan work. Do not replace the central repository or another agent's branch. Review the shared migration chain before a central merge; `a85d6e73f0b8` depends on `a84c5d62f9a7` (saved loan profiles). No router, main-app, security or shared accounting writer edits are needed. The existing fixed-asset router and JavaScript page are extended in place.
+
+## Contracts
+
+- `POST /api/fixed-assets/run-depreciation/preview`: same input run date as native posting; exact amounts, reasons, history warnings/blockers and digest. Posting endpoint accepts optional `expected_preview_token`; new UI requires it, with 409 on changed evidence. Old native response preserved.
+- `POST /api/fixed-assets/{id}/dispose/preview`: disposal date, decimal proceeds, nullable deposit account (required for positive proceeds), `catch_up_depreciation` (default false for backward compatibility). `POST .../dispose` accepts same fields and optional `expected_preview_token`; returns existing transaction/gain-loss fields plus final book depreciation and carrying value. One native transaction covers final charge and disposal.
+- `GET /api/fixed-assets/{id}/book-history`: exact decimal strings and journal-backed annual evidence, explicit missing or incompatible evidence. This is not tax history.
+- `GET /api/fixed-assets/{id}/book-projection?first_run_date=YYYY-MM-DD&frequency=monthly&periods=12`: frequency monthly/quarterly/annual, 1–120 runs, current register only, no writes. Reuses the prior loan planner's pure date-anchor helper, not its financial formula.
+- `GET /api/fixed-assets/reports/book-reconciliation`: accrual GL, all posted dates, current active register. Exact money strings. Missing/ambiguous mappings are explicit, not false zero balances.
+- Asset type create/update adds `book_depreciable`, default true; existing types with assets cannot be reclassified in place. A migration downgrade refuses to discard an explicit false classification. All separate federal/state tax evidence endpoints stay unchanged.
+
+## Verification steps in a complete development environment
+
+Run `python -m pytest -q tests/test_a1_asset_book_workflows.py tests/test_fixed_assets.py tests/test_asset_tax_evidence.py`, then `python -m pytest -q tests/test_a1_asset_book_migration.py tests/test_a1_asset_book_concurrency.py`, then `python -m pytest -q tests/test_fixed_asset_acquisition.py tests/test_asset_service_dates.py tests/test_asset_service_date_imports.py`. Run `node --check app/static/js/fixed_assets.js` and `node --test tests/js/a1_asset_book_workflows.test.cjs tests/js/asset_service_dates.test.cjs`. The focused fallback ran the same test bodies using a route-only harness; package logs record final runs. Full app auth, browser navigation, PostgreSQL, encrypted-company migration and desktop release remain central acceptance requirements. Coordinate migration ordering with Codex/A2/A3, keep tax workpapers separate, and never migrate real company files for verification. Original native monthly depreciation convention and prior license preserved.

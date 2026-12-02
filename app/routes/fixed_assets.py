@@ -7,12 +7,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import Field
 from app.schemas.common import StrictModel
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import begin_write, get_db
 from app.routes._helpers import reject_null_updates
 from app.routes.fixed_asset_evidence import router as evidence_router
 from app.models.fixed_assets import (
@@ -34,6 +34,9 @@ from app.services.fixed_assets import (
     run_depreciation,
 )
 from app.services.bank_register import money_text
+from app.services.fixed_asset_book import (
+    book_history, book_projection, depreciation_review, disposal_review, lock_asset_types, register_reconciliation,
+)
 from app.services.upload_limits import read_limited
 
 router = APIRouter(prefix="/api/fixed-assets", tags=["fixed_assets"])
@@ -49,14 +52,16 @@ class AssetTypeCreate(StrictModel):
     accumulated_depreciation_account_id: Optional[int] = None
     depreciation_expense_account_id: Optional[int] = None
     depreciation_method: DepreciationMethod = DepreciationMethod.STRAIGHT_LINE
-    effective_life_years: Optional[Decimal] = None
-    annual_rate: Optional[Decimal] = None
+    book_depreciable: bool = True
+    effective_life_years: Optional[Decimal] = Field(None, max_digits=8, decimal_places=2)
+    annual_rate: Optional[Decimal] = Field(None, max_digits=8, decimal_places=4)
 
 
 class AssetTypeUpdate(AssetTypeCreate):
     name: Optional[str] = None
     is_active: Optional[bool] = None
     depreciation_method: Optional[DepreciationMethod] = None
+    book_depreciable: Optional[bool] = None
 
 
 class AssetAcquisition(StrictModel):
@@ -70,7 +75,7 @@ class AssetAcquisition(StrictModel):
     account_id: Optional[int] = None
     reference: Optional[str] = Field(None, max_length=100)
     as_of: Optional[date] = None
-    accumulated_depreciation: Decimal = Decimal("0")
+    accumulated_depreciation: Decimal = Field(Decimal("0"), max_digits=15, decimal_places=2)
     bill_id: Optional[int] = None
     expense_id: Optional[int] = None
 
@@ -80,8 +85,8 @@ class AssetCreate(StrictModel):
     asset_type_id: int
     purchase_date: date
     placed_in_service_date: Optional[date] = None
-    purchase_price: Decimal
-    salvage_value: Decimal = Decimal("0")
+    purchase_price: Decimal = Field(max_digits=15, decimal_places=2)
+    salvage_value: Decimal = Field(Decimal("0"), max_digits=15, decimal_places=2)
     description: Optional[str] = None
     # The register form always says; an API caller that doesn't gets the
     # old behaviour (nothing posted), as the CSV import does.
@@ -93,19 +98,22 @@ class AssetUpdate(StrictModel):
     asset_type_id: Optional[int] = None
     purchase_date: Optional[date] = None
     placed_in_service_date: Optional[date] = None
-    purchase_price: Optional[Decimal] = None
-    salvage_value: Optional[Decimal] = None
+    purchase_price: Optional[Decimal] = Field(None, max_digits=15, decimal_places=2)
+    salvage_value: Optional[Decimal] = Field(None, max_digits=15, decimal_places=2)
     description: Optional[str] = None
 
 
 class DepreciationRunRequest(StrictModel):
     run_date: date
+    expected_preview_token: Optional[str] = Field(None, pattern=r"^[a-f0-9]{64}$")
 
 
 class DisposalRequest(StrictModel):
     disposal_date: date
-    proceeds: Decimal = Decimal("0")
-    deposit_account_id: int
+    proceeds: Decimal = Field(Decimal("0"), ge=0, max_digits=15, decimal_places=2)
+    deposit_account_id: Optional[int] = None
+    catch_up_depreciation: bool = False
+    expected_preview_token: Optional[str] = Field(None, pattern=r"^[a-f0-9]{64}$")
 
 
 def _type_payload(t: FixedAssetType) -> dict:
@@ -117,6 +125,7 @@ def _type_payload(t: FixedAssetType) -> dict:
         "accumulated_depreciation_account_id": t.accumulated_depreciation_account_id,
         "depreciation_expense_account_id": t.depreciation_expense_account_id,
         "depreciation_method": t.depreciation_method.value,
+        "book_depreciable": t.book_depreciable,
         "effective_life_years": (
             float(t.effective_life_years) if t.effective_life_years else None
         ),
@@ -132,6 +141,7 @@ def _asset_payload(a: FixedAsset, posted: dict | None = None) -> dict:
         "name": a.name,
         "asset_type_id": a.asset_type_id,
         "asset_type_name": a.asset_type.name if a.asset_type else None,
+        "book_depreciable": a.asset_type.book_depreciable if a.asset_type else None,
         "status": a.status.value,
         "purchase_date": a.purchase_date.isoformat(),
         "placed_in_service_date": a.placed_in_service_date.isoformat(),
@@ -184,12 +194,14 @@ def create_type(data: AssetTypeCreate, db: Session = Depends(get_db)):
 
 @router.put("/types/{type_id}")
 def update_type(type_id: int, data: AssetTypeUpdate, db: Session = Depends(get_db)):
-    row = db.get(FixedAssetType, type_id)
+    begin_write(db)
+    row = db.get(FixedAssetType, type_id, with_for_update=True)
     if not row:
         raise HTTPException(status_code=404, detail="Asset type not found")
-    for key, value in reject_null_updates(
-        FixedAssetType, data.model_dump(exclude_unset=True)
-    ).items():
+    fields = reject_null_updates(FixedAssetType, data.model_dump(exclude_unset=True))
+    if "book_depreciable" in fields and fields["book_depreciable"] != row.book_depreciable and db.query(FixedAsset.id).filter_by(asset_type_id=type_id).first():
+        raise HTTPException(409, "An existing asset uses this classification. Create a separate asset type rather than changing its book policy.")
+    for key, value in fields.items():
         setattr(row, key, value)
     db.commit()
     db.refresh(row)
@@ -217,7 +229,8 @@ def get_asset(asset_id: int, db: Session = Depends(get_db)):
 
 @router.post("", status_code=201)
 def create_asset(data: AssetCreate, db: Session = Depends(get_db)):
-    if not db.get(FixedAssetType, data.asset_type_id):
+    begin_write(db)
+    if not db.get(FixedAssetType, data.asset_type_id, with_for_update=True):
         raise HTTPException(status_code=404, detail="Asset type not found")
     check_amounts(data.purchase_price, data.salvage_value)
     service_date = data.placed_in_service_date or data.purchase_date
@@ -252,6 +265,7 @@ def post_purchase(asset_id: int, data: AssetAcquisition, db: Session = Depends(g
         )
     if data.method == "in_books":
         raise HTTPException(status_code=400, detail="Choose how it was paid for.")
+    lock_asset_types(db, [asset])
     atype = asset.asset_type
     if atype and atype.asset_account_id:
         covered, held, _ = books_cover(db, atype.asset_account_id)
@@ -302,6 +316,10 @@ def update_asset(asset_id: int, data: AssetUpdate, db: Session = Depends(get_db)
                 detail="This asset has a depreciation history. Its dates cannot change.",
             )
     purchase_fields = date_fields | {"purchase_price", "asset_type_id"}
+    if changed & {"purchase_price", "asset_type_id"} and (asset.last_depreciation_date or asset.accumulated_depreciation):
+        raise HTTPException(400, "This asset has a depreciation history. Its cost and type cannot change.")
+    if "asset_type_id" in changed and not db.get(FixedAssetType, fields["asset_type_id"], with_for_update=True):
+        raise HTTPException(404, "Asset type not found")
     if changed & purchase_fields and asset.id in acquisition_transactions(
         db, [asset.id]
     ):
@@ -325,7 +343,43 @@ def update_asset(asset_id: int, data: AssetUpdate, db: Session = Depends(get_db)
 
 @router.post("/run-depreciation")
 def depreciation_run(data: DepreciationRunRequest, db: Session = Depends(get_db)):
-    return run_depreciation(db, data.run_date)
+    return run_depreciation(db, data.run_date, data.expected_preview_token)
+
+
+@router.post("/run-depreciation/preview")
+def preview_depreciation(data: DepreciationRunRequest, db: Session = Depends(get_db)):
+    return depreciation_review(db, data.run_date)
+
+
+@router.get("/{asset_id}/book-history")
+def asset_book_history(asset_id: int, db: Session = Depends(get_db)):
+    asset = db.get(FixedAsset, asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found")
+    return book_history(db, asset)
+
+
+@router.get("/{asset_id}/book-projection")
+def asset_book_projection(
+    asset_id: int,
+    first_run_date: date,
+    frequency: Literal["monthly", "quarterly", "annual"] = "monthly",
+    periods: int = Query(12, ge=1, le=120),
+    db: Session = Depends(get_db),
+):
+    asset = db.get(FixedAsset, asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found")
+    return book_projection(db, asset, first_run_date, frequency, periods)
+
+
+@router.post("/{asset_id}/dispose/preview")
+def preview_disposal(asset_id: int, data: DisposalRequest, db: Session = Depends(get_db)):
+    asset = db.get(FixedAsset, asset_id)
+    if not asset:
+        raise HTTPException(404, "Asset not found")
+    return disposal_review(db, asset, data.disposal_date, data.proceeds, data.deposit_account_id,
+                           data.catch_up_depreciation)
 
 
 @router.post("/{asset_id}/dispose")
@@ -334,7 +388,8 @@ def dispose(asset_id: int, data: DisposalRequest, db: Session = Depends(get_db))
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
     return dispose_asset(
-        db, asset, data.disposal_date, data.proceeds, data.deposit_account_id
+        db, asset, data.disposal_date, data.proceeds, data.deposit_account_id,
+        data.catch_up_depreciation, data.expected_preview_token,
     )
 
 
@@ -372,6 +427,11 @@ def reconciliation(db: Session = Depends(get_db)):
         "total_accumulated": sum(r["accumulated_depreciation"] for r in rows),
         "total_book_value": sum(r["book_value"] for r in rows),
     }
+
+
+@router.get("/reports/book-reconciliation")
+def book_reconciliation(db: Session = Depends(get_db)):
+    return register_reconciliation(db)
 
 
 # Nonposting workpaper evidence stays within the existing asset API.
