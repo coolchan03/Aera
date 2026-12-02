@@ -1,0 +1,26 @@
+{
+  "feature_base": "debb21de86fc320a3a220b0303b2af91bb8e98f3",
+  "verified_prior_cumulative": "b93002a7db498c43a0c9e8e63f1f87a72394eabd",
+  "gates": {
+    "M10": {"status":"partial", "implemented":["native cash forecast and source reconciliation","weekly cash movement and ending balances","CSV/Excel/PDF/print parity","booked home-currency values"]},
+    "M11": {"status":"partial", "implemented":["saved financial analysis filters in native report storage","exact fixed-date scenario reopening","individual dated cash movements and detail"], "remaining":["arbitrary formulas","additional dimensions","reusable financial statement snapshots"]},
+    "M12": {"status":"partial", "implemented":["1–26-week cash scenario","same-party credit offsets","due-date delay assumptions","recurring and dated manual cash flows","minimum desired cash and week-end shortfalls","customer/vendor receipt/payment forecast detail"], "remaining":["actual customer profitability and vendor-spending analysis","automated scenario sources","industry benchmarks","budget-cell removal","intraperiod liquidity"]},
+    "M13": {"status":"partial", "note":"Earlier loan features preserved; automatic banking/forecast schedule integration pending"},
+    "M14": {"status":"partial", "note":"Earlier reviewed book asset workflows preserved; statutory depreciation and Taxora exchange pending"},
+    "M15": {"status":"partial", "note":"Earlier mileage evidence preserved; broader expense coverage and Taxora exchange pending"}
+  },
+  "verification": {
+    "new_forecast_cases":57,
+    "new_saved_analysis_cases":16,
+    "prior_analysis_regressions":68,
+    "other_native_regressions":72,
+    "python_passed":213,
+    "javascript_passed":29,
+    "auth_role_case_excluded":1,
+    "actual_pdf_generation":true,
+    "real_migrated_sqlite":true,
+    "schema_migration_added":false,
+    "full_application_acceptance":false
+  },
+  "production_accepted":false
+}

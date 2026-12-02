@@ -30,6 +30,7 @@ router = APIRouter(prefix="/api/saved-reports", tags=["saved-reports"])
 
 
 _ALLOWED_TYPES = {
+    "financial_analysis",  # live analysis filters, including cash scenarios
     "financial_statements",  # dates, basis and reusable plain-text disclosures
     "profit_loss",
     # the by-class grid and one class's own P&L (#232, #235): parameters
@@ -134,10 +135,17 @@ def create_saved_report(data: SavedReportCreate, db: Session = Depends(get_db)):
     if data.report_type == "financial_statements":
         financial_statement_notes(data.parameters or {})
 
+    parameters = data.parameters or {}
+    if data.report_type == "financial_analysis":
+        from app.routes.reports.analysis import validate_saved_analysis
+        if len(data.name.strip()) > 200:
+            raise HTTPException(status_code=422, detail="Report name is limited to 200 characters.")
+        parameters = validate_saved_analysis(db, parameters)
+
     report = SavedReport(
         name=data.name.strip(),
         report_type=data.report_type,
-        parameters=data.parameters or {},
+        parameters=parameters,
     )
     db.add(report)
     db.commit()
@@ -160,12 +168,18 @@ def update_saved_report(
 ):
     report = get_or_404(db, SavedReport, report_id)
     if data.name is not None:
+        if report.report_type == "financial_analysis" and not 1 <= len(data.name.strip()) <= 200:
+            raise HTTPException(status_code=422, detail="Enter a report name of 1–200 characters.")
         report.name = data.name.strip()
     if data.parameters is not None:
         _validate_params_size(data.parameters)
         if report.report_type == "financial_statements":
             financial_statement_notes(data.parameters)
-        report.parameters = data.parameters
+        if report.report_type == "financial_analysis":
+            from app.routes.reports.analysis import validate_saved_analysis
+            report.parameters = validate_saved_analysis(db, data.parameters)
+        else:
+            report.parameters = data.parameters
     db.commit()
     db.refresh(report)
     return report
