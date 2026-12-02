@@ -79,7 +79,7 @@ const FastRack = {
         { id: 'bank_rules', label: 'Bank Rules', kind: 'nav', target: '#/bank-rules', page: 'bank-rules' },
         { id: 'fixed_assets', label: 'Fixed Assets', kind: 'nav', target: '#/fixed-assets', page: 'fixed-assets' },
         { id: 'vehicle_mileage', label: 'Vehicles & Mileage', kind: 'nav', target: '#/vehicle-mileage', page: 'vehicle-mileage' },
-        { id: 'loan_planning', label: 'Loan schedules', kind: 'nav', target: '#/loan-planning', page: 'loan-planning', write: true },
+        { id: 'loan_planning', label: 'Loan schedules', kind: 'nav', target: '#/loan-planning', page: 'loan-planning' },
         { id: 'opening_balances', label: 'Opening Balances', kind: 'nav', target: '#/opening-balances', page: 'opening-balances', write: true },
         { id: 'migrate', label: 'Migrate Data', kind: 'nav', target: '#/migrate', page: 'migrate', write: true },
         { id: 'deposits', label: 'Make Deposits', kind: 'nav', target: '#/deposits', page: 'deposits' },

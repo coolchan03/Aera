@@ -1,0 +1,13 @@
+{
+  "cycle": 5,
+  "base_commit": "c6796862d635efc04c8c3f2019b76e6839d9b2a5",
+  "previous_cumulative": "80ca2c8655520e61c7d60353c6b86f7e6c002807",
+  "milestones": {
+    "M10-M12": {"status": "partial", "note": "Prior reporting retained; no reporting changes this cycle"},
+    "M13": {"status": "partial", "implemented": ["saved profile terms", "immutable revisions", "archive/reactivate", "regenerate and fingerprint", "dated lender balance check", "conservative bank allocation proposal", "native controls"], "pending": ["A2 consumer UI and operator allocation workflow integration", "attachment evidence and full reconciliation workflow", "full authenticated role/runtime verification", "PostgreSQL and encrypted company migration verification"]},
+    "M14": {"status": "partial", "note": "Existing asset evidence retained; depreciation calculation and disposal still pending"},
+    "M15": {"status": "partial", "note": "Existing vehicle workflow retained; wider GL coverage and complete Taxora exchange pending"}
+  },
+  "tests": {"python_passed": 73, "node_passed": 26, "browser_skipped": 3, "browser_skip_reason": "ERR_BLOCKED_BY_ADMINISTRATOR", "focused_total_passed": 99, "full_app": "not run", "migration": "passed SQLite disposable database upgrade/empty downgrade/re-upgrade/populated downgrade refusal and ORM columns"},
+  "release_accepted": false
+}
