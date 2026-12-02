@@ -2140,7 +2140,38 @@ const ReportsPage = {
         const zeroOpts = ReportsPage._hideZeroOpts(prefill);
         const opts = { params: { ...sortOpts.params, ...basisOpts.params, ...zeroOpts.params }, toolbar: sortOpts.toolbar + basisOpts.toolbar + zeroOpts.toolbar };
         const bsParams = { ...opts.params, ...ReportsPage._compareParams(prefill) };
+        if (prefill && typeof prefill.years === 'string' && prefill.years.trim()) {
+            bsParams.years = prefill.years;
+            delete bsParams.compare; delete bsParams.hide_changes;
+        }
+        const yearsBox = `<div class="form-group">
+            <label for="bs-year-ends">Year-end columns (optional)</label>
+            <input type="text" id="bs-year-ends" maxlength="360" value="${escapeHtml(bsParams.years || '')}"
+                placeholder="2022, 2024, 2025" aria-describedby="bs-year-ends-help"
+                onchange="ReportsPage.setBalanceYears(this.value)">
+            <small id="bs-year-ends-help">Comma-separated calendar years. Clear for a single date or prior-year comparison.</small>
+        </div>`;
         await ReportsPage.openPeriodModal(T("Balance Sheet"), ReportsPage.defaultPeriod(), async (_period, params, live) => {
+
+            const selected = Boolean(live.years);
+            for (const id of ['report-period-select','report-custom-start','report-custom-end']) {
+                const field = $('#' + id);
+                if (field) field.disabled = selected;
+            }
+            if (selected) for (const id of ['report-period-prev','report-period-next']) {
+                const field = $('#' + id);
+                if (field) field.disabled = true;
+            }
+            const cmpBox = $('#cmp-prior');
+            if (cmpBox) {
+                cmpBox.disabled = selected;
+                if (selected) cmpBox.checked = false;
+            }
+            if (selected) {
+                delete live.compare; delete live.hide_changes;
+                ReportsPage._cmpSync(live);
+                return ReportsPage._balanceYearEnds(params.as_of_date, live);
+            }
             const cmp = live.compare === 'prior_year';
             const show = !live.hide_changes;
             ReportsPage._cmpSync(live);
@@ -2201,9 +2232,52 @@ const ReportsPage = {
                         ${total(T('Liabilities + Equity'), data.total_liabilities + data.total_equity, (p.total_liabilities || 0) + (p.total_equity || 0), 'font-weight:700; background:var(--primary-light);')}
                     </tbody>
                 </table></div>`;
-        }, "As Of", true, { reportType: 'balance_sheet', view: 'balance-sheet', prefill, params: bsParams, toolbar: opts.toolbar + ReportsPage._compareToolbar(bsParams, 'Compare to same date last year'), wide: bsParams.compare === 'prior_year' });
+        }, "As Of", true, { reportType: 'balance_sheet', view: 'balance-sheet', prefill, params: bsParams, toolbar: opts.toolbar + yearsBox + ReportsPage._compareToolbar(bsParams, 'Compare to same date last year'), wide: bsParams.compare === 'prior_year' || !!bsParams.years, afterRender: () => { if (bsParams.years) ReportsPage._gridFit(); } });
     },
 
+
+    setBalanceYears(value) {
+        const years = String(value || '').trim();
+        if (years) {
+            ReportsPage.setParam('compare', '', false);
+            ReportsPage.setParam('hide_changes', '', false);
+        }
+        ReportsPage.setParam('years', years, true);
+    },
+
+    async _balanceYearEnds(asOf, live) {
+        const qs = `as_of_date=${asOf}${ReportsPage._sortQs(live)}&years=${encodeURIComponent(live.years)}`;
+        const data = await API.get(`/reports/balance-sheet?${qs}`);
+        ReportsPage._viewReturn['balance-sheet'] = {
+            ...ReportsPage._cmpKeep(live), basis: data.basis, as_of_date: asOf
+        };
+        const modal = $('#modal');
+        if (modal) modal.classList.add('modal--wide');
+        if (window.App && App.syncBack) App.syncBack();
+        const columns = data.columns;
+        const head = columns.map(c => `<th scope="col" class="amount">${escapeHtml(c.as_of_date)}</th>`).join('');
+        const notes = (data.basis_notes || []).map(n => `<p>${escapeHtml(n)}</p>`).join('');
+        const rows = data.rows.map(r => {
+            const summary = ['section', 'heading', 'subtotal', 'total', 'grand-total'].includes(r.kind);
+            const depth = Math.max(0, Math.min(12, Number(r.depth) || 0));
+            const cells = columns.map((c,i) => {
+                if (!r.amounts) return '<td></td>';
+                const value = formatCurrency(r.amounts[i]);
+                if (!r.account_id) return `<td class="amount">${value}</td>`;
+                const args = [r.account_id, r.label, null, c.as_of_date, null, null, 'balance-sheet', {basis:data.basis}].map(v=>JSON.stringify(v)).join(',');
+                const call = escapeHtml(`ReportsPage.openDrillDown(${args})`);
+                return `<td class="amount"><a class="grid-link" href="javascript:void(0)" onclick="${call}">${value}</a></td>`;
+            }).join('');
+            return `<tr${summary ? ' style="font-weight:600;"' : ''}><th scope="row" style="padding-left:${12+depth*18}px;">${escapeHtml(r.label)}</th>${cells}</tr>`;
+        }).join('');
+        return `${ReportsPage._exportButtons('balance-sheet', qs)}
+            <p>${escapeHtml(data.period_description)}</p>
+            <p>Each column is a separate year-end balance. Select an account amount to view its register through that date.</p>
+            ${notes}
+            <div class="table-container table-container--scroll grid-scroll" id="grid-scroll" tabindex="0" role="region" aria-label="Balance Sheet by Year End">
+                <table class="pivot-grid"><thead><tr><th scope="col">Account</th>${head}</tr></thead><tbody>${rows}</tbody></table>
+            </div>`;
+    },
     async salesTax(prefill) {
         const basisOpts = ReportsPage._basisOpts(prefill);
         await ReportsPage.openPeriodModal("Sales Tax Report", ReportsPage.defaultPeriod(), async (_period, range, params) => {
@@ -4847,9 +4921,11 @@ ReportsPage._exportButtons = function (path, qs, kinds = ['pdf', 'csv']) {
     const pdf = kinds.includes('pdf') ? `<button class="btn btn-sm btn-secondary" onclick="window.open('/api/reports/${path}/print?${qs}','_blank')">Print</button>
         <button class="btn btn-sm btn-secondary" onclick="window.open('/api/reports/${path}/pdf?${qs}','_blank')">Save PDF</button>` : '';
     const csv = kinds.includes('csv') ? `<button class="btn btn-sm btn-secondary" onclick="window.open('/api/reports/${path}/csv?${qs}','_blank')">Save CSV</button>` : '';
+    const xlsx = ['profit-loss','balance-sheet'].includes(path) && kinds.includes('csv') ? `<button class="btn btn-sm btn-secondary" onclick="window.open('/api/reports/${path}/xlsx?${qs}','_blank')">Save Excel</button>` : '';
     return `<div style="text-align:right; margin-bottom:6px; margin-left:auto;">
         ${pdf}
         ${csv}
+        ${xlsx}
     </div>`;
 };
 

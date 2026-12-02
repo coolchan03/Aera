@@ -536,6 +536,10 @@ def profit_loss_by_class_csv(
         period += f" ({filtered_phrase(data, columns)})"
     if data.get("basis") == "cash":
         period += " (cash basis)"
+    if data.get("selected_years") and data.get("exclude_adjusting"):
+        period += " (adjusting entries left out)"
+    if data.get("selected_years") and data.get("hide_zero"):
+        period += " (zero balances hidden)"
     _preamble(w, company, data.get("report_name") or words("P&L by Class"), period)
     from app.routes.reports.financial import _grid_layout
 
@@ -696,6 +700,8 @@ def balance_sheet_csv(
     does. With a prior-year comparison (`prior` on the data) each row also
     carries Prior year, and $ Change and % Change unless show_changes is
     off."""
+    if data.get("selected_years"):
+        return balance_sheet_grid_csv(data, company, words)
     prior = data.get("prior")
     p_tot = prior or {}
     out = io.StringIO()
@@ -758,6 +764,22 @@ def balance_sheet_csv(
         )
         + [""]
     )
+    return out.getvalue()
+
+
+def balance_sheet_grid_csv(data, company, words):
+    out = io.StringIO()
+    writer = _SafeWriter(out)
+    period = data["period_description"]
+    if data["basis_notes"]:
+        period += " | " + " | ".join(data["basis_notes"])
+    _preamble(writer, company, words("Balance Sheet")+" by Year End", period)
+    columns = data["columns"]
+    writer.writerow(["Section", "Account number", "Account name"]+
+                    [c["as_of_date"] for c in columns]+["Type"])
+    for r in data["rows"]:
+        figures = [""]*len(columns) if r["amounts"] is None else [_money(x) for x in r["amounts"]]
+        writer.writerow([r["section"], r["account_number"], "  "*r["depth"]+r["label"]]+figures+[r["side"]])
     return out.getvalue()
 
 

@@ -1,12 +1,15 @@
-# A1 progress — cycle 2
+# A1 financial features — cycle 3
+Parent: 1eb07dda1ad05fe09e706f2e691ba29a04255aeb (cycle 2); recovered SlowBooks + Aera base e54fd31044f106c6f4d38bb81ebf16ee567410c6; upstream 9b7ae33a87ba53f60f84426cc2724f3b99b56637.
 
-Base target: recovered SlowBooks v2.32.0 + eight Aera patches, commit e54fd31044f106c6f4d38bb81ebf16ee567410c6, tree 3f12e7303f473c7286cdda4a8d94672113a4edfa.
+## Implemented
+- Integrated the latest hash-verified cycle-2 XLSX follow-up, including P&L workbook download, precision handling, CSV parity, stable selected-year filenames and export metadata.
+- Added selected nonconsecutive calendar year-end Balance Sheet columns with independent as-of balances, computed equity line identity, per-date cash/accrual selection and basis notes.
+- Reused the native _bs_period and existing _bs_layout/family_rows. No summation of stocks, no duplicate posting engine, no persistence changes or migration.
+- Added existing report modal control, saved report parameters, individual account drill links and CSV/PDF/print/XLSX routes. PDF section grids paginate by the existing column cap. Excel works for single-date, prior-year and selected-date balance sheets.
+- Retained four HTTP/database acceptance tests and six workbook regressions.
 
-New work: selected-year P&L comparisons; disjoint totals and explicit period metadata; saved report and export wiring; proposed fix for single-account adjusting-entry drill-down parity. Changes are supplied as an anchor-validated integration installer for the isolated A1 branch. No ledger posting changes or schema migration. No other agent workspace modified.
+## Verified
+On P: five new standalone balance comparison tests passed; exact extracted balance_sheet route with real family_rows and synthetic period callbacks passed for both bases; exact CSV and PDF-section contracts passed; Node selected-year balance UI contract passed. Cumulative previous P&L UI and new balance UI probes also passed. All candidate source edit anchors and Python AST/Node syntax checked. In the temporary environment: 12 workbook unit tests passed (six P&L regressions, six new Balance Sheet cases); tested workbook source SHA256 922c7cfe8d50afb6095008fed4c41c3122e31b2c21861081f28f98da80963103 matches P: candidate. These checks are not a real database or browser run.
 
-Verification: six standalone selected-year parser/aggregation tests passed in temporary environment. Python sources parse; Node test source syntax verified. Integrated HTTP, PDF, browser and database suites have not yet run. The New Tunnel intermittently disconnected and P: Git checkout and shared pytest dependencies were not verified. Do not count M10–M15 as accepted. A1 work must be installed and tested in the recovered branch before merging.
-
-Existing recovery: prior contiguous annual P&L, statement notes and fixed-asset service dates retained by base. Loan, mileage and improvements not located in recovered eight-patch archive; further recovery required.
-
-## P: validation receipt
-Transferred package SHA-256 f36ba580da9c3c4bef31418f21c6f1b132d4820f2aff3088f0ce005f80c8fbff. Exact four source blobs recovered from the verified base commit, all edit anchors and Python AST checks passed, Node syntax check passed, six Python unit tests and one JavaScript report-view contract passed on P:. Full HTTP/DB/PDF/browser tests remain pending because the recovered dependency environment is incomplete. The isolated feature ref is created using a separate index to avoid interfering with the ongoing A1 checkout. No release or central merge.
+## Remaining
+Full HTTP/DB/PDF rendering/browser/desktop tests pending: existing test runtime lacks pytest, FastAPI, SQLAlchemy and openpyxl. No whole milestone marked accepted. No shared migration or central integration. Individual BS drill links use the native fiscal-year opening balance + movements, not a cross-date total. Loan, mileage and improvements recovery still outstanding. Other agents' workspaces untouched. No push or release.

@@ -12,6 +12,10 @@ from app.models.transactions import Transaction, TransactionLine
 from app.routes.reports._router import router
 from app.schemas.common import BIGINT_MAX, BIGINT_MIN
 from app.services import cash_basis
+from app.services.a1_balance_columns import (
+    year_end_columns, combine_snapshots, grid_rows as balance_grid_rows,
+    report_period as balance_report_period, note_lines as balance_note_lines,
+)
 from app.services.a1_report_periods import (
     selected_year_columns, selected_period_summary, selected_period_label,
 )
@@ -894,6 +898,8 @@ def balance_sheet(
     ] = None,
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
+    years: Annotated[Optional[str], Query(max_length=360,
+        description="Comma-separated calendar year-end snapshots")] = None,
 ):
     _check_compare(compare)
     basis = cash_basis.resolve_basis(db, basis if isinstance(basis, str) else None)
@@ -906,6 +912,26 @@ def balance_sheet(
 
     def period(as_of):
         return _bs_period(db, as_of, sort, t, chart, basis, hide_zero)
+
+    if isinstance(years, str):
+        if compare:
+            raise HTTPException(status_code=400, detail="Year-end columns cannot be combined with prior-year comparison")
+        try:
+            columns = year_end_columns(years)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        snapshots = [period(date.fromisoformat(c["as_of_date"])) for c in columns]
+        data, keys = combine_snapshots(columns, snapshots, _BS_TOTALS)
+        _name_prior_years(data, t)
+        _bs_layout(db, data, chart, figure_keys=keys)
+        return {
+            "as_of_date": data["as_of_date"], "basis": basis,
+            "sort": sort, "hide_zero": hide_zero,
+            "selected_years": [c["name"] for c in columns],
+            "columns": data["columns"], "rows": balance_grid_rows(data, keys, t),
+            "period_description": balance_report_period(data),
+            "basis_notes": balance_note_lines(data),
+        }
 
     if compare == "prior_year":
         data = _bs_with_prior(
@@ -1076,7 +1102,7 @@ def _bs_period(
     }
 
 
-def _bs_layout(db, data: dict, chart: dict) -> dict:
+def _bs_layout(db, data: dict, chart: dict, figure_keys=None) -> dict:
     """The Balance Sheet's groups (#390) beside its flat lists: for assets
     and liabilities, [{heading, total_key, lines, tree}] in print order, so
     the screen, the PDF and the CSV classify nothing. The flat lists stay
@@ -1092,7 +1118,7 @@ def _bs_layout(db, data: dict, chart: dict) -> dict:
     synthetic Net Income line (no account) prints last, as it came."""
     order = _account_order(db, data.get("sort") or "number", chart)
     accounts = account_chart(index=chart)
-    keys = ("amount", "prior_amount") if data.get("prior") else ("amount",)
+    keys = figure_keys or (("amount", "prior_amount") if data.get("prior") else ("amount",))
     placed = bs_print_details(index=chart)
     spot = {
         aid: bs_group_of(row[3], placed.get(aid) or row[4])
@@ -2554,6 +2580,10 @@ def _grid_sections(data: dict, title: str, columns: list, t=None) -> list[dict]:
         period = data.get("period_description") or f"{data['start_date']} — {data['end_date']}"
         if data.get("basis") == "cash":
             period += " (cash basis)"
+        if data.get("selected_years") and data.get("exclude_adjusting"):
+            period += " (adjusting entries left out)"
+        if data.get("selected_years") and data.get("hide_zero"):
+            period += " (zero balances hidden)"
         if len(pages) > 1:
             period += (
                 f" · columns {idx[0] + 1}–{idx[-1] + 1} of {len(columns)}"
@@ -2810,6 +2840,10 @@ def _pl_filename(data: dict, t, ext: str, by: str | None = None) -> str:
     name = t.slug("Profit & Loss")
     if by:
         name += f"-by-{by}"
+    if data.get("selected_years"):
+        from hashlib import sha256
+        suffix = sha256(",".join(data["selected_years"]).encode("ascii")).hexdigest()[:12]
+        name += f"-{suffix}"
     if data.get("class_name"):
         name += "_" + (t.slug(data["class_name"]) or "class")
     return f"{name}_{data['start_date']}_{data['end_date']}.{ext}"
@@ -3267,8 +3301,6 @@ def profit_loss_csv_route(
     hide_zero: bool = _HIDE_ZERO,
     years: Optional[str] = Query(default=None, max_length=360),
 ):
-    from app.services.ledger_exports import profit_loss_by_class_csv, profit_loss_csv
-
     data = profit_loss(
         start_date,
         end_date,
@@ -3282,25 +3314,54 @@ def profit_loss_csv_route(
         basis=basis,
         hide_zero=hide_zero,
     )
+    text, filename = _profit_loss_export_text(data, db, layout, hide_changes, "csv")
+    return _csv_download(text, filename, request)
+
+
+def _profit_loss_export_text(data, db, layout, hide_changes, extension):
+    from app.services.ledger_exports import profit_loss_by_class_csv, profit_loss_csv
+
     t = terms_from_db(db)
     if data.get("columns_by"):
-        # by month, quarter or year: the by-class grid's spreadsheet
         data["report_name"] = _pl_columns_title(data, t)
-        data["dimension"] = {"month": "Month", "quarter": "Quarter", "year": "Year", "selected_years": "Year"}[
-            data["columns_by"]
-        ]
-        return _csv_download(
-            profit_loss_by_class_csv(
-                data, data["columns"], _company_name(db), t, layout=layout
-            ),
-            _pl_filename(data, t, "csv", data["columns_by"]),
-            request,
-        )
-    return _csv_download(
-        profit_loss_csv(data, _company_name(db), t, show_changes=not hide_changes),
-        _pl_filename(data, t, "csv"),
-        request,
-    )
+        data["dimension"] = {"month": "Month", "quarter": "Quarter", "year": "Year", "selected_years": "Year"}[data["columns_by"]]
+        return (profit_loss_by_class_csv(data, data["columns"], _company_name(db), t, layout=layout),
+                _pl_filename(data, t, extension, data["columns_by"]))
+    return (profit_loss_csv(data, _company_name(db), t, show_changes=not hide_changes),
+            _pl_filename(data, t, extension))
+
+
+@router.get("/profit-loss/xlsx")
+def profit_loss_xlsx_route(
+    request: Request,
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    class_id: Optional[int] = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    db: Session = Depends(get_db),
+    sort: str = _SORT_QUERY,
+    exclude_adjusting: bool = _EXCLUDE_ADJUSTING,
+    compare: Optional[str] = Query(default=None),
+    hide_changes: bool = Query(default=False),
+    columns: Optional[str] = Query(default=None),
+    basis: str = _BASIS_QUERY,
+    hide_zero: bool = _HIDE_ZERO,
+    years: Optional[str] = Query(default=None, max_length=360),
+):
+    from fastapi.responses import Response
+    from app.services.a1_report_workbook import profit_loss_workbook, MIME_XLSX
+    from app.services.request_utils import content_disposition
+
+    data = profit_loss(start_date, end_date, db, class_id=class_id, sort=sort,
+                       exclude_adjusting=exclude_adjusting, compare=compare,
+                       columns=columns, basis=basis, hide_zero=hide_zero, years=years)
+    text, filename = _profit_loss_export_text(data, db, "wide", hide_changes, "xlsx")
+    try:
+        binary = profit_loss_workbook(text)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    disposition = "inline" if request.headers.get("X-Slowbooks-Desktop") else "attachment"
+    return Response(content=binary, media_type=MIME_XLSX,
+                    headers={"Content-Disposition": content_disposition(filename, disposition)})
 
 
 @router.get("/balance-sheet/csv")
@@ -3313,18 +3374,88 @@ def balance_sheet_csv_route(
     hide_changes: bool = Query(default=False),
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
+    years: Optional[str] = Query(default=None, max_length=360),
 ):
     from app.services.ledger_exports import balance_sheet_csv
 
     data = balance_sheet(
-        as_of_date, db, sort=sort, compare=compare, basis=basis, hide_zero=hide_zero
+        as_of_date, db, sort=sort, compare=compare, basis=basis, hide_zero=hide_zero, years=years
     )
     t = terms_from_db(db)
     return _csv_download(
         balance_sheet_csv(data, _company_name(db), t, show_changes=not hide_changes),
-        f"{t.slug('Balance Sheet')}_{data['as_of_date']}.csv",
+        _bs_export_filename(data, t, "csv"),
         request,
     )
+
+
+def _bs_export_filename(data, t, extension):
+    name = t.slug("Balance Sheet")
+    if data.get("selected_years"):
+        from hashlib import sha256
+        suffix = sha256(",".join(data["selected_years"]).encode("ascii")).hexdigest()[:12]
+        name += "-year-ends-" + suffix
+    return f"{name}_{data['as_of_date']}.{extension}"
+
+
+@router.get("/balance-sheet/xlsx")
+def balance_sheet_xlsx_route(
+    request: Request,
+    as_of_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+    sort: str = _SORT_QUERY,
+    compare: Optional[str] = Query(default=None),
+    hide_changes: bool = Query(default=False),
+    basis: str = _BASIS_QUERY,
+    hide_zero: bool = _HIDE_ZERO,
+    years: Optional[str] = Query(default=None, max_length=360),
+):
+    from fastapi.responses import Response
+    from app.services.ledger_exports import balance_sheet_csv
+    from app.services.a1_report_workbook import balance_sheet_workbook, MIME_XLSX
+    from app.services.request_utils import content_disposition
+
+    data = balance_sheet(as_of_date, db, sort=sort, compare=compare, basis=basis,
+                         hide_zero=hide_zero, years=years)
+    t = terms_from_db(db)
+    text = balance_sheet_csv(data, _company_name(db), t, show_changes=not hide_changes)
+    try:
+        binary = balance_sheet_workbook(text)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    disposition = "inline" if request.headers.get("X-Slowbooks-Desktop") else "attachment"
+    return Response(content=binary, media_type=MIME_XLSX,
+                    headers={"Content-Disposition": content_disposition(_bs_export_filename(data, t, "xlsx"), disposition)})
+
+
+def _bs_grid_sections(data, t):
+    columns = data["columns"]
+    pages = []
+    for start in range(0, len(columns), GRID_COLUMNS_PER_PAGE):
+        stop = min(start + GRID_COLUMNS_PER_PAGE, len(columns))
+        cols = columns[start:stop]
+        rows = []
+        for r in data["rows"]:
+            values = r["amounts"]
+            cells = [""]*len(cols) if values is None else [_money(x) for x in values[start:stop]]
+            row = {"cells": [r["label"]]+cells, "indent": r["depth"]}
+            if r["kind"] in ("section", "subtotal", "total"):
+                row["style"] = "subtotal"
+            elif r["kind"] == "heading":
+                row["style"] = "group"
+            elif r["kind"] == "grand-total":
+                row["style"] = "grand-total"
+            rows.append(row)
+        period = "Year-end snapshots; " + data["basis"] + " basis (not additive)"
+        if data["hide_zero"]:
+            period += "; zero balances hidden"
+        if len(columns) > len(cols):
+            period += f"; columns {start+1}-{stop} of {len(columns)}"
+        notes = [c["as_of_date"]+": "+c["basis_note"] for c in cols if c.get("basis_note")]
+        pages.append({"title": t("Balance Sheet")+" by Year End", "period": period,
+                      "columns": ["Account"]+[c["as_of_date"] for c in cols],
+                      "rows": rows, "note": " | ".join(notes) or None})
+    return pages
 
 
 @router.get("/balance-sheet/pdf")
@@ -3336,16 +3467,15 @@ def balance_sheet_pdf(
     hide_changes: bool = Query(default=False),
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
+    years: Optional[str] = Query(default=None, max_length=360),
 ):
     data = balance_sheet(
-        as_of_date, db, sort=sort, compare=compare, basis=basis, hide_zero=hide_zero
+        as_of_date, db, sort=sort, compare=compare, basis=basis, hide_zero=hide_zero, years=years
     )
     t = terms_from_db(db)
-    return _pdf_response(
-        [_bs_section(data, t, show_changes=not hide_changes)],
-        db,
-        f"{t.slug('Balance Sheet')}_{data['as_of_date']}.pdf",
-    )
+    selected = bool(data.get("selected_years"))
+    sections = _bs_grid_sections(data, t) if selected else [_bs_section(data, t, show_changes=not hide_changes)]
+    return _pdf_response(sections, db, _bs_export_filename(data, t, "pdf"), landscape=selected)
 
 
 @router.get("/financial-statements/pdf")
