@@ -111,6 +111,7 @@ const App = {
         '/budgets':       { page: 'budgets',         label: 'Budget vs Actual',   render: () => BudgetsPage.render() },
         '/bank-rules':    { page: 'bank-rules',      label: 'Bank Rules',         render: () => BankRulesPage.render() },
         '/fixed-assets':  { page: 'fixed-assets',    label: 'Fixed Assets',       render: () => FixedAssetsPage.render() },
+        '/vehicle-mileage': { page: 'vehicle-mileage', label: 'Vehicles & Mileage', render: (_id, query) => VehicleMileagePage.render(query) },
         '/migrate':       { page: 'migrate',         label: 'Migrate Data',       render: () => MigrationPage.render() },
         '/xero-import':   { page: 'migrate',         label: 'Migrate Data',       render: () => MigrationPage.render('xero') },
         '/myob-import':   { page: 'migrate',         label: 'Migrate Data',       render: () => MigrationPage.render('myob') },

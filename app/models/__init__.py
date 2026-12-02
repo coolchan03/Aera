@@ -32,6 +32,9 @@ from app.models.trade_packages import (  # noqa: F401 — registers the tables
     TradePackageSection,
 )
 from app.models.fixed_assets import FixedAsset, FixedAssetType  # noqa: F401
+from app.models.vehicle_mileage import (  # noqa: F401
+    Vehicle, VehicleTrip, VehicleAnnualOdometer, VehicleExpenseLink,
+)
 from app.models.in_kind import InKindGift, InKindGiftLine  # noqa: F401
 from app.models.nonprofit import (  # noqa: F401 — registers the tables
     AllocationRule,
