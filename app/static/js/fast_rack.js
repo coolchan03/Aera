@@ -90,6 +90,7 @@ const FastRack = {
         { id: 'releases', label: 'Releases from Restriction', kind: 'nav', target: '#/releases', page: 'releases', nonprofit: true },
         { id: 'functional_allocations', label: 'Functional Allocations', kind: 'nav', target: '#/functional-allocations', page: 'functional-allocations', nonprofit: true },
         { id: 'budgets', label: 'Budgets', kind: 'nav', target: '#/budgets', page: 'budgets' },
+        { id: 'financial_analysis', label: 'Financial analysis', kind: 'nav', target: '#/financial-analysis', page: 'financial-analysis' },
         { id: 'reports', label: 'Reports', kind: 'nav', target: '#/reports', page: 'reports' },
         { id: 'analytics', label: 'Analytics & AI', kind: 'nav', target: '#/analytics', page: 'analytics' },
         { id: 'tax', label: 'Tax Reports', kind: 'nav', target: '#/tax', page: 'tax' },

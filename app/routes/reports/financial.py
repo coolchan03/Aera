@@ -4,7 +4,8 @@ from typing import Annotated, Optional
 
 from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
-from sqlalchemy import func as sqlfunc, or_
+from sqlalchemy import BigInteger, cast, func as sqlfunc, or_
+from sqlalchemy.exc import OperationalError
 
 from app.database import get_db
 from app.models.accounts import Account, AccountType, DetailType
@@ -205,6 +206,7 @@ def _totals_by_account(
     exclude_adjusting=False,
     chart: dict | None = None,
     basis: str = "accrual",
+    exact_amounts=False,
 ):
     """Return a list of {account_id, account_name, account_number,
     detail_type, amount} rows where amount is signed by the account type's
@@ -215,15 +217,25 @@ def _totals_by_account(
     for any line — Phase 11 drill-down support. `exclude_adjusting` leaves
     the adjusting entries (#341) out, for the figures before them. `basis`
     picks the reading of the ledger (#483): accrual, or cash.
+    The optional exact reading keeps cents in Decimal through the native
+    statement calculation. SQLite accumulates integer cents rather than
+    binary floating-point totals; existing report clients keep their types.
     """
+    integer_cents = exact_amounts and db.get_bind().dialect.name == "sqlite"
+
+    def summed(column):
+        if integer_cents:
+            column = cast(sqlfunc.round(column * 100, 0), BigInteger)
+        return sqlfunc.coalesce(sqlfunc.sum(column), 0)
+
     q = (
         db.query(
             Account.id,
             Account.name,
             Account.account_number,
             Account.detail_type,
-            sqlfunc.coalesce(sqlfunc.sum(TransactionLine.debit), 0),
-            sqlfunc.coalesce(sqlfunc.sum(TransactionLine.credit), 0),
+            summed(TransactionLine.debit),
+            summed(TransactionLine.credit),
         )
         .join(TransactionLine, TransactionLine.account_id == Account.id)
         .join(Transaction, TransactionLine.transaction_id == Transaction.id)
@@ -243,8 +255,16 @@ def _totals_by_account(
 
     rows = []
     chart = chart if chart is not None else _chart_index(db)
-    for acct_id, name, number, detail, dr, cr in q.all():
+    try:
+        balances = q.all()
+    except OperationalError as exc:
+        if integer_cents and "integer overflow" in str(exc.orig).lower():
+            raise ValueError("Ledger sum exceeds the SQLite exact-cent range; use a smaller report scope.") from exc
+        raise
+    for acct_id, name, number, detail, dr, cr in balances:
         amount = (dr - cr) if acct_type in _DEBIT_NORMAL else (cr - dr)
+        if integer_cents:
+            amount = Decimal(amount) / 100
         path, label = _account_words(chart, acct_id)
         rows.append(
             {
@@ -254,7 +274,7 @@ def _totals_by_account(
                 "account_path": path or name,
                 "account_label": label or name,
                 "detail_type": detail,
-                "amount": float(amount),
+                "amount": Decimal(str(amount)) if exact_amounts else float(amount),
             }
         )
     rows.sort(key=_account_order(db, sort, chart))
@@ -562,6 +582,7 @@ def _pl_period(
     chart,
     basis="accrual",
     hide_zero=False,
+    exact_amounts=False,
 ):
     """One period's P&L figures, before the layout. `hide_zero` (#625)
     leaves out an account that nets to nothing for the period, after the
@@ -578,6 +599,7 @@ def _pl_period(
             exclude_adjusting,
             chart,
             basis,
+            exact_amounts=exact_amounts,
         )
 
     income, other_income = _split_other(
@@ -941,7 +963,7 @@ def _name_prior_years(data: dict, t) -> dict:
 
 
 def _bs_period(
-    db, as_of_date, sort, t, chart, basis="accrual", hide_zero=False
+    db, as_of_date, sort, t, chart, basis="accrual", hide_zero=False, exact_amounts=False
 ) -> dict:
     """One date's Balance Sheet figures, before the layout. `hide_zero`
     (#625) leaves out an account that stands at zero on the date, after
@@ -951,7 +973,8 @@ def _bs_period(
 
     def totals(acct_type, order="number"):
         return _totals_by_account(
-            db, acct_type, date_end=as_of_date, sort=order, chart=chart, basis=basis
+            db, acct_type, date_end=as_of_date, sort=order, chart=chart, basis=basis,
+            exact_amounts=exact_amounts,
         )
 
     # a default-typed sub-account prints in its parent's group (2.28.0):
@@ -985,6 +1008,7 @@ def _bs_period(
                 date_end=date_end,
                 chart=chart,
                 basis=basis,
+                exact_amounts=exact_amounts,
             )
             return round(sum(r["amount"] for r in rows), 2)
 
@@ -1023,14 +1047,14 @@ def _bs_period(
                 "account_number": None,
                 "account_path": words,
                 "account_label": words,
-                "amount": float(amount),
+                "amount": Decimal(str(amount)) if exact_amounts else float(amount),
             }
         ]
     total_equity = round(total_equity + net_income, 2)
 
     group_totals = {
-        **bs_group_totals(assets, "assets"),
-        **bs_group_totals(liabilities, "liabilities"),
+        **bs_group_totals(assets, "assets", exact_amounts=exact_amounts),
+        **bs_group_totals(liabilities, "liabilities", exact_amounts=exact_amounts),
     }
     if hide_zero:
         assets = _with_figures(assets)
