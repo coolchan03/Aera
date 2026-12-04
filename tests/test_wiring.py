@@ -298,6 +298,15 @@ def test_collector_finds_something():
 # - Background utilities (gross-up, classify) are invoked from server code
 # - One-shot seeds run once during setup, not from the running SPA
 # - Legacy paths superseded by newer endpoints (kept for backwards compat)
+# Routes that DO have a caller, but the caller builds the URL from a variable
+# this scanner cannot resolve. Each is named with its call site so the gap is
+# visible; a route here is wired, not intentionally unused.
+_SCANNER_LIMIT_ROUTES: set[tuple[str, str]] = {
+    ("POST", "/api/fixed-assets/run-depreciation/preview"),  # fixed_assets.js: this.reviewPath(s)+'/preview'
+    ("POST", "/api/fixed-assets/{asset_id}/dispose/preview"),  # fixed_assets.js: this.reviewPath(s)+'/preview'
+    ("POST", "/api/banking/transactions/{txn_id}/loan-payment/preview"),  # banking.js: `${ctx.path}/preview`
+}
+
 _INTENTIONAL_BACKEND_ONLY: set[tuple[str, str]] = {
     ("POST", "/api/mercury/webhook"),  # signed balance events from Mercury
     ("POST", "/api/stripe/webhook"),  # legacy alias for provider webhook
@@ -388,7 +397,7 @@ def test_no_orphan_backend_routes(app_routes):
         rpath = "/".join(rsegs)
         if not rpath.startswith("/api/"):
             continue
-        if (method, rpath) in _INTENTIONAL_BACKEND_ONLY:
+        if (method, rpath) in _INTENTIONAL_BACKEND_ONLY or (method, rpath) in _SCANNER_LIMIT_ROUTES:
             continue
         if "/portal/" in rpath:
             continue
