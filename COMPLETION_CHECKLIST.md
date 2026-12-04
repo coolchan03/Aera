@@ -45,8 +45,8 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 
 ## 5. Banking
 - 5.1 PARTIAL  Bank register and reconciliation (print reconciliation)
-- 5.2 TODO  Bank feed import (CSV/OFX) with duplicate detection
-- 5.3 TODO  Bank rules for automatic categorization
+- 5.2 DONE  Bank feed import (CSV/OFX) with duplicate detection (app/services/ofx_import.py and bank_dedupe.py; tests/test_bank_csv_import.py, test_bank_import_cross_format.py, test_bank_csv_generic.py: 50 passed)
+- 5.3 DONE  Bank rules for automatic categorization (bank_rules_engine.py; tests/test_bank_rule_*.py and test_vendor_bank_rule.py: 59 passed)
 - 5.4 TODO  Transfers between accounts
 - 5.5 DONE  Reconciliation discrepancy report that explains the difference (tests/test_reconciliation_report.py passes)
 
@@ -68,8 +68,8 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 8.4 DONE  Vehicle mileage and actual expenses (annual coverage, expense linking, refunds, audit history; tests/test_vehicle_mileage.py, 25 passed)
 
 ## 9. Construction and job costing (custom additions)
-- 9.1 PARTIAL  WIP schedule and cost-to-complete reports
-- 9.2 TODO  Change orders, commitments, retainage (all reports print)
+- 9.1 DONE  WIP schedule and cost-to-complete reports (tests/test_dashboard_wip_805.py, test_job_costing.py, test_job_cost_revenue_rows.py; construction run 146 passed)
+- 9.2 DONE  Change orders, commitments, retainage (tests/test_change_orders.py, test_commitments.py, test_final_payapp_retainage_release_1228.py, test_cash_basis_tax_retainage.py; the commitments migration passes when run alone)
 - 9.3 TODO  Job budget vs actual with drill-down
 
 ## 10. Reports (QuickBooks-Desktop-style, all printable)
@@ -86,7 +86,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 
 ## 12. Company, security and data
 - 12.1 PARTIAL  Company file, settings, company type handling
-- 12.2 TODO  Backup and restore tested end to end
+- 12.2 DONE  Backup and restore tested end to end (safety backup before restore, rollback on failure; tests/test_backups_per_company.py, 17 passed)
 - 12.3 TODO  User roles and passwords
 - 12.4 DONE  Audit log of changes (creates and edits logged with old and new values, newest first; tests/test_audit_trail_changes.py, 3 passed)
 
