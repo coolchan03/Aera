@@ -125,7 +125,20 @@ def test_nothing_happens_unless_the_folder_is_internal_beside_the_exe(
     assert bundle.removed == []
 
 
+def _symlinks_allowed(tmp_path):
+    probe = tmp_path / "symlink-probe-target"
+    probe.write_text("x", encoding="utf-8")
+    try:
+        (tmp_path / "symlink-probe").symlink_to(probe)
+    except OSError:
+        return False
+    return True
+
+
 def test_a_link_out_of_the_bundle_is_never_followed(bundle, tmp_path):
+    if not _symlinks_allowed(tmp_path):
+        import pytest
+        pytest.skip("symbolic links need a privilege on this machine (Windows without Developer Mode or admin)")
     outside = tmp_path / "Elsewhere"
     (outside / "runtime").mkdir(parents=True)
     far_file = outside / "Far.dll"
