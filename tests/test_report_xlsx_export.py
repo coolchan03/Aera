@@ -66,3 +66,33 @@ def test_the_general_ledger_xlsx_carries_the_same_rows_as_the_csv(
                 assert float(g) == float(w), (w, g)
             except ValueError:
                 assert g == w, (w, g)
+
+
+def _same_figures(csv_text: str, xlsx_bytes: bytes):
+    csv_rows = [r for r in csv.reader(io.StringIO(csv_text.lstrip("\ufeff"))) if any(r)]
+    sheet = [r for r in _sheet_rows(xlsx_bytes) if any(r)]
+    assert len(sheet) == len(csv_rows)
+    for want, got in zip(csv_rows, sheet):
+        for w, g in zip(want, got):
+            try:
+                assert float(g) == float(w), (w, g)
+            except ValueError:
+                assert g == w, (w, g)
+
+
+def test_the_ar_aging_xlsx_carries_the_same_rows_as_the_csv(client, seed_accounts):
+    csv_resp = client.get("/api/reports/ar-aging/csv?as_of_date=2026-12-31")
+    assert csv_resp.status_code == 200, csv_resp.text
+    xlsx_resp = client.get("/api/reports/ar-aging/xlsx?as_of_date=2026-12-31")
+    assert xlsx_resp.status_code == 200, xlsx_resp.text
+    assert "spreadsheetml" in xlsx_resp.headers["content-type"]
+    _same_figures(csv_resp.text, xlsx_resp.content)
+
+
+def test_the_ap_aging_xlsx_carries_the_same_rows_as_the_csv(client, seed_accounts):
+    csv_resp = client.get("/api/reports/ap-aging/csv?as_of_date=2026-12-31")
+    assert csv_resp.status_code == 200, csv_resp.text
+    xlsx_resp = client.get("/api/reports/ap-aging/xlsx?as_of_date=2026-12-31")
+    assert xlsx_resp.status_code == 200, xlsx_resp.text
+    assert "spreadsheetml" in xlsx_resp.headers["content-type"]
+    _same_figures(csv_resp.text, xlsx_resp.content)

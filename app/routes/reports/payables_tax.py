@@ -941,6 +941,28 @@ def ap_aging(as_of_date: date = Query(default=None), db: Session = Depends(get_d
     return ap_aging_report(db, as_of_date or date.today())
 
 
+@router.get("/ap-aging/xlsx", dependencies=[Depends(refuse_unknown_filters)])
+def ap_aging_xlsx_route(
+    as_of_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """The A/P Aging as an Excel workbook: the same rows as its CSV (10.3)."""
+    from fastapi.responses import Response
+    from app.routes.reports.financial import _company_name
+    from app.services.ledger_exports import aging_csv
+    from app.services.report_xlsx import MIME_XLSX, table_workbook
+    from app.services.request_utils import content_disposition
+
+    data = ap_aging_report(db, as_of_date or date.today())
+    text = aging_csv(data, _company_name(db), "ap")
+    name = f"ap-aging_{data['as_of_date']}.xlsx"
+    return Response(
+        content=table_workbook(text, "A-P Aging"),
+        media_type=MIME_XLSX,
+        headers={"Content-Disposition": content_disposition(name, "attachment")},
+    )
+
+
 @router.get("/ap-aging/csv", dependencies=[Depends(refuse_unknown_filters)])
 def ap_aging_csv_route(
     request: Request,

@@ -75,7 +75,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 ## 10. Reports (QuickBooks-Desktop-style, all printable)
 - 10.1 DONE  Profit and loss, balance sheet, trial balance, general ledger (screens)
 - 10.2 DONE  Print versions of every report (analysis print test passes for all four kinds: tests/test_report_print.py, 9 passed)
-- 10.3 PARTIAL  Export to Excel for every report (done: P&L, balance sheet, analysis kinds, trial balance, general ledger; the rest still need a /xlsx route on the shared table_workbook writer)
+- 10.3 PARTIAL  Export to Excel for every report (done: P&L, balance sheet, analysis kinds, trial balance, general ledger, A/R aging, A/P aging; the rest still need a /xlsx route on the shared table_workbook writer)
 - 10.4 DONE  Memorized and saved reports (saved_reports CRUD; tests/test_saved_reports.py and tests/test_a1_analysis_saved_reports.py, 21 passed)
 
 ## 11. User interface (QuickBooks Desktop layout, customized)
@@ -88,7 +88,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 12.1 PARTIAL  Company file, settings, company type handling
 - 12.2 TODO  Backup and restore tested end to end
 - 12.3 TODO  User roles and passwords
-- 12.4 TODO  Audit log of changes
+- 12.4 DONE  Audit log of changes (creates and edits logged with old and new values, newest first; tests/test_audit_trail_changes.py, 3 passed)
 
 ## 13. Customer-specific additions
 - 13.1 TODO  Your customizations listed and integrated (provide the list; not yet known to the loop)
