@@ -21,7 +21,8 @@ const ReportsPage = {
         'profit-loss-class':    { label: () => T('Profit & Loss'),      open: (p) => ReportsPage.profitLossOfClass(p.class_id, null, p, p.from || null), keep: ['class_id'] },
         'profit-loss-unclassified': { label: () => `${T('P&L')} Unclassified`, open: (p) => ReportsPage.profitLossUnclassified(p) },
         'profit-loss-by-job':   { label: () => `${T('P&L')} by ${T('Job')}`, open: (p) => ReportsPage.profitLossByJob(p) },
-        'account-transactions': { label: 'Drill-down',         open: (p) => (p.section || p.family)
+        'financial-analysis':   { label: () => T('Financial analysis'), open: (p) => FinancialAnalysisPage.render(p) },
+        'account-transactions':{ label: 'Drill-down',         open: (p) => (p.section || p.family)
             ? ReportsPage.openSetDrillDown({ section: p.section, family: p.family }, null, p.start_date, p.end_date, p.class_id || null, null, p.from || null, { job_id: p.job_id, period: p.period || null, exclude_adjusting: p.exclude_adjusting, basis: p.basis || '' })
             : (ReportsPage._addrBasis = p.basis || '', ReportsPage.openDrillDown(p.account_id, null, p.start_date, p.end_date, p.class_id || null, null, p.from || null, { job_id: p.job_id, period: p.period || null, exclude_adjusting: p.exclude_adjusting })) },
         'ar-aging':             { label: () => T('Accounts Receivable Aging'), open: (p) => ReportsPage.arAging(p), asOf: true },

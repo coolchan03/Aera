@@ -186,7 +186,7 @@ def test_the_drill_down_opens_through_the_period_shell_and_can_be_saved():
     assert "prefill: { period, start_date: startDate, end_date: endDate }" in drill
     # the address: account, dates, class, the way back — the period preset
     # rides through the registry
-    assert "p.from || null, { job_id: p.job_id, period: p.period || null })" in src
+    assert "p.from || null, { job_id: p.job_id, period: p.period || null, exclude_adjusting: p.exclude_adjusting })" in src
     # what the register sends is on the screen
     for shown in (
         "e.payee",
