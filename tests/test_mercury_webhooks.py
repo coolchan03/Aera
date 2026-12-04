@@ -32,7 +32,10 @@ def event(**changes):
         "resourceId": ACCOUNT,
         "operationType": "update",
         "resourceVersion": 4,
-        "occurredAt": (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat(),
+        # Inside the app's 300-second future allowance, but far enough ahead
+        # that a snapshot taken a moment later under load cannot overtake it.
+        # A one-second margin made this test depend on how fast refresh ran.
+        "occurredAt": (datetime.now(timezone.utc) + timedelta(seconds=240)).isoformat(),
         "changedPaths": ["currentBalance", "availableBalance", "inFlightBalance"],
         "mergePatch": {
             "currentBalance": 7000.01,

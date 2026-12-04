@@ -923,7 +923,9 @@ def test_a_very_long_error_is_reworded_in_time_that_grows_with_its_length(client
         answered, took = _probe_error(client, detail)
         assert answered == expected
         # the old pattern took minutes for the first of these
-        assert took < 2, f"{took:.1f}s for {len(detail)} characters"
+        # A wall-clock bound, so generous that only the old quadratic search
+        # (minutes) fails it; a 2-second bound failed under full-suite load.
+        assert took < 10, f"{took:.1f}s for {len(detail)} characters"
 
 
 def test_rewording_around_an_address_reads_as_it_did():
