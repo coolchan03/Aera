@@ -3150,6 +3150,35 @@ def general_ledger_pdf(
     )
 
 
+@router.get("/general-ledger/xlsx")
+def general_ledger_xlsx_route(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    account_id: int = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    class_id: int = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    db: Session = Depends(get_db),
+    basis: str = _BASIS_QUERY,
+):
+    """The General Ledger as an Excel workbook: the same rows as its CSV
+    (checklist 10.3)."""
+    from fastapi.responses import Response
+    from app.services.ledger_exports import general_ledger_csv
+    from app.services.report_xlsx import MIME_XLSX, table_workbook
+    from app.services.request_utils import content_disposition
+
+    data = general_ledger(
+        start_date, end_date, account_id, db, class_id=class_id, basis=basis
+    )
+    t = terms_from_db(db)
+    text = general_ledger_csv(data, _company_name(db), t)
+    name = f"general-ledger_{data['start_date']}_{data['end_date']}.xlsx"
+    return Response(
+        content=table_workbook(text, "General Ledger"),
+        media_type=MIME_XLSX,
+        headers={"Content-Disposition": content_disposition(name, "attachment")},
+    )
+
+
 @router.get("/general-ledger/csv")
 def general_ledger_csv_route(
     request: Request,

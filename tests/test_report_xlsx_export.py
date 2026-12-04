@@ -44,3 +44,25 @@ def test_the_trial_balance_xlsx_carries_the_same_rows_as_the_csv(
                 assert float(g) == float(w), (w, g)
             except ValueError:
                 assert g == w, (w, g)
+
+
+def test_the_general_ledger_xlsx_carries_the_same_rows_as_the_csv(
+    client, seed_accounts
+):
+    csv_resp = client.get(f"/api/reports/general-ledger/csv?{PERIOD}")
+    assert csv_resp.status_code == 200, csv_resp.text
+    xlsx_resp = client.get(f"/api/reports/general-ledger/xlsx?{PERIOD}")
+    assert xlsx_resp.status_code == 200, xlsx_resp.text
+    assert "spreadsheetml" in xlsx_resp.headers["content-type"]
+    assert '.xlsx"' in xlsx_resp.headers["content-disposition"]
+
+    csv_text = csv_resp.text.lstrip("\ufeff")
+    csv_rows = [r for r in csv.reader(io.StringIO(csv_text)) if any(r)]
+    sheet = [r for r in _sheet_rows(xlsx_resp.content) if any(r)]
+    assert len(sheet) == len(csv_rows)
+    for want, got in zip(csv_rows, sheet):
+        for w, g in zip(want, got):
+            try:
+                assert float(g) == float(w), (w, g)
+            except ValueError:
+                assert g == w, (w, g)
