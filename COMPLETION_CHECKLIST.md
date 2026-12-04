@@ -16,7 +16,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 1.10 DONE  Saved financial-analysis report view registered
 - 1.11 TODO  PDF output works (WeasyPrint native stack installed on the target machine)
 - 1.12 TODO  Windows desktop launcher startup test
-- 1.13 TODO  Installer and portable build with version number
+- 1.13 DONE  Installer and portable build with version number (version read from app/__init__.py, stamped into the installer as AppVersion, exe version resource checked in CI; tests/test_release_version_stamps.py, 3 passed. Asset names stay unversioned so download links hold.)
 
 ## 2. General ledger and books
 - 2.1 DONE  Double-entry journal with balance check
