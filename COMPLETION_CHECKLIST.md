@@ -1,0 +1,98 @@
+# Aera completion checklist (live)
+
+Status: DONE = built and tested. PARTIAL = some code and tests. TODO = not started. FAIL = a test currently fails on this branch.
+A item is done only with a UI path (QuickBooks-Desktop-style navigation, customized and prettier), tests, and printable or exportable output where the item calls for one.
+
+## 1. Platform and quality gate
+- 1.1 DONE  SlowBooks base app runs; migrations apply (alembic)
+- 1.2 PARTIAL  Full test suite green (last full run: 13,927 passed, 23 failed, 1 error)
+- 1.3 FAIL  Concurrent budget seed test (needs file-backed DB for real concurrent commits)
+- 1.4 TODO  Full suite runs in a Linux container or CI (faster than the P: drive)
+- 1.5 DONE  Accessibility: table headers scoped (21 fixed)
+- 1.6 DONE  Keyboard paths: destructive actions marked (39 tests pass)
+- 1.7 FAIL  Orphan backend routes: 25 with no UI caller (vehicle mileage, loan planning, fixed-asset previews)
+- 1.8 FAIL  Terminology: six forbidden business-word titles
+- 1.9 FAIL  Analysis print route: test harness needs per-kind parameters
+- 1.10 DONE  Saved financial-analysis report view registered
+- 1.11 TODO  PDF output works (WeasyPrint native stack installed on the target machine)
+- 1.12 TODO  Windows desktop launcher startup test
+- 1.13 TODO  Installer and portable build with version number
+
+## 2. General ledger and books
+- 2.1 DONE  Double-entry journal with balance check
+- 2.2 PARTIAL  Chart of accounts (create, edit, deactivate, numbering)
+- 2.3 TODO  Closing-date and period lock with exceptions report
+- 2.4 TODO  Trial balance with out-of-balance diagnostic that names the difference and the account
+- 2.5 TODO  Balance sheet balance check: assets minus liabilities and equity shown with the gap and a fix path
+- 2.6 TODO  Recurring journal entries
+- 2.7 TODO  Adjusting journal entries (approved, with audit trail)
+- 2.8 TODO  Multiple classes, jobs and locations
+
+## 3. Receivables (customers, invoices, payments)
+- 3.1 DONE  Invoices, customer statements (print)
+- 3.2 PARTIAL  Payments and deposits applied to invoices
+- 3.3 TODO  Estimates to invoices conversion
+- 3.4 TODO  Credit memos and returns
+- 3.5 TODO  Aging reports with drill-down
+- 3.6 TODO  Sales receipts and undeposited funds
+
+## 4. Payables (vendors, bills, checks)
+- 4.1 PARTIAL  Bills and vendor payments
+- 4.2 TODO  Purchase orders and receiving
+- 4.3 TODO  Vendor credits and bill payment selection
+- 4.4 TODO  1099 vendor tracking and 1099 report
+- 4.5 TODO  AP aging with drill-down
+
+## 5. Banking
+- 5.1 PARTIAL  Bank register and reconciliation (print reconciliation)
+- 5.2 TODO  Bank feed import (CSV/OFX) with duplicate detection
+- 5.3 TODO  Bank rules for automatic categorization
+- 5.4 TODO  Transfers between accounts
+- 5.5 TODO  Reconciliation discrepancy report that explains the difference
+
+## 6. Payroll and employees
+- 6.1 TODO  Employee records and pay rates
+- 6.2 TODO  Paychecks with withholding (tax tables pinned by year)
+- 6.3 TODO  Payroll liability tracking and payment
+- 6.4 TODO  Payroll reports (941, W-2 data)
+
+## 7. Inventory and items
+- 7.1 PARTIAL  Items and item sales reports
+- 7.2 TODO  Inventory quantities and average cost
+- 7.3 TODO  Inventory adjustments with audit trail
+
+## 8. Fixed assets and depreciation
+- 8.1 PARTIAL  Fixed asset register with placed-in-service dates
+- 8.2 TODO  Depreciation run preview and post (book depreciation)
+- 8.3 TODO  Asset disposal with gain or loss
+- 8.4 TODO  Vehicle mileage and actual expenses
+
+## 9. Construction and job costing (custom additions)
+- 9.1 PARTIAL  WIP schedule and cost-to-complete reports
+- 9.2 TODO  Change orders, commitments, retainage (all reports print)
+- 9.3 TODO  Job budget vs actual with drill-down
+
+## 10. Reports (QuickBooks-Desktop-style, all printable)
+- 10.1 DONE  Profit and loss, balance sheet, trial balance, general ledger (screens)
+- 10.2 PARTIAL  Print versions of every report (one route missing for analysis kinds)
+- 10.3 TODO  Export to Excel for every report
+- 10.4 TODO  Memorized and saved reports
+
+## 11. User interface (QuickBooks Desktop layout, customized)
+- 11.1 TODO  Home page with navigation: Customers, Vendors, Employees, Banking, Reports, Company
+- 11.2 TODO  Design system from UI UX Pro Max before UI work; light and dark themes; optional accent colors
+- 11.3 TODO  Compact accessible tables with keyboard navigation
+- 11.4 TODO  Custom fields and user-added columns
+
+## 12. Company, security and data
+- 12.1 PARTIAL  Company file, settings, company type handling
+- 12.2 TODO  Backup and restore tested end to end
+- 12.3 TODO  User roles and passwords
+- 12.4 TODO  Audit log of changes
+
+## 13. Customer-specific additions
+- 13.1 TODO  Your customizations listed and integrated (provide the list; not yet known to the loop)
+
+## 14. Release
+- 14.1 TODO  Release notes and integration document
+- 14.2 TODO  Packaged desktop build tested on Windows
