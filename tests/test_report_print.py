@@ -31,6 +31,7 @@ TITLES = {
     "/api/reports/general-ledger/print": "General Ledger",
     "/api/reports/account-transactions/print": "Account detail",
     "/api/reports/balance-sheet/print": "Balance Sheet",
+    "/api/reports/analysis/{kind}/print": "Profit &amp; Loss - Common Size",
     "/api/reports/financial-statements/print": "Trial Balance",
     "/api/reports/adjusting-entries/print": "Adjusting Journal Entries",
     "/api/reports/closing-date-exceptions/print": "Closing Date Exceptions",
@@ -104,7 +105,7 @@ def urls(client, seed_accounts, seed_customer, completed):  # noqa: F811
     for path in TITLES:
         url = path.replace("{customer_id}", str(seed_customer.id)).replace(
             "{recon_id}", str(completed["id"])
-        )
+        ).replace("{kind}", "common-size-pl")
         qs = "?start_date=2026-01-01&end_date=2026-12-31"
         if "account-transactions" in url or "possible-duplicates" in url:
             qs += f"&account_id={seed_accounts['1000'].id}"
