@@ -62,9 +62,9 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 7.3 DONE  Inventory adjustments with audit trail (adjustments post an offsetting entry; multi-item adjustment tested in test_inventory_multi_adjustment_801.py; audit trail is the generic audit log verified under 12.4)
 
 ## 8. Fixed assets and depreciation
-- 8.1 PARTIAL  Fixed asset register with placed-in-service dates
-- 8.2 TODO  Depreciation run preview and post (book depreciation)
-- 8.3 TODO  Asset disposal with gain or loss
+- 8.1 DONE  Fixed asset register with placed-in-service dates (tests/test_asset_service_dates.py, test_fixed_assets.py; asset suite 68 passed)
+- 8.2 DONE  Depreciation run preview and post (straight-line run and salvage floor in test_fixed_assets.py; asset book workflows in test_a1_asset_book_workflows.py)
+- 8.3 DONE  Asset disposal with gain or loss (disposal, catch-up and gain/loss account checks in test_a1_asset_book_workflows.py)
 - 8.4 DONE  Vehicle mileage and actual expenses (annual coverage, expense linking, refunds, audit history; tests/test_vehicle_mileage.py, 25 passed)
 
 ## 9. Construction and job costing (custom additions)
