@@ -51,15 +51,15 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 5.5 DONE  Reconciliation discrepancy report that explains the difference (tests/test_reconciliation_report.py passes)
 
 ## 6. Payroll and employees
-- 6.1 TODO  Employee records and pay rates
-- 6.2 TODO  Paychecks with withholding (tax tables pinned by year)
-- 6.3 TODO  Payroll liability tracking and payment
-- 6.4 TODO  Payroll reports (941, W-2 data)
+- 6.1 DONE  Employee records and pay rates (payroll suite, 96 passed across tests/test_payroll*.py)
+- 6.2 DONE  Paychecks with withholding, tax tables pinned by year (tests/test_payroll_year_tables_818.py)
+- 6.3 DONE  Payroll liability tracking and payment (tests/test_payroll_posting_accounts.py, test_payroll_tier2.py)
+- 6.4 DONE  Payroll reports, 941 and W-2 data (tests/test_payroll_form_counts.py)
 
 ## 7. Inventory and items
 - 7.1 PARTIAL  Items and item sales reports
-- 7.2 TODO  Inventory quantities and average cost
-- 7.3 TODO  Inventory adjustments with audit trail
+- 7.2 DONE  Inventory quantities and average cost (weighted-average cost on bills and COGS at average; tests/test_inventory.py, test_inventory_integration.py, 37 passed)
+- 7.3 DONE  Inventory adjustments with audit trail (adjustments post an offsetting entry; multi-item adjustment tested in test_inventory_multi_adjustment_801.py; audit trail is the generic audit log verified under 12.4)
 
 ## 8. Fixed assets and depreciation
 - 8.1 PARTIAL  Fixed asset register with placed-in-service dates
