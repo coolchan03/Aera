@@ -10,6 +10,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.exc import IntegrityError
 
@@ -139,6 +140,76 @@ def get_po(po_id: int, db: Session = Depends(get_db)):
     po = db.query(PurchaseOrder).filter(PurchaseOrder.id == po_id).first()
     if not po:
         raise HTTPException(status_code=404, detail="Purchase order not found")
+    return po_response(po)
+
+
+class POReceiveLine(BaseModel):
+    line_id: int
+    quantity: float
+
+
+class POReceive(BaseModel):
+    lines: list[POReceiveLine]
+
+
+@router.post("/{po_id}/receive", response_model=POResponse)
+def receive_po(po_id: int, data: POReceive, db: Session = Depends(get_db)):
+    """Record goods received against a sent purchase order (checklist 4.2).
+
+    Each line's received quantity goes up by what arrived. Nothing is
+    received beyond what was ordered, and nothing is received on a PO that
+    was never sent. The PO is PARTIAL until every line is in full, then
+    RECEIVED. Every line is checked before any is changed.
+    """
+    po = (
+        db.query(PurchaseOrder)
+        .options(selectinload(PurchaseOrder.lines))
+        .filter(PurchaseOrder.id == po_id)
+        .first()
+    )
+    if not po:
+        raise HTTPException(status_code=404, detail="Purchase order not found")
+    if po.status not in (POStatus.SENT, POStatus.PARTIAL):
+        raise HTTPException(
+            status_code=400,
+            detail="Only a sent purchase order can be received",
+        )
+
+    by_id = {ln.id: ln for ln in po.lines}
+    pending: dict[int, Decimal] = {}
+    for rec in data.lines:
+        ln = by_id.get(rec.line_id)
+        if ln is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Line {rec.line_id} is not on this purchase order",
+            )
+        qty = Decimal(str(rec.quantity))
+        if qty <= 0:
+            raise HTTPException(
+                status_code=400, detail="A received quantity must be more than zero"
+            )
+        pending[ln.id] = pending.get(ln.id, Decimal(0)) + qty
+        ordered = Decimal(str(ln.quantity or 0))
+        already = Decimal(str(ln.received_qty or 0))
+        if already + pending[ln.id] > ordered:
+            name = ln.description or f"line {ln.id}"
+            raise HTTPException(
+                status_code=400,
+                detail=f"Receiving {qty} of {name} would be more than was ordered",
+            )
+
+    for line_id, qty in pending.items():
+        ln = by_id[line_id]
+        ln.received_qty = Decimal(str(ln.received_qty or 0)) + qty
+
+    fully = all(
+        Decimal(str(ln.received_qty or 0)) >= Decimal(str(ln.quantity or 0))
+        for ln in po.lines
+    )
+    po.status = POStatus.RECEIVED if fully else POStatus.PARTIAL
+    db.commit()
+    db.refresh(po)
     return po_response(po)
 
 

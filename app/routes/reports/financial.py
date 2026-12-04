@@ -1122,7 +1122,28 @@ def _bs_period(
         "total_assets": total_assets,
         "total_liabilities": total_liabilities,
         "total_equity": total_equity,
+        "equation": _balance_equation(total_assets, total_liabilities, total_equity),
         **group_totals,
+    }
+
+
+def _balance_equation(total_assets, total_liabilities, total_equity) -> dict:
+    """Assets must equal liabilities plus equity (checklist 2.5). When they
+    do not, the gap is named and the fix path is the Trial Balance, which
+    lists the transactions behind it."""
+    gap = Decimal(str(total_assets or 0)) - (
+        Decimal(str(total_liabilities or 0)) + Decimal(str(total_equity or 0))
+    )
+    balanced = gap == 0
+    return {
+        "balanced": balanced,
+        "gap": float(gap),
+        "fix": (
+            ""
+            if balanced
+            else "Open the Trial Balance for this period: it lists each "
+            "transaction whose debits and credits differ."
+        ),
     }
 
 
@@ -1746,7 +1767,77 @@ def trial_balance(
         "total_debit": float(total_debit),
         "total_credit": float(total_credit),
         "difference": float(total_debit - total_credit),
+        "out_of_balance": _out_of_balance_transactions(db, start_date, end_date),
     }
+
+
+def _out_of_balance_transactions(db: Session, start_date: date, end_date: date):
+    """The transactions in the period whose debits and credits differ: the
+    cause of a Trial Balance that does not foot (checklist 2.4). Each row
+    names the transaction, its date and amounts, and its difference."""
+    rows = (
+        db.query(
+            Transaction,
+            sqlfunc.coalesce(sqlfunc.sum(TransactionLine.debit), 0),
+            sqlfunc.coalesce(sqlfunc.sum(TransactionLine.credit), 0),
+        )
+        .join(TransactionLine, TransactionLine.transaction_id == Transaction.id)
+        .filter(Transaction.date >= start_date, Transaction.date <= end_date)
+        .group_by(Transaction.id)
+        .order_by(Transaction.date, Transaction.id)
+        .all()
+    )
+    out = []
+    for txn, dr, cr in rows:
+        dr, cr = Decimal(dr), Decimal(cr)
+        if dr == cr:
+            continue
+        out.append(
+            {
+                "transaction_id": txn.id,
+                "date": txn.date.isoformat(),
+                "description": txn.description or "",
+                "debit": float(dr),
+                "credit": float(cr),
+                "difference": float(dr - cr),
+            }
+        )
+    return out
+
+
+@router.get("/trial-balance/xlsx")
+def trial_balance_xlsx(
+    request: Request,
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+    exclude_adjusting: bool = _EXCLUDE_ADJUSTING,
+    basis: str = _BASIS_QUERY,
+    hide_zero: bool = _HIDE_ZERO,
+):
+    """The Trial Balance as an Excel workbook: the same rows as its CSV
+    (checklist 10.3)."""
+    from fastapi.responses import Response
+    from app.services.ledger_exports import trial_balance_csv
+    from app.services.report_xlsx import MIME_XLSX, table_workbook
+    from app.services.request_utils import content_disposition
+
+    data = trial_balance(
+        start_date=start_date,
+        end_date=end_date,
+        db=db,
+        exclude_adjusting=exclude_adjusting,
+        basis=basis,
+        hide_zero=hide_zero,
+    )
+    t = terms_from_db(db)
+    text = trial_balance_csv(data, _company_name(db))
+    name = f"{t.slug('Trial Balance')}_{data['start_date']}_{data['end_date']}.xlsx"
+    return Response(
+        content=table_workbook(text, "Trial Balance"),
+        media_type=MIME_XLSX,
+        headers={"Content-Disposition": content_disposition(name, "attachment")},
+    )
 
 
 @router.get("/cash-flow")

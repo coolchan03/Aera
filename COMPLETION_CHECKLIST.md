@@ -22,8 +22,8 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 2.1 DONE  Double-entry journal with balance check
 - 2.2 PARTIAL  Chart of accounts (create, edit, deactivate, numbering)
 - 2.3 DONE  Closing-date and period lock with exceptions report (tests/test_closing_date_*.py pass)
-- 2.4 TODO  Trial balance with out-of-balance diagnostic that names the difference and the account
-- 2.5 TODO  Balance sheet balance check: assets minus liabilities and equity shown with the gap and a fix path
+- 2.4 DONE  Trial balance with out-of-balance diagnostic that names the difference and the account (out_of_balance list; tests/test_trial_balance_out_of_balance.py, 3 passed)
+- 2.5 DONE  Balance sheet balance check: assets minus liabilities and equity shown with the gap and a fix path (balance_sheet "equation"; tests/test_balance_sheet_equation.py, 25 balance-sheet tests pass)
 - 2.6 DONE  Recurring journal entries (tests/test_recurring_*.py pass)
 - 2.7 TODO  Adjusting journal entries (approved, with audit trail)
 - 2.8 TODO  Multiple classes, jobs and locations
@@ -38,7 +38,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 
 ## 4. Payables (vendors, bills, checks)
 - 4.1 PARTIAL  Bills and vendor payments
-- 4.2 TODO  Purchase orders and receiving
+- 4.2 DONE  Purchase orders and receiving (POST /api/purchase-orders/{id}/receive: partial and full receipt, over-receipt refused, draft PO refused, foreign line refused; tests/test_po_receive.py, 6 passed)
 - 4.3 TODO  Vendor credits and bill payment selection
 - 4.4 DONE  1099 vendor tracking and 1099 report (tests/test_1099_*.py pass)
 - 4.5 TODO  AP aging with drill-down
