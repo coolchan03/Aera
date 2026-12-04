@@ -284,8 +284,15 @@ const LoanPlanningPage = {
         target.innerHTML=`<div class="card" style="margin-top:12px"><div class="page-header"><h3>Saved forecast history</h3><button type="button" class="btn btn-secondary" onclick="LoanPlanningPage.regenerate(${p.revision})">Regenerate saved schedule</button></div>
             <p>Revisions preserve the original terms; generating a forecast does not change the loan or ledger.</p>
             <div class="table-container"><table><thead><tr><th scope="col">Revision</th><th scope="col">Loan</th><th scope="col">Opening date</th><th scope="col" class="amount">Principal</th><th scope="col">Reason</th><th scope="col">Forecast</th></tr></thead><tbody>${v.revisions.items.map(r=>
-                `<tr><td>${r.revision}${r.active?'':' (archived)'}</td><td>${e(r.name)}</td><td>${e(r.balance_date)}</td><td class="amount">${e(r.beginning_balance)}</td><td>${e(r.reason)}</td><td><button type="button" class="btn btn-sm btn-secondary" onclick="LoanPlanningPage.regenerate(${r.revision})">View revision</button></td></tr>`).join('')}</tbody></table></div>
+                `<tr><td>${r.revision}${r.active?'':' (archived)'}</td><td>${e(r.name)}</td><td>${e(r.balance_date)}</td><td class="amount">${e(r.beginning_balance)}</td><td>${e(r.reason)}</td><td><button type="button" class="btn btn-sm btn-secondary" onclick="LoanPlanningPage.regenerate(${r.revision})">View revision</button> <button type="button" class="btn btn-sm btn-secondary" onclick="LoanPlanningPage.showRevision(${p.id},${r.revision})">Show terms</button></td></tr>`).join('')}</tbody></table></div><div id="lp-revision-detail" aria-live="polite"></div>
             ${v.revisions.next_offset==null?'':'<button type="button" class="btn btn-secondary" onclick="LoanPlanningPage.moreHistory(\'revisions\')">Load more revisions</button>'}</div>`;
+    },
+    async showRevision(profileId, revision) {
+        if(!Number.isSafeInteger(profileId)||!Number.isSafeInteger(revision)||revision<1)return;
+        const r=await API.get(this.base+`/profiles/${profileId}/revisions/${revision}`);
+        const target=document.getElementById('lp-revision-detail');
+        if(!target)return;
+        target.innerHTML=`<div class="card" style="margin-top:12px"><h4>Revision ${e(r.revision)} terms</h4><dl class="kv"><dt>Loan</dt><dd>${e(r.name)}</dd><dt>Opening date</dt><dd>${e(r.balance_date)}</dd><dt>Principal</dt><dd>${e(r.beginning_balance)}</dd><dt>Reason</dt><dd>${e(r.reason)}</dd></dl></div>`;
     },
     async regenerate(revision) {
         const p=this.saved?.loaded;if(!p||!Number.isSafeInteger(revision)||revision<1)return;
