@@ -2359,7 +2359,7 @@ const BankingPage = {
             allocation.innerHTML = `<h3>Allocation preview</h3>
                 ${preview.principal_amount === '0.00' ? '<p>No principal is applied for this payment.</p>' : ''}
                 <div class="table-container"><table aria-label="Loan payment allocation"><thead>
-                    <tr><th>Component</th><th>Account</th><th class="amount">Amount</th></tr>
+                    <tr><th scope="col">Component</th><th scope="col">Account</th><th scope="col" class="amount">Amount</th></tr>
                 </thead><tbody>${rows}</tbody></table></div>`;
             allocation.hidden = false;
             ctx.approved = body;
