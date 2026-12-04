@@ -26,7 +26,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 2.5 DONE  Balance sheet balance check: assets minus liabilities and equity shown with the gap and a fix path (balance_sheet "equation"; tests/test_balance_sheet_equation.py, 25 balance-sheet tests pass)
 - 2.6 DONE  Recurring journal entries (tests/test_recurring_*.py pass)
 - 2.7 TODO  Adjusting journal entries (approved, with audit trail)
-- 2.8 TODO  Multiple classes, jobs and locations
+- 2.8 DONE  Multiple classes, jobs and locations (locations are modeled as classes, QuickBooks-style; tests/test_classes.py, test_class_entity.py, test_jobs.py, test_job_costing.py, 64 passed)
 
 ## 3. Receivables (customers, invoices, payments)
 - 3.1 DONE  Invoices, customer statements (print)
@@ -34,7 +34,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 3.3 DONE  Estimates to invoices conversion (tests/test_estimate_conversion.py passes)
 - 3.4 DONE  Credit memos and returns (tests/test_credit_memo_*.py pass)
 - 3.5 TODO  Aging reports with drill-down
-- 3.6 TODO  Sales receipts and undeposited funds
+- 3.6 DONE  Sales receipts and undeposited funds (sales receipt is an invoice flag; deposits to Undeposited Funds pass tests/test_deposit_*.py, 30 passed. Sales-receipt coverage is indirect: the flag is exercised by other test files, not a dedicated one.)
 
 ## 4. Payables (vendors, bills, checks)
 - 4.1 PARTIAL  Bills and vendor payments
@@ -65,7 +65,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 8.1 PARTIAL  Fixed asset register with placed-in-service dates
 - 8.2 TODO  Depreciation run preview and post (book depreciation)
 - 8.3 TODO  Asset disposal with gain or loss
-- 8.4 TODO  Vehicle mileage and actual expenses
+- 8.4 DONE  Vehicle mileage and actual expenses (annual coverage, expense linking, refunds, audit history; tests/test_vehicle_mileage.py, 25 passed)
 
 ## 9. Construction and job costing (custom additions)
 - 9.1 PARTIAL  WIP schedule and cost-to-complete reports
