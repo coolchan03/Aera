@@ -10,7 +10,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 1.4 TODO  Full suite runs in a Linux container or CI (faster than the P: drive)
 - 1.5 DONE  Accessibility: table headers scoped (21 fixed)
 - 1.6 DONE  Keyboard paths: destructive actions marked (39 tests pass)
-- 1.7 PARTIAL  Orphan-route check: 25 flagged. UI exists for vehicle mileage (vehicle_mileage.js), loan planning (loan_planning.js) and fixed-asset review (fixed_assets.js); the test scanner only reads literal paths, so it cannot see base+fragment calls. Fix: teach the scanner the base+fragment pattern (not marking routes intentional).
+- 1.7 PARTIAL  Orphan-route check (scanner now expands base+endpoint calls; 21 of 25 resolve). Remaining 4: loan-planning revision detail (real gap: no screen calls GET /revisions/{revision}), fixed-asset review preview (reviewPath(s)+"/preview" composed by a method), fixed-asset dispose preview (same), banking loan-payment preview (reached via showLoanPayment; verify). Earlier note: 25 flagged. UI exists for vehicle mileage (vehicle_mileage.js), loan planning (loan_planning.js) and fixed-asset review (fixed_assets.js); the test scanner only reads literal paths, so it cannot see base+fragment calls. Fix: teach the scanner the base+fragment pattern (not marking routes intentional).
 - 1.8 FAIL  Terminology: six forbidden business-word titles
 - 1.9 FAIL  Analysis print route: test harness needs per-kind parameters
 - 1.10 DONE  Saved financial-analysis report view registered

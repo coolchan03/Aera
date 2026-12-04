@@ -151,6 +151,38 @@ _API_HREF_IN_HTML = re.compile(
 _TEMPLATE_EXPR = re.compile(r"\$\{[^{}]*\}")
 
 
+_BASE = re.compile(r"\bbase:\s*['\"](/[^'\"]*)['\"]")
+_BASE_CONCAT = re.compile(r"this\.base\s*\+\s*(['`])")
+_ENDPOINT_DEF = re.compile(
+    r"endpoint\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{\s*return\s*`([^`]*)`"
+)
+_ENDPOINT_CALL = re.compile(
+    r"this\.endpoint\(\s*[^,()]+,\s*(`[^`]*`|'[^']*')\s*\)"
+)
+
+
+def _expand_base_endpoint(text: str) -> str:
+    """Resolve `${this.base}` and `this.endpoint(id, '/suffix')` to the literal
+    path each call makes, so the scanner sees the same route the page calls.
+    A file without a base constant is returned unchanged."""
+    base = _BASE.search(text)
+    if not base:
+        return text
+    text = text.replace("${this.base}", base.group(1))
+    text = _BASE_CONCAT.sub(lambda m: m.group(1) + base.group(1), text)
+    definition = _ENDPOINT_DEF.search(text)
+    if not definition:
+        return text
+    first, second, body = definition.groups()
+    template = body.replace("${" + first + "}", "@ID@").replace("${" + second + "}", "@SUFFIX@")
+
+    def call(match):
+        suffix = match.group(1)[1:-1]
+        return "'" + template.replace("@ID@", "*").replace("@SUFFIX@", suffix) + "'"
+
+    return _ENDPOINT_CALL.sub(call, text)
+
+
 def _collect_api_calls():
     """Walk app/static/js/*.js, yield (file, line, method, normalized_path).
 
@@ -163,6 +195,10 @@ def _collect_api_calls():
         original = js.read_text(encoding="utf-8")
         if js.name == "api.js":
             continue
+        # Pages that build URLs from a `base:` constant and an endpoint()
+        # helper (vehicle mileage, loan planning) are expanded to literal
+        # paths first, so their calls are seen like any other.
+        original = _expand_base_endpoint(original)
         # Pre-substitute `${...}` blocks with `*` so paths inside template
         # literals stay continuous strings — otherwise nested parens /
         # quotes inside the expression break the catch-all regex.
