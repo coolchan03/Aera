@@ -11,7 +11,7 @@ const ctx = {console,URLSearchParams,setTimeout,clearTimeout,window:{},document:
     Terms:{text:s=>s,isNonprofit:()=>false,isConstruction:()=>false},
     API:{get:async url=>{calls.request=url;return data;}}};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[2], 'utf8')+'\nthis.page=ReportsPage;',ctx);
+vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'..','..','app','static','js','reports.js'), 'utf8')+'\nthis.page=ReportsPage;',ctx);
 const page=ctx.page;
 page.defaultPeriod=()=> 'this_year';
 page.openPeriodModal=async (_t,_p,_cb,_l,_asOf,o)=>{calls.options=o};

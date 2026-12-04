@@ -613,6 +613,13 @@ def TestSession(db_engine):
 
 
 @pytest.fixture
+def db_factory(TestSession):
+    """Callable returning new sessions on this test's transaction, for tests
+    that open several sessions (for example to check committed rows)."""
+    return TestSession
+
+
+@pytest.fixture
 def db_session(TestSession):
     """Isolated session backed by the per-test in-memory engine."""
     session = TestSession()
