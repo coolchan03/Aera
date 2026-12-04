@@ -26,6 +26,7 @@ function harness(){
     const seedForm=form(seedFields);map['budget-seed-form']=seedForm;
     for(const key of ['basis-field','adjusting-field','error','result','preview-btn','apply-btn'])map[`budget-seed-${key}`]=node();
     const ctx={console,URLSearchParams,todayISO:()=> '2026-12-02',escapeHtml:esc,Store:{get:()=>company},
+        Terms:{text:s=>s,isNonprofit:()=>false,isConstruction:()=>false},
         App:{get _navSeq(){return nav;},_overtaken:n=>n!==nav,_accountTree:()=>({path:a=>a.name}),navigate:p=>routes.push(p)},
         document:{getElementById:id=>map[id]||null},window:{open:(p,target)=>downloads.push({p,target})},
         API:{get:async p=>{requests.push({m:'GET',p});return reply('GET',p);},post:async(p,b)=>{requests.push({m:'POST',p,b:clean(b)});return reply('POST',p,b);}},
