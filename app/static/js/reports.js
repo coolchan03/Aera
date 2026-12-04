@@ -21,7 +21,7 @@ const ReportsPage = {
         'profit-loss-class':    { label: () => T('Profit & Loss'),      open: (p) => ReportsPage.profitLossOfClass(p.class_id, null, p, p.from || null), keep: ['class_id'] },
         'profit-loss-unclassified': { label: () => `${T('P&L')} Unclassified`, open: (p) => ReportsPage.profitLossUnclassified(p) },
         'profit-loss-by-job':   { label: () => `${T('P&L')} by ${T('Job')}`, open: (p) => ReportsPage.profitLossByJob(p) },
-        'financial-analysis':   { label: () => T('Financial analysis'), open: (p) => FinancialAnalysisPage.render(p) },
+        'financial-analysis':   { label: 'Financial analysis', open: (p) => FinancialAnalysisPage.render(p) },
         'account-transactions':{ label: 'Drill-down',         open: (p) => (p.section || p.family)
             ? ReportsPage.openSetDrillDown({ section: p.section, family: p.family }, null, p.start_date, p.end_date, p.class_id || null, null, p.from || null, { job_id: p.job_id, period: p.period || null, exclude_adjusting: p.exclude_adjusting, basis: p.basis || '' })
             : (ReportsPage._addrBasis = p.basis || '', ReportsPage.openDrillDown(p.account_id, null, p.start_date, p.end_date, p.class_id || null, null, p.from || null, { job_id: p.job_id, period: p.period || null, exclude_adjusting: p.exclude_adjusting })) },
@@ -659,7 +659,7 @@ const ReportsPage = {
     _savedTitle(s, names) {
         const type = String(s.report_type || '');
         if (type === 'financial_analysis') {
-            const labels = {'cash-forecast':'Cash flow forecast','budget-outlook':'Budget outlook','common-size-pl':'Common-size P&L','common-size-bs':'Common-size Balance Sheet'};
+            const labels = {'cash-forecast':'Cash flow forecast','budget-outlook':'Budget outlook','common-size-pl':Terms.text('Common-size P&L'),'common-size-bs':Terms.text('Common-size Balance Sheet')};
             return Object.hasOwn(labels,s.parameters?.kind) ? `Financial analysis — ${labels[s.parameters.kind]}` : 'Financial analysis';
         }
         const view = ReportsPage._view(type.replace(/_/g, '-'));
@@ -2295,7 +2295,7 @@ const ReportsPage = {
             <p>${escapeHtml(data.period_description)}</p>
             <p>Each column is a separate year-end balance. Select an account amount to view its register through that date.</p>
             ${notes}
-            <div class="table-container table-container--scroll grid-scroll" id="grid-scroll" tabindex="0" role="region" aria-label="Balance Sheet by Year End">
+            <div class="table-container table-container--scroll grid-scroll" id="grid-scroll" tabindex="0" role="region" aria-label="${Terms.text('Balance Sheet by Year End')}">
                 <table class="pivot-grid"><thead><tr><th scope="col">Account</th>${head}</tr></thead><tbody>${rows}</tbody></table>
             </div>`;
     },
