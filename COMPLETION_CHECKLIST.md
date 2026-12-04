@@ -6,7 +6,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 ## 1. Platform and quality gate
 - 1.1 DONE  SlowBooks base app runs; migrations apply (alembic)
 - 1.2 PARTIAL  Full test suite green (last full run: 13,927 passed, 23 failed, 1 error)
-- 1.3 FAIL  Concurrent budget seed test. Cause: suite engine is file-backed but uses StaticPool (one shared connection), so two threads collide on savepoints. Fix plan: give this one test its own file engine with NullPool, create the schema, and seed through the app. Not weakened.
+- 1.3 DONE  Concurrent budget seed test passes on its own file database (file_client fixture in conftest: NullPool, schema created, chart seeded). test_a1_financial_analysis.py: 67 passed, 1 skipped.
 - 1.4 TODO  Full suite runs in a Linux container or CI (faster than the P: drive)
 - 1.5 DONE  Accessibility: table headers scoped (21 fixed)
 - 1.6 DONE  Keyboard paths: destructive actions marked (39 tests pass)

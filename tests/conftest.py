@@ -757,6 +757,68 @@ def client(db_engine, TestSession):
 
 
 @pytest.fixture
+def file_client(tmp_path):
+    """An authenticated client on its own FILE database, with a pooled
+    connection per thread (NullPool). For a test that makes real concurrent
+    writes: the shared suite engine holds one connection, so two threads
+    collide on its savepoints. The app's startup creates the schema here."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import NullPool
+    from app.services.audit import register_audit_hooks
+
+    url = "sqlite:///" + (tmp_path / "concurrent.db").as_posix()
+    engine = create_engine(
+        url, connect_args={"check_same_thread": False, "timeout": 30}, poolclass=NullPool
+    )
+    Base.metadata.create_all(bind=engine)  # same schema as _test_engine builds
+    factory = sessionmaker(bind=engine, autoflush=False)
+    register_audit_hooks(factory)
+    db_module.engine = engine
+    db_module.SessionLocal = factory
+    _wire_app(factory)
+    try:
+        with TestClient(app) as c:
+            r = c.post("/api/auth/setup", json={"password": "test-password-123"})
+            assert r.status_code == 200, f"Auth setup failed: {r.text}"
+            yield c
+    finally:
+        app.dependency_overrides.clear()
+        close_all_sessions()
+        engine.dispose()
+
+
+@pytest.fixture
+def file_db(file_client):
+    """The session factory the file_client's app is using."""
+    return db_module.SessionLocal
+
+
+@pytest.fixture
+def file_accounts(file_db):
+    """The standard chart seeded through file_db; returns {number: object with .id}."""
+    from types import SimpleNamespace
+    from app.models.accounts import Account, AccountType
+
+    accounts = {}
+    with file_db() as session:
+        for data in CHART_OF_ACCOUNTS:
+            acct = Account(
+                account_number=data["account_number"],
+                name=data["name"],
+                account_type=AccountType(data["account_type"]),
+                bank_kind=data.get("bank_kind"),
+                detail_type=data.get("detail_type"),
+                is_system=True,
+                balance=Decimal("0"),
+            )
+            session.add(acct)
+            session.flush()
+            accounts[data["account_number"]] = SimpleNamespace(id=acct.id)
+        session.commit()
+    return accounts
+
+
+@pytest.fixture
 def lifespan_client():
     """An authenticated client with the app's startup events actually run.
 

@@ -464,10 +464,13 @@ def test_budget_amount_required_not_silent_zero(client, seed_accounts, db_sessio
     assert db_session.query(Budget).count()==0
 
 
-def test_budget_seed_concurrent_review_preserves_first_insert(client,seed_accounts,db_factory):
+def test_budget_seed_concurrent_review_preserves_first_insert(file_client,file_accounts,file_db):
+    # Runs on its own file database with a connection per thread, so the two
+    # applies really commit concurrently (see the file_client fixture).
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
-    a=seed_accounts
+    client=file_client
+    a=file_accounts
     post_budget(client,a,[('4000',m,'12.34') for m in range(1,13)],2023)
     body,preview=seed_preview(client)
     request={**body,'review_token':preview['review_token']}
@@ -478,7 +481,7 @@ def test_budget_seed_concurrent_review_preserves_first_insert(client,seed_accoun
     with ThreadPoolExecutor(max_workers=2) as workers:
         outcomes=sorted(f.result(timeout=15) for f in [workers.submit(apply),workers.submit(apply)])
     assert outcomes==[200,409]
-    with db_factory() as db:
+    with file_db() as db:
         rows=db.query(Budget).filter_by(year=2024).all()
         assert len(rows)==12 and all(r.amount==D('12.34') for r in rows)
 
