@@ -198,3 +198,25 @@ def test_reports_js_puts_print_beside_save_pdf():
     assert "/api/reports/financial-statements/print?" in js
     assert "/api/reports/customer-statement/${cid}/print?" in js
     assert "/api/banking/reconciliations/${r.id}/print" in js
+
+
+@pytest.mark.parametrize(
+    "kind", ["common-size-pl", "common-size-bs", "budget-outlook", "cash-forecast"]
+)
+def test_every_analysis_kind_prints_the_same_html_as_its_pdf(client, completed, rendered, kind):
+    # The analysis print route serves every AnalysisKind, not only common-size-pl.
+    qs = {
+        "common-size-pl": "?start_date=2026-01-01&end_date=2026-12-31",
+        "common-size-bs": "?as_of_date=2026-12-31",
+        "budget-outlook": "?year=2026&through_month=6",
+        "cash-forecast": "?as_of_date=2026-11-30",
+    }[kind]
+    base = f"/api/reports/analysis/{kind}"
+    rendered.clear()
+    pdf = client.get(base + "/pdf" + qs)
+    assert pdf.status_code == 200, (kind, pdf.text)
+    assert len(rendered) == 1, kind
+    page = client.get(base + "/print" + qs)
+    assert page.status_code == 200, (kind, page.text)
+    assert page.headers["content-type"].startswith("text/html"), kind
+    assert page.text == print_html(rendered[0]), kind

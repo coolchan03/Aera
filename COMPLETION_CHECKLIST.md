@@ -74,7 +74,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 
 ## 10. Reports (QuickBooks-Desktop-style, all printable)
 - 10.1 DONE  Profit and loss, balance sheet, trial balance, general ledger (screens)
-- 10.2 PARTIAL  Print versions of every report (one route missing for analysis kinds)
+- 10.2 DONE  Print versions of every report (analysis print test passes for all four kinds: tests/test_report_print.py, 9 passed)
 - 10.3 TODO  Export to Excel for every report
 - 10.4 TODO  Memorized and saved reports
 
