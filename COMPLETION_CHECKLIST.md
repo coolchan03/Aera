@@ -21,18 +21,18 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 ## 2. General ledger and books
 - 2.1 DONE  Double-entry journal with balance check
 - 2.2 PARTIAL  Chart of accounts (create, edit, deactivate, numbering)
-- 2.3 TODO  Closing-date and period lock with exceptions report
+- 2.3 DONE  Closing-date and period lock with exceptions report (tests/test_closing_date_*.py pass)
 - 2.4 TODO  Trial balance with out-of-balance diagnostic that names the difference and the account
 - 2.5 TODO  Balance sheet balance check: assets minus liabilities and equity shown with the gap and a fix path
-- 2.6 TODO  Recurring journal entries
+- 2.6 DONE  Recurring journal entries (tests/test_recurring_*.py pass)
 - 2.7 TODO  Adjusting journal entries (approved, with audit trail)
 - 2.8 TODO  Multiple classes, jobs and locations
 
 ## 3. Receivables (customers, invoices, payments)
 - 3.1 DONE  Invoices, customer statements (print)
 - 3.2 PARTIAL  Payments and deposits applied to invoices
-- 3.3 TODO  Estimates to invoices conversion
-- 3.4 TODO  Credit memos and returns
+- 3.3 DONE  Estimates to invoices conversion (tests/test_estimate_conversion.py passes)
+- 3.4 DONE  Credit memos and returns (tests/test_credit_memo_*.py pass)
 - 3.5 TODO  Aging reports with drill-down
 - 3.6 TODO  Sales receipts and undeposited funds
 
@@ -40,7 +40,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 4.1 PARTIAL  Bills and vendor payments
 - 4.2 TODO  Purchase orders and receiving
 - 4.3 TODO  Vendor credits and bill payment selection
-- 4.4 TODO  1099 vendor tracking and 1099 report
+- 4.4 DONE  1099 vendor tracking and 1099 report (tests/test_1099_*.py pass)
 - 4.5 TODO  AP aging with drill-down
 
 ## 5. Banking
@@ -48,7 +48,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 5.2 TODO  Bank feed import (CSV/OFX) with duplicate detection
 - 5.3 TODO  Bank rules for automatic categorization
 - 5.4 TODO  Transfers between accounts
-- 5.5 TODO  Reconciliation discrepancy report that explains the difference
+- 5.5 DONE  Reconciliation discrepancy report that explains the difference (tests/test_reconciliation_report.py passes)
 
 ## 6. Payroll and employees
 - 6.1 TODO  Employee records and pay rates
