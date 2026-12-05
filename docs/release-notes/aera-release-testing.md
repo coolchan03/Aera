@@ -6,7 +6,7 @@ Only facts from actual runs are recorded here. Items still running are marked pe
 
 | Item | Result | Evidence |
 |------|--------|----------|
-| 1.4 Full suite | Pending. Run once locally on the P: drive with `pytest -n 8`, started 21:45 CST. | Log outside the repo, to be filled in when finished. |
+| 1.4 Full suite | PARTIAL. Run once locally on the P: drive with `pytest -n 8`: 17 failed, 13,978 passed, 488 skipped, 39 min 44 s. | Log outside the repo. Failures: 15 migration/upgrade tests, `tests/test_wiring.py::test_no_orphan_backend_routes`, `tests/test_launcher_startup.py` (passes when run alone). Not yet triaged. |
 | 1.11 PDF output (WeasyPrint) | BLOCKED on this machine. `weasyprint` 70.0 imports but cannot load `libgobject-2.0-0`; the GTK/Pango native stack is missing. | Import error from `weasyprint/text/ffi.py`. No PDF rendered. |
 | 1.12 Windows launcher startup | Passed. `tests/test_launcher_startup.py` run alone: 1 passed in 195 s. Uses `PYTHONUNBUFFERED=1`, a temp data folder and a temp `.env`. | pytest output, exit 0. |
 
