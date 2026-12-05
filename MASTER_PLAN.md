@@ -35,6 +35,8 @@ Require period locks, audit history, approved corrections and clear consequences
 
 Professional data requires encryption by default, with optional application and company-file passwords, deliberate key management and recovery, and authorization appropriate to each action. Encryption must cover attachments, temporary native files, logs and backups as well as the main envelope. Provide external scheduled/rotating backups, recovery and verified restore. Plaintext development files do not meet this requirement.
 
+**Exception (user decision):** company-file encryption is opt-in in the new-company setup, not on by default. The user chose this. Encryption-by-default remains the target for professional release; the setup must still offer encryption clearly and must not weaken other required account security.
+
 Multiuser access belongs behind an authenticated owning service with roles, revisions, conflict handling and idempotency. Do not treat concurrent writes to a shared company file as a multiuser architecture. Relevant acceptance gates are M01-M04, M09 and M22.
 
 ## Desktop experience and source records
