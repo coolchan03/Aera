@@ -29,3 +29,10 @@ The `#splash` dialog is still the SlowBooks 2026 splash with legal/terms text. I
 - The git worktree reports "dubious ownership" for plain `git` commands; commands here use `git -c safe.directory='*'`.
 - `MASTER_PLAN.md` says company encryption is opt-in in new-company setup. Not touched in this lane.
 - No accounting logic or API contracts were changed.
+
+## Verification run (scratch server, 2026-12-04)
+
+- Start command needs two things the app checks at startup: `PAYROLL_ENCRYPTION_SECRET` (a random value set only in the scratch process, not stored anywhere) and `SLOWBOOKS_SERVER_EDITION=1` (otherwise the app redirects every request to HTTPS, which is not set up on a scratch host). The earlier "server never listens" problem was the missing secret; the process exited during startup and the log file was empty.
+- Scratch database only, synthetic setup values (test user, test company, local test password). The app loaded and served the tokens stylesheet.
+- Light and dark screenshots of the current dashboard, both rendering with no layout breakage. This is the legacy UI: the tokens are linked but no component uses `--aera-*` yet, so the appearance is unchanged from before Phase 2.
+- Not yet checked: keyboard focus ring on a real screen, 200% zoom, and contrast computed from rendered elements (the gate checks token pairs only).
