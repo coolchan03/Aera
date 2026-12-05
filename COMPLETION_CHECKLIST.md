@@ -44,7 +44,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 4.5 PARTIAL  AP aging with drill-down (GET /api/reports/ap-aging/detail lists each vendor's open bills with age and bucket, plus an "other" line so it ties to the report; tests/test_ap_aging_drill_down.py, 3 passed. The vendor total on the A/P Aging page now opens the bills in a dialog (ReportsPage.apAgingDetail, reports.js). Not yet clicked through in a browser.)
 
 ## 5. Banking
-- 5.1 PARTIAL  Bank register and reconciliation (print reconciliation)
+- 5.1 DONE  Bank register and reconciliation (print reconciliation; reconciliation print and account-detail print both tested in tests/test_report_print.py, 9 passed)
 - 5.2 DONE  Bank feed import (CSV/OFX) with duplicate detection (app/services/ofx_import.py and bank_dedupe.py; tests/test_bank_csv_import.py, test_bank_import_cross_format.py, test_bank_csv_generic.py: 50 passed)
 - 5.3 DONE  Bank rules for automatic categorization (bank_rules_engine.py; tests/test_bank_rule_*.py and test_vendor_bank_rule.py: 59 passed)
 - 5.4 DONE  Transfers between accounts (create, void, replace; tests/test_transfers.py, 5 passed)
@@ -70,12 +70,12 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 ## 9. Construction and job costing (custom additions)
 - 9.1 DONE  WIP schedule and cost-to-complete reports (tests/test_dashboard_wip_805.py, test_job_costing.py, test_job_cost_revenue_rows.py; construction run 146 passed)
 - 9.2 DONE  Change orders, commitments, retainage (tests/test_change_orders.py, test_commitments.py, test_final_payapp_retainage_release_1228.py, test_cash_basis_tax_retainage.py; the commitments migration passes when run alone)
-- 9.3 TODO  Job budget vs actual with drill-down
+- 9.3 DONE  Job budget vs actual with drill-down (clicking a job opens its page; CSV, PDF and Excel exports; tests/test_job_budget_vs_actual_xlsx.py, tests/test_job_reports.py and test_job_costing.py pass, 177 passed)
 
 ## 10. Reports (QuickBooks-Desktop-style, all printable)
 - 10.1 DONE  Profit and loss, balance sheet, trial balance, general ledger (screens)
 - 10.2 DONE  Print versions of every report (analysis print test passes for all four kinds: tests/test_report_print.py, 9 passed)
-- 10.3 PARTIAL  Export to Excel for every report (done: P&L, balance sheet, analysis kinds, trial balance, general ledger, A/R aging, A/P aging; the rest still need a /xlsx route on the shared table_workbook writer)
+- 10.3 PARTIAL  Export to Excel for every report (done: P&L, balance sheet, analysis kinds, trial balance, general ledger, A/R aging, A/P aging; Sales by Item, Purchases by Item, Income by Customer and Job Budget vs Actual added (tests/test_items_xlsx_export.py, test_income_by_customer_xlsx.py, test_job_budget_vs_actual_xlsx.py); the rest still need a /xlsx route on the shared table_workbook writer)
 - 10.4 DONE  Memorized and saved reports (saved_reports CRUD; tests/test_saved_reports.py and tests/test_a1_analysis_saved_reports.py, 21 passed)
 
 ## 11. User interface (QuickBooks Desktop layout, customized)

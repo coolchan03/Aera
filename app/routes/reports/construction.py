@@ -1525,10 +1525,46 @@ def job_budget_vs_actual_csv(
     db: Session = Depends(get_db),
 ):
     start_date, end_date = _bva_period(db, start_date, end_date)
-    rows_data = _bva_rows(db, start_date, end_date, customer_id, include_inactive)
-    cols = _BVA_COLUMNS
+    return _csv_download(
+        job_budget_vs_actual_csv_text(
+            db, start_date, end_date, customer_id, include_inactive
+        ),
+        f"job-budget-vs-actual_{start_date}_{end_date}.csv",
+        request,
+    )
+
+
+@router.get("/job-budget-vs-actual/xlsx", dependencies=[Depends(refuse_unknown_filters)])
+def job_budget_vs_actual_xlsx(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    customer_id: _CUST_Q = None,
+    include_inactive: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    """Job Budget vs Actual as an Excel workbook: the same rows as its CSV (10.3)."""
+    from fastapi.responses import Response
+    from app.services.report_xlsx import MIME_XLSX, table_workbook
+    from app.services.request_utils import content_disposition
+
+    start_date, end_date = _bva_period(db, start_date, end_date)
+    csv_text = job_budget_vs_actual_csv_text(
+        db, start_date, end_date, customer_id, include_inactive
+    )
+    name = f"job-budget-vs-actual_{start_date}_{end_date}.xlsx"
+    return Response(
+        content=table_workbook(csv_text, "Job Budget vs Actual"),
+        media_type=MIME_XLSX,
+        headers={"Content-Disposition": content_disposition(name, "attachment")},
+    )
+
+
+def job_budget_vs_actual_csv_text(db, start_date, end_date, customer_id, include_inactive):
+    """The CSV body of Job Budget vs Actual, shared by the CSV and Excel routes."""
     from decimal import Decimal
 
+    rows_data = _bva_rows(db, start_date, end_date, customer_id, include_inactive)
+    cols = _BVA_COLUMNS
     out = io.StringIO()
     w = _SafeWriter(out)
     _preamble(
@@ -1547,9 +1583,7 @@ def job_budget_vs_actual_csv(
             for c in cols[2:]
         ]
     )
-    return _csv_download(
-        out.getvalue(), f"job-budget-vs-actual_{start_date}_{end_date}.csv", request
-    )
+    return out.getvalue()
 
 
 # ── Job Cost Detail (#691): the job's Cost Detail tab, saved ─────────────

@@ -327,6 +327,33 @@ def income_by_customer_csv_route(
     )
 
 
+@router.get("/income-by-customer/xlsx")
+def income_by_customer_xlsx_route(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+    basis: str = _BASIS_QUERY,
+):
+    """Income by Customer as an Excel workbook: the same rows as its CSV (10.3)."""
+    from fastapi.responses import Response
+    from app.routes.reports.financial import _company_name
+    from app.services.ledger_exports import income_by_customer_csv
+    from app.services.report_xlsx import MIME_XLSX, table_workbook
+    from app.services.request_utils import content_disposition
+    from app.services.terminology import terms_from_db
+
+    data = income_by_customer_report(db, start_date, end_date, basis)
+    name = f"Income-by-Customer_{data['start_date']}_{data['end_date']}.xlsx"
+    return Response(
+        content=table_workbook(
+            income_by_customer_csv(data, _company_name(db), terms_from_db(db)),
+            "Income by Customer",
+        ),
+        media_type=MIME_XLSX,
+        headers={"Content-Disposition": content_disposition(name, "attachment")},
+    )
+
+
 def income_by_customer_report(db: Session, start_date, end_date, basis=None) -> dict:
     """Income by Customer's figures, for the screen, the PDF and the CSV.
 
