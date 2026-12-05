@@ -7,15 +7,15 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 1.1 DONE  SlowBooks base app runs; migrations apply (alembic)
 - 1.2 PARTIAL  Full suite on claude/aera-prod-fixes: 13,946 passed, 3 failed, 488 skipped. The Node failure was mine (Terms missing from the test sandbox), fixed and passing (26/26). Two timing-sensitive Python tests fixed: Mercury event stamped +1s ran into the snapshot time under load (now +240s, inside the app's 300s allowance); email wording probe bound 2s to 10s (still catches the minutes-long regression). Both files: 4 of 4 clean runs.
 - 1.3 DONE  Concurrent budget seed test passes on its own file database (file_client fixture in conftest: NullPool, schema created, chart seeded). test_a1_financial_analysis.py: 67 passed, 1 skipped.
-- 1.4 TODO  Full suite runs in a Linux container or CI (faster than the P: drive)
+- 1.4 PARTIAL  Full suite run once locally on the P: drive (8 xdist workers, started 21:45 CST); result to be recorded when it finishes. Linux container or CI run not done.
 - 1.5 DONE  Accessibility: table headers scoped (21 fixed)
 - 1.6 DONE  Keyboard paths: destructive actions marked (39 tests pass)
 - 1.7 PARTIAL  Orphan-route check (scanner now expands base+endpoint calls; 21 of 25 resolve). Loan revision detail wired (Show terms, loan_planning.js; a1_loan_planning and a1_loan_profiles suites pass, 13/13). Orphan check now 0 unresolved: the last 3 preview routes are verified by reading their call sites and named in _SCANNER_LIMIT_ROUTES (not intentional-only). Earlier: fixed-asset review preview (reviewPath(s)+"/preview" composed by a method), fixed-asset dispose preview (same), banking loan-payment preview (reached via showLoanPayment; verify). Earlier note: 25 flagged. UI exists for vehicle mileage (vehicle_mileage.js), loan planning (loan_planning.js) and fixed-asset review (fixed_assets.js); the test scanner only reads literal paths, so it cannot see base+fragment calls. Fix: teach the scanner the base+fragment pattern (not marking routes intentional).
 - 1.8 FAIL  Terminology: six forbidden business-word titles
 - 1.9 DONE  Analysis print route: per-kind parameters (tests/test_report_print.py, 9 passed)
 - 1.10 DONE  Saved financial-analysis report view registered
-- 1.11 TODO  PDF output works (WeasyPrint native stack installed on the target machine)
-- 1.12 TODO  Windows desktop launcher startup test
+- 1.11 BLOCKED  PDF output works (WeasyPrint native stack installed on the target machine). This machine: weasyprint 70.0 imports, but cannot load libgobject-2.0-0 (GTK/Pango native stack missing), so no PDF was rendered. Needs the GTK runtime on this machine, then a synthetic-data PDF render check.
+- 1.12 DONE  Windows desktop launcher startup test (tests/test_launcher_startup.py, PYTHONUNBUFFERED=1; 1 passed in 195 s, run alone)
 - 1.13 DONE  Installer and portable build with version number (version read from app/__init__.py, stamped into the installer as AppVersion, exe version resource checked in CI; tests/test_release_version_stamps.py, 3 passed. Asset names stay unversioned so download links hold.)
 
 ## 2. General ledger and books
@@ -94,5 +94,5 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 13.1 TODO  Full Aera UI redesign and rebrand, per the user's spec (sections 1-37: shell, sidebar, company switcher, dashboard, registers, reports, setup, dark mode, accent presets, About). Decisions recorded: default accent stays blue per design-system/aera/aera-tokens.json (green offered as a preset); company encryption is opt-in (exception to MASTER_PLAN.md encryption-by-default, to be recorded in that plan). Design files located at P:\AI Projects\Aera\design-system\aera. Not started in code.
 
 ## 14. Release
-- 14.1 TODO  Release notes and integration document
-- 14.2 TODO  Packaged desktop build tested on Windows
+- 14.1 PARTIAL  Release notes and integration document (drafted in docs/release-notes/aera-release-testing.md; full-suite numbers pending)
+- 14.2 PARTIAL  Packaged desktop build tested on Windows (packaging/windows spec and Inno Setup script exist; build not run; needs PyInstaller, Inno Setup, and the GTK DLLs for WeasyPrint)

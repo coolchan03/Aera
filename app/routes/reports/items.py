@@ -1082,6 +1082,55 @@ def sales_by_item_csv_route(
     )
 
 
+@router.get("/sales-by-item/xlsx")
+def sales_by_item_xlsx_route(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    customer_id: Optional[int] = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    class_id: Optional[int] = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    job_id: Optional[int] = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    db: Session = Depends(get_db),
+    basis: str = _BASIS_QUERY,
+):
+    """Sales by Item as an Excel workbook: the same rows as its CSV (10.3)."""
+    from fastapi.responses import Response
+    from app.services.ledger_exports import sales_by_item_csv
+    from app.services.report_xlsx import MIME_XLSX, table_workbook
+    from app.services.request_utils import content_disposition
+
+    data = _sales_by_item(
+        db, start_date, end_date, customer_id, class_id, job_id, basis
+    )
+    return Response(
+        content=table_workbook(sales_by_item_csv(data, _company_name(db)), "Sales by Item"),
+        media_type=MIME_XLSX,
+        headers={"Content-Disposition": content_disposition(_filename("Sales-by-Item", data, "xlsx"), "attachment")},
+    )
+
+
+@router.get("/purchases-by-item/xlsx")
+def purchases_by_item_xlsx_route(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    vendor_id: Optional[int] = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    class_id: Optional[int] = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    job_id: Optional[int] = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    db: Session = Depends(get_db),
+):
+    """Purchases by Item as an Excel workbook: the same rows as its CSV (10.3)."""
+    from fastapi.responses import Response
+    from app.services.ledger_exports import purchases_by_item_csv
+    from app.services.report_xlsx import MIME_XLSX, table_workbook
+    from app.services.request_utils import content_disposition
+
+    data = _purchases_by_item(db, start_date, end_date, vendor_id, class_id, job_id)
+    return Response(
+        content=table_workbook(purchases_by_item_csv(data, _company_name(db)), "Purchases by Item"),
+        media_type=MIME_XLSX,
+        headers={"Content-Disposition": content_disposition(_filename("Purchases-by-Item", data, "xlsx"), "attachment")},
+    )
+
+
 @router.get("/purchases-by-item/pdf")
 def purchases_by_item_pdf(
     start_date: date = Query(default=None),
