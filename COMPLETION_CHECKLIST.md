@@ -14,8 +14,8 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 1.8 FAIL  Terminology: six forbidden business-word titles
 - 1.9 DONE  Analysis print route: per-kind parameters (tests/test_report_print.py, 9 passed)
 - 1.10 DONE  Saved financial-analysis report view registered
-- 1.11 BLOCKED  PDF output works (WeasyPrint native stack installed on the target machine). This machine: weasyprint 70.0 imports, but cannot load libgobject-2.0-0 (GTK/Pango native stack missing), so no PDF was rendered. Needs the GTK runtime on this machine, then a synthetic-data PDF render check.
-- 1.12 DONE  Windows desktop launcher startup test (tests/test_launcher_startup.py, PYTHONUNBUFFERED=1; 1 passed in 195 s, run alone)
+- 1.11 BLOCKED  PDF output works (WeasyPrint native stack installed on the target machine). This machine: weasyprint 70.0 imports, but cannot load libgobject-2.0-0 (GTK/Pango native stack missing), so no PDF was rendered. Re-checked 2026-12-05: same failure. Needs the GTK runtime on this machine, then a synthetic-data PDF render check.
+- 1.12 DONE  Windows desktop launcher startup test (tests/test_launcher_startup.py, PYTHONUNBUFFERED=1; 1 passed in 195 s, run alone; re-run 2026-12-05: 1 passed in 263.75 s)
 - 1.13 DONE  Installer and portable build with version number (version read from app/__init__.py, stamped into the installer as AppVersion, exe version resource checked in CI; tests/test_release_version_stamps.py, 3 passed. Asset names stay unversioned so download links hold.)
 
 ## 2. General ledger and books
@@ -95,4 +95,4 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 
 ## 14. Release
 - 14.1 PARTIAL  Release notes and integration document (drafted in docs/release-notes/aera-release-testing.md; full-suite numbers pending)
-- 14.2 PARTIAL  Packaged desktop build tested on Windows (packaging/windows spec and Inno Setup script exist; build not run; needs PyInstaller, Inno Setup, and the GTK DLLs for WeasyPrint)
+- 14.2 BLOCKED  Packaged desktop build tested on Windows. Checked 2026-12-05: packaging/windows spec and Inno Setup script exist, but this machine has no PyInstaller on PATH, no Inno Setup (ISCC) install, no GTK DLLs staged in gtk-dlls/, and WeasyPrint cannot load libgobject-2.0-0. Needs those installed, then a build and a smoke test of dist\SlowBooksPro.
