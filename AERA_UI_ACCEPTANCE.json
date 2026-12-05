@@ -1,0 +1,21 @@
+{
+  "lane": "aera-ui-redesign",
+  "branch": "claude/aera-ui-redesign",
+  "phases": {
+    "2_tokens": {
+      "status": "partial",
+      "implemented": ["aera-tokens.css generated from design/aera/aera-tokens.json", "light/dark theme tokens", "blue default accent", "green opt-in accent preset", "spacing/density/radius/touch tokens"],
+      "evidence": ["tests/test_aera_tokens.py", "scripts/build_aera_tokens.py --check"],
+      "not_verified": ["rendered screens light/dark", "keyboard focus in app", "200% zoom", "screenshots"]
+    },
+    "3_shell_sidebar_header_switcher": {"status": "not_started"},
+    "4_setup_startup_about_release_notes": {"status": "not_started"},
+    "5_dashboard": {"status": "not_started"}
+  },
+  "contrast": {
+    "text_min_ratio": 4.5,
+    "boundary_min_ratio": 3.0,
+    "result": "pass",
+    "source": "scripts/build_aera_tokens.py --report"
+  }
+}
