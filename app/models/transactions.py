@@ -104,6 +104,10 @@ class Transaction(Base):
     # and what lets an accountant void only what it posted. Documents'
     # postings leave it empty; the audit log names their author.
     posted_by = Column(String(100), nullable=True)
+    # An adjusting entry stands once a sign-in other than its poster has
+    # approved it (2.7): who approved it and when. Empty until then.
+    adjustment_approved_by = Column(String(100), nullable=True)
+    adjustment_approved_at = Column(DateTime(timezone=True), nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

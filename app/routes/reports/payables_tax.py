@@ -941,6 +941,65 @@ def ap_aging(as_of_date: date = Query(default=None), db: Session = Depends(get_d
     return ap_aging_report(db, as_of_date or date.today())
 
 
+@router.get("/ap-aging/detail", dependencies=[Depends(refuse_unknown_filters)])
+def ap_aging_detail(
+    vendor_id: int = Query(...),
+    as_of_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """One vendor's line on the A/P Aging, opened (checklist 4.5): each open
+    bill with its age and bucket, and `other` for the credits and journal
+    lines the aging nets off, so the bills and `other` add up to the
+    vendor's total on the report."""
+    from app.services.contact_balances import home_amount
+    from app.services.open_balances import open_bills_as_of
+
+    as_of = as_of_date or date.today()
+    vendor = db.query(Vendor).filter(Vendor.id == vendor_id).first()
+    if not vendor:
+        raise HTTPException(status_code=404, detail="Vendor not found")
+    report = ap_aging_report(db, as_of)
+    row = next((i for i in report["items"] if i["vendor_id"] == vendor_id), None)
+    total = Decimal(str(row["total"])) if row else Decimal(0)
+
+    bills = []
+    bills_sum = Decimal(0)
+    for bill, open_amount in open_bills_as_of(db, as_of):
+        if bill.vendor_id != vendor_id:
+            continue
+        due = bill.due_date or document_due_date(db, bill)
+        days = (as_of - due).days
+        if days <= 0:
+            bucket = "current"
+        elif days <= 30:
+            bucket = "over_30"
+        elif days <= 60:
+            bucket = "over_60"
+        else:
+            bucket = "over_90"
+        bal = home_amount(open_amount, bill.exchange_rate)
+        bills_sum += bal
+        bills.append(
+            {
+                "bill_id": bill.id,
+                "bill_number": bill.bill_number,
+                "date": bill.date.isoformat() if bill.date else None,
+                "due_date": due.isoformat(),
+                "days_past_due": days,
+                "bucket": bucket,
+                "balance": float(bal),
+            }
+        )
+    return {
+        "vendor_id": vendor.id,
+        "vendor_name": vendor.name,
+        "as_of_date": as_of.isoformat(),
+        "bills": bills,
+        "other": float(total - bills_sum),
+        "total": float(total),
+    }
+
+
 @router.get("/ap-aging/xlsx", dependencies=[Depends(refuse_unknown_filters)])
 def ap_aging_xlsx_route(
     as_of_date: date = Query(default=None),

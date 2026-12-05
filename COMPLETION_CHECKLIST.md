@@ -12,7 +12,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 1.6 DONE  Keyboard paths: destructive actions marked (39 tests pass)
 - 1.7 PARTIAL  Orphan-route check (scanner now expands base+endpoint calls; 21 of 25 resolve). Loan revision detail wired (Show terms, loan_planning.js; a1_loan_planning and a1_loan_profiles suites pass, 13/13). Orphan check now 0 unresolved: the last 3 preview routes are verified by reading their call sites and named in _SCANNER_LIMIT_ROUTES (not intentional-only). Earlier: fixed-asset review preview (reviewPath(s)+"/preview" composed by a method), fixed-asset dispose preview (same), banking loan-payment preview (reached via showLoanPayment; verify). Earlier note: 25 flagged. UI exists for vehicle mileage (vehicle_mileage.js), loan planning (loan_planning.js) and fixed-asset review (fixed_assets.js); the test scanner only reads literal paths, so it cannot see base+fragment calls. Fix: teach the scanner the base+fragment pattern (not marking routes intentional).
 - 1.8 FAIL  Terminology: six forbidden business-word titles
-- 1.9 FAIL  Analysis print route: test harness needs per-kind parameters
+- 1.9 DONE  Analysis print route: per-kind parameters (tests/test_report_print.py, 9 passed)
 - 1.10 DONE  Saved financial-analysis report view registered
 - 1.11 TODO  PDF output works (WeasyPrint native stack installed on the target machine)
 - 1.12 TODO  Windows desktop launcher startup test
@@ -25,7 +25,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 2.4 DONE  Trial balance with out-of-balance diagnostic that names the difference and the account (out_of_balance list; tests/test_trial_balance_out_of_balance.py, 3 passed)
 - 2.5 DONE  Balance sheet balance check: assets minus liabilities and equity shown with the gap and a fix path (balance_sheet "equation"; tests/test_balance_sheet_equation.py, 25 balance-sheet tests pass)
 - 2.6 DONE  Recurring journal entries (tests/test_recurring_*.py pass)
-- 2.7 TODO  Adjusting journal entries (approved, with audit trail)
+- 2.7 DONE  Adjusting journal entries (approved, with audit trail: a second sign-in approves, the poster cannot; migration a0b1c2d3e4f5; tests/test_adjusting_entry_approval.py, test_adjusting_entries.py, test_accountant_role.py, 20 passed)
 - 2.8 DONE  Multiple classes, jobs and locations (locations are modeled as classes, QuickBooks-style; tests/test_classes.py, test_class_entity.py, test_jobs.py, test_job_costing.py, 64 passed)
 
 ## 3. Receivables (customers, invoices, payments)
@@ -41,13 +41,13 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 4.2 DONE  Purchase orders and receiving (POST /api/purchase-orders/{id}/receive: partial and full receipt, over-receipt refused, draft PO refused, foreign line refused; tests/test_po_receive.py, 6 passed)
 - 4.3 TODO  Vendor credits and bill payment selection
 - 4.4 DONE  1099 vendor tracking and 1099 report (tests/test_1099_*.py pass)
-- 4.5 TODO  AP aging with drill-down
+- 4.5 PARTIAL  AP aging with drill-down (GET /api/reports/ap-aging/detail lists each vendor's open bills with age and bucket, plus an "other" line so it ties to the report; tests/test_ap_aging_drill_down.py, 3 passed. On-page link not wired yet: needs the UI pass.)
 
 ## 5. Banking
 - 5.1 PARTIAL  Bank register and reconciliation (print reconciliation)
 - 5.2 DONE  Bank feed import (CSV/OFX) with duplicate detection (app/services/ofx_import.py and bank_dedupe.py; tests/test_bank_csv_import.py, test_bank_import_cross_format.py, test_bank_csv_generic.py: 50 passed)
 - 5.3 DONE  Bank rules for automatic categorization (bank_rules_engine.py; tests/test_bank_rule_*.py and test_vendor_bank_rule.py: 59 passed)
-- 5.4 TODO  Transfers between accounts
+- 5.4 DONE  Transfers between accounts (create, void, replace; tests/test_transfers.py, 5 passed)
 - 5.5 DONE  Reconciliation discrepancy report that explains the difference (tests/test_reconciliation_report.py passes)
 
 ## 6. Payroll and employees
@@ -87,7 +87,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 ## 12. Company, security and data
 - 12.1 PARTIAL  Company file, settings, company type handling
 - 12.2 DONE  Backup and restore tested end to end (safety backup before restore, rollback on failure; tests/test_backups_per_company.py, 17 passed)
-- 12.3 TODO  User roles and passwords
+- 12.3 DONE  User roles and passwords (accountant role, forgot password, own-password re-check; tests/test_accountant_role.py, test_forgot_password.py, test_own_password_rechecks_sign_in.py, 45 passed)
 - 12.4 DONE  Audit log of changes (creates and edits logged with old and new values, newest first; tests/test_audit_trail_changes.py, 3 passed)
 
 ## 13. Customer-specific additions

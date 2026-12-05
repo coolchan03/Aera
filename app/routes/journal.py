@@ -884,6 +884,51 @@ def reverse_journal_entry(
     return void_txn
 
 
+@router.post("/{entry_id}/approve-adjustment")
+def approve_adjustment(
+    entry_id: int, db: Session = Depends(get_db), request: Request = None
+):
+    """Approve an adjusting entry so it stands (checklist 2.7). The approver
+    is the signed-in user and the time is now; both are kept on the entry
+    and the change goes to the audit log. The poster cannot approve it,
+    and the accountant role posts adjustments but does not approve them."""
+    from datetime import datetime, timezone
+
+    txn = db.query(Transaction).filter(Transaction.id == entry_id).first()
+    if not txn:
+        raise HTTPException(status_code=404, detail="Journal entry not found")
+    if not txn.is_adjusting:
+        raise HTTPException(
+            status_code=400,
+            detail="Only an adjusting entry takes an approval",
+        )
+    if txn.adjustment_approved_by:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Already approved by {txn.adjustment_approved_by}",
+        )
+    if _role(request) == ROLE_ACCOUNTANT:
+        raise HTTPException(
+            status_code=403,
+            detail="The accountant posts adjusting entries; the owner approves them",
+        )
+    acting = _acting(db)
+    if (txn.posted_by or "") == acting:
+        raise HTTPException(
+            status_code=400,
+            detail="The sign-in that posted an entry cannot approve it",
+        )
+    txn.adjustment_approved_by = acting
+    txn.adjustment_approved_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(txn)
+    return {
+        "id": txn.id,
+        "approved_by": txn.adjustment_approved_by,
+        "approved_at": txn.adjustment_approved_at.isoformat(),
+    }
+
+
 @router.post("/{entry_id}/void", response_model=JournalEntryResponse)
 def void_journal_entry(
     entry_id: int, db: Session = Depends(get_db), request: Request = None
