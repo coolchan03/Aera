@@ -91,7 +91,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 12.4 DONE  Audit log of changes (creates and edits logged with old and new values, newest first; tests/test_audit_trail_changes.py, 3 passed)
 
 ## 13. Customer-specific additions
-- 13.1 TODO  Your customizations listed and integrated (provide the list; not yet known to the loop)
+- 13.1 TODO  Full Aera UI redesign and rebrand, per the user's spec (sections 1-37: shell, sidebar, company switcher, dashboard, registers, reports, setup, dark mode, accent presets, About). Decisions recorded: default accent stays blue per design-system/aera/aera-tokens.json (green offered as a preset); company encryption is opt-in (exception to MASTER_PLAN.md encryption-by-default, to be recorded in that plan). Design files located at P:\AI Projects\Aera\design-system\aera. Not started in code.
 
 ## 14. Release
 - 14.1 TODO  Release notes and integration document
