@@ -2930,7 +2930,7 @@ const ReportsPage = {
                     <td class="amount">${formatCurrency(i.over_30)}</td>
                     <td class="amount">${formatCurrency(i.over_60)}</td>
                     <td class="amount">${formatCurrency(i.over_90)}</td>
-                    <td class="amount" style="font-weight:600;">${formatCurrency(i.total)}</td>
+                    <td class="amount" style="font-weight:600;">${i.vendor_id ? ReportsPage._rowLink(`ReportsPage.apAgingDetail(${i.vendor_id}, '${params.as_of_date}')`, formatCurrency(i.total), `apdetail:${i.vendor_id}`) : formatCurrency(i.total)}</td>
                 </tr>`
             ).join("");
             const t = data.totals;
@@ -2952,6 +2952,31 @@ const ReportsPage = {
                     <tbody>${rows || '<tr><td colspan="6" style="text-align:center; color:var(--gray-400);">No outstanding payables</td></tr>'}</tbody>
                 </table></div>`;
         }, "As Of", true, { reportType: 'ap_aging', view: 'ap-aging', params: { vendor_id: (prefill || {}).vendor_id || null }, prefill });
+    },
+
+    // 4.5: a vendor's total opens its open bills, with age and bucket, from
+    // /reports/ap-aging/detail; the bills and the "other" line add up to the total.
+    async apAgingDetail(vendorId, asOf) {
+        const d = await API.get(`/reports/ap-aging/detail?vendor_id=${encodeURIComponent(vendorId)}&as_of_date=${encodeURIComponent(asOf)}`);
+        const bucketLabel = { current: 'Current', over_30: '1-30', over_60: '31-60', over_90: '61-90+' };
+        const rows = d.bills.map(b =>
+            `<tr>
+                <td>${escapeHtml(b.bill_number || '')}</td>
+                <td>${formatDate(b.due_date)}</td>
+                <td class="amount">${b.days_past_due > 0 ? b.days_past_due : 0}</td>
+                <td>${escapeHtml(bucketLabel[b.bucket] || b.bucket)}</td>
+                <td class="amount">${formatCurrency(b.balance)}</td>
+            </tr>`).join('');
+        const other = d.other ? `<tr><td colspan="4">Credits and other items</td><td class="amount">${formatCurrency(d.other)}</td></tr>` : '';
+        openModal(`A/P Aging: ${escapeHtml(d.vendor_name)}`, `
+            <p style="margin-bottom:12px; color:var(--gray-500);">As of ${formatDate(d.as_of_date)}</p>
+            <div class="table-container"><table>
+                <thead><tr>
+                    <th scope="col">Bill</th><th scope="col">Due</th><th scope="col" class="amount">Days past due</th>
+                    <th scope="col">Bucket</th><th scope="col" class="amount">Open balance</th>
+                </tr></thead>
+                <tbody>${rows}${other}<tr style="font-weight:700;"><td colspan="4">Total</td><td class="amount">${formatCurrency(d.total)}</td></tr></tbody>
+            </table></div>`);
     },
 
     async trialBalance(prefill) {
