@@ -45,7 +45,9 @@ def snapshot(path):
 def test_additive_loan_schema_and_protected_evidence(tmp_path):
     path = tmp_path / "synthetic.db"
     cfg = config(path)
-    command.upgrade(cfg, BEFORE)
+    # Seed at head so the ORM matches the schema (transactions gained
+    # adjustment_approved_* in a later migration), then walk back to BEFORE.
+    command.upgrade(cfg, "head")
     engine = create_engine("sqlite:///" + path.as_posix())
     with Session(engine) as db:
         bank = Account(name="Synthetic bank", account_type=AccountType.ASSET, is_active=True)
@@ -58,6 +60,7 @@ def test_additive_loan_schema_and_protected_evidence(tmp_path):
             {"account_id": loan.id, "debit": 0, "credit": Decimal("1200")}], source_type="manual")
         db.commit()
     engine.dispose()
+    command.downgrade(cfg, BEFORE)
     before, rows = snapshot(path)
     command.upgrade(cfg, AFTER)
     after, unchanged = snapshot(path)

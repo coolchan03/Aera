@@ -259,7 +259,8 @@ def test_fresh_migrated_company_registers_both_dates(migrated_client):
 def test_upgrade_preserves_old_assets_and_posted_journal(tmp_path):
     path = tmp_path / "old.db"
     config = _cfg(path)
-    command.upgrade(config, PREVIOUS_REVISION)
+    # Seed at head so the ORM matches the schema, then walk back to the old one.
+    command.upgrade(config, "head")
     engine = sa.create_engine(f"sqlite:///{path}")
     with Session(engine) as db:
         expense = Account(name="Prior expense", account_type=AccountType.EXPENSE)
@@ -277,8 +278,9 @@ def test_upgrade_preserves_old_assets_and_posted_journal(tmp_path):
             db.execute(
                 sa.text("""
                 INSERT INTO fixed_assets (id,asset_number,name,asset_type_id,status,purchase_date,
-                purchase_price,salvage_value,accumulated_depreciation,last_depreciation_date,disposal_date)
-                VALUES (:id,:num,'Legacy cutter',901,:status,'2026-01-15',12000,2400,320,
+                placed_in_service_date,purchase_price,salvage_value,accumulated_depreciation,
+                last_depreciation_date,disposal_date)
+                VALUES (:id,:num,'Legacy cutter',901,:status,'2026-01-15','2026-01-15',12000,2400,320,
                 '2026-03-15',:disposed)"""),
                 {
                     "id": id_,
@@ -300,16 +302,23 @@ def test_upgrade_preserves_old_assets_and_posted_journal(tmp_path):
         )
         db.commit()
     engine.dispose()
+    command.downgrade(config, PREVIOUS_REVISION)
 
     def snapshot():
         with sqlite3.connect(path) as con:
+            # Compare the columns that existed before the upgrade (the approval
+            # columns are new in head and are NULL on every row).
+            tx_cols = ",".join(
+                r[1] for r in con.execute("PRAGMA table_info(transactions)")
+                if r[1] not in ("adjustment_approved_by", "adjustment_approved_at")
+            )
             assets = con.execute(
                 "SELECT id,status,purchase_date,purchase_price,salvage_value,"
                 "accumulated_depreciation,last_depreciation_date,disposal_date FROM fixed_assets ORDER BY id"
             ).fetchall()
             return (
                 assets,
-                con.execute("SELECT * FROM transactions ORDER BY id").fetchall(),
+                con.execute(f"SELECT {tx_cols} FROM transactions ORDER BY id").fetchall(),
                 con.execute("SELECT * FROM transaction_lines ORDER BY id").fetchall(),
             )
 

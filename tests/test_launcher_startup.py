@@ -25,7 +25,7 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-@pytest.mark.timeout(240)
+@pytest.mark.timeout(600)
 def test_the_launcher_starts_the_server_and_it_answers_health(tmp_path):
     port = _free_port()
     env_file = tmp_path / ".env"
@@ -45,7 +45,7 @@ def test_the_launcher_starts_the_server_and_it_answers_health(tmp_path):
     )
     try:
         url = f"http://127.0.0.1:{port}"
-        deadline = time.time() + 200
+        deadline = time.time() + 540  # a fresh data folder runs every migration; alone that took ~195 s, so 200 s was too tight under load
         announced = False
         lines = []
         import threading

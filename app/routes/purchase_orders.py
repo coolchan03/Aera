@@ -24,6 +24,7 @@ from app.schemas.purchase_orders import (
     POResponse,
     POUpdate,
 )
+from app.schemas.common import StrictModel
 from app.schemas.pay_applications import ReleaseRetainageRequest
 from app.services.accounting import _q, compute_line_totals, refuse_total_past_column
 from app.services.field_tickets import (
@@ -143,12 +144,12 @@ def get_po(po_id: int, db: Session = Depends(get_db)):
     return po_response(po)
 
 
-class POReceiveLine(BaseModel):
+class POReceiveLine(StrictModel):
     line_id: int
     quantity: float
 
 
-class POReceive(BaseModel):
+class POReceive(StrictModel):
     lines: list[POReceiveLine]
 
 
