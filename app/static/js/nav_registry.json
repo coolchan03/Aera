@@ -1,0 +1,497 @@
+[
+ {
+  "section": null,
+  "href": "#/",
+  "page": "dashboard",
+  "label": "\u25a0 Dashboard",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/customers",
+  "page": "customers",
+  "label": "\u25cf Customers",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/jobs",
+  "page": "jobs",
+  "label": "\u2692 Jobs",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/invoices",
+  "page": "invoices",
+  "label": "\u2666 Invoices",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/quick-entry",
+  "page": "quick-entry",
+  "label": "\u2261 Quick Entry",
+  "write": true,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/sales-receipts",
+  "page": "sales-receipts",
+  "label": "\u25a3 Sales Receipts",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/in-kind-gifts",
+  "page": "in-kind-gifts",
+  "label": "\ud83c\udf81 In-Kind Gifts",
+  "write": false,
+  "nonprofit": true,
+  "hidden_kind": true
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/estimates",
+  "page": "estimates",
+  "label": "\u2662 Estimates",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/payments",
+  "page": "payments",
+  "label": "\u2605 Payments",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/collections",
+  "page": "collections",
+  "label": "\u2709 Collections",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/recurring",
+  "page": "recurring",
+  "label": "\u21ba Recurring Invoices",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/memorized",
+  "page": "memorized",
+  "label": "\u2637 Memorized Transactions",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/credit-memos",
+  "page": "credit-memos",
+  "label": "\u2212 Credit Memos",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Customers & Sales",
+  "href": "#/batch-payments",
+  "page": "batch-payments",
+  "label": "\u2713 Batch Payments",
+  "write": true,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Vendors & Payables",
+  "href": "#/vendors",
+  "page": "vendors",
+  "label": "\u25c6 Vendors",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Vendors & Payables",
+  "href": "#/purchase-orders",
+  "page": "purchase-orders",
+  "label": "\u270d Purchase Orders",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Vendors & Payables",
+  "href": "#/bills",
+  "page": "bills",
+  "label": "\u2666 Bills",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Vendors & Payables",
+  "href": "#/bill-entry",
+  "page": "bill-entry",
+  "label": "\u2261 Bill Quick Entry",
+  "write": true,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Vendors & Payables",
+  "href": "#/vendor-credits",
+  "page": "vendor-credits",
+  "label": "\u2212 Vendor Credits",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Vendors & Payables",
+  "href": "#/job-costs",
+  "page": "job-costs",
+  "label": "\u2692 Job Costs",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Vendors & Payables",
+  "href": "#/expenses",
+  "page": "expenses",
+  "label": "\u2691 Expenses",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Manage",
+  "href": "#/items",
+  "page": "items",
+  "label": "\u25aa Items & Services",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Manage",
+  "href": "#/employees",
+  "page": "employees",
+  "label": "\u263a Employees",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Manage",
+  "href": "#/payroll",
+  "page": "payroll",
+  "label": "\u2605 Payroll",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Payroll & HR",
+  "href": "#/hr/onboarding",
+  "page": "hr-onboarding",
+  "label": "\u25b6 Onboarding",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Payroll & HR",
+  "href": "#/hr/time-entries",
+  "page": "hr-time-entries",
+  "label": "\u23f1 Time Entries",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Payroll & HR",
+  "href": "#/hr/pto",
+  "page": "hr-pto",
+  "label": "\u263c Time Off",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Payroll & HR",
+  "href": "#/hr/benefits",
+  "page": "hr-benefits",
+  "label": "\u2212 Benefits",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Payroll & HR",
+  "href": "#/hr/deductions",
+  "page": "hr-deductions",
+  "label": "\u2212 Garnishments",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Payroll & HR",
+  "href": "#/hr/tax-forms",
+  "page": "hr-tax-forms",
+  "label": "\u2637 Tax Forms",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Payroll & HR",
+  "href": "#/reseller-permits",
+  "page": "reseller-permits",
+  "label": "\u26fe Reseller Permits",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/banking",
+  "page": "banking",
+  "label": "\u25a6 Bank Accounts",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/bank-rules",
+  "page": "bank-rules",
+  "label": "\u26a1 Bank Rules",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/fixed-assets",
+  "page": "fixed-assets",
+  "label": "\ud83c\udfe2 Fixed Assets",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/vehicle-mileage",
+  "page": "vehicle-mileage",
+  "label": "\u21c6 Vehicles & Mileage",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/loan-planning",
+  "page": "loan-planning",
+  "label": "\u25a6 Loan schedules",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/opening-balances",
+  "page": "opening-balances",
+  "label": "\u2696 Opening Balances",
+  "write": true,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/migrate",
+  "page": "migrate",
+  "label": "\u2913 Migrate Data",
+  "write": true,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/deposits",
+  "page": "deposits",
+  "label": "\u25bc Make Deposits",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Banking",
+  "href": "#/cc-charges",
+  "page": "cc-charges",
+  "label": "\u2666 CC Charges",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
+  "href": "#/accounts",
+  "page": "accounts",
+  "label": "\u2630 Chart of Accounts",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
+  "href": "#/journal",
+  "page": "journal",
+  "label": "\u270e Journal Entries",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
+  "href": "#/classes",
+  "page": "classes",
+  "label": "\u25a9 Classes",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
+  "href": "#/releases",
+  "page": "releases",
+  "label": "\u21c6 Releases from Restriction",
+  "write": false,
+  "nonprofit": true,
+  "hidden_kind": true
+ },
+ {
+  "section": "Accounting",
+  "href": "#/functional-allocations",
+  "page": "functional-allocations",
+  "label": "\u25eb Functional Allocations",
+  "write": false,
+  "nonprofit": true,
+  "hidden_kind": true
+ },
+ {
+  "section": "Accounting",
+  "href": "#/budgets",
+  "page": "budgets",
+  "label": "\u2637 Budgets",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
+  "href": "#/financial-analysis",
+  "page": "financial-analysis",
+  "label": "\u2637 Financial analysis",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
+  "href": "#/reports",
+  "page": "reports",
+  "label": "\u2637 Reports",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
+  "href": "#/analytics",
+  "page": "analytics",
+  "label": "\u25b2 Analytics & AI",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
+  "href": "#/tax",
+  "page": "tax",
+  "label": "\u2637 Tax Reports",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Interop",
+  "href": "#/iif",
+  "page": "iif",
+  "label": "\u21c4 Interoperability",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Interop",
+  "href": "#/csv",
+  "page": "csv",
+  "label": "\u21c4 CSV Import/Export",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "System",
+  "href": "#/settings",
+  "page": "settings",
+  "label": "\u2699 Settings",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "System",
+  "href": "#/audit",
+  "page": "audit",
+  "label": "\u2637 Audit Log",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "System",
+  "href": "#/companies",
+  "page": "companies",
+  "label": "\u25a0 Companies",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ }
+]
