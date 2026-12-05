@@ -334,11 +334,23 @@ const JournalPage = {
             ${typeof activityPanelHtml === 'undefined' ? '' : activityPanelHtml('journal_entry', entry.id)}
             <div class="form-actions">
                 ${JournalPage.canEdit(entry) ? `<button class="btn btn-secondary" data-write onclick="JournalPage.editEntry(${entry.id})">Edit</button>` : ''}
+                ${entry.is_adjusting && !entry.voided ? `<button class="btn btn-primary" data-accountant-ok title="A second person approves an adjusting entry; the poster cannot" onclick="JournalPage.approveAdjustment(${entry.id})">Approve adjustment</button>` : ''}
                 ${JournalPage.canVoid(entry) ? `<button data-destructive data-accountant-ok class="btn btn-danger" onclick="JournalPage.void(${entry.id})">Void</button>` : ''}
                 ${!entry.voided ? `<button class="btn btn-secondary" data-write title="Keep this entry as a memorized transaction, to enter again on a schedule" onclick="MemorizedPage.memorizeJournal(${entry.id})">Memorize</button>` : ''}
                 <button class="btn btn-secondary" onclick="closeModal()">Close</button>
             </div>`);
         JournalPage.loadAttachments(entry.id);
+    },
+
+    // Approve an adjusting entry (checklist 2.7). The server decides who may:
+    // the poster and the accountant role are refused, and the message says why.
+    async approveAdjustment(id) {
+        try {
+            await API.post(`/journal/${id}/approve-adjustment`);
+            toast('Adjusting entry approved');
+            closeModal();
+            JournalPage.view(id);
+        } catch (err) { toast(err.message, 'error'); }
     },
 
     // The receipt behind a manual entry (#281): the same files, the same

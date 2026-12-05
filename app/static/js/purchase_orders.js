@@ -95,6 +95,7 @@ const PurchaseOrdersPage = {
                 ${con && po.status === 'draft' ? `<button class="btn btn-primary" onclick="PurchaseOrdersPage.issue(${po.id})">Issue</button>` : ''}
                 ${con && po.status !== 'closed' ? `<button class="btn btn-primary" onclick="PurchaseOrdersPage.subPayApp(${po.id})">Sub pay app</button>` : (po.status !== 'closed' ? `<button class="btn btn-primary" onclick="PurchaseOrdersPage.convertToBill(${po.id})">To Bill</button>` : '')}
                 ${con && (po.retainage_pct || Number(po.retainage_released)) ? `<button class="btn btn-secondary" onclick="PurchaseOrdersPage.releaseRetainage(${po.id}, true)">Release retainage</button>` : ''}
+                ${po.status === 'sent' || po.status === 'partial' ? `<button class="btn btn-primary" data-write onclick="PurchaseOrdersPage.receive(${po.id})">Receive goods</button>` : ''}
                 <button class="btn btn-secondary" onclick="closeModal()">Close</button>
             </div>`);
         InvoicesPage.loadAttachments('purchase_order', po.id);
@@ -135,6 +136,41 @@ const PurchaseOrdersPage = {
             opts.unshift(`<option value="${Number(po.invoice_id)}" selected>#${escapeHtml(po.invoice_number || String(po.invoice_id))}</option>`);
         }
         return ['<option value="">None</option>'].concat(opts).join('');
+    },
+
+    // Record goods received (checklist 4.2). The server refuses anything over
+    // what was ordered; the form only offers lines that still have quantity open.
+    async receive(id) {
+        let po;
+        try { po = await API.get(`/purchase-orders/${id}`); }
+        catch (err) { toast(err.message, 'error'); return; }
+        const open = po.lines.filter(l => (Number(l.quantity) || 0) - (Number(l.received_qty) || 0) > 0);
+        if (!open.length) { toast('Everything on this order is already received.'); return; }
+        openModal(`Receive ${escapeHtml(po.po_number)}`, `
+            <p style="margin:0 0 12px;">Enter what arrived on each line. Nothing can be received beyond what was ordered.</p>
+            <div class="table-container"><table>
+                <thead><tr><th scope="col">Description</th><th scope="col" class="amount">Ordered</th><th scope="col" class="amount">Received so far</th><th scope="col" class="amount">Arriving now</th></tr></thead>
+                <tbody>${open.map(l => `<tr><td>${escapeHtml(l.description || '')}</td>
+                    <td class="amount">${l.quantity}</td><td class="amount">${l.received_qty}</td>
+                    <td class="amount"><input type="number" step="any" min="0" value="0" data-po-recv="${l.id}" aria-label="Arriving now for ${escapeHtml(l.description || 'line')}"></td></tr>`).join('')}</tbody>
+            </table></div>
+            <div class="form-actions">
+                <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" data-write onclick="PurchaseOrdersPage.submitReceive(${po.id})">Record receipt</button>
+            </div>`);
+    },
+
+    async submitReceive(id) {
+        const lines = [...document.querySelectorAll('[data-po-recv]')]
+            .map(el => ({ line_id: Number(el.dataset.poRecv), quantity: Number(el.value) || 0 }))
+            .filter(l => l.quantity > 0);
+        if (!lines.length) { toast('Enter a quantity for at least one line.', 'error'); return; }
+        try {
+            await API.post(`/purchase-orders/${id}/receive`, { lines });
+            toast('Receipt recorded');
+            closeModal();
+            App.navigate('#/purchase-orders');
+        } catch (err) { toast(err.message, 'error'); }
     },
 
     // Issue a draft commitment (draft -> sent): until it is issued it is in no
