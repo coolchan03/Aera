@@ -221,10 +221,14 @@
             if (c.current) e.setAttribute("selected", "");
             return e.outerHTML;
         }).join("");
+        // Restyled with the Aera tokens (aera-tokens.css, loaded before this
+        // script): the label reads as text, the list as a control with the
+        // token border, radius and focus ring. Still a native select, so the
+        // keyboard and screen readers already know it.
         return (
-            '<label for="auth-company" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Company</label>' +
-            '<select id="auth-company" style="' + inputStyle() + '">' + opts + "</select>" +
-            '<div style="height:10px"></div>'
+            '<label for="auth-company" style="display:block;font-size:var(--aera-font-body-size, 14px);font-weight:600;color:var(--aera-text);margin-bottom:var(--aera-space-4, 4px);">Company</label>' +
+            '<select id="auth-company" style="width:100%;padding:var(--aera-space-8, 8px) var(--aera-space-12, 12px);font-size:var(--aera-font-body-size, 14px);color:var(--aera-text);background:var(--aera-surface);border:1px solid var(--aera-control-border);border-radius:var(--aera-radius-control, 4px);box-sizing:border-box;min-height:var(--aera-touch-min, 44px);">' + opts + "</select>" +
+            '<div style="height:var(--aera-space-12, 12px)"></div>'
         );
     }
 
