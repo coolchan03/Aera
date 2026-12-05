@@ -14,7 +14,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 1.8 FAIL  Terminology: six forbidden business-word titles
 - 1.9 DONE  Analysis print route: per-kind parameters (tests/test_report_print.py, 9 passed)
 - 1.10 DONE  Saved financial-analysis report view registered
-- 1.11 BLOCKED  PDF output works (WeasyPrint native stack installed on the target machine). Blocker on this machine (checked 2026-12-05, `python -c "import weasyprint"`): `OSError: cannot load library 'libgobject-2.0-0': error 0x7e. Additionally, ctypes.util.find_library() did not manage to locate a library called 'libgobject-2.0-0'`. No GTK/Pango runtime is installed. Unblock: install the GTK runtime for Windows (the DLLs WeasyPrint needs), then run a synthetic-data PDF render check.
+- 1.11 DONE  PDF output works. 2026-12-05, GTK3 runtime (tschoonj build) at `C:\Program Files\GTK3-Runtime Win64\bin`: `python -c "import weasyprint"` imports (WeasyPrint 70.0). PDF tests: tests/test_pdf_807.py, test_invoice_pdf_header.py, test_aging_pdfs_808.py, test_pdf_estimating.py, test_report_print.py: 67 passed, 0 skipped (60 s). Synthetic HTML-to-PDF render wrote a valid %PDF-1.7 file. Earlier blocker (`cannot load library 'libgobject-2.0-0'`) was the missing runtime.
 - 1.12 DONE  Windows desktop launcher startup test (tests/test_launcher_startup.py, PYTHONUNBUFFERED=1; 1 passed in 195 s, run alone; re-run 2026-12-05: 1 passed in 263.75 s)
 - 1.13 DONE  Installer and portable build with version number (version read from app/__init__.py, stamped into the installer as AppVersion, exe version resource checked in CI; tests/test_release_version_stamps.py, 3 passed. Asset names stay unversioned so download links hold.)
 
