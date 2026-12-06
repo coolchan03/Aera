@@ -39,7 +39,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 ## 4. Payables (vendors, bills, checks)
 - 4.1 PARTIAL  Bills and vendor payments
 - 4.2 DONE  Purchase orders and receiving (POST /api/purchase-orders/{id}/receive: partial and full receipt, over-receipt refused, draft PO refused, foreign line refused; tests/test_po_receive.py, 6 passed)
-- 4.3 TODO  Vendor credits and bill payment selection
+- 4.3 PARTIAL  Vendor credits and bill payment selection. Code covered: vendor credit create, apply to bills, void and replace, and the AP aging tie-out (tests/test_vendor_credits.py, test_vendor_credit_inventory_cost.py, test_bill_payment_check_memo.py: 45 passed). The bill-selection screen for paying several bills with a credit is UI and not done.
 - 4.4 DONE  1099 vendor tracking and 1099 report (tests/test_1099_*.py pass)
 - 4.5 PARTIAL  AP aging with drill-down (GET /api/reports/ap-aging/detail lists each vendor's open bills with age and bucket, plus an "other" line so it ties to the report; tests/test_ap_aging_drill_down.py, 3 passed. The vendor total on the A/P Aging page now opens the bills in a dialog (ReportsPage.apAgingDetail, reports.js). Not yet clicked through in a browser.)
 
