@@ -81,6 +81,67 @@ def ar_aging(as_of_date: date = Query(default=None), db: Session = Depends(get_d
     return ar_aging_report(db, as_of_date or date.today())
 
 
+@router.get("/ar-aging/detail", dependencies=[Depends(refuse_unknown_filters)])
+def ar_aging_detail(
+    customer_id: int = Query(...),
+    as_of_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """One customer's line on the A/R Aging, opened (checklist 3.5): each open
+    invoice with its age and bucket, and `other` for the credits and journal
+    lines the aging nets off, so the invoices and `other` add up to the
+    customer's total on the report. Sub-customers billed with their parent
+    (#638) are on the parent's line, so their invoices are listed here too."""
+    from app.services.contact_balances import home_amount
+    from app.services.open_balances import open_invoices_as_of
+    from app.services.sub_customers import billed_with_parent
+
+    as_of = as_of_date or date.today()
+    customer = db.query(Customer).filter(Customer.id == customer_id).first()
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    report = ar_aging_report(db, as_of)
+    row = next((i for i in report["items"] if i["customer_id"] == customer_id), None)
+    total = Decimal(str(row["total"])) if row else Decimal(0)
+
+    routed = billed_with_parent(db)
+    invoices = []
+    invoices_sum = Decimal(0)
+    for inv, open_amount in open_invoices_as_of(db, as_of):
+        if routed.get(inv.customer_id, inv.customer_id) != customer_id:
+            continue
+        days = (as_of - inv.due_date).days if inv.due_date else 0
+        if days <= 0:
+            bucket = "current"
+        elif days <= 30:
+            bucket = "over_30"
+        elif days <= 60:
+            bucket = "over_60"
+        else:
+            bucket = "over_90"
+        bal = home_amount(open_amount, inv.exchange_rate)
+        invoices_sum += bal
+        invoices.append(
+            {
+                "invoice_id": inv.id,
+                "invoice_number": inv.invoice_number,
+                "date": inv.date.isoformat() if inv.date else None,
+                "due_date": inv.due_date.isoformat() if inv.due_date else None,
+                "days_past_due": days,
+                "bucket": bucket,
+                "balance": float(bal),
+            }
+        )
+    return {
+        "customer_id": customer.id,
+        "customer_name": customer.name,
+        "as_of_date": as_of.isoformat(),
+        "invoices": invoices,
+        "other": float(total - invoices_sum),
+        "total": float(total),
+    }
+
+
 @router.get("/ar-aging/xlsx", dependencies=[Depends(refuse_unknown_filters)])
 def ar_aging_xlsx_route(
     as_of_date: date = Query(default=None),

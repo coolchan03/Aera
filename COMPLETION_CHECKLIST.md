@@ -33,7 +33,7 @@ A item is done only with a UI path (QuickBooks-Desktop-style navigation, customi
 - 3.2 PARTIAL  Payments and deposits applied to invoices
 - 3.3 DONE  Estimates to invoices conversion (tests/test_estimate_conversion.py passes)
 - 3.4 DONE  Credit memos and returns (tests/test_credit_memo_*.py pass)
-- 3.5 TODO  Aging reports with drill-down
+- 3.5 PARTIAL  Aging reports with drill-down. API done: GET /api/reports/ar-aging/detail (customer → open invoices with age and bucket, plus `other` so they tie to the report total; tests/test_ar_aging_drill_down.py, 2 passed; test_ap_aging_drill_down.py and test_analytics_ar_aging.py still pass). The A/R Aging page does not open it yet; that wiring is UI and not done.
 - 3.6 DONE  Sales receipts and undeposited funds (sales receipt is an invoice flag; deposits to Undeposited Funds pass tests/test_deposit_*.py, 30 passed. Sales-receipt coverage is indirect: the flag is exercised by other test files, not a dedicated one.)
 
 ## 4. Payables (vendors, bills, checks)
