@@ -193,3 +193,7 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_native.py
 - tests/test_packed_checkpoint.py
 - tests/test_upstream_sources.py
+
+## Verification session: test harness fix
+
+Checked out the latest remote branch (ccr-97cacb7f-fjl7jg, identical to main at 314d20a). Running the suite from a fresh clone failed because `.runtime/` is gitignored and two `tests/test_company.py` cases assumed it already existed. Those tests now create it. Result with `PYTHONPATH=src`: 84 passed, 1 skipped (native GnuCash gate, not a passing native integration test), 115 subtests passed. Native GnuCash build, bindings import and real create/post/save/reopen remain unverified on this Linux container.

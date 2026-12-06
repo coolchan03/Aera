@@ -44,6 +44,7 @@ class CompanyTests(unittest.TestCase):
 
     def test_missing_native_interpreter_fails_without_company_file(self):
         root = Path(__file__).resolve().parents[1] / ".runtime"
+        root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="company-tests-", dir=root) as folder:
             target = Path(folder) / "Example.aera"
             engine = GnuCashEngine(Path(folder) / "missing-python.exe", Path(folder) / "native")
@@ -57,6 +58,7 @@ class CompanyTests(unittest.TestCase):
             def create(self, *args, **kwargs):
                 raise AssertionError("Existing file must be rejected before native mutation.")
         root = Path(__file__).resolve().parents[1] / ".runtime"
+        root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="company-no-overwrite-", dir=root) as folder:
             target = Path(folder) / "Existing.aera"
             target.write_bytes(b"existing synthetic content")
