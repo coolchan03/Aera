@@ -36,7 +36,45 @@ class PayrollResult:
     rule_id: str
 
 
+@dataclass(frozen=True)
+class PayrollRun:
+    run_id: str
+    employee_id: str
+    gross: str
+    net: str
+    rule_id: str
+    corrects_run_id: str | None = None
+
+
+class PayrollRunBook:
+    def __init__(self):
+        self._runs = {}
+
+    def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None):
+        if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
+            raise PayrollError("Payroll run identifiers and rule ID are required.")
+        _money(gross, "Gross pay")
+        _money(net, "Net pay")
+        if run_id in self._runs:
+            raise PayrollError("Payroll run ID already exists.")
+        run = PayrollRun(run_id.strip(), employee_id.strip(), gross, net, rule_id.strip(), corrects_run_id)
+        self._runs[run.run_id] = run
+        return run
+
+    def get(self, run_id):
+        if run_id not in self._runs:
+            raise PayrollError("Payroll run was not found.")
+        return self._runs[run_id]
+
+    def correct(self, original_run_id, run_id, gross, net, rule_id):
+        self.get(original_run_id)
+        return self.record(run_id, self.get(original_run_id).employee_id, gross, net, rule_id, original_run_id)
+
+
 class PayrollCalculator:
+    def runs(self):
+        return PayrollRunBook()
+
     def calculate(self, *, employee_id, pay_date, gross, deductions,
                   employer_liabilities, rule_id):
         if not isinstance(employee_id, str) or not employee_id.strip():

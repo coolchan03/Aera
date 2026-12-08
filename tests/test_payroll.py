@@ -29,6 +29,13 @@ class PayrollTests(unittest.TestCase):
                 deductions={}, employer_liabilities={}, rule_id="",
             )
 
+    def test_correction_references_original_run_without_overwriting_it(self):
+        book = PayrollCalculator().runs()
+        original = book.record("run-1", "employee-1", "100.00", "80.00", "rule-1")
+        correction = book.correct("run-1", "run-2", "90.00", "72.00", "rule-1")
+        self.assertEqual(correction.corrects_run_id, "run-1")
+        self.assertEqual(book.get("run-1").net, "80.00")
+
 
 if __name__ == "__main__":
     unittest.main()

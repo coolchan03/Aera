@@ -81,6 +81,8 @@ Extended AR/AP with explicit credit application to matching counterparties and o
 
 Added customer/vendor records in `src/aera/counterparties.py`, including vendor-only W-9 evidence, received dates, source IDs, and explicit 1099 eligibility. Full verification passes 161 tests with one explicitly skipped native GnuCash gate.
 
+Extended payroll with immutable run records and correction/reversal references. Corrections create a new run linked to the original and cannot overwrite it. Full verification passes 162 tests with one explicitly skipped native GnuCash gate.
+
 ## 2026-12-03 recovered candidate integration
 Recovered A2 cumulative cycle 12 as commit `9ae2d889571f54d413dd3f9d6cefb779a897259c` from the pinned SlowBooks v2.32.0 parent. Synthetic verification passed 14 SQLite apply/unapply route tests and 5 Alembic migration upgrade/downgrade tests. A1 and A3 staging is preserved at `cab9ca10702ac2cb4e752f459777329c68c6a9b1`; the release candidate now merges A2 as `b741755` (`Integrate recovered A2 banking and payroll workflows`). Post-merge application compilation completed with the compiler process terminating normally; the release worktree remains lock-free and clean. Full acceptance remains open pending broader workflow verification.
 
