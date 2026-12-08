@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 canonical source identities
+
+Provenance records now expose a stable metadata identity projection for audit and export consumers while remaining immutable internally. Regression coverage verifies the projection is defensive. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 employee status history
 
 Employee directory records now retain immutable active/inactive status history, preserving employment evidence after deactivation. Regression coverage verifies the status lifecycle. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

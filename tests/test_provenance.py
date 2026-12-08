@@ -26,6 +26,9 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(record.availability, Availability.AVAILABLE)
         with self.assertRaises(Exception):
             record.source_id = "changed"
+        self.assertEqual(record.identity["content_hash"], "a" * 64)
+        record.identity["source_id"] = "changed"
+        self.assertEqual(record.source_id, "source-1")
 
     def test_unavailable_source_requires_reason(self):
         with self.assertRaises(ValueError):

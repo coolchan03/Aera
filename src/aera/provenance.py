@@ -55,3 +55,9 @@ class SourceRecord:
         object.__setattr__(self, "source_type", self.source_type.strip())
         if isinstance(self.reason, str):
             object.__setattr__(self, "reason", self.reason.strip())
+
+    @property
+    def identity(self):
+        return {"source_id": self.source_id, "source_type": self.source_type,
+                "content_hash": self.content_hash, "captured_at": self.captured_at.isoformat(),
+                "availability": self.availability.value, "reason": self.reason}
