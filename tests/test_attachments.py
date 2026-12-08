@@ -36,6 +36,14 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             book.for_transaction("txn-1", permissions=DeniedPermissions())
 
+    def test_authorized_listing_is_deterministic(self):
+        book = AttachmentBook()
+        first = book.add("receipt", "one.pdf", b"one", "txn-1")
+        second = book.add("bill", "two.pdf", b"two", "txn-2")
+        viewer = UserPermissions("viewer-1", Role.VIEWER)
+        self.assertEqual(book.list(permissions=viewer), tuple(sorted((first, second),
+                                                                       key=lambda item: item.attachment_id)))
+
     def test_attachment_mutation_requires_review_or_accounting_role(self):
         viewer = UserPermissions("viewer-1", Role.VIEWER)
         with self.assertRaises(PermissionDenied):

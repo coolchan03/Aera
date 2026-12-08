@@ -26,6 +26,11 @@ class AttachmentBook:
     def attachments(self):
         return tuple(self._items.values())
 
+    def list(self, *, permissions=None):
+        if permissions is not None:
+            permissions.authorize("view_attachments")
+        return tuple(sorted(self._items.values(), key=lambda item: item.attachment_id))
+
     def add(self, kind, name, content, transaction_id, *, permissions=None):
         if permissions is not None:
             permissions.authorize("add_attachment")
