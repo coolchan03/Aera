@@ -54,7 +54,7 @@ def parser():
     info.add_argument("--native", action="store_true")
     import_preview = actions.add_parser("import-preview", help="Parse an import source into review-only rows.")
     import_preview.add_argument("source")
-    import_preview.add_argument("--format", choices=("csv", "clipboard", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf"), required=True)
+    import_preview.add_argument("--format", choices=("auto", "csv", "clipboard", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf"), required=True)
     rename = actions.add_parser("rename", help="Rename a company without changing its native payload.")
     rename.add_argument("path")
     rename.add_argument("name")
@@ -122,11 +122,13 @@ def main(argv=None):
         elif args.action == "import-preview":
             content = Path(args.source).read_bytes()
             inbox = ImportInbox()
-            method = getattr(inbox, f"import_{args.format}")
-            batch = method(args.source, content if args.format in {"xlsx", "pdf"} else content.decode("utf-8-sig"))
+            detected_format = inbox.recognize_format(args.source, content) if args.format == "auto" else args.format
+            method = getattr(inbox, f"import_{detected_format}")
+            batch = method(args.source, content if detected_format in {"xlsx", "pdf"} else content.decode("utf-8-sig"))
             result = {"status": batch.status.value,
                       "source": {"name": batch.source.source_id,
                                  "type": batch.source.source_type,
+                                 "detected_format": detected_format,
                                  "content_hash": batch.source.content_hash},
                       "rows": [{"row_number": row.row_number,
                                 "values": dict(row.values), "row_hash": row.row_hash}
