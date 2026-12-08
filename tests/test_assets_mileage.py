@@ -126,6 +126,15 @@ class AssetMileageTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             register.record_expense("expense-1")
 
+    def test_actual_expense_source_cannot_be_reused_for_mileage_trip(self):
+        register = MileageRegister()
+        register.record_actual_expense("shared-source", date(2026, 5, 1), "75.50", "fuel")
+        with self.assertRaises(ValidationError):
+            register.record_trip(
+                trip_id=str(uuid4()), vehicle_id=str(uuid4()), trip_date=date(2026, 5, 2),
+                purpose="business", distance="10", distance_unit="mile",
+                business_purpose="Client visit", source_record_ids=("shared-source",))
+
     def test_deduction_summary_requires_explicit_exclusive_method(self):
         register = MileageRegister()
         vehicle = str(uuid4())

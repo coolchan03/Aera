@@ -242,7 +242,7 @@ class MileageRegister:
         if not isinstance(source_id, str) or not source_id.strip():
             raise ValidationError("Expense source ID is required.")
         source = source_id.strip()
-        if source in self._expense_sources:
+        if source in self._expense_sources or source in self._trip_sources:
             raise ValidationError("Expense source was already recorded.")
         self._expense_sources.add(source)
 
@@ -252,7 +252,7 @@ class MileageRegister:
         if not isinstance(category, str) or not category.strip():
             raise ValidationError("Expense category is required.")
         source = source_id.strip()
-        if source in self._expense_sources:
+        if source in self._expense_sources or source in self._trip_sources:
             raise ValidationError("Expense source was already recorded.")
         _decimal(amount, "Actual expense", minimum=Decimal("0"))
         self._expense_sources.add(source)
