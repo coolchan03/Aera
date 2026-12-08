@@ -212,6 +212,27 @@ class CompanyStore:
                 staged.unlink()
         return store
 
+    def rename(self, name, *, actor, expected_generation):
+        _revision(expected_generation)
+        _actor(actor)
+        if not isinstance(name, str) or not name.strip() or len(name) > 200:
+            raise ValueError("Company name must contain 1 to 200 characters.")
+        with self._write() as connection:
+            before = self._snapshot(connection)
+            if before.generation != expected_generation:
+                raise RevisionConflict("Company changed; reload and retry.")
+            metadata = dict(before.metadata)
+            old_name = metadata.get("name")
+            metadata["name"] = name.strip()
+            generation = before.generation + 1
+            encoded = _json(metadata)
+            connection.execute("UPDATE company_state SET metadata=?,generation=? WHERE singleton=1",
+                               (encoded, generation))
+            connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
+                               ("company.renamed", actor, _now(), generation, before.payload_hash,
+                                before.payload_hash, _json({"from": old_name, "to": metadata["name"]})))
+            return generation
+
     @contextmanager
     def _write(self):
         with self._connection() as connection:

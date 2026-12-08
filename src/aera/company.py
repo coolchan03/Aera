@@ -97,6 +97,12 @@ class CompanyService:
         snapshot = CompanyStore(company_path(path)).read()
         return snapshot, self.engine.inspect(snapshot.native_payload, snapshot.metadata)
 
+    def rename(self, path, name, *, actor, expected_generation):
+        if not _native_text(name) or not name.strip() or len(name) > 200:
+            raise ValueError("Company name must contain 1 to 200 valid text characters.")
+        return CompanyStore(company_path(path)).rename(name.strip(), actor=actor,
+                                                       expected_generation=expected_generation)
+
     def validate(self, path, command):
         snapshot, native = self.inspect(path)
         return validate_posting(command, native.book, snapshot.closed_through)

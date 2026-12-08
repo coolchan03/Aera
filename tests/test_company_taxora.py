@@ -102,6 +102,16 @@ class CompanyTaxoraTests(unittest.TestCase):
             receipt = service.post_taxora_adjustment(path, proposal, actor="reviewer", approved=True)
             self.assertEqual(receipt.generation, 1)
 
+    def test_company_rename_updates_metadata_and_audit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            store = service.create(path, name="Before")
+            service.rename(path, "After", actor="admin", expected_generation=0)
+            snapshot = store.read()
+            self.assertEqual(snapshot.metadata["name"], "After")
+            self.assertEqual(store.audit_events()[-1]["action"], "company.renamed")
+
 
 if __name__ == "__main__":
     unittest.main()
