@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 attachment scope validation
+
+Attachment creation now rejects blank company bindings instead of silently creating an unscoped record. Regression coverage verifies the fail-closed behavior. Full verification passes 374 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 company-bound attachments
 
 Attachments can now retain an optional owning company ID, and scoped listing, transaction lookup, and content retrieval filter or reject records outside the requested company. Existing unbound attachment callers remain compatible. Regression coverage verifies company-bound reads. Full verification passes 373 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

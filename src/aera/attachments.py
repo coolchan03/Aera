@@ -50,10 +50,12 @@ class AttachmentBook:
             raise AttachmentError("Attachment content must be nonempty bytes.")
         if not isinstance(transaction_id, str) or not transaction_id.strip():
             raise AttachmentError("Transaction ID is required.")
+        if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
+            raise AttachmentError("Company ID must be nonempty when supplied.")
         digest = hashlib.sha256(content).hexdigest()
         if digest in self._hashes:
             raise AttachmentError("Attachment content was already recorded.")
-        bound_company = company_id.strip() if isinstance(company_id, str) and company_id.strip() else None
+        bound_company = company_id.strip() if company_id is not None else None
         item = Attachment(str(uuid4()), kind.strip(), name.strip(), digest, transaction_id.strip(),
                           bound_company)
         self._items[item.attachment_id] = item

@@ -81,6 +81,11 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(AttachmentError):
             book.content(item.attachment_id, company_id="company-2")
 
+    def test_attachment_rejects_blank_company_binding(self):
+        with self.assertRaises(AttachmentError):
+            AttachmentBook().add("receipt", "receipt.pdf", b"data", "txn-1",
+                                 company_id=" ")
+
 
 if __name__ == "__main__":
     unittest.main()
