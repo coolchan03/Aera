@@ -211,7 +211,6 @@ class CompanyStore:
             raise CompanyFormatError("Backup company does not match the requested company.")
         if permissions is not None:
             permissions.authorize("create_backup", company_id=scoped_company or snapshot.metadata["company_id"])
-        envelope = encrypt_backup(self.path.read_bytes(), password, context)
         with self._write() as connection:
             current = self._snapshot(connection)
             connection.execute(
@@ -219,7 +218,8 @@ class CompanyStore:
                 "VALUES(?,?,?,?,?,?,?)",
                 ("backup.created", "backup-system", _now(), current.generation,
                  current.payload_hash, current.payload_hash,
-                 _json({"envelope_sha256": hashlib.sha256(envelope).hexdigest()})))
+                 _json({"context_sha256": hashlib.sha256(context).hexdigest()})))
+        envelope = encrypt_backup(self.path.read_bytes(), password, context)
         return envelope
 
     @staticmethod
