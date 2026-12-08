@@ -36,6 +36,12 @@ class TaxoraTests(unittest.TestCase):
         with self.assertRaises(TaxoraContractError):
             validate_adjustment_proposal(value)
 
+    def test_unbalanced_financial_journal_is_rejected(self):
+        value = proposal()
+        value["journal"]["splits"][1]["value"] = "-0.99"
+        with self.assertRaises(TaxoraContractError):
+            validate_adjustment_proposal(value)
+
 
 if __name__ == "__main__":
     unittest.main()

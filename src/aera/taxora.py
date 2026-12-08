@@ -4,6 +4,7 @@ from datetime import date
 import hashlib
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
 
@@ -61,6 +62,7 @@ def validate_adjustment_proposal(value):
         raise TaxoraContractError("Journal description is required.")
     if not isinstance(journal["splits"], list) or len(journal["splits"]) < 2:
         raise TaxoraContractError("Journal requires at least two splits.")
+    total = Decimal("0")
     for split in journal["splits"]:
         if not isinstance(split, dict) or set(split) != {"account_id", "value", "memo"}:
             raise TaxoraContractError("Journal split fields are invalid.")
@@ -68,8 +70,14 @@ def validate_adjustment_proposal(value):
             raise TaxoraContractError("Journal account ID is invalid.")
         if not isinstance(split["value"], str) or not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", split["value"]):
             raise TaxoraContractError("Journal values must be exact decimal strings.")
+        try:
+            total += Decimal(split["value"])
+        except InvalidOperation as error:
+            raise TaxoraContractError("Journal values must be exact decimal strings.") from error
         if not isinstance(split["memo"], str):
             raise TaxoraContractError("Journal memo must be text.")
+    if total != 0:
+        raise TaxoraContractError("Journal splits must balance to zero.")
     return result
 
 

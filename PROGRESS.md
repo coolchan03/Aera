@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 Taxora journal balance
+
+Taxora adjustment proposals now require exact-decimal journal splits to balance to zero before validation succeeds. Regression coverage verifies unbalanced proposals fail closed. Full verification passes 269 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 report definition dimensions
 
 Report definitions now reject unsupported filter dimensions, normalize filter and grouping names, and reject post-normalization collisions. Regression coverage verifies canonical saved definitions and invalid dimensions. Full verification passes 268 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
