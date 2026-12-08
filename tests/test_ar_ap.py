@@ -1,0 +1,29 @@
+import unittest
+from decimal import Decimal
+
+from aera.ar_ap import ArApBook, DocumentError
+
+
+class ArApTests(unittest.TestCase):
+    def test_invoice_supports_partial_and_multiple_payments(self):
+        book = ArApBook()
+        document = book.add_document("invoice", "INV-1", "customer-1", "100.00")
+        book.apply_payment("INV-1", "40.00", "receipt-1")
+        self.assertEqual(document.balance, "60.00")
+        book.apply_payment("INV-1", "60.00", "receipt-2")
+        self.assertEqual(document.status, "paid")
+        self.assertEqual(document.balance, "0.00")
+
+    def test_payment_cannot_exceed_open_balance(self):
+        book = ArApBook()
+        book.add_document("bill", "BILL-1", "vendor-1", "10.00")
+        with self.assertRaises(DocumentError):
+            book.apply_payment("BILL-1", "10.01", "receipt-1")
+
+    def test_estimate_is_nonposting_document(self):
+        document = ArApBook().add_document("estimate", "EST-1", "customer-1", "50.00")
+        self.assertFalse(document.posting_required)
+
+
+if __name__ == "__main__":
+    unittest.main()

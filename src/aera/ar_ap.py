@@ -1,0 +1,75 @@
+"""Operational AR/AP documents and settlement lineage, without ledger posting."""
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+
+
+class DocumentError(ValueError):
+    pass
+
+
+def _amount(value, label):
+    if not isinstance(value, str):
+        raise DocumentError(f"{label} must be an exact decimal string.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise DocumentError(f"{label} is invalid.") from error
+    if not amount.is_finite() or amount <= 0:
+        raise DocumentError(f"{label} must be positive and finite.")
+    return amount
+
+
+def _format(value):
+    return format(value, "f")
+
+
+@dataclass
+class Document:
+    kind: str
+    document_id: str
+    counterparty_id: str
+    original_amount: str
+    balance: str
+    status: str
+    posting_required: bool
+
+
+class ArApBook:
+    _KINDS = {"invoice", "bill", "credit", "refund", "estimate", "purchase_order"}
+
+    def __init__(self):
+        self._documents = {}
+        self._payments = []
+
+    def add_document(self, kind, document_id, counterparty_id, amount):
+        if kind not in self._KINDS:
+            raise DocumentError("Unsupported AR/AP document kind.")
+        if not isinstance(document_id, str) or not document_id.strip():
+            raise DocumentError("Document ID is required.")
+        if not isinstance(counterparty_id, str) or not counterparty_id.strip():
+            raise DocumentError("Counterparty ID is required.")
+        if document_id in self._documents:
+            raise DocumentError("Document ID already exists.")
+        value = _amount(amount, "Document amount")
+        posting_required = kind not in {"estimate", "purchase_order"}
+        document = Document(kind, document_id, counterparty_id, _format(value),
+                            _format(value), "open", posting_required)
+        self._documents[document_id] = document
+        return document
+
+    def apply_payment(self, document_id, amount, source_id):
+        document = self._documents.get(document_id)
+        if document is None:
+            raise DocumentError("Document was not found.")
+        if not document.posting_required:
+            raise DocumentError("Nonposting documents cannot receive payments.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise DocumentError("Payment source ID is required.")
+        payment = _amount(amount, "Payment amount")
+        balance = Decimal(document.balance)
+        if payment > balance:
+            raise DocumentError("Payment exceeds the open balance.")
+        document.balance = _format(balance - payment)
+        document.status = "paid" if balance == payment else "partially_paid"
+        self._payments.append((document_id, source_id.strip(), _format(payment)))
+        return document
