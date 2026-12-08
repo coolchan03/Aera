@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 report definition access
+
+Saved report definitions now expose deterministic listing and validated retrieval, supporting reusable report-designer workflows while preserving immutable filters and grouping. Regression coverage verifies retrieval and listing. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 close checklist history
 
 Accountant close checklists now retain immutable state-transition history from creation through task completion. Regression coverage verifies open and complete transition evidence. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

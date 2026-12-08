@@ -48,6 +48,16 @@ class ReportDefinitionBook:
     def __init__(self):
         self._definitions = {}
 
+    @property
+    def definitions(self):
+        return tuple(self._definitions[key] for key in sorted(self._definitions))
+
+    def get(self, definition_id):
+        definition = self._definitions.get(definition_id)
+        if definition is None:
+            raise ReportDefinitionError("Report definition was not found.")
+        return definition
+
     def save(self, name, basis, period_start, period_end, filters, *, group_by=()):
         if not isinstance(name, str) or not name.strip() or basis not in {"cash", "accrual", "tax"}:
             raise ReportDefinitionError("Report name and basis are required.")
@@ -75,9 +85,7 @@ class ReportDefinitionBook:
         return definition
 
     def snapshot(self, definition_id, *, generation, book_hash):
-        definition = self._definitions.get(definition_id)
-        if definition is None:
-            raise ReportDefinitionError("Report definition was not found.")
+        definition = self.get(definition_id)
         if type(generation) is not int or generation < 0 or not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
             raise ReportDefinitionError("Snapshot source identity is invalid.")
         return ReportSnapshot(definition.definition_id, generation, book_hash, definition.basis,
