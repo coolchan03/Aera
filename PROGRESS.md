@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 HOA provenance
+
+HOA assessments, payments and reserve transfers now enforce book-wide source-ID uniqueness, and reserve transfer IDs cannot be reused after normalization. Regression coverage verifies assessment and reserve identity collisions fail closed. Full verification passes 272 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 fund source provenance
 
 Fund donations and releases now share book-wide source-ID uniqueness enforcement, preventing one source record from supporting multiple fund events. Regression coverage verifies donation/release reuse fails closed. Full verification passes 271 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

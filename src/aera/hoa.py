@@ -24,6 +24,8 @@ class HoaBook:
         self._owners = {}
         self._assessments = {}
         self._payment_sources = set()
+        self._sources = set()
+        self._transfer_ids = set()
         self._reserve_balance = Decimal("0")
         self._reserve_sources = set()
 
@@ -43,10 +45,14 @@ class HoaBook:
         assessment_key, owner_key = assessment_id.strip(), owner_id.strip()
         if owner_key not in self._owners or assessment_key in self._assessments:
             raise HoaError("Owner was not found or assessment ID already exists.")
+        source_key = source_id.strip()
+        if source_key in self._sources:
+            raise HoaError("HOA source ID was already recorded.")
         value = _money(amount, "Assessment amount")
         record = {"assessment_id": assessment_key, "owner_id": owner_key, "amount": format(value, "f"),
-                  "balance": format(value, "f"), "source_id": source_id.strip()}
+                  "balance": format(value, "f"), "source_id": source_key}
         self._assessments[assessment_key] = record
+        self._sources.add(source_key)
         return MappingProxyType(dict(record))
 
     def record_payment(self, assessment_id, amount, source_id):
@@ -57,7 +63,7 @@ class HoaBook:
         if not isinstance(source_id, str) or not source_id.strip():
             raise HoaError("Payment source ID is required.")
         source_key = source_id.strip()
-        if source_key in self._payment_sources:
+        if source_key in self._payment_sources or source_key in self._sources:
             raise HoaError("Payment source ID was already recorded.")
         value = _money(amount, "Payment amount")
         balance = Decimal(record["balance"])
@@ -65,6 +71,7 @@ class HoaBook:
             raise HoaError("Payment exceeds assessment balance.")
         record["balance"] = format(balance - value, "f")
         self._payment_sources.add(source_key)
+        self._sources.add(source_key)
         return MappingProxyType({"assessment_id": key, "owner_id": record["owner_id"],
                                  "amount": format(value, "f"), "balance": record["balance"],
                                  "source_id": source_key})
@@ -73,10 +80,13 @@ class HoaBook:
         if not isinstance(transfer_id, str) or not transfer_id.strip() or not isinstance(source_id, str) or not source_id.strip():
             raise HoaError("Reserve transfer and source IDs are required.")
         source_key = source_id.strip()
-        if source_key in self._reserve_sources:
+        transfer_key = transfer_id.strip()
+        if transfer_key in self._transfer_ids or source_key in self._reserve_sources or source_key in self._sources:
             raise HoaError("Reserve source ID was already recorded.")
         value = _money(amount, "Reserve transfer amount")
         self._reserve_balance += value
         self._reserve_sources.add(source_key)
-        return MappingProxyType({"transfer_id": transfer_id.strip(), "amount": format(value, "f"),
+        self._sources.add(source_key)
+        self._transfer_ids.add(transfer_key)
+        return MappingProxyType({"transfer_id": transfer_key, "amount": format(value, "f"),
                                  "reserve_balance": format(self._reserve_balance, "f"), "source_id": source_key})

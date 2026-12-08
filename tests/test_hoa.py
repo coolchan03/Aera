@@ -24,6 +24,16 @@ class HoaTests(unittest.TestCase):
         with self.assertRaises(HoaError):
             book.record_payment("assessment-1", "1.00", "payment-source")
 
+    def test_assessment_and_reserve_identities_are_unique(self):
+        book = HoaBook()
+        book.add_owner("owner-1", "Unit 1")
+        book.assess("assessment-1", "owner-1", "10.00", "source-1")
+        with self.assertRaises(HoaError):
+            book.assess("assessment-2", "owner-1", "5.00", "source-1")
+        book.transfer_to_reserve("reserve-1", "5.00", "source-2")
+        with self.assertRaises(HoaError):
+            book.transfer_to_reserve(" reserve-1 ", "5.00", "source-3")
+
 
 if __name__ == "__main__":
     unittest.main()
