@@ -22,6 +22,10 @@ class MatchingTests(unittest.TestCase):
         with self.assertRaises(MatchError):
             candidate_matches({"date": "not-a-date", "amount": "25"}, ())
 
+    def test_invalid_candidate_container_fails_closed(self):
+        with self.assertRaises(MatchError):
+            candidate_matches({"date": "2026-12-01", "amount": "25"}, None)
+
     def test_candidate_ids_are_normalized_and_unique(self):
         candidates = candidate_matches(
             {"date": "2026-12-01", "amount": "25.00"},

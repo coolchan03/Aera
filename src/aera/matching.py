@@ -62,6 +62,8 @@ def _amount(value):
 def candidate_matches(import_row, records):
     if not isinstance(import_row, dict) or not isinstance(import_row.get("date"), str):
         raise MatchError("Imported row must contain a date string.")
+    if not isinstance(records, (tuple, list)):
+        raise MatchError("Candidate records must be a sequence.")
     try:
         imported_date = date.fromisoformat(import_row["date"].strip())
     except ValueError as error:
