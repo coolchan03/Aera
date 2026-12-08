@@ -49,6 +49,11 @@ class StorageTests(unittest.TestCase):
         self.assertNotIn("balances", tables)
         self.assertNotIn("transactions", tables)
 
+    def test_snapshot_metadata_is_defensive_against_caller_mutation(self):
+        snapshot = self.store.read()
+        snapshot.metadata["name"] = "tampered"
+        self.assertEqual(self.store.read().metadata["name"], "Synthetic company")
+
     def test_creation_never_overwrites_existing_company(self):
         before = self.path.read_bytes()
         with self.assertRaises(FileExistsError):

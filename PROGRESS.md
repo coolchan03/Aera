@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 defensive company snapshots
+
+Company storage snapshots now return defensive metadata copies, preventing caller mutation of a frozen snapshot from altering the authoritative view used by later reads or audit consumers. Regression coverage verifies mutation isolation. Full verification passes 342 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll correction history
 
 Payroll run books now expose retained correction relationships for each original run, preserving the original run and its linked correction records for review. Regression coverage verifies correction lookup. Full verification passes 341 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

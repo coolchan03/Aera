@@ -1,5 +1,6 @@
 """Transactional company envelope. Native bytes are opaque; no shadow ledger."""
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 import hashlib
@@ -185,7 +186,8 @@ class CompanyStore:
             closed = date.fromisoformat(row["closed_through"]) if row["closed_through"] else None
         except (ValueError, TypeError, KeyError) as error:
             raise CompanyFormatError("Invalid company manifest.") from error
-        return CompanySnapshot(metadata, row["generation"], payload, row["payload_hash"], closed)
+        return CompanySnapshot(deepcopy(metadata), row["generation"], payload,
+                               row["payload_hash"], closed)
 
     def read(self):
         with self._connection() as connection:
