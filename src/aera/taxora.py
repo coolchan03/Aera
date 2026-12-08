@@ -97,8 +97,10 @@ class AdjustmentInbox:
 
     def approve_for_posting(self, proposal, actor, *, permissions=None, company_id=None):
         checked = validate_adjustment_proposal(proposal)
+        if company_id is not None and company_id != checked["company_id"]:
+            raise TaxoraContractError("Approval company scope must match the proposal company.")
         if permissions is not None:
-            permissions.authorize("approve_taxora", company_id=company_id or checked["company_id"])
+            permissions.authorize("approve_taxora", company_id=checked["company_id"])
         if checked["scope"] != "financial_book":
             raise TaxoraContractError("Tax-only proposals cannot be approved for ledger posting.")
         if not isinstance(actor, str) or not actor.strip():

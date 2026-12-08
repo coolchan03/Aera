@@ -75,6 +75,14 @@ class TaxoraTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             AdjustmentInbox().approve_for_posting(value, "reviewer", permissions=permissions)
 
+    def test_approval_rejects_company_scope_override_not_matching_proposal(self):
+        value = proposal()
+        override = str(uuid4())
+        permissions = UserPermissions("reviewer", Role.ACCOUNTANT, (override,))
+        with self.assertRaises(TaxoraContractError):
+            AdjustmentInbox().approve_for_posting(
+                value, "reviewer", permissions=permissions, company_id=override)
+
 
 if __name__ == "__main__":
     unittest.main()
