@@ -27,6 +27,8 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(change["reason"], "Rent reset")
         termination = book.terminate("lease-1", date(2026, 12, 31), "termination-source", "End of term")
         self.assertEqual(termination["reason"], "End of term")
+        self.assertEqual(book.termination("lease-1"), termination)
+        self.assertEqual(len(book.lifecycle("lease-1")["payments"]), 1)
         with self.assertRaises(LeaseError):
             book.add_payment("lease-1", date(2026, 2, 1), "500.00", "payment-source")
         with self.assertRaises(LeaseError):

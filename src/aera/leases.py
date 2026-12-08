@@ -133,3 +133,16 @@ class LeaseBook:
         if lease_id not in self._leases:
             raise LeaseError("Lease was not found.")
         return tuple(self._modifications.get(lease_id, ()))
+
+    def termination(self, lease_id):
+        if lease_id not in self._leases:
+            raise LeaseError("Lease was not found.")
+        return self._terminations.get(lease_id)
+
+    def lifecycle(self, lease_id):
+        lease = self._leases.get(lease_id)
+        if lease is None:
+            raise LeaseError("Lease was not found.")
+        return {"lease": lease, "payments": self.payments(lease_id),
+                "modifications": self.modifications(lease_id),
+                "termination": self.termination(lease_id)}
