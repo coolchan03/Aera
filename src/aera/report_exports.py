@@ -4,6 +4,7 @@ import hashlib
 from html import escape
 import io
 import json
+import re
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
@@ -304,7 +305,7 @@ def verify_package(package):
             if (manifest["basis"] not in {"cash", "accrual", "tax"} or
                     type(manifest["generation"]) is not int or manifest["generation"] < 0 or
                     not isinstance(manifest["book_hash"], str) or
-                    len(manifest["book_hash"]) != 64 or
+                    not re.fullmatch(r"[0-9a-f]{64}", manifest["book_hash"]) or
                     not isinstance(manifest["notes"], list) or
                     any(not isinstance(note, str) for note in manifest["notes"])):
                 raise ValueError("Report package manifest metadata is invalid.")

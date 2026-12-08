@@ -121,6 +121,20 @@ class ReportExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_package(rewritten.getvalue())
 
+    def test_package_verifier_rejects_malformed_book_hash(self):
+        original = export_package(self.report)
+        rewritten = BytesIO()
+        with ZipFile(BytesIO(original)) as source, ZipFile(rewritten, "w", ZIP_DEFLATED) as target:
+            for name in source.namelist():
+                content = source.read(name)
+                if name == "manifest.json":
+                    manifest = json.loads(content)
+                    manifest["book_hash"] = "Z" * 64
+                    content = json.dumps(manifest).encode("utf-8")
+                target.writestr(name, content)
+        with self.assertRaises(ValueError):
+            verify_package(rewritten.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
