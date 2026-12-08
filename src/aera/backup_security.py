@@ -66,6 +66,12 @@ def decrypt_backup(envelope, password, context=b""):
         raise BackupError("Backup authentication failed.") from error
 
 
+def rotate_backup_key(envelope, old_password, new_password, context=b""):
+    """Authenticate an existing backup and re-encrypt it under a new password."""
+    payload = decrypt_backup(envelope, old_password, context)
+    return encrypt_backup(payload, new_password, context)
+
+
 class BackupRotator:
     def __init__(self, directory, *, keep=5):
         self.directory = Path(directory).absolute()

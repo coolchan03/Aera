@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 backup key rotation
+
+Added authenticated backup key rotation that decrypts with the old password and re-encrypts under a new password while preserving company context. Regression coverage verifies wrong-key, tampered-context, and successful rotation behavior. Full verification passes 298 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 benchmark provenance
 
 Planning benchmarks now retain source, observation date, unit, and explicit comparability limits, with deterministic filtering and duplicate identity validation. Regression coverage verifies provenance retention. Full verification passes 297 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -1,6 +1,7 @@
 import unittest
 
-from aera.backup_security import BackupError, BackupRotator, decrypt_backup, encrypt_backup
+from aera.backup_security import (BackupError, BackupRotator, decrypt_backup, encrypt_backup,
+                                  rotate_backup_key)
 from aera.storage import CompanyStore
 from pathlib import Path
 import tempfile
@@ -24,6 +25,15 @@ class BackupSecurityTests(unittest.TestCase):
         encrypted[-1] ^= 1
         with self.assertRaises(BackupError):
             decrypt_backup(bytes(encrypted), "password", b"company-1")
+
+    def test_backup_key_rotation_requires_old_key_and_preserves_context(self):
+        encrypted = encrypt_backup(b"secret", "old-password", b"company-1")
+        rotated = rotate_backup_key(encrypted, "old-password", "new-password", b"company-1")
+        self.assertEqual(decrypt_backup(rotated, "new-password", b"company-1"), b"secret")
+        with self.assertRaises(BackupError):
+            rotate_backup_key(encrypted, "wrong-password", "new-password", b"company-1")
+        with self.assertRaises(BackupError):
+            decrypt_backup(rotated, "new-password", b"company-2")
 
     def test_oversized_backup_context_fails_with_domain_error(self):
         with self.assertRaises(BackupError):
