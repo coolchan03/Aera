@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 bank statement reconciliation
+
+Bank feeds now verify that a synced transaction set ties a supplied beginning balance to the statement ending balance, with consent and sync identity retained in statement history. Regression coverage verifies tied and untied statements. Full verification passes 314 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 explicit vehicle deduction methods
 
 Vehicle records now expose an explicit mileage-or-actual deduction summary, requiring a mileage rate for mileage deductions and preventing an implicit combination of methods. Regression coverage verifies both methods and invalid/ambiguous requests. Full verification passes 312 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

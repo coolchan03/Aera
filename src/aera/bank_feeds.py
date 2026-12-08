@@ -1,5 +1,6 @@
 """Consent-scoped, review-only bank-feed synchronization records."""
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 from .provenance import content_hash
 
@@ -22,10 +23,15 @@ class BankFeedBook:
         self._syncs = {}
         self._consents = {}
         self._comparisons = []
+        self._statements = []
 
     @property
     def discrepancy_history(self):
         return tuple(self._comparisons)
+
+    @property
+    def statement_history(self):
+        return tuple(self._statements)
 
     def grant_consent(self, *, provider, account_id, consent_id):
         if not all(isinstance(value, str) and value.strip()
@@ -101,3 +107,36 @@ class BankFeedBook:
         frozen = MappingProxyType(history)
         self._comparisons.append(frozen)
         return result
+
+    def reconcile_statement(self, *, provider, account_id, consent_id, sync_id,
+                            beginning_balance, ending_balance):
+        """Verify a synced transaction set ties beginning and ending balances."""
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (provider, account_id, sync_id)):
+            raise BankFeedError("Provider, account, and sync IDs are required.")
+        if self._consents.get((provider.strip(), account_id.strip())) != self._consent(consent_id):
+            raise BankFeedError("A matching feed consent is required.")
+        sync = self._syncs.get((provider.strip(), account_id.strip(), sync_id.strip()))
+        if sync is None:
+            raise BankFeedError("Sync was not found.")
+        try:
+            start = Decimal(beginning_balance)
+            end = Decimal(ending_balance)
+        except (InvalidOperation, TypeError) as error:
+            raise BankFeedError("Statement balances must be decimal strings.") from error
+        if not start.is_finite() or not end.is_finite():
+            raise BankFeedError("Statement balances must be finite.")
+        total = start
+        try:
+            for transaction in sync.transactions:
+                total += Decimal(transaction["amount"])
+        except (KeyError, InvalidOperation, TypeError) as error:
+            raise BankFeedError("Each synced transaction requires a decimal amount.") from error
+        if total != end:
+            raise BankFeedError("Statement ending balance does not tie to the synced transactions.")
+        result = {"provider": sync.provider, "account_id": sync.account_id,
+                  "sync_id": sync.sync_id, "beginning_balance": format(start, "f"),
+                  "ending_balance": format(end, "f"),
+                  "transaction_total": format(total - start, "f"), "tied": True}
+        self._statements.append(MappingProxyType(result))
+        return dict(result)

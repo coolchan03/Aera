@@ -77,6 +77,29 @@ class BankFeedTests(unittest.TestCase):
             BankFeedBook().compare(provider=None, account_id="bank-1", consent_id="consent-1",
                                     previous_sync_id="sync-1", transactions=())
 
+    def test_statement_reconciliation_ties_balances_and_retains_history(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=({"id": "deposit", "amount": "25.00"},
+                                                   {"id": "fee", "amount": "-5.00"}))
+        result = book.reconcile_statement(provider="synthetic", account_id="bank-1",
+                                          consent_id="consent-1", sync_id="sync-1",
+                                          beginning_balance="100.00", ending_balance="120.00")
+        self.assertTrue(result["tied"])
+        self.assertEqual(result["transaction_total"], "20.00")
+        self.assertEqual(book.statement_history[0]["sync_id"], "sync-1")
+
+    def test_statement_reconciliation_rejects_untied_balance(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=({"id": "deposit", "amount": "25.00"},))
+        with self.assertRaises(BankFeedError):
+            book.reconcile_statement(provider="synthetic", account_id="bank-1",
+                                     consent_id="consent-1", sync_id="sync-1",
+                                     beginning_balance="100.00", ending_balance="124.99")
+
 
 if __name__ == "__main__":
     unittest.main()
