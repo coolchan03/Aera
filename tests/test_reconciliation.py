@@ -107,7 +107,9 @@ class ReconciliationTests(unittest.TestCase):
         book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
         rows = book.matches(statement.statement_id)
         self.assertEqual(rows, ({"transaction_id": "txn-1", "amount": "10", "source_id": "bank-row-1"},))
-        rows[0]["amount"] = "tampered"
+        self.assertIsInstance(rows[0], MappingProxyType)
+        with self.assertRaises(TypeError):
+            rows[0]["amount"] = "tampered"
         self.assertEqual(book.matches(statement.statement_id)[0]["amount"], "10")
 
     def test_statement_ids_are_normalized_across_lifecycle_operations(self):

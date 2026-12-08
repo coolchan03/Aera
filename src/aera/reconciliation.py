@@ -147,8 +147,8 @@ class ReconciliationBook:
         statement_id = self._statement_key(statement_id)
         if statement_id not in self._statements:
             raise ReconciliationError("Statement was not found.")
-        return tuple({"transaction_id": transaction_id, "amount": _fmt(amount),
-                      "source_id": source_id}
+        return tuple(MappingProxyType({"transaction_id": transaction_id, "amount": _fmt(amount),
+                                       "source_id": source_id})
                      for transaction_id, amount, source_id in self._matches[statement_id])
 
     def _missing_sources(self, statement_id, expected_source_ids):
