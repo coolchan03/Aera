@@ -211,14 +211,23 @@ class ArApBook:
                 continue
             row = summary.setdefault(document.counterparty_id, {"original": Decimal("0"),
                                                                  "open": Decimal("0"),
-                                                                 "settled": Decimal("0")})
+                                                                 "settled": Decimal("0"),
+                                                                 "source_ids": []})
             sign = Decimal("-1") if document.kind in {"credit", "refund"} else Decimal("1")
             original = Decimal(document.original_amount) * sign
             open_balance = Decimal(document.balance) * sign
             row["original"] += original
             row["open"] += open_balance
             row["settled"] += original - open_balance
-        return _freeze({counterparty: {key: _format(value) for key, value in values.items()}
+            if document.source_id is not None:
+                row["source_ids"].append(document.source_id)
+            row["source_ids"].extend(source_id for document_id, source_id, amount in self._payments
+                                     if document_id == document.document_id)
+            row["source_ids"].extend(reversal["reversal_source_id"] for reversal in self._reversals.values()
+                                     if reversal["document_id"] == document.document_id)
+        return _freeze({counterparty: {key: (_format(value) if key != "source_ids" else
+                                            tuple(sorted(set(value))))
+                                      for key, value in values.items()}
                         for counterparty, values in sorted(summary.items())})
 
     def apply_payment(self, document_id, amount, source_id, *, fee="0.00"):

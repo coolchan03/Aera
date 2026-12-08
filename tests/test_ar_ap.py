@@ -170,6 +170,7 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(summary["customer-1"]["original"], "100.00")
         self.assertEqual(summary["customer-1"]["open"], "75.00")
         self.assertEqual(summary["customer-1"]["settled"], "25.00")
+        self.assertEqual(summary["customer-1"]["source_ids"], ("receipt-sum",))
         self.assertEqual(summary["vendor-1"]["open"], "40.00")
 
     def test_counterparty_summary_offsets_credits_and_refunds(self):
