@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 schedule source provenance
+
+Prepaid/accrual schedules now enforce unique source IDs across additions, releases and reversals. Regression coverage verifies reused schedule evidence fails closed. Full verification passes 276 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 sales-tax effective identity
 
 Sales-tax rules now reject competing effective dates within a jurisdiction, and nexus/filing source IDs are protected book-wide. Regression coverage verifies insertion-order ambiguity and source reuse fail closed. Full verification passes 275 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

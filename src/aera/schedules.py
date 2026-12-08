@@ -36,6 +36,7 @@ class PrepaidSchedule:
         self.schedule_id = schedule_id.strip()
         self._balance = _money(opening_balance, "Opening balance")
         self._entries = {}
+        self._sources = set()
 
     @property
     def balance(self):
@@ -54,10 +55,14 @@ class PrepaidSchedule:
         entry_key = entry_id.strip()
         if entry_key in self._entries:
             raise ScheduleError("Entry ID already exists.")
+        source_key = source_id.strip()
+        if source_key in self._sources:
+            raise ScheduleError("Schedule source ID was already recorded.")
         delta = value if kind == "addition" or kind == "reversal" else -value
         if self._balance + delta < 0:
             raise ScheduleError("Schedule release exceeds available balance.")
         self._balance += delta
-        entry = ScheduleEntry(entry_key, entry_date, kind, format(value, "f"), source_id.strip())
+        entry = ScheduleEntry(entry_key, entry_date, kind, format(value, "f"), source_key)
         self._entries[entry.entry_id] = entry
+        self._sources.add(source_key)
         return entry

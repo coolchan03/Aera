@@ -26,6 +26,14 @@ class ScheduleTests(unittest.TestCase):
             schedule.record(entry_id="release-1", entry_date=date(2026, 1, 2),
                             kind="release", amount="1.00", source_id="release-2")
 
+    def test_source_ids_are_unique_across_schedule_entries(self):
+        schedule = PrepaidSchedule("prepaid-1", "10.00")
+        schedule.record(entry_id="add-1", entry_date=date(2026, 1, 1),
+                        kind="addition", amount="1.00", source_id="source-1")
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="release-1", entry_date=date(2026, 1, 2),
+                            kind="release", amount="1.00", source_id="source-1")
+
 
 if __name__ == "__main__":
     unittest.main()
