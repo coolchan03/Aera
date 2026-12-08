@@ -63,6 +63,10 @@ class SalesTaxBook:
         self._nexus = {}
         self._sources = set()
 
+    @property
+    def filings(self):
+        return tuple(self._filings[key] for key in sorted(self._filings))
+
     def add_nexus(self, jurisdiction, effective_on, source_id):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(effective_on, date):
             raise TaxRuleError("Jurisdiction and nexus effective date are required.")

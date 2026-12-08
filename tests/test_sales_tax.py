@@ -43,6 +43,7 @@ class SalesTaxTests(unittest.TestCase):
         filing = book.record_filing("TX", "2026-Q4", "100.00", "100.00",
                                     date(2027, 1, 31), "return-1")
         self.assertEqual(filing.status, "paid")
+        self.assertEqual(book.filings, (filing,))
         with self.assertRaises(TaxRuleError):
             book.record_filing("TX", "2026-Q4", "100.00", "100.00",
                                date(2027, 1, 31), "return-1")

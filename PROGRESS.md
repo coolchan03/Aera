@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 sales-tax filing history access
+
+Sales-tax filings now expose a deterministic public history view retaining jurisdiction, period, liability, payment, status, and source evidence. Regression coverage verifies filing retrieval. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 nonprofit donor summaries
 
 Fund accounting now provides deterministic donor-level donated, released, and remaining summaries with normalized filtering. Regression coverage verifies release-aware donor reporting. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
