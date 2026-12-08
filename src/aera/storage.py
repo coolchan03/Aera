@@ -282,10 +282,13 @@ class CompanyStore:
         request_hash = _request_hash(request_hash)
         if type(posted_on) is not date:
             raise ValueError("A calendar posting date is required.")
+        if (draft_id is None) != (draft_revision is None):
+            raise ValueError("Draft ID and draft revision must be supplied together.")
         if draft_id is not None:
             if not isinstance(draft_id, str) or not draft_id.strip():
                 raise ValueError("Draft ID must be nonempty when supplied.")
             draft_id = draft_id.strip()
+            _revision(draft_revision)
         digest = _payload(native_payload)
         with self._write() as connection:
             existing = self._receipt(connection, command_id, request_hash)

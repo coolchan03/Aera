@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 publication draft-argument invariant
+
+Company publication now requires draft IDs and draft revisions to be supplied together, validating the revision before entering the write transaction. This closes a silent-argument gap in stale-draft protection. Regression coverage verifies that a standalone draft revision is rejected. Full verification passes 376 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 period-filtered report grouping
 
 Report grouped columns now apply the requested period filter before aggregation, preventing out-of-period postings from contaminating grouped custom-period reports. Regression coverage verifies the corrected result. Full verification passes 375 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
