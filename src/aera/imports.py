@@ -74,6 +74,18 @@ class ImportInbox:
         self._decisions.append(decision)
         return decision
 
+    def recognize_format(self, source_name, content):
+        if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes):
+            raise ValueError("A source name and byte content are required.")
+        suffix = source_name.lower().rsplit(".", 1)[-1] if "." in source_name else ""
+        if suffix in {"csv", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf"}:
+            return suffix
+        if content.startswith(b"%PDF-"):
+            return "pdf"
+        if content.lstrip().startswith(b"<OFX"):
+            return "ofx"
+        raise ValueError("Import format could not be recognized.")
+
     def save_mapping(self, name, mapping):
         if not isinstance(name, str) or not name.strip() or not isinstance(mapping, dict) or not mapping:
             raise ValueError("A mapping name and nonempty mapping are required.")

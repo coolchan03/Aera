@@ -124,6 +124,13 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(batch.source.source_type, "pdf")
         self.assertTrue(any(row.values["page"] == "1" for row in batch.rows))
 
+    def test_format_recognition_uses_extension_and_signatures(self):
+        inbox = ImportInbox()
+        self.assertEqual(inbox.recognize_format("bank.qfx", b"<OFX>"), "qfx")
+        self.assertEqual(inbox.recognize_format("report.bin", b"%PDF-1.7"), "pdf")
+        with self.assertRaises(ValueError):
+            inbox.recognize_format("unknown.bin", b"data")
+
 
 if __name__ == "__main__":
     unittest.main()
