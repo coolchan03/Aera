@@ -52,6 +52,22 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(summary["items"]["item-1"]["issued_quantity"], "0")
         self.assertEqual(summary["items"]["item-2"]["issued_quantity"], "1")
 
+    def test_fifo_valuation_reports_remaining_layers_and_sources(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        book.receive("move-1", "item-1", "2", "5.00", "purchase-1")
+        book.receive("move-2", "item-1", "3", "7.00", "purchase-2")
+        book.issue("move-3", "item-1", "1", "issue-1")
+
+        valuation = book.valuation()
+        self.assertEqual(valuation["quantity_on_hand"], "4")
+        self.assertEqual(valuation["value"], "26.00")
+        self.assertEqual(valuation["items"]["item-1"]["value"], "26.00")
+        self.assertEqual(valuation["items"]["item-1"]["source_ids"],
+                         ("purchase-1", "purchase-2", "issue-1"))
+        with self.assertRaises(TypeError):
+            valuation["items"]["item-1"]["value"] = "0"
+
     def test_job_id_must_be_valid_when_supplied(self):
         book = InventoryBook()
         book.add_item("item-1", "Widget")

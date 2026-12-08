@@ -61,6 +61,42 @@ class InventoryBook:
     def issue(self, movement_id, item_id, quantity, source_id, *, job_id=None):
         return self._move(movement_id, item_id, quantity, source_id, "issue", job_id=job_id)
 
+    def valuation(self):
+        """Return the FIFO on-hand valuation and its source movement evidence."""
+        layers = {item_id: [] for item_id in self._items}
+        source_ids = {item_id: [] for item_id in self._items}
+        for row in self._movements.values():
+            item_id = row["item_id"]
+            quantity = Decimal(row["quantity"])
+            source_ids[item_id].append(row["source_id"])
+            if row["kind"] == "receipt":
+                layers[item_id].append([quantity, Decimal(row["unit_cost"])])
+                continue
+            remaining = quantity
+            while remaining:
+                if not layers[item_id]:
+                    raise InventoryError("Inventory cost layers are unavailable.")
+                layer = layers[item_id][0]
+                consumed = min(remaining, layer[0])
+                layer[0] -= consumed
+                remaining -= consumed
+                if not layer[0]:
+                    layers[item_id].pop(0)
+        items = {}
+        total_quantity = Decimal("0")
+        total_value = Decimal("0")
+        for item_id in sorted(self._items):
+            quantity = sum((layer[0] for layer in layers[item_id]), Decimal("0"))
+            value = sum((layer[0] * layer[1] for layer in layers[item_id]), Decimal("0"))
+            total_quantity += quantity
+            total_value += value
+            items[item_id] = {"name": self._items[item_id],
+                              "quantity_on_hand": format(quantity, "f"),
+                              "value": format(value, "f"),
+                              "source_ids": tuple(source_ids[item_id])}
+        return _freeze({"quantity_on_hand": format(total_quantity, "f"),
+                        "value": format(total_value, "f"), "items": items})
+
     def job_summary(self, job_id):
         if not isinstance(job_id, str) or not job_id.strip():
             raise InventoryError("Job ID is required.")
