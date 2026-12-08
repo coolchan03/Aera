@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 HOA movement views
+
+HOA books now expose defensive owner, assessment, payment, and reserve-transfer collections, preserving source-backed activity behind owner balances and reserve summaries. Regression coverage verifies retained assessment and movement lineage. Full verification passes 343 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 nonprofit fund movement views
 
 Nonprofit fund books now expose defensive donation and release collections, preserving each restricted-fund movement with donor, balance, purpose, and source lineage alongside aggregate summaries. Regression coverage verifies retained donation and release records. Full verification passes 343 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

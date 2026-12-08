@@ -23,11 +23,31 @@ class HoaBook:
     def __init__(self):
         self._owners = {}
         self._assessments = {}
+        self._payments = []
+        self._reserve_transfers = []
         self._payment_sources = set()
         self._sources = set()
         self._transfer_ids = set()
         self._reserve_balance = Decimal("0")
         self._reserve_sources = set()
+
+    @property
+    def owners(self):
+        return tuple(MappingProxyType({"owner_id": key, "unit": self._owners[key]})
+                     for key in sorted(self._owners))
+
+    @property
+    def assessments(self):
+        return tuple(MappingProxyType(dict(self._assessments[key]))
+                     for key in sorted(self._assessments))
+
+    @property
+    def payments(self):
+        return tuple(MappingProxyType(dict(item)) for item in self._payments)
+
+    @property
+    def reserve_transfers(self):
+        return tuple(MappingProxyType(dict(item)) for item in self._reserve_transfers)
 
     def add_owner(self, owner_id, unit):
         if not all(isinstance(value, str) and value.strip() for value in (owner_id, unit)):
@@ -72,9 +92,11 @@ class HoaBook:
         record["balance"] = format(balance - value, "f")
         self._payment_sources.add(source_key)
         self._sources.add(source_key)
-        return MappingProxyType({"assessment_id": key, "owner_id": record["owner_id"],
-                                 "amount": format(value, "f"), "balance": record["balance"],
-                                 "source_id": source_key})
+        payment = {"assessment_id": key, "owner_id": record["owner_id"],
+                   "amount": format(value, "f"), "balance": record["balance"],
+                   "source_id": source_key}
+        self._payments.append(payment)
+        return MappingProxyType(dict(payment))
 
     def transfer_to_reserve(self, transfer_id, amount, source_id):
         if not isinstance(transfer_id, str) or not transfer_id.strip() or not isinstance(source_id, str) or not source_id.strip():
@@ -88,8 +110,10 @@ class HoaBook:
         self._reserve_sources.add(source_key)
         self._sources.add(source_key)
         self._transfer_ids.add(transfer_key)
-        return MappingProxyType({"transfer_id": transfer_key, "amount": format(value, "f"),
-                                 "reserve_balance": format(self._reserve_balance, "f"), "source_id": source_key})
+        transfer = {"transfer_id": transfer_key, "amount": format(value, "f"),
+                    "reserve_balance": format(self._reserve_balance, "f"), "source_id": source_key}
+        self._reserve_transfers.append(transfer)
+        return MappingProxyType(dict(transfer))
 
     def owner_balances(self, owner_id=None):
         if owner_id is not None and (not isinstance(owner_id, str) or not owner_id.strip()):
