@@ -94,6 +94,14 @@ class BackupSecurityTests(unittest.TestCase):
                                             company_id="98765432-4321-4234-8234-123456789abc")
             self.assertFalse(wrong_target.exists())
 
+    def test_create_rejects_a_different_company_scope(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
+            with self.assertRaises(ValueError):
+                CompanyStore(source).create_backup(
+                    "password", company_id="98765432-4321-4234-8234-123456789abc")
+
     def test_rotator_keeps_bounded_newest_backups(self):
         with tempfile.TemporaryDirectory() as folder:
             rotator = BackupRotator(Path(folder), keep=2)

@@ -198,6 +198,8 @@ class CompanyStore:
         if not isinstance(context, bytes):
             raise ValueError("Backup context must be bytes.")
         snapshot = self.read()
+        if company_id is not None and company_id != snapshot.metadata.get("company_id"):
+            raise CompanyFormatError("Backup company does not match the requested company.")
         if permissions is not None:
             permissions.authorize("create_backup", company_id=company_id or snapshot.metadata["company_id"])
         return encrypt_backup(self.path.read_bytes(), password, context)
