@@ -302,6 +302,7 @@ class MileageRegister:
         if distance_unit not in {"mile", "kilometer"}:
             raise ValidationError("Distance unit is unsupported.")
         _decimal(distance, "Distance", minimum=Decimal("0"))
+        distance_value = Decimal(distance)
         if (odometer_start is None) != (odometer_end is None):
             raise ValidationError("Both odometer readings are required together.")
         if odometer_start is not None:
@@ -309,6 +310,8 @@ class MileageRegister:
             end = Decimal(_decimal(odometer_end, "Ending odometer", minimum=Decimal("0")))
             if end < start:
                 raise ValidationError("Ending odometer cannot precede starting odometer.")
+            if end - start != distance_value:
+                raise ValidationError("Trip distance must match the odometer delta.")
         if not isinstance(business_purpose, str) or not business_purpose.strip():
             raise ValidationError("Business purpose evidence is required.")
         if (not isinstance(source_record_ids, (tuple, list)) or
