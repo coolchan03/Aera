@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 AR/AP credit identity
+
+Credit application now normalizes credit and target document IDs and records canonical settlement lineage. Regression coverage verifies padded IDs resolve and persist canonically. Full verification passes 291 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 backup filename collision safety
 
 Backup rotation filenames now include a UUID suffix in addition to the timestamp, preventing same-timestamp saves from overwriting an earlier backup. Regression coverage verifies distinct names. Full verification passes 290 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

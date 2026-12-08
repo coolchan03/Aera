@@ -211,8 +211,10 @@ class ArApBook:
         return tuple(dict(note) for note in self._review_notes.get(document_key, ()))
 
     def apply_credit(self, credit_id, target_id, amount, source_id):
-        credit = self._documents.get(credit_id)
-        target = self._documents.get(target_id)
+        credit_key = credit_id.strip() if isinstance(credit_id, str) else credit_id
+        target_key = target_id.strip() if isinstance(target_id, str) else target_id
+        credit = self._documents.get(credit_key)
+        target = self._documents.get(target_key)
         if credit is None or target is None or credit.kind != "credit":
             raise DocumentError("A valid credit and target document are required.")
         if target.kind not in {"invoice", "bill"} or credit.counterparty_id != target.counterparty_id:
@@ -227,5 +229,5 @@ class ArApBook:
         target.balance = _format(target_balance - value)
         credit.status = "paid" if credit_balance == value else "partially_paid"
         target.status = "paid" if target_balance == value else "partially_paid"
-        self._payments.append((target_id, source_id.strip(), _format(value)))
+        self._payments.append((target_key, source_id.strip(), _format(value)))
         return target

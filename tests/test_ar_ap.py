@@ -64,6 +64,13 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(credit.status, "paid")
         self.assertEqual(invoice.balance, "75.00")
 
+    def test_credit_application_normalizes_document_ids(self):
+        book = ArApBook()
+        book.add_document("credit", "CREDIT-TRIM", "customer-1", "25.00")
+        book.add_document("invoice", "INV-TRIM-CREDIT", "customer-1", "100.00")
+        book.apply_credit(" CREDIT-TRIM ", " INV-TRIM-CREDIT ", "25.00", "credit-source")
+        self.assertEqual(book.settlements[0]["document_id"], "INV-TRIM-CREDIT")
+
     def test_review_notes_are_actor_attributed_and_do_not_change_balance(self):
         book = ArApBook()
         document = book.add_document("invoice", "INV-NOTE", "customer-1", "100.00")
