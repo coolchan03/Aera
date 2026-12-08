@@ -94,12 +94,14 @@ class PayrollTests(unittest.TestCase):
 
     def test_correction_references_original_run_without_overwriting_it(self):
         book = PayrollCalculator().runs()
-        original = book.record("run-1", "employee-1", "100.00", "80.00", "rule-1")
+        original = book.record("run-1", "employee-1", "100.00", "80.00", "rule-1",
+                               tax_source_ids=("tax-source-1",))
         correction = book.correct("run-1", "run-2", "90.00", "72.00", "rule-1")
         self.assertEqual(correction.corrects_run_id, "run-1")
         self.assertEqual(book.get("run-1").net, "80.00")
         self.assertEqual(tuple(run.run_id for run in book.runs), ("run-1", "run-2"))
         self.assertEqual(book.corrections("run-1"), (correction,))
+        self.assertEqual(correction.tax_source_ids, ("tax-source-1",))
 
     def test_unsupported_statutory_filing_is_explicitly_unavailable(self):
         filing = PayrollFilingBook().prepare(

@@ -642,8 +642,9 @@ class PayrollRunBook:
         return tuple(run for run in self.runs if run.corrects_run_id == run_id)
 
     def correct(self, original_run_id, run_id, gross, net, rule_id):
-        self.get(original_run_id)
-        return self.record(run_id, self.get(original_run_id).employee_id, gross, net, rule_id, original_run_id)
+        original = self.get(original_run_id)
+        return self.record(run_id, original.employee_id, gross, net, rule_id,
+                           original_run_id, tax_source_ids=original.tax_source_ids)
 
 
 class PayrollCalculator:
