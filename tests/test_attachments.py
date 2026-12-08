@@ -17,6 +17,25 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(AttachmentError):
             book.add("bill", "two.pdf", b"same", "txn-2")
 
+    def test_transaction_listing_is_scoped_and_read_authorized(self):
+        book = AttachmentBook()
+        first = book.add("receipt", "one.pdf", b"one", "txn-1")
+        book.add("bill", "two.pdf", b"two", "txn-2")
+        self.assertEqual(book.for_transaction(" txn-1 "), (first,))
+        self.assertEqual(book.for_transaction("missing"), ())
+        viewer = UserPermissions("viewer-1", Role.VIEWER)
+        self.assertEqual(book.for_transaction("txn-1", permissions=viewer), (first,))
+
+    def test_transaction_listing_rejects_unauthorized_reader(self):
+        book = AttachmentBook()
+        book.add("receipt", "one.pdf", b"one", "txn-1")
+        class DeniedPermissions:
+            @staticmethod
+            def authorize(action):
+                raise PermissionDenied("denied")
+        with self.assertRaises(PermissionDenied):
+            book.for_transaction("txn-1", permissions=DeniedPermissions())
+
     def test_attachment_mutation_requires_review_or_accounting_role(self):
         viewer = UserPermissions("viewer-1", Role.VIEWER)
         with self.assertRaises(PermissionDenied):

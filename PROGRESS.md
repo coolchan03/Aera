@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 attachment transaction access
+
+Attachments now provide transaction-scoped, deterministically ordered listing with explicit view-attachment authorization. Regression coverage verifies scoping, empty results, and denied readers. Full verification passes 300 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 backup key rotation
 
 Added authenticated backup key rotation that decrypts with the old password and re-encrypts under a new password while preserving company context. Regression coverage verifies wrong-key, tampered-context, and successful rotation behavior. Full verification passes 298 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -42,3 +42,13 @@ class AttachmentBook:
         self._items[item.attachment_id] = item
         self._hashes.add(digest)
         return item
+
+    def for_transaction(self, transaction_id, *, permissions=None):
+        if permissions is not None:
+            permissions.authorize("view_attachments")
+        if not isinstance(transaction_id, str) or not transaction_id.strip():
+            raise AttachmentError("Transaction ID is required.")
+        key = transaction_id.strip()
+        return tuple(sorted((item for item in self._items.values()
+                             if item.transaction_id == key),
+                           key=lambda item: item.attachment_id))
