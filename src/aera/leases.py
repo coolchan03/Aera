@@ -116,6 +116,8 @@ class LeaseBook:
             raise LeaseError("Terminated leases cannot be modified.")
         if not isinstance(effective_on, date) or effective_on < lease.commencement:
             raise LeaseError("Lease modification date is invalid.")
+        if any(row["payment_date"] > effective_on for row in self._payments.get(lease_id, ())):
+            raise LeaseError("Lease modification must follow all recorded payments.")
         if not all(isinstance(value, str) and value.strip() for value in (source_id, reason)):
             raise LeaseError("Lease modification source and reason are required.")
         source = source_id.strip()
