@@ -209,6 +209,7 @@ class PayrollFiling:
     status: str
     reason: str | None = None
     source_id: str | None = None
+    corrects_filing_id: str | None = None
 
 
 class PayrollFilingBook:
@@ -224,7 +225,8 @@ class PayrollFilingBook:
         return tuple(self._filings[key] for key in sorted(self._filings))
 
     def prepare(self, *, filing_id, form, jurisdiction, period_start, period_end,
-                rule_id, supported, reason=None, source_id=None):
+                rule_id, supported, reason=None, source_id=None,
+                corrects_filing_id=None):
         if not all(isinstance(value, str) and value.strip()
                    for value in (filing_id, form, jurisdiction)):
             raise PayrollError("Filing ID, form, and jurisdiction are required.")
@@ -236,12 +238,29 @@ class PayrollFilingBook:
         source_key = source_id.strip() if isinstance(source_id, str) else source_id
         if source_id is not None and (not isinstance(source_id, str) or not source_key):
             raise PayrollError("Payroll filing source ID must be nonempty when supplied.")
+        correction_key = (corrects_filing_id.strip()
+                          if isinstance(corrects_filing_id, str)
+                          else corrects_filing_id)
+        if corrects_filing_id is not None and (
+                not isinstance(corrects_filing_id, str) or not correction_key):
+            raise PayrollError("Corrected filing ID must be nonempty when supplied.")
         if filing_key in self._filings:
             raise PayrollError("Filing ID already exists.")
         if source_key is not None and source_key in self._sources:
             raise PayrollError("Payroll filing source ID was already recorded.")
         filing_identity = (form.strip(), jurisdiction.strip(), period_start, period_end)
-        if filing_identity in self._filing_keys:
+        if correction_key is not None:
+            original = self._filings.get(correction_key)
+            if original is None:
+                raise PayrollError("Corrected filing was not found.")
+            original_identity = (original.form, original.jurisdiction,
+                                 original.period_start, original.period_end)
+            if filing_identity != original_identity:
+                raise PayrollError("A correction must retain the original filing period.")
+            if any(item.corrects_filing_id == correction_key
+                   for item in self._filings.values()):
+                raise PayrollError("A correction already exists for this filing.")
+        elif filing_identity in self._filing_keys:
             raise PayrollError("A filing already exists for this form, jurisdiction, and period.")
         if supported:
             if not isinstance(rule_id, str) or not rule_id.strip():
@@ -255,7 +274,7 @@ class PayrollFilingBook:
             effective_rule = None
         filing = PayrollFiling(filing_key, form.strip(), jurisdiction.strip(),
                                period_start, period_end, effective_rule, status,
-                               filing_reason, source_key)
+                               filing_reason, source_key, correction_key)
         self._filings[filing.filing_id] = filing
         self._filing_keys.add(filing_identity)
         if source_key is not None:

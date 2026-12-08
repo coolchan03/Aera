@@ -79,6 +79,20 @@ class PayrollTests(unittest.TestCase):
                 period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
                 rule_id="rule-1", supported=True, source_id="filing-source-1")
 
+    def test_payroll_filing_correction_preserves_original_record(self):
+        book = PayrollFilingBook()
+        original = book.prepare(
+            filing_id="filing-1", form="941", jurisdiction="US-Federal",
+            period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+            rule_id="rule-1", supported=True)
+        correction = book.prepare(
+            filing_id="filing-2", form="941", jurisdiction="US-Federal",
+            period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+            rule_id="rule-2", supported=True, corrects_filing_id="filing-1")
+        self.assertEqual(correction.corrects_filing_id, original.filing_id)
+        self.assertEqual(tuple(item.filing_id for item in book.filings),
+                         ("filing-1", "filing-2"))
+
     def test_filing_identity_cannot_be_prepared_twice_under_new_id(self):
         book = PayrollFilingBook()
         book.prepare(filing_id="filing-1", form="941", jurisdiction="US-Federal",
