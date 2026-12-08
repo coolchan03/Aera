@@ -2,7 +2,14 @@
 import csv
 from html import escape
 import io
+import json
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+
+def _package_entry(archive, name, content):
+    info = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = ZIP_DEFLATED
+    archive.writestr(info, content)
 
 
 def export_csv(report):
@@ -220,3 +227,32 @@ def export_pdf(report):
     output.extend((f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
                    f"startxref\n{xref_offset}\n%%EOF\n").encode("ascii"))
     return bytes(output)
+
+
+def export_package(report, *, notes=()):
+    """Return a deterministic ZIP package containing every report format.
+
+    The manifest is the package-level source of truth for the report snapshot,
+    while notes are retained as caller-supplied review context.
+    """
+    if not isinstance(notes, (tuple, list)) or any(not isinstance(note, str) for note in notes):
+        raise ValueError("Report notes must be a sequence of strings.")
+    manifest = {
+        "format": "aera-report-package/1",
+        "basis": report.basis,
+        "generation": report.generation,
+        "book_hash": report.book_hash,
+        "period_start": report.period_start.isoformat() if report.period_start else None,
+        "period_end": report.period_end.isoformat() if report.period_end else None,
+        "notes": list(notes),
+        "files": ["report.csv", "report.html", "report.xlsx", "report.pdf"],
+    }
+    output = io.BytesIO()
+    with ZipFile(output, "w", ZIP_DEFLATED) as archive:
+        _package_entry(archive, "manifest.json", (json.dumps(
+            manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8"))
+        _package_entry(archive, "report.csv", export_csv(report).encode("utf-8"))
+        _package_entry(archive, "report.html", export_html(report).encode("utf-8"))
+        _package_entry(archive, "report.xlsx", export_xlsx(report))
+        _package_entry(archive, "report.pdf", export_pdf(report))
+    return output.getvalue()

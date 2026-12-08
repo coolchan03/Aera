@@ -2,7 +2,8 @@ import unittest
 from io import BytesIO
 from zipfile import ZipFile
 
-from aera.report_exports import export_csv, export_html, export_pdf, export_xlsx
+from aera.report_exports import export_csv, export_html, export_package, export_pdf, export_xlsx
+import json
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
 
@@ -61,6 +62,22 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn(b"2026 cash 100.00", output)
         self.assertIn(b"Period:", output)
         self.assertIn(b"%%EOF", output)
+
+    def test_package_contains_all_formats_and_shared_manifest(self):
+        output = export_package(self.report, notes=("Reviewed by accountant", "Draft package"))
+        with ZipFile(BytesIO(output)) as archive:
+            self.assertEqual(sorted(archive.namelist()), [
+                "manifest.json", "report.csv", "report.html", "report.pdf", "report.xlsx"])
+            manifest = json.loads(archive.read("manifest.json"))
+            self.assertEqual(manifest["format"], "aera-report-package/1")
+            self.assertEqual(manifest["generation"], 2)
+            self.assertEqual(manifest["book_hash"], "a" * 64)
+            self.assertEqual(manifest["notes"], ["Reviewed by accountant", "Draft package"])
+            self.assertIn(b"Basis: cash", archive.read("report.pdf"))
+
+    def test_package_rejects_non_text_notes(self):
+        with self.assertRaises(ValueError):
+            export_package(self.report, notes=("ok", 3))
 
 
 if __name__ == "__main__":

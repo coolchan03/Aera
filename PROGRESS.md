@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 report packages
+
+Financial reports can now be delivered as deterministic ZIP packages containing CSV, HTML, XLSX, and PDF exports plus a shared provenance manifest and review notes. Regression coverage verifies package contents, manifest identity, and note validation. Full verification passes 308 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 report period provenance
 
 Report snapshots and CSV, HTML, XLSX, and PDF exports now retain explicit period start/end provenance when custom report bounds are supplied. Regression coverage verifies period identity in snapshots and exports. Full verification passes 306 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
