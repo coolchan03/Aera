@@ -17,6 +17,21 @@ class LeaseTests(unittest.TestCase):
             LeaseBook().record(lease_id="lease-1", commencement=date(2026, 1, 1),
                                source_id="lease-source", supported=True)
 
+    def test_payment_modification_and_termination_retain_source_evidence(self):
+        book = LeaseBook()
+        book.record(lease_id="lease-1", commencement=date(2026, 1, 1),
+                    source_id="lease-source", reason="No approved lease policy fixture")
+        payment = book.add_payment("lease-1", date(2026, 2, 1), "500.00", "payment-source")
+        self.assertEqual(payment["amount"], "500.00")
+        change = book.modify("lease-1", date(2026, 3, 1), "change-source", "Rent reset")
+        self.assertEqual(change["reason"], "Rent reset")
+        termination = book.terminate("lease-1", date(2026, 12, 31), "termination-source", "End of term")
+        self.assertEqual(termination["reason"], "End of term")
+        with self.assertRaises(LeaseError):
+            book.add_payment("lease-1", date(2026, 2, 1), "500.00", "payment-source")
+        with self.assertRaises(LeaseError):
+            book.terminate("lease-1", date(2027, 1, 1), "other-source", "Repeat")
+
 
 if __name__ == "__main__":
     unittest.main()
