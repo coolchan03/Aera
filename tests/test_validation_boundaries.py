@@ -2,9 +2,17 @@ import unittest
 from dataclasses import replace
 from aera.models import SplitInput
 from aera.validation import ValidationError, validate_posting
-from test_validation import book, command, CASH, SALES
+from test_validation import book, command, CASH, SALES, COMPANY
 
 class BoundaryTests(unittest.TestCase):
+    def test_company_uuid_aliases_are_canonicalized(self):
+        aliases = (COMPANY.upper(), COMPANY.replace("-", ""),
+                   "{" + COMPANY + "}", "urn:uuid:" + COMPANY)
+        for value in aliases:
+            with self.subTest(value=value):
+                result = validate_posting(command(company_id=value), book())
+                self.assertEqual(result.company_id, COMPANY)
+
     def test_uuid_aliases_have_one_idempotency_identity(self):
         canonical = "abcdefab-cdef-4abc-8def-abcdefabcdef"
         forms = (canonical, canonical.upper(), canonical.replace("-", ""),

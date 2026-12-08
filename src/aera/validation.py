@@ -31,6 +31,13 @@ def _valid_id(value):
     except (ValueError, AttributeError):
         return False
 
+
+def _canonical_id(value):
+    try:
+        identity = UUID(value)
+        return str(identity) if identity.int else None
+    except (TypeError, ValueError, AttributeError):
+        return None
 def _scale(fraction):
     if type(fraction) is not int or fraction < 1 or fraction > 1_000_000_000:
         return None
@@ -68,7 +75,9 @@ def validate_posting(command, book, closed_through=None):
         raise ValidationError([Issue("entry.format", "entry", "Expected typed command and native book view.")])
     if not _valid_id(command.command_id):
         issues.append(Issue("entry.id", "command_id", "A permanent nonzero UUID is required."))
-    if not _valid_id(command.company_id) or command.company_id != book.company_id:
+    command_company = _canonical_id(command.company_id)
+    book_company = _canonical_id(book.company_id)
+    if command_company is None or book_company is None or command_company != book_company:
         issues.append(Issue("entry.company", "company_id", "Command must belong to this company."))
     if command.kind != "journal":
         issues.append(Issue("entry.kind", "kind", "Only ordinary posting journals are supported here."))
@@ -118,7 +127,7 @@ def validate_posting(command, book, closed_through=None):
         if account is None:
             issues.append(Issue("account.missing", path + ".account_id", "Choose an existing native account."))
         else:
-            if account.company_id != book.company_id:
+            if _canonical_id(account.company_id) != book_company:
                 issues.append(Issue("account.company", path, "Account belongs to another company."))
             if account.placeholder or account.inactive or account.account_type not in POSTABLE_TYPES:
                 issues.append(Issue("account.nonpostable", path, "Account is not available for ordinary posting."))
@@ -136,5 +145,5 @@ def validate_posting(command, book, closed_through=None):
             issues.append(Issue("amount.overflow", "splits", "Aggregate values exceed the safe native numeric range."))
     if issues:
         raise ValidationError(issues)
-    return ValidatedPosting(str(UUID(command.command_id)), command.company_id, posted_on, command.currency,
+    return ValidatedPosting(str(UUID(command.command_id)), book_company, posted_on, command.currency,
                             book.fraction, command.description.strip(), tuple(validated))
