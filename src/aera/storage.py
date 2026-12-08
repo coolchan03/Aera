@@ -193,11 +193,13 @@ class CompanyStore:
         with self._connection() as connection:
             return self._snapshot(connection)
 
-    def create_backup(self, password, context=b""):
+    def create_backup(self, password, context=b"", *, permissions=None, company_id=None):
         """Return an authenticated encrypted copy of the complete envelope."""
         if not isinstance(context, bytes):
             raise ValueError("Backup context must be bytes.")
         snapshot = self.read()
+        if permissions is not None:
+            permissions.authorize("create_backup", company_id=company_id or snapshot.metadata["company_id"])
         return encrypt_backup(self.path.read_bytes(), password, context)
 
     @staticmethod
@@ -206,8 +208,10 @@ class CompanyStore:
         return rotate_backup_key(envelope, old_password, new_password, context)
 
     @classmethod
-    def restore_backup(cls, path, envelope, password, context=b""):
+    def restore_backup(cls, path, envelope, password, context=b"", *, permissions=None, company_id=None):
         """Restore a verified backup without overwriting an existing company."""
+        if permissions is not None:
+            permissions.authorize("restore_backup", company_id=company_id)
         store = cls(path)
         if store.path.exists():
             raise FileExistsError(store.path)

@@ -3,6 +3,7 @@ import unittest
 from aera.backup_security import (BackupError, BackupRotator, decrypt_backup, encrypt_backup,
                                   rotate_backup_key)
 from aera.storage import CompanyStore
+from aera.permissions import PermissionDenied, Role, UserPermissions
 from pathlib import Path
 import tempfile
 
@@ -49,6 +50,24 @@ class BackupSecurityTests(unittest.TestCase):
             self.assertEqual(CompanyStore(restored).read().native_payload, b"native")
             with self.assertRaises(FileExistsError):
                 CompanyStore.restore_backup(restored, envelope, "password")
+
+    def test_company_store_backup_and_restore_honor_permissions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            restored = Path(folder) / "restored.aera"
+            company_id = "12345678-1234-4234-8234-123456789abc"
+            CompanyStore.create(source, {"company_id": company_id}, b"native")
+            store = CompanyStore(source)
+            viewer = UserPermissions("viewer", Role.VIEWER, (company_id,))
+            admin = UserPermissions("admin", Role.ADMIN)
+            with self.assertRaises(PermissionDenied):
+                store.create_backup("password", permissions=viewer)
+            envelope = store.create_backup("password", permissions=admin)
+            with self.assertRaises(PermissionDenied):
+                CompanyStore.restore_backup(restored, envelope, "password",
+                                            permissions=viewer, company_id=company_id)
+            CompanyStore.restore_backup(restored, envelope, "password",
+                                        permissions=admin, company_id=company_id)
 
     def test_rotator_keeps_bounded_newest_backups(self):
         with tempfile.TemporaryDirectory() as folder:
