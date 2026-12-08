@@ -5,6 +5,26 @@ from aera.permissions import PermissionDenied, Role, UserPermissions
 
 
 class BankFeedTests(unittest.TestCase):
+    def test_adapter_sync_routes_credentials_without_retaining_them(self):
+        class Adapter:
+            provider = "simplefin"
+
+            def __init__(self):
+                self.credentials = []
+
+            def fetch(self, *, account_id, credential):
+                self.credentials.append(credential)
+                return {"sync_id": "sync-1", "transactions": ({"id": "txn-1", "amount": "5.00"},)}
+
+        adapter = Adapter()
+        book = BankFeedBook()
+        book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+        result = book.sync_adapter(adapter, account_id="bank-1", consent_id="consent-1",
+                                   credential="secret-token")
+        self.assertEqual(result.sync_id, "sync-1")
+        self.assertEqual(adapter.credentials, ["secret-token"])
+        self.assertNotIn("secret-token", repr(book.consent_history))
+
     def test_identical_sync_retry_is_idempotent(self):
         book = BankFeedBook()
         transactions = ({"id": "txn-1", "amount": "10.00"},)

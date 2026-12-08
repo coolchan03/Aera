@@ -146,6 +146,24 @@ class BankFeedBook:
         self._syncs[key] = record
         return record
 
+    def sync_adapter(self, adapter, *, account_id, consent_id, credential,
+                     permissions=None, company_id=None):
+        """Fetch through an external adapter without retaining its credential."""
+        provider = getattr(adapter, "provider", None)
+        if not isinstance(provider, str) or not provider.strip():
+            raise BankFeedError("A feed adapter must declare a provider.")
+        if not isinstance(credential, str) or not credential.strip():
+            raise BankFeedError("An adapter credential is required.")
+        fetch = getattr(adapter, "fetch", None)
+        if not callable(fetch):
+            raise BankFeedError("A feed adapter must provide fetch().")
+        result = fetch(account_id=account_id, credential=credential)
+        if not isinstance(result, dict) or set(result) != {"sync_id", "transactions"}:
+            raise BankFeedError("An adapter must return sync_id and transactions.")
+        return self.sync(provider=provider, account_id=account_id, consent_id=consent_id,
+                         sync_id=result["sync_id"], transactions=result["transactions"],
+                         permissions=permissions, company_id=company_id)
+
     def compare(self, *, provider, account_id, consent_id, previous_sync_id, transactions,
                 permissions=None, company_id=None):
         if permissions is not None:
