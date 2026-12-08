@@ -69,6 +69,7 @@ class AssetRegister:
         self._tax_attributes = {}
         self._source_record_ids = set()
         self._disposals = {}
+        self._depreciation_history = []
 
     @property
     def assets(self):
@@ -81,6 +82,10 @@ class AssetRegister:
     @property
     def tax_attributes(self):
         return tuple(self._tax_attributes[key] for key in sorted(self._tax_attributes))
+
+    @property
+    def depreciation_history(self):
+        return tuple(dict(record) for record in self._depreciation_history)
 
     def _sources(self, values):
         if not isinstance(values, (tuple, list)):
@@ -150,7 +155,8 @@ class AssetRegister:
         self._tax_attributes[key] = attribute
         return attribute
 
-    def book_depreciation(self, asset_id, as_of, useful_life_months, salvage_value):
+    def book_depreciation(self, asset_id, as_of, useful_life_months, salvage_value,
+                          source_record_ids=()):
         identity = _uuid(asset_id, "Asset ID")
         asset = self._assets.get(identity)
         if asset is None or not asset.depreciable or asset.placed_in_service_date is None:
@@ -169,15 +175,19 @@ class AssetRegister:
         salvage = Decimal(_decimal(salvage_value, "Salvage value", minimum=Decimal("0")))
         if salvage > cost:
             raise ValidationError("Salvage value cannot exceed cost.")
+        sources = self._sources(source_record_ids)
         months = ((as_of.year - asset.placed_in_service_date.year) * 12 +
                   as_of.month - asset.placed_in_service_date.month + 1)
         months = min(months, useful_life_months)
         depreciation = ((cost - salvage) * Decimal(months) / Decimal(useful_life_months)).quantize(Decimal("0.01"))
         business_use = (depreciation * Decimal(asset.business_use_percent) / Decimal("100")).quantize(Decimal("0.01"))
-        return {"asset_id": asset.asset_id, "as_of": as_of.isoformat(),
+        result = {"asset_id": asset.asset_id, "as_of": as_of.isoformat(),
                 "depreciation": format(depreciation, "f"),
                 "business_use_depreciation": format(business_use, "f"),
-                "useful_life_months": useful_life_months}
+                "useful_life_months": useful_life_months,
+                "source_record_ids": sources}
+        self._depreciation_history.append(dict(result))
+        return dict(result)
 
     def dispose(self, asset_id, disposal_date, proceeds, book_basis, source_record_ids=()):
         identity = _uuid(asset_id, "Asset ID")

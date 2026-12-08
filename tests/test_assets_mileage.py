@@ -107,6 +107,24 @@ class AssetMileageTests(unittest.TestCase):
         self.assertEqual(result["depreciation"], "1200.00")
         self.assertEqual(result["business_use_depreciation"], "600.00")
 
+    def test_depreciation_can_retain_source_evidence_and_history(self):
+        register = AssetRegister()
+        asset = register.add_asset(
+            asset_id=str(uuid4()), acquisition_date=date(2026, 1, 1),
+            placed_in_service_date=date(2026, 1, 1), depreciable=True,
+            classification_reason=None, cost="1200.00", business_use_percent="100",
+            source_record_ids=())
+        result = register.book_depreciation(
+            asset.asset_id, date(2026, 12, 31), 12, "0.00",
+            source_record_ids=("depreciation-2026",))
+        self.assertEqual(result["source_record_ids"], ("depreciation-2026",))
+        self.assertEqual(register.depreciation_history[0]["source_record_ids"],
+                         ("depreciation-2026",))
+        with self.assertRaises(ValidationError):
+            register.book_depreciation(
+                asset.asset_id, date(2026, 12, 31), 12, "0.00",
+                source_record_ids=("depreciation-2026",))
+
     def test_annual_mileage_summary_separates_purposes(self):
         register = MileageRegister()
         vehicle = str(uuid4())
