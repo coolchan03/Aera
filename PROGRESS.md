@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 mapped import review handoff
+
+Saved import mappings now register a derived, source-linked review batch in the inbox, allowing mapped rows to proceed through the existing review and approved-row boundary. Repeated mapping of identical content returns the existing derived batch. Regression coverage verifies mapped-row review and approval. Full verification passes 379 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 canonical Taxora transfer identities
 
 Validated Taxora transfer packages now canonicalize package, company, and client UUIDs consistently with journal identities and recompute the envelope hash for the normalized returned package. Regression coverage verifies canonicalization and post-normalization hash validity. Full verification passes 379 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

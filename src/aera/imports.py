@@ -153,7 +153,21 @@ class ImportInbox:
             if any(value == "" for value in values.values()):
                 raise ValueError("Import row is missing a mapped source field.")
             rows.append(ImportRow(row.row_number, MappingProxyType(values), content_hash(dict(values))))
-        return ImportBatch(batch.source, tuple(rows), ImportStatus.REVIEW)
+        mapped_rows = tuple(rows)
+        mapped_hash = content_hash([dict(row.values) for row in mapped_rows])
+        existing = next((item for item in self._batches
+                         if item.source.content_hash == mapped_hash), None)
+        if existing is not None:
+            return existing
+        mapped_source = replace(
+            batch.source,
+            source_id=f"{batch.source.source_id}:mapping:{mapping_key}",
+            content_hash=mapped_hash,
+        )
+        mapped_batch = ImportBatch(mapped_source, mapped_rows, ImportStatus.REVIEW)
+        self._source_hashes.add(mapped_hash)
+        self._batches.append(mapped_batch)
+        return mapped_batch
 
     def reverse_batch(self, source_hash, actor, *, permissions=None, company_id=None):
         if permissions is not None:

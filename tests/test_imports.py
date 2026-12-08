@@ -80,6 +80,9 @@ class ImportInboxTests(unittest.TestCase):
         mapped = inbox.apply_mapping(batch.source.content_hash, " bank-basic ")
         self.assertEqual(mapped.rows[0].values["amount"], "-4.25")
         self.assertEqual(mapped.rows[0].row_number, 2)
+        inbox.review_row(mapped.source.content_hash, mapped.rows[0].row_hash,
+                         ImportDecision.ACCEPT, "reviewer")
+        self.assertEqual(inbox.approved_rows(mapped.source.content_hash), mapped.rows)
         with self.assertRaises(ValueError):
             inbox.save_mapping("ambiguous", {" amount ": "AMT", "amount": "DATE"})
 
