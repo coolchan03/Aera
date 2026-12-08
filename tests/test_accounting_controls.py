@@ -16,6 +16,8 @@ class AccountingControlTests(unittest.TestCase):
     def test_duplicate_tasks_are_rejected(self):
         with self.assertRaises(ControlError):
             CloseChecklistBook().create("close-1", date(2026, 12, 31), "owner", ("bank", "bank"))
+        with self.assertRaises(ControlError):
+            CloseChecklistBook().create("close-2", date(2026, 12, 31), "owner", ("bank", " bank "))
 
 
 if __name__ == "__main__":

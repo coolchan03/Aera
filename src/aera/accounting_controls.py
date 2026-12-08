@@ -25,13 +25,14 @@ class CloseChecklistBook:
             raise ControlError("Checklist ID and owner are required.")
         if not isinstance(period_end, date) or not isinstance(tasks, (tuple, list)) or not tasks:
             raise ControlError("Period end and nonempty checklist tasks are required.")
-        if any(not isinstance(task, str) or not task.strip() for task in tasks) or len(set(tasks)) != len(tasks):
+        normalized_tasks = tuple(task.strip() for task in tasks) if all(isinstance(task, str) for task in tasks) else ()
+        if any(not isinstance(task, str) or not task.strip() for task in tasks) or len(set(normalized_tasks)) != len(normalized_tasks):
             raise ControlError("Checklist tasks must be unique nonempty strings.")
         key = checklist_id.strip()
         if key in self._items:
             raise ControlError("Checklist ID already exists.")
         item = CloseChecklist(key, period_end, owner.strip(),
-                              {task.strip(): False for task in tasks}, "open")
+                              {task: False for task in normalized_tasks}, "open")
         self._items[key] = item
         return item
 
