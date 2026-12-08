@@ -138,6 +138,8 @@ class FundBook:
             row["source_ids"].append(donation["source_id"])
             row["source_ids"].extend(release["source_id"] for release in self._releases
                                      if release["donation_id"] == donation["donation_id"])
+            row["source_ids"].extend(reversal["reversal_source_id"] for reversal in self._release_reversals.values()
+                                     if reversal["donation_id"] == donation["donation_id"])
         return MappingProxyType({donor: MappingProxyType({
             "donated": format(row["donated"], "f"),
             "released": format(row["donated"] - row["remaining"], "f"),
@@ -165,6 +167,8 @@ class FundBook:
             row["source_ids"].append(donation["source_id"])
             row["source_ids"].extend(release["source_id"] for release in self._releases
                                      if release["donation_id"] == donation["donation_id"])
+            row["source_ids"].extend(reversal["reversal_source_id"] for reversal in self._release_reversals.values()
+                                     if reversal["donation_id"] == donation["donation_id"])
         return MappingProxyType({fund: MappingProxyType({
             "name": row["name"], "restriction": row["restriction"],
             "donated": format(row["donated"], "f"),

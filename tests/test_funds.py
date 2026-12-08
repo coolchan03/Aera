@@ -64,6 +64,8 @@ class FundTests(unittest.TestCase):
         reversal = book.reverse_release(" expense-1 ", "reversal-1")
         self.assertEqual(reversal["remaining"], "100.00")
         self.assertEqual(book.donations[0]["remaining"], "100.00")
+        self.assertEqual(book.donor_summary()["donor-1"]["source_ids"],
+                         ("expense-1", "gift-1", "reversal-1"))
         self.assertEqual(len(book.releases), 1)
         with self.assertRaises(FundError):
             book.reverse_release("expense-1", "reversal-2")
