@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 versioned budgets continuation
+
+Added a source-backed `BudgetBook` with immutable numbered versions, exact-decimal account budgets, period validation, and actual-versus-budget variance results. Every version retains its source ID; invalid periods, identifiers, and numeric values fail closed. This is a planning record and does not create ledger postings.
+
+Verification: focused budget tests passed (2); full discovery suite passed (180 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 saved report grouping continuation
 
 Extended saved report definitions and reproducibility snapshots with validated grouping dimensions for customer, vendor, project, location, department, class, and fund. Unsupported or duplicate dimensions fail closed; existing filters, basis, period, generation, and book-hash identity remain preserved.

@@ -1,0 +1,77 @@
+"""Versioned budget records and exact actual-versus-budget comparisons."""
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from datetime import date
+
+
+class BudgetError(ValueError):
+    pass
+
+
+def _money(value, label):
+    if not isinstance(value, str):
+        raise BudgetError(f"{label} must be an exact decimal string.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise BudgetError(f"{label} is invalid.") from error
+    if not amount.is_finite():
+        raise BudgetError(f"{label} must be finite.")
+    return amount
+
+
+def _format(value):
+    return format(value, "f")
+
+
+@dataclass(frozen=True)
+class BudgetVersion:
+    budget_id: str
+    version: int
+    period_start: date
+    period_end: date
+    amounts: dict
+    source_id: str
+
+
+class BudgetBook:
+    def __init__(self):
+        self._versions = {}
+
+    def save(self, budget_id, period_start, period_end, amounts, source_id):
+        if not isinstance(budget_id, str) or not budget_id.strip() or not isinstance(source_id, str) or not source_id.strip():
+            raise BudgetError("Budget and source IDs are required.")
+        if not isinstance(period_start, date) or not isinstance(period_end, date) or period_start > period_end:
+            raise BudgetError("Budget period is invalid.")
+        if not isinstance(amounts, dict) or not amounts or any(not isinstance(account, str) or not account.strip() for account in amounts):
+            raise BudgetError("Budget amounts must be a nonempty account mapping.")
+        normalized = {account.strip(): _format(_money(value, "Budget amount"))
+                      for account, value in amounts.items()}
+        prior = self._versions.get(budget_id.strip(), ())
+        version = len(prior) + 1
+        record = BudgetVersion(budget_id.strip(), version, period_start, period_end,
+                               normalized, source_id.strip())
+        self._versions.setdefault(record.budget_id, []).append(record)
+        return record
+
+    def latest(self, budget_id):
+        versions = self._versions.get(budget_id)
+        if not versions:
+            raise BudgetError("Budget was not found.")
+        return versions[-1]
+
+    def variance(self, budget_id, actuals):
+        budget = self.latest(budget_id)
+        if not isinstance(actuals, dict):
+            raise BudgetError("Actuals must be an account mapping.")
+        keys = sorted(set(budget.amounts) | set(actuals))
+        result = {}
+        for account in keys:
+            budgeted = _money(budget.amounts.get(account, "0"), "Budget amount")
+            actual = _money(actuals.get(account, "0"), "Actual amount")
+            result[account] = {"budget": _format(budgeted), "actual": _format(actual),
+                               "variance": _format(actual - budgeted)}
+        return {"budget_id": budget.budget_id, "version": budget.version,
+                "period_start": budget.period_start.isoformat(),
+                "period_end": budget.period_end.isoformat(), "source_id": budget.source_id,
+                "accounts": result}
