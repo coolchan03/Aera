@@ -1,0 +1,43 @@
+"""Consent-scoped, review-only bank-feed synchronization records."""
+from dataclasses import dataclass
+from .provenance import content_hash
+
+
+class BankFeedError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class FeedSync:
+    provider: str
+    account_id: str
+    sync_id: str
+    transaction_hash: str
+    transactions: tuple
+
+
+class BankFeedBook:
+    def __init__(self):
+        self._syncs = {}
+
+    def sync(self, *, provider, account_id, sync_id, transactions):
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (provider, account_id, sync_id)):
+            raise BankFeedError("Provider, account, and sync IDs are required.")
+        if not isinstance(transactions, (tuple, list)):
+            raise BankFeedError("Transactions must be a sequence.")
+        normalized = []
+        for transaction in transactions:
+            if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
+                raise BankFeedError("Each transaction requires a stable ID.")
+            normalized.append(dict(transaction))
+        digest = content_hash(normalized)
+        key = (provider.strip(), account_id.strip(), sync_id.strip())
+        prior = self._syncs.get(key)
+        if prior is not None:
+            if prior.transaction_hash != digest:
+                raise BankFeedError("Sync ID was reused with changed transaction content.")
+            return prior
+        record = FeedSync(key[0], key[1], key[2], digest, tuple(normalized))
+        self._syncs[key] = record
+        return record

@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 bank-feed idempotency continuation
+
+Added a provider-neutral, review-only bank-feed sync inbox. Syncs retain provider/account/sync identity and a canonical transaction hash; identical retries return the original record, while changed content under a reused sync ID fails closed. No feed record posts to the ledger.
+
+Verification: focused bank-feed tests passed (2); full discovery suite passed (190 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 payroll employee records continuation
 
 Added a validated employee directory for payroll. Employee records retain stable IDs, names, active/inactive status, and source evidence; deactivation replaces the immutable record rather than deleting history.
