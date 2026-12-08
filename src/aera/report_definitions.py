@@ -18,6 +18,7 @@ class ReportDefinition:
     period_start: date
     period_end: date
     filters: dict
+    group_by: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -29,20 +30,27 @@ class ReportSnapshot:
     period_start: date
     period_end: date
     filters: dict
+    group_by: tuple = ()
 
 
 class ReportDefinitionBook:
     def __init__(self):
         self._definitions = {}
 
-    def save(self, name, basis, period_start, period_end, filters):
+    def save(self, name, basis, period_start, period_end, filters, *, group_by=()):
         if not isinstance(name, str) or not name.strip() or basis not in {"cash", "accrual", "tax"}:
             raise ReportDefinitionError("Report name and basis are required.")
         if not isinstance(period_start, date) or not isinstance(period_end, date) or period_start > period_end:
             raise ReportDefinitionError("Report period is invalid.")
         if not isinstance(filters, dict):
             raise ReportDefinitionError("Report filters must be an object.")
-        definition = ReportDefinition(str(uuid4()), name.strip(), basis, period_start, period_end, deepcopy(filters))
+        allowed = {"customer", "vendor", "project", "location", "department", "class", "fund"}
+        if not isinstance(group_by, (tuple, list)) or any(value not in allowed for value in group_by):
+            raise ReportDefinitionError("Report grouping dimension is unsupported.")
+        if len(set(group_by)) != len(group_by):
+            raise ReportDefinitionError("Report grouping dimensions must be unique.")
+        definition = ReportDefinition(str(uuid4()), name.strip(), basis, period_start, period_end,
+                                      deepcopy(filters), tuple(group_by))
         self._definitions[definition.definition_id] = definition
         return definition
 
@@ -53,4 +61,5 @@ class ReportDefinitionBook:
         if type(generation) is not int or generation < 0 or not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
             raise ReportDefinitionError("Snapshot source identity is invalid.")
         return ReportSnapshot(definition.definition_id, generation, book_hash, definition.basis,
-                              definition.period_start, definition.period_end, deepcopy(definition.filters))
+                              definition.period_start, definition.period_end, deepcopy(definition.filters),
+                              definition.group_by)

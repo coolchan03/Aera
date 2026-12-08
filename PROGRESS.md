@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 saved report grouping continuation
+
+Extended saved report definitions and reproducibility snapshots with validated grouping dimensions for customer, vendor, project, location, department, class, and fund. Unsupported or duplicate dimensions fail closed; existing filters, basis, period, generation, and book-hash identity remain preserved.
+
+Verification: focused report-definition tests passed (3); full discovery suite passed (178 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 general-ledger drill-through continuation
 
 Added source-backed general-ledger detail to report snapshots. Each retained row includes account identity/type, exact amount, posting date, source ID, and reporting basis, enabling summary-to-source drill-through without maintaining a second ledger.

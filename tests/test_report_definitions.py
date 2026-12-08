@@ -16,6 +16,16 @@ class ReportDefinitionTests(unittest.TestCase):
         with self.assertRaises(ReportDefinitionError):
             ReportDefinitionBook().save("profit", "unknown", date(2026, 1, 1), date(2025, 1, 1), {})
 
+    def test_saved_definition_retains_valid_grouping_dimensions(self):
+        definition = ReportDefinitionBook().save(
+            "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
+            {"department": "sales"}, group_by=("customer", "location"))
+        self.assertEqual(definition.group_by, ("customer", "location"))
+        with self.assertRaises(ReportDefinitionError):
+            ReportDefinitionBook().save(
+                "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
+                {}, group_by=("unsupported",))
+
 
 if __name__ == "__main__":
     unittest.main()
