@@ -10,7 +10,8 @@ class LoanTests(unittest.TestCase):
         suggestion = loan.suggest_allocation(date(2026, 12, 1), "100.00")
         self.assertEqual(suggestion, {
             "amount": "100.00", "interest": "10.00", "principal": "90.00",
-            "fee": "0", "escrow": "0", "extra_principal": "0"})
+            "fee": "0", "escrow": "0", "extra_principal": "0",
+            "rate_source_id": None})
         self.assertEqual(loan.principal, "1000.00")
 
     def test_approved_manual_allocation_requires_exact_balance(self):
@@ -112,6 +113,14 @@ class LoanTests(unittest.TestCase):
         payment = loan.apply_payment(date(2026, 12, 2), "100.00", "payment-1")
         self.assertEqual(payment.interest, "20.00")
         self.assertEqual(loan.rate_history[-1]["source_id"], "rate-source-1")
+
+    def test_suggestions_and_projections_retain_effective_rate_source(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        loan.set_rate(date(2026, 2, 1), "24.00", "rate-source-1")
+        self.assertEqual(loan.suggest_allocation(date(2026, 2, 15), "100.00")["rate_source_id"],
+                         "rate-source-1")
+        self.assertEqual(loan.projected_schedule("100.00", date(2026, 2, 15), 1)[0]["rate_source_id"],
+                         "rate-source-1")
 
     def test_zero_payment_is_rejected(self):
         with self.assertRaises(LoanError):

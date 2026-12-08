@@ -86,9 +86,11 @@ class LoanSchedule:
         for index in range(periods):
             payment_date = self._add_months(start_date, index * self._months_per_period)
             rate = self._rate
+            rate_source_id = None
             for record in self._rate_history:
                 if record["effective_on"] <= payment_date:
                     rate = Decimal(record["annual_rate_percent"])
+                    rate_source_id = record["source_id"]
             interest = (balance * rate / Decimal("100") /
                         Decimal(self._periods)).quantize(Decimal("0.01"))
             if payment <= interest and balance > 0:
@@ -97,7 +99,8 @@ class LoanSchedule:
             result.append({"period": index + 1, "payment_date": payment_date,
                            "payment": _format(interest + principal),
                            "interest": _format(interest), "principal": _format(principal),
-                           "remaining_principal": _format(balance - principal)})
+                           "remaining_principal": _format(balance - principal),
+                           "rate_source_id": rate_source_id})
             balance -= principal
             if balance == 0:
                 break
@@ -139,6 +142,13 @@ class LoanSchedule:
         return (self._principal * effective_rate / Decimal("100") /
                 Decimal(self._periods)).quantize(Decimal("0.01"))
 
+    def _rate_source_for(self, payment_date):
+        source_id = None
+        for record in self._rate_history:
+            if record["effective_on"] <= payment_date:
+                source_id = record["source_id"]
+        return source_id
+
     def suggest_allocation(self, payment_date, amount, *, fee="0", escrow="0"):
         """Return a non-mutating automatic allocation for review."""
         if not isinstance(payment_date, date):
@@ -155,7 +165,8 @@ class LoanSchedule:
         principal = min(self._principal, principal)
         return {"amount": _format(payment), "interest": _format(interest),
                 "principal": _format(principal), "fee": _format(payment_fee),
-                "escrow": _format(payment_escrow), "extra_principal": "0"}
+                "escrow": _format(payment_escrow), "extra_principal": "0",
+                "rate_source_id": self._rate_source_for(payment_date)}
 
     def apply_allocated_payment(self, payment_date, amount, payment_id, *, interest,
                                 principal, fee="0", escrow="0", source_id=None,
