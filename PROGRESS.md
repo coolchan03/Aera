@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 sales-tax nexus identity guard
+
+Sales-tax nexus evidence now rejects duplicate effective dates within a jurisdiction, preventing ambiguous active nexus records while preserving dated history. Regression coverage verifies normalized duplicate rejection. Full verification passes 330 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 approved import rows
 
 Import inboxes now expose approved rows only after every source row has an explicit review decision, preserving the review-only boundary and row provenance. Regression coverage verifies incomplete-review rejection and accepted-row selection. Full verification passes 329 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

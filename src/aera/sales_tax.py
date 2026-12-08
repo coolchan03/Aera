@@ -82,10 +82,13 @@ class SalesTaxBook:
             raise TaxRuleError("Jurisdiction and nexus effective date are required.")
         if not isinstance(source_id, str) or not source_id.strip():
             raise TaxRuleError("Nexus evidence source ID is required.")
+        jurisdiction_key = jurisdiction.strip()
+        if any(item.effective_on == effective_on for item in self._nexus.get(jurisdiction_key, ())):
+            raise TaxRuleError("Nexus evidence already exists for this jurisdiction and effective date.")
         source_key = source_id.strip()
         if source_key in self._sources:
             raise TaxRuleError("Tax source ID was already recorded.")
-        nexus = TaxNexus(jurisdiction.strip(), effective_on, source_id.strip())
+        nexus = TaxNexus(jurisdiction_key, effective_on, source_id.strip())
         self._nexus.setdefault(nexus.jurisdiction, []).append(nexus)
         self._nexus[nexus.jurisdiction].sort(key=lambda item: item.effective_on)
         self._sources.add(source_key)
