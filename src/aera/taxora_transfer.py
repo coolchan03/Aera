@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import date, datetime
 import hashlib
+import json
 import re
 from uuid import UUID
 
@@ -13,6 +14,18 @@ class TransferError(ValueError):
 _SECTIONS = ("trial_balance", "accounts", "tax_mappings", "transactions", "fixed_assets",
              "vehicles", "mileage", "actual_vehicle_expenses", "payroll", "ownership",
              "supporting_records")
+
+
+def transfer_hash(package):
+    if not isinstance(package, dict):
+        raise TransferError("Transfer package must be an object.")
+    unsigned = {key: value for key, value in package.items() if key != "transfer_sha256"}
+    try:
+        encoded = json.dumps(unsigned, ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":"), allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError) as error:
+        raise TransferError("Transfer package cannot be canonically encoded.") from error
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _uuid(value, label):
@@ -74,7 +87,7 @@ def build_transfer(*, package_id, company_id, tax_year, currency, accounting_bas
     for name in _SECTIONS:
         normalized[name] = _section(supplied[name], name) if name in supplied else {
             "status": "unavailable", "records": None, "reason": "Not provided by Aera yet."}
-    return {
+    package = {
         "schema_version": "aera-taxora/1.0-draft", "package_id": package_id,
         "company_id": company_id, "taxora_client_id": taxora_client_id,
         "tax_year": tax_year, "currency": currency, "accounting_basis": accounting_basis,
@@ -85,3 +98,5 @@ def build_transfer(*, package_id, company_id, tax_year, currency, accounting_bas
                    "generated_at": generated.isoformat()},
         "sections": normalized,
     }
+    package["transfer_sha256"] = transfer_hash(package)
+    return package
