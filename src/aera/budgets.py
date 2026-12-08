@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from datetime import date
+from types import MappingProxyType
 
 
 class BudgetError(ValueError):
@@ -50,7 +51,7 @@ class BudgetBook:
         prior = self._versions.get(budget_id.strip(), ())
         version = len(prior) + 1
         record = BudgetVersion(budget_id.strip(), version, period_start, period_end,
-                               normalized, source_id.strip())
+                               MappingProxyType(normalized), source_id.strip())
         self._versions.setdefault(record.budget_id, []).append(record)
         return record
 

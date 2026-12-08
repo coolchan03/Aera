@@ -1,5 +1,6 @@
 import unittest
 from datetime import date
+from types import MappingProxyType
 
 from aera.budgets import BudgetBook, BudgetError
 
@@ -16,6 +17,9 @@ class BudgetTests(unittest.TestCase):
         result = book.variance("2026", {"sales": "130.25"})
         self.assertEqual(result["version"], 2)
         self.assertEqual(result["accounts"]["sales"]["variance"], "10.25")
+        self.assertIsInstance(second.amounts, MappingProxyType)
+        with self.assertRaises(TypeError):
+            second.amounts["sales"] = "0"
 
     def test_invalid_budget_fails_closed(self):
         with self.assertRaises(BudgetError):
