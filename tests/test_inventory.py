@@ -31,6 +31,19 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(summary["issued_quantity"], "3")
         self.assertEqual(summary["receipt_cost"], "50.00")
         self.assertEqual(summary["movement_count"], 2)
+        self.assertEqual(summary["items"]["item-1"],
+                         {"issued_quantity": "3", "receipt_cost": "50.00"})
+
+    def test_job_summary_separates_multiple_items(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        book.add_item("item-2", "Bolt")
+        book.receive("move-1", "item-1", "2", "5.00", "purchase-1", job_id="job-1")
+        book.receive("move-2", "item-2", "4", "2.00", "purchase-2", job_id="job-1")
+        book.issue("move-3", "item-2", "1", "issue-1", job_id="job-1")
+        summary = book.job_summary("job-1")
+        self.assertEqual(summary["items"]["item-1"]["issued_quantity"], "0")
+        self.assertEqual(summary["items"]["item-2"]["issued_quantity"], "1")
 
 
 if __name__ == "__main__":

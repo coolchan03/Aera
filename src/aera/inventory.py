@@ -52,9 +52,20 @@ class InventoryBook:
         issued = sum((Decimal(row["quantity"]) for row in movements if row["kind"] == "issue"), Decimal("0"))
         receipt_cost = sum((Decimal(row["quantity"]) * Decimal(row["unit_cost"])
                             for row in movements if row["kind"] == "receipt"), Decimal("0"))
+        by_item = {}
+        for row in movements:
+            item = by_item.setdefault(row["item_id"], {"issued_quantity": Decimal("0"),
+                                                        "receipt_cost": Decimal("0")})
+            if row["kind"] == "issue":
+                item["issued_quantity"] += Decimal(row["quantity"])
+            else:
+                item["receipt_cost"] += Decimal(row["quantity"]) * Decimal(row["unit_cost"])
         return {"job_id": key, "issued_quantity": format(issued, "f"),
                 "receipt_cost": format(receipt_cost, "f"), "movement_count": len(movements),
-                "source_ids": tuple(row["source_id"] for row in movements)}
+                "source_ids": tuple(row["source_id"] for row in movements),
+                "items": {item_id: {"issued_quantity": format(values["issued_quantity"], "f"),
+                                     "receipt_cost": format(values["receipt_cost"], "f")}
+                          for item_id, values in sorted(by_item.items())}}
 
     def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None, job_id=None):
         values = (movement_id, item_id, source_id)

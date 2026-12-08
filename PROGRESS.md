@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 inventory job item detail
+
+Inventory job summaries now retain per-item issued quantities and receipt costs in addition to job totals, preventing multi-SKU jobs from losing costing detail. Regression coverage verifies item separation. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 intercompany reconciliation identity
 
 Group accounting now records reconciled intercompany entries and rejects repeated or conflicting reconciliation attempts, preserving one-to-one reciprocal audit identity. Regression coverage verifies repeat reconciliation fails closed. Full verification passes 303 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
