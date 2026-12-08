@@ -221,6 +221,58 @@ class PayrollFiling:
     corrects_filing_id: str | None = None
 
 
+@dataclass(frozen=True)
+class StatutoryCoverage:
+    form: str
+    jurisdiction: str
+    version: str
+    effective_on: date
+    source_id: str
+
+
+class StatutoryCoverageBook:
+    """Evidence-backed form coverage; registration does not invent tax rules."""
+
+    _FORMS = {"W-2", "W-3", "W-4", "W-9", "1099", "1096", "940", "941", "944"}
+
+    def __init__(self):
+        self._records = {}
+        self._sources = set()
+
+    @property
+    def coverages(self):
+        return tuple(self._records[key] for key in sorted(self._records))
+
+    def register(self, *, form, jurisdiction, version, effective_on, source_id):
+        values = (form, jurisdiction, version, source_id)
+        if not all(isinstance(value, str) and value.strip() for value in values):
+            raise PayrollError("Form, jurisdiction, version, and source ID are required.")
+        if form.strip() not in self._FORMS:
+            raise PayrollError("Unsupported payroll form.")
+        if not isinstance(effective_on, date):
+            raise PayrollError("Coverage effective date is required.")
+        key = (form.strip(), jurisdiction.strip(), version.strip())
+        if key in self._records:
+            raise PayrollError("Statutory coverage version already exists.")
+        source = source_id.strip()
+        if source in self._sources:
+            raise PayrollError("Statutory coverage source ID was already recorded.")
+        record = StatutoryCoverage(*key, effective_on, source)
+        self._records[key] = record
+        self._sources.add(source)
+        return record
+
+    def resolve(self, *, form, jurisdiction, on):
+        if not isinstance(form, str) or not isinstance(jurisdiction, str) or not isinstance(on, date):
+            raise PayrollError("A form, jurisdiction, and calendar date are required.")
+        key = (form.strip(), jurisdiction.strip())
+        matches = [record for record in self._records.values()
+                   if (record.form, record.jurisdiction) == key and record.effective_on <= on]
+        if not matches:
+            raise PayrollError("No evidenced statutory coverage is effective for this filing.")
+        return max(matches, key=lambda record: (record.effective_on, record.version))
+
+
 class PayrollFilingBook:
     _FORMS = {"W-2", "W-3", "W-4", "W-9", "1099", "1096", "940", "941", "944"}
 

@@ -2,7 +2,8 @@ import unittest
 from datetime import date
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
-                          PayrollRunBook, EmployeeBook, DirectDepositBook)
+                          PayrollRunBook, EmployeeBook, DirectDepositBook,
+                          StatutoryCoverageBook)
 
 
 class PayrollTests(unittest.TestCase):
@@ -83,6 +84,22 @@ class PayrollTests(unittest.TestCase):
             book.prepare(filing_id=" filing-2 ", form="941", jurisdiction="US-Federal",
                          period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
                          rule_id="", supported=False, reason="unavailable")
+
+    def test_statutory_coverage_requires_versioned_source_evidence(self):
+        book = StatutoryCoverageBook()
+        coverage = book.register(form="941", jurisdiction="US-Federal",
+                                 version="2026-Q4", effective_on=date(2026, 10, 1),
+                                 source_id="irs-941-2026-q4")
+        self.assertEqual(book.resolve(form="941", jurisdiction="US-Federal",
+                                      on=date(2026, 12, 31)), coverage)
+        with self.assertRaises(PayrollError):
+            book.resolve(form="941", jurisdiction="US-Federal", on=date(2026, 1, 1))
+        with self.assertRaises(PayrollError):
+            book.register(form="941", jurisdiction="US-Federal", version="2026-Q4",
+                          effective_on=date(2026, 10, 1), source_id="other-source")
+        with self.assertRaises(PayrollError):
+            book.register(form="941", jurisdiction="US-Federal", version="2027-Q1",
+                          effective_on=date(2027, 1, 1), source_id="irs-941-2026-q4")
 
     def test_payroll_filings_can_retain_unique_source_evidence(self):
         book = PayrollFilingBook()
