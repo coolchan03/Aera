@@ -107,6 +107,8 @@ class AssetMileageTests(unittest.TestCase):
         result = register.book_depreciation(asset.asset_id, date(2026, 12, 31), 12, "0.00")
         self.assertEqual(result["depreciation"], "1200.00")
         self.assertEqual(result["business_use_depreciation"], "600.00")
+        with self.assertRaises(ValidationError):
+            register.book_depreciation(asset.asset_id, date(2026, 12, 31), 12, "0.00")
 
     def test_depreciation_can_retain_source_evidence_and_history(self):
         register = AssetRegister()

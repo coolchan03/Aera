@@ -79,6 +79,7 @@ class AssetRegister:
         self._source_record_ids = set()
         self._disposals = {}
         self._depreciation_history = []
+        self._depreciation_keys = set()
 
     @property
     def assets(self):
@@ -174,6 +175,9 @@ class AssetRegister:
             raise ValidationError("Disposed assets cannot receive further depreciation.")
         if not isinstance(as_of, date) or as_of < asset.placed_in_service_date:
             raise ValidationError("Depreciation date is invalid.")
+        depreciation_key = (identity, as_of)
+        if depreciation_key in self._depreciation_keys:
+            raise ValidationError("Depreciation was already recorded for this asset and date.")
         if type(useful_life_months) is not int or useful_life_months <= 0:
             raise ValidationError("Useful life must be positive months.")
         cost = Decimal(asset.cost) + sum(
@@ -196,6 +200,7 @@ class AssetRegister:
                 "useful_life_months": useful_life_months,
                 "source_record_ids": sources}
         self._depreciation_history.append(dict(result))
+        self._depreciation_keys.add(depreciation_key)
         return dict(result)
 
     def dispose(self, asset_id, disposal_date, proceeds, book_basis, source_record_ids=()):
