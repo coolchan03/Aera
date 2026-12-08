@@ -21,7 +21,7 @@ class PlanningTests(unittest.TestCase):
 
     def test_vendor_forecast_annualizes_spend_to_period_end(self):
         book = PlanningBook()
-        book.add("v1", "vendor-1", "vendor_spend", "50.00", date(2026, 1, 1), "source-1")
+        book.add("v1", "vendor-1", " vendor_spend ", "50.00", date(2026, 1, 1), "source-1")
         book.add("v2", "vendor-1", "vendor_spend", "25.00", date(2026, 1, 5), "source-2")
         forecast = book.vendor_spending_forecast(date(2026, 1, 1), date(2026, 1, 10), date(2026, 1, 5))
         self.assertEqual(forecast["vendor-1"]["projected_spend"], "150.00")

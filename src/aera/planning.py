@@ -67,7 +67,8 @@ class PlanningBook:
         values = (entry_id, entity_id, source_id)
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise PlanningError("Entry, entity, and source IDs are required.")
-        if kind not in {"customer_revenue", "customer_cost", "vendor_spend"}:
+        kind_key = kind.strip() if isinstance(kind, str) else kind
+        if kind_key not in {"customer_revenue", "customer_cost", "vendor_spend"}:
             raise PlanningError("Planning entry kind is unsupported.")
         if not isinstance(occurred_on, date):
             raise PlanningError("Planning entry date is required.")
@@ -77,7 +78,7 @@ class PlanningBook:
             raise PlanningError("Planning entry ID already exists.")
         if source_key in self._sources:
             raise PlanningError("Planning source ID was already recorded.")
-        entry = PlanningEntry(entry_key, entity_key, kind, value, occurred_on, source_key)
+        entry = PlanningEntry(entry_key, entity_key, kind_key, value, occurred_on, source_key)
         self._entries[entry.entry_id] = entry
         self._sources.add(source_key)
         return entry
