@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 inventory job-cost summary
 
-Extended inventory with deterministic job summaries covering issued quantity, receipt cost, movement count, and source IDs using exact decimals. Jobs without inventory activity fail closed. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Extended inventory with deterministic job summaries covering issued quantity, receipt cost, movement count, and source IDs using exact decimals. Jobs without inventory activity fail closed. Full verification passes 252 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 check lookup normalization
 
