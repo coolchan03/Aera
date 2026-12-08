@@ -64,6 +64,28 @@ class AssetRegister:
         self._assets[identity] = asset
         return asset
 
+    def book_depreciation(self, asset_id, as_of, useful_life_months, salvage_value):
+        asset = self._assets.get(asset_id)
+        if asset is None or not asset.depreciable or asset.placed_in_service_date is None:
+            raise ValidationError("A depreciable asset with a service date is required.")
+        if not isinstance(as_of, date) or as_of < asset.placed_in_service_date:
+            raise ValidationError("Depreciation date is invalid.")
+        if type(useful_life_months) is not int or useful_life_months <= 0:
+            raise ValidationError("Useful life must be positive months.")
+        cost = Decimal(asset.cost)
+        salvage = Decimal(_decimal(salvage_value, "Salvage value", minimum=Decimal("0")))
+        if salvage > cost:
+            raise ValidationError("Salvage value cannot exceed cost.")
+        months = ((as_of.year - asset.placed_in_service_date.year) * 12 +
+                  as_of.month - asset.placed_in_service_date.month + 1)
+        months = min(months, useful_life_months)
+        depreciation = ((cost - salvage) * Decimal(months) / Decimal(useful_life_months)).quantize(Decimal("0.01"))
+        business_use = (depreciation * Decimal(asset.business_use_percent) / Decimal("100")).quantize(Decimal("0.01"))
+        return {"asset_id": asset.asset_id, "as_of": as_of.isoformat(),
+                "depreciation": format(depreciation, "f"),
+                "business_use_depreciation": format(business_use, "f"),
+                "useful_life_months": useful_life_months}
+
 
 @dataclass(frozen=True)
 class MileageTrip:

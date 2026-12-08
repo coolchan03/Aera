@@ -42,6 +42,18 @@ class AssetMileageTests(unittest.TestCase):
                 business_purpose="Client visit", source_record_ids=("expense-1",),
             )
 
+    def test_straight_line_book_depreciation_is_explicit(self):
+        register = AssetRegister()
+        asset = register.add_asset(
+            asset_id=str(uuid4()), acquisition_date=date(2026, 1, 1),
+            placed_in_service_date=date(2026, 1, 1), depreciable=True,
+            classification_reason=None, cost="1200.00", business_use_percent="50",
+            source_record_ids=(),
+        )
+        result = register.book_depreciation(asset.asset_id, date(2026, 12, 31), 12, "0.00")
+        self.assertEqual(result["depreciation"], "1200.00")
+        self.assertEqual(result["business_use_depreciation"], "600.00")
+
 
 if __name__ == "__main__":
     unittest.main()
