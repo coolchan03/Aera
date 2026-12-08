@@ -309,7 +309,8 @@ class MileageRegister:
         amount = (Decimal(summary["business_miles"]) * rate).quantize(Decimal("0.01"))
         return {"vehicle_id": summary["vehicle_id"], "year": year, "method": method,
                 "amount": format(amount, "f"), "distance_unit": summary["distance_unit"],
-                "business_distance": summary["business_miles"]}
+                "business_distance": summary["business_miles"],
+                "source_ids": summary["source_ids"]}
 
     def record_trip(self, *, trip_id, vehicle_id, trip_date, purpose, distance,
                     distance_unit, business_purpose, source_record_ids,
@@ -375,4 +376,6 @@ class MileageRegister:
                 "commuting_miles": format(totals["commuting"], "f"),
                 "other_miles": format(totals["other"], "f"),
                 "total_miles": format(total, "f"),
-                "business_use_percent": format(business_percent, "f")}
+                "business_use_percent": format(business_percent, "f"),
+                "source_ids": tuple(sorted(source for trip in trips
+                                            for source in trip.source_record_ids))}

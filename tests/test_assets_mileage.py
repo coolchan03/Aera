@@ -128,16 +128,18 @@ class AssetMileageTests(unittest.TestCase):
     def test_annual_mileage_summary_separates_purposes(self):
         register = MileageRegister()
         vehicle = str(uuid4())
-        for purpose, distance, day in (("business", "10.0", 1), ("personal", "5.0", 2)):
+        for purpose, distance, day, source in (("business", "10.0", 1, "trip-1"),
+                                               ("personal", "5.0", 2, "trip-2")):
             register.record_trip(trip_id=str(uuid4()), vehicle_id=vehicle,
                                  trip_date=date(2026, 5, day), purpose=purpose,
                                  distance=distance, distance_unit="mile",
                                  business_purpose="Client visit" if purpose == "business" else "Personal",
-                                 source_record_ids=())
+                                 source_record_ids=(source,))
         summary = register.annual_summary(vehicle, 2026)
         self.assertEqual(summary["business_miles"], "10.0")
         self.assertEqual(summary["total_miles"], "15.0")
         self.assertEqual(summary["business_use_percent"], "66.67")
+        self.assertEqual(summary["source_ids"], ("trip-1", "trip-2"))
 
     def test_mileage_trip_retains_valid_odometer_readings(self):
         register = MileageRegister()
