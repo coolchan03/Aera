@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 balance-sheet reporting continuation
+
+Added a balance-sheet summary to report snapshots, grouping explicitly classified ASSET, LIABILITY, and EQUITY postings by account ID while retaining exact amounts and basis/snapshot provenance. Income and unclassified accounts remain outside the balance-sheet view.
+
+Verification: focused report/export tests passed (8); full discovery suite passed (176 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 cash-flow export continuation
 
 Propagated report cash-flow summaries through CSV, HTML, XLSX, and PDF exports. Exported reports now retain the same explicitly classified operating/investing/financing values present in the in-memory report snapshot, alongside existing provenance and trial-balance data.

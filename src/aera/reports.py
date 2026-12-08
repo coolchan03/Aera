@@ -44,6 +44,7 @@ class ReportSnapshot:
     trial_balance: dict
     income_summary: dict
     cash_flow_summary: dict
+    balance_sheet: dict
 
 
 class ReportEngine:
@@ -57,6 +58,7 @@ class ReportEngine:
         trial = {}
         income = {}
         cash_flow = {}
+        balance_sheet = {account_type: {} for account_type in ("ASSET", "LIABILITY", "EQUITY")}
         for row in rows:
             if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
                 raise ReportError("Report rows must be source postings.")
@@ -68,9 +70,12 @@ class ReportEngine:
             trial[row.account_id] = _fmt(Decimal(trial.get(row.account_id, "0")) + amount)
             if row.account_type in {"INCOME", "EXPENSE"}:
                 income[row.account_id] = _fmt(Decimal(income.get(row.account_id, "0")) + amount)
+            if row.account_type in balance_sheet:
+                group = balance_sheet[row.account_type]
+                group[row.account_id] = _fmt(Decimal(group.get(row.account_id, "0")) + amount)
             if row.cash_flow_class is not None:
                 if row.cash_flow_class not in {"operating", "investing", "financing"}:
                     raise ReportError("Unsupported cash-flow classification.")
                 cash_flow[row.cash_flow_class] = _fmt(
                     Decimal(cash_flow.get(row.cash_flow_class, "0")) + amount)
-        return ReportSnapshot(basis, generation, book_hash, trial, income, cash_flow)
+        return ReportSnapshot(basis, generation, book_hash, trial, income, cash_flow, balance_sheet)

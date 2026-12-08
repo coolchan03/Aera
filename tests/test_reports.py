@@ -25,6 +25,16 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.cash_flow_summary["operating"], "100.00")
         self.assertEqual(report.cash_flow_summary["investing"], "-25.00")
 
+    def test_balance_sheet_summary_groups_explicit_balance_sheet_accounts(self):
+        rows = (
+            SourcePosting("cash", "ASSET", "100.00", date(2026, 1, 1), "cash", "cash"),
+            SourcePosting("payable", "LIABILITY", "-40.00", date(2026, 1, 1), "bill", "cash"),
+            SourcePosting("owner-equity", "EQUITY", "-60.00", date(2026, 1, 1), "capital", "cash"),
+        )
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
+        self.assertEqual(report.balance_sheet["ASSET"]["cash"], "100.00")
+        self.assertEqual(report.balance_sheet["LIABILITY"]["payable"], "-40.00")
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):
