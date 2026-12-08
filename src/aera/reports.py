@@ -47,6 +47,8 @@ class ReportSnapshot:
     balance_sheet: dict
     general_ledger: tuple
     annual_columns: dict
+    monthly_columns: dict
+    quarterly_columns: dict
 
 
 class ReportEngine:
@@ -63,6 +65,8 @@ class ReportEngine:
         balance_sheet = {account_type: {} for account_type in ("ASSET", "LIABILITY", "EQUITY")}
         general_ledger = []
         annual_columns = {}
+        monthly_columns = {}
+        quarterly_columns = {}
         for row in rows:
             if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
                 raise ReportError("Report rows must be source postings.")
@@ -78,6 +82,12 @@ class ReportEngine:
             year = str(row.posted_on.year)
             annual = annual_columns.setdefault(year, {})
             annual[row.account_id] = _fmt(Decimal(annual.get(row.account_id, "0")) + amount)
+            month_key = row.posted_on.strftime("%Y-%m")
+            monthly = monthly_columns.setdefault(month_key, {})
+            monthly[row.account_id] = _fmt(Decimal(monthly.get(row.account_id, "0")) + amount)
+            quarter_key = f"{row.posted_on.year}-Q{((row.posted_on.month - 1) // 3) + 1}"
+            quarterly = quarterly_columns.setdefault(quarter_key, {})
+            quarterly[row.account_id] = _fmt(Decimal(quarterly.get(row.account_id, "0")) + amount)
             if row.account_type in {"INCOME", "EXPENSE"}:
                 income[row.account_id] = _fmt(Decimal(income.get(row.account_id, "0")) + amount)
             if row.account_type in balance_sheet:
@@ -89,4 +99,4 @@ class ReportEngine:
                 cash_flow[row.cash_flow_class] = _fmt(
                     Decimal(cash_flow.get(row.cash_flow_class, "0")) + amount)
         return ReportSnapshot(basis, generation, book_hash, trial, income, cash_flow, balance_sheet,
-                               tuple(general_ledger), annual_columns)
+                               tuple(general_ledger), annual_columns, monthly_columns, quarterly_columns)

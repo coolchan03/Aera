@@ -50,6 +50,13 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.annual_columns["2025"]["sales"], "10.00")
         self.assertEqual(report.annual_columns["2026"]["sales"], "12.00")
 
+    def test_monthly_and_quarterly_columns_are_deterministic(self):
+        rows = (SourcePosting("sales", "INCOME", "10.00", date(2026, 2, 1), "s1", "cash"),
+                SourcePosting("sales", "INCOME", "12.00", date(2026, 4, 1), "s2", "cash"))
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
+        self.assertEqual(report.monthly_columns["2026-02"]["sales"], "10.00")
+        self.assertEqual(report.quarterly_columns["2026-Q2"]["sales"], "12.00")
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):

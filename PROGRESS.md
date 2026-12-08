@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 monthly-quarterly report columns continuation
+
+Added deterministic monthly (`YYYY-MM`) and quarterly (`YYYY-Qn`) account columns to report snapshots alongside annual columns. All period groupings derive from validated source posting dates and preserve the existing basis and provenance controls.
+
+Verification: focused report tests passed (7); full discovery suite passed (202 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 import reversal continuation
 
 Added actor-attributed import-batch reversal records. Reversal requests link to the immutable source hash, receive stable sequence numbers, and preserve original batches/rows and prior review decisions for audit.
