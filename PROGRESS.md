@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 company-store backup rotation
+
+CompanyStore now exposes authenticated backup key rotation through the storage boundary, preserving the encrypted company envelope and native payload across restore. Regression coverage verifies the rotated backup restores unchanged payload bytes. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 immutable loan payment history
 
 Loan payment history is now exposed as an immutable tuple backed by a private validated collection, preventing callers from mutating schedule records outside the allocation boundary. Regression coverage verifies the immutable API. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

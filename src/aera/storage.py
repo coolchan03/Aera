@@ -10,7 +10,7 @@ import re
 import sqlite3
 from uuid import UUID, uuid4
 
-from .backup_security import decrypt_backup, encrypt_backup
+from .backup_security import decrypt_backup, encrypt_backup, rotate_backup_key
 
 APPLICATION_ID = 0x41455241
 FORMAT_VERSION = 2
@@ -197,6 +197,11 @@ class CompanyStore:
             raise ValueError("Backup context must be bytes.")
         snapshot = self.read()
         return encrypt_backup(self.path.read_bytes(), password, context)
+
+    @staticmethod
+    def rotate_backup(envelope, old_password, new_password, context=b""):
+        """Rotate an encrypted backup key without exposing plaintext bytes."""
+        return rotate_backup_key(envelope, old_password, new_password, context)
 
     @classmethod
     def restore_backup(cls, path, envelope, password, context=b""):

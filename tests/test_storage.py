@@ -55,6 +55,13 @@ class StorageTests(unittest.TestCase):
             CompanyStore.create(self.path, META, b"replacement")
         self.assertEqual(self.path.read_bytes(), before)
 
+    def test_company_store_rotates_backup_key_without_changing_company_payload(self):
+        envelope = self.store.create_backup("old-password", b"company-1")
+        rotated = CompanyStore.rotate_backup(envelope, "old-password", "new-password", b"company-1")
+        restored = Path(self.tmp.name) / "rotated-restore.aera"
+        CompanyStore.restore_backup(restored, rotated, "new-password", b"company-1")
+        self.assertEqual(CompanyStore(restored).read().native_payload, b"opaque native fixture v1")
+
     def test_atomic_publication_is_durable_and_idempotent(self):
         first = self.publish()
         self.assertEqual(first.generation, 1)
