@@ -1,0 +1,38 @@
+import unittest
+from datetime import date
+from uuid import uuid4
+
+from aera.taxora_transfer import TransferError, build_transfer
+
+
+class TaxoraTransferTests(unittest.TestCase):
+    def test_transfer_contains_all_sections_and_source_identity(self):
+        company = str(uuid4())
+        package = build_transfer(
+            package_id=str(uuid4()), company_id=company, tax_year=2026,
+            currency="USD", accounting_basis="accrual",
+            period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=4,
+            book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+            aera_version="0.1", engine_version="5.17",
+        )
+        self.assertEqual(package["company_id"], company)
+        self.assertEqual(package["sections"]["payroll"]["status"], "unavailable")
+        self.assertEqual(set(package["sections"]), {
+            "trial_balance", "accounts", "tax_mappings", "transactions", "fixed_assets",
+            "vehicles", "mileage", "actual_vehicle_expenses", "payroll", "ownership",
+            "supporting_records"})
+
+    def test_unavailable_sections_have_reasons(self):
+        with self.assertRaises(TransferError):
+            build_transfer(
+                package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+                currency="USD", accounting_basis="cash",
+                period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=0,
+                book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+                aera_version="0.1", engine_version="5.17",
+                sections={"payroll": {"status": "unavailable", "records": None}},
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

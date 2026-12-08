@@ -1,0 +1,77 @@
+"""Builder for the source-backed Taxora transfer envelope draft v1."""
+from copy import deepcopy
+from datetime import date
+import hashlib
+import re
+from uuid import UUID
+
+
+class TransferError(ValueError):
+    pass
+
+
+_SECTIONS = ("trial_balance", "accounts", "tax_mappings", "transactions", "fixed_assets",
+             "vehicles", "mileage", "actual_vehicle_expenses", "payroll", "ownership",
+             "supporting_records")
+
+
+def _uuid(value, label):
+    try:
+        return str(UUID(value))
+    except (TypeError, ValueError, AttributeError) as error:
+        raise TransferError(f"{label} must be a UUID.") from error
+
+
+def _section(value, name):
+    if not isinstance(value, dict) or set(value) - {"status", "records", "reason"}:
+        raise TransferError(f"Section {name} has unknown fields.")
+    status = value.get("status")
+    if status == "available":
+        if not isinstance(value.get("records"), list):
+            raise TransferError(f"Available section {name} requires records.")
+        return {"status": status, "records": deepcopy(value["records"])}
+    if status not in {"not_applicable", "unavailable"}:
+        raise TransferError(f"Section {name} has unsupported status.")
+    if value.get("records") is not None or not isinstance(value.get("reason"), str) or not value["reason"].strip():
+        raise TransferError(f"Section {name} requires a reason and null records.")
+    return {"status": status, "records": None, "reason": value["reason"].strip()}
+
+
+def build_transfer(*, package_id, company_id, tax_year, currency, accounting_basis,
+                   period, company_generation, book_payload, generated_at,
+                   aera_version, engine_version, taxora_client_id=None, sections=None):
+    package_id, company_id = _uuid(package_id, "Package ID"), _uuid(company_id, "Company ID")
+    if taxora_client_id is not None:
+        taxora_client_id = _uuid(taxora_client_id, "Taxora client ID")
+    if type(tax_year) is not int or not 1900 <= tax_year <= 9999:
+        raise TransferError("Tax year is invalid.")
+    if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+        raise TransferError("Currency must be an uppercase ISO code.")
+    if accounting_basis not in {"cash", "accrual", "tax"}:
+        raise TransferError("Accounting basis is unsupported.")
+    if not isinstance(period, tuple) or len(period) != 2 or any(not isinstance(item, date) for item in period) or period[0] > period[1]:
+        raise TransferError("Transfer period is invalid.")
+    if type(company_generation) is not int or company_generation < 0:
+        raise TransferError("Company generation is invalid.")
+    if not isinstance(book_payload, bytes) or not book_payload:
+        raise TransferError("Native book payload is required.")
+    if not isinstance(generated_at, str) or not generated_at:
+        raise TransferError("Generation timestamp is required.")
+    supplied = sections or {}
+    if set(supplied) - set(_SECTIONS):
+        raise TransferError("Unknown transfer section.")
+    normalized = {}
+    for name in _SECTIONS:
+        normalized[name] = _section(supplied[name], name) if name in supplied else {
+            "status": "unavailable", "records": None, "reason": "Not provided by Aera yet."}
+    return {
+        "schema_version": "aera-taxora/1.0-draft", "package_id": package_id,
+        "company_id": company_id, "taxora_client_id": taxora_client_id,
+        "tax_year": tax_year, "currency": currency, "accounting_basis": accounting_basis,
+        "period": {"start": period[0].isoformat(), "end": period[1].isoformat()},
+        "source": {"company_generation": company_generation,
+                   "book_payload_sha256": hashlib.sha256(book_payload).hexdigest(),
+                   "aera_version": aera_version, "engine_version": engine_version,
+                   "generated_at": generated_at},
+        "sections": normalized,
+    }

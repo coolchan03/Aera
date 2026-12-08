@@ -25,6 +25,8 @@ Added an authenticated encrypted backup envelope in `src/aera/backup_security.py
 
 Integrated encrypted backups with `CompanyStore.create_backup` and no-overwrite `CompanyStore.restore_backup`. Restore decrypts, validates the complete SQLite envelope before publication, preserves the existing file on collision, and cleans failed staging files. Full verification passes 124 tests with one explicitly skipped native GnuCash gate.
 
+Added `src/aera/taxora_transfer.py` to build complete source-backed Taxora transfer envelopes with all required section states, explicit unavailable reasons, package/company identity, period/basis, generation, native payload hash, and version metadata. Full verification passes 126 tests with one explicitly skipped native GnuCash gate; schema-level and cross-record Taxora acceptance remain outstanding.
+
 ## 2026-12-03 recovered candidate integration
 Recovered A2 cumulative cycle 12 as commit `9ae2d889571f54d413dd3f9d6cefb779a897259c` from the pinned SlowBooks v2.32.0 parent. Synthetic verification passed 14 SQLite apply/unapply route tests and 5 Alembic migration upgrade/downgrade tests. A1 and A3 staging is preserved at `cab9ca10702ac2cb4e752f459777329c68c6a9b1`; the release candidate now merges A2 as `b741755` (`Integrate recovered A2 banking and payroll workflows`). Post-merge application compilation completed with the compiler process terminating normally; the release worktree remains lock-free and clean. Full acceptance remains open pending broader workflow verification.
 
