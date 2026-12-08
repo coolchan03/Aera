@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 budget run-rate forecasting
+
+Added `BudgetBook.forecast`, a versioned budget run-rate projection from explicit actuals through an in-period as-of date. The result retains budget, actual-to-date, projected, and exact variance values per account plus the budget source and version; out-of-period forecast dates fail closed. Focused and full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 AR/AP due-date forecasting
 
 Added `ArApBook.forecast`, which returns exact open posting balances due within an inclusive horizon grouped by counterparty. It excludes estimates, purchase orders, settled documents, and undated documents, and rejects invalid start dates or horizons. Focused AR/AP verification passes 12 tests; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.

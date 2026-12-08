@@ -76,3 +76,25 @@ class BudgetBook:
                 "period_start": budget.period_start.isoformat(),
                 "period_end": budget.period_end.isoformat(), "source_id": budget.source_id,
                 "accounts": result}
+
+    def forecast(self, budget_id, as_of, actuals_to_date):
+        budget = self.latest(budget_id)
+        if not isinstance(as_of, date) or not budget.period_start <= as_of <= budget.period_end:
+            raise BudgetError("Forecast date must be inside the budget period.")
+        if not isinstance(actuals_to_date, dict):
+            raise BudgetError("Actuals must be an account mapping.")
+        elapsed_days = (as_of - budget.period_start).days + 1
+        period_days = (budget.period_end - budget.period_start).days + 1
+        keys = sorted(set(budget.amounts) | set(actuals_to_date))
+        result = {}
+        for account in keys:
+            budgeted = _money(budget.amounts.get(account, "0"), "Budget amount")
+            actual = _money(actuals_to_date.get(account, "0"), "Actual amount")
+            projected = actual * Decimal(period_days) / Decimal(elapsed_days)
+            result[account] = {"budget": _format(budgeted), "actual_to_date": _format(actual),
+                               "projected": _format(projected),
+                               "variance": _format(projected - budgeted)}
+        return {"budget_id": budget.budget_id, "version": budget.version,
+                "as_of": as_of.isoformat(), "period_start": budget.period_start.isoformat(),
+                "period_end": budget.period_end.isoformat(), "source_id": budget.source_id,
+                "accounts": result}

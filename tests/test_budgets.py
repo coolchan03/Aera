@@ -25,6 +25,19 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaises(BudgetError):
             BudgetBook().save("2026", date(2026, 1, 1), date(2025, 1, 1), {"sales": "1"}, "source")
 
+    def test_forecast_projects_actuals_through_remaining_period(self):
+        book = BudgetBook()
+        book.save("2026", date(2026, 1, 1), date(2026, 1, 10), {"sales": "100.00"}, "source")
+        forecast = book.forecast("2026", date(2026, 1, 5), {"sales": "50.00", "fees": "5.00"})
+        self.assertEqual(forecast["accounts"]["sales"]["projected"], "100.00")
+        self.assertEqual(forecast["accounts"]["fees"]["projected"], "10.00")
+
+    def test_forecast_date_must_be_inside_budget_period(self):
+        book = BudgetBook()
+        book.save("2026", date(2026, 1, 1), date(2026, 1, 10), {"sales": "100.00"}, "source")
+        with self.assertRaises(BudgetError):
+            book.forecast("2026", date(2026, 1, 11), {"sales": "100.00"})
+
 
 if __name__ == "__main__":
     unittest.main()
