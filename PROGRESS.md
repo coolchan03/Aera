@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 nonprofit fund movement views
+
+Nonprofit fund books now expose defensive donation and release collections, preserving each restricted-fund movement with donor, balance, purpose, and source lineage alongside aggregate summaries. Regression coverage verifies retained donation and release records. Full verification passes 343 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 government activity views
 
 Government accounting now exposes defensive fund and activity collections, allowing government-wide reconciliations to be traced back to the exact source-backed fund activity records. Regression coverage verifies retained activity and fund identity. Full verification passes 343 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

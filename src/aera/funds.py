@@ -23,8 +23,22 @@ class FundBook:
     def __init__(self):
         self._funds = {}
         self._donations = {}
+        self._releases = []
         self._release_sources = set()
         self._sources = set()
+
+    @property
+    def funds(self):
+        return tuple(self._funds[key] for key in sorted(self._funds))
+
+    @property
+    def donations(self):
+        return tuple(MappingProxyType(dict(self._donations[key]))
+                     for key in sorted(self._donations))
+
+    @property
+    def releases(self):
+        return tuple(MappingProxyType(dict(item)) for item in self._releases)
 
     def add_fund(self, fund_id, name, restriction):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
@@ -72,10 +86,12 @@ class FundBook:
         record["remaining"] = format(remaining - value, "f")
         self._release_sources.add(source_key)
         self._sources.add(source_key)
-        return MappingProxyType({"donation_id": record["donation_id"], "fund_id": record["fund_id"],
-                                 "donor_id": record["donor_id"], "amount": format(value, "f"),
-                                 "remaining": record["remaining"], "purpose": purpose.strip(),
-                                 "source_id": source_key})
+        release = {"donation_id": record["donation_id"], "fund_id": record["fund_id"],
+                   "donor_id": record["donor_id"], "amount": format(value, "f"),
+                   "remaining": record["remaining"], "purpose": purpose.strip(),
+                   "source_id": source_key}
+        self._releases.append(release)
+        return MappingProxyType(dict(release))
 
     def donor_summary(self, donor_id=None):
         if donor_id is not None and (not isinstance(donor_id, str) or not donor_id.strip()):
