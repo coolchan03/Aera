@@ -120,6 +120,22 @@ class PayrollTests(unittest.TestCase):
         with self.assertRaises(PayrollError):
             book.record_liability("run-1", "federal", "30.00", "payment-source")
 
+    def test_payroll_payment_and_liability_reversals_preserve_originals(self):
+        book = PayrollRunBook()
+        book.record("run-1", "employee-1", "100.00", "70.00", "rule-1")
+        book.approve("run-1", "approver")
+        payment = book.record_payment("run-1", "70.00", "payment-source")
+        liability = book.record_liability("run-1", "federal", "30.00", "liability-source")
+        payment_reversal = book.reverse_payment(" run-1 ", "payment-reversal", "payment-reversal-source")
+        liability_reversal = book.reverse_liability("run-1", " federal ", "liability-reversal",
+                                                    "liability-reversal-source")
+        self.assertEqual(payment_reversal["amount"], payment.amount)
+        self.assertEqual(liability_reversal["amount"], liability.amount)
+        self.assertEqual(book.payments, (payment,))
+        self.assertEqual(book.liabilities, (liability,))
+        with self.assertRaises(PayrollError):
+            book.reverse_payment("run-1", "second", "second-source")
+
     def test_filing_identity_cannot_be_prepared_twice_under_new_id(self):
         book = PayrollFilingBook()
         book.prepare(filing_id="filing-1", form="941", jurisdiction="US-Federal",

@@ -290,8 +290,10 @@ class PayrollRunBook:
         self._history = {}
         self._payments = {}
         self._payment_sources = set()
+        self._payment_reversals = {}
         self._liabilities = {}
         self._liability_sources = set()
+        self._liability_reversals = {}
 
     @property
     def runs(self):
@@ -304,6 +306,16 @@ class PayrollRunBook:
     @property
     def liabilities(self):
         return tuple(self._liabilities[key] for key in sorted(self._liabilities))
+
+    @property
+    def payment_reversals(self):
+        return tuple(dict(self._payment_reversals[key])
+                     for key in sorted(self._payment_reversals))
+
+    @property
+    def liability_reversals(self):
+        return tuple(dict(self._liability_reversals[key])
+                     for key in sorted(self._liability_reversals))
 
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None, source_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
@@ -402,6 +414,53 @@ class PayrollRunBook:
         self._liability_sources.add(source_key)
         self._source_ids.add(source_key)
         return liability
+
+    def reverse_payment(self, run_id, reversal_id, source_id):
+        run_key = run_id.strip() if isinstance(run_id, str) else run_id
+        reversal_key = reversal_id.strip() if isinstance(reversal_id, str) else reversal_id
+        source_key = source_id.strip() if isinstance(source_id, str) else source_id
+        if run_key not in self._payments:
+            raise PayrollError("Payroll payment was not found.")
+        if not all(isinstance(value, str) and value.strip() for value in (reversal_key, source_key)):
+            raise PayrollError("Payroll payment reversal IDs are required.")
+        reversal_key, source_key = reversal_key.strip(), source_key.strip()
+        if run_key in self._payment_reversals:
+            raise PayrollError("Payroll payment was already reversed.")
+        if (reversal_key in {item["reversal_id"] for item in self._payment_reversals.values()}
+                or source_key in self._source_ids):
+            raise PayrollError("Payroll payment reversal identity was already recorded.")
+        payment = self._payments[run_key]
+        reversal = {"run_id": run_key, "payment_source_id": payment.source_id,
+                    "amount": payment.amount, "reversal_id": reversal_key,
+                    "source_id": source_key}
+        self._payment_reversals[run_key] = reversal
+        self._source_ids.add(source_key)
+        return dict(reversal)
+
+    def reverse_liability(self, run_id, kind, reversal_id, source_id):
+        run_key = run_id.strip() if isinstance(run_id, str) else run_id
+        kind_key = kind.strip() if isinstance(kind, str) else kind
+        reversal_key = reversal_id.strip() if isinstance(reversal_id, str) else reversal_id
+        source_key = source_id.strip() if isinstance(source_id, str) else source_id
+        liability_key = (run_key, kind_key)
+        if liability_key not in self._liabilities:
+            raise PayrollError("Payroll liability was not found.")
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (kind_key, reversal_key, source_key)):
+            raise PayrollError("Payroll liability reversal IDs are required.")
+        kind_key, reversal_key, source_key = (kind_key.strip(), reversal_key.strip(), source_key.strip())
+        if liability_key in self._liability_reversals:
+            raise PayrollError("Payroll liability was already reversed.")
+        if reversal_key in {item["reversal_id"] for item in self._liability_reversals.values()} or source_key in self._source_ids:
+            raise PayrollError("Payroll liability reversal identity was already recorded.")
+        liability = self._liabilities[liability_key]
+        reversal = {"run_id": run_key, "kind": kind_key,
+                    "liability_source_id": liability.source_id,
+                    "amount": liability.amount, "reversal_id": reversal_key,
+                    "source_id": source_key}
+        self._liability_reversals[liability_key] = reversal
+        self._source_ids.add(source_key)
+        return dict(reversal)
 
     def corrections(self, run_id):
         self.get(run_id)
