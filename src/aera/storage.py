@@ -69,6 +69,11 @@ def _actor(value):
         raise ValueError("An explicit actor is required.")
     return value.strip()
 
+def _request_hash(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError("A canonical SHA-256 command hash is required.")
+    return value
+
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -247,6 +252,7 @@ class CompanyStore:
 
     def get_receipt(self, command_id, request_hash):
         command_id = _identity(command_id)
+        request_hash = _request_hash(request_hash)
         with self._connection() as connection:
             return self._receipt(connection, command_id, request_hash)
 
@@ -266,8 +272,7 @@ class CompanyStore:
         command_id = _identity(command_id)
         _identity(native_transaction_id)
         _actor(actor)
-        if not isinstance(request_hash, str) or not re.fullmatch("[0-9a-f]{64}", request_hash):
-            raise ValueError("A canonical SHA-256 command hash is required.")
+        request_hash = _request_hash(request_hash)
         if type(posted_on) is not date:
             raise ValueError("A calendar posting date is required.")
         if draft_id is not None:

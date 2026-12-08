@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 receipt lookup validation
+
+Direct receipt lookup now enforces the same lowercase SHA-256 request-hash contract as publication, preventing malformed idempotency queries from crossing the storage boundary. Regression coverage verifies invalid hashes fail closed. Full verification passes 284 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 storage actor normalization
 
 Storage rename and period-close audit actors now use canonical trimmed identities, matching publication audit behavior. Regression coverage verifies persisted audit records are normalized. Full verification passes 283 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

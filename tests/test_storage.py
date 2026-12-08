@@ -72,6 +72,10 @@ class StorageTests(unittest.TestCase):
             self.publish(request_hash=hashlib.sha256(b"changed").hexdigest())
         self.assertEqual(self.store.read().generation, 1)
 
+    def test_receipt_lookup_requires_canonical_hash(self):
+        with self.assertRaises(ValueError):
+            self.store.get_receipt(COMMAND, "not-a-hash")
+
     def test_optimistic_revision_prevents_lost_updates(self):
         self.publish()
         with self.assertRaises(RevisionConflict):
