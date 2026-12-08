@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 scoped approved-import access
+
+Approved import-row export now accepts optional permission scopes and enforces the company identity through the review-import action. Regression coverage verifies cross-company approved-row denial. Full verification passes 356 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 scoped import review authorization
 
 Import-row review and batch reversal now accept optional permission scopes and enforce the company identity through the existing review-import action. Regression coverage verifies cross-company review denial. Full verification passes 355 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

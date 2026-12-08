@@ -95,7 +95,9 @@ class ImportInbox:
                 "rejected": rejected, "pending": pending,
                 "complete": pending == 0}
 
-    def approved_rows(self, source_hash):
+    def approved_rows(self, source_hash, *, permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("review_import", company_id=company_id)
         batch = next((item for item in self._batches if item.source.content_hash == source_hash), None)
         if batch is None:
             raise ValueError("The requested import batch was not found.")
