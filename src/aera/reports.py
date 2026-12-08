@@ -137,11 +137,11 @@ class ReportEngine:
                 baseline.basis, baseline.period_start, baseline.period_end):
             raise ReportError("Report snapshots must share basis and period identity.")
         accounts = sorted(set(report.trial_balance) | set(baseline.trial_balance))
-        return {account: {"current": _fmt(_money(report.trial_balance.get(account, "0"))),
-                          "baseline": _fmt(_money(baseline.trial_balance.get(account, "0"))),
-                          "change": _fmt(_money(report.trial_balance.get(account, "0")) -
-                                         _money(baseline.trial_balance.get(account, "0")))}
-                for account in accounts}
+        return _freeze({account: {"current": _fmt(_money(report.trial_balance.get(account, "0"))),
+                                  "baseline": _fmt(_money(baseline.trial_balance.get(account, "0"))),
+                                  "change": _fmt(_money(report.trial_balance.get(account, "0")) -
+                                                 _money(baseline.trial_balance.get(account, "0")))}
+                       for account in accounts})
 
     def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None,
               filters=None, group_by=()):

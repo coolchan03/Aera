@@ -135,6 +135,17 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             ReportEngine.compare(current, other)
 
+    def test_snapshot_comparison_output_is_immutable(self):
+        report = ReportEngine().build(
+            (SourcePosting("cash", "ASSET", "10.00", date(2026, 1, 1), "current", "cash"),),
+            basis="cash", generation=1, book_hash="a" * 64)
+        baseline = ReportEngine().build(
+            (SourcePosting("cash", "ASSET", "5.00", date(2026, 1, 1), "baseline", "cash"),),
+            basis="cash", generation=1, book_hash="b" * 64)
+        comparison = ReportEngine.compare(report, baseline)
+        with self.assertRaises(TypeError):
+            comparison["cash"]["change"] = "tampered"
+
     def test_report_freshness_rejects_changed_generation_or_book(self):
         report = ReportEngine().build((), basis="cash", generation=3, book_hash="a" * 64)
         self.assertTrue(ReportEngine.validate_freshness(report, generation=3, book_hash="a" * 64))
