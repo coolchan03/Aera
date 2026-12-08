@@ -89,6 +89,13 @@ class ReportDefinitionBook:
         self._definitions[definition.definition_id] = definition
         return definition
 
+    def clone(self, definition_id, name):
+        """Create a reusable definition copy with a new identity."""
+        definition = self.get(definition_id)
+        return self.save(name, definition.basis, definition.period_start,
+                         definition.period_end, dict(definition.filters),
+                         group_by=definition.group_by)
+
     def snapshot(self, definition_id, *, generation, book_hash):
         definition = self.get(definition_id)
         if type(generation) is not int or generation < 0 or not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):

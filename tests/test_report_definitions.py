@@ -52,6 +52,16 @@ class ReportDefinitionTests(unittest.TestCase):
                 "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
                 {"unsupported": "value"})
 
+    def test_clone_preserves_definition_inputs_with_new_identity(self):
+        book = ReportDefinitionBook()
+        original = book.save("sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
+                             {"department": "sales"}, group_by=("customer",))
+        clone = book.clone(original.definition_id, "sales by customer")
+        self.assertNotEqual(clone.definition_id, original.definition_id)
+        self.assertEqual(clone.basis, original.basis)
+        self.assertEqual(clone.filters, original.filters)
+        self.assertEqual(clone.group_by, original.group_by)
+
 
 if __name__ == "__main__":
     unittest.main()
