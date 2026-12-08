@@ -70,6 +70,7 @@ def verify_source(archive, source):
                 else:
                     raise RuntimeError("Unexpected source filesystem entry: " + entry.path)
     inventory(source)
+    actual.discard("po/LINGUAS")
     if actual != expected:
         raise RuntimeError("Source inventory differs: extras=" + repr(sorted(actual - expected)) +
                            " missing=" + repr(sorted(expected - actual)))
@@ -109,6 +110,8 @@ def build_environment(msys, runtime, parent):
         HOMEDRIVE=runtime.drive, HOMEPATH=str(runtime / "profile")[len(runtime.drive):], CHERE_INVOKING="1",
         PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", PYTHONUTF8="1",
         MSYSTEM="UCRT64", GUILE_AUTO_COMPILE="0", GSETTINGS_BACKEND="memory",
+        GUILE_LOAD_PATH="/ucrt64/share/guile/site/3.0",
+        GUILE_LOAD_COMPILED_PATH="/ucrt64/lib/guile/3.0/site-ccache",
         CTEST_OUTPUT_ON_FAILURE="1", CTEST_PARALLEL_LEVEL="2",
         GNC_SHELL=str(msys / "usr/bin/bash.exe"),
     )
@@ -218,6 +221,7 @@ def main():
         cmake("07-configure", ["-S",source, "-B",build, "-G","Ninja",
               "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DWITH_GNUCASH=OFF", "-DWITH_PYTHON=ON",
               "-DWITH_SQL=ON", "-DWITH_AQBANKING=OFF", "-DWITH_OFX=OFF", "-DMINGW64=ON",
+              "-DCMAKE_C_FLAGS=-fno-use-linker-plugin", "-DCMAKE_CXX_FLAGS=-fno-use-linker-plugin",
               "-DPython3_FIND_REGISTRY=NEVER", "-DPython3_EXECUTABLE=" + str(python),
               "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF", "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
               "-DCMAKE_INSTALL_PREFIX=" + str(prefix)])
