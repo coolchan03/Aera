@@ -102,6 +102,23 @@ class AssetMileageTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             register.record_actual_expense("expense-1", date(2026, 5, 2), "10.00", "fuel")
 
+    def test_deduction_summary_requires_explicit_exclusive_method(self):
+        register = MileageRegister()
+        vehicle = str(uuid4())
+        register.record_trip(trip_id=str(uuid4()), vehicle_id=vehicle,
+                             trip_date=date(2026, 5, 1), purpose="business", distance="100",
+                             distance_unit="mile", business_purpose="Client visit",
+                             source_record_ids=("trip-source",))
+        register.record_actual_expense("fuel-source", date(2026, 5, 2), "75.50", "fuel")
+        mileage = register.deduction_summary(vehicle, 2026, method="mileage", mileage_rate="0.67")
+        self.assertEqual(mileage["amount"], "67.00")
+        actual = register.deduction_summary(vehicle, 2026, method="actual")
+        self.assertEqual(actual["amount"], "75.50")
+        with self.assertRaises(ValidationError):
+            register.deduction_summary(vehicle, 2026, method="mileage")
+        with self.assertRaises(ValidationError):
+            register.deduction_summary(vehicle, 2026, method="both")
+
     def test_disposal_calculates_book_gain_or_loss_without_posting(self):
         register = AssetRegister()
         asset = register.add_asset(

@@ -229,6 +229,27 @@ class MileageRegister:
                 categories[category] = format(Decimal(categories.get(category, "0")) + value, "f")
         return {"year": year, "total": format(total, "f"), "categories": categories}
 
+    def deduction_summary(self, vehicle_id, year, *, method, mileage_rate=None):
+        """Return one explicit vehicle deduction method for a tax year."""
+        if method not in {"mileage", "actual"}:
+            raise ValidationError("Deduction method must be mileage or actual.")
+        if type(year) is not int or year < 1:
+            raise ValidationError("Deduction year is invalid.")
+        if method == "actual":
+            summary = self.actual_expense_summary(year)
+            return {"vehicle_id": _uuid(vehicle_id, "Vehicle ID"), "year": year,
+                    "method": method, "amount": summary["total"],
+                    "source_ids": tuple(sorted(source for source, value in self._actual_expenses.items()
+                                                if value[0].year == year))}
+        if mileage_rate is None:
+            raise ValidationError("A mileage rate is required for mileage deductions.")
+        rate = Decimal(_decimal(mileage_rate, "Mileage rate", minimum=Decimal("0")))
+        summary = self.annual_summary(vehicle_id, year)
+        amount = (Decimal(summary["business_miles"]) * rate).quantize(Decimal("0.01"))
+        return {"vehicle_id": summary["vehicle_id"], "year": year, "method": method,
+                "amount": format(amount, "f"), "distance_unit": summary["distance_unit"],
+                "business_distance": summary["business_miles"]}
+
     def record_trip(self, *, trip_id, vehicle_id, trip_date, purpose, distance,
                     distance_unit, business_purpose, source_record_ids,
                     odometer_start=None, odometer_end=None):

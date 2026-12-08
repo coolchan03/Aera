@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 explicit vehicle deduction methods
+
+Vehicle records now expose an explicit mileage-or-actual deduction summary, requiring a mileage rate for mileage deductions and preventing an implicit combination of methods. Regression coverage verifies both methods and invalid/ambiguous requests. Full verification passes 312 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 improvement-adjusted depreciation
 
 Fixed-asset depreciation now includes improvements placed on or before the requested calculation date, while later improvements remain excluded until available. Regression coverage verifies both sides of the date boundary. Full verification passes 311 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
