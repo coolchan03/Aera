@@ -234,6 +234,13 @@ class CompanyStore:
         _backup_password(new_password)
         if context is None:
             context = backup_context(envelope)
+        if company_id is not None:
+            try:
+                expected_context = _identity(company_id).encode("ascii")
+            except (TypeError, ValueError):
+                expected_context = str(company_id).encode("utf-8")
+            if context != expected_context:
+                raise CompanyFormatError("Backup company does not match the requested company.")
         if permissions is not None:
             permissions.authorize("restore_backup", company_id=company_id)
         return rotate_backup_key(envelope, old_password, new_password, context)
