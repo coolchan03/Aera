@@ -21,6 +21,7 @@ class BatchReview:
     approved_by: str | None = None
     reversed_by: str | None = None
     reversal_source_id: str | None = None
+    rejected_by: str | None = None
 
 
 class BatchReviewBook:
@@ -124,7 +125,7 @@ class BatchReviewBook:
         if not isinstance(actor, str) or not actor.strip():
             raise ControlError("A batch reviewer is required.")
         updated = BatchReview(batch.batch_id, batch.kind, batch.entries, "rejected",
-                              batch.source_id, None)
+                              batch.source_id, None, None, None, actor.strip())
         self._batches[key] = updated
         self._history.append(updated)
         return updated

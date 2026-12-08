@@ -45,6 +45,16 @@ class AccountingControlTests(unittest.TestCase):
         self.assertEqual(reversal.status, "reversed")
         self.assertEqual(book.history[-1].status, "reversed")
 
+    def test_rejected_batch_retains_reviewer_attribution(self):
+        book = BatchReviewBook()
+        book.create("batch-1", "journal",
+                    ({"account_id": "a", "amount": "1.00", "memo": "x"},
+                     {"account_id": "b", "amount": "-1.00", "memo": "x"}))
+        rejected = book.reject("batch-1", " reviewer ")
+        self.assertEqual(rejected.status, "rejected")
+        self.assertEqual(rejected.rejected_by, "reviewer")
+        self.assertIsNone(rejected.approved_by)
+
     def test_close_checklist_requires_all_tasks(self):
         book = CloseChecklistBook()
         item = book.create("close-1", date(2026, 12, 31), "accountant-1", ("bank", "payroll"))
