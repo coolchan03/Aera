@@ -1,6 +1,7 @@
 """Exact-decimal loan payment allocation with retained assumptions."""
 from dataclasses import dataclass
 from datetime import date
+import calendar
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 
@@ -61,6 +62,39 @@ class LoanSchedule:
     @property
     def payments(self):
         return tuple(self._payments)
+
+    def projected_schedule(self, payment_amount, start_date, periods):
+        """Return a non-mutating amortization projection using retained rates."""
+        payment = _decimal(payment_amount, "Projected payment")
+        if payment <= 0 or not isinstance(start_date, date) or type(periods) is not int or periods < 1:
+            raise LoanError("Projected payment, start date, and periods are invalid.")
+        balance = self._principal
+        result = []
+        for index in range(periods):
+            payment_date = self._add_months(start_date, index)
+            rate = self._rate
+            for record in self._rate_history:
+                if record["effective_on"] <= payment_date:
+                    rate = Decimal(record["annual_rate_percent"])
+            interest = (balance * rate / Decimal("100") /
+                        Decimal(self._periods)).quantize(Decimal("0.01"))
+            if payment <= interest and balance > 0:
+                raise LoanError("Projected payment does not cover accrued interest.")
+            principal = min(balance, payment - interest)
+            result.append({"period": index + 1, "payment_date": payment_date,
+                           "payment": _format(interest + principal),
+                           "interest": _format(interest), "principal": _format(principal),
+                           "remaining_principal": _format(balance - principal)})
+            balance -= principal
+            if balance == 0:
+                break
+        return tuple(result)
+
+    @staticmethod
+    def _add_months(value, months):
+        month_index = value.month - 1 + months
+        year, month = value.year + month_index // 12, month_index % 12 + 1
+        return date(year, month, min(value.day, calendar.monthrange(year, month)[1]))
 
     def set_rate(self, effective_on, annual_rate_percent, source_id):
         if not isinstance(effective_on, date) or not isinstance(source_id, str) or not source_id.strip():

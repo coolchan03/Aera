@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 projected loan schedules
+
+Loan management now provides a non-mutating amortization projection that applies dated variable-rate assumptions, reduces interest on the projected balance, and stops at payoff. Regression coverage verifies rate transitions, month-end dates, immutability, and insufficient-payment rejection. Full verification passes 310 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 report packages
 
 Financial reports can now be delivered as deterministic ZIP packages containing CSV, HTML, XLSX, and PDF exports plus a shared provenance manifest and review notes. Regression coverage verifies package contents, manifest identity, and note validation. Full verification passes 308 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

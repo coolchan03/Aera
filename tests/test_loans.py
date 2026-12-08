@@ -60,6 +60,22 @@ class LoanTests(unittest.TestCase):
         with self.assertRaises(LoanError):
             loan.set_rate(date(2027, 1, 1), "30.00", "rate-1")
 
+    def test_projected_schedule_uses_dated_rates_and_does_not_mutate_loan(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        loan.set_rate(date(2026, 2, 1), "24.00", "rate-1")
+        projection = loan.projected_schedule("100.00", date(2026, 1, 31), 20)
+        self.assertEqual(projection[0]["payment_date"], date(2026, 1, 31))
+        self.assertEqual(projection[0]["interest"], "10.00")
+        self.assertEqual(projection[1]["payment_date"], date(2026, 2, 28))
+        self.assertEqual(projection[1]["interest"], "18.20")
+        self.assertEqual(loan.principal, "1000.00")
+        self.assertEqual(loan.payments, ())
+
+    def test_projected_schedule_rejects_interest_only_payment(self):
+        with self.assertRaises(LoanError):
+            LoanSchedule("loan-1", "1000.00", "12.00", 12).projected_schedule(
+                "10.00", date(2026, 1, 1), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
