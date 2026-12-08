@@ -48,6 +48,16 @@ class TaxoraTests(unittest.TestCase):
         with self.assertRaises(TaxoraContractError):
             validate_adjustment_proposal(value)
 
+    def test_approval_is_idempotent_and_proposal_reuse_conflicts(self):
+        inbox = AdjustmentInbox()
+        value = proposal()
+        first = inbox.approve_for_posting(value, " reviewer ")
+        second = inbox.approve_for_posting(value, "other-reviewer")
+        self.assertEqual(second, first)
+        changed = {**value, "reason": "Changed adjustment"}
+        with self.assertRaises(TaxoraContractError):
+            inbox.approve_for_posting(changed, "reviewer")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -83,12 +83,22 @@ def validate_adjustment_proposal(value):
 
 
 class AdjustmentInbox:
+    def __init__(self):
+        self._approved = {}
+
     def approve_for_posting(self, proposal, actor):
         checked = validate_adjustment_proposal(proposal)
         if checked["scope"] != "financial_book":
             raise TaxoraContractError("Tax-only proposals cannot be approved for ledger posting.")
         if not isinstance(actor, str) or not actor.strip():
             raise TaxoraContractError("Local approval actor is required.")
-        return {"proposal": checked, "actor": actor.strip(),
-                "proposal_hash": hashlib.sha256(json.dumps(checked, sort_keys=True,
-                    separators=(",", ":")).encode()).hexdigest()}
+        proposal_hash = hashlib.sha256(json.dumps(checked, sort_keys=True,
+                    separators=(",", ":")).encode()).hexdigest()
+        prior = self._approved.get(checked["proposal_id"])
+        if prior is not None:
+            if prior["proposal_hash"] != proposal_hash:
+                raise TaxoraContractError("Proposal ID was already approved with different content.")
+            return dict(prior)
+        result = {"proposal": checked, "actor": actor.strip(), "proposal_hash": proposal_hash}
+        self._approved[checked["proposal_id"]] = result
+        return dict(result)

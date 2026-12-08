@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 Taxora approval idempotency
+
+AdjustmentInbox now remembers approved proposal hashes, returns identical approvals idempotently, and rejects proposal-ID reuse with changed content. Regression coverage verifies both behaviors. Full verification passes 288 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 Taxora currency type safety
 
 Taxora proposal validation now guards journal currency types before regex matching, ensuring malformed currencies raise TaxoraContractError rather than TypeError. Regression coverage verifies non-string currencies fail closed. Full verification passes 287 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
