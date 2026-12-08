@@ -255,6 +255,9 @@ class StatutoryCoverageBook:
         key = (form.strip(), jurisdiction.strip(), version.strip())
         if key in self._records:
             raise PayrollError("Statutory coverage version already exists.")
+        if any(record.form == key[0] and record.jurisdiction == key[1]
+               and record.effective_on == effective_on for record in self._records.values()):
+            raise PayrollError("Statutory coverage effective dates must be unique.")
         source = source_id.strip()
         if source in self._sources:
             raise PayrollError("Statutory coverage source ID was already recorded.")

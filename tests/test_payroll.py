@@ -100,6 +100,9 @@ class PayrollTests(unittest.TestCase):
         with self.assertRaises(PayrollError):
             book.register(form="941", jurisdiction="US-Federal", version="2027-Q1",
                           effective_on=date(2027, 1, 1), source_id="irs-941-2026-q4")
+        with self.assertRaises(PayrollError):
+            book.register(form="941", jurisdiction="US-Federal", version="alternate",
+                          effective_on=date(2026, 10, 1), source_id="alternate-source")
 
     def test_supported_filing_can_require_evidenced_coverage(self):
         coverage = StatutoryCoverageBook()
