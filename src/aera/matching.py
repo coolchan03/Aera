@@ -41,3 +41,15 @@ def candidate_matches(import_row, records):
         if record["date"] == imported_date and _amount(record.get("amount")) == imported_amount:
             result.append(candidate_id)
     return tuple(result)
+
+
+def review_match(import_row, records):
+    """Return exact candidates with an explicit review status and confidence."""
+    candidates = candidate_matches(import_row, records)
+    if not candidates:
+        status, confidence = "no_match", "0.00"
+    elif len(candidates) == 1:
+        status, confidence = "exact", "1.00"
+    else:
+        status, confidence = "manual_review", "0.50"
+    return {"status": status, "confidence": confidence, "candidates": candidates}

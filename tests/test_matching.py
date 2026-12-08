@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from aera.matching import MatchError, candidate_matches
+from aera.matching import MatchError, candidate_matches, review_match
 
 
 class MatchingTests(unittest.TestCase):
@@ -39,6 +39,16 @@ class MatchingTests(unittest.TestCase):
             {"date": " 2026-12-01 ", "amount": "25.00"},
             ({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"},))
         self.assertEqual(candidates, ("txn-1",))
+
+    def test_review_match_exposes_confidence_and_manual_review_status(self):
+        result = review_match(
+            {"date": "2026-12-01", "amount": "25.00"},
+            ({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"},
+             {"id": "txn-2", "date": date(2026, 12, 1), "amount": "25.00"}))
+        self.assertEqual(result, {"status": "manual_review", "confidence": "0.50",
+                                  "candidates": ("txn-1", "txn-2")})
+        self.assertEqual(review_match({"date": "2026-12-01", "amount": "1.00"}, ())[
+            "status"], "no_match")
 
 
 if __name__ == "__main__":
