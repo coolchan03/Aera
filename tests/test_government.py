@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 
 from aera.government import GovernmentBook, GovernmentError
 
@@ -9,6 +10,7 @@ class GovernmentTests(unittest.TestCase):
         book.add_fund("general", "General Fund", "governmental")
         book.record_activity("activity-1", "general", "revenue", "100.00", "source-1")
         result = book.reconcile_government_wide("general", {"revenue": "100.00"}, "conversion-1")
+        self.assertIsInstance(result, MappingProxyType)
         self.assertEqual(result["status"], "reconciled")
         self.assertEqual(result["source_ids"], ("source-1", "conversion-1"))
         self.assertEqual(book.reconciliation_history[0]["fund_id"], "general")

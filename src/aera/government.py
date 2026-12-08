@@ -103,4 +103,4 @@ class GovernmentBook:
         result = {"status": "reconciled", "fund_id": fund_key,
                   "source_ids": tuple(source_ids), "basis": self._funds[fund_key]["basis"]}
         self._reconciliations.append(dict(result))
-        return result
+        return MappingProxyType(result)
