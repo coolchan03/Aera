@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 Taxora transfer structure validation
+
+Taxora transfers now have a structural validator layered on top of the content hash, checking schema version, IDs, period, source metadata, and all required section shapes before exchange consumers trust a package. Regression coverage verifies validation of generated envelopes. Full verification passes 349 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 report package tamper coverage
 
 Report-package verification now has regression coverage for a modified archive member, proving that a valid manifest cannot be used to accept tampered report content. Full verification passes 349 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -2,7 +2,8 @@ import unittest
 from datetime import date
 from uuid import uuid4
 
-from aera.taxora_transfer import TransferError, build_transfer, transfer_hash, verify_transfer_hash
+from aera.taxora_transfer import (TransferError, build_transfer, transfer_hash,
+                                  validate_transfer_package, verify_transfer_hash)
 
 
 class TaxoraTransferTests(unittest.TestCase):
@@ -23,6 +24,7 @@ class TaxoraTransferTests(unittest.TestCase):
             "supporting_records"})
         self.assertEqual(package["transfer_sha256"], transfer_hash(package))
         self.assertTrue(verify_transfer_hash(package))
+        self.assertEqual(validate_transfer_package(package)["package_id"], package["package_id"])
 
     def test_transfer_hash_changes_when_content_changes(self):
         kwargs = dict(package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,

@@ -37,6 +37,56 @@ def verify_transfer_hash(package):
     return True
 
 
+def validate_transfer_package(package):
+    """Validate the signed transfer envelope structure after hash verification."""
+    verify_transfer_hash(package)
+    required = {"schema_version", "package_id", "company_id", "taxora_client_id",
+                "tax_year", "currency", "accounting_basis", "period", "source",
+                "sections", "transfer_sha256"}
+    if set(package) != required or package["schema_version"] != "aera-taxora/1.0-draft":
+        raise TransferError("Transfer package fields or schema version are invalid.")
+    _uuid(package["package_id"], "Package ID")
+    _uuid(package["company_id"], "Company ID")
+    if package["taxora_client_id"] is not None:
+        _uuid(package["taxora_client_id"], "Taxora client ID")
+    if type(package["tax_year"]) is not int or not 1900 <= package["tax_year"] <= 9999:
+        raise TransferError("Tax year is invalid.")
+    if not isinstance(package["currency"], str) or not re.fullmatch(r"[A-Z]{3}", package["currency"]):
+        raise TransferError("Currency is invalid.")
+    if package["accounting_basis"] not in {"cash", "accrual", "tax"}:
+        raise TransferError("Accounting basis is invalid.")
+    period = package["period"]
+    if not isinstance(period, dict) or set(period) != {"start", "end"}:
+        raise TransferError("Transfer period is invalid.")
+    try:
+        start, end = date.fromisoformat(period["start"]), date.fromisoformat(period["end"])
+    except (TypeError, ValueError) as error:
+        raise TransferError("Transfer period is invalid.") from error
+    if start > end:
+        raise TransferError("Transfer period is invalid.")
+    source = package["source"]
+    if not isinstance(source, dict) or set(source) != {"company_generation", "book_payload_sha256",
+                                                       "aera_version", "engine_version", "generated_at"}:
+        raise TransferError("Transfer source metadata is invalid.")
+    if type(source["company_generation"]) is not int or source["company_generation"] < 0:
+        raise TransferError("Company generation is invalid.")
+    if not isinstance(source["book_payload_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", source["book_payload_sha256"]):
+        raise TransferError("Book payload hash is invalid.")
+    for key in ("aera_version", "engine_version", "generated_at"):
+        if not isinstance(source[key], str) or not source[key].strip():
+            raise TransferError("Transfer source metadata is invalid.")
+    try:
+        datetime.fromisoformat(source["generated_at"])
+    except ValueError as error:
+        raise TransferError("Generated-at timestamp is invalid.") from error
+    sections = package["sections"]
+    if not isinstance(sections, dict) or set(sections) != set(_SECTIONS):
+        raise TransferError("Transfer sections are incomplete.")
+    for name in _SECTIONS:
+        _section(sections[name], name)
+    return deepcopy(package)
+
+
 def _uuid(value, label):
     try:
         return str(UUID(value))
