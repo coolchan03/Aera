@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 idempotent period close
+
+Company storage now treats repeating the same period-close date as an idempotent retry, preserving generation and audit history while still rejecting attempts to reopen an earlier date. Regression coverage verifies the retry behavior. Full verification passes 325 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 authorized attachment listing
 
 Attachment records now provide a deterministic authorization-aware listing API for review and export workflows, in addition to transaction-scoped reads. Regression coverage verifies authorized ordering. Full verification passes 324 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

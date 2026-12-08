@@ -135,6 +135,13 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(PeriodLocked):
             self.store.close_period(date(2026, 10, 31), actor="synthetic-test", expected_generation=1)
 
+    def test_repeating_same_period_close_is_idempotent(self):
+        self.assertEqual(self.store.close_period(date(2026, 11, 30), actor="synthetic-test",
+                                                 expected_generation=0), 1)
+        self.assertEqual(self.store.close_period(date(2026, 11, 30), actor="retry",
+                                                 expected_generation=1), 1)
+        self.assertEqual(len(self.store.audit_events()), 2)
+
     def test_corrupt_payload_and_unknown_schema_fail_closed(self):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE company_state SET native_payload=?", (b"tampered",))

@@ -373,6 +373,8 @@ class CompanyStore:
                 raise RevisionConflict("Company changed; reload before closing.")
             if before.closed_through is not None and closed_through < before.closed_through:
                 raise PeriodLocked("Reopening requires a separate approved workflow.")
+            if before.closed_through == closed_through:
+                return before.generation
             generation = before.generation + 1
             connection.execute("UPDATE company_state SET generation=?,closed_through=? WHERE singleton=1",
                                (generation, closed_through.isoformat()))
