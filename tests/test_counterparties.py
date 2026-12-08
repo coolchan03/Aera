@@ -32,7 +32,7 @@ class CounterpartyTests(unittest.TestCase):
 
     def test_counterparty_ids_are_normalized_for_w9_and_duplicates(self):
         book = CounterpartyBook()
-        book.add(" vendor-1 ", "Vendor", "vendor")
+        book.add(" vendor-1 ", "Vendor", " vendor ")
         book.record_w9(" vendor-1 ", "w9-source-1", "2026-01-01")
         self.assertTrue(book.is_1099_eligible("vendor-1"))
         with self.assertRaises(CounterpartyError):

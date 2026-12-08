@@ -26,12 +26,13 @@ class CounterpartyBook:
     def add(self, counterparty_id, name, kind):
         if not isinstance(counterparty_id, str) or not counterparty_id.strip() or not isinstance(name, str) or not name.strip():
             raise CounterpartyError("Counterparty ID and name are required.")
-        if kind not in {"customer", "vendor"}:
+        kind_key = kind.strip() if isinstance(kind, str) else kind
+        if kind_key not in {"customer", "vendor"}:
             raise CounterpartyError("Counterparty kind must be customer or vendor.")
         counterparty_key = counterparty_id.strip()
         if counterparty_key in self._records:
             raise CounterpartyError("Counterparty ID already exists.")
-        record = Counterparty(counterparty_key, name.strip(), kind, "missing")
+        record = Counterparty(counterparty_key, name.strip(), kind_key, "missing")
         self._records[record.counterparty_id] = record
         self._w9_history[record.counterparty_id] = ()
         return record
