@@ -72,6 +72,10 @@ class PlanningBook:
         self._sources.add(source_key)
         return entry
 
+    @property
+    def entries(self):
+        return tuple(self._entries[key] for key in sorted(self._entries))
+
     def customer_profitability(self, period_start, period_end):
         self._validate_period(period_start, period_end)
         result = {}

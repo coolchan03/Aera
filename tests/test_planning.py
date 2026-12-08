@@ -10,6 +10,7 @@ class PlanningTests(unittest.TestCase):
         book.add("r1", "customer-1", "customer_revenue", "125.50", date(2026, 1, 1), "source-1")
         book.add("c1", "customer-1", "customer_cost", "25.25", date(2026, 1, 2), "source-2")
         book.add("r2", "customer-2", "customer_revenue", "50.00", date(2025, 12, 31), "source-3")
+        self.assertEqual(book.entries[0].source_id, "source-2")
         self.assertEqual(book.customer_profitability(date(2026, 1, 1), date(2026, 1, 31)),
                          {"customer-1": {"revenue": "125.50", "cost": "25.25", "profit": "100.25"}})
 

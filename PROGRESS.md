@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 planning entry views
+
+Planning books now expose deterministic retained entry records, allowing customer profitability and vendor forecasts to be traced to source-backed inputs while benchmark provenance remains available. Regression coverage verifies entry access. Full verification passes 345 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 check register view
 
 Check books now expose a deterministic defensive register view alongside positive-pay output, allowing current check identity and status records to be consumed by review workflows without exposing mutable internals. Regression coverage verifies the retained register. Full verification passes 345 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
