@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
 
 
 class LoanError(ValueError):
@@ -49,8 +50,8 @@ class LoanSchedule:
         self._rate = _decimal(annual_rate_percent, "Annual rate")
         self._periods = periods_per_year
         self._rate_history = []
-        self.assumptions = {"annual_rate_percent": annual_rate_percent,
-                            "periods_per_year": str(periods_per_year)}
+        self.assumptions = MappingProxyType({"annual_rate_percent": annual_rate_percent,
+                                             "periods_per_year": str(periods_per_year)})
         self._payments = []
 
     @property

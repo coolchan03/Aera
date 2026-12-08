@@ -12,6 +12,8 @@ class LoanTests(unittest.TestCase):
         self.assertEqual(payment.principal, "90.00")
         self.assertEqual(loan.principal, "910.00")
         self.assertEqual(loan.assumptions["annual_rate_percent"], "12.00")
+        with self.assertRaises(TypeError):
+            loan.assumptions["annual_rate_percent"] = "0.00"
         self.assertIsInstance(loan.payments, tuple)
         with self.assertRaises(AttributeError):
             loan.payments.append(payment)

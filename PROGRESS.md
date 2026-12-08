@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 immutable loan assumptions
+
+Loan rate assumptions are now exposed through an immutable mapping, preventing callers from rewriting recorded metadata outside validated schedule operations. Regression coverage verifies assumption mutation is rejected. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 normalized employee lookup
 
 Employee lookup now normalizes and validates IDs consistently with the rest of the employee lifecycle API. Regression coverage verifies whitespace-normalized retrieval. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
