@@ -76,3 +76,20 @@ class FundBook:
                                  "donor_id": record["donor_id"], "amount": format(value, "f"),
                                  "remaining": record["remaining"], "purpose": purpose.strip(),
                                  "source_id": source_key})
+
+    def donor_summary(self, donor_id=None):
+        if donor_id is not None and (not isinstance(donor_id, str) or not donor_id.strip()):
+            raise FundError("Donor ID filter is invalid.")
+        selected = donor_id.strip() if isinstance(donor_id, str) else None
+        totals = {}
+        for donation in self._donations.values():
+            donor = donation["donor_id"]
+            if selected is not None and donor != selected:
+                continue
+            row = totals.setdefault(donor, {"donated": Decimal("0"), "remaining": Decimal("0")})
+            row["donated"] += Decimal(donation["amount"])
+            row["remaining"] += Decimal(donation["remaining"])
+        return {donor: {"donated": format(row["donated"], "f"),
+                        "released": format(row["donated"] - row["remaining"], "f"),
+                        "remaining": format(row["remaining"], "f")}
+                for donor, row in sorted(totals.items())}

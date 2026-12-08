@@ -12,6 +12,8 @@ class FundTests(unittest.TestCase):
         release = book.release("donation-1", "25.00", "student aid", "expense-1")
         self.assertEqual(release["remaining"], "75.00")
         self.assertEqual(release["fund_id"], "restricted-1")
+        self.assertEqual(book.donor_summary(),
+                         {"donor-1": {"donated": "100.00", "released": "25.00", "remaining": "75.00"}})
 
     def test_releases_cannot_exceed_donation_or_reuse_source(self):
         book = FundBook()

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 nonprofit donor summaries
+
+Fund accounting now provides deterministic donor-level donated, released, and remaining summaries with normalized filtering. Regression coverage verifies release-aware donor reporting. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 HOA owner balances
 
 HOA accounting now exposes deterministic owner-level outstanding assessment balances with normalized owner filtering. Regression coverage verifies aggregate and scoped balances after payments. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
