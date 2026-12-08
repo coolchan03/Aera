@@ -205,6 +205,20 @@ class ImportInboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inbox.recognize_format("unknown.bin", b"data")
 
+    def test_import_content_routes_recognized_files_into_review(self):
+        inbox = ImportInbox()
+        batch = inbox.import_content("bank.csv", b"date,amount\n2026-12-01,-4.25\n")
+        self.assertEqual(batch.source.source_type, "csv")
+        self.assertEqual(batch.rows[0].values["amount"], "-4.25")
+        ofx = inbox.import_content("bank.ofx", b"<OFX><BANKTRANLIST><STMTTRN>"
+                                   b"<DTPOSTED>20261201</DTPOSTED><TRNAMT>-4.25</TRNAMT>"
+                                   b"<FITID>fit-dispatch</FITID></STMTTRN></BANKTRANLIST></OFX>")
+        self.assertEqual(ofx.source.source_type, "ofx")
+
+    def test_import_content_rejects_non_utf8_text(self):
+        with self.assertRaises(ValueError):
+            ImportInbox().import_content("bank.csv", b"date,amount\n\xff")
+
 
 if __name__ == "__main__":
     unittest.main()

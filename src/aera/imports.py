@@ -147,6 +147,20 @@ class ImportInbox:
             return "ofx"
         raise ValueError("Import format could not be recognized.")
 
+    def import_content(self, source_name, content):
+        """Recognize and route a file import into the review-only inbox."""
+        format_name = self.recognize_format(source_name, content)
+        if format_name in {"xlsx", "pdf"}:
+            return getattr(self, f"import_{format_name}")(source_name, content)
+        try:
+            text = content.decode("utf-8")
+        except (AttributeError, UnicodeDecodeError) as error:
+            raise ValueError("Text import content must be valid UTF-8 bytes.") from error
+        importer = getattr(self, f"import_{format_name}", None)
+        if importer is None:
+            raise ValueError(f"Import format {format_name} is not supported.")
+        return importer(source_name, text)
+
     def save_mapping(self, name, mapping):
         if not isinstance(name, str) or not name.strip() or not isinstance(mapping, dict) or not mapping:
             raise ValueError("A mapping name and nonempty mapping are required.")
