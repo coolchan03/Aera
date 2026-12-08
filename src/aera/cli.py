@@ -51,6 +51,11 @@ def parser():
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
+    rename = actions.add_parser("rename", help="Rename a company without changing its native payload.")
+    rename.add_argument("path")
+    rename.add_argument("name")
+    rename.add_argument("--expected-generation", type=int, required=True)
+    rename.add_argument("--actor", required=True)
     taxora = actions.add_parser("taxora-export", help="Export the current company snapshot to Taxora draft v1 JSON.")
     taxora.add_argument("path")
     taxora.add_argument("--package-id", required=True)
@@ -115,6 +120,11 @@ def main(argv=None):
                 args.path, package_id=args.package_id, tax_year=args.tax_year,
                 period=(date.fromisoformat(args.period_start), date.fromisoformat(args.period_end)),
                 generated_at=args.generated_at, accounting_basis=args.accounting_basis)
+        elif args.action == "rename":
+            generation = CompanyService(_engine(args)).rename(
+                args.path, args.name, actor=args.actor,
+                expected_generation=args.expected_generation)
+            result = {"generation": generation, "name": args.name.strip()}
         elif args.action in ("validate", "post"):
             posting = command_from_dict(_json_file(args.posting_json))
             service = CompanyService(_engine(args))

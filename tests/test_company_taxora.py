@@ -112,6 +112,17 @@ class CompanyTaxoraTests(unittest.TestCase):
             self.assertEqual(snapshot.metadata["name"], "After")
             self.assertEqual(store.audit_events()[-1]["action"], "company.renamed")
 
+    def test_cli_rename_returns_new_generation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            service.create(path, name="Before")
+            output = io.StringIO()
+            with patch("aera.cli._engine", return_value=Engine()), redirect_stdout(output):
+                status = main(["rename", str(path), "After", "--expected-generation", "0", "--actor", "admin"])
+            self.assertEqual(status, 0)
+            self.assertEqual(json.loads(output.getvalue())["generation"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
