@@ -19,6 +19,11 @@ def export_csv(report):
     writer.writerow(("cash_flow_class", "cash_flow_amount"))
     for classification in sorted(report.cash_flow_summary):
         writer.writerow((classification, report.cash_flow_summary[classification]))
+    writer.writerow(())
+    writer.writerow(("balance_sheet_type", "account_id", "amount"))
+    for account_type in sorted(report.balance_sheet):
+        for account_id in sorted(report.balance_sheet[account_type]):
+            writer.writerow((account_type, account_id, report.balance_sheet[account_type][account_id]))
     return output.getvalue()
 
 
@@ -31,6 +36,12 @@ def export_html(report):
         f"<tr><td>{escape(str(classification))}</td><td>{escape(str(amount))}</td></tr>"
         for classification, amount in sorted(report.cash_flow_summary.items())
     )
+    balance_rows = "".join(
+        f"<tr><td>{escape(str(account_type))}</td><td>{escape(str(account_id))}</td>"
+        f"<td>{escape(str(amount))}</td></tr>"
+        for account_type in sorted(report.balance_sheet)
+        for account_id, amount in sorted(report.balance_sheet[account_type].items())
+    )
     return (
         "<!doctype html><meta charset=\"utf-8\">"
         f"<p>Basis: {escape(report.basis)}; generation: {report.generation}; "
@@ -39,6 +50,8 @@ def export_html(report):
         f"<tbody>{rows}</tbody></table>"
         "<table><thead><tr><th>Cash-flow class</th><th>Amount</th></tr></thead>"
         f"<tbody>{cash_rows}</tbody></table>"
+        "<table><thead><tr><th>Balance-sheet type</th><th>Account</th><th>Amount</th></tr></thead>"
+        f"<tbody>{balance_rows}</tbody></table>"
     )
 
 
@@ -55,6 +68,9 @@ def export_xlsx(report):
                 for account_id in sorted(report.trial_balance))
     rows.extend((str(classification), str(report.cash_flow_summary[classification]))
                 for classification in sorted(report.cash_flow_summary))
+    rows.extend((account_type, account_id, amount)
+                for account_type in sorted(report.balance_sheet)
+                for account_id, amount in sorted(report.balance_sheet[account_type].items()))
 
     def cell(value, column, row_number):
         text = escape(str(value), quote=True)
@@ -112,6 +128,10 @@ def export_pdf(report):
     lines.extend(["", "Cash-flow class                  Amount"])
     lines.extend(f"{classification} {report.cash_flow_summary[classification]}"
                  for classification in sorted(report.cash_flow_summary))
+    lines.extend(["", "Balance-sheet type  Account  Amount"])
+    lines.extend(f"{account_type} {account_id} {report.balance_sheet[account_type][account_id]}"
+                 for account_type in sorted(report.balance_sheet)
+                 for account_id in sorted(report.balance_sheet[account_type]))
 
     def pdf_text(value):
         return value.encode("ascii", "replace").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
