@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 backup filename collision safety
+
+Backup rotation filenames now include a UUID suffix in addition to the timestamp, preventing same-timestamp saves from overwriting an earlier backup. Regression coverage verifies distinct names. Full verification passes 290 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 Taxora approval immutability
 
 Taxora approval results now return defensive copies of nested proposal data, preventing callers from mutating stored approval evidence. Regression coverage verifies repeated approvals retain the original proposal. Full verification passes 289 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

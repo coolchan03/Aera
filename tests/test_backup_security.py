@@ -51,6 +51,13 @@ class BackupSecurityTests(unittest.TestCase):
             self.assertEqual(decrypt_backup(rotator.list()[0].read_bytes(), "password", b"company"), b"three")
             self.assertEqual(decrypt_backup(rotator.list()[1].read_bytes(), "password", b"company"), b"two")
 
+    def test_rotator_backup_names_include_unique_collision_safe_suffixes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rotator = BackupRotator(Path(folder), keep=3)
+            first = rotator.save(b"one", "password", b"company")
+            second = rotator.save(b"two", "password", b"company")
+            self.assertNotEqual(first.name, second.name)
+
 
 if __name__ == "__main__":
     unittest.main()

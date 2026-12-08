@@ -3,6 +3,7 @@ import struct
 import secrets
 from pathlib import Path
 from time import time_ns
+from uuid import uuid4
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
@@ -79,7 +80,7 @@ class BackupRotator:
 
     def save(self, payload, password, context=b""):
         envelope = encrypt_backup(payload, password, context)
-        target = self.directory / f"aera-{time_ns()}.backup"
+        target = self.directory / f"aera-{time_ns()}-{uuid4().hex}.backup"
         staged = self.directory / f".{target.name}.tmp"
         try:
             staged.write_bytes(envelope)
