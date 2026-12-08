@@ -9,6 +9,8 @@ Extended the import inbox with explicit actor-attributed accept/reject row decis
 
 Added `src/aera/taxora.py` as a strict draft adjustment boundary. It validates UUIDs, company linkage, source hashes, exact decimal journal values, dates, currencies and split structure; it records local approval only for `financial_book` proposals and refuses `tax_only` proposals from the posting route. Full verification passes 105 tests with one explicitly skipped native GnuCash gate. This is still not a complete Taxora round trip or native posting acceptance gate.
 
+Added validated non-posting fixed-asset and mileage records in `src/aera/assets_mileage.py`. Assets enforce acquisition/service ordering, depreciation classification reasons, exact nonnegative cost and 0–100 business use; trips enforce stable IDs, supported units, purpose evidence, exact nonnegative distance, and reject reuse of an expense source for mileage. Full verification passes 108 tests with one explicitly skipped native GnuCash gate.
+
 ## 2026-12-03 recovered candidate integration
 Recovered A2 cumulative cycle 12 as commit `9ae2d889571f54d413dd3f9d6cefb779a897259c` from the pinned SlowBooks v2.32.0 parent. Synthetic verification passed 14 SQLite apply/unapply route tests and 5 Alembic migration upgrade/downgrade tests. A1 and A3 staging is preserved at `cab9ca10702ac2cb4e752f459777329c68c6a9b1`; the release candidate now merges A2 as `b741755` (`Integrate recovered A2 banking and payroll workflows`). Post-merge application compilation completed with the compiler process terminating normally; the release worktree remains lock-free and clean. Full acceptance remains open pending broader workflow verification.
 

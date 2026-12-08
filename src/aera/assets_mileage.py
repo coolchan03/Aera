@@ -1,0 +1,107 @@
+"""Validated fixed-asset and vehicle-mileage records; no posting side effects."""
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from uuid import UUID
+
+
+class ValidationError(ValueError):
+    pass
+
+
+def _uuid(value, label):
+    try:
+        return str(UUID(value))
+    except (TypeError, ValueError, AttributeError) as error:
+        raise ValidationError(f"{label} must be a UUID.") from error
+
+
+def _decimal(value, label, *, minimum=None, maximum=None):
+    if not isinstance(value, str):
+        raise ValidationError(f"{label} must be an exact decimal string.")
+    try:
+        result = Decimal(value)
+    except InvalidOperation as error:
+        raise ValidationError(f"{label} is not a decimal.") from error
+    if not result.is_finite() or (minimum is not None and result < minimum) or (maximum is not None and result > maximum):
+        raise ValidationError(f"{label} is outside its supported range.")
+    return value
+
+
+@dataclass(frozen=True)
+class Asset:
+    asset_id: str
+    acquisition_date: date
+    placed_in_service_date: date | None
+    depreciable: bool
+    classification_reason: str | None
+    cost: str
+    business_use_percent: str
+    source_record_ids: tuple[str, ...]
+
+
+class AssetRegister:
+    def __init__(self):
+        self._assets = {}
+
+    def add_asset(self, *, asset_id, acquisition_date, placed_in_service_date,
+                  depreciable, classification_reason, cost, business_use_percent,
+                  source_record_ids):
+        identity = _uuid(asset_id, "Asset ID")
+        if not isinstance(acquisition_date, date) or not isinstance(depreciable, bool):
+            raise ValidationError("Asset date and depreciable flag are required.")
+        if placed_in_service_date is not None and placed_in_service_date < acquisition_date:
+            raise ValidationError("Placed-in-service date cannot precede acquisition.")
+        if not depreciable and (not isinstance(classification_reason, str) or not classification_reason.strip()):
+            raise ValidationError("Non-depreciable assets require a classification reason.")
+        _decimal(cost, "Cost", minimum=Decimal("0"))
+        _decimal(business_use_percent, "Business use", minimum=Decimal("0"), maximum=Decimal("100"))
+        if identity in self._assets:
+            raise ValidationError("Asset ID already exists.")
+        asset = Asset(identity, acquisition_date, placed_in_service_date, depreciable,
+                      classification_reason, cost, business_use_percent,
+                      tuple(source_record_ids))
+        self._assets[identity] = asset
+        return asset
+
+
+@dataclass(frozen=True)
+class MileageTrip:
+    trip_id: str
+    vehicle_id: str
+    trip_date: date
+    purpose: str
+    distance: str
+    distance_unit: str
+    business_purpose: str
+    source_record_ids: tuple[str, ...]
+
+
+class MileageRegister:
+    def __init__(self):
+        self._trips = {}
+        self._expense_sources = set()
+
+    def record_expense(self, source_id):
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise ValidationError("Expense source ID is required.")
+        self._expense_sources.add(source_id)
+
+    def record_trip(self, *, trip_id, vehicle_id, trip_date, purpose, distance,
+                    distance_unit, business_purpose, source_record_ids):
+        trip = MileageTrip(_uuid(trip_id, "Trip ID"), _uuid(vehicle_id, "Vehicle ID"),
+                           trip_date, purpose, distance, distance_unit, business_purpose,
+                           tuple(source_record_ids))
+        if not isinstance(trip_date, date) or purpose not in {"business", "personal", "commuting", "other"}:
+            raise ValidationError("Trip date or purpose is invalid.")
+        if distance_unit not in {"mile", "kilometer"}:
+            raise ValidationError("Distance unit is unsupported.")
+        _decimal(distance, "Distance", minimum=Decimal("0"))
+        if not isinstance(business_purpose, str) or not business_purpose.strip():
+            raise ValidationError("Business purpose evidence is required.")
+        if any(source in self._expense_sources for source in source_record_ids):
+            raise ValidationError("An expense source cannot also support a mileage deduction.")
+        if trip.trip_id in self._trips:
+            raise ValidationError("Trip ID already exists.")
+        self._trips[trip.trip_id] = trip
+        return trip

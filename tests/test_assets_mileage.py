@@ -1,0 +1,47 @@
+import unittest
+from datetime import date
+from uuid import uuid4
+
+from aera.assets_mileage import AssetRegister, MileageRegister, ValidationError
+
+
+class AssetMileageTests(unittest.TestCase):
+    def test_asset_requires_valid_service_date_and_business_use(self):
+        register = AssetRegister()
+        asset = register.add_asset(
+            asset_id=str(uuid4()), acquisition_date=date(2026, 1, 5),
+            placed_in_service_date=date(2026, 1, 6), depreciable=True,
+            classification_reason=None, cost="1200.00", business_use_percent="75.0",
+            source_record_ids=("invoice-1",),
+        )
+        self.assertEqual(asset.business_use_percent, "75.0")
+        with self.assertRaises(ValidationError):
+            register.add_asset(
+                asset_id=str(uuid4()), acquisition_date=date(2026, 1, 5),
+                placed_in_service_date=date(2025, 12, 1), depreciable=True,
+                classification_reason=None, cost="1", business_use_percent="101",
+                source_record_ids=(),
+            )
+
+    def test_non_depreciable_asset_requires_classification_reason(self):
+        with self.assertRaises(ValidationError):
+            AssetRegister().add_asset(
+                asset_id=str(uuid4()), acquisition_date=date(2026, 1, 5),
+                placed_in_service_date=None, depreciable=False,
+                classification_reason="", cost="1", business_use_percent="100",
+                source_record_ids=(),
+            )
+
+    def test_mileage_rejects_duplicate_expense_source(self):
+        register = MileageRegister()
+        register.record_expense("expense-1")
+        with self.assertRaises(ValidationError):
+            register.record_trip(
+                trip_id=str(uuid4()), vehicle_id=str(uuid4()), trip_date=date(2026, 2, 1),
+                purpose="business", distance="12.5", distance_unit="mile",
+                business_purpose="Client visit", source_record_ids=("expense-1",),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
