@@ -144,11 +144,14 @@ class ImportInbox:
             raise ValueError("A source name and byte content are required.")
         suffix = source_name.lower().rsplit(".", 1)[-1] if "." in source_name else ""
         if suffix in {"csv", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf"}:
-            return {"format": suffix, "confidence": "extension", "score": 0.95}
+            return {"format": suffix, "confidence": "extension", "score": 0.95,
+                    "reason": "filename_extension"}
         if content.startswith(b"%PDF-"):
-            return {"format": "pdf", "confidence": "signature", "score": 0.99}
+            return {"format": "pdf", "confidence": "signature", "score": 0.99,
+                    "reason": "pdf_signature"}
         if content.lstrip().startswith(b"<OFX"):
-            return {"format": "ofx", "confidence": "signature", "score": 0.99}
+            return {"format": "ofx", "confidence": "signature", "score": 0.99,
+                    "reason": "ofx_signature"}
         raise ValueError("Import format could not be recognized.")
 
     def import_content(self, source_name, content):
