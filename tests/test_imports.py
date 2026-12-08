@@ -47,6 +47,14 @@ class ImportInboxTests(unittest.TestCase):
             inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
                              ImportDecision.REJECT, " ")
 
+    def test_saved_mapping_creates_remapped_review_batch_with_row_provenance(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "DATE,AMT\n2026-12-01,-4.25\n")
+        inbox.save_mapping("bank-basic", {"date": "DATE", "amount": "AMT"})
+        mapped = inbox.apply_mapping(batch.source.content_hash, "bank-basic")
+        self.assertEqual(mapped.rows[0].values["amount"], "-4.25")
+        self.assertEqual(mapped.rows[0].row_number, 2)
+
     def test_qif_import_retains_transactions_for_review(self):
         inbox = ImportInbox()
         batch = inbox.import_qif("bank.qif", "!Type:Bank\nD12/01/2026\nT-4.25\nPCoffee\n^")

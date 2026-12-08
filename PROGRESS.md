@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 saved import mappings continuation
+
+Added validated reusable import mappings and explicit remapped review batches. Mapping application preserves source batch identity and original row numbers while hashing the remapped row values; missing fields fail closed and no posting side effect occurs.
+
+Verification: focused import tests passed (12); full discovery suite passed (184 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 atomic AR/AP batches continuation
 
 Added atomic batch document creation for AR/AP. Batch rows are validated through the same document rules; any malformed or unsupported row rolls back all documents created by that batch, preventing partial operational state.

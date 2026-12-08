@@ -49,6 +49,7 @@ class ImportInbox:
         self._batches = []
         self._source_hashes = set()
         self._decisions = []
+        self._mappings = {}
 
     @property
     def batches(self):
@@ -71,6 +72,32 @@ class ImportInbox:
         decision = RowDecision(source_hash, row_hash, action, actor.strip())
         self._decisions.append(decision)
         return decision
+
+    def save_mapping(self, name, mapping):
+        if not isinstance(name, str) or not name.strip() or not isinstance(mapping, dict) or not mapping:
+            raise ValueError("A mapping name and nonempty mapping are required.")
+        if any(not isinstance(target, str) or not target.strip() or
+               not isinstance(source, str) or not source.strip()
+               for target, source in mapping.items()):
+            raise ValueError("Mapping fields must be nonempty strings.")
+        key = name.strip()
+        if key in self._mappings:
+            raise ValueError("Mapping name already exists.")
+        self._mappings[key] = dict(mapping)
+        return dict(self._mappings[key])
+
+    def apply_mapping(self, source_hash, mapping_name):
+        batch = next((item for item in self._batches if item.source.content_hash == source_hash), None)
+        mapping = self._mappings.get(mapping_name)
+        if batch is None or mapping is None:
+            raise ValueError("Import batch or mapping was not found.")
+        rows = []
+        for row in batch.rows:
+            values = {target: row.values.get(source, "") for target, source in mapping.items()}
+            if any(value == "" for value in values.values()):
+                raise ValueError("Import row is missing a mapped source field.")
+            rows.append(ImportRow(row.row_number, MappingProxyType(values), content_hash(dict(values))))
+        return ImportBatch(batch.source, tuple(rows), ImportStatus.REVIEW)
 
     def import_csv(self, source_name: str, text: str) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip():
