@@ -46,6 +46,51 @@ class PayrollRun:
     corrects_run_id: str | None = None
 
 
+@dataclass(frozen=True)
+class PayrollFiling:
+    filing_id: str
+    form: str
+    jurisdiction: str
+    period_start: date
+    period_end: date
+    rule_id: str | None
+    status: str
+    reason: str | None = None
+
+
+class PayrollFilingBook:
+    _FORMS = {"W-2", "W-3", "W-4", "W-9", "1099", "1096", "940", "941", "944"}
+
+    def __init__(self):
+        self._filings = {}
+
+    def prepare(self, *, filing_id, form, jurisdiction, period_start, period_end,
+                rule_id, supported, reason=None):
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (filing_id, form, jurisdiction)):
+            raise PayrollError("Filing ID, form, and jurisdiction are required.")
+        if form.strip() not in self._FORMS:
+            raise PayrollError("Unsupported payroll form.")
+        if not isinstance(period_start, date) or not isinstance(period_end, date) or period_end < period_start:
+            raise PayrollError("A valid filing period is required.")
+        if filing_id in self._filings:
+            raise PayrollError("Filing ID already exists.")
+        if supported:
+            if not isinstance(rule_id, str) or not rule_id.strip():
+                raise PayrollError("Supported filings require an effective rule ID.")
+            status, filing_reason = "prepared", None
+            effective_rule = rule_id.strip()
+        else:
+            if not isinstance(reason, str) or not reason.strip():
+                raise PayrollError("Unavailable filings require a reason.")
+            status, filing_reason = "unavailable", reason.strip()
+            effective_rule = None
+        filing = PayrollFiling(filing_id.strip(), form.strip(), jurisdiction.strip(),
+                               period_start, period_end, effective_rule, status, filing_reason)
+        self._filings[filing.filing_id] = filing
+        return filing
+
+
 class PayrollRunBook:
     def __init__(self):
         self._runs = {}

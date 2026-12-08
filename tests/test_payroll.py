@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from aera.payroll import PayrollCalculator, PayrollError
+from aera.payroll import PayrollCalculator, PayrollError, PayrollFilingBook
 
 
 class PayrollTests(unittest.TestCase):
@@ -35,6 +35,14 @@ class PayrollTests(unittest.TestCase):
         correction = book.correct("run-1", "run-2", "90.00", "72.00", "rule-1")
         self.assertEqual(correction.corrects_run_id, "run-1")
         self.assertEqual(book.get("run-1").net, "80.00")
+
+    def test_unsupported_statutory_filing_is_explicitly_unavailable(self):
+        filing = PayrollFilingBook().prepare(
+            filing_id="filing-1", form="941", jurisdiction="US-Federal",
+            period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+            rule_id="", supported=False, reason="No authoritative fixture loaded")
+        self.assertEqual(filing.status, "unavailable")
+        self.assertEqual(filing.reason, "No authoritative fixture loaded")
 
 
 if __name__ == "__main__":
