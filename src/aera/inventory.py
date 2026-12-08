@@ -19,6 +19,14 @@ def _decimal(value, label, positive=False):
     return number
 
 
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 class InventoryBook:
     def __init__(self):
         self._items = {}
@@ -97,14 +105,14 @@ class InventoryBook:
             else:
                 item["receipt_cost"] += Decimal(row["quantity"]) * Decimal(row["unit_cost"])
         issued_cost = sum((values["issued_cost"] for values in by_item.values()), Decimal("0"))
-        return {"job_id": key, "issued_quantity": format(issued, "f"),
-                "receipt_cost": format(receipt_cost, "f"), "movement_count": len(movements),
-                "issued_cost": format(issued_cost, "f"),
-                "source_ids": tuple(row["source_id"] for row in movements),
-                "items": {item_id: {"issued_quantity": format(values["issued_quantity"], "f"),
-                                     "receipt_cost": format(values["receipt_cost"], "f"),
-                                     "issued_cost": format(values["issued_cost"], "f")}
-                          for item_id, values in sorted(by_item.items())}}
+        return _freeze({"job_id": key, "issued_quantity": format(issued, "f"),
+                        "receipt_cost": format(receipt_cost, "f"), "movement_count": len(movements),
+                        "issued_cost": format(issued_cost, "f"),
+                        "source_ids": tuple(row["source_id"] for row in movements),
+                        "items": {item_id: {"issued_quantity": format(values["issued_quantity"], "f"),
+                                             "receipt_cost": format(values["receipt_cost"], "f"),
+                                             "issued_cost": format(values["issued_cost"], "f")}
+                                  for item_id, values in sorted(by_item.items())}})
 
     def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None, job_id=None):
         values = (movement_id, item_id, source_id)

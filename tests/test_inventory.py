@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 
 from aera.inventory import InventoryBook, InventoryError
 
@@ -33,6 +34,9 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(summary["issued_quantity"], "3")
         self.assertEqual(summary["receipt_cost"], "50.00")
         self.assertEqual(summary["issued_cost"], "15.00")
+        self.assertIsInstance(summary, MappingProxyType)
+        with self.assertRaises(TypeError):
+            summary["items"]["item-1"]["issued_cost"] = "tampered"
         self.assertEqual(summary["movement_count"], 2)
         self.assertEqual(summary["items"]["item-1"],
                          {"issued_quantity": "3", "receipt_cost": "50.00", "issued_cost": "15.00"})
