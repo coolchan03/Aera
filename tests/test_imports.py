@@ -202,6 +202,8 @@ class ImportInboxTests(unittest.TestCase):
         inbox = ImportInbox()
         self.assertEqual(inbox.recognize_format("bank.qfx", b"<OFX>"), "qfx")
         self.assertEqual(inbox.recognize_format("report.bin", b"%PDF-1.7"), "pdf")
+        self.assertEqual(inbox.recognize_format_details("bank.qfx", b"<OFX>")['confidence'], "extension")
+        self.assertEqual(inbox.recognize_format_details("report.bin", b"%PDF-1.7")['score'], 0.99)
         with self.assertRaises(ValueError):
             inbox.recognize_format("unknown.bin", b"data")
 

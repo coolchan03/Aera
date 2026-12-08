@@ -136,20 +136,24 @@ class ImportInbox:
         return {"source": batch.source.identity, "rows": tuple(rows)}
 
     def recognize_format(self, source_name, content):
+        return self.recognize_format_details(source_name, content)["format"]
+
+    def recognize_format_details(self, source_name, content):
+        """Return deterministic format recognition evidence for review UIs."""
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes):
             raise ValueError("A source name and byte content are required.")
         suffix = source_name.lower().rsplit(".", 1)[-1] if "." in source_name else ""
         if suffix in {"csv", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf"}:
-            return suffix
+            return {"format": suffix, "confidence": "extension", "score": 0.95}
         if content.startswith(b"%PDF-"):
-            return "pdf"
+            return {"format": "pdf", "confidence": "signature", "score": 0.99}
         if content.lstrip().startswith(b"<OFX"):
-            return "ofx"
+            return {"format": "ofx", "confidence": "signature", "score": 0.99}
         raise ValueError("Import format could not be recognized.")
 
     def import_content(self, source_name, content):
         """Recognize and route a file import into the review-only inbox."""
-        format_name = self.recognize_format(source_name, content)
+        format_name = self.recognize_format_details(source_name, content)["format"]
         if format_name in {"xlsx", "pdf"}:
             return getattr(self, f"import_{format_name}")(source_name, content)
         try:
