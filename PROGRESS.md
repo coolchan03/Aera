@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 normalized employee lookup
+
+Employee lookup now normalizes and validates IDs consistently with the rest of the employee lifecycle API. Regression coverage verifies whitespace-normalized retrieval. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll directory access
 
 Payroll employee and direct-deposit books now expose deterministic directory views for lifecycle and consent review without exposing account numbers or mutable internal state. Regression coverage verifies both accessors. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -52,7 +52,9 @@ class EmployeeBook:
         return updated
 
     def get(self, employee_id):
-        employee = self._employees.get(employee_id)
+        if not isinstance(employee_id, str) or not employee_id.strip():
+            raise PayrollError("Employee ID is required.")
+        employee = self._employees.get(employee_id.strip())
         if employee is None:
             raise PayrollError("Employee was not found.")
         return employee

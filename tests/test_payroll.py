@@ -61,7 +61,7 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(employee.source_id, "employee-source-1")
         self.assertEqual(book.employees, (employee,))
         self.assertEqual(book.deactivate("employee-1").status, "inactive")
-        self.assertEqual(book.get("employee-1").status, "inactive")
+        self.assertEqual(book.get(" employee-1 ").status, "inactive")
 
     def test_employee_ids_normalize_and_sources_cannot_be_reused(self):
         book = EmployeeBook()
