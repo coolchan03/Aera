@@ -11,6 +11,7 @@ class BankFeedTests(unittest.TestCase):
         first = book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1", sync_id="sync-1", transactions=transactions)
         second = book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1", sync_id="sync-1", transactions=transactions)
         self.assertEqual(first, second)
+        self.assertEqual(book.syncs, (first,))
 
     def test_changed_sync_content_is_rejected(self):
         book = BankFeedBook()

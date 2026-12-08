@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 bank-feed sync history
+
+Bank-feed records now expose deterministic retained sync history alongside discrepancy and statement histories. Regression coverage verifies idempotent sync retention. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 Taxora transfer hash verification
 
 Taxora transfer packages now have a fail-closed verifier for the embedded canonical content hash, in addition to the hash builder. Regression coverage verifies valid packages and tampered-content rejection. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

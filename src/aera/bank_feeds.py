@@ -30,6 +30,10 @@ class BankFeedBook:
         return tuple(self._comparisons)
 
     @property
+    def syncs(self):
+        return tuple(self._syncs[key] for key in sorted(self._syncs))
+
+    @property
     def statement_history(self):
         return tuple(self._statements)
 
