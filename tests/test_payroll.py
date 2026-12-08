@@ -165,6 +165,19 @@ class PayrollTests(unittest.TestCase):
         with self.assertRaises(PayrollError):
             book.approve("run-1", "reviewer-2")
 
+    def test_approved_payroll_runs_can_record_one_exact_payment(self):
+        book = PayrollCalculator().runs()
+        book.record("run-1", "employee-1", "80.00", "70.00", "rule-1")
+        book.approve("run-1", "reviewer-1")
+        payment = book.record_payment("run-1", "70.00", "payment-source-1")
+        self.assertEqual(payment.amount, "70.00")
+        self.assertEqual(payment.source_id, "payment-source-1")
+        self.assertEqual(book.payments, (payment,))
+        with self.assertRaises(PayrollError):
+            book.record_payment("run-1", "70.00", "payment-source-2")
+        with self.assertRaises(PayrollError):
+            PayrollCalculator().runs().record_payment("missing", "70.00", "payment-source-3")
+
 
 if __name__ == "__main__":
     unittest.main()

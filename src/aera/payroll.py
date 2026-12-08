@@ -184,6 +184,13 @@ class PayrollRun:
 
 
 @dataclass(frozen=True)
+class PayrollPayment:
+    run_id: str
+    amount: str
+    source_id: str
+
+
+@dataclass(frozen=True)
 class PayrollFiling:
     filing_id: str
     form: str
@@ -253,10 +260,16 @@ class PayrollRunBook:
         self._runs = {}
         self._sources = set()
         self._history = {}
+        self._payments = {}
+        self._payment_sources = set()
 
     @property
     def runs(self):
         return tuple(self._runs[key] for key in sorted(self._runs))
+
+    @property
+    def payments(self):
+        return tuple(self._payments[key] for key in sorted(self._payments))
 
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None, source_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
@@ -302,6 +315,25 @@ class PayrollRunBook:
         self._runs[run.run_id] = approved
         self._history[run.run_id] = self._history[run.run_id] + (approved,)
         return approved
+
+    def record_payment(self, run_id, amount, source_id):
+        run = self.get(run_id)
+        if run.status != "approved":
+            raise PayrollError("Only approved payroll runs can be paid.")
+        if run_id in self._payments:
+            raise PayrollError("Payroll run payment was already recorded.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise PayrollError("A payroll payment source ID is required.")
+        source_key = source_id.strip()
+        if source_key in self._payment_sources:
+            raise PayrollError("Payroll payment source ID was already recorded.")
+        payment_value = _money(amount, "Payroll payment")
+        if payment_value != _money(run.net, "Net pay"):
+            raise PayrollError("Payroll payment must equal the approved net pay.")
+        payment = PayrollPayment(run_id, _format(payment_value), source_key)
+        self._payments[run_id] = payment
+        self._payment_sources.add(source_key)
+        return payment
 
     def corrections(self, run_id):
         self.get(run_id)

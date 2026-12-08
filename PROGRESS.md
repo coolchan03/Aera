@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 payroll payments
+
+Approved payroll runs can now retain one exact payment record linked to a source ID. Payments are rejected for missing runs, unapproved runs, mismatched amounts, duplicate runs, and reused payment sources. Regression coverage verifies the approved-run payment path. Full verification passes 362 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll run approvals
 
 Payroll runs now begin in an explicit draft state and require a named approval before they can be treated as approved. Approval transitions retain immutable run history and reject repeat approval or missing approver identity. Regression coverage verifies the state transition and history. Full verification passes 361 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
