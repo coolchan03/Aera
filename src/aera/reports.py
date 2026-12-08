@@ -102,6 +102,20 @@ class ReportEngine:
         denominator = report.trial_balance.get(denominator_account.strip(), "0")
         return safe_ratio(numerator, denominator)
 
+    @staticmethod
+    def compare(report, baseline):
+        if not isinstance(report, ReportSnapshot) or not isinstance(baseline, ReportSnapshot):
+            raise ReportError("Report snapshots are required.")
+        if (report.basis, report.period_start, report.period_end) != (
+                baseline.basis, baseline.period_start, baseline.period_end):
+            raise ReportError("Report snapshots must share basis and period identity.")
+        accounts = sorted(set(report.trial_balance) | set(baseline.trial_balance))
+        return {account: {"current": _fmt(_money(report.trial_balance.get(account, "0"))),
+                          "baseline": _fmt(_money(baseline.trial_balance.get(account, "0"))),
+                          "change": _fmt(_money(report.trial_balance.get(account, "0")) -
+                                         _money(baseline.trial_balance.get(account, "0")))}
+                for account in accounts}
+
     def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None,
               filters=None, group_by=()):
         if basis not in {"cash", "accrual", "tax"}:

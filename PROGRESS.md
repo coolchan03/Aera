@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 report snapshot comparisons
+
+ReportEngine now compares snapshots by account with exact-decimal changes, requiring shared basis and period identity before comparison. Regression coverage verifies account deltas and mismatched-identity rejection. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 safe report ratios
 
 ReportEngine now exposes exact-decimal snapshot ratios by account, reusing finite-value and zero-denominator validation. Regression coverage verifies a valid ratio and failed missing/zero denominator handling. Full verification passes 336 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

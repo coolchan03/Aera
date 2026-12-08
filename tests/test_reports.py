@@ -106,6 +106,19 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             ReportEngine.ratio(report, "sales", "missing")
 
+    def test_snapshot_comparison_requires_shared_identity(self):
+        engine = ReportEngine()
+        baseline = engine.build((SourcePosting("cash", "ASSET", "10.00", date(2026, 1, 1),
+                                                "base", "cash"),),
+                                basis="cash", generation=1, book_hash="a" * 64)
+        current = engine.build((SourcePosting("cash", "ASSET", "15.00", date(2026, 1, 1),
+                                               "current", "cash"),),
+                               basis="cash", generation=2, book_hash="b" * 64)
+        self.assertEqual(ReportEngine.compare(current, baseline)["cash"]["change"], "5.00")
+        other = engine.build((), basis="accrual", generation=2, book_hash="b" * 64)
+        with self.assertRaises(ReportError):
+            ReportEngine.compare(current, other)
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):
