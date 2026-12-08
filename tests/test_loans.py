@@ -18,6 +18,15 @@ class LoanTests(unittest.TestCase):
         with self.assertRaises(AttributeError):
             loan.payments.append(payment)
 
+    def test_payment_can_retain_unique_source_evidence(self):
+        loan = LoanSchedule("loan-1", "1000.00", "0.00", 12)
+        payment = loan.apply_payment(date(2026, 12, 1), "100.00", "payment-1",
+                                     source_id="statement-source-1")
+        self.assertEqual(payment.source_id, "statement-source-1")
+        with self.assertRaises(LoanError):
+            loan.apply_payment(date(2026, 12, 2), "100.00", "payment-2",
+                               source_id="statement-source-1")
+
     def test_extra_principal_is_explicit_and_cannot_exceed_balance(self):
         loan = LoanSchedule("loan-1", "100.00", "0.00", 12)
         payment = loan.apply_payment(date(2026, 12, 1), "25.00", "payment-1", extra_principal="5.00")

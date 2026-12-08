@@ -36,6 +36,7 @@ class LoanPayment:
     extra_principal: str
     fee: str = "0"
     escrow: str = "0"
+    source_id: str | None = None
 
 
 class LoanSchedule:
@@ -54,6 +55,7 @@ class LoanSchedule:
         self.assumptions = MappingProxyType({"annual_rate_percent": annual_rate_percent,
                                              "periods_per_year": str(periods_per_year)})
         self._payments = []
+        self._payment_sources = set()
 
     @property
     def rate_history(self):
@@ -115,7 +117,7 @@ class LoanSchedule:
         return _format(self._principal)
 
     def apply_payment(self, payment_date, amount, payment_id, *, extra_principal="0",
-                      fee="0", escrow="0"):
+                      fee="0", escrow="0", source_id=None):
         if not isinstance(payment_date, date) or not isinstance(payment_id, str) or not payment_id.strip():
             raise LoanError("Payment date and ID are required.")
         payment = _decimal(amount, "Payment")
@@ -124,8 +126,13 @@ class LoanSchedule:
         extra = _decimal(extra_principal, "Extra principal")
         payment_fee = _decimal(fee, "Fee")
         payment_escrow = _decimal(escrow, "Escrow")
+        source_key = source_id.strip() if isinstance(source_id, str) else source_id
+        if source_id is not None and (not isinstance(source_id, str) or not source_key):
+            raise LoanError("Payment source ID must be nonempty when supplied.")
         if any(record.payment_id == payment_id.strip() for record in self._payments):
             raise LoanError("Payment ID was already applied.")
+        if source_key is not None and source_key in self._payment_sources:
+            raise LoanError("Payment source ID was already recorded.")
         effective_rate = self._rate
         for record in self._rate_history:
             if record["effective_on"] <= payment_date:
@@ -141,6 +148,8 @@ class LoanSchedule:
         self._principal -= principal_reduction
         record = LoanPayment(payment_id.strip(), payment_date, _format(payment),
                              _format(interest), _format(principal_reduction), _format(extra),
-                             _format(payment_fee), _format(payment_escrow))
+                             _format(payment_fee), _format(payment_escrow), source_key)
         self._payments.append(record)
+        if source_key is not None:
+            self._payment_sources.add(source_key)
         return record
