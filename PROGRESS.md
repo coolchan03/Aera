@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 payroll control correction
+
+Fixed `DirectDepositBook.deactivate` to update the direct-deposit record rather than referencing an unrelated employee collection, and added an explicit net-pay-not-above-gross invariant to payroll run records. Regression coverage now verifies deactivation and rejects invalid run totals. Full verification follows after this correction; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 check register controls
 
 Added `src/aera/checks.py` with non-posting check records, unique numbering, positive-pay export records, explicit issued-to-cleared/void status changes, and actor/reason-attributed reprint history. Invalid amounts, duplicate numbers, unsupported transitions, and missing evidence fail closed. Full verification passes 219 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -58,12 +58,18 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(employee.source_id, "employee-source-1")
 
     def test_direct_deposit_retains_token_only_and_requires_consent(self):
-        deposit = DirectDepositBook().add(
+        book = DirectDepositBook()
+        deposit = book.add(
             "employee-1", "bank-token-1", "deposit-source-1", consented=True)
         self.assertEqual(deposit.destination_token, "bank-token-1")
         self.assertNotIn("account", deposit.__dict__)
+        self.assertEqual(book.deactivate("employee-1").status, "deactivated")
         with self.assertRaises(PayrollError):
             DirectDepositBook().add("employee-1", "bank-token-1", "source", consented=False)
+
+    def test_payroll_run_rejects_net_above_gross(self):
+        with self.assertRaises(PayrollError):
+            PayrollCalculator().runs().record("run-1", "employee-1", "80.00", "80.01", "rule-1")
 
 
 if __name__ == "__main__":

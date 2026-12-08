@@ -58,11 +58,12 @@ class DirectDepositBook:
         return deposit
 
     def deactivate(self, employee_id):
-        employee = self._employees.get(employee_id)
-        if employee is None:
-            raise PayrollError("Employee was not found.")
-        updated = Employee(employee.employee_id, employee.name, "inactive", employee.source_id)
-        self._employees[employee.employee_id] = updated
+        deposit = self._deposits.get(employee_id)
+        if deposit is None:
+            raise PayrollError("Direct-deposit destination was not found.")
+        updated = DirectDeposit(deposit.employee_id, deposit.destination_token,
+                                deposit.source_id, "deactivated")
+        self._deposits[deposit.employee_id] = updated
         return updated
 
     def get(self, employee_id):
@@ -162,8 +163,10 @@ class PayrollRunBook:
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
             raise PayrollError("Payroll run identifiers and rule ID are required.")
-        _money(gross, "Gross pay")
-        _money(net, "Net pay")
+        gross_value = _money(gross, "Gross pay")
+        net_value = _money(net, "Net pay")
+        if net_value > gross_value:
+            raise PayrollError("Net pay cannot exceed gross pay.")
         if run_id in self._runs:
             raise PayrollError("Payroll run ID already exists.")
         run = PayrollRun(run_id.strip(), employee_id.strip(), gross, net, rule_id.strip(), corrects_run_id)
