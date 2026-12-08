@@ -1,0 +1,71 @@
+"""Scoped governmental-fund and government-wide reconciliation records."""
+from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
+
+
+class GovernmentError(ValueError):
+    pass
+
+
+def _money(value):
+    if not isinstance(value, str):
+        raise GovernmentError("Government amounts must be exact decimal strings.")
+    try:
+        number = Decimal(value)
+    except InvalidOperation as error:
+        raise GovernmentError("Government amount is invalid.") from error
+    if not number.is_finite() or number < 0:
+        raise GovernmentError("Government amount must be nonnegative and finite.")
+    return number
+
+
+class GovernmentBook:
+    def __init__(self):
+        self._funds = {}
+        self._activities = {}
+
+    def add_fund(self, fund_id, name, fund_type):
+        if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
+            raise GovernmentError("Fund ID and name are required.")
+        if fund_type not in {"governmental", "proprietary", "fiduciary"}:
+            raise GovernmentError("Government fund type is unsupported.")
+        key = fund_id.strip()
+        if key in self._funds:
+            raise GovernmentError("Fund ID already exists.")
+        self._funds[key] = MappingProxyType({"fund_id": key, "name": name.strip(),
+                                             "fund_type": fund_type, "basis": "modified_accrual" if fund_type == "governmental" else "accrual"})
+        return self._funds[key]
+
+    def record_activity(self, activity_id, fund_id, account, amount, source_id):
+        values = (activity_id, fund_id, account, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise GovernmentError("Activity, fund, account, and source IDs are required.")
+        activity_key, fund_key = activity_id.strip(), fund_id.strip()
+        if fund_key not in self._funds or activity_key in self._activities:
+            raise GovernmentError("Fund was not found or activity ID already exists.")
+        value = _money(amount)
+        record = {"activity_id": activity_key, "fund_id": fund_key, "account": account.strip(),
+                  "amount": format(value, "f"), "source_id": source_id.strip()}
+        self._activities[activity_key] = record
+        return MappingProxyType(dict(record))
+
+    def reconcile_government_wide(self, fund_id, government_wide_accounts, conversion_source_id):
+        fund_key = fund_id.strip() if isinstance(fund_id, str) else fund_id
+        if fund_key not in self._funds:
+            raise GovernmentError("Fund was not found.")
+        if not isinstance(conversion_source_id, str) or not conversion_source_id.strip() or not isinstance(government_wide_accounts, dict):
+            raise GovernmentError("Government-wide conversion evidence is required.")
+        fund_totals = {}
+        source_ids = []
+        for activity in self._activities.values():
+            if activity["fund_id"] != fund_key:
+                continue
+            fund_totals[activity["account"]] = fund_totals.get(activity["account"], Decimal("0")) + Decimal(activity["amount"])
+            source_ids.append(activity["source_id"])
+        converted = {account.strip(): _money(amount) for account, amount in government_wide_accounts.items()
+                     if isinstance(account, str) and account.strip()}
+        if set(converted) != set(fund_totals) or any(converted[key] != fund_totals[key] for key in fund_totals):
+            raise GovernmentError("Government-wide conversion does not reconcile to fund activity.")
+        source_ids.append(conversion_source_id.strip())
+        return {"status": "reconciled", "fund_id": fund_key,
+                "source_ids": tuple(source_ids), "basis": self._funds[fund_key]["basis"]}

@@ -1,0 +1,26 @@
+import unittest
+
+from aera.government import GovernmentBook, GovernmentError
+
+
+class GovernmentTests(unittest.TestCase):
+    def test_modified_accrual_fund_and_government_wide_reconciliation_retain_sources(self):
+        book = GovernmentBook()
+        book.add_fund("general", "General Fund", "governmental")
+        book.record_activity("activity-1", "general", "revenue", "100.00", "source-1")
+        result = book.reconcile_government_wide("general", {"revenue": "100.00"}, "conversion-1")
+        self.assertEqual(result["status"], "reconciled")
+        self.assertEqual(result["source_ids"], ("source-1", "conversion-1"))
+
+    def test_unmatched_conversion_and_invalid_fund_type_fail_closed(self):
+        book = GovernmentBook()
+        with self.assertRaises(GovernmentError):
+            book.add_fund("general", "General", "business")
+        book.add_fund("general", "General", "governmental")
+        book.record_activity("activity-1", "general", "revenue", "100.00", "source-1")
+        with self.assertRaises(GovernmentError):
+            book.reconcile_government_wide("general", {"revenue": "99.00"}, "conversion-1")
+
+
+if __name__ == "__main__":
+    unittest.main()

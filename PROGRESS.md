@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 governmental fund reconciliation boundary
+
+Added `src/aera/government.py` with explicit governmental/proprietary/fiduciary fund types, modified-accrual policy for governmental funds, source-backed activities, and government-wide reconciliation checks. Unsupported fund types and unmatched conversions fail closed; this is a scoped boundary, not a claim of complete governmental accounting compliance. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 inventory and job-cost boundary
 
 Added `src/aera/inventory.py` with source-backed item records, receipt/issue movements, exact quantities and unit costs, job links, quantity-on-hand tracking, and negative-stock protection. Duplicate movement/source IDs and unknown items fail closed; this is a scoped inventory boundary, not a claim of complete costing or valuation policy coverage. Full verification passes 249 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
