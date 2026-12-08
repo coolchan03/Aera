@@ -128,9 +128,9 @@ class CompanyService:
             sections=sections,
         )
 
-    def prepare_taxora_adjustment(self, path, proposal):
+    def prepare_taxora_adjustment(self, path, proposal, *, permissions=None):
         checked = validate_adjustment_proposal(proposal)
-        snapshot, native = self.inspect(path)
+        snapshot, native = self.inspect(path, permissions=permissions)
         if checked["company_id"] != snapshot.metadata["company_id"]:
             raise TaxoraContractError("Adjustment company does not match the company file.")
         if checked["source_company_generation"] != snapshot.generation:
@@ -144,7 +144,7 @@ class CompanyService:
 
     def post_taxora_adjustment(self, path, proposal, *, actor, approved=False, permissions=None):
         checked = validate_adjustment_proposal(proposal)
-        self.prepare_taxora_adjustment(path, checked)
+        self.prepare_taxora_adjustment(path, checked, permissions=permissions)
         command = command_from_dict(checked["journal"])
         return self.post(path, command,
                          expected_generation=checked["source_company_generation"],

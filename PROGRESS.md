@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 scoped Taxora preparation
+
+Taxora adjustment preparation now threads company-scoped view authorization through the service inspection boundary, preventing cross-company proposal validation reads. Regression coverage verifies preparation denial for an out-of-scope viewer. Full verification passes 358 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 scoped import review summaries
 
 Import review summaries now accept optional permission scopes, completing company-scoped authorization for review-state reads alongside row review, approved-row export, and reversal. Regression coverage verifies cross-company summary denial. Full verification passes 357 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
