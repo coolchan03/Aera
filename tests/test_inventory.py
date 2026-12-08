@@ -30,9 +30,10 @@ class InventoryTests(unittest.TestCase):
         summary = book.job_summary("job-1")
         self.assertEqual(summary["issued_quantity"], "3")
         self.assertEqual(summary["receipt_cost"], "50.00")
+        self.assertEqual(summary["issued_cost"], "15.00")
         self.assertEqual(summary["movement_count"], 2)
         self.assertEqual(summary["items"]["item-1"],
-                         {"issued_quantity": "3", "receipt_cost": "50.00"})
+                         {"issued_quantity": "3", "receipt_cost": "50.00", "issued_cost": "15.00"})
 
     def test_job_summary_separates_multiple_items(self):
         book = InventoryBook()

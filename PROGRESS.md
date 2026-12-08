@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 FIFO job costing
+
+Inventory job summaries now calculate FIFO cost of issued inventory in addition to receipt cost, including per-item issued cost and total issued cost. Regression coverage verifies consumed-cost reporting. Full verification passes 320 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 government reconciliation idempotency
 
 Government-wide reconciliation now rejects repeated conversion of the same unchanged fund activity snapshot, preserving one authoritative reconciliation history entry per fund state. Regression coverage verifies duplicate conversion rejection. Full verification passes 320 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

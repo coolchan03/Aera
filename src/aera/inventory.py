@@ -52,19 +52,47 @@ class InventoryBook:
         issued = sum((Decimal(row["quantity"]) for row in movements if row["kind"] == "issue"), Decimal("0"))
         receipt_cost = sum((Decimal(row["quantity"]) * Decimal(row["unit_cost"])
                             for row in movements if row["kind"] == "receipt"), Decimal("0"))
+        layers = {}
+        issued_cost_by_movement = {}
+        for row in self._movements.values():
+            item_layers = layers.setdefault(row["item_id"], [])
+            quantity = Decimal(row["quantity"])
+            if row["kind"] == "receipt":
+                item_layers.append([quantity, Decimal(row["unit_cost"])])
+                continue
+            remaining = quantity
+            cost = Decimal("0")
+            while remaining:
+                if not item_layers:
+                    raise InventoryError("Inventory cost layers are unavailable.")
+                layer_quantity, layer_cost = item_layers[0]
+                consumed = min(remaining, layer_quantity)
+                cost += consumed * layer_cost
+                layer_quantity -= consumed
+                remaining -= consumed
+                if layer_quantity:
+                    item_layers[0][0] = layer_quantity
+                else:
+                    item_layers.pop(0)
+            issued_cost_by_movement[row["movement_id"]] = cost
         by_item = {}
         for row in movements:
             item = by_item.setdefault(row["item_id"], {"issued_quantity": Decimal("0"),
-                                                        "receipt_cost": Decimal("0")})
+                                                        "receipt_cost": Decimal("0"),
+                                                        "issued_cost": Decimal("0")})
             if row["kind"] == "issue":
                 item["issued_quantity"] += Decimal(row["quantity"])
+                item["issued_cost"] += issued_cost_by_movement[row["movement_id"]]
             else:
                 item["receipt_cost"] += Decimal(row["quantity"]) * Decimal(row["unit_cost"])
+        issued_cost = sum((values["issued_cost"] for values in by_item.values()), Decimal("0"))
         return {"job_id": key, "issued_quantity": format(issued, "f"),
                 "receipt_cost": format(receipt_cost, "f"), "movement_count": len(movements),
+                "issued_cost": format(issued_cost, "f"),
                 "source_ids": tuple(row["source_id"] for row in movements),
                 "items": {item_id: {"issued_quantity": format(values["issued_quantity"], "f"),
-                                     "receipt_cost": format(values["receipt_cost"], "f")}
+                                     "receipt_cost": format(values["receipt_cost"], "f"),
+                                     "issued_cost": format(values["issued_cost"], "f")}
                           for item_id, values in sorted(by_item.items())}}
 
     def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None, job_id=None):
