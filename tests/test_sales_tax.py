@@ -12,6 +12,12 @@ class SalesTaxTests(unittest.TestCase):
         self.assertEqual(result.tax, "8.25")
         self.assertEqual(result.rule_id, "TX:2026-01")
 
+    def test_sales_and_use_tax_type_is_retained(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1))
+        result = book.calculate("TX", "100.00", date(2026, 12, 1), tax_type="use")
+        self.assertEqual(result.tax_type, "use")
+
     def test_exemption_requires_reason_and_produces_zero_tax(self):
         book = SalesTaxBook()
         book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1))

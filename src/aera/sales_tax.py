@@ -42,6 +42,7 @@ class TaxResult:
     jurisdiction: str
     rule_id: str
     exemption_reason: str | None
+    tax_type: str = "sales"
 
 
 @dataclass(frozen=True)
@@ -84,10 +85,13 @@ class SalesTaxBook:
         self._rules[rule.jurisdiction].sort(key=lambda item: item.effective_on)
         return rule
 
-    def calculate(self, jurisdiction, taxable_amount, on_date, *, exemption_reason=None, require_nexus=False):
+    def calculate(self, jurisdiction, taxable_amount, on_date, *, exemption_reason=None,
+                  require_nexus=False, tax_type="sales"):
         if not isinstance(on_date, date):
             raise TaxRuleError("Calculation date is required.")
         amount = _decimal(taxable_amount, "Taxable amount")
+        if tax_type not in {"sales", "use"}:
+            raise TaxRuleError("Tax type must be sales or use.")
         if require_nexus and not any(item.effective_on <= on_date for item in self._nexus.get(jurisdiction, ())):
             raise TaxRuleError("No effective nexus evidence is available for this jurisdiction and date.")
         rules = [rule for rule in self._rules.get(jurisdiction, ()) if rule.effective_on <= on_date]
@@ -98,7 +102,8 @@ class SalesTaxBook:
             raise TaxRuleError("Exemption reason must be nonempty.")
         tax = Decimal("0") if exemption_reason else (amount * _decimal(rule.rate_percent, "Rate") / Decimal("100"))
         return TaxResult(format(amount, "f"), format(tax.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f"),
-                         rule.jurisdiction, rule.rule_id, exemption_reason.strip() if exemption_reason else None)
+                         rule.jurisdiction, rule.rule_id, exemption_reason.strip() if exemption_reason else None,
+                         tax_type)
 
     def record_filing(self, jurisdiction, period, liability, payment, filed_on, source_id):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():

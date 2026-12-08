@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 sales-use tax classification continuation
+
+Added explicit `sales`/`use` tax type validation and retention in tax results. Effective-date rules, nexus requirements, exemptions, rounding, and filing history remain unchanged and source-backed.
+
+Verification: focused sales-tax tests passed (6); full discovery suite passed (212 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 vehicle actual-expense continuation
 
 Added dated, exact-decimal actual vehicle-expense records with source IDs and categories. Annual actual-expense summaries remain separate from mileage summaries, and duplicate source IDs are rejected to prevent double deductions.
