@@ -36,6 +36,23 @@ class ScheduleTests(unittest.TestCase):
             schedule.record(entry_id="release-1", entry_date=date(2026, 1, 2),
                             kind="release", amount="1.00", source_id="source-1")
 
+    def test_release_run_id_prevents_duplicate_scheduled_release(self):
+        schedule = PrepaidSchedule("prepaid-1", "100.00")
+        schedule.record(entry_id="release-1", entry_date=date(2026, 1, 31),
+                        kind="release", amount="10.00", source_id="release-1",
+                        run_id="2026-01")
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="release-2", entry_date=date(2026, 1, 31),
+                            kind="release", amount="10.00", source_id="release-2",
+                            run_id="2026-01")
+        self.assertEqual(schedule.balance, "90.00")
+
+    def test_run_id_is_only_required_to_be_nonempty_when_supplied(self):
+        with self.assertRaises(ScheduleError):
+            PrepaidSchedule("prepaid-1", "10.00").record(
+                entry_id="release-1", entry_date=date(2026, 1, 1), kind="release",
+                amount="1.00", source_id="source-1", run_id=" ")
+
 
 if __name__ == "__main__":
     unittest.main()

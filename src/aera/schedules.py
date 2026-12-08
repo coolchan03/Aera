@@ -38,6 +38,7 @@ class PrepaidSchedule:
         self._balance = self._opening_balance
         self._entries = {}
         self._sources = set()
+        self._release_runs = set()
 
     @property
     def balance(self):
@@ -47,7 +48,7 @@ class PrepaidSchedule:
     def entries(self):
         return tuple(self._entries.values())
 
-    def record(self, *, entry_id, entry_date, kind, amount, source_id):
+    def record(self, *, entry_id, entry_date, kind, amount, source_id, run_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (entry_id, kind, source_id)):
             raise ScheduleError("Entry ID, kind, and source ID are required.")
         if kind not in {"addition", "release", "reversal"} or not isinstance(entry_date, date):
@@ -59,6 +60,11 @@ class PrepaidSchedule:
         source_key = source_id.strip()
         if source_key in self._sources:
             raise ScheduleError("Schedule source ID was already recorded.")
+        run_key = run_id.strip() if isinstance(run_id, str) else run_id
+        if run_id is not None and (not isinstance(run_id, str) or not run_key):
+            raise ScheduleError("Schedule run ID must be a nonempty string.")
+        if kind == "release" and run_key is not None and run_key in self._release_runs:
+            raise ScheduleError("Schedule release run was already recorded.")
         delta = value if kind == "addition" or kind == "reversal" else -value
         if self._balance + delta < 0:
             raise ScheduleError("Schedule release exceeds available balance.")
@@ -66,6 +72,8 @@ class PrepaidSchedule:
         entry = ScheduleEntry(entry_key, entry_date, kind, format(value, "f"), source_key)
         self._entries[entry.entry_id] = entry
         self._sources.add(source_key)
+        if kind == "release" and run_key is not None:
+            self._release_runs.add(run_key)
         return entry
 
     def balance_as_of(self, as_of):

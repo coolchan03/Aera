@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 scheduled-release run guards
+
+Prepaid schedules now accept an optional release run identity and reject duplicate recurring-release runs while retaining existing source and balance safeguards. Regression coverage verifies duplicate-run rejection and run-ID validation. Full verification passes 317 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 close checklist finalization
 
 Close checklists now support explicit finalization after every task is complete, retain that state in history, and reject later mutation. Regression coverage verifies incomplete-finalization rejection, idempotent finalization, and the mutation lock. Full verification passes 315 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
