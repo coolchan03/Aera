@@ -32,6 +32,49 @@ def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
+def repair_package_hardlinks(msys, cache, evidence):
+    """Materialize package hard links as regular files for exFAT staging."""
+    repaired = []
+    tar = shutil.which("tar") or "tar"
+    for archive in sorted(cache.iterdir()):
+        if not archive.name.endswith((".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz")):
+            continue
+        archive_arg = str(archive)
+        listing = subprocess.run([str(tar), "-tvf", archive_arg], capture_output=True,
+                                 text=True, check=True).stdout.splitlines()
+        hardlinks = {}
+        for line in listing:
+            if " link to " not in line:
+                continue
+            left, target = line.split(" link to ", 1)
+            name = left.rsplit(None, 1)[-1]
+            hardlinks[name] = target.strip()
+        for name in sorted(hardlinks):
+            resolved = name
+            seen = set()
+            while resolved in hardlinks:
+                if resolved in seen:
+                    raise RuntimeError("Cyclic package hard-link entry: " + name)
+                seen.add(resolved)
+                resolved = hardlinks[resolved]
+            destination = msys / name
+            if destination.exists() and destination.stat().st_size:
+                continue
+            source = msys / resolved
+            if not source.parent.exists():
+                source.parent.mkdir(parents=True, exist_ok=True)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            content = subprocess.run([str(tar), "-xOf", archive_arg, resolved],
+                                     capture_output=True, check=True).stdout
+            if not content:
+                raise RuntimeError("Package hard-link target has no content: " + resolved)
+            destination.write_bytes(content)
+            repaired.append(str(destination))
+    (evidence / "05b-hardlink-repair.json").write_text(
+        json.dumps({"repaired": repaired, "count": len(repaired)}, indent=2) + "\n",
+        encoding="utf-8")
+    return repaired
+
 def verify_source(archive, source):
     if digest(archive) != SOURCE_SHA:
         raise RuntimeError("Source archive differs from its published SHA256")
@@ -196,6 +239,7 @@ def main():
     elif not lock_file.exists():
         raise RuntimeError("No toolchain lock exists; first provision requires --provision")
     shell("06-package-inventory", "pacman -Q")
+    repair_package_hardlinks(msys, cache, evidence)
     inventory = dict(line.split(maxsplit=1) for line in (evidence / "06-package-inventory.log").read_text(encoding="utf-8").splitlines() if line.strip())
     if args.provision:
         files = [p for p in sorted(cache.iterdir()) if p.name.endswith((".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz"))]
