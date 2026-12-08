@@ -53,15 +53,19 @@ class AttachmentBook:
         """Return an authorized immutable-in-practice export for backup workflows."""
         company_id = self._company_key(company_id)
         items = self.list(permissions=permissions, company_id=company_id)
-        return tuple(MappingProxyType({"attachment_id": item.attachment_id,
-                                       "kind": item.kind, "name": item.name,
-                                       "content_hash": item.content_hash,
-                                       "transaction_id": item.transaction_id,
-                                       "company_id": item.company_id,
-                                       "content": self.content(item.attachment_id,
-                                                               permissions=permissions,
-                                                               company_id=company_id)})
-                     for item in items)
+        exported = []
+        for item in items:
+            content = self.content(item.attachment_id, permissions=permissions,
+                                   company_id=company_id)
+            if hashlib.sha256(content).hexdigest() != item.content_hash:
+                raise AttachmentError("Attachment content hash does not match retained metadata.")
+            exported.append(MappingProxyType({"attachment_id": item.attachment_id,
+                                              "kind": item.kind, "name": item.name,
+                                              "content_hash": item.content_hash,
+                                              "transaction_id": item.transaction_id,
+                                              "company_id": item.company_id,
+                                              "content": content}))
+        return tuple(exported)
 
     def add(self, kind, name, content, transaction_id, *, permissions=None, company_id=None):
         company_id = self._company_key(company_id)

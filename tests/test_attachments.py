@@ -57,6 +57,13 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             exported[0]["name"] = "changed"
 
+    def test_export_fails_closed_on_content_hash_mismatch(self):
+        book = AttachmentBook()
+        item = book.add("receipt", "one.pdf", b"one", "txn-1")
+        book._content[item.attachment_id] = b"tampered"
+        with self.assertRaises(AttachmentError):
+            book.export()
+
     def test_attachment_mutation_requires_review_or_accounting_role(self):
         viewer = UserPermissions("viewer-1", Role.VIEWER)
         with self.assertRaises(PermissionDenied):
