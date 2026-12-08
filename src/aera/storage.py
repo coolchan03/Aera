@@ -67,6 +67,7 @@ def _revision(value):
 def _actor(value):
     if not isinstance(value, str) or not value.strip() or len(value) > 200:
         raise ValueError("An explicit actor is required.")
+    return value.strip()
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
@@ -214,7 +215,7 @@ class CompanyStore:
 
     def rename(self, name, *, actor, expected_generation):
         _revision(expected_generation)
-        _actor(actor)
+        actor = _actor(actor)
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise ValueError("Company name must contain 1 to 200 characters.")
         with self._write() as connection:
@@ -352,7 +353,7 @@ class CompanyStore:
                                              "payload": json.loads(row["payload"]), "updated_at": row["updated_at"]}
 
     def close_period(self, closed_through, *, actor, expected_generation):
-        _actor(actor)
+        actor = _actor(actor)
         _revision(expected_generation)
         if type(closed_through) is not date:
             raise ValueError("A calendar lock date is required.")

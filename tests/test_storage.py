@@ -144,5 +144,12 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.save_draft("bad", {"value": float("nan")}, 0)
 
+    def test_storage_audit_actors_are_normalized(self):
+        self.store.rename("Renamed", actor=" actor-1 ", expected_generation=0)
+        self.store.close_period(date(2026, 12, 31), actor=" actor-2 ", expected_generation=1)
+        events = self.store.audit_events()
+        self.assertEqual(events[-2]["actor"], "actor-1")
+        self.assertEqual(events[-1]["actor"], "actor-2")
+
 if __name__ == "__main__":
     unittest.main()
