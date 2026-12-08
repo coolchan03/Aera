@@ -40,6 +40,10 @@ class BudgetBook:
         self._versions = {}
         self._sources = set()
 
+    @property
+    def budgets(self):
+        return tuple(self._versions[key][-1] for key in sorted(self._versions))
+
     def save(self, budget_id, period_start, period_end, amounts, source_id):
         if not isinstance(budget_id, str) or not budget_id.strip() or not isinstance(source_id, str) or not source_id.strip():
             raise BudgetError("Budget and source IDs are required.")
