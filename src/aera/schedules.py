@@ -51,12 +51,13 @@ class PrepaidSchedule:
         if kind not in {"addition", "release", "reversal"} or not isinstance(entry_date, date):
             raise ScheduleError("Schedule entry type or date is invalid.")
         value = _money(amount, "Entry amount")
-        if entry_id in self._entries:
+        entry_key = entry_id.strip()
+        if entry_key in self._entries:
             raise ScheduleError("Entry ID already exists.")
         delta = value if kind == "addition" or kind == "reversal" else -value
         if self._balance + delta < 0:
             raise ScheduleError("Schedule release exceeds available balance.")
         self._balance += delta
-        entry = ScheduleEntry(entry_id.strip(), entry_date, kind, format(value, "f"), source_id.strip())
+        entry = ScheduleEntry(entry_key, entry_date, kind, format(value, "f"), source_id.strip())
         self._entries[entry.entry_id] = entry
         return entry
