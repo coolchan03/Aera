@@ -70,6 +70,9 @@ class ImportInboxTests(unittest.TestCase):
         summary = inbox.review_summary(batch.source.content_hash)
         self.assertEqual((summary["accepted"], summary["rejected"], summary["pending"]), (1, 0, 1))
         self.assertFalse(summary["complete"])
+        self.assertIsInstance(summary, MappingProxyType)
+        with self.assertRaises(TypeError):
+            summary["accepted"] = 99
         inbox.review_row(batch.source.content_hash, batch.rows[1].row_hash,
                          ImportDecision.REJECT, "reviewer")
         self.assertTrue(inbox.review_summary(batch.source.content_hash)["complete"])

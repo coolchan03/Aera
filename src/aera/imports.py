@@ -102,10 +102,10 @@ class ImportInbox:
         accepted = sum(decision.action == ImportDecision.ACCEPT for decision in decisions)
         rejected = sum(decision.action == ImportDecision.REJECT for decision in decisions)
         pending = len(batch.rows) - len(decisions)
-        return {"source_hash": source_hash, "status": batch.status,
-                "total_rows": len(batch.rows), "accepted": accepted,
-                "rejected": rejected, "pending": pending,
-                "complete": pending == 0}
+        return MappingProxyType({"source_hash": source_hash, "status": batch.status,
+                                 "total_rows": len(batch.rows), "accepted": accepted,
+                                 "rejected": rejected, "pending": pending,
+                                 "complete": pending == 0})
 
     def approved_rows(self, source_hash, *, permissions=None, company_id=None):
         if permissions is not None:
