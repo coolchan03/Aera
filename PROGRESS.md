@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 governmental source uniqueness
 
-Added one-to-one source-ID protection for governmental fund activities so the same source evidence cannot be recorded in multiple activity rows. Regression coverage verifies reused source IDs fail closed. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Added one-to-one source-ID protection for governmental fund activities so the same source evidence cannot be recorded in multiple activity rows. Regression coverage verifies reused source IDs fail closed. Full verification passes 253 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 inventory job-cost summary
 
