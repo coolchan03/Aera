@@ -56,6 +56,9 @@ class LoanSchedule:
                                              "periods_per_year": str(periods_per_year)})
         self._payments = []
         self._payment_sources = set()
+        self._reversals = []
+        self._reversal_ids = set()
+        self._reversal_sources = set()
 
     @property
     def rate_history(self):
@@ -64,6 +67,10 @@ class LoanSchedule:
     @property
     def payments(self):
         return tuple(self._payments)
+
+    @property
+    def reversals(self):
+        return tuple(dict(record) for record in self._reversals)
 
     def projected_schedule(self, payment_amount, start_date, periods):
         """Return a non-mutating amortization projection using retained rates."""
@@ -153,3 +160,30 @@ class LoanSchedule:
         if source_key is not None:
             self._payment_sources.add(source_key)
         return record
+
+    def reverse_payment(self, payment_id, reversal_id, source_id):
+        if not isinstance(payment_id, str) or not payment_id.strip():
+            raise LoanError("Payment ID is required.")
+        if not isinstance(reversal_id, str) or not reversal_id.strip():
+            raise LoanError("Reversal ID is required.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise LoanError("Reversal source ID is required.")
+        payment_key, reversal_key, source_key = payment_id.strip(), reversal_id.strip(), source_id.strip()
+        payment = next((item for item in self._payments if item.payment_id == payment_key), None)
+        if payment is None:
+            raise LoanError("Payment was not found.")
+        if any(record["payment_id"] == payment_key for record in self._reversals):
+            raise LoanError("Payment was already reversed.")
+        if reversal_key in self._reversal_ids or source_key in self._reversal_sources:
+            raise LoanError("Reversal identity was already recorded.")
+        if any(item.payment_id != payment_key and not any(
+                record["payment_id"] == item.payment_id for record in self._reversals)
+                for item in self._payments[self._payments.index(payment) + 1:]):
+            raise LoanError("Only the latest unreversed payment can be reversed.")
+        self._principal += Decimal(payment.principal)
+        reversal = {"payment_id": payment_key, "reversal_id": reversal_key,
+                    "source_id": source_key, "principal_restored": payment.principal}
+        self._reversals.append(reversal)
+        self._reversal_ids.add(reversal_key)
+        self._reversal_sources.add(source_key)
+        return dict(reversal)

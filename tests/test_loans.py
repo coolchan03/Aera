@@ -27,6 +27,16 @@ class LoanTests(unittest.TestCase):
             loan.apply_payment(date(2026, 12, 2), "100.00", "payment-2",
                                source_id="statement-source-1")
 
+    def test_payment_reversal_restores_principal_and_retains_correction_history(self):
+        loan = LoanSchedule("loan-1", "1000.00", "0.00", 12)
+        payment = loan.apply_payment(date(2026, 12, 1), "100.00", "payment-1")
+        reversal = loan.reverse_payment("payment-1", "reversal-1", "reversal-source-1")
+        self.assertEqual(loan.principal, "1000.00")
+        self.assertEqual(reversal["payment_id"], "payment-1")
+        self.assertEqual(loan.reversals, (reversal,))
+        with self.assertRaises(LoanError):
+            loan.reverse_payment("payment-1", "reversal-2", "reversal-source-2")
+
     def test_extra_principal_is_explicit_and_cannot_exceed_balance(self):
         loan = LoanSchedule("loan-1", "100.00", "0.00", 12)
         payment = loan.apply_payment(date(2026, 12, 1), "25.00", "payment-1", extra_principal="5.00")
