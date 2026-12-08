@@ -63,6 +63,13 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(batch.source.source_type, "iif")
         self.assertEqual(batch.rows[0].values["amount"], "-4.25")
 
+    def test_qbo_import_uses_distinct_source_type(self):
+        inbox = ImportInbox()
+        batch = inbox.import_qbo("bank.qbo", "<OFX><BANKTRANLIST><STMTTRN>"
+                                 "<DTPOSTED>20261201</DTPOSTED><TRNAMT>-4.25</TRNAMT>"
+                                 "<FITID>fit-qbo</FITID></STMTTRN></BANKTRANLIST></OFX>")
+        self.assertEqual(batch.source.source_type, "qbo")
+
 
 if __name__ == "__main__":
     unittest.main()

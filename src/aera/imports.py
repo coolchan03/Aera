@@ -1,5 +1,5 @@
 """Review-only import inbox; approved rows must later use the posting boundary."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import csv
 import io
@@ -206,3 +206,10 @@ class ImportInbox:
         self._source_hashes.add(source_digest)
         self._batches.append(batch)
         return batch
+
+    def import_qbo(self, source_name: str, text: str) -> ImportBatch:
+        batch = self.import_ofx(source_name, text)
+        qbo_source = replace(batch.source, source_type="qbo")
+        qbo_batch = replace(batch, source=qbo_source)
+        self._batches[-1] = qbo_batch
+        return qbo_batch
