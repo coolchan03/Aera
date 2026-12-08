@@ -277,7 +277,7 @@ class CompanyStore:
                 native_transaction_id, actor, posted_on, draft_id=None, draft_revision=None):
         _revision(expected_generation)
         command_id = _identity(command_id)
-        _identity(native_transaction_id)
+        native_transaction_id = _identity(native_transaction_id)
         _actor(actor)
         request_hash = _request_hash(request_hash)
         if type(posted_on) is not date:

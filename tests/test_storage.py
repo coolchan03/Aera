@@ -182,5 +182,11 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(events[-2]["actor"], "actor-1")
         self.assertEqual(events[-1]["actor"], "actor-2")
 
+    def test_publication_canonicalizes_uppercase_native_transaction_identity(self):
+        receipt = self.publish(native_transaction_id=NATIVE_ID.upper())
+        self.assertEqual(receipt.native_transaction_id,
+                         "cccccccc-cccc-cccc-cccc-cccccccccccc")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 canonical native transaction identities
+
+Company publication now stores native transaction IDs in the same canonical UUID form used for validation, preventing uppercase or compact UUID inputs from producing inconsistent receipt and audit identities. Regression coverage verifies canonicalization. Full verification passes 378 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 publication draft ID length boundary
 
 Company publication now enforces the same one-to-128-character draft-ID limit as draft saving, closing an inconsistent identifier boundary. Regression coverage verifies overlong publication IDs are rejected. Full verification passes 377 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
