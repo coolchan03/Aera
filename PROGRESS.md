@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 managed permission continuation
+
+Permission controls now include an admin-authorized user lifecycle with deterministic listing, immutable change history, and a last-administrator invariant. Full verification passes **494 tests with one explicitly skipped native GnuCash acceptance gate**; the configured Guile runtime still crashes during interpreter initialization. The branch retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
+
 ## 2026-12-08 sourced payroll calculation continuation
 
 Payroll now supports opt-in withholding and employer-liability calculations from explicit, effective-dated, source-backed tax rules; missing rules fail closed and results retain rule/source evidence. Full verification passes **490 tests with one explicitly skipped native GnuCash acceptance gate**; the configured Guile runtime still crashes during interpreter initialization. The branch retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
