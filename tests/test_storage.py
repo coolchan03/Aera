@@ -160,6 +160,16 @@ class StorageTests(unittest.TestCase):
             date(2026, 11, 30), actor="accountant", expected_generation=0,
             permissions=accountant, company_id=COMPANY), 1)
 
+    def test_rename_enforces_scoped_role_at_storage_boundary(self):
+        viewer = UserPermissions("viewer", Role.VIEWER, (COMPANY,))
+        with self.assertRaises(PermissionDenied):
+            self.store.rename("Denied", actor="viewer", expected_generation=0,
+                              permissions=viewer, company_id=COMPANY)
+        accountant = UserPermissions("accountant", Role.ACCOUNTANT, (COMPANY,))
+        self.assertEqual(self.store.rename(
+            "Renamed", actor="accountant", expected_generation=0,
+            permissions=accountant, company_id=COMPANY), 1)
+
     def test_repeating_same_period_close_is_idempotent(self):
         self.assertEqual(self.store.close_period(date(2026, 11, 30), actor="synthetic-test",
                                                  expected_generation=0), 1)

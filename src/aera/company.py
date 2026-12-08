@@ -106,7 +106,8 @@ class CompanyService:
             permissions.authorize("manage_company", company_id=snapshot.metadata["company_id"])
         if not _native_text(name) or not name.strip() or len(name) > 200:
             raise ValueError("Company name must contain 1 to 200 valid text characters.")
-        return store.rename(name.strip(), actor=actor, expected_generation=expected_generation)
+        return store.rename(name.strip(), actor=actor, expected_generation=expected_generation,
+                            permissions=permissions, company_id=snapshot.metadata["company_id"])
 
     def validate(self, path, command, *, permissions=None):
         snapshot, native = self.inspect(path, permissions=permissions)

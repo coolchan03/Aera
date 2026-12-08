@@ -280,13 +280,18 @@ class CompanyStore:
                 staged.unlink()
         return store
 
-    def rename(self, name, *, actor, expected_generation):
+    def rename(self, name, *, actor, expected_generation, permissions=None, company_id=None):
         _revision(expected_generation)
         actor = _actor(actor)
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             raise ValueError("Company name must contain 1 to 200 characters.")
         with self._write() as connection:
             before = self._snapshot(connection)
+            scoped_company = _identity(company_id) if company_id is not None else None
+            if scoped_company is not None and scoped_company != before.metadata["company_id"]:
+                raise CompanyFormatError("Company scope does not match the company file.")
+            if permissions is not None:
+                permissions.authorize("manage_company", company_id=scoped_company or before.metadata["company_id"])
             if before.generation != expected_generation:
                 raise RevisionConflict("Company changed; reload and retry.")
             metadata = dict(before.metadata)
