@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 matching date normalization
+
+Imported transaction matching now trims date strings before ISO parsing, making candidate selection deterministic for whitespace-padded input. Regression coverage verifies normalized matching. Full verification passes 278 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 import mapping canonicalization
 
 Saved import mappings now normalize target field names and reject target collisions after normalization, preventing ambiguous remapped review rows. Regression coverage verifies mapping identity safeguards. Full verification passes 277 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

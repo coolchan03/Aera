@@ -34,5 +34,12 @@ class MatchingTests(unittest.TestCase):
                  {"id": " txn-1 ", "date": date(2026, 12, 1), "amount": "25.00"}))
 
 
+    def test_imported_date_whitespace_is_normalized(self):
+        candidates = candidate_matches(
+            {"date": " 2026-12-01 ", "amount": "25.00"},
+            ({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"},))
+        self.assertEqual(candidates, ("txn-1",))
+
+
 if __name__ == "__main__":
     unittest.main()

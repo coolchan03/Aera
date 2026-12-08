@@ -23,7 +23,7 @@ def candidate_matches(import_row, records):
     if not isinstance(import_row, dict) or not isinstance(import_row.get("date"), str):
         raise MatchError("Imported row must contain a date string.")
     try:
-        imported_date = date.fromisoformat(import_row["date"])
+        imported_date = date.fromisoformat(import_row["date"].strip())
     except ValueError as error:
         raise MatchError("Imported date is invalid.") from error
     imported_amount = _amount(import_row.get("amount"))
