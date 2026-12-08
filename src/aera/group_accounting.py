@@ -53,11 +53,17 @@ class GroupAccountingBook:
     def elimination_history(self):
         return tuple(self._eliminations)
 
+    @staticmethod
+    def _entry_key(entry_id):
+        if not isinstance(entry_id, str) or not entry_id.strip():
+            raise GroupAccountingError("Intercompany entry ID is required.")
+        return entry_id.strip()
+
     def record(self, entry_id, source_entity, target_entity, amount, currency, entry_date, source_id):
         values = (entry_id, source_entity, target_entity, currency, source_id)
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise GroupAccountingError("Intercompany identities and currency are required.")
-        entry_key = entry_id.strip()
+        entry_key = self._entry_key(entry_id)
         source_key = source_id.strip()
         if entry_key in self._entries or source_key in self._sources:
             raise GroupAccountingError("Intercompany entry ID already exists.")
@@ -74,7 +80,9 @@ class GroupAccountingBook:
         return entry
 
     def reconcile(self, entry_id, reciprocal_entry_id):
-        first, second = self._entries.get(entry_id), self._entries.get(reciprocal_entry_id)
+        first_key = self._entry_key(entry_id)
+        second_key = self._entry_key(reciprocal_entry_id)
+        first, second = self._entries.get(first_key), self._entries.get(second_key)
         if first is None or second is None or first.entry_id == second.entry_id:
             raise GroupAccountingError("Intercompany entries were not found or are identical.")
         if first.entry_id in self._reconciled_entries or second.entry_id in self._reconciled_entries:
