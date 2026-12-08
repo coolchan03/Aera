@@ -28,6 +28,10 @@ def export_csv(report):
     for account_id in sorted(report.trial_balance):
         writer.writerow((account_id, report.trial_balance[account_id]))
     writer.writerow(())
+    writer.writerow(("income_account", "income_amount"))
+    for account_id in sorted(report.income_summary):
+        writer.writerow((account_id, report.income_summary[account_id]))
+    writer.writerow(())
     writer.writerow(("cash_flow_class", "cash_flow_amount"))
     for classification in sorted(report.cash_flow_summary):
         writer.writerow((classification, report.cash_flow_summary[classification]))
@@ -64,6 +68,10 @@ def export_html(report):
     cash_rows = "".join(
         f"<tr><td>{escape(str(classification))}</td><td>{escape(str(amount))}</td></tr>"
         for classification, amount in sorted(report.cash_flow_summary.items())
+    )
+    income_rows = "".join(
+        f"<tr><td>{escape(str(account_id))}</td><td>{escape(str(amount))}</td></tr>"
+        for account_id, amount in sorted(report.income_summary.items())
     )
     balance_rows = "".join(
         f"<tr><td>{escape(str(account_type))}</td><td>{escape(str(account_id))}</td>"
@@ -106,6 +114,8 @@ def export_html(report):
         f"book: {escape(report.book_hash)}</p>"
         "<table><thead><tr><th>Account</th><th>Trial balance</th></tr></thead>"
         f"<tbody>{rows}</tbody></table>"
+        "<h2>Income</h2><table><thead><tr><th>Account</th><th>Amount</th></tr></thead>"
+        f"<tbody>{income_rows}</tbody></table>"
         "<table><thead><tr><th>Cash-flow class</th><th>Amount</th></tr></thead>"
         f"<tbody>{cash_rows}</tbody></table>"
         "<table><thead><tr><th>Balance-sheet type</th><th>Account</th><th>Amount</th></tr></thead>"
@@ -130,6 +140,9 @@ def export_xlsx(report):
     ]
     rows.extend((str(account_id), str(report.trial_balance[account_id]))
                 for account_id in sorted(report.trial_balance))
+    rows.append(("income_account", "income_amount"))
+    rows.extend((str(account_id), str(report.income_summary[account_id]))
+                for account_id in sorted(report.income_summary))
     rows.extend((str(classification), str(report.cash_flow_summary[classification]))
                 for classification in sorted(report.cash_flow_summary))
     rows.extend((account_type, account_id, amount)
@@ -201,6 +214,9 @@ def export_pdf(report):
              "", "Account                         Trial balance"]
     lines.extend(f"{account_id} {report.trial_balance[account_id]}"
                  for account_id in sorted(report.trial_balance))
+    lines.extend(["", "Income  Account  Amount"])
+    lines.extend(f"{account_id} {report.income_summary[account_id]}"
+                 for account_id in sorted(report.income_summary))
     lines.extend(["", "Cash-flow class                  Amount"])
     lines.extend(f"{classification} {report.cash_flow_summary[classification]}"
                  for classification in sorted(report.cash_flow_summary))

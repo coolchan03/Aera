@@ -26,6 +26,18 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("source,2026-01-01,cash,100.00", output)
         self.assertIn("2026,cash,100.00", output)
 
+    def test_all_exports_include_income_summary(self):
+        income_report = ReportEngine().build(
+            (SourcePosting("sales", "INCOME", "125.00", date(2026, 1, 1), "sale", "cash"),),
+            basis="cash", generation=2, book_hash="a" * 64)
+        csv_output = export_csv(income_report)
+        self.assertIn("income_account,income_amount", csv_output)
+        self.assertIn("sales,125.00", csv_output)
+        self.assertIn("Income", export_html(income_report))
+        with ZipFile(BytesIO(export_xlsx(income_report))) as archive:
+            self.assertIn("income_account", archive.read("xl/worksheets/sheet1.xml").decode("utf-8"))
+        self.assertIn(b"Income", export_pdf(income_report))
+
     def test_html_export_escapes_account_ids(self):
         output = export_html(self.report)
         self.assertIn("<table>", output)
