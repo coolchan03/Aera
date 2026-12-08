@@ -26,14 +26,20 @@ class AttachmentBook:
     def attachments(self):
         return tuple(self._items.values())
 
-    def list(self, *, permissions=None):
+    def list(self, *, permissions=None, company_id=None):
         if permissions is not None:
-            permissions.authorize("view_attachments")
+            if company_id is None:
+                permissions.authorize("view_attachments")
+            else:
+                permissions.authorize("view_attachments", company_id=company_id)
         return tuple(sorted(self._items.values(), key=lambda item: item.attachment_id))
 
-    def add(self, kind, name, content, transaction_id, *, permissions=None):
+    def add(self, kind, name, content, transaction_id, *, permissions=None, company_id=None):
         if permissions is not None:
-            permissions.authorize("add_attachment")
+            if company_id is None:
+                permissions.authorize("add_attachment")
+            else:
+                permissions.authorize("add_attachment", company_id=company_id)
         if not isinstance(kind, str) or not kind.strip() or not isinstance(name, str) or not name.strip():
             raise AttachmentError("Attachment kind and name are required.")
         if not isinstance(content, bytes) or not content:
@@ -48,9 +54,12 @@ class AttachmentBook:
         self._hashes.add(digest)
         return item
 
-    def for_transaction(self, transaction_id, *, permissions=None):
+    def for_transaction(self, transaction_id, *, permissions=None, company_id=None):
         if permissions is not None:
-            permissions.authorize("view_attachments")
+            if company_id is None:
+                permissions.authorize("view_attachments")
+            else:
+                permissions.authorize("view_attachments", company_id=company_id)
         if not isinstance(transaction_id, str) or not transaction_id.strip():
             raise AttachmentError("Transaction ID is required.")
         key = transaction_id.strip()

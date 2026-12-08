@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 company-scoped attachment authorization
+
+Attachment listing, creation, and transaction lookup now accept an optional company identity and enforce it through scoped permissions while preserving legacy permission adapters when no scope is supplied. Regression coverage verifies cross-company denial. Full verification passes 350 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 Taxora transfer structure validation
 
 Taxora transfers now have a structural validator layered on top of the content hash, checking schema version, IDs, period, source metadata, and all required section shapes before exchange consumers trust a package. Regression coverage verifies validation of generated envelopes. Full verification passes 349 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

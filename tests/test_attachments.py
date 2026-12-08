@@ -53,6 +53,14 @@ class AttachmentTests(unittest.TestCase):
         permissions = UserPermissions(" reviewer-1 ", Role.ACCOUNTANT)
         self.assertEqual(permissions.user_id, "reviewer-1")
 
+    def test_attachment_access_honors_company_scope(self):
+        permissions = UserPermissions("reviewer", Role.ACCOUNTANT, ("company-1",))
+        book = AttachmentBook()
+        book.add("receipt", "receipt.pdf", b"data", "txn-1",
+                 permissions=permissions, company_id="company-1")
+        with self.assertRaises(PermissionDenied):
+            book.list(permissions=permissions, company_id="company-2")
+
 
 if __name__ == "__main__":
     unittest.main()
