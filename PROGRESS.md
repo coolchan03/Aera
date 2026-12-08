@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 grouped report exports
+
+CSV, HTML, XLSX, and PDF report exports now retain grouped report columns alongside the shared snapshot totals and provenance. Regression coverage verifies grouped data in every export format. Full verification passes 334 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 grouped report columns
 
 Report snapshots now support validated grouping dimensions and retain grouped account columns alongside existing totals, periods, and filters. Regression coverage verifies department grouping. Full verification passes 333 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

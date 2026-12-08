@@ -40,6 +40,12 @@ def export_csv(report):
         for period in sorted(columns):
             for account_id in sorted(columns[period]):
                 writer.writerow((period, account_id, columns[period][account_id]))
+    if report.grouped_columns:
+        writer.writerow(())
+        writer.writerow(("group", "account_id", "amount"))
+        for group, accounts in sorted(report.grouped_columns.items()):
+            for account_id in sorted(accounts):
+                writer.writerow((" / ".join(group), account_id, accounts[account_id]))
     writer.writerow(())
     writer.writerow(("source_id", "posted_on", "account_id", "amount"))
     for row in report.general_ledger:
@@ -75,6 +81,15 @@ def export_html(report):
             f"<th>Amount</th></tr></thead><tbody>{period_rows}</tbody></table>"
         )
     period_tables = "".join(period_tables)
+    grouped_table = ""
+    if report.grouped_columns:
+        grouped_rows = "".join(
+            f"<tr><td>{escape(' / '.join(group))}</td><td>{escape(str(account_id))}</td>"
+            f"<td>{escape(str(amount))}</td></tr>"
+            for group, accounts in sorted(report.grouped_columns.items())
+            for account_id, amount in sorted(accounts.items()))
+        grouped_table = ("<h2>Grouped</h2><table><thead><tr><th>Group</th><th>Account</th>"
+                         f"<th>Amount</th></tr></thead><tbody>{grouped_rows}</tbody></table>")
     ledger_rows = "".join(
         f"<tr><td>{escape(row['source_id'])}</td><td>{escape(row['posted_on'])}</td>"
         f"<td>{escape(row['account_id'])}</td><td>{escape(row['amount'])}</td></tr>"
@@ -93,6 +108,7 @@ def export_html(report):
         "<table><thead><tr><th>Balance-sheet type</th><th>Account</th><th>Amount</th></tr></thead>"
         f"<tbody>{balance_rows}</tbody></table>"
         f"{period_tables}"
+        f"{grouped_table}"
         "<table><thead><tr><th>Source</th><th>Date</th><th>Account</th><th>Amount</th></tr></thead>"
         f"<tbody>{ledger_rows}</tbody></table>"
     )
@@ -121,6 +137,9 @@ def export_xlsx(report):
         rows.append((label, "period", "account_id", "amount"))
         rows.extend((label, period, account_id, columns[period][account_id])
                     for period in sorted(columns) for account_id in sorted(columns[period]))
+    for group, accounts in sorted(report.grouped_columns.items()):
+        rows.extend(("grouped", " / ".join(group), account_id, accounts[account_id])
+                    for account_id in sorted(accounts))
     rows.extend((row["source_id"], row["posted_on"], row["account_id"], row["amount"])
                 for row in report.general_ledger)
 
@@ -191,6 +210,11 @@ def export_pdf(report):
         lines.extend(["", f"{label} period  Account  Amount"])
         lines.extend(f"{period} {account_id} {columns[period][account_id]}"
                      for period in sorted(columns) for account_id in sorted(columns[period]))
+    if report.grouped_columns:
+        lines.extend(["", "Grouped  Account  Amount"])
+        lines.extend(f"{' / '.join(group)} {account_id} {accounts[account_id]}"
+                     for group, accounts in sorted(report.grouped_columns.items())
+                     for account_id in sorted(accounts))
     lines.extend(["", "Source  Date  Account  Amount"])
     lines.extend(f"{row['source_id']} {row['posted_on']} {row['account_id']} {row['amount']}"
                  for row in report.general_ledger)

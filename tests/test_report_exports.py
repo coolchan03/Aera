@@ -75,6 +75,17 @@ class ReportExportTests(unittest.TestCase):
             self.assertEqual(manifest["notes"], ["Reviewed by accountant", "Draft package"])
             self.assertIn(b"Basis: cash", archive.read("report.pdf"))
 
+    def test_exports_retain_grouped_columns(self):
+        report = ReportEngine().build(
+            (SourcePosting("cash", "ASSET", "10.00", date(2026, 1, 1), "sales",
+                           "cash", dimensions={"department": "sales"}),),
+            basis="cash", generation=1, book_hash="a" * 64, group_by=("department",))
+        self.assertIn("sales,cash,10.00", export_csv(report))
+        self.assertIn("Grouped", export_html(report))
+        with ZipFile(BytesIO(export_xlsx(report))) as archive:
+            self.assertIn("grouped", archive.read("xl/worksheets/sheet1.xml").decode("utf-8"))
+        self.assertIn(b"sales cash 10.00", export_pdf(report))
+
     def test_package_rejects_non_text_notes(self):
         with self.assertRaises(ValueError):
             export_package(self.report, notes=("ok", 3))
