@@ -58,6 +58,15 @@ class PermissionTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             book.add(UserPermissions("viewer", Role.VIEWER), "bob", Role.VIEWER)
 
+    def test_permission_book_preserves_a_last_admin(self):
+        book = PermissionBook()
+        admin = UserPermissions("root", Role.ADMIN)
+        book.add(admin, "root", Role.ADMIN)
+        with self.assertRaises(PermissionDenied):
+            book.update(admin, "root", Role.ACCOUNTANT)
+        with self.assertRaises(PermissionDenied):
+            book.remove(admin, "root")
+
 
 if __name__ == "__main__":
     unittest.main()

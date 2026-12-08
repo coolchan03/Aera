@@ -103,6 +103,10 @@ class PermissionBook:
     def history(self):
         return tuple(MappingProxyType(dict(item)) for item in self._history)
 
+    def _removing_last_admin(self, user_id):
+        admins = [user for user in self._users.values() if user.role is Role.ADMIN]
+        return len(admins) == 1 and admins[0].user_id == user_id
+
     def add(self, actor, user_id, role, company_ids=()):
         self._actor(actor)
         user = UserPermissions(user_id, role, company_ids)
@@ -120,6 +124,9 @@ class PermissionBook:
         if key not in self._users:
             raise ValueError("User permissions were not found.")
         user = UserPermissions(key, role, company_ids)
+        if self._users[key].role is Role.ADMIN and user.role is not Role.ADMIN \
+                and self._removing_last_admin(key):
+            raise PermissionDenied("The last administrator cannot be demoted.")
         self._users[key] = user
         self._history.append({"action": "updated", "user_id": key,
                               "actor_id": actor.user_id, "role": user.role.value,
@@ -131,6 +138,8 @@ class PermissionBook:
         key = user_id.strip() if isinstance(user_id, str) else user_id
         if key not in self._users:
             raise ValueError("User permissions were not found.")
+        if self._removing_last_admin(key):
+            raise PermissionDenied("The last administrator cannot be removed.")
         removed = self._users.pop(key)
         self._history.append({"action": "removed", "user_id": key,
                               "actor_id": actor.user_id, "role": removed.role.value,
