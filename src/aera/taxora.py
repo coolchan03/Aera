@@ -86,6 +86,10 @@ class AdjustmentInbox:
     def __init__(self):
         self._approved = {}
 
+    @property
+    def approvals(self):
+        return tuple(deepcopy(self._approved[key]) for key in sorted(self._approved))
+
     def approve_for_posting(self, proposal, actor):
         checked = validate_adjustment_proposal(proposal)
         if checked["scope"] != "financial_book":

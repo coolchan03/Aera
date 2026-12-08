@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 Taxora approval history
+
+Taxora adjustment inboxes now expose defensive approval history for audit and review while retaining idempotency and immutable proposal evidence. Regression coverage verifies one approval record per proposal. Full verification passes 306 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 sales-tax rule and nexus history
 
 Sales-tax books now expose deterministic effective-rule and nexus-evidence histories alongside filings, supporting rate and jurisdiction review without mutating internal state. Regression coverage verifies both views. Full verification passes 306 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

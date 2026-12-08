@@ -54,6 +54,7 @@ class TaxoraTests(unittest.TestCase):
         first = inbox.approve_for_posting(value, " reviewer ")
         second = inbox.approve_for_posting(value, "other-reviewer")
         self.assertEqual(second, first)
+        self.assertEqual(len(inbox.approvals), 1)
         changed = {**value, "reason": "Changed adjustment"}
         with self.assertRaises(TaxoraContractError):
             inbox.approve_for_posting(changed, "reviewer")
