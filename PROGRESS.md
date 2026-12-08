@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 reconciliation completeness finalization
+
+Reconciliation finalization now accepts expected statement source IDs, persists missing-source evidence on the immutable result, and marks incomplete statements distinctly from balance differences. Existing callers remain compatible. Full verification passes 302 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 reconciliation statement identity
 
 Reconciliation now rejects duplicate statement records for the same normalized account and statement date, preventing ambiguous history. Regression coverage verifies normalized duplicate detection. Full verification passes 301 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

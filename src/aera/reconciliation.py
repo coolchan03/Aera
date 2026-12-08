@@ -41,6 +41,7 @@ class ReconciliationResult:
     calculated_end: str
     expected_end: str
     difference: str
+    missing_source_ids: tuple = ()
 
 
 class ReconciliationBook:
@@ -85,17 +86,21 @@ class ReconciliationBook:
         self._matches[statement_id].append((transaction_key, value, source_id.strip()))
         self._sources.add(source_id.strip())
 
-    def finish(self, statement_id):
+    def finish(self, statement_id, expected_source_ids=None):
         statement = self._statements.get(statement_id)
         if statement is None:
             raise ReconciliationError("Statement was not found.")
         if statement_id in self._finished:
             return self._finished[statement_id]
+        missing = self._missing_sources(statement_id, expected_source_ids)
         calculated = _money(statement.beginning) + sum((amount for _, amount, _ in self._matches[statement_id]), Decimal("0"))
         expected = _money(statement.expected_end)
         difference = calculated - expected
-        result = ReconciliationResult(statement_id, "reconciled" if difference == 0 else "unreconciled",
-                                      _fmt(calculated), statement.expected_end, _fmt(difference))
+        status = "reconciled" if difference == 0 else "unreconciled"
+        if missing:
+            status = "incomplete"
+        result = ReconciliationResult(statement_id, status, _fmt(calculated),
+                                      statement.expected_end, _fmt(difference), missing)
         self._history.append(result)
         self._finished[statement_id] = result
         return result
@@ -103,13 +108,20 @@ class ReconciliationBook:
     def check_completeness(self, statement_id, expected_source_ids):
         if statement_id not in self._statements:
             raise ReconciliationError("Statement was not found.")
+        missing = self._missing_sources(statement_id, expected_source_ids)
+        matched = {source_id for _, _, source_id in self._matches[statement_id]}
+        expected = tuple(dict.fromkeys(source_id.strip() for source_id in expected_source_ids))
+        return {"statement_id": statement_id, "complete": not missing,
+                "expected_count": len(expected), "matched_count": len(matched & set(expected)),
+                "missing_source_ids": missing}
+
+    def _missing_sources(self, statement_id, expected_source_ids):
+        if expected_source_ids is None:
+            return ()
         if not isinstance(expected_source_ids, (tuple, list)) or any(
                 not isinstance(source_id, str) or not source_id.strip()
                 for source_id in expected_source_ids):
             raise ReconciliationError("Expected source IDs must be nonempty strings.")
         matched = {source_id for _, _, source_id in self._matches[statement_id]}
         expected = tuple(dict.fromkeys(source_id.strip() for source_id in expected_source_ids))
-        missing = tuple(source_id for source_id in expected if source_id not in matched)
-        return {"statement_id": statement_id, "complete": not missing,
-                "expected_count": len(expected), "matched_count": len(matched & set(expected)),
-                "missing_source_ids": missing}
+        return tuple(source_id for source_id in expected if source_id not in matched)

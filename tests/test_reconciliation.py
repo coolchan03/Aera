@@ -49,6 +49,14 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(completeness["complete"], False)
         self.assertEqual(completeness["missing_source_ids"], ("bank-row-2",))
 
+    def test_finish_retains_missing_sources_and_marks_result_incomplete(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
+        result = book.finish(statement.statement_id, ("bank-row-1", "bank-row-2"))
+        self.assertEqual(result.status, "incomplete")
+        self.assertEqual(result.missing_source_ids, ("bank-row-2",))
+
     def test_finish_retains_permanent_reconciliation_history(self):
         book = ReconciliationBook()
         statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
