@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 reconciliation statement source evidence
+
+Reconciliation statements can now retain optional normalized statement source IDs with uniqueness enforcement, linking beginning and ending balance evidence to the workpaper while preserving compatibility for existing callers. Regression coverage verifies source retention and duplicate rejection. Full verification passes 382 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 reconciliation statement identity normalization
 
 Reconciliation matching, finishing, completeness checks, and workpaper reads now canonicalize statement UUIDs across compact and uppercase forms. Regression coverage verifies the normalized lifecycle path. Full verification passes 381 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -13,6 +13,15 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(result.status, "reconciled")
         self.assertEqual(result.calculated_end, "125.00")
 
+    def test_statement_can_retain_unique_source_evidence(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "100.00", "125.00",
+                               source_id="statement-source-1")
+        self.assertEqual(statement.source_id, "statement-source-1")
+        with self.assertRaises(ReconciliationError):
+            book.start("bank-2", date(2026, 12, 1), "0", "0",
+                       source_id="statement-source-1")
+
     def test_duplicate_bank_source_is_rejected(self):
         book = ReconciliationBook()
         statement = book.start("bank-1", date(2026, 12, 1), "0", "10")

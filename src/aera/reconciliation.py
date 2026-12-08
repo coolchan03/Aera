@@ -32,6 +32,7 @@ class Statement:
     statement_date: date
     beginning: str
     expected_end: str
+    source_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ class ReconciliationBook:
     def history(self):
         return tuple(self._history)
 
-    def start(self, account_id, statement_date, beginning, expected_end):
+    def start(self, account_id, statement_date, beginning, expected_end, source_id=None):
         if not isinstance(account_id, str) or not account_id.strip() or not isinstance(statement_date, date):
             raise ReconciliationError("Account and statement date are required.")
         account_key = account_id.strip()
@@ -76,9 +77,17 @@ class ReconciliationBook:
             raise ReconciliationError("A statement already exists for this account and date.")
         _money(beginning)
         _money(expected_end)
-        statement = Statement(str(uuid4()), account_key, statement_date, beginning, expected_end)
+        source_key = source_id.strip() if isinstance(source_id, str) else source_id
+        if source_id is not None and (not isinstance(source_id, str) or not source_key):
+            raise ReconciliationError("Statement source ID must be nonempty when supplied.")
+        if source_key is not None and source_key in self._sources:
+            raise ReconciliationError("Statement source ID was already recorded.")
+        statement = Statement(str(uuid4()), account_key, statement_date, beginning, expected_end,
+                              source_key)
         self._statements[statement.statement_id] = statement
         self._matches[statement.statement_id] = []
+        if source_key is not None:
+            self._sources.add(source_key)
         return statement
 
     def match(self, statement_id, transaction_id, amount, source_id):
