@@ -53,9 +53,12 @@ class PayrollTests(unittest.TestCase):
                          rule_id="", supported=False, reason="unavailable")
 
     def test_employee_directory_retains_status_and_source_evidence(self):
-        employee = EmployeeBook().add("employee-1", "Ada Example", "employee-source-1")
+        book = EmployeeBook()
+        employee = book.add("employee-1", "Ada Example", "employee-source-1")
         self.assertEqual(employee.status, "active")
         self.assertEqual(employee.source_id, "employee-source-1")
+        self.assertEqual(book.deactivate("employee-1").status, "inactive")
+        self.assertEqual(book.get("employee-1").status, "inactive")
 
     def test_direct_deposit_retains_token_only_and_requires_consent(self):
         book = DirectDepositBook()

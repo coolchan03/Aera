@@ -31,6 +31,22 @@ class EmployeeBook:
         self._employees[key] = employee
         return employee
 
+    def deactivate(self, employee_id):
+        employee = self._employees.get(employee_id)
+        if employee is None:
+            raise PayrollError("Employee was not found.")
+        if employee.status != "active":
+            raise PayrollError("Employee is already inactive.")
+        updated = Employee(employee.employee_id, employee.name, "inactive", employee.source_id)
+        self._employees[employee.employee_id] = updated
+        return updated
+
+    def get(self, employee_id):
+        employee = self._employees.get(employee_id)
+        if employee is None:
+            raise PayrollError("Employee was not found.")
+        return employee
+
 
 @dataclass(frozen=True)
 class DirectDeposit:
