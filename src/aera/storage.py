@@ -317,7 +317,8 @@ class CompanyStore:
                 connection.rollback()
                 raise
 
-    def get_receipt(self, command_id, request_hash):
+    def get_receipt(self, command_id, request_hash, *, permissions=None, company_id=None):
+        self._authorize_company(permissions, company_id, "view")
         command_id = _identity(command_id)
         request_hash = _request_hash(request_hash)
         with self._connection() as connection:
@@ -333,14 +334,17 @@ class CompanyStore:
             raise IdempotencyConflict("This command ID was already used for different content.")
         return Receipt(**json.loads(row["result"]))
 
-    def _authorize_drafts(self, permissions, company_id):
+    def _authorize_company(self, permissions, company_id, action):
         if permissions is None:
             return
         snapshot = self.read()
         scoped_company = _identity(company_id) if company_id is not None else None
         if scoped_company is not None and scoped_company != snapshot.metadata["company_id"]:
             raise CompanyFormatError("Company scope does not match the company file.")
-        permissions.authorize("manage_drafts", company_id=scoped_company or snapshot.metadata["company_id"])
+        permissions.authorize(action, company_id=scoped_company or snapshot.metadata["company_id"])
+
+    def _authorize_drafts(self, permissions, company_id):
+        self._authorize_company(permissions, company_id, "manage_drafts")
 
     def publish(self, *, expected_generation, command_id, request_hash, native_payload,
                 native_transaction_id, actor, posted_on, draft_id=None, draft_revision=None,
@@ -474,6 +478,7 @@ class CompanyStore:
                                 _json({"closed_through": closed_through.isoformat()})))
             return generation
 
-    def audit_events(self):
+    def audit_events(self, *, permissions=None, company_id=None):
+        self._authorize_company(permissions, company_id, "view")
         with self._connection() as connection:
             return [dict(row) for row in connection.execute("SELECT * FROM audit_events ORDER BY sequence")]

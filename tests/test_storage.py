@@ -89,6 +89,17 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.get_receipt(COMMAND, "not-a-hash")
 
+    def test_receipt_and_audit_reads_enforce_company_scope(self):
+        self.publish()
+        viewer = UserPermissions("viewer", Role.VIEWER, (COMPANY,))
+        self.assertIsNotNone(self.store.get_receipt(
+            COMMAND, HASH, permissions=viewer, company_id=COMPANY))
+        self.assertTrue(self.store.audit_events(permissions=viewer, company_id=COMPANY))
+        with self.assertRaises(CompanyFormatError):
+            self.store.audit_events(
+                permissions=viewer,
+                company_id="99999999-9999-4999-8999-999999999999")
+
     def test_optimistic_revision_prevents_lost_updates(self):
         self.publish()
         with self.assertRaises(RevisionConflict):
