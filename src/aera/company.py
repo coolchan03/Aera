@@ -98,12 +98,13 @@ class CompanyService:
         return snapshot, self.engine.inspect(snapshot.native_payload, snapshot.metadata)
 
     def rename(self, path, name, *, actor, expected_generation, permissions=None):
+        store = CompanyStore(company_path(path))
+        snapshot = store.read()
         if permissions is not None:
-            permissions.authorize("manage_company")
+            permissions.authorize("manage_company", company_id=snapshot.metadata["company_id"])
         if not _native_text(name) or not name.strip() or len(name) > 200:
             raise ValueError("Company name must contain 1 to 200 valid text characters.")
-        return CompanyStore(company_path(path)).rename(name.strip(), actor=actor,
-                                                       expected_generation=expected_generation)
+        return store.rename(name.strip(), actor=actor, expected_generation=expected_generation)
 
     def validate(self, path, command):
         snapshot, native = self.inspect(path)
@@ -148,11 +149,11 @@ class CompanyService:
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None, permissions=None):
-        if permissions is not None:
-            permissions.authorize("post_journal")
         _post_authority(approved, actor, expected_generation)
         store = CompanyStore(company_path(path))
         snapshot = store.read()
+        if permissions is not None:
+            permissions.authorize("post_journal", company_id=snapshot.metadata["company_id"])
         native = self.engine.inspect(snapshot.native_payload, snapshot.metadata)
         # Canonicalize and validate the request without a lock first. A receipt
         # remains retryable after generation advances or its period is closed.

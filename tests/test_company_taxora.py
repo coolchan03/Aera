@@ -155,6 +155,17 @@ class CompanyTaxoraTests(unittest.TestCase):
                 service.rename(path, "After", actor="viewer", expected_generation=0,
                                permissions=UserPermissions("viewer", Role.VIEWER))
 
+    def test_scoped_accountant_cannot_mutate_another_company(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            store = service.create(path, name="Synthetic")
+            company_id = store.read().metadata["company_id"]
+            scoped = UserPermissions("accountant", Role.ACCOUNTANT, ("other-company",))
+            with self.assertRaises(PermissionDenied):
+                service.rename(path, "After", actor="accountant", expected_generation=0,
+                               permissions=scoped)
+
 
 if __name__ == "__main__":
     unittest.main()

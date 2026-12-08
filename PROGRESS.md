@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 company-scoped service authorization
+
+Company rename, ordinary journal posting, and Taxora ledger adjustments now authorize against the loaded company identity, preventing scoped non-admin users from mutating another company through a service boundary. Regression coverage verifies cross-company denial. Full verification passes 348 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 Taxora posting authorization
 
 Taxora financial-book adjustments now accept and enforce the same permission scope as ordinary journal posting, closing a sensitive mutation path that previously bypassed role authorization. Regression coverage verifies viewer rejection. Full verification passes 347 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
