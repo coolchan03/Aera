@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 HOA assessment and reserve boundary
+
+Added `src/aera/hoa.py` with source-backed owner records, assessments, owner balances, payment lineage, and reserve transfers. Duplicate sources, unknown owners, and overpayments fail closed; this is a scoped HOA control boundary rather than a claim of complete HOA statutory accounting. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 nonprofit fund and donor boundary
 
 Added `src/aera/funds.py` with source-backed restricted/unrestricted funds, donor-attributed donations, and controlled releases that preserve remaining balances and source lineage. Unknown restrictions, duplicate IDs/sources, and over-releases fail closed; this is an explicit scoped boundary, not a claim of complete nonprofit statutory accounting. Full verification passes 245 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

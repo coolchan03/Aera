@@ -1,0 +1,29 @@
+import unittest
+
+from aera.hoa import HoaBook, HoaError
+
+
+class HoaTests(unittest.TestCase):
+    def test_assessment_payment_and_reserve_transfer_retain_lineage(self):
+        book = HoaBook()
+        book.add_owner("owner-1", "Unit 1")
+        assessment = book.assess("assessment-1", "owner-1", "250.00", "assessment-source")
+        self.assertEqual(assessment["balance"], "250.00")
+        payment = book.record_payment("assessment-1", "100.00", "payment-source")
+        self.assertEqual(payment["balance"], "150.00")
+        reserve = book.transfer_to_reserve("reserve-1", "50.00", "reserve-source")
+        self.assertEqual(reserve["reserve_balance"], "50.00")
+
+    def test_overpayment_and_duplicate_sources_fail_closed(self):
+        book = HoaBook()
+        book.add_owner("owner-1", "Unit 1")
+        book.assess("assessment-1", "owner-1", "10.00", "assessment-source")
+        with self.assertRaises(HoaError):
+            book.record_payment("assessment-1", "11.00", "payment-source")
+        book.record_payment("assessment-1", "5.00", "payment-source")
+        with self.assertRaises(HoaError):
+            book.record_payment("assessment-1", "1.00", "payment-source")
+
+
+if __name__ == "__main__":
+    unittest.main()
