@@ -40,6 +40,18 @@ class HoaTests(unittest.TestCase):
         with self.assertRaises(HoaError):
             book.transfer_to_reserve(" reserve-1 ", "5.00", "source-3")
 
+    def test_payment_reversal_restores_assessment_balance_and_preserves_payment(self):
+        book = HoaBook()
+        book.add_owner("owner-1", "Unit 1")
+        book.assess("assessment-1", "owner-1", "100.00", "assessment-source")
+        book.record_payment("assessment-1", "40.00", "payment-source")
+        reversal = book.reverse_payment(" payment-source ", "reversal-source")
+        self.assertEqual(reversal["balance"], "100.00")
+        self.assertEqual(book.assessments[0]["balance"], "100.00")
+        self.assertEqual(len(book.payments), 1)
+        with self.assertRaises(HoaError):
+            book.reverse_payment("payment-source", "second-reversal")
+
 
 if __name__ == "__main__":
     unittest.main()

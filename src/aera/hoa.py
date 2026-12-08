@@ -24,6 +24,7 @@ class HoaBook:
         self._owners = {}
         self._assessments = {}
         self._payments = []
+        self._payment_reversals = {}
         self._reserve_transfers = []
         self._payment_sources = set()
         self._sources = set()
@@ -44,6 +45,11 @@ class HoaBook:
     @property
     def payments(self):
         return tuple(MappingProxyType(dict(item)) for item in self._payments)
+
+    @property
+    def payment_reversals(self):
+        return tuple(MappingProxyType(dict(self._payment_reversals[key]))
+                     for key in sorted(self._payment_reversals))
 
     @property
     def reserve_transfers(self):
@@ -114,6 +120,31 @@ class HoaBook:
                     "reserve_balance": format(self._reserve_balance, "f"), "source_id": source_key}
         self._reserve_transfers.append(transfer)
         return MappingProxyType(dict(transfer))
+
+    def reverse_payment(self, source_id, reversal_source_id):
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise HoaError("Payment source ID is required.")
+        if not isinstance(reversal_source_id, str) or not reversal_source_id.strip():
+            raise HoaError("Payment reversal source ID is required.")
+        source_key, reversal_key = source_id.strip(), reversal_source_id.strip()
+        if source_key in self._payment_reversals:
+            raise HoaError("Payment was already reversed.")
+        if any(item["source_id"] == reversal_key for item in self._payments) or reversal_key in self._sources:
+            raise HoaError("Payment reversal source ID was already recorded.")
+        payment = next((item for item in self._payments if item["source_id"] == source_key), None)
+        if payment is None:
+            raise HoaError("Payment was not found.")
+        assessment = self._assessments[payment["assessment_id"]]
+        restored = Decimal(assessment["balance"]) + Decimal(payment["amount"])
+        if restored > Decimal(assessment["amount"]):
+            raise HoaError("Payment reversal exceeds the original assessment amount.")
+        assessment["balance"] = format(restored, "f")
+        reversal = {"assessment_id": payment["assessment_id"], "owner_id": payment["owner_id"],
+                    "source_id": source_key, "reversal_source_id": reversal_key,
+                    "amount": payment["amount"], "balance": assessment["balance"]}
+        self._payment_reversals[source_key] = reversal
+        self._sources.add(reversal_key)
+        return MappingProxyType(dict(reversal))
 
     def owner_balances(self, owner_id=None):
         if owner_id is not None and (not isinstance(owner_id, str) or not owner_id.strip()):
