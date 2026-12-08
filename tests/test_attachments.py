@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 
 from aera.attachments import AttachmentBook, AttachmentError
 from aera.permissions import Role, UserPermissions, PermissionDenied
@@ -52,6 +53,9 @@ class AttachmentTests(unittest.TestCase):
         self.assertEqual(exported[0]["attachment_id"], item.attachment_id)
         self.assertEqual(exported[0]["content_hash"], item.content_hash)
         self.assertEqual(exported[0]["content"], b"one")
+        self.assertIsInstance(exported[0], MappingProxyType)
+        with self.assertRaises(TypeError):
+            exported[0]["name"] = "changed"
 
     def test_attachment_mutation_requires_review_or_accounting_role(self):
         viewer = UserPermissions("viewer-1", Role.VIEWER)

@@ -1,6 +1,7 @@
 """Content-addressed source attachment metadata."""
 from dataclasses import dataclass
 import hashlib
+from types import MappingProxyType
 from uuid import uuid4
 
 
@@ -52,14 +53,14 @@ class AttachmentBook:
         """Return an authorized immutable-in-practice export for backup workflows."""
         company_id = self._company_key(company_id)
         items = self.list(permissions=permissions, company_id=company_id)
-        return tuple({"attachment_id": item.attachment_id,
-                      "kind": item.kind, "name": item.name,
-                      "content_hash": item.content_hash,
-                      "transaction_id": item.transaction_id,
-                      "company_id": item.company_id,
-                      "content": self.content(item.attachment_id,
-                                              permissions=permissions,
-                                              company_id=company_id)}
+        return tuple(MappingProxyType({"attachment_id": item.attachment_id,
+                                       "kind": item.kind, "name": item.name,
+                                       "content_hash": item.content_hash,
+                                       "transaction_id": item.transaction_id,
+                                       "company_id": item.company_id,
+                                       "content": self.content(item.attachment_id,
+                                                               permissions=permissions,
+                                                               company_id=company_id)})
                      for item in items)
 
     def add(self, kind, name, content, transaction_id, *, permissions=None, company_id=None):
