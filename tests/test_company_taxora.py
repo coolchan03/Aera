@@ -159,6 +159,9 @@ class CompanyTaxoraTests(unittest.TestCase):
             receipt = service.post_taxora_adjustment(path, proposal, actor="reviewer", approved=True)
             self.assertEqual(receipt.generation, 1)
 
+            retry = service.post_taxora_adjustment(path, proposal, actor="reviewer", approved=True)
+            self.assertEqual(retry, receipt)
+
     def test_taxora_adjustment_honors_posting_permissions(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "company.aera"

@@ -154,7 +154,6 @@ class CompanyService:
 
     def post_taxora_adjustment(self, path, proposal, *, actor, approved=False, permissions=None):
         checked = validate_adjustment_proposal(proposal)
-        self.prepare_taxora_adjustment(path, checked, permissions=permissions)
         command = command_from_dict(checked["journal"])
         return self.post(path, command,
                          expected_generation=checked["source_company_generation"],
