@@ -70,6 +70,13 @@ class BudgetBook:
             raise BudgetError("Budget was not found.")
         return versions[-1]
 
+    def versions(self, budget_id):
+        key = budget_id.strip() if isinstance(budget_id, str) else budget_id
+        versions = self._versions.get(key)
+        if not versions:
+            raise BudgetError("Budget was not found.")
+        return tuple(versions)
+
     def variance(self, budget_id, actuals):
         budget = self.latest(budget_id)
         if not isinstance(actuals, dict):

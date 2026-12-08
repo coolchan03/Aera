@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 budget version history
+
+Budget planning now exposes immutable version history in addition to latest-version variance and forecast calculations. Regression coverage verifies normalized historical access. Full verification passes 328 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 idempotent report snapshots
 
 Report-definition snapshots now return the existing immutable snapshot when the definition, generation, and book hash are identical, preventing duplicate history entries during retries. Regression coverage verifies object and history idempotency. Full verification passes 328 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
