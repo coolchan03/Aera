@@ -3,6 +3,9 @@ from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from aera.imports import ImportDecision, ImportInbox, ImportStatus
+from aera.report_exports import export_pdf
+from aera.reports import ReportEngine, SourcePosting
+from datetime import date
 
 
 class ImportInboxTests(unittest.TestCase):
@@ -112,6 +115,14 @@ class ImportInboxTests(unittest.TestCase):
         batch = ImportInbox().import_xlsx("bank.xlsx", workbook.getvalue())
         self.assertEqual(batch.source.source_type, "xlsx")
         self.assertEqual(batch.rows[0].values["amount"], "-4.25")
+
+    def test_pdf_import_retains_page_rows_for_review(self):
+        report = ReportEngine().build(
+            (SourcePosting("cash", "ASSET", "100.00", date(2026, 1, 1), "source", "cash"),),
+            basis="cash", generation=1, book_hash="a" * 64)
+        batch = ImportInbox().import_pdf("report.pdf", export_pdf(report))
+        self.assertEqual(batch.source.source_type, "pdf")
+        self.assertTrue(any(row.values["page"] == "1" for row in batch.rows))
 
 
 if __name__ == "__main__":

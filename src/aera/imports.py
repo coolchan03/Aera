@@ -314,3 +314,33 @@ class ImportInbox:
         self._source_hashes.add(source_digest)
         self._batches.append(batch)
         return batch
+
+    def import_pdf(self, source_name: str, content: bytes) -> ImportBatch:
+        if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes) or not content:
+            raise ValueError("A PDF source name and content are required.")
+        source_digest = content_hash(content.hex())
+        source = SourceRecord(source_name.strip(), "pdf", source_digest,
+                              datetime.now(timezone.utc), Availability.AVAILABLE)
+        if source_digest in self._source_hashes:
+            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+            self._batches.append(batch)
+            return batch
+        try:
+            from pypdf import PdfReader
+            pages = PdfReader(BytesIO(content)).pages
+            rows = []
+            for page_number, page in enumerate(pages, start=1):
+                text = page.extract_text() or ""
+                for line_number, line in enumerate(text.splitlines(), start=1):
+                    value = line.strip()
+                    if value:
+                        values = MappingProxyType({"page": str(page_number), "line": value})
+                        rows.append(ImportRow(line_number, values, content_hash(dict(values))))
+        except Exception as error:
+            raise ValueError("PDF content could not be extracted for review.") from error
+        if not rows:
+            raise ValueError("PDF contains no extractable text.")
+        batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
+        self._source_hashes.add(source_digest)
+        self._batches.append(batch)
+        return batch

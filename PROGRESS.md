@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 PDF import continuation
+
+Added a review-only PDF import adapter using `pypdf` text extraction. Extracted rows retain page and line provenance, source content hashes, and duplicate-source protection; malformed or textless PDFs fail closed. The import-preview CLI now exposes `--format pdf`.
+
+Verification: focused import tests passed (14); full discovery suite passed (209 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 payroll filing ID hardening
 
 Hardened payroll filing identity normalization so whitespace variants cannot bypass duplicate filing-ID detection. The normalized ID is used consistently for lookup and storage.
