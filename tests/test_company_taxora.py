@@ -7,6 +7,7 @@ from unittest.mock import patch
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 from aera.company import CompanyService
 from aera.cli import main
@@ -22,6 +23,9 @@ class Engine:
 
     def inspect(self, payload, metadata):
         return NativeResult(payload, self._book(metadata))
+
+    def post(self, payload, metadata, posting):
+        return NativeResult(payload + b"-posted", self._book(metadata), str(uuid4()))
 
     @staticmethod
     def _book(metadata):
@@ -76,6 +80,27 @@ class CompanyTaxoraTests(unittest.TestCase):
                                                {"account_id": "b" * 32, "value": "-1.00", "memo": ""}]}}
             with self.assertRaises(RevisionConflict):
                 service.prepare_taxora_adjustment(path, {**proposal, "source_book_sha256": "b" * 64})
+
+    def test_approved_adjustment_uses_common_posting_boundary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            store = service.create(path, name="Synthetic")
+            snapshot = store.read()
+            proposal = {"proposal_id": "12345678-1234-4234-8234-123456789abc",
+                        "company_id": snapshot.metadata["company_id"],
+                        "source_package_id": "12345678-1234-4234-8234-123456789abd",
+                        "source_book_sha256": snapshot.payload_hash, "scope": "financial_book",
+                        "tax_year": 2026, "reason": "Synthetic adjustment",
+                        "source_company_generation": 0,
+                        "journal": {"command_id": "12345678-1234-4234-8234-123456789abe",
+                                    "company_id": snapshot.metadata["company_id"],
+                                    "posted_on": "2026-12-01", "currency": "USD",
+                                    "description": "Synthetic adjustment", "kind": "journal",
+                                    "splits": [{"account_id": "a" * 32, "value": "1.00", "memo": ""},
+                                               {"account_id": "a" * 32, "value": "-1.00", "memo": ""}]}}
+            receipt = service.post_taxora_adjustment(path, proposal, actor="reviewer", approved=True)
+            self.assertEqual(receipt.generation, 1)
 
 
 if __name__ == "__main__":

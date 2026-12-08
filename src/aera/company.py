@@ -130,6 +130,14 @@ class CompanyService:
         command = command_from_dict(checked["journal"])
         return validate_posting(command, native.book, snapshot.closed_through)
 
+    def post_taxora_adjustment(self, path, proposal, *, actor, approved=False):
+        checked = validate_adjustment_proposal(proposal)
+        self.prepare_taxora_adjustment(path, checked)
+        command = command_from_dict(checked["journal"])
+        return self.post(path, command,
+                         expected_generation=checked["source_company_generation"],
+                         actor=actor, approved=approved)
+
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None):
         _post_authority(approved, actor, expected_generation)
