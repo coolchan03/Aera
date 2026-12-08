@@ -59,6 +59,14 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(book.history), 1)
 
+    def test_finished_statement_cannot_be_modified(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
+        book.finish(statement.statement_id)
+        with self.assertRaises(ReconciliationError):
+            book.match(statement.statement_id, "txn-2", "1", "bank-row-2")
+
 
 if __name__ == "__main__":
     unittest.main()

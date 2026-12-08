@@ -68,6 +68,8 @@ class ReconciliationBook:
     def match(self, statement_id, transaction_id, amount, source_id):
         if statement_id not in self._statements:
             raise ReconciliationError("Statement was not found.")
+        if statement_id in self._finished:
+            raise ReconciliationError("Finished statements cannot be modified.")
         if not isinstance(transaction_id, str) or not transaction_id.strip() or not isinstance(source_id, str) or not source_id.strip():
             raise ReconciliationError("Transaction and source IDs are required.")
         transaction_key = transaction_id.strip()

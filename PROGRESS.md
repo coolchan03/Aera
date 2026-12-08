@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 reconciliation finalization
+
+Finished reconciliation statements are now immutable; attempts to add matches after finalization fail instead of leaving permanent history inconsistent with later state. Regression coverage verifies the control. Full verification passes 263 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 bank-feed canonical identity
 
 Centralized bank-feed transaction normalization so trimmed IDs are stored and hashed canonically across retries and comparisons, and malformed comparison identities fail with domain errors. Regression coverage verifies whitespace-stable idempotency and input rejection. Full verification passes 262 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
