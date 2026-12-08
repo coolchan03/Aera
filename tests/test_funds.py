@@ -33,7 +33,7 @@ class FundTests(unittest.TestCase):
         book = FundBook()
         with self.assertRaises(FundError):
             book.add_fund("fund-1", "Fund", "conditional")
-        book.add_fund("fund-1", "Fund", "unrestricted")
+        book.add_fund("fund-1", "Fund", " unrestricted ")
         with self.assertRaises(FundError):
             book.add_fund(" fund-1 ", "Duplicate", "unrestricted")
 

@@ -49,13 +49,14 @@ class FundBook:
     def add_fund(self, fund_id, name, restriction):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
             raise FundError("Fund ID and name are required.")
-        if restriction not in {"restricted", "unrestricted"}:
+        restriction_key = restriction.strip() if isinstance(restriction, str) else restriction
+        if restriction_key not in {"restricted", "unrestricted"}:
             raise FundError("Fund restriction must be restricted or unrestricted.")
         key = fund_id.strip()
         if key in self._funds:
             raise FundError("Fund ID already exists.")
         self._funds[key] = MappingProxyType({"fund_id": key, "name": name.strip(),
-                                             "restriction": restriction})
+                                             "restriction": restriction_key})
         return self._funds[key]
 
     def record_donation(self, donation_id, fund_id, donor_id, amount, source_id):
