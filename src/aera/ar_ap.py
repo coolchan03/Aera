@@ -79,6 +79,15 @@ class ArApBook:
                               document.posting_required, document.due_date)
                      for document in sorted(records, key=lambda item: item.document_id))
 
+    def document_snapshot(self, document_id):
+        key = document_id.strip() if isinstance(document_id, str) else document_id
+        document = self._documents.get(key)
+        if document is None:
+            raise DocumentError("Document was not found.")
+        return Document(document.kind, document.document_id, document.counterparty_id,
+                        document.original_amount, document.balance, document.status,
+                        document.posting_required, document.due_date)
+
     def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None):
         if kind not in self._KINDS:
             raise DocumentError("Unsupported AR/AP document kind.")

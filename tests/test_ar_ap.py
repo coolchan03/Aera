@@ -156,6 +156,14 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.documents(kind="unsupported")
 
+    def test_document_snapshot_isolated_from_live_document(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-SNAPSHOT", "customer-1", "100.00")
+        snapshot = book.document_snapshot(" INV-SNAPSHOT ")
+        book.apply_payment("INV-SNAPSHOT", "25.00", "receipt-snapshot")
+        self.assertEqual(snapshot.balance, "100.00")
+        self.assertEqual(book.document_snapshot("INV-SNAPSHOT").balance, "75.00")
+
 
 if __name__ == "__main__":
     unittest.main()

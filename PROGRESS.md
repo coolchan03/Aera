@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 AR/AP document snapshots
+
+AR/AP now provides an explicit mutation-safe document snapshot API while preserving existing live-document behavior for settlement workflows. Regression coverage verifies snapshot isolation before and after payment activity. Full verification passes 344 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 inventory movement views
 
 Inventory books now expose defensive item and movement collections, preserving on-hand quantities, FIFO-relevant movement details, job links, and source identities alongside job-cost summaries. Regression coverage verifies retained stock and movement views. Full verification passes 343 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
