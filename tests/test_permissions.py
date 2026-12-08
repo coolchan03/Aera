@@ -5,11 +5,18 @@ from aera.permissions import PermissionDenied, Role, UserPermissions
 
 class PermissionTests(unittest.TestCase):
     def test_accountant_can_post_but_viewer_cannot(self):
-        accountant = UserPermissions("alice", Role.ACCOUNTANT)
+        accountant = UserPermissions("alice", Role.ACCOUNTANT, ("company-1",))
         viewer = UserPermissions("bob", Role.VIEWER)
-        self.assertTrue(accountant.authorize("post_journal"))
+        self.assertTrue(accountant.authorize("post_journal", company_id="company-1"))
         with self.assertRaises(PermissionDenied):
             viewer.authorize("post_journal")
+
+    def test_non_admin_sensitive_actions_require_company_scope(self):
+        accountant = UserPermissions("alice", Role.ACCOUNTANT)
+        with self.assertRaises(PermissionDenied):
+            accountant.authorize("post_journal")
+        with self.assertRaises(PermissionDenied):
+            accountant.authorize("create_backup")
 
     def test_restore_requires_admin(self):
         with self.assertRaises(PermissionDenied):

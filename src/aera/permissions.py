@@ -30,6 +30,18 @@ _ACTIONS = {
     "manage_company": {Role.ACCOUNTANT, Role.ADMIN},
 }
 
+# These operations change or approve company-owned accounting state.  A
+# non-admin must be explicitly bound to a company before they can perform one.
+# Read-only access remains compatible with unbound in-memory books.
+_COMPANY_SCOPED_ACTIONS = {
+    "review_import",
+    "post_journal",
+    "close_period",
+    "approve_taxora",
+    "create_backup",
+    "manage_company",
+}
+
 
 @dataclass(frozen=True)
 class UserPermissions:
@@ -55,6 +67,8 @@ class UserPermissions:
         action = action.strip()
         if self.role not in _ACTIONS[action]:
             raise PermissionDenied(f"Role {self.role.value} cannot perform {action}.")
+        if self.role != Role.ADMIN and action in _COMPANY_SCOPED_ACTIONS and company_id is None:
+            raise PermissionDenied("A company scope is required.")
         if company_id is not None:
             if not isinstance(company_id, str) or not company_id.strip():
                 raise PermissionDenied("A company scope is required.")
