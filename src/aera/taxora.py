@@ -53,9 +53,11 @@ def validate_adjustment_proposal(value):
     if result["journal"]["company_id"] != result["company_id"]:
         raise TaxoraContractError("Journal company does not match proposal company.")
     try:
-        date.fromisoformat(journal["posted_on"])
+        posted_on = date.fromisoformat(journal["posted_on"])
     except (TypeError, ValueError) as error:
         raise TaxoraContractError("Journal date is invalid.") from error
+    if posted_on.year != value["tax_year"]:
+        raise TaxoraContractError("Journal date must belong to the proposal tax year.")
     if (journal["kind"] != "journal" or not isinstance(journal["currency"], str) or
             not re.fullmatch(r"[A-Z]{3}", journal["currency"])):
         raise TaxoraContractError("Journal kind or currency is invalid.")

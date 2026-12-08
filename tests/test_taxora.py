@@ -43,6 +43,12 @@ class TaxoraTests(unittest.TestCase):
         with self.assertRaises(TaxoraContractError):
             validate_adjustment_proposal(value)
 
+    def test_proposal_rejects_journal_outside_tax_year(self):
+        value = proposal()
+        value["journal"]["posted_on"] = "2025-12-31"
+        with self.assertRaises(TaxoraContractError):
+            validate_adjustment_proposal(value)
+
     def test_nonstring_journal_currency_fails_with_contract_error(self):
         value = proposal()
         value["journal"]["currency"] = 123
