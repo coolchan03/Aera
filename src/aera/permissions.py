@@ -35,6 +35,7 @@ _ACTIONS = {
 # Read-only access remains compatible with unbound in-memory books.
 _COMPANY_SCOPED_ACTIONS = {
     "review_import",
+    "view_bank_feed",
     "post_journal",
     "close_period",
     "approve_taxora",

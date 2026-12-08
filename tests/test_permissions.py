@@ -17,6 +17,8 @@ class PermissionTests(unittest.TestCase):
             accountant.authorize("post_journal")
         with self.assertRaises(PermissionDenied):
             accountant.authorize("create_backup")
+        with self.assertRaises(PermissionDenied):
+            accountant.authorize("view_bank_feed")
 
     def test_restore_requires_admin(self):
         with self.assertRaises(PermissionDenied):
