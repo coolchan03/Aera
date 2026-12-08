@@ -21,6 +21,7 @@ class AttachmentBook:
     def __init__(self):
         self._items = {}
         self._hashes = set()
+        self._content = {}
 
     @property
     def attachments(self):
@@ -51,8 +52,22 @@ class AttachmentBook:
             raise AttachmentError("Attachment content was already recorded.")
         item = Attachment(str(uuid4()), kind.strip(), name.strip(), digest, transaction_id.strip())
         self._items[item.attachment_id] = item
+        self._content[item.attachment_id] = bytes(content)
         self._hashes.add(digest)
         return item
+
+    def content(self, attachment_id, *, permissions=None, company_id=None):
+        if permissions is not None:
+            if company_id is None:
+                permissions.authorize("view_attachments")
+            else:
+                permissions.authorize("view_attachments", company_id=company_id)
+        if not isinstance(attachment_id, str) or not attachment_id.strip():
+            raise AttachmentError("Attachment ID is required.")
+        key = attachment_id.strip()
+        if key not in self._items:
+            raise AttachmentError("Attachment was not found.")
+        return self._content[key]
 
     def for_transaction(self, transaction_id, *, permissions=None, company_id=None):
         if permissions is not None:

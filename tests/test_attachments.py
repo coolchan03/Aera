@@ -61,6 +61,15 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             book.list(permissions=permissions, company_id="company-2")
 
+    def test_attachment_content_can_be_retrieved_with_read_authorization(self):
+        book = AttachmentBook()
+        item = book.add("receipt", "receipt.pdf", b"receipt-bytes", "txn-1")
+        self.assertEqual(book.content(item.attachment_id), b"receipt-bytes")
+        viewer = UserPermissions("viewer-1", Role.VIEWER)
+        self.assertEqual(book.content(item.attachment_id, permissions=viewer), b"receipt-bytes")
+        with self.assertRaises(AttachmentError):
+            book.content("missing")
+
 
 if __name__ == "__main__":
     unittest.main()
