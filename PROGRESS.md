@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 backup context validation
+
+Backup encryption and decryption now reject contexts over the envelope’s one-byte length limit with BackupError instead of leaking a struct packing exception. Regression coverage verifies oversized contexts fail closed. Full verification passes 277 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 schedule source provenance
 
 Prepaid/accrual schedules now enforce unique source IDs across additions, releases and reversals. Regression coverage verifies reused schedule evidence fails closed. Full verification passes 276 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

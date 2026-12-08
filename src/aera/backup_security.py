@@ -30,6 +30,8 @@ def encrypt_backup(payload, password, context=b""):
         raise BackupError("A nonempty company payload is required.")
     if not isinstance(context, bytes):
         raise BackupError("Backup context must be bytes.")
+    if len(context) > 255:
+        raise BackupError("Backup context is too large.")
     salt, nonce = secrets.token_bytes(_SALT_SIZE), secrets.token_bytes(_NONCE_SIZE)
     associated = _MAGIC + context
     ciphertext = AESGCM(_key(password, salt)).encrypt(nonce, payload, associated)
@@ -41,6 +43,8 @@ def decrypt_backup(envelope, password, context=b""):
         raise BackupError("Backup envelope is invalid.")
     if not isinstance(context, bytes):
         raise BackupError("Backup context must be bytes.")
+    if len(context) > 255:
+        raise BackupError("Backup context is too large.")
     header = len(_MAGIC)
     if len(envelope) < header + 1:
         raise BackupError("Backup envelope is truncated.")

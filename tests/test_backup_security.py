@@ -25,6 +25,10 @@ class BackupSecurityTests(unittest.TestCase):
         with self.assertRaises(BackupError):
             decrypt_backup(bytes(encrypted), "password", b"company-1")
 
+    def test_oversized_backup_context_fails_with_domain_error(self):
+        with self.assertRaises(BackupError):
+            encrypt_backup(b"secret", "password", b"x" * 256)
+
     def test_company_store_backup_and_restore_are_no_overwrite(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source.aera"
