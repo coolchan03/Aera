@@ -323,6 +323,14 @@ class PayrollTests(unittest.TestCase):
         with self.assertRaises(PayrollError):
             book.approve("run-1", "reviewer-2")
 
+    def test_payroll_history_and_corrections_normalize_run_ids(self):
+        book = PayrollCalculator().runs()
+        book.record("run-1", "employee-1", "80.00", "70.00", "rule-1")
+        book.record("run-2", "employee-1", "85.00", "72.00", "rule-2",
+                    corrects_run_id="run-1")
+        self.assertEqual(tuple(item.run_id for item in book.history(" run-1 ")), ("run-1",))
+        self.assertEqual(tuple(item.run_id for item in book.corrections(" run-1 ")), ("run-2",))
+
     def test_approved_payroll_runs_can_record_one_exact_payment(self):
         book = PayrollCalculator().runs()
         book.record("run-1", "employee-1", "80.00", "70.00", "rule-1")

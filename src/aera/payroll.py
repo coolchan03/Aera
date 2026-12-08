@@ -531,8 +531,8 @@ class PayrollRunBook:
         return self._runs[key]
 
     def history(self, run_id):
-        self.get(run_id)
-        return tuple(self._history[run_id])
+        run = self.get(run_id)
+        return tuple(self._history[run.run_id])
 
     def approve(self, run_id, approver_id):
         run = self.get(run_id)
@@ -638,8 +638,8 @@ class PayrollRunBook:
         return dict(reversal)
 
     def corrections(self, run_id):
-        self.get(run_id)
-        return tuple(run for run in self.runs if run.corrects_run_id == run_id)
+        original = self.get(run_id)
+        return tuple(run for run in self.runs if run.corrects_run_id == original.run_id)
 
     def correct(self, original_run_id, run_id, gross, net, rule_id):
         original = self.get(original_run_id)
