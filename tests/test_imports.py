@@ -110,6 +110,14 @@ class ImportInboxTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             inbox.approved_rows(batch.source.content_hash, permissions=permissions, company_id="company-2")
 
+    def test_import_review_summary_honors_company_scope(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,-4.25\n")
+        permissions = UserPermissions("reviewer", Role.BOOKKEEPER, ("company-1",))
+        with self.assertRaises(PermissionDenied):
+            inbox.review_summary(batch.source.content_hash, permissions=permissions,
+                                 company_id="company-2")
+
     def test_qif_import_retains_transactions_for_review(self):
         inbox = ImportInbox()
         batch = inbox.import_qif("bank.qif", "!Type:Bank\nD12/01/2026\nT-4.25\nPCoffee\n^")

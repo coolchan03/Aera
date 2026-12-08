@@ -80,7 +80,9 @@ class ImportInbox:
         self._decisions.append(decision)
         return decision
 
-    def review_summary(self, source_hash):
+    def review_summary(self, source_hash, *, permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("review_import", company_id=company_id)
         batch = next((batch for batch in self._batches
                       if batch.source.content_hash == source_hash), None)
         if batch is None:
