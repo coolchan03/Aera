@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 budget version comparisons
+
+Budget books now compare two saved versions by account with exact-decimal changes, validating version identity and shared periods. Regression coverage verifies a version delta. Full verification passes 351 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 scoped Taxora approval
 
 Taxora adjustment approval now accepts optional company-scoped permissions and enforces the proposal company identity before local approval is retained. Regression coverage verifies an accountant scoped to another company is denied. Full verification passes 351 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

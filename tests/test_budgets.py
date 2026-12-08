@@ -19,6 +19,8 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(result["accounts"]["sales"]["variance"], "10.25")
         self.assertEqual(tuple(version.version for version in book.versions(" 2026 ")), (1, 2))
         self.assertEqual(book.budgets, (second,))
+        comparison = book.compare_versions("2026", 1, 2)
+        self.assertEqual(comparison["accounts"]["sales"]["change"], "20.00")
         self.assertIsInstance(second.amounts, MappingProxyType)
         with self.assertRaises(TypeError):
             second.amounts["sales"] = "0"

@@ -81,6 +81,25 @@ class BudgetBook:
             raise BudgetError("Budget was not found.")
         return tuple(versions)
 
+    def compare_versions(self, budget_id, left_version, right_version):
+        versions = self.versions(budget_id)
+        if type(left_version) is not int or type(right_version) is not int:
+            raise BudgetError("Budget versions must be integers.")
+        selected = {version.version: version for version in versions}
+        if left_version not in selected or right_version not in selected:
+            raise BudgetError("Budget version was not found.")
+        left, right = selected[left_version], selected[right_version]
+        if (left.period_start, left.period_end) != (right.period_start, right.period_end):
+            raise BudgetError("Budget versions have different periods.")
+        accounts = sorted(set(left.amounts) | set(right.amounts))
+        return {"budget_id": left.budget_id, "left_version": left.version,
+                "right_version": right.version,
+                "accounts": {account: {"left": left.amounts.get(account, "0"),
+                                       "right": right.amounts.get(account, "0"),
+                                       "change": _format(Decimal(right.amounts.get(account, "0")) -
+                                                          Decimal(left.amounts.get(account, "0")))}
+                              for account in accounts}}
+
     def variance(self, budget_id, actuals):
         budget = self.latest(budget_id)
         if not isinstance(actuals, dict):
