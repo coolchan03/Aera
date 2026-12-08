@@ -81,6 +81,15 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(AttachmentError):
             book.content(item.attachment_id, company_id="company-2")
 
+    def test_unscoped_reader_cannot_read_bound_company_attachments(self):
+        book = AttachmentBook()
+        item = book.add("receipt", "receipt.pdf", b"bound", "txn-1", company_id="company-1")
+        viewer = UserPermissions("viewer", Role.VIEWER)
+        with self.assertRaises(PermissionDenied):
+            book.content(item.attachment_id, permissions=viewer)
+        with self.assertRaises(PermissionDenied):
+            book.list(permissions=viewer)
+
     def test_attachment_company_scope_is_canonicalized_before_filtering(self):
         book = AttachmentBook()
         item = book.add("receipt", "receipt.pdf", b"company-one", "txn-1",

@@ -37,13 +37,16 @@ class AttachmentBook:
     def list(self, *, permissions=None, company_id=None):
         company_id = self._company_key(company_id)
         if permissions is not None:
-            if company_id is None:
-                permissions.authorize("view_attachments")
-            else:
-                permissions.authorize("view_attachments", company_id=company_id)
+            permissions.authorize("view_attachments", company_id=company_id) if company_id is not None \
+                else permissions.authorize("view_attachments")
         items = self._items.values() if company_id is None else (
             item for item in self._items.values() if item.company_id == company_id)
-        return tuple(sorted(items, key=lambda item: item.attachment_id))
+        result = tuple(sorted(items, key=lambda item: item.attachment_id))
+        if permissions is not None and company_id is None:
+            for item in result:
+                if item.company_id is not None:
+                    permissions.authorize("view_attachments", company_id=item.company_id)
+        return result
 
     def add(self, kind, name, content, transaction_id, *, permissions=None, company_id=None):
         company_id = self._company_key(company_id)
@@ -82,6 +85,8 @@ class AttachmentBook:
         if key not in self._items:
             raise AttachmentError("Attachment was not found.")
         item = self._items[key]
+        if permissions is not None and company_id is None and item.company_id is not None:
+            permissions.authorize("view_attachments", company_id=item.company_id)
         if company_id is not None and item.company_id != company_id:
             raise AttachmentError("Attachment is not in the requested company scope.")
         return self._content[key]
@@ -96,7 +101,12 @@ class AttachmentBook:
         if not isinstance(transaction_id, str) or not transaction_id.strip():
             raise AttachmentError("Transaction ID is required.")
         key = transaction_id.strip()
-        return tuple(sorted((item for item in self._items.values()
+        result = tuple(sorted((item for item in self._items.values()
                              if item.transaction_id == key and
                              (company_id is None or item.company_id == company_id)),
                            key=lambda item: item.attachment_id))
+        if permissions is not None and company_id is None:
+            for item in result:
+                if item.company_id is not None:
+                    permissions.authorize("view_attachments", company_id=item.company_id)
+        return result
