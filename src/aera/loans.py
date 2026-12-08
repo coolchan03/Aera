@@ -131,6 +131,69 @@ class LoanSchedule:
     def principal(self):
         return _format(self._principal)
 
+    def _interest_for(self, payment_date):
+        effective_rate = self._rate
+        for record in self._rate_history:
+            if record["effective_on"] <= payment_date:
+                effective_rate = Decimal(record["annual_rate_percent"])
+        return (self._principal * effective_rate / Decimal("100") /
+                Decimal(self._periods)).quantize(Decimal("0.01"))
+
+    def suggest_allocation(self, payment_date, amount, *, fee="0", escrow="0"):
+        """Return a non-mutating automatic allocation for review."""
+        if not isinstance(payment_date, date):
+            raise LoanError("Payment date is required.")
+        payment = _decimal(amount, "Payment")
+        if payment <= 0:
+            raise LoanError("Payment must be positive.")
+        payment_fee = _decimal(fee, "Fee")
+        payment_escrow = _decimal(escrow, "Escrow")
+        interest = self._interest_for(payment_date)
+        principal = payment - interest - payment_fee - payment_escrow
+        if principal < 0:
+            raise LoanError("Payment does not cover accrued interest and charges.")
+        principal = min(self._principal, principal)
+        return {"amount": _format(payment), "interest": _format(interest),
+                "principal": _format(principal), "fee": _format(payment_fee),
+                "escrow": _format(payment_escrow), "extra_principal": "0"}
+
+    def apply_allocated_payment(self, payment_date, amount, payment_id, *, interest,
+                                principal, fee="0", escrow="0", source_id=None,
+                                approved_by=None):
+        """Apply a manually reviewed allocation after explicit approval."""
+        if not isinstance(payment_date, date) or not isinstance(payment_id, str) or not payment_id.strip():
+            raise LoanError("Payment date and ID are required.")
+        if not isinstance(approved_by, str) or not approved_by.strip():
+            raise LoanError("Manual loan allocations require approval.")
+        payment_value = _decimal(amount, "Payment")
+        interest_value = _decimal(interest, "Interest")
+        principal_value = _decimal(principal, "Principal allocation")
+        fee_value = _decimal(fee, "Fee")
+        escrow_value = _decimal(escrow, "Escrow")
+        if payment_value != interest_value + principal_value + fee_value + escrow_value:
+            raise LoanError("Loan allocation must equal the payment amount.")
+        payment_key = payment_id.strip()
+        if any(record.payment_id == payment_key for record in self._payments):
+            raise LoanError("Payment ID was already applied.")
+        if self._payments and payment_date < self._payments[-1].payment_date:
+            raise LoanError("Payments must be applied in chronological order.")
+        if principal_value > self._principal:
+            raise LoanError("Payment exceeds outstanding principal.")
+        source_key = source_id.strip() if isinstance(source_id, str) else source_id
+        if source_id is not None and (not isinstance(source_id, str) or not source_key):
+            raise LoanError("Payment source ID must be nonempty when supplied.")
+        if source_key is not None and source_key in self._source_ids:
+            raise LoanError("Payment source ID was already recorded.")
+        self._principal -= principal_value
+        record = LoanPayment(payment_key, payment_date, _format(payment_value),
+                             _format(interest_value), _format(principal_value), "0",
+                             _format(fee_value), _format(escrow_value), source_key)
+        self._payments.append(record)
+        if source_key is not None:
+            self._payment_sources.add(source_key)
+            self._source_ids.add(source_key)
+        return record
+
     def apply_payment(self, payment_date, amount, payment_id, *, extra_principal="0",
                       fee="0", escrow="0", source_id=None):
         if not isinstance(payment_date, date) or not isinstance(payment_id, str) or not payment_id.strip():
@@ -150,12 +213,7 @@ class LoanSchedule:
             raise LoanError("Payments must be applied in chronological order.")
         if source_key is not None and source_key in self._source_ids:
             raise LoanError("Payment source ID was already recorded.")
-        effective_rate = self._rate
-        for record in self._rate_history:
-            if record["effective_on"] <= payment_date:
-                effective_rate = Decimal(record["annual_rate_percent"])
-        interest = (self._principal * effective_rate / Decimal("100") /
-                    Decimal(self._periods)).quantize(Decimal("0.01"))
+        interest = self._interest_for(payment_date)
         regular_principal = payment - interest - payment_fee - payment_escrow
         if regular_principal < 0:
             raise LoanError("Payment does not cover accrued interest.")

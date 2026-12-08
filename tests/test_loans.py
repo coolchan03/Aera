@@ -5,6 +5,30 @@ from aera.loans import LoanSchedule, LoanError
 
 
 class LoanTests(unittest.TestCase):
+    def test_suggested_allocation_is_non_mutating(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        suggestion = loan.suggest_allocation(date(2026, 12, 1), "100.00")
+        self.assertEqual(suggestion, {
+            "amount": "100.00", "interest": "10.00", "principal": "90.00",
+            "fee": "0", "escrow": "0", "extra_principal": "0"})
+        self.assertEqual(loan.principal, "1000.00")
+
+    def test_approved_manual_allocation_requires_exact_balance(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        with self.assertRaises(LoanError):
+            loan.apply_allocated_payment(date(2026, 12, 1), "115.00", "payment-1",
+                                         interest="10.00", principal="95.00", fee="5.00",
+                                         escrow="5.00", approved_by=" ")
+        with self.assertRaises(LoanError):
+            loan.apply_allocated_payment(date(2026, 12, 1), "115.00", "payment-1",
+                                         interest="10.00", principal="90.00", fee="5.00",
+                                         escrow="5.00", approved_by="reviewer")
+        payment = loan.apply_allocated_payment(
+            date(2026, 12, 1), "115.00", "payment-1", interest="10.00",
+            principal="95.00", fee="5.00", escrow="5.00", approved_by="reviewer")
+        self.assertEqual(payment.principal, "95.00")
+        self.assertEqual(loan.principal, "905.00")
+
     def test_projected_schedule_uses_declared_quarterly_frequency(self):
         loan = LoanSchedule("loan-1", "1000.00", "0.00", 4)
         projection = loan.projected_schedule("250.00", date(2026, 1, 31), 2)
