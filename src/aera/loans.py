@@ -56,6 +56,7 @@ class LoanSchedule:
                                              "periods_per_year": str(periods_per_year)})
         self._payments = []
         self._payment_sources = set()
+        self._source_ids = set()
         self._reversals = []
         self._reversal_ids = set()
         self._reversal_sources = set()
@@ -111,11 +112,13 @@ class LoanSchedule:
         rate = _decimal(annual_rate_percent, "Annual rate")
         if any(record["effective_on"] == effective_on for record in self._rate_history):
             raise LoanError("A rate is already recorded for this effective date.")
-        if any(record["source_id"] == source_id.strip() for record in self._rate_history):
+        source = source_id.strip()
+        if source in self._source_ids:
             raise LoanError("A rate already uses this source ID.")
         record = {"effective_on": effective_on, "annual_rate_percent": _format(rate),
-                  "source_id": source_id.strip()}
+                  "source_id": source}
         self._rate_history.append(record)
+        self._source_ids.add(source)
         self._rate_history.sort(key=lambda item: item["effective_on"])
         return dict(record)
 
@@ -138,7 +141,7 @@ class LoanSchedule:
             raise LoanError("Payment source ID must be nonempty when supplied.")
         if any(record.payment_id == payment_id.strip() for record in self._payments):
             raise LoanError("Payment ID was already applied.")
-        if source_key is not None and source_key in self._payment_sources:
+        if source_key is not None and source_key in self._source_ids:
             raise LoanError("Payment source ID was already recorded.")
         effective_rate = self._rate
         for record in self._rate_history:
@@ -159,6 +162,7 @@ class LoanSchedule:
         self._payments.append(record)
         if source_key is not None:
             self._payment_sources.add(source_key)
+            self._source_ids.add(source_key)
         return record
 
     def reverse_payment(self, payment_id, reversal_id, source_id):
@@ -174,9 +178,7 @@ class LoanSchedule:
             raise LoanError("Payment was not found.")
         if any(record["payment_id"] == payment_key for record in self._reversals):
             raise LoanError("Payment was already reversed.")
-        if (reversal_key in self._reversal_ids or source_key in self._reversal_sources or
-                source_key in self._payment_sources or
-                any(record["source_id"] == source_key for record in self._rate_history)):
+        if reversal_key in self._reversal_ids or source_key in self._source_ids:
             raise LoanError("Reversal identity was already recorded.")
         if any(item.payment_id != payment_key and not any(
                 record["payment_id"] == item.payment_id for record in self._reversals)
@@ -188,4 +190,5 @@ class LoanSchedule:
         self._reversals.append(reversal)
         self._reversal_ids.add(reversal_key)
         self._reversal_sources.add(source_key)
+        self._source_ids.add(source_key)
         return dict(reversal)

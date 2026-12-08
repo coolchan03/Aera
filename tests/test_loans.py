@@ -46,6 +46,18 @@ class LoanTests(unittest.TestCase):
             with self.subTest(source=source), self.assertRaises(LoanError):
                 loan.reverse_payment(payment.payment_id, "reversal-" + source, source)
 
+    def test_payment_and_rate_sources_share_one_schedule_namespace(self):
+        loan = LoanSchedule("loan-1", "1000.00", "0.00", 12)
+        loan.set_rate(date(2026, 1, 1), "1.00", "rate-source")
+        with self.assertRaises(LoanError):
+            loan.apply_payment(date(2026, 12, 1), "100.00", "payment-1",
+                               source_id="rate-source")
+        payment = loan.apply_payment(date(2026, 12, 1), "100.00", "payment-1",
+                                     source_id="payment-source")
+        with self.assertRaises(LoanError):
+            loan.set_rate(date(2027, 1, 1), "2.00", "payment-source")
+        self.assertEqual(payment.source_id, "payment-source")
+
     def test_extra_principal_is_explicit_and_cannot_exceed_balance(self):
         loan = LoanSchedule("loan-1", "100.00", "0.00", 12)
         payment = loan.apply_payment(date(2026, 12, 1), "25.00", "payment-1", extra_principal="5.00")
