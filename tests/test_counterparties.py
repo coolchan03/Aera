@@ -35,6 +35,16 @@ class CounterpartyTests(unittest.TestCase):
         with self.assertRaises(CounterpartyError):
             book.add("vendor-1", "Duplicate", "vendor")
 
+    def test_w9_evidence_cannot_be_replaced_or_reused(self):
+        book = CounterpartyBook()
+        book.add("vendor-1", "Vendor One", "vendor")
+        book.add("vendor-2", "Vendor Two", "vendor")
+        book.record_w9("vendor-1", "w9-source-1", "2026-01-01")
+        with self.assertRaises(CounterpartyError):
+            book.record_w9("vendor-1", "w9-source-2", "2026-02-01")
+        with self.assertRaises(CounterpartyError):
+            book.record_w9("vendor-2", "w9-source-1", "2026-02-01")
+
 
 if __name__ == "__main__":
     unittest.main()

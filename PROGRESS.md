@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 counterparty W-9 provenance
+
+Vendor W-9 evidence is now immutable per vendor, source IDs cannot be reused, and 1099 eligibility lookups normalize counterparty IDs. Regression coverage verifies replacement and reuse fail closed. Full verification passes 274 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 government reconciliation provenance
 
 Government-wide reconciliation now rejects reused conversion sources and normalized account-key collisions. Regression coverage verifies repeated conversion evidence and malformed account mappings fail closed. Full verification passes 273 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

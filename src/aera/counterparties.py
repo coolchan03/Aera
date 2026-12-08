@@ -20,6 +20,7 @@ class Counterparty:
 class CounterpartyBook:
     def __init__(self):
         self._records = {}
+        self._w9_sources = set()
 
     def add(self, counterparty_id, name, kind):
         if not isinstance(counterparty_id, str) or not counterparty_id.strip() or not isinstance(name, str) or not name.strip():
@@ -38,19 +39,26 @@ class CounterpartyBook:
         record = self._records.get(counterparty_key)
         if record is None or record.kind != "vendor":
             raise CounterpartyError("W-9 evidence requires an existing vendor.")
+        if record.w9_status == "available":
+            raise CounterpartyError("W-9 evidence already exists for this vendor.")
         if not isinstance(source_id, str) or not source_id.strip() or not isinstance(received_on, str):
             raise CounterpartyError("W-9 source and date are required.")
         try:
             received = date.fromisoformat(received_on)
         except ValueError as error:
             raise CounterpartyError("W-9 date is invalid.") from error
+        source_key = source_id.strip()
+        if source_key in self._w9_sources:
+            raise CounterpartyError("W-9 source ID was already recorded.")
         updated = Counterparty(record.counterparty_id, record.name, record.kind, "available",
-                               source_id.strip(), received)
+                               source_key, received)
         self._records[counterparty_key] = updated
+        self._w9_sources.add(source_key)
         return updated
 
     def is_1099_eligible(self, counterparty_id):
-        record = self._records.get(counterparty_id)
+        key = counterparty_id.strip() if isinstance(counterparty_id, str) else counterparty_id
+        record = self._records.get(key)
         if record is None:
             raise CounterpartyError("Counterparty was not found.")
         return record.kind == "vendor" and record.w9_status == "available"
