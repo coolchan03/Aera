@@ -127,3 +127,27 @@ class MileageRegister:
             raise ValidationError("Trip ID already exists.")
         self._trips[trip.trip_id] = trip
         return trip
+
+    def annual_summary(self, vehicle_id, year):
+        vehicle_id = _uuid(vehicle_id, "Vehicle ID")
+        if type(year) is not int or year < 1:
+            raise ValidationError("Mileage year is invalid.")
+        trips = [trip for trip in self._trips.values()
+                 if trip.vehicle_id == vehicle_id and trip.trip_date.year == year]
+        if not trips:
+            raise ValidationError("No mileage exists for this vehicle and year.")
+        units = {trip.distance_unit for trip in trips}
+        if len(units) != 1:
+            raise ValidationError("Mixed mileage units require explicit conversion.")
+        totals = {purpose: Decimal("0") for purpose in {"business", "personal", "commuting", "other"}}
+        for trip in trips:
+            totals[trip.purpose] += Decimal(trip.distance)
+        total = sum(totals.values(), Decimal("0"))
+        business_percent = (totals["business"] / total * Decimal("100")).quantize(Decimal("0.01")) if total else Decimal("0")
+        return {"vehicle_id": vehicle_id, "year": year, "distance_unit": next(iter(units)),
+                "business_miles": format(totals["business"], "f"),
+                "personal_miles": format(totals["personal"], "f"),
+                "commuting_miles": format(totals["commuting"], "f"),
+                "other_miles": format(totals["other"], "f"),
+                "total_miles": format(total, "f"),
+                "business_use_percent": format(business_percent, "f")}

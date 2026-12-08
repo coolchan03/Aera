@@ -54,6 +54,20 @@ class AssetMileageTests(unittest.TestCase):
         self.assertEqual(result["depreciation"], "1200.00")
         self.assertEqual(result["business_use_depreciation"], "600.00")
 
+    def test_annual_mileage_summary_separates_purposes(self):
+        register = MileageRegister()
+        vehicle = str(uuid4())
+        for purpose, distance, day in (("business", "10.0", 1), ("personal", "5.0", 2)):
+            register.record_trip(trip_id=str(uuid4()), vehicle_id=vehicle,
+                                 trip_date=date(2026, 5, day), purpose=purpose,
+                                 distance=distance, distance_unit="mile",
+                                 business_purpose="Client visit" if purpose == "business" else "Personal",
+                                 source_record_ids=())
+        summary = register.annual_summary(vehicle, 2026)
+        self.assertEqual(summary["business_miles"], "10.0")
+        self.assertEqual(summary["total_miles"], "15.0")
+        self.assertEqual(summary["business_use_percent"], "66.67")
+
 
 if __name__ == "__main__":
     unittest.main()
