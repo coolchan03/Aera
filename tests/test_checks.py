@@ -9,6 +9,7 @@ class CheckTests(unittest.TestCase):
         check = book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
         self.assertEqual(check["number"], "1001")
         self.assertEqual(check["status"], "issued")
+        self.assertEqual(book.status_history("1001")[0]["source_id"], "invoice-1")
         self.assertEqual(book.positive_pay()[0]["amount"], "125.00")
         self.assertEqual(book.checks()[0]["number"], "1001")
 

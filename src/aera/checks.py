@@ -41,7 +41,7 @@ class CheckBook:
                   "status": "issued"}
         self._checks[key] = record
         self._status_history[key] = [{"status": "issued", "actor_id": actor_id.strip(),
-                                     "reason": "issued"}]
+                                     "reason": "issued", "source_id": source}]
         self._sources.add(source)
         return MappingProxyType(dict(record))
 
