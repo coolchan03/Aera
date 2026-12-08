@@ -178,6 +178,16 @@ class PayrollTests(unittest.TestCase):
         with self.assertRaises(PayrollError):
             PayrollCalculator().runs().record_payment("missing", "70.00", "payment-source-3")
 
+    def test_approved_payroll_runs_can_record_unique_liabilities(self):
+        book = PayrollCalculator().runs()
+        book.record("run-1", "employee-1", "80.00", "70.00", "rule-1")
+        book.approve("run-1", "reviewer-1")
+        liability = book.record_liability("run-1", "federal", "8.00", "liability-source-1")
+        self.assertEqual(liability.amount, "8.00")
+        self.assertEqual(book.liabilities, (liability,))
+        with self.assertRaises(PayrollError):
+            book.record_liability("run-1", "federal", "8.00", "liability-source-2")
+
 
 if __name__ == "__main__":
     unittest.main()

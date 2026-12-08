@@ -191,6 +191,14 @@ class PayrollPayment:
 
 
 @dataclass(frozen=True)
+class PayrollLiability:
+    run_id: str
+    kind: str
+    amount: str
+    source_id: str
+
+
+@dataclass(frozen=True)
 class PayrollFiling:
     filing_id: str
     form: str
@@ -262,6 +270,8 @@ class PayrollRunBook:
         self._history = {}
         self._payments = {}
         self._payment_sources = set()
+        self._liabilities = {}
+        self._liability_sources = set()
 
     @property
     def runs(self):
@@ -270,6 +280,10 @@ class PayrollRunBook:
     @property
     def payments(self):
         return tuple(self._payments[key] for key in sorted(self._payments))
+
+    @property
+    def liabilities(self):
+        return tuple(self._liabilities[key] for key in sorted(self._liabilities))
 
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None, source_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
@@ -334,6 +348,26 @@ class PayrollRunBook:
         self._payments[run_id] = payment
         self._payment_sources.add(source_key)
         return payment
+
+    def record_liability(self, run_id, kind, amount, source_id):
+        run = self.get(run_id)
+        if run.status != "approved":
+            raise PayrollError("Only approved payroll runs can record liabilities.")
+        if not isinstance(kind, str) or not kind.strip():
+            raise PayrollError("A payroll liability kind is required.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise PayrollError("A payroll liability source ID is required.")
+        liability_key = (run_id, kind.strip())
+        source_key = source_id.strip()
+        if liability_key in self._liabilities:
+            raise PayrollError("Payroll liability was already recorded.")
+        if source_key in self._liability_sources:
+            raise PayrollError("Payroll liability source ID was already recorded.")
+        liability = PayrollLiability(run_id, kind.strip(),
+                                     _format(_money(amount, "Payroll liability")), source_key)
+        self._liabilities[liability_key] = liability
+        self._liability_sources.add(source_key)
+        return liability
 
     def corrections(self, run_id):
         self.get(run_id)
