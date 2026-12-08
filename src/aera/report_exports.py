@@ -1,5 +1,6 @@
 """Deterministic text exports for verified report snapshots."""
 import csv
+import hashlib
 from html import escape
 import io
 import json
@@ -261,6 +262,12 @@ def export_package(report, *, notes=()):
     """
     if not isinstance(notes, (tuple, list)) or any(not isinstance(note, str) for note in notes):
         raise ValueError("Report notes must be a sequence of strings.")
+    files = {
+        "report.csv": export_csv(report).encode("utf-8"),
+        "report.html": export_html(report).encode("utf-8"),
+        "report.xlsx": export_xlsx(report),
+        "report.pdf": export_pdf(report),
+    }
     manifest = {
         "format": "aera-report-package/1",
         "basis": report.basis,
@@ -269,14 +276,13 @@ def export_package(report, *, notes=()):
         "period_start": report.period_start.isoformat() if report.period_start else None,
         "period_end": report.period_end.isoformat() if report.period_end else None,
         "notes": list(notes),
-        "files": ["report.csv", "report.html", "report.xlsx", "report.pdf"],
+        "files": {name: hashlib.sha256(content).hexdigest()
+                  for name, content in files.items()},
     }
     output = io.BytesIO()
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         _package_entry(archive, "manifest.json", (json.dumps(
             manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8"))
-        _package_entry(archive, "report.csv", export_csv(report).encode("utf-8"))
-        _package_entry(archive, "report.html", export_html(report).encode("utf-8"))
-        _package_entry(archive, "report.xlsx", export_xlsx(report))
-        _package_entry(archive, "report.pdf", export_pdf(report))
+        for name, content in files.items():
+            _package_entry(archive, name, content)
     return output.getvalue()

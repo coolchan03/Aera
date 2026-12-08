@@ -73,6 +73,10 @@ class ReportExportTests(unittest.TestCase):
             self.assertEqual(manifest["generation"], 2)
             self.assertEqual(manifest["book_hash"], "a" * 64)
             self.assertEqual(manifest["notes"], ["Reviewed by accountant", "Draft package"])
+            self.assertEqual(set(manifest["files"]), {"report.csv", "report.html", "report.xlsx", "report.pdf"})
+            for name, digest in manifest["files"].items():
+                import hashlib
+                self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)
             self.assertIn(b"Basis: cash", archive.read("report.pdf"))
 
     def test_exports_retain_grouped_columns(self):

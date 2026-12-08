@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 report package file hashes
+
+Report package manifests now retain SHA-256 hashes for every exported CSV, HTML, XLSX, and PDF file, enabling consumers to detect package-member tampering while preserving deterministic package output. Regression coverage verifies each manifest hash against its archive member. Full verification passes 348 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 company-scoped service authorization
 
 Company rename, ordinary journal posting, and Taxora ledger adjustments now authorize against the loaded company identity, preventing scoped non-admin users from mutating another company through a service boundary. Regression coverage verifies cross-company denial. Full verification passes 348 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
