@@ -100,6 +100,18 @@ class LoanTests(unittest.TestCase):
         with self.assertRaises(LoanError):
             loan.set_rate(date(2027, 1, 1), "30.00", "rate-1")
 
+    def test_payments_must_be_applied_in_chronological_order(self):
+        loan = LoanSchedule("loan-1", "1000.00", "0.00", 12)
+        loan.apply_payment(date(2026, 12, 15), "100.00", "payment-1")
+        with self.assertRaises(LoanError):
+            loan.apply_payment(date(2026, 12, 14), "100.00", "payment-2")
+
+    def test_rate_cannot_be_backdated_after_payment_is_applied(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        loan.apply_payment(date(2026, 12, 15), "100.00", "payment-1")
+        with self.assertRaises(LoanError):
+            loan.set_rate(date(2026, 12, 15), "24.00", "rate-1")
+
     def test_projected_schedule_uses_dated_rates_and_does_not_mutate_loan(self):
         loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
         loan.set_rate(date(2026, 2, 1), "24.00", "rate-1")

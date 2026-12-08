@@ -115,6 +115,8 @@ class LoanSchedule:
         source = source_id.strip()
         if source in self._source_ids:
             raise LoanError("A rate already uses this source ID.")
+        if self._payments and effective_on <= self._payments[-1].payment_date:
+            raise LoanError("A rate cannot be effective on or before an applied payment.")
         record = {"effective_on": effective_on, "annual_rate_percent": _format(rate),
                   "source_id": source}
         self._rate_history.append(record)
@@ -141,6 +143,8 @@ class LoanSchedule:
             raise LoanError("Payment source ID must be nonempty when supplied.")
         if any(record.payment_id == payment_id.strip() for record in self._payments):
             raise LoanError("Payment ID was already applied.")
+        if self._payments and payment_date < self._payments[-1].payment_date:
+            raise LoanError("Payments must be applied in chronological order.")
         if source_key is not None and source_key in self._source_ids:
             raise LoanError("Payment source ID was already recorded.")
         effective_rate = self._rate
