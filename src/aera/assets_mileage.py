@@ -86,6 +86,19 @@ class AssetRegister:
                 "business_use_depreciation": format(business_use, "f"),
                 "useful_life_months": useful_life_months}
 
+    def dispose(self, asset_id, disposal_date, proceeds, book_basis):
+        asset = self._assets.get(asset_id)
+        if asset is None:
+            raise ValidationError("Asset was not found.")
+        if not isinstance(disposal_date, date) or asset.placed_in_service_date is not None and disposal_date < asset.placed_in_service_date:
+            raise ValidationError("Disposal date is invalid.")
+        proceeds_value = Decimal(_decimal(proceeds, "Disposal proceeds", minimum=Decimal("0")))
+        basis_value = Decimal(_decimal(book_basis, "Book basis", minimum=Decimal("0")))
+        gain_or_loss = proceeds_value - basis_value
+        return {"asset_id": asset.asset_id, "disposal_date": disposal_date.isoformat(),
+                "proceeds": format(proceeds_value, "f"), "book_basis": format(basis_value, "f"),
+                "gain_or_loss": format(gain_or_loss, "f")}
+
 
 @dataclass(frozen=True)
 class MileageTrip:
