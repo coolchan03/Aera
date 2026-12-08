@@ -93,8 +93,10 @@ class CompanyService:
                          "native_engine": native.details.get("runtime", {"name": "GnuCash"})})
         return CompanyStore.create(path, metadata, native.native_payload)
 
-    def inspect(self, path):
+    def inspect(self, path, *, permissions=None):
         snapshot = CompanyStore(company_path(path)).read()
+        if permissions is not None:
+            permissions.authorize("view", company_id=snapshot.metadata["company_id"])
         return snapshot, self.engine.inspect(snapshot.native_payload, snapshot.metadata)
 
     def rename(self, path, name, *, actor, expected_generation, permissions=None):
@@ -106,16 +108,14 @@ class CompanyService:
             raise ValueError("Company name must contain 1 to 200 valid text characters.")
         return store.rename(name.strip(), actor=actor, expected_generation=expected_generation)
 
-    def validate(self, path, command):
-        snapshot, native = self.inspect(path)
+    def validate(self, path, command, *, permissions=None):
+        snapshot, native = self.inspect(path, permissions=permissions)
         return validate_posting(command, native.book, snapshot.closed_through)
 
     def export_taxora(self, path, *, package_id, tax_year, period, generated_at,
                       accounting_basis="accrual", taxora_client_id=None, sections=None,
                       permissions=None):
-        snapshot, native = self.inspect(path)
-        if permissions is not None:
-            permissions.authorize("view", company_id=snapshot.metadata["company_id"])
+        snapshot, native = self.inspect(path, permissions=permissions)
         engine = snapshot.metadata.get("native_engine", {})
         engine_version = engine.get("version", "unknown") if isinstance(engine, dict) else str(engine)
         return build_transfer(

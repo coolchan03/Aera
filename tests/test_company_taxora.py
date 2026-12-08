@@ -73,6 +73,15 @@ class CompanyTaxoraTests(unittest.TestCase):
                                       generated_at="2026-12-07T12:00:00+00:00",
                                       permissions=permissions)
 
+    def test_inspect_honors_company_scoped_view_permissions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            service.create(path, name="Synthetic")
+            permissions = UserPermissions("viewer", Role.VIEWER, ("other-company",))
+            with self.assertRaises(PermissionDenied):
+                service.inspect(path, permissions=permissions)
+
     def test_adjustment_import_checks_snapshot_before_preparing_journal(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "company.aera"

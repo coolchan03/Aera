@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 scoped company read boundary
+
+Company inspection, validation, and Taxora export now share an optional company-scoped view authorization at the read boundary, preventing unauthorized company data from being loaded through service APIs. Regression coverage verifies cross-company inspection denial. Full verification passes 353 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 scoped Taxora export
 
 Taxora export now accepts optional company-scoped view permissions and checks the loaded company identity before returning financial transfer data. Regression coverage verifies a viewer scoped to another company is denied. Full verification passes 352 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
