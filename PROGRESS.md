@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 authorization and statutory coverage continuation
+
+Storage boundaries now enforce optional company-scoped authorization for company reads, audit and receipt reads, drafts, journal publication and idempotent publication retries, period closing, and rename. Scoped encrypted backups bind their context to the company identity and fail safely before audit publication when encryption preflight fails. Payroll now includes an evidence-backed, versioned statutory form/jurisdiction coverage registry that resolves only effective sourced coverage and leaves unsupported treatments unavailable. Full verification passes **485 tests with one explicitly skipped native GnuCash acceptance gate**; the configured Guile runtime still crashes during interpreter initialization. The branch retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
+
 ## 2026-12-08 backend controls and contract-hardening continuation
 
 The backend now includes reviewable accountant batches routed through `CompanyService`, reviewed loan allocation suggestions/manual allocations, retained depreciation source history, chronological lease payments, competing-match prevention, signed consolidation and government balances, changed-import conflict status, and timezone-aware Taxora transfer validation. Full discovery verification passes **474 tests with one explicitly skipped native GnuCash acceptance gate**. The configured native Guile runtime still crashes during interpreter initialization; this remains the only known environment-level acceptance blocker in the current checkout. The branch also retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
