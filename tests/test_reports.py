@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from aera.reports import ReportError, ReportEngine, SourcePosting
+from aera.reports import ReportError, ReportEngine, SourcePosting, safe_ratio
 
 
 class ReportTests(unittest.TestCase):
@@ -56,6 +56,11 @@ class ReportTests(unittest.TestCase):
         report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
         self.assertEqual(report.monthly_columns["2026-02"]["sales"], "10.00")
         self.assertEqual(report.quarterly_columns["2026-Q2"]["sales"], "12.00")
+
+    def test_safe_ratio_uses_exact_values_and_rejects_zero_denominator(self):
+        self.assertEqual(safe_ratio("10.00", "4.00"), "2.5")
+        with self.assertRaises(ReportError):
+            safe_ratio("10.00", "0.00")
 
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)

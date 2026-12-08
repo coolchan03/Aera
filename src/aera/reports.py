@@ -25,6 +25,15 @@ def _fmt(value):
     return format(value, "f")
 
 
+def safe_ratio(numerator, denominator):
+    """Calculate a finite exact-decimal ratio for report formulas."""
+    top = _money(numerator)
+    bottom = _money(denominator)
+    if bottom == 0:
+        raise ReportError("Ratio denominator cannot be zero.")
+    return _fmt(top / bottom)
+
+
 @dataclass(frozen=True)
 class SourcePosting:
     account_id: str
