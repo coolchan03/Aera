@@ -35,22 +35,26 @@ class IntercompanyEntry:
 class GroupAccountingBook:
     def __init__(self):
         self._entries = {}
+        self._sources = set()
 
     def record(self, entry_id, source_entity, target_entity, amount, currency, entry_date, source_id):
         values = (entry_id, source_entity, target_entity, currency, source_id)
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise GroupAccountingError("Intercompany identities and currency are required.")
         entry_key = entry_id.strip()
-        if entry_key in self._entries:
+        source_key = source_id.strip()
+        if entry_key in self._entries or source_key in self._sources:
             raise GroupAccountingError("Intercompany entry ID already exists.")
-        source_key, target_key = source_entity.strip(), target_entity.strip()
-        if source_key == target_key or not isinstance(entry_date, date):
+        source_entity_key, target_entity_key = source_entity.strip(), target_entity.strip()
+        if source_entity_key == target_entity_key or not isinstance(entry_date, date):
             raise GroupAccountingError("Intercompany entity or date is invalid.")
         if not isinstance(currency, str) or len(currency.strip()) != 3 or not currency.strip().isupper():
             raise GroupAccountingError("Intercompany currency must be an uppercase ISO code.")
-        entry = IntercompanyEntry(entry_key, source_key, target_key, format(_money(amount, "Amount"), "f"),
-                                  currency.strip(), entry_date, source_id.strip())
+        entry = IntercompanyEntry(entry_key, source_entity_key, target_entity_key,
+                                  format(_money(amount, "Amount"), "f"),
+                                  currency.strip(), entry_date, source_key)
         self._entries[entry_key] = entry
+        self._sources.add(source_key)
         return entry
 
     def reconcile(self, entry_id, reciprocal_entry_id):

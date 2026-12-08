@@ -31,6 +31,12 @@ class GroupAccountingTests(unittest.TestCase):
         with self.assertRaises(GroupAccountingError):
             book.reconcile("ic-1", "ic-2")
 
+    def test_intercompany_source_ids_cannot_be_reused(self):
+        book = GroupAccountingBook()
+        book.record("ic-1", "entity-a", "entity-b", "100.00", "USD", date(2026, 12, 1), "source-a")
+        with self.assertRaises(GroupAccountingError):
+            book.record("ic-2", "entity-b", "entity-a", "100.00", "USD", date(2026, 12, 2), "source-a")
+
 
 if __name__ == "__main__":
     unittest.main()
