@@ -1,5 +1,5 @@
 """Deterministic payroll calculation records; statutory rules are explicit inputs."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from types import MappingProxyType
@@ -251,6 +251,7 @@ class PayrollResult:
     employer_liabilities: MappingProxyType
     net: str
     rule_id: str
+    tax_source_ids: MappingProxyType = MappingProxyType({})
 
 
 @dataclass(frozen=True)
@@ -651,6 +652,7 @@ class PayrollCalculator:
             raise PayrollError("Payroll tax rule selections must be sequences.")
         deductions = {}
         liabilities = {}
+        source_ids = {}
         for target, selections in ((deductions, withholding), (liabilities, employer)):
             for selection in selections:
                 if not isinstance(selection, (tuple, list)) or len(selection) != 3:
@@ -663,9 +665,11 @@ class PayrollCalculator:
                 result = tax_rules.calculate(kind=kind, jurisdiction=jurisdiction,
                                              base=gross, on=pay_date)
                 target[label.strip()] = result.amount
-        return self.calculate(employee_id=employee_id, pay_date=pay_date, gross=gross,
-                              deductions=deductions, employer_liabilities=liabilities,
-                              rule_id=rule_id, earnings=earnings)
+                source_ids[label.strip()] = result.source_id
+        payroll = self.calculate(employee_id=employee_id, pay_date=pay_date, gross=gross,
+                                 deductions=deductions, employer_liabilities=liabilities,
+                                 rule_id=rule_id, earnings=earnings)
+        return replace(payroll, tax_source_ids=MappingProxyType(source_ids))
 
     def calculate(self, *, employee_id, pay_date, gross, deductions,
                   employer_liabilities, rule_id, earnings=None):
