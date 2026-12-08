@@ -14,6 +14,7 @@ from aera.cli import main
 from aera.engine import NativeResult
 from aera.models import AccountView, BookView
 from aera.taxora import TaxoraContractError
+from aera.taxora_transfer import TransferError, transfer_hash
 from aera.storage import RevisionConflict
 from aera.permissions import PermissionDenied, Role, UserPermissions
 
@@ -46,6 +47,21 @@ class CompanyTaxoraTests(unittest.TestCase):
                 generated_at="2026-12-07T12:00:00+00:00")
             self.assertEqual(package["source"]["company_generation"], store.read().generation)
             self.assertEqual(package["source"]["book_payload_sha256"], store.read().payload_hash)
+
+    def test_service_rejects_stale_taxora_export(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            service.create(path, name="Synthetic")
+            package = service.export_taxora(
+                path, package_id=str(uuid4()), tax_year=2026,
+                period=(date(2026, 1, 1), date(2026, 12, 31)),
+                generated_at="2026-12-07T12:00:00+00:00")
+            self.assertEqual(service.validate_taxora_export(path, package), package)
+            package["source"] = {**package["source"], "company_generation": 99}
+            package["transfer_sha256"] = transfer_hash(package)
+            with self.assertRaises(TransferError):
+                service.validate_taxora_export(path, package)
 
     def test_cli_taxora_export_returns_json_envelope(self):
         with tempfile.TemporaryDirectory() as folder:

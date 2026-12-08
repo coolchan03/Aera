@@ -9,7 +9,7 @@ from .models import PostingCommand, SplitInput
 from .storage import CompanyStore, RevisionConflict
 from .templates import TEMPLATES
 from .validation import _native_text, validate_posting
-from .taxora_transfer import build_transfer
+from .taxora_transfer import build_transfer, validate_transfer_freshness
 from .taxora import TaxoraContractError, validate_adjustment_proposal
 
 @dataclass(frozen=True)
@@ -127,6 +127,16 @@ class CompanyService:
             engine_version=engine_version, taxora_client_id=taxora_client_id,
             sections=sections,
         )
+
+    def validate_taxora_export(self, path, package, *, permissions=None):
+        """Validate a Taxora envelope against the current authorized snapshot."""
+        snapshot, _ = self.inspect(path, permissions=permissions)
+        checked = validate_transfer_freshness(
+            package, company_generation=snapshot.generation,
+            book_payload=snapshot.native_payload)
+        if checked["company_id"] != snapshot.metadata["company_id"]:
+            raise ValueError("Transfer package company does not match the company file.")
+        return checked
 
     def prepare_taxora_adjustment(self, path, proposal, *, permissions=None):
         checked = validate_adjustment_proposal(proposal)
