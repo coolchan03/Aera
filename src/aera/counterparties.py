@@ -26,14 +26,16 @@ class CounterpartyBook:
             raise CounterpartyError("Counterparty ID and name are required.")
         if kind not in {"customer", "vendor"}:
             raise CounterpartyError("Counterparty kind must be customer or vendor.")
-        if counterparty_id in self._records:
+        counterparty_key = counterparty_id.strip()
+        if counterparty_key in self._records:
             raise CounterpartyError("Counterparty ID already exists.")
-        record = Counterparty(counterparty_id.strip(), name.strip(), kind, "missing")
+        record = Counterparty(counterparty_key, name.strip(), kind, "missing")
         self._records[record.counterparty_id] = record
         return record
 
     def record_w9(self, counterparty_id, source_id, received_on):
-        record = self._records.get(counterparty_id)
+        counterparty_key = counterparty_id.strip() if isinstance(counterparty_id, str) else counterparty_id
+        record = self._records.get(counterparty_key)
         if record is None or record.kind != "vendor":
             raise CounterpartyError("W-9 evidence requires an existing vendor.")
         if not isinstance(source_id, str) or not source_id.strip() or not isinstance(received_on, str):
@@ -44,7 +46,7 @@ class CounterpartyBook:
             raise CounterpartyError("W-9 date is invalid.") from error
         updated = Counterparty(record.counterparty_id, record.name, record.kind, "available",
                                source_id.strip(), received)
-        self._records[counterparty_id] = updated
+        self._records[counterparty_key] = updated
         return updated
 
     def is_1099_eligible(self, counterparty_id):
