@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 immutable loan payment history
+
+Loan payment history is now exposed as an immutable tuple backed by a private validated collection, preventing callers from mutating schedule records outside the allocation boundary. Regression coverage verifies the immutable API. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll history access
 
 Payroll filing and run books now expose deterministic public history views, preserving statutory filing status and payroll correction lineage for review. Regression coverage verifies both accessors. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

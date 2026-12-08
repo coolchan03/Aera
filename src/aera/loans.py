@@ -51,11 +51,15 @@ class LoanSchedule:
         self._rate_history = []
         self.assumptions = {"annual_rate_percent": annual_rate_percent,
                             "periods_per_year": str(periods_per_year)}
-        self.payments = []
+        self._payments = []
 
     @property
     def rate_history(self):
         return tuple(dict(item) for item in self._rate_history)
+
+    @property
+    def payments(self):
+        return tuple(self._payments)
 
     def set_rate(self, effective_on, annual_rate_percent, source_id):
         if not isinstance(effective_on, date) or not isinstance(source_id, str) or not source_id.strip():
@@ -85,7 +89,7 @@ class LoanSchedule:
         extra = _decimal(extra_principal, "Extra principal")
         payment_fee = _decimal(fee, "Fee")
         payment_escrow = _decimal(escrow, "Escrow")
-        if any(record.payment_id == payment_id.strip() for record in self.payments):
+        if any(record.payment_id == payment_id.strip() for record in self._payments):
             raise LoanError("Payment ID was already applied.")
         effective_rate = self._rate
         for record in self._rate_history:
@@ -103,5 +107,5 @@ class LoanSchedule:
         record = LoanPayment(payment_id.strip(), payment_date, _format(payment),
                              _format(interest), _format(principal_reduction), _format(extra),
                              _format(payment_fee), _format(payment_escrow))
-        self.payments.append(record)
+        self._payments.append(record)
         return record

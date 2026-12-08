@@ -12,6 +12,9 @@ class LoanTests(unittest.TestCase):
         self.assertEqual(payment.principal, "90.00")
         self.assertEqual(loan.principal, "910.00")
         self.assertEqual(loan.assumptions["annual_rate_percent"], "12.00")
+        self.assertIsInstance(loan.payments, tuple)
+        with self.assertRaises(AttributeError):
+            loan.payments.append(payment)
 
     def test_extra_principal_is_explicit_and_cannot_exceed_balance(self):
         loan = LoanSchedule("loan-1", "100.00", "0.00", 12)
