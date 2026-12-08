@@ -114,6 +114,22 @@ class BankFeedTests(unittest.TestCase):
         self.assertEqual(result["transaction_total"], "20.00")
         self.assertEqual(book.statement_history[0]["sync_id"], "sync-1")
 
+    def test_statement_reconciliation_retains_unique_source_evidence(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=())
+        book.reconcile_statement(provider="synthetic", account_id="bank-1",
+                                 consent_id="consent-1", sync_id="sync-1",
+                                 beginning_balance="10", ending_balance="10",
+                                 statement_source_id="statement-1")
+        self.assertEqual(book.statement_history[0]["statement_source_id"], "statement-1")
+        with self.assertRaises(BankFeedError):
+            book.reconcile_statement(provider="synthetic", account_id="bank-1",
+                                     consent_id="consent-1", sync_id="sync-1",
+                                     beginning_balance="10", ending_balance="10",
+                                     statement_source_id=" statement-1 ")
+
     def test_statement_reconciliation_rejects_untied_balance(self):
         book = BankFeedBook()
         book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")

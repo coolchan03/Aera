@@ -35,6 +35,7 @@ class BankFeedBook:
         self._consents = {}
         self._comparisons = []
         self._statements = []
+        self._statement_sources = set()
         self._consent_history = []
 
     @property
@@ -165,7 +166,8 @@ class BankFeedBook:
         return result
 
     def reconcile_statement(self, *, provider, account_id, consent_id, sync_id,
-                            beginning_balance, ending_balance, permissions=None, company_id=None):
+                            beginning_balance, ending_balance, statement_source_id=None,
+                            permissions=None, company_id=None):
         """Verify a synced transaction set ties beginning and ending balances."""
         if permissions is not None:
             permissions.authorize("manage_bank_feed", company_id=company_id)
@@ -177,6 +179,13 @@ class BankFeedBook:
         sync = self._syncs.get((provider.strip(), account_id.strip(), sync_id.strip()))
         if sync is None:
             raise BankFeedError("Sync was not found.")
+        source = None
+        if statement_source_id is not None:
+            if not isinstance(statement_source_id, str) or not statement_source_id.strip():
+                raise BankFeedError("Statement source ID must be a nonempty string.")
+            source = statement_source_id.strip()
+            if source in self._statement_sources:
+                raise BankFeedError("Statement source ID has already been used.")
         try:
             start = Decimal(beginning_balance)
             end = Decimal(ending_balance)
@@ -196,5 +205,8 @@ class BankFeedBook:
                   "sync_id": sync.sync_id, "beginning_balance": format(start, "f"),
                   "ending_balance": format(end, "f"),
                   "transaction_total": format(total - start, "f"), "tied": True}
+        if source is not None:
+            result["statement_source_id"] = source
+            self._statement_sources.add(source)
         self._statements.append(MappingProxyType(result))
         return dict(result)
