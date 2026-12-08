@@ -93,3 +93,25 @@ class FundBook:
                         "released": format(row["donated"] - row["remaining"], "f"),
                         "remaining": format(row["remaining"], "f")}
                 for donor, row in sorted(totals.items())}
+
+    def fund_summary(self, fund_id=None):
+        if fund_id is not None and (not isinstance(fund_id, str) or not fund_id.strip()):
+            raise FundError("Fund ID filter is invalid.")
+        selected = fund_id.strip() if isinstance(fund_id, str) else None
+        if selected is not None and selected not in self._funds:
+            raise FundError("Fund was not found.")
+        totals = {}
+        for donation in self._donations.values():
+            if selected is not None and donation["fund_id"] != selected:
+                continue
+            fund = self._funds[donation["fund_id"]]
+            row = totals.setdefault(donation["fund_id"],
+                                    {"name": fund["name"], "restriction": fund["restriction"],
+                                     "donated": Decimal("0"), "remaining": Decimal("0")})
+            row["donated"] += Decimal(donation["amount"])
+            row["remaining"] += Decimal(donation["remaining"])
+        return {fund: {"name": row["name"], "restriction": row["restriction"],
+                       "donated": format(row["donated"], "f"),
+                       "released": format(row["donated"] - row["remaining"], "f"),
+                       "remaining": format(row["remaining"], "f")}
+                for fund, row in sorted(totals.items())}

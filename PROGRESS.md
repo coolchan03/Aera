@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 fund-level summaries
+
+Nonprofit fund records now provide deterministic fund-level summaries with name, restriction, donated, released, and remaining balances, alongside existing donor summaries. Regression coverage verifies restricted-fund reporting and unknown-fund rejection. Full verification passes 319 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 unmatched intercompany reporting
 
 Group accounting now exposes deterministic unmatched intercompany entries, while reconciled reciprocal entries disappear from that view without altering constituent books. Regression coverage verifies both unmatched and fully reconciled states. Full verification passes 318 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
