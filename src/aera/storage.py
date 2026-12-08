@@ -10,6 +10,8 @@ import re
 import sqlite3
 from uuid import UUID, uuid4
 
+from .backup_security import decrypt_backup, encrypt_backup
+
 APPLICATION_ID = 0x41455241
 FORMAT_VERSION = 2
 MAX_PAYLOAD = 256 * 1024 * 1024
@@ -182,6 +184,33 @@ class CompanyStore:
     def read(self):
         with self._connection() as connection:
             return self._snapshot(connection)
+
+    def create_backup(self, password, context=b""):
+        """Return an authenticated encrypted copy of the complete envelope."""
+        if not isinstance(context, bytes):
+            raise ValueError("Backup context must be bytes.")
+        snapshot = self.read()
+        return encrypt_backup(self.path.read_bytes(), password, context)
+
+    @classmethod
+    def restore_backup(cls, path, envelope, password, context=b""):
+        """Restore a verified backup without overwriting an existing company."""
+        store = cls(path)
+        if store.path.exists():
+            raise FileExistsError(store.path)
+        if not store.path.parent.is_dir():
+            raise FileNotFoundError(store.path.parent)
+        raw = decrypt_backup(envelope, password, context)
+        staged = store.path.with_name("." + uuid4().hex + ".restore.aera")
+        try:
+            staged.write_bytes(raw)
+            candidate = cls(staged)
+            candidate.read()
+            _new_file(staged, store.path)
+        finally:
+            if staged.exists():
+                staged.unlink()
+        return store
 
     @contextmanager
     def _write(self):

@@ -1,6 +1,9 @@
 import unittest
 
 from aera.backup_security import BackupError, decrypt_backup, encrypt_backup
+from aera.storage import CompanyStore
+from pathlib import Path
+import tempfile
 
 
 class BackupSecurityTests(unittest.TestCase):
@@ -21,6 +24,17 @@ class BackupSecurityTests(unittest.TestCase):
         encrypted[-1] ^= 1
         with self.assertRaises(BackupError):
             decrypt_backup(bytes(encrypted), "password", b"company-1")
+
+    def test_company_store_backup_and_restore_are_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            restored = Path(folder) / "restored.aera"
+            CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
+            envelope = CompanyStore(source).create_backup("password")
+            CompanyStore.restore_backup(restored, envelope, "password")
+            self.assertEqual(CompanyStore(restored).read().native_payload, b"native")
+            with self.assertRaises(FileExistsError):
+                CompanyStore.restore_backup(restored, envelope, "password")
 
 
 if __name__ == "__main__":
