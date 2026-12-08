@@ -80,6 +80,8 @@ class PrepaidSchedule:
             original = self._entries.get(reversal_key)
             if kind != "reversal" or original is None or original.kind != "release":
                 raise ScheduleError("A reversal must identify an existing release entry.")
+            if entry_date < original.entry_date:
+                raise ScheduleError("A reversal cannot precede the original release date.")
             already_reversed = sum(
                 (Decimal(item.amount) for item in self._entries.values()
                  if item.reverses_entry_id == reversal_key), Decimal("0"))

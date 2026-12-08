@@ -82,6 +82,15 @@ class ScheduleTests(unittest.TestCase):
                             kind="reversal", amount="11.00", source_id="reverse-2",
                             reverses_entry_id="release-1")
 
+    def test_reversal_cannot_precede_original_release(self):
+        schedule = PrepaidSchedule("prepaid-1", "100.00")
+        schedule.record(entry_id="release-1", entry_date=date(2026, 2, 1),
+                        kind="release", amount="25.00", source_id="release-1")
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="reverse-1", entry_date=date(2026, 1, 31),
+                            kind="reversal", amount="5.00", source_id="reverse-1",
+                            reverses_entry_id="release-1")
+
 
 if __name__ == "__main__":
     unittest.main()
