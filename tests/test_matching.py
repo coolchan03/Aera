@@ -1,0 +1,27 @@
+import unittest
+from datetime import date
+
+from aera.matching import MatchError, candidate_matches
+
+
+class MatchingTests(unittest.TestCase):
+    def test_exact_amount_and_date_returns_candidate(self):
+        candidates = candidate_matches(
+            {"date": "2026-12-01", "amount": "25.00"},
+            ({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"},))
+        self.assertEqual(candidates, ("txn-1",))
+
+    def test_ambiguous_matches_are_returned_for_review(self):
+        candidates = candidate_matches(
+            {"date": "2026-12-01", "amount": "25.00"},
+            ({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"},
+             {"id": "txn-2", "date": date(2026, 12, 1), "amount": "25.00"},))
+        self.assertEqual(candidates, ("txn-1", "txn-2"))
+
+    def test_invalid_import_row_fails_closed(self):
+        with self.assertRaises(MatchError):
+            candidate_matches({"date": "not-a-date", "amount": "25"}, ())
+
+
+if __name__ == "__main__":
+    unittest.main()
