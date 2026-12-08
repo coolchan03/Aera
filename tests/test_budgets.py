@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 from datetime import date
 from types import MappingProxyType
 
@@ -6,6 +7,14 @@ from aera.budgets import BudgetBook, BudgetError
 
 
 class BudgetTests(unittest.TestCase):
+    def test_budget_calculation_outputs_are_immutable(self):
+        book = BudgetBook()
+        book.save("2026", date(2026, 1, 1), date(2026, 12, 31),
+                  {"sales": "100.00"}, "source-1")
+        result = book.variance("2026", {"sales": "125.00"})
+        self.assertIsInstance(result, MappingProxyType)
+        with self.assertRaises(TypeError):
+            result["accounts"]["sales"]["actual"] = "tampered"
     def test_versions_are_immutable_and_variance_is_exact(self):
         book = BudgetBook()
         first = book.save("2026", date(2026, 1, 1), date(2026, 12, 31),

@@ -25,6 +25,14 @@ def _format(value):
     return format(value, "f")
 
 
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 @dataclass(frozen=True)
 class BudgetVersion:
     budget_id: str
@@ -98,13 +106,13 @@ class BudgetBook:
         if (left.period_start, left.period_end) != (right.period_start, right.period_end):
             raise BudgetError("Budget versions have different periods.")
         accounts = sorted(set(left.amounts) | set(right.amounts))
-        return {"budget_id": left.budget_id, "left_version": left.version,
+        return _freeze({"budget_id": left.budget_id, "left_version": left.version,
                 "right_version": right.version,
                 "accounts": {account: {"left": left.amounts.get(account, "0"),
                                        "right": right.amounts.get(account, "0"),
                                        "change": _format(Decimal(right.amounts.get(account, "0")) -
                                                           Decimal(left.amounts.get(account, "0")))}
-                              for account in accounts}}
+                              for account in accounts}})
 
     def variance(self, budget_id, actuals):
         budget = self.latest(budget_id)
@@ -118,10 +126,10 @@ class BudgetBook:
             actual = _money(normalized_actuals.get(account, "0"), "Actual amount")
             result[account] = {"budget": _format(budgeted), "actual": _format(actual),
                                "variance": _format(actual - budgeted)}
-        return {"budget_id": budget.budget_id, "version": budget.version,
+        return _freeze({"budget_id": budget.budget_id, "version": budget.version,
                 "period_start": budget.period_start.isoformat(),
                 "period_end": budget.period_end.isoformat(), "source_id": budget.source_id,
-                "accounts": result}
+                "accounts": result})
 
     def forecast(self, budget_id, as_of, actuals_to_date):
         budget = self.latest(budget_id)
@@ -141,10 +149,10 @@ class BudgetBook:
             result[account] = {"budget": _format(budgeted), "actual_to_date": _format(actual),
                                "projected": _format(projected),
                                "variance": _format(projected - budgeted)}
-        return {"budget_id": budget.budget_id, "version": budget.version,
+        return _freeze({"budget_id": budget.budget_id, "version": budget.version,
                 "as_of": as_of.isoformat(), "period_start": budget.period_start.isoformat(),
                 "period_end": budget.period_end.isoformat(), "source_id": budget.source_id,
-                "accounts": result}
+                "accounts": result})
 
     @staticmethod
     def _actuals(actuals):
