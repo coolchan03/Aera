@@ -22,8 +22,8 @@ _N, _R, _P = 2 ** 15, 8, 1
 
 
 def _validate_password(password):
-    if not isinstance(password, str) or len(password) < 8:
-        raise BackupError("Backup passwords must contain at least 8 characters.")
+    if not isinstance(password, str) or len(password) < 8 or not password.strip():
+        raise BackupError("Backup passwords must contain at least 8 non-whitespace characters.")
 
 
 def _key(password, salt):

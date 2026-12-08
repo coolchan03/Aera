@@ -137,11 +137,13 @@ class BackupSecurityTests(unittest.TestCase):
             encrypt_backup(b"secret", "password", b"x" * 256)
 
     def test_low_level_backup_enforces_strong_passwords(self):
-        with self.assertRaises(BackupError):
-            encrypt_backup(b"secret", "short", b"company")
+        for password in ("short", "        "):
+            with self.subTest(password=repr(password)), self.assertRaises(BackupError):
+                encrypt_backup(b"secret", password, b"company")
         encrypted = encrypt_backup(b"secret", "password", b"company")
-        with self.assertRaises(BackupError):
-            decrypt_backup(encrypted, "short", b"company")
+        for password in ("short", "        "):
+            with self.subTest(password=repr(password)), self.assertRaises(BackupError):
+                decrypt_backup(encrypted, password, b"company")
 
     def test_company_store_backup_and_restore_are_no_overwrite(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -180,8 +182,9 @@ class BackupSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source.aera"
             CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
-            with self.assertRaises(ValueError):
-                CompanyStore(source).create_backup("short")
+            for password in ("short", "        "):
+                with self.subTest(password=repr(password)), self.assertRaises(ValueError):
+                    CompanyStore(source).create_backup(password)
 
     def test_company_store_backup_and_restore_honor_permissions(self):
         with tempfile.TemporaryDirectory() as folder:

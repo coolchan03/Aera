@@ -77,8 +77,8 @@ def _request_hash(value):
     return value
 
 def _backup_password(value):
-    if not isinstance(value, str) or len(value) < 8:
-        raise ValueError("Company backup passwords must contain at least 8 characters.")
+    if not isinstance(value, str) or len(value) < 8 or not value.strip():
+        raise ValueError("Company backup passwords must contain at least 8 non-whitespace characters.")
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
