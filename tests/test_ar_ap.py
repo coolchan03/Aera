@@ -64,6 +64,14 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(credit.status, "paid")
         self.assertEqual(invoice.balance, "75.00")
 
+    def test_review_notes_are_actor_attributed_and_do_not_change_balance(self):
+        book = ArApBook()
+        document = book.add_document("invoice", "INV-NOTE", "customer-1", "100.00")
+        note = book.add_review_note("INV-NOTE", "Needs receipt", "reviewer-1")
+        self.assertEqual(note["actor"], "reviewer-1")
+        self.assertEqual(document.balance, "100.00")
+        self.assertEqual(book.review_notes("INV-NOTE")[0]["text"], "Needs receipt")
+
 
 if __name__ == "__main__":
     unittest.main()
