@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 AR/AP document center
+
+AR/AP now exposes deterministic, defensive document-center listings filtered by counterparty and document kind, covering posting and nonposting records without exposing internal mutable objects. Regression coverage verifies filtering and defensive copies. Full verification passes 335 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 grouped report exports
 
 CSV, HTML, XLSX, and PDF report exports now retain grouped report columns alongside the shared snapshot totals and provenance. Regression coverage verifies grouped data in every export format. Full verification passes 334 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

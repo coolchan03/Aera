@@ -146,5 +146,16 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(summary["open"], "80.00")
 
 
+    def test_document_center_lists_defensive_filtered_records(self):
+        book = ArApBook()
+        invoice = book.add_document("invoice", "INV-1", "customer-1", "100.00")
+        book.add_document("estimate", "EST-1", "customer-1", "50.00")
+        listed = book.documents(counterparty_id=" customer-1 ", kind="invoice")
+        self.assertEqual(listed[0].document_id, "INV-1")
+        self.assertIsNot(listed[0], invoice)
+        with self.assertRaises(DocumentError):
+            book.documents(kind="unsupported")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -65,6 +65,20 @@ class ArApBook:
                       "type": self._settlement_types.get(source_id, "payment")}
                      for document_id, source_id, amount in self._payments)
 
+    def documents(self, *, counterparty_id=None, kind=None):
+        if counterparty_id is not None and (not isinstance(counterparty_id, str) or not counterparty_id.strip()):
+            raise DocumentError("Counterparty filter is invalid.")
+        if kind is not None and kind not in self._KINDS:
+            raise DocumentError("Document kind filter is unsupported.")
+        counterparty = counterparty_id.strip() if isinstance(counterparty_id, str) else None
+        records = (document for document in self._documents.values()
+                   if (counterparty is None or document.counterparty_id == counterparty)
+                   and (kind is None or document.kind == kind))
+        return tuple(Document(document.kind, document.document_id, document.counterparty_id,
+                              document.original_amount, document.balance, document.status,
+                              document.posting_required, document.due_date)
+                     for document in sorted(records, key=lambda item: item.document_id))
+
     def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None):
         if kind not in self._KINDS:
             raise DocumentError("Unsupported AR/AP document kind.")
