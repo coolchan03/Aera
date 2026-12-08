@@ -8,6 +8,7 @@ from aera.permissions import PermissionDenied, Role, UserPermissions
 from pathlib import Path
 import tempfile
 import stat
+from unittest.mock import patch
 
 
 class BackupSecurityTests(unittest.TestCase):
@@ -109,6 +110,16 @@ class BackupSecurityTests(unittest.TestCase):
                                              b"company-1", permissions=admin,
                                              company_id="company-1")
         self.assertEqual(decrypt_backup(rotated, "new-password", b"company-1"), b"secret")
+
+    def test_failed_backup_encryption_does_not_publish_audit_event(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
+            store = CompanyStore(source)
+            with patch("aera.storage.encrypt_backup", side_effect=RuntimeError("synthetic crypto failure")):
+                with self.assertRaises(RuntimeError):
+                    store.create_backup("password")
+            self.assertNotIn("backup.created", [event["action"] for event in store.audit_events()])
 
     def test_oversized_backup_context_fails_with_domain_error(self):
         with self.assertRaises(BackupError):

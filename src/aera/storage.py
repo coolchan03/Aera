@@ -211,6 +211,10 @@ class CompanyStore:
             raise CompanyFormatError("Backup company does not match the requested company.")
         if permissions is not None:
             permissions.authorize("create_backup", company_id=scoped_company or snapshot.metadata["company_id"])
+        # Preflight crypto before publishing the audit event.  The final
+        # envelope is generated after the event so the backup includes the
+        # successful backup record itself.
+        encrypt_backup(self.path.read_bytes(), password, context)
         with self._write() as connection:
             current = self._snapshot(connection)
             connection.execute(
