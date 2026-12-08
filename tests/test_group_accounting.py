@@ -1,5 +1,6 @@
 import unittest
 from datetime import date
+from types import MappingProxyType
 
 from aera.group_accounting import GroupAccountingError, GroupAccountingBook
 
@@ -10,6 +11,7 @@ class GroupAccountingTests(unittest.TestCase):
         book.record("ic-1", "entity-a", "entity-b", "100.00", "USD", date(2026, 12, 1), "source-a")
         book.record("ic-2", "entity-b", "entity-a", "100.00", "USD", date(2026, 12, 2), "source-b")
         result = book.reconcile(" ic-1 ", " ic-2 ")
+        self.assertIsInstance(result, MappingProxyType)
         self.assertEqual(result["status"], "reconciled")
         self.assertEqual(result["source_ids"], ("source-a", "source-b"))
         self.assertEqual(book.entries[0].source_id, "source-a")

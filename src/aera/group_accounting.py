@@ -103,7 +103,7 @@ class GroupAccountingBook:
                   "source_ids": (first.source_id, second.source_id), "currency": first.currency,
                   "amount": first.amount}
         self._reconciliations.append(dict(result))
-        return result
+        return MappingProxyType(result)
 
     def unmatched(self):
         """Return intercompany entries that still lack a reciprocal match."""
@@ -153,6 +153,8 @@ class GroupAccountingBook:
                                                              "source_id": source_key, "approved": True}))
         self._elimination_sources.update(elimination_sources)
         self._eliminations.extend(normalized_eliminations)
-        return {"accounts": MappingProxyType({account: format(value, "f") for account, value in totals.items()}),
-                "eliminations": tuple(normalized_eliminations),
-                "entities": tuple(sorted(entity_spellings))}
+        return MappingProxyType({
+            "accounts": MappingProxyType({account: format(value, "f") for account, value in totals.items()}),
+            "eliminations": tuple(normalized_eliminations),
+            "entities": tuple(sorted(entity_spellings)),
+        })
