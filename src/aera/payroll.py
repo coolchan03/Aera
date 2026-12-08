@@ -136,7 +136,8 @@ class PayrollFilingBook:
             raise PayrollError("Unsupported payroll form.")
         if not isinstance(period_start, date) or not isinstance(period_end, date) or period_end < period_start:
             raise PayrollError("A valid filing period is required.")
-        if filing_id in self._filings:
+        filing_key = filing_id.strip()
+        if filing_key in self._filings:
             raise PayrollError("Filing ID already exists.")
         if supported:
             if not isinstance(rule_id, str) or not rule_id.strip():
@@ -148,7 +149,7 @@ class PayrollFilingBook:
                 raise PayrollError("Unavailable filings require a reason.")
             status, filing_reason = "unavailable", reason.strip()
             effective_rule = None
-        filing = PayrollFiling(filing_id.strip(), form.strip(), jurisdiction.strip(),
+        filing = PayrollFiling(filing_key, form.strip(), jurisdiction.strip(),
                                period_start, period_end, effective_rule, status, filing_reason)
         self._filings[filing.filing_id] = filing
         return filing

@@ -43,6 +43,14 @@ class PayrollTests(unittest.TestCase):
             rule_id="", supported=False, reason="No authoritative fixture loaded")
         self.assertEqual(filing.status, "unavailable")
         self.assertEqual(filing.reason, "No authoritative fixture loaded")
+        book = PayrollFilingBook()
+        book.prepare(filing_id="filing-2", form="941", jurisdiction="US-Federal",
+                     period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                     rule_id="", supported=False, reason="unavailable")
+        with self.assertRaises(PayrollError):
+            book.prepare(filing_id=" filing-2 ", form="941", jurisdiction="US-Federal",
+                         period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                         rule_id="", supported=False, reason="unavailable")
 
     def test_employee_directory_retains_status_and_source_evidence(self):
         employee = EmployeeBook().add("employee-1", "Ada Example", "employee-source-1")

@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 payroll filing ID hardening
+
+Hardened payroll filing identity normalization so whitespace variants cannot bypass duplicate filing-ID detection. The normalized ID is used consistently for lookup and storage.
+
+Verification: focused payroll tests passed (7); full discovery suite passed (208 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 general-ledger export continuation
 
 Propagated retained general-ledger source detail through CSV, HTML, XLSX, and PDF exports. Each exported ledger row includes source ID, posting date, account ID, and exact amount. An initial PDF assertion mismatch was corrected after inspecting the generated stream; the exporter now passes the corrected focused and full tests.
