@@ -37,9 +37,21 @@ class TaxResult:
     exemption_reason: str | None
 
 
+@dataclass(frozen=True)
+class TaxFiling:
+    jurisdiction: str
+    period: str
+    liability: str
+    payment: str
+    filed_on: date
+    source_id: str
+    status: str
+
+
 class SalesTaxBook:
     def __init__(self):
         self._rules = {}
+        self._filings = {}
 
     def add_rule(self, jurisdiction, rule_id, rate_percent, effective_on):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(rule_id, str) or not rule_id.strip():
@@ -67,3 +79,20 @@ class SalesTaxBook:
         tax = Decimal("0") if exemption_reason else (amount * _decimal(rule.rate_percent, "Rate") / Decimal("100"))
         return TaxResult(format(amount, "f"), format(tax.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f"),
                          rule.jurisdiction, rule.rule_id, exemption_reason.strip() if exemption_reason else None)
+
+    def record_filing(self, jurisdiction, period, liability, payment, filed_on, source_id):
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():
+            raise TaxRuleError("Jurisdiction and filing period are required.")
+        if not isinstance(filed_on, date) or not isinstance(source_id, str) or not source_id.strip():
+            raise TaxRuleError("Filing date and source ID are required.")
+        liability_value = _decimal(liability, "Liability")
+        payment_value = _decimal(payment, "Payment")
+        if payment_value > liability_value:
+            raise TaxRuleError("Payment cannot exceed filed liability.")
+        key = (jurisdiction.strip(), period.strip())
+        if key in self._filings:
+            raise TaxRuleError("A filing already exists for this jurisdiction and period.")
+        filing = TaxFiling(key[0], key[1], format(liability_value, "f"), format(payment_value, "f"),
+                            filed_on, source_id.strip(), "paid" if payment_value == liability_value else "filed")
+        self._filings[key] = filing
+        return filing

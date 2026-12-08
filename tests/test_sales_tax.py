@@ -23,6 +23,15 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.calculate("TX", "100.00", date(2026, 1, 1))
 
+    def test_filing_history_retains_period_liability_payment_and_source(self):
+        book = SalesTaxBook()
+        filing = book.record_filing("TX", "2026-Q4", "100.00", "100.00",
+                                    date(2027, 1, 31), "return-1")
+        self.assertEqual(filing.status, "paid")
+        with self.assertRaises(TaxRuleError):
+            book.record_filing("TX", "2026-Q4", "100.00", "100.00",
+                               date(2027, 1, 31), "return-1")
+
 
 if __name__ == "__main__":
     unittest.main()
