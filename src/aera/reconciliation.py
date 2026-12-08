@@ -53,6 +53,10 @@ class ReconciliationBook:
         self._finished = {}
 
     @property
+    def statements(self):
+        return tuple(self._statements[key] for key in sorted(self._statements))
+
+    @property
     def history(self):
         return tuple(self._history)
 

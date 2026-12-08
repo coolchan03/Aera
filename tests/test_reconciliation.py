@@ -16,6 +16,7 @@ class ReconciliationTests(unittest.TestCase):
     def test_duplicate_bank_source_is_rejected(self):
         book = ReconciliationBook()
         statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        self.assertEqual(book.statements, (statement,))
         book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
         with self.assertRaises(ReconciliationError):
             book.match(statement.statement_id, "txn-2", "10", "bank-row-1")

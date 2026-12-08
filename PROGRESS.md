@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 reconciliation statement views
+
+Reconciliation books now expose deterministic statement records for review across open and finalized work, alongside matched rows and permanent results. Regression coverage verifies statement retention. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 lease payment summaries
 
 Lease workpapers now provide deterministic payment summaries with count, exact total, and source IDs. Regression coverage verifies payment aggregation. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
