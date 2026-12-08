@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 payroll run source evidence
+
+Payroll runs can now retain normalized source-record IDs with uniqueness enforcement, extending existing rule and correction lineage without breaking callers that do not yet provide source IDs. Regression coverage verifies source retention and duplicate rejection. Full verification passes 359 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 consolidation elimination history
 
 Group accounting now retains approved consolidation elimination records alongside reconciliation history, preserving account, amount, approval, and source identity for later review. Regression coverage verifies retained elimination history. Full verification passes 358 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

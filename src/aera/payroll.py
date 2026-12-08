@@ -178,6 +178,7 @@ class PayrollRun:
     net: str
     rule_id: str
     corrects_run_id: str | None = None
+    source_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -238,24 +239,32 @@ class PayrollFilingBook:
 class PayrollRunBook:
     def __init__(self):
         self._runs = {}
+        self._sources = set()
 
     @property
     def runs(self):
         return tuple(self._runs[key] for key in sorted(self._runs))
 
-    def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None):
+    def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None, source_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
             raise PayrollError("Payroll run identifiers and rule ID are required.")
         run_key, employee_key, rule_key = run_id.strip(), employee_id.strip(), rule_id.strip()
         correction_key = corrects_run_id.strip() if isinstance(corrects_run_id, str) else corrects_run_id
+        source_key = source_id.strip() if isinstance(source_id, str) else source_id
+        if source_id is not None and (not isinstance(source_id, str) or not source_key):
+            raise PayrollError("Payroll source ID must be nonempty when supplied.")
         gross_value = _money(gross, "Gross pay")
         net_value = _money(net, "Net pay")
         if net_value > gross_value:
             raise PayrollError("Net pay cannot exceed gross pay.")
         if run_key in self._runs:
             raise PayrollError("Payroll run ID already exists.")
-        run = PayrollRun(run_key, employee_key, gross, net, rule_key, correction_key)
+        if source_key is not None and source_key in self._sources:
+            raise PayrollError("Payroll source ID was already recorded.")
+        run = PayrollRun(run_key, employee_key, gross, net, rule_key, correction_key, source_key)
         self._runs[run.run_id] = run
+        if source_key is not None:
+            self._sources.add(source_key)
         return run
 
     def get(self, run_id):

@@ -131,6 +131,15 @@ class PayrollTests(unittest.TestCase):
         with self.assertRaises(PayrollError):
             book.record("run-1", "employee-1", "80.00", "70.00", "rule-1")
 
+    def test_payroll_runs_can_retain_unique_source_evidence(self):
+        book = PayrollCalculator().runs()
+        run = book.record("run-1", "employee-1", "80.00", "70.00", "rule-1",
+                          source_id="payroll-source-1")
+        self.assertEqual(run.source_id, "payroll-source-1")
+        with self.assertRaises(PayrollError):
+            book.record("run-2", "employee-1", "80.00", "70.00", "rule-1",
+                        source_id="payroll-source-1")
+
 
 if __name__ == "__main__":
     unittest.main()
