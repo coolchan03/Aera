@@ -63,6 +63,7 @@ class ArApTests(unittest.TestCase):
         book.apply_credit("CREDIT-1", "INV-3", "25.00", "credit-source-1")
         self.assertEqual(credit.status, "paid")
         self.assertEqual(invoice.balance, "75.00")
+        self.assertEqual(book.settlements[0]["type"], "credit")
 
     def test_credit_application_normalizes_document_ids(self):
         book = ArApBook()

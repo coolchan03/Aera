@@ -324,6 +324,9 @@ class ArApBook:
         target.balance = _format(target_balance - value)
         credit.status = "paid" if credit_balance == value else "partially_paid"
         target.status = "paid" if target_balance == value else "partially_paid"
-        self._payments.append((target_key, source_id.strip(), _format(value)))
-        self._source_ids.add(source_id.strip())
+        source_key = source_id.strip()
+        self._payments.append((target_key, source_key, _format(value)))
+        self._fees[source_key] = Decimal("0")
+        self._settlement_types[source_key] = "credit"
+        self._source_ids.add(source_key)
         return target
