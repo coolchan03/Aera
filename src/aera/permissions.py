@@ -28,6 +28,7 @@ _ACTIONS = {
     "restore_backup": {Role.ADMIN},
     "manage_permissions": {Role.ADMIN},
     "manage_company": {Role.ACCOUNTANT, Role.ADMIN},
+    "manage_drafts": {Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
 }
 
 # These operations change or approve company-owned accounting state.  A
@@ -41,6 +42,7 @@ _COMPANY_SCOPED_ACTIONS = {
     "approve_taxora",
     "create_backup",
     "manage_company",
+    "manage_drafts",
 }
 
 

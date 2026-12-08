@@ -333,6 +333,15 @@ class CompanyStore:
             raise IdempotencyConflict("This command ID was already used for different content.")
         return Receipt(**json.loads(row["result"]))
 
+    def _authorize_drafts(self, permissions, company_id):
+        if permissions is None:
+            return
+        snapshot = self.read()
+        scoped_company = _identity(company_id) if company_id is not None else None
+        if scoped_company is not None and scoped_company != snapshot.metadata["company_id"]:
+            raise CompanyFormatError("Company scope does not match the company file.")
+        permissions.authorize("manage_drafts", company_id=scoped_company or snapshot.metadata["company_id"])
+
     def publish(self, *, expected_generation, command_id, request_hash, native_payload,
                 native_transaction_id, actor, posted_on, draft_id=None, draft_revision=None,
                 permissions=None, company_id=None):
@@ -388,7 +397,8 @@ class CompanyStore:
                 connection.execute("DELETE FROM drafts WHERE draft_id=?", (draft_id,))
             return result
 
-    def save_draft(self, draft_id, payload, expected_revision):
+    def save_draft(self, draft_id, payload, expected_revision, *, permissions=None, company_id=None):
+        self._authorize_drafts(permissions, company_id)
         _revision(expected_revision)
         if not isinstance(draft_id, str) or not draft_id.strip() or len(draft_id) > 128:
             raise ValueError("A nonempty draft ID of at most 128 characters is required.")
@@ -412,7 +422,9 @@ class CompanyStore:
                                "updated_at=excluded.updated_at", (draft_id, revision, encoded, _now()))
             return revision
 
-    def list_drafts(self, *, limit: int = 100, offset: int = 0) -> list[dict]:
+    def list_drafts(self, *, limit: int = 100, offset: int = 0,
+                    permissions=None, company_id=None) -> list[dict]:
+        self._authorize_drafts(permissions, company_id)
         """List saved draft metadata, newest first, without loading payloads."""
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ValueError("Draft limit must be an integer from 1 to 1000.")
@@ -424,7 +436,8 @@ class CompanyStore:
                 "ORDER BY updated_at DESC,draft_id ASC LIMIT ? OFFSET ?", (limit, offset))
             return [dict(row) for row in rows]
 
-    def get_draft(self, draft_id):
+    def get_draft(self, draft_id, *, permissions=None, company_id=None):
+        self._authorize_drafts(permissions, company_id)
         if not isinstance(draft_id, str) or not draft_id.strip():
             raise ValueError("A nonempty draft ID is required.")
         draft_id = draft_id.strip()

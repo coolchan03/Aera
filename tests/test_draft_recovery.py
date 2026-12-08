@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from aera.cli import main
 from aera.storage import CompanyStore, RevisionConflict
+from aera.permissions import PermissionDenied, Role, UserPermissions
 from test_storage_memory import COMPANY, COMMAND, REQUEST_HASH, NATIVE_ID, MemoryEnvelope
 
 
@@ -35,6 +36,16 @@ class DraftDiscoveryTests(unittest.TestCase):
         self.seed()
         self.assertEqual(self.store.list_drafts(offset=3), [])
         self.assertEqual(self.store.list_drafts(limit=1000, offset=9223372036854775807), [])
+
+    def test_draft_access_enforces_company_scoped_role(self):
+        viewer = UserPermissions("viewer", Role.VIEWER, (COMPANY,))
+        with self.assertRaises(PermissionDenied):
+            self.store.list_drafts(permissions=viewer, company_id=COMPANY)
+        bookkeeper = UserPermissions("bookkeeper", Role.BOOKKEEPER, (COMPANY,))
+        self.assertEqual(self.store.save_draft(
+            "scoped", {}, 0, permissions=bookkeeper, company_id=COMPANY), 1)
+        self.assertEqual(self.store.get_draft(
+            "scoped", permissions=bookkeeper, company_id=COMPANY)["revision"], 1)
 
     def test_metadata_orders_newest_first_with_deterministic_ties(self):
         self.seed()
