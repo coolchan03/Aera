@@ -40,6 +40,12 @@ class BudgetBook:
         self._versions = {}
         self._sources = set()
 
+    @staticmethod
+    def _budget_key(budget_id):
+        if not isinstance(budget_id, str) or not budget_id.strip():
+            raise BudgetError("Budget ID is required.")
+        return budget_id.strip()
+
     @property
     def budgets(self):
         return tuple(self._versions[key][-1] for key in sorted(self._versions))
@@ -69,13 +75,13 @@ class BudgetBook:
         return record
 
     def latest(self, budget_id):
-        versions = self._versions.get(budget_id)
+        versions = self._versions.get(self._budget_key(budget_id))
         if not versions:
             raise BudgetError("Budget was not found.")
         return versions[-1]
 
     def versions(self, budget_id):
-        key = budget_id.strip() if isinstance(budget_id, str) else budget_id
+        key = self._budget_key(budget_id)
         versions = self._versions.get(key)
         if not versions:
             raise BudgetError("Budget was not found.")

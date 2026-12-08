@@ -53,6 +53,17 @@ class BudgetTests(unittest.TestCase):
             book.save("2027", date(2027, 1, 1), date(2027, 12, 31),
                       {" sales ": "100.00", "sales": "120.00"}, "source-2")
 
+    def test_malformed_budget_ids_fail_with_domain_errors(self):
+        book = BudgetBook()
+        with self.assertRaises(BudgetError):
+            book.latest(None)
+        with self.assertRaises(BudgetError):
+            book.versions([])
+        with self.assertRaises(BudgetError):
+            book.variance(" ", {})
+        with self.assertRaises(BudgetError):
+            book.forecast(None, date(2026, 1, 1), {})
+
 
 if __name__ == "__main__":
     unittest.main()
