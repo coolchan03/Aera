@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 budget identity safeguards
+
+Budget versions now reject source-ID reuse and account-name collisions after normalization instead of silently replacing amounts. Regression coverage verifies both controls. Full verification passes 266 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 check source provenance
 
 Added unique source-record enforcement across issued checks and consistent check-number validation for status, reprint and history operations. Regression coverage verifies reused sources and malformed identifiers fail closed. Full verification passes 265 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -38,6 +38,17 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaises(BudgetError):
             book.forecast("2026", date(2026, 1, 11), {"sales": "100.00"})
 
+    def test_budget_rejects_source_reuse_and_account_collisions(self):
+        book = BudgetBook()
+        book.save("2026", date(2026, 1, 1), date(2026, 12, 31),
+                  {"sales": "100.00"}, "source-1")
+        with self.assertRaises(BudgetError):
+            book.save("2027", date(2027, 1, 1), date(2027, 12, 31),
+                      {"sales": "100.00"}, "source-1")
+        with self.assertRaises(BudgetError):
+            book.save("2027", date(2027, 1, 1), date(2027, 12, 31),
+                      {" sales ": "100.00", "sales": "120.00"}, "source-2")
+
 
 if __name__ == "__main__":
     unittest.main()

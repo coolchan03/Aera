@@ -38,6 +38,7 @@ class BudgetVersion:
 class BudgetBook:
     def __init__(self):
         self._versions = {}
+        self._sources = set()
 
     def save(self, budget_id, period_start, period_end, amounts, source_id):
         if not isinstance(budget_id, str) or not budget_id.strip() or not isinstance(source_id, str) or not source_id.strip():
@@ -46,13 +47,21 @@ class BudgetBook:
             raise BudgetError("Budget period is invalid.")
         if not isinstance(amounts, dict) or not amounts or any(not isinstance(account, str) or not account.strip() for account in amounts):
             raise BudgetError("Budget amounts must be a nonempty account mapping.")
-        normalized = {account.strip(): _format(_money(value, "Budget amount"))
-                      for account, value in amounts.items()}
+        normalized = {}
+        for account, value in amounts.items():
+            key = account.strip()
+            if key in normalized:
+                raise BudgetError("Budget account IDs collide after normalization.")
+            normalized[key] = _format(_money(value, "Budget amount"))
+        source = source_id.strip()
+        if source in self._sources:
+            raise BudgetError("Budget source ID was already recorded.")
         prior = self._versions.get(budget_id.strip(), ())
         version = len(prior) + 1
         record = BudgetVersion(budget_id.strip(), version, period_start, period_end,
-                               MappingProxyType(normalized), source_id.strip())
+                               MappingProxyType(normalized), source)
         self._versions.setdefault(record.budget_id, []).append(record)
+        self._sources.add(source)
         return record
 
     def latest(self, budget_id):
