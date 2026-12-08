@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 report package tamper coverage
+
+Report-package verification now has regression coverage for a modified archive member, proving that a valid manifest cannot be used to accept tampered report content. Full verification passes 349 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 report package verification
 
 Report exports now provide a fail-closed package verifier that validates the manifest and every member hash before consumers trust an exported package. Regression coverage verifies manifest validation on generated packages. Full verification passes 348 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

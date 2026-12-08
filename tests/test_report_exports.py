@@ -1,6 +1,6 @@
 import unittest
 from io import BytesIO
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from aera.report_exports import export_csv, export_html, export_package, export_pdf, export_xlsx, verify_package
 import json
@@ -94,6 +94,18 @@ class ReportExportTests(unittest.TestCase):
     def test_package_rejects_non_text_notes(self):
         with self.assertRaises(ValueError):
             export_package(self.report, notes=("ok", 3))
+
+    def test_package_verifier_rejects_tampered_member(self):
+        original = export_package(self.report)
+        tampered = BytesIO()
+        with ZipFile(BytesIO(original)) as source, ZipFile(tampered, "w", ZIP_DEFLATED) as target:
+            for name in source.namelist():
+                content = source.read(name)
+                if name == "report.csv":
+                    content += b"tampered"
+                target.writestr(name, content)
+        with self.assertRaises(ValueError):
+            verify_package(tampered.getvalue())
 
 
 if __name__ == "__main__":
