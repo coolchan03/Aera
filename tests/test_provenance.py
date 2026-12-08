@@ -37,6 +37,19 @@ class ProvenanceTests(unittest.TestCase):
                 availability=Availability.UNAVAILABLE,
             )
 
+    def test_source_identity_and_reason_are_normalized(self):
+        record = SourceRecord(
+            source_id=" source-1 ", source_type=" synthetic ", content_hash=None,
+            captured_at=datetime(2026, 12, 7, tzinfo=timezone.utc),
+            availability=Availability.UNAVAILABLE, reason=" missing from provider ")
+        self.assertEqual(record.source_id, "source-1")
+        self.assertEqual(record.source_type, "synthetic")
+        self.assertEqual(record.reason, "missing from provider")
+        with self.assertRaises(ValueError):
+            SourceRecord("source-2", "tax-form", None,
+                         datetime(2026, 12, 7, tzinfo=timezone.utc),
+                         Availability.UNAVAILABLE, " ")
+
 
 if __name__ == "__main__":
     unittest.main()

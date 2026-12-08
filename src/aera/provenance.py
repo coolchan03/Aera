@@ -48,5 +48,9 @@ class SourceRecord:
             raise ValueError("Content hash must be a lowercase SHA-256 hex digest.")
         if self.availability is Availability.AVAILABLE and self.content_hash is None:
             raise ValueError("Available sources require a content hash.")
-        if self.availability is not Availability.AVAILABLE and not isinstance(self.reason, str):
+        if self.availability is not Availability.AVAILABLE and (not isinstance(self.reason, str) or not self.reason.strip()):
             raise ValueError("Unavailable sources require a reason.")
+        object.__setattr__(self, "source_id", self.source_id.strip())
+        object.__setattr__(self, "source_type", self.source_type.strip())
+        if isinstance(self.reason, str):
+            object.__setattr__(self, "reason", self.reason.strip())
