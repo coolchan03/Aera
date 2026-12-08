@@ -29,6 +29,12 @@ class BankFeedBook:
         self._consents[key] = consent_id.strip()
         return consent_id.strip()
 
+    @staticmethod
+    def _consent(value):
+        if not isinstance(value, str) or not value.strip():
+            raise BankFeedError("Consent ID is required.")
+        return value.strip()
+
     def sync(self, *, provider, account_id, consent_id, sync_id, transactions):
         if not all(isinstance(value, str) and value.strip()
                    for value in (provider, account_id, sync_id)):
@@ -36,7 +42,7 @@ class BankFeedBook:
         if not isinstance(transactions, (tuple, list)):
             raise BankFeedError("Transactions must be a sequence.")
         consent_key = (provider.strip(), account_id.strip())
-        if self._consents.get(consent_key) != consent_id:
+        if self._consents.get(consent_key) != self._consent(consent_id):
             raise BankFeedError("A matching feed consent is required.")
         normalized = []
         seen_ids = set()
@@ -61,7 +67,7 @@ class BankFeedBook:
 
     def compare(self, *, provider, account_id, consent_id, previous_sync_id, transactions):
         key = (provider.strip(), account_id.strip(), previous_sync_id.strip())
-        if self._consents.get((provider.strip(), account_id.strip())) != consent_id:
+        if self._consents.get((provider.strip(), account_id.strip())) != self._consent(consent_id):
             raise BankFeedError("A matching feed consent is required.")
         prior = self._syncs.get(key)
         if prior is None:
