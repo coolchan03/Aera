@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 close checklist finalization
+
+Close checklists now support explicit finalization after every task is complete, retain that state in history, and reject later mutation. Regression coverage verifies incomplete-finalization rejection, idempotent finalization, and the mutation lock. Full verification passes 315 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 bank statement reconciliation
 
 Bank feeds now verify that a synced transaction set ties a supplied beginning balance to the statement ending balance, with consent and sync identity retained in statement history. Regression coverage verifies tied and untied statements. Full verification passes 314 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

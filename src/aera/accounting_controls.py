@@ -49,6 +49,8 @@ class CloseChecklistBook:
         item = self._items.get(checklist_key)
         if item is None or task_key not in item.tasks:
             raise ControlError("Checklist or task was not found.")
+        if item.status == "finalized":
+            raise ControlError("Finalized checklists cannot be modified.")
         tasks = dict(item.tasks)
         tasks[task_key] = True
         status = "complete" if all(tasks.values()) else "open"
@@ -57,3 +59,18 @@ class CloseChecklistBook:
         self._items[checklist_key] = updated
         self._history.append(updated)
         return updated
+
+    def finalize(self, checklist_id):
+        key = checklist_id.strip() if isinstance(checklist_id, str) else checklist_id
+        item = self._items.get(key)
+        if item is None:
+            raise ControlError("Checklist was not found.")
+        if item.status == "finalized":
+            return item
+        if not all(item.tasks.values()):
+            raise ControlError("All checklist tasks must be complete before finalization.")
+        finalized = CloseChecklist(item.checklist_id, item.period_end, item.owner,
+                                   item.tasks, "finalized")
+        self._items[key] = finalized
+        self._history.append(finalized)
+        return finalized

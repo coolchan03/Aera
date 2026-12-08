@@ -28,6 +28,18 @@ class AccountingControlTests(unittest.TestCase):
         updated = book.complete_task(" close-1 ", " bank ")
         self.assertEqual(updated.status, "complete")
 
+    def test_finalize_locks_a_completed_checklist(self):
+        book = CloseChecklistBook()
+        book.create("close-1", date(2026, 12, 31), "owner", ("bank",))
+        with self.assertRaises(ControlError):
+            book.finalize("close-1")
+        book.complete_task("close-1", "bank")
+        finalized = book.finalize("close-1")
+        self.assertEqual(finalized.status, "finalized")
+        self.assertIs(book.finalize("close-1"), finalized)
+        with self.assertRaises(ControlError):
+            book.complete_task("close-1", "bank")
+
 
 if __name__ == "__main__":
     unittest.main()
