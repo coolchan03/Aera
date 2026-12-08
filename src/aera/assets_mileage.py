@@ -11,7 +11,10 @@ class ValidationError(ValueError):
 
 def _uuid(value, label):
     try:
-        return str(UUID(value))
+        identity = UUID(value)
+        if not identity.int:
+            raise ValidationError(f"{label} cannot be the zero UUID.")
+        return str(identity)
     except (TypeError, ValueError, AttributeError) as error:
         raise ValidationError(f"{label} must be a UUID.") from error
 

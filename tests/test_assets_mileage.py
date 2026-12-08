@@ -6,6 +6,22 @@ from aera.assets_mileage import AssetRegister, MileageRegister, ValidationError
 
 
 class AssetMileageTests(unittest.TestCase):
+    def test_zero_identities_are_rejected(self):
+        zero = "00000000-0000-0000-0000-000000000000"
+        with self.assertRaises(ValidationError):
+            AssetRegister().add_asset(
+                asset_id=zero, acquisition_date=date(2026, 1, 1),
+                placed_in_service_date=None, depreciable=False,
+                classification_reason="land", cost="1", business_use_percent="100",
+                source_record_ids=(),
+            )
+        with self.assertRaises(ValidationError):
+            MileageRegister().record_trip(
+                trip_id=zero, vehicle_id=str(uuid4()), trip_date=date(2026, 1, 1),
+                purpose="business", distance="1", distance_unit="mile",
+                business_purpose="Client visit", source_record_ids=(),
+            )
+
     def test_asset_requires_valid_service_date_and_business_use(self):
         register = AssetRegister()
         asset = register.add_asset(
