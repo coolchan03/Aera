@@ -10,6 +10,7 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(check["number"], "1001")
         self.assertEqual(check["status"], "issued")
         self.assertEqual(book.positive_pay()[0]["amount"], "125.00")
+        self.assertEqual(book.checks()[0]["number"], "1001")
 
     def test_duplicate_number_and_reprint_require_explicit_history(self):
         book = CheckBook()

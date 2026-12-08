@@ -87,6 +87,10 @@ class CheckBook:
         return tuple(MappingProxyType(dict(self._checks[number]))
                      for number in sorted(self._checks))
 
+    def checks(self):
+        return tuple(MappingProxyType(dict(self._checks[number]))
+                     for number in sorted(self._checks))
+
     def status_history(self, number):
         key = self._number(number)
         if key not in self._checks:
