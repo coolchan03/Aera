@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 lease policy continuation
+
+Added explicit lease-policy records with commencement dates and source evidence. Supported treatment requires an approved policy ID; unsupported treatment is recorded as unavailable only with a reason, preventing silent lease accounting assumptions.
+
+Verification: focused lease tests passed (2); full discovery suite passed (196 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 bank-feed discrepancy continuation
 
 Added consent-checked comparison of a prior bank-feed sync against newly received transactions. The review result deterministically identifies added, deleted, and changed stable transaction IDs without mutating the prior sync or posting any activity.
