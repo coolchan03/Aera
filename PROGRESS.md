@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 reconciliation statement identity
+
+Reconciliation now rejects duplicate statement records for the same normalized account and statement date, preventing ambiguous history. Regression coverage verifies normalized duplicate detection. Full verification passes 301 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 attachment transaction access
 
 Attachments now provide transaction-scoped, deterministically ordered listing with explicit view-attachment authorization. Regression coverage verifies scoping, empty results, and denied readers. Full verification passes 300 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

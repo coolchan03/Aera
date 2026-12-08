@@ -58,9 +58,13 @@ class ReconciliationBook:
     def start(self, account_id, statement_date, beginning, expected_end):
         if not isinstance(account_id, str) or not account_id.strip() or not isinstance(statement_date, date):
             raise ReconciliationError("Account and statement date are required.")
+        account_key = account_id.strip()
+        if any(item.account_id == account_key and item.statement_date == statement_date
+               for item in self._statements.values()):
+            raise ReconciliationError("A statement already exists for this account and date.")
         _money(beginning)
         _money(expected_end)
-        statement = Statement(str(uuid4()), account_id.strip(), statement_date, beginning, expected_end)
+        statement = Statement(str(uuid4()), account_key, statement_date, beginning, expected_end)
         self._statements[statement.statement_id] = statement
         self._matches[statement.statement_id] = []
         return statement
