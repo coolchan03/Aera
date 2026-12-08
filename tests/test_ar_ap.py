@@ -164,6 +164,18 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(snapshot.balance, "100.00")
         self.assertEqual(book.document_snapshot("INV-SNAPSHOT").balance, "75.00")
 
+    def test_settlement_reversal_restores_balance_and_preserves_original(self):
+        book = ArApBook()
+        document = book.add_document("invoice", "INV-REV", "customer-1", "100.00")
+        book.apply_payment("INV-REV", "40.00", "payment-source", fee="1.25")
+        reversal = book.reverse_settlement(" payment-source ", "reversal-source")
+        self.assertEqual(reversal["fee"], "1.25")
+        self.assertEqual(document.balance, "100.00")
+        self.assertEqual(len(book.settlements), 1)
+        self.assertEqual(book.reversals[0]["reversal_source_id"], "reversal-source")
+        with self.assertRaises(DocumentError):
+            book.reverse_settlement("payment-source", "second-reversal")
+
 
 if __name__ == "__main__":
     unittest.main()

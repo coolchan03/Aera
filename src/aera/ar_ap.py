@@ -57,6 +57,7 @@ class ArApBook:
         self._fees = {}
         self._settlement_types = {}
         self._review_notes = {}
+        self._reversals = {}
 
     @property
     def settlements(self):
@@ -64,6 +65,10 @@ class ArApBook:
                       "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0"))),
                       "type": self._settlement_types.get(source_id, "payment")}
                      for document_id, source_id, amount in self._payments)
+
+    @property
+    def reversals(self):
+        return tuple(dict(self._reversals[key]) for key in sorted(self._reversals))
 
     def documents(self, *, counterparty_id=None, kind=None):
         if counterparty_id is not None and (not isinstance(counterparty_id, str) or not counterparty_id.strip()):
@@ -215,6 +220,35 @@ class ArApBook:
         document = self.apply_payment(document_id, amount, source_id, fee=fee)
         self._settlement_types[source_id.strip()] = "deposit"
         return document
+
+    def reverse_settlement(self, source_id, reversal_source_id):
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise DocumentError("Settlement source ID is required.")
+        if not isinstance(reversal_source_id, str) or not reversal_source_id.strip():
+            raise DocumentError("Settlement reversal source ID is required.")
+        source_key, reversal_key = source_id.strip(), reversal_source_id.strip()
+        if source_key in self._reversals:
+            raise DocumentError("Settlement was already reversed.")
+        if (any(source == reversal_key for _, source, _ in self._payments) or
+                any(item["reversal_source_id"] == reversal_key
+                    for item in self._reversals.values())):
+            raise DocumentError("Settlement reversal source ID was already applied.")
+        payment = next((item for item in self._payments if item[1] == source_key), None)
+        if payment is None:
+            raise DocumentError("Settlement was not found.")
+        document_id, _, amount = payment
+        document = self._documents[document_id]
+        restored = Decimal(document.balance) + Decimal(amount)
+        if restored > Decimal(document.original_amount):
+            raise DocumentError("Settlement reversal exceeds the original document amount.")
+        document.balance = _format(restored)
+        document.status = "open" if restored == Decimal(document.original_amount) else "partially_paid"
+        reversal = {"document_id": document_id, "source_id": source_key,
+                    "reversal_source_id": reversal_key, "amount": amount,
+                    "fee": _format(self._fees.get(source_key, Decimal("0"))),
+                    "type": self._settlement_types.get(source_key, "payment")}
+        self._reversals[source_key] = reversal
+        return dict(reversal)
 
     def add_review_note(self, document_id, text, actor):
         document_key = document_id.strip() if isinstance(document_id, str) else document_id
