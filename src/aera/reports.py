@@ -53,6 +53,14 @@ class SourcePosting:
     basis: str
     cash_flow_class: str | None = None
 
+    def __post_init__(self):
+        if not isinstance(self.account_id, str) or not self.account_id.strip():
+            raise ReportError("Account ID is required.")
+        if not isinstance(self.source_id, str) or not self.source_id.strip():
+            raise ReportError("Source ID is required.")
+        object.__setattr__(self, "account_id", self.account_id.strip())
+        object.__setattr__(self, "source_id", self.source_id.strip())
+
 
 @dataclass(frozen=True)
 class ReportSnapshot:

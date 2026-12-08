@@ -82,6 +82,11 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             report.general_ledger[0]["amount"] = "2.00"
 
+    def test_source_posting_identifiers_are_normalized(self):
+        posting = SourcePosting(" cash ", "ASSET", "1.00", date(2026, 1, 1), " source-1 ", "cash")
+        self.assertEqual(posting.account_id, "cash")
+        self.assertEqual(posting.source_id, "source-1")
+
 
 if __name__ == "__main__":
     unittest.main()
