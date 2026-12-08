@@ -69,10 +69,13 @@ class ReconciliationBook:
             raise ReconciliationError("Statement was not found.")
         if not isinstance(transaction_id, str) or not transaction_id.strip() or not isinstance(source_id, str) or not source_id.strip():
             raise ReconciliationError("Transaction and source IDs are required.")
-        if source_id in self._sources:
+        transaction_key = transaction_id.strip()
+        if any(transaction == transaction_key for transaction, _, _ in self._matches[statement_id]):
+            raise ReconciliationError("Transaction was already matched in this statement.")
+        if source_id.strip() in self._sources:
             raise ReconciliationError("Bank source row was already matched.")
         value = _money(amount)
-        self._matches[statement_id].append((transaction_id.strip(), value, source_id.strip()))
+        self._matches[statement_id].append((transaction_key, value, source_id.strip()))
         self._sources.add(source_id.strip())
 
     def finish(self, statement_id):

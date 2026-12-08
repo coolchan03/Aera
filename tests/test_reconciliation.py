@@ -20,6 +20,13 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaises(ReconciliationError):
             book.match(statement.statement_id, "txn-2", "10", "bank-row-1")
 
+    def test_duplicate_transaction_id_is_rejected_within_statement(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
+        with self.assertRaises(ReconciliationError):
+            book.match(statement.statement_id, "txn-1", "10", "bank-row-2")
+
     def test_unmatched_statement_reports_difference(self):
         book = ReconciliationBook()
         statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
