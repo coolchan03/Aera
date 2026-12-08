@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 scoped import review authorization
+
+Import-row review and batch reversal now accept optional permission scopes and enforce the company identity through the existing review-import action. Regression coverage verifies cross-company review denial. Full verification passes 355 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 scoped bank-feed authorization
 
 Bank-feed consent, synchronization, comparison, and statement reconciliation now accept optional permission scopes with explicit view/manage actions and company identity enforcement. Regression coverage verifies cross-company consent denial. Full verification passes 354 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

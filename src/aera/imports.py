@@ -62,7 +62,9 @@ class ImportInbox:
         return tuple(self._decisions)
 
     def review_row(self, source_hash: str, row_hash: str,
-                   action: ImportDecision, actor: str) -> RowDecision:
+                   action: ImportDecision, actor: str, *, permissions=None, company_id=None) -> RowDecision:
+        if permissions is not None:
+            permissions.authorize("review_import", company_id=company_id)
         if not isinstance(action, ImportDecision):
             raise ValueError("An explicit import decision is required.")
         if not isinstance(actor, str) or not actor.strip():
@@ -149,7 +151,9 @@ class ImportInbox:
             rows.append(ImportRow(row.row_number, MappingProxyType(values), content_hash(dict(values))))
         return ImportBatch(batch.source, tuple(rows), ImportStatus.REVIEW)
 
-    def reverse_batch(self, source_hash, actor):
+    def reverse_batch(self, source_hash, actor, *, permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("review_import", company_id=company_id)
         if not isinstance(actor, str) or not actor.strip():
             raise ValueError("A reversal actor is required.")
         if not any(batch.source.content_hash == source_hash for batch in self._batches):
