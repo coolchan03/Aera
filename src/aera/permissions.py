@@ -151,3 +151,8 @@ class PermissionBook:
         if key not in self._users:
             raise ValueError("User permissions were not found.")
         return self._users[key]
+
+    def authorize_user(self, user_id, action, *, company_id=None):
+        user = self.get(user_id)
+        user.authorize(action, company_id=company_id)
+        return user

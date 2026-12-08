@@ -47,6 +47,9 @@ class PermissionTests(unittest.TestCase):
         admin = UserPermissions("root", Role.ADMIN)
         viewer = book.add(admin, "alice", Role.VIEWER, ("company-1",))
         self.assertTrue(viewer.authorize("view", company_id="company-1"))
+        self.assertIs(book.authorize_user("alice", "view", company_id="company-1"), viewer)
+        with self.assertRaises(PermissionDenied):
+            book.authorize_user("alice", "post_journal", company_id="company-1")
         updated = book.update(admin, " alice ", Role.ACCOUNTANT, ("company-1", "company-2"))
         self.assertEqual(updated.role, Role.ACCOUNTANT)
         removed = book.remove(admin, "alice")
