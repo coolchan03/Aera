@@ -84,6 +84,14 @@ class TaxoraTests(unittest.TestCase):
             AdjustmentInbox().approve_for_posting(
                 value, "reviewer", permissions=permissions, company_id=override)
 
+    def test_approval_accepts_equivalent_canonical_company_scope(self):
+        value = proposal()
+        compact_upper = value["company_id"].replace("-", "").upper()
+        permissions = UserPermissions("reviewer", Role.ACCOUNTANT, (value["company_id"],))
+        approved = AdjustmentInbox().approve_for_posting(
+            value, "reviewer", permissions=permissions, company_id=compact_upper)
+        self.assertEqual(approved["proposal"]["company_id"], value["company_id"])
+
 
 if __name__ == "__main__":
     unittest.main()

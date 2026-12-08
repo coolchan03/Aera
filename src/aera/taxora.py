@@ -97,8 +97,13 @@ class AdjustmentInbox:
 
     def approve_for_posting(self, proposal, actor, *, permissions=None, company_id=None):
         checked = validate_adjustment_proposal(proposal)
-        if company_id is not None and company_id != checked["company_id"]:
-            raise TaxoraContractError("Approval company scope must match the proposal company.")
+        if company_id is not None:
+            try:
+                scoped_company = _uuid(company_id, "Approval company ID")
+            except TaxoraContractError as error:
+                raise TaxoraContractError("Approval company scope must match the proposal company.") from error
+            if scoped_company != checked["company_id"]:
+                raise TaxoraContractError("Approval company scope must match the proposal company.")
         if permissions is not None:
             permissions.authorize("approve_taxora", company_id=checked["company_id"])
         if checked["scope"] != "financial_book":
