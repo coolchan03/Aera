@@ -295,6 +295,19 @@ def verify_package(package):
     try:
         with ZipFile(io.BytesIO(package)) as archive:
             manifest = json.loads(archive.read("manifest.json"))
+            if not isinstance(manifest, dict) or manifest.get("format") != "aera-report-package/1":
+                raise ValueError("Report package format is unsupported.")
+            required = {"format", "basis", "generation", "book_hash", "period_start",
+                        "period_end", "notes", "files"}
+            if set(manifest) != required:
+                raise ValueError("Report package manifest is incomplete.")
+            if (manifest["basis"] not in {"cash", "accrual", "tax"} or
+                    type(manifest["generation"]) is not int or manifest["generation"] < 0 or
+                    not isinstance(manifest["book_hash"], str) or
+                    len(manifest["book_hash"]) != 64 or
+                    not isinstance(manifest["notes"], list) or
+                    any(not isinstance(note, str) for note in manifest["notes"])):
+                raise ValueError("Report package manifest metadata is invalid.")
             files = manifest.get("files")
             if not isinstance(files, dict) or not files:
                 raise ValueError("Report package file hashes are missing.")
@@ -304,6 +317,8 @@ def verify_package(package):
                 actual = hashlib.sha256(archive.read(name)).hexdigest()
                 if actual != expected:
                     raise ValueError(f"Report package member hash mismatch: {name}.")
+            if set(files) != {"report.csv", "report.html", "report.xlsx", "report.pdf"}:
+                raise ValueError("Report package members are incomplete.")
             return manifest
     except (OSError, KeyError, ValueError, json.JSONDecodeError) as error:
         if isinstance(error, ValueError) and str(error).startswith("Report package"):
