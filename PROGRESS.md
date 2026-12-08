@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 typed AR/AP deposits continuation
+
+Added explicit deposit settlement lineage to AR/AP. Deposits reuse guarded balance allocation, retain source and fee metadata, and are distinguishable from payments and refunds without creating posting side effects.
+
+Verification: focused AR/AP tests passed (11); full discovery suite passed (208 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 budget immutability hardening
 
 Hardened budget versions so their account amounts are exposed through an immutable mapping proxy, matching the frozen version record and preventing post-save mutation of historical planning data.

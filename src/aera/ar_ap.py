@@ -153,6 +153,11 @@ class ArApBook:
         self._settlement_types[source_id.strip()] = "refund"
         return document
 
+    def apply_deposit(self, document_id, amount, source_id, *, fee="0.00"):
+        document = self.apply_payment(document_id, amount, source_id, fee=fee)
+        self._settlement_types[source_id.strip()] = "deposit"
+        return document
+
     def add_review_note(self, document_id, text, actor):
         if document_id not in self._documents:
             raise DocumentError("Document was not found.")

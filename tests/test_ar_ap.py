@@ -89,6 +89,13 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(document.balance, "85.00")
         self.assertEqual(book.settlements[0]["type"], "refund")
 
+    def test_deposit_retains_typed_settlement_lineage(self):
+        book = ArApBook()
+        document = book.add_document("invoice", "INV-DEPOSIT", "customer-1", "100.00")
+        book.apply_deposit("INV-DEPOSIT", "20.00", "deposit-source")
+        self.assertEqual(document.balance, "80.00")
+        self.assertEqual(book.settlements[0]["type"], "deposit")
+
 
 if __name__ == "__main__":
     unittest.main()
