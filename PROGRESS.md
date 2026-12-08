@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 sourced payroll calculation continuation
+
+Payroll now supports opt-in withholding and employer-liability calculations from explicit, effective-dated, source-backed tax rules; missing rules fail closed and results retain rule/source evidence. Full verification passes **490 tests with one explicitly skipped native GnuCash acceptance gate**; the configured Guile runtime still crashes during interpreter initialization. The branch retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
+
 ## 2026-12-08 statutory and attachment export continuation
 
 Payroll filings can now be tied to an effective, versioned statutory coverage record and retain its source ID; filing corrections expose deterministic original-to-correction history. Attachment books now provide an authorized deterministic export boundary with immutable records and fail-closed content-hash verification for backup/export consumers. Full verification passes **488 tests with one explicitly skipped native GnuCash acceptance gate**; the configured Guile runtime still crashes during interpreter initialization. The branch retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
