@@ -101,6 +101,21 @@ class PayrollTests(unittest.TestCase):
             book.register(form="941", jurisdiction="US-Federal", version="2027-Q1",
                           effective_on=date(2027, 1, 1), source_id="irs-941-2026-q4")
 
+    def test_supported_filing_can_require_evidenced_coverage(self):
+        coverage = StatutoryCoverageBook()
+        coverage.register(form="941", jurisdiction="US-Federal", version="2026-Q4",
+                          effective_on=date(2026, 10, 1), source_id="irs-941-2026-q4")
+        filing = PayrollFilingBook().prepare(
+            filing_id="filing-coverage", form="941", jurisdiction="US-Federal",
+            period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+            rule_id="2026-Q4", supported=True, coverage_book=coverage)
+        self.assertEqual(filing.rule_id, "2026-Q4")
+        with self.assertRaises(PayrollError):
+            PayrollFilingBook().prepare(
+                filing_id="filing-no-coverage", form="941", jurisdiction="US-Federal",
+                period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                rule_id="2026-Q4", supported=True, coverage_book=StatutoryCoverageBook())
+
     def test_payroll_filings_can_retain_unique_source_evidence(self):
         book = PayrollFilingBook()
         filing = book.prepare(

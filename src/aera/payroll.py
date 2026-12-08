@@ -287,7 +287,7 @@ class PayrollFilingBook:
 
     def prepare(self, *, filing_id, form, jurisdiction, period_start, period_end,
                 rule_id, supported, reason=None, source_id=None,
-                corrects_filing_id=None):
+                corrects_filing_id=None, coverage_book=None):
         if not all(isinstance(value, str) and value.strip()
                    for value in (filing_id, form, jurisdiction)):
             raise PayrollError("Filing ID, form, and jurisdiction are required.")
@@ -326,6 +326,11 @@ class PayrollFilingBook:
         if supported:
             if not isinstance(rule_id, str) or not rule_id.strip():
                 raise PayrollError("Supported filings require an effective rule ID.")
+            if coverage_book is not None:
+                coverage = coverage_book.resolve(form=form.strip(), jurisdiction=jurisdiction.strip(),
+                                                 on=period_start)
+                if rule_id.strip() != coverage.version:
+                    raise PayrollError("Filing rule ID does not match evidenced statutory coverage.")
             status, filing_reason = "prepared", None
             effective_rule = rule_id.strip()
         else:
