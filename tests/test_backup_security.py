@@ -204,6 +204,15 @@ class BackupSecurityTests(unittest.TestCase):
                                             company_id="98765432-4321-4234-8234-123456789abc")
             self.assertFalse(wrong_target.exists())
 
+    def test_create_rejects_a_custom_context_for_a_scoped_company(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            company_id = "12345678-1234-4234-8234-123456789abc"
+            CompanyStore.create(source, {"company_id": company_id}, b"native")
+            with self.assertRaises(ValueError):
+                CompanyStore(source).create_backup(
+                    "password", b"unrelated-context", company_id=company_id)
+
     def test_create_rejects_a_different_company_scope(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source.aera"

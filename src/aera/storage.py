@@ -215,6 +215,8 @@ class CompanyStore:
         scoped_company = _identity(company_id) if company_id is not None else None
         if scoped_company is not None and scoped_company != snapshot.metadata.get("company_id"):
             raise CompanyFormatError("Backup company does not match the requested company.")
+        if scoped_company is not None and context != scoped_company.encode("ascii"):
+            raise CompanyFormatError("Backup context does not match the requested company.")
         if permissions is not None:
             permissions.authorize("create_backup", company_id=scoped_company or snapshot.metadata["company_id"])
         # Preflight crypto before publishing the audit event.  The final
