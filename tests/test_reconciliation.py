@@ -1,5 +1,6 @@
 import unittest
 from datetime import date
+from types import MappingProxyType
 
 from aera.reconciliation import ReconciliationBook, ReconciliationError
 
@@ -64,6 +65,9 @@ class ReconciliationTests(unittest.TestCase):
             statement.statement_id, ("bank-row-1", "bank-row-2"))
         self.assertEqual(completeness["complete"], False)
         self.assertEqual(completeness["missing_source_ids"], ("bank-row-2",))
+        self.assertIsInstance(completeness, MappingProxyType)
+        with self.assertRaises(TypeError):
+            completeness["complete"] = True
 
     def test_finish_retains_missing_sources_and_marks_result_incomplete(self):
         book = ReconciliationBook()

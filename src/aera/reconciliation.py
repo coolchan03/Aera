@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
 from uuid import UUID, uuid4
 
 
@@ -137,9 +138,10 @@ class ReconciliationBook:
         missing = self._missing_sources(statement_id, expected_source_ids)
         matched = {source_id for _, _, source_id in self._matches[statement_id]}
         expected = tuple(dict.fromkeys(source_id.strip() for source_id in expected_source_ids))
-        return {"statement_id": statement_id, "complete": not missing,
-                "expected_count": len(expected), "matched_count": len(matched & set(expected)),
-                "missing_source_ids": missing}
+        return MappingProxyType({"statement_id": statement_id, "complete": not missing,
+                                 "expected_count": len(expected),
+                                 "matched_count": len(matched & set(expected)),
+                                 "missing_source_ids": missing})
 
     def matches(self, statement_id):
         statement_id = self._statement_key(statement_id)
