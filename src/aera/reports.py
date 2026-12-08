@@ -1,0 +1,68 @@
+"""Deterministic source-backed accounting summaries with explicit basis."""
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+import re
+
+
+class ReportError(ValueError):
+    pass
+
+
+def _money(value):
+    if not isinstance(value, str):
+        raise ReportError("Report amounts must be exact decimal strings.")
+    try:
+        result = Decimal(value)
+    except InvalidOperation as error:
+        raise ReportError("Report amount is invalid.") from error
+    if not result.is_finite():
+        raise ReportError("Report amount must be finite.")
+    return result
+
+
+def _fmt(value):
+    return format(value, "f")
+
+
+@dataclass(frozen=True)
+class SourcePosting:
+    account_id: str
+    account_type: str
+    amount: str
+    posted_on: date
+    source_id: str
+    basis: str
+
+
+@dataclass(frozen=True)
+class ReportSnapshot:
+    basis: str
+    generation: int
+    book_hash: str
+    trial_balance: dict
+    income_summary: dict
+
+
+class ReportEngine:
+    def build(self, rows, *, basis, generation, book_hash):
+        if basis not in {"cash", "accrual", "tax"}:
+            raise ReportError("Unsupported reporting basis.")
+        if type(generation) is not int or generation < 0:
+            raise ReportError("Generation must be nonnegative.")
+        if not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
+            raise ReportError("Book hash must be lowercase SHA-256.")
+        trial = {}
+        income = {}
+        for row in rows:
+            if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
+                raise ReportError("Report rows must be source postings.")
+            if row.basis != basis:
+                raise ReportError("Mixed reporting bases are not allowed.")
+            if not row.account_id or not row.source_id:
+                raise ReportError("Account and source IDs are required.")
+            amount = _money(row.amount)
+            trial[row.account_id] = _fmt(Decimal(trial.get(row.account_id, "0")) + amount)
+            if row.account_type in {"INCOME", "EXPENSE"}:
+                income[row.account_id] = _fmt(Decimal(income.get(row.account_id, "0")) + amount)
+        return ReportSnapshot(basis, generation, book_hash, trial, income)
