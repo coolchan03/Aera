@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 custom report periods continuation
+
+Added optional inclusive custom start/end dates to report builds. Both bounds are required together and must form a valid date range; out-of-period source postings are excluded before all summaries and provenance detail are generated.
+
+Verification: focused report tests passed (9); full discovery suite passed (213 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 sales-use tax classification continuation
 
 Added explicit `sales`/`use` tax type validation and retention in tax results. Effective-date rules, nexus requirements, exemptions, rounding, and filing history remain unchanged and source-backed.

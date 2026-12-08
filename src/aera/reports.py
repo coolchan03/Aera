@@ -61,13 +61,16 @@ class ReportSnapshot:
 
 
 class ReportEngine:
-    def build(self, rows, *, basis, generation, book_hash):
+    def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None):
         if basis not in {"cash", "accrual", "tax"}:
             raise ReportError("Unsupported reporting basis.")
         if type(generation) is not int or generation < 0:
             raise ReportError("Generation must be nonnegative.")
         if not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
             raise ReportError("Book hash must be lowercase SHA-256.")
+        if (period_start is None) != (period_end is None) or (period_start is not None and
+                (not isinstance(period_start, date) or not isinstance(period_end, date) or period_start > period_end)):
+            raise ReportError("Report period is invalid.")
         trial = {}
         income = {}
         cash_flow = {}
@@ -79,6 +82,8 @@ class ReportEngine:
         for row in rows:
             if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
                 raise ReportError("Report rows must be source postings.")
+            if period_start is not None and not (period_start <= row.posted_on <= period_end):
+                continue
             if row.basis != basis:
                 raise ReportError("Mixed reporting bases are not allowed.")
             if not row.account_id or not row.source_id:

@@ -62,6 +62,13 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             safe_ratio("10.00", "0.00")
 
+    def test_custom_report_period_filters_source_postings_inclusively(self):
+        rows = (SourcePosting("sales", "INCOME", "10.00", date(2026, 1, 1), "s1", "cash"),
+                SourcePosting("sales", "INCOME", "12.00", date(2026, 2, 1), "s2", "cash"))
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64,
+                                      period_start=date(2026, 2, 1), period_end=date(2026, 2, 1))
+        self.assertEqual(report.trial_balance["sales"], "12.00")
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):
