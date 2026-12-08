@@ -85,10 +85,15 @@ def validate_adjustment_proposal(value):
 class AdjustmentInbox:
     def __init__(self):
         self._approved = {}
+        self._approval_history = {}
 
     @property
     def approvals(self):
         return tuple(deepcopy(self._approved[key]) for key in sorted(self._approved))
+
+    def approval_history(self, proposal_id):
+        key = proposal_id if isinstance(proposal_id, str) else proposal_id
+        return tuple(deepcopy(item) for item in self._approval_history.get(key, ()))
 
     def approve_for_posting(self, proposal, actor):
         checked = validate_adjustment_proposal(proposal)
@@ -105,4 +110,5 @@ class AdjustmentInbox:
             return deepcopy(prior)
         result = {"proposal": deepcopy(checked), "actor": actor.strip(), "proposal_hash": proposal_hash}
         self._approved[checked["proposal_id"]] = result
+        self._approval_history[checked["proposal_id"]] = (deepcopy(result),)
         return deepcopy(result)
