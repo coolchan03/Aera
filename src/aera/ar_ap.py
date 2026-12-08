@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
 
 
 class DocumentError(ValueError):
@@ -78,7 +79,7 @@ class ArApBook:
                   for document_id, source_id, amount in self._payments]
         events.extend({"action": "reversed", **dict(self._reversals[key])}
                       for key in self._reversals)
-        return tuple(dict(event) for event in events)
+        return tuple(MappingProxyType(dict(event)) for event in events)
 
     @property
     def reversals(self):

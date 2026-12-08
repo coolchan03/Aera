@@ -218,6 +218,8 @@ class ArApTests(unittest.TestCase):
                          ["settled", "reversed"])
         self.assertEqual(book.settlement_history[0]["type"], "refund")
         self.assertEqual(book.settlement_history[1]["reversal_source_id"], "refund-reversal")
+        with self.assertRaises(TypeError):
+            book.settlement_history[0]["type"] = "payment"
 
     def test_reversal_sources_cannot_be_reused_by_later_settlements(self):
         book = ArApBook()
