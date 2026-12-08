@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 Taxora posting authorization
+
+Taxora financial-book adjustments now accept and enforce the same permission scope as ordinary journal posting, closing a sensitive mutation path that previously bypassed role authorization. Regression coverage verifies viewer rejection. Full verification passes 347 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 lease source identity guard
 
 Lease books now enforce source-ID uniqueness across all leases, payments, modifications, and terminations, preventing one evidence record from being reused across separate lease lifecycles. Regression coverage verifies cross-lease duplicate rejection. Full verification passes 346 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
