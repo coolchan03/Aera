@@ -94,9 +94,7 @@ class CompanyService:
         return CompanyStore.create(path, metadata, native.native_payload)
 
     def inspect(self, path, *, permissions=None):
-        snapshot = CompanyStore(company_path(path)).read()
-        if permissions is not None:
-            permissions.authorize("view", company_id=snapshot.metadata["company_id"])
+        snapshot = CompanyStore(company_path(path)).read(permissions=permissions)
         return snapshot, self.engine.inspect(snapshot.native_payload, snapshot.metadata)
 
     def rename(self, path, name, *, actor, expected_generation, permissions=None):

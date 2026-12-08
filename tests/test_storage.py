@@ -50,6 +50,13 @@ class StorageTests(unittest.TestCase):
         self.assertNotIn("balances", tables)
         self.assertNotIn("transactions", tables)
 
+    def test_company_read_enforces_optional_company_scope(self):
+        viewer = UserPermissions("viewer", Role.VIEWER, (COMPANY,))
+        self.assertEqual(self.store.read(permissions=viewer, company_id=COMPANY).metadata["company_id"], COMPANY)
+        with self.assertRaises(CompanyFormatError):
+            self.store.read(permissions=viewer,
+                            company_id="99999999-9999-4999-8999-999999999999")
+
     def test_snapshot_metadata_is_defensive_against_caller_mutation(self):
         snapshot = self.store.read()
         snapshot.metadata["name"] = "tampered"

@@ -194,9 +194,15 @@ class CompanyStore:
         return CompanySnapshot(deepcopy(metadata), row["generation"], payload,
                                row["payload_hash"], closed)
 
-    def read(self):
+    def read(self, *, permissions=None, company_id=None):
         with self._connection() as connection:
-            return self._snapshot(connection)
+            snapshot = self._snapshot(connection)
+            if permissions is not None:
+                scoped_company = _identity(company_id) if company_id is not None else None
+                if scoped_company is not None and scoped_company != snapshot.metadata["company_id"]:
+                    raise CompanyFormatError("Company scope does not match the company file.")
+                permissions.authorize("view", company_id=scoped_company or snapshot.metadata["company_id"])
+            return snapshot
 
     def create_backup(self, password, context=None, *, permissions=None, company_id=None):
         """Return an authenticated encrypted copy of the complete envelope."""
