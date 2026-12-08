@@ -1,6 +1,6 @@
 import unittest
 
-from aera.backup_security import BackupError, decrypt_backup, encrypt_backup
+from aera.backup_security import BackupError, BackupRotator, decrypt_backup, encrypt_backup
 from aera.storage import CompanyStore
 from pathlib import Path
 import tempfile
@@ -35,6 +35,17 @@ class BackupSecurityTests(unittest.TestCase):
             self.assertEqual(CompanyStore(restored).read().native_payload, b"native")
             with self.assertRaises(FileExistsError):
                 CompanyStore.restore_backup(restored, envelope, "password")
+
+    def test_rotator_keeps_bounded_newest_backups(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rotator = BackupRotator(Path(folder), keep=2)
+            first = rotator.save(b"one", "password", b"company")
+            second = rotator.save(b"two", "password", b"company")
+            third = rotator.save(b"three", "password", b"company")
+            self.assertFalse(first.exists())
+            self.assertEqual(len(rotator.list()), 2)
+            self.assertEqual(decrypt_backup(rotator.list()[0].read_bytes(), "password", b"company"), b"three")
+            self.assertEqual(decrypt_backup(rotator.list()[1].read_bytes(), "password", b"company"), b"two")
 
 
 if __name__ == "__main__":

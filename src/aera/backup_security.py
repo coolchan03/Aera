@@ -1,6 +1,8 @@
 """Authenticated encrypted backup envelope for company bytes."""
 import struct
 import secrets
+from pathlib import Path
+from time import time_ns
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
@@ -57,3 +59,30 @@ def decrypt_backup(envelope, password, context=b""):
         return AESGCM(_key(password, salt)).decrypt(nonce, ciphertext, _MAGIC + context)
     except Exception as error:
         raise BackupError("Backup authentication failed.") from error
+
+
+class BackupRotator:
+    def __init__(self, directory, *, keep=5):
+        self.directory = Path(directory).absolute()
+        if type(keep) is not int or keep < 1:
+            raise BackupError("Backup retention must be at least one.")
+        self.keep = keep
+        self.directory.mkdir(parents=True, exist_ok=True)
+
+    def list(self):
+        return sorted(self.directory.glob("aera-*.backup"),
+                      key=lambda path: path.stat().st_mtime_ns, reverse=True)
+
+    def save(self, payload, password, context=b""):
+        envelope = encrypt_backup(payload, password, context)
+        target = self.directory / f"aera-{time_ns()}.backup"
+        staged = self.directory / f".{target.name}.tmp"
+        try:
+            staged.write_bytes(envelope)
+            staged.replace(target)
+            for old in self.list()[self.keep:]:
+                old.unlink()
+        finally:
+            if staged.exists():
+                staged.unlink()
+        return target
