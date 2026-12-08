@@ -79,6 +79,7 @@ from aera.engine import NativeResult
 from aera.models import AccountView, BookView, PostingCommand, SplitInput
 from aera.storage import CompanyStore, IdempotencyConflict, RevisionConflict
 from aera.validation import ValidationError
+from aera.accounting_controls import BatchReviewBook
 
 class WorkflowOnlyEngine:
     """Opaque test double for service orchestration; never a ledger substitute."""
@@ -127,6 +128,18 @@ class CompanyWorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.post(actor=" ")
         self.assertEqual(self.store.read(), self.initial)
+
+    def test_approved_batch_routes_through_company_posting_boundary(self):
+        batch = BatchReviewBook()
+        batch.create("batch-1", "reclassification",
+                     ({"account_id": "a" * 32, "amount": "10.00", "memo": "move"},
+                      {"account_id": "b" * 32, "amount": "-10.00", "memo": "move"}))
+        batch.approve("batch-1", "reviewer")
+        receipt = self.service.post_batch(
+            self.path, batch, batch_id="batch-1", command_id=str(uuid4()), posted_on="2026-11-30",
+            description="Approved batch", expected_generation=0,
+            actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 1)
 
     def test_retry_survives_stale_generation_and_period_close(self):
         receipt = self.post()

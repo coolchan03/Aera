@@ -159,6 +159,17 @@ class CompanyService:
                          expected_generation=checked["source_company_generation"],
                          actor=actor, approved=approved, permissions=permissions)
 
+    def post_batch(self, path, batch, *, batch_id, command_id, posted_on, description,
+                   expected_generation, actor, approved=False, permissions=None):
+        """Route an approved review batch through the ordinary posting boundary."""
+        snapshot, _ = self.inspect(path, permissions=permissions)
+        command = batch.as_posting_command(
+            batch_id, command_id=command_id, company_id=snapshot.metadata["company_id"],
+            posted_on=posted_on, currency=snapshot.metadata["currency"],
+            description=description)
+        return self.post(path, command, expected_generation=expected_generation,
+                         actor=actor, approved=approved, permissions=permissions)
+
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None, permissions=None):
         _post_authority(approved, actor, expected_generation)
