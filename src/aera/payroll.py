@@ -21,6 +21,7 @@ class EmployeeBook:
     def __init__(self):
         self._employees = {}
         self._sources = set()
+        self._history = {}
 
     @property
     def employees(self):
@@ -37,6 +38,7 @@ class EmployeeBook:
             raise PayrollError("Employee source ID was already recorded.")
         employee = Employee(key, name.strip(), "active", source)
         self._employees[key] = employee
+        self._history[key] = (employee,)
         self._sources.add(source)
         return employee
 
@@ -49,6 +51,7 @@ class EmployeeBook:
             raise PayrollError("Employee is already inactive.")
         updated = Employee(employee.employee_id, employee.name, "inactive", employee.source_id)
         self._employees[employee.employee_id] = updated
+        self._history[employee.employee_id] = self._history[employee.employee_id] + (updated,)
         return updated
 
     def get(self, employee_id):
@@ -58,6 +61,10 @@ class EmployeeBook:
         if employee is None:
             raise PayrollError("Employee was not found.")
         return employee
+
+    def history(self, employee_id):
+        employee = self.get(employee_id)
+        return tuple(self._history[employee.employee_id])
 
 
 @dataclass(frozen=True)

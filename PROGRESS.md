@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 employee status history
+
+Employee directory records now retain immutable active/inactive status history, preserving employment evidence after deactivation. Regression coverage verifies the status lifecycle. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 direct-deposit history
 
 Direct-deposit records now retain immutable consent/deactivation history per employee, preserving authorization evidence after a destination is deactivated. Regression coverage verifies the lifecycle history. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
