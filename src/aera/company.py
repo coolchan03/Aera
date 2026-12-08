@@ -153,6 +153,13 @@ class CompanyService:
 
     def post_taxora_adjustment(self, path, proposal, *, actor, approved=False, permissions=None):
         checked = validate_adjustment_proposal(proposal)
+        snapshot = CompanyStore(company_path(path)).read()
+        # Let the common posting boundary resolve an identical retry before
+        # rejecting a stale generation. A hash mismatch against the current
+        # generation is never an eligible retry and must fail closed here.
+        if (checked["source_company_generation"] == snapshot.generation and
+                checked["source_book_sha256"] != snapshot.payload_hash):
+            raise RevisionConflict("Adjustment source book hash is stale.")
         command = command_from_dict(checked["journal"])
         return self.post(path, command,
                          expected_generation=checked["source_company_generation"],
