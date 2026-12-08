@@ -188,7 +188,8 @@ class ArApBook:
                                        "counterparty_id": document.counterparty_id,
                                        "kind": document.kind,
                                        "balance": document.balance,
-                                       "due_date": document.due_date.isoformat()})
+                                       "due_date": document.due_date.isoformat(),
+                                       "source_id": document.source_id})
         return _freeze(buckets)
 
     def forecast(self, start_date, horizon_days):

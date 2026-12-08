@@ -173,6 +173,13 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(summary["customer-1"]["source_ids"], ("receipt-sum",))
         self.assertEqual(summary["vendor-1"]["open"], "40.00")
 
+    def test_aging_workpaper_retains_document_source_id(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-AGING", "customer-1", "100.00",
+                          due_date=date(2026, 1, 1), source_id="invoice-source")
+        aging = book.aging(date(2026, 1, 15))
+        self.assertEqual(aging["1_30"]["documents"][0]["source_id"], "invoice-source")
+
     def test_counterparty_summary_offsets_credits_and_refunds(self):
         book = ArApBook()
         book.add_document("invoice", "INV-NET", "customer-1", "100.00")
