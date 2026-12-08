@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 prepaid-accrual schedules continuation
+
+Added exact-decimal prepaid/accrual schedules with opening balances, additions, releases, reversals, source IDs, immutable entries, duplicate-entry protection, and release-over-balance rejection. The schedule is operational evidence only and does not bypass the native posting boundary.
+
+Verification: focused schedule tests passed (2); full discovery suite passed (200 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 close checklist continuation
 
 Added reviewable close-checklist controls with period end, owner, unique required tasks, and explicit completion status. Completing a checklist task never closes a ledger period; all tasks must be complete before the checklist itself is marked complete.

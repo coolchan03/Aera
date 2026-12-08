@@ -1,0 +1,23 @@
+import unittest
+from datetime import date
+
+from aera.schedules import PrepaidSchedule, ScheduleError
+
+
+class ScheduleTests(unittest.TestCase):
+    def test_addition_release_and_reversal_retain_closing_balance(self):
+        schedule = PrepaidSchedule("prepaid-1", "100.00")
+        schedule.record(entry_id="add-1", entry_date=date(2026, 1, 1), kind="addition", amount="50.00", source_id="invoice")
+        schedule.record(entry_id="release-1", entry_date=date(2026, 2, 1), kind="release", amount="25.00", source_id="release")
+        schedule.record(entry_id="reverse-1", entry_date=date(2026, 3, 1), kind="reversal", amount="10.00", source_id="correction")
+        self.assertEqual(schedule.balance, "135.00")
+
+    def test_release_cannot_exceed_balance_or_reuse_entry(self):
+        schedule = PrepaidSchedule("prepaid-1", "10.00")
+        schedule.record(entry_id="release-1", entry_date=date(2026, 1, 1), kind="release", amount="10.00", source_id="release")
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="release-1", entry_date=date(2026, 1, 2), kind="release", amount="1.00", source_id="release")
+
+
+if __name__ == "__main__":
+    unittest.main()
