@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 payroll filing identity guards
+
+Payroll filing preparation now rejects duplicate form, jurisdiction, and period identities even when a new filing ID is supplied. Regression coverage verifies semantic duplicate rejection. Full verification passes 321 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 FIFO job costing
 
 Inventory job summaries now calculate FIFO cost of issued inventory in addition to receipt cost, including per-item issued cost and total issued cost. Regression coverage verifies consumed-cost reporting. Full verification passes 320 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -65,6 +65,16 @@ class PayrollTests(unittest.TestCase):
                          period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
                          rule_id="", supported=False, reason="unavailable")
 
+    def test_filing_identity_cannot_be_prepared_twice_under_new_id(self):
+        book = PayrollFilingBook()
+        book.prepare(filing_id="filing-1", form="941", jurisdiction="US-Federal",
+                     period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                     rule_id="rule-1", supported=True)
+        with self.assertRaises(PayrollError):
+            book.prepare(filing_id="filing-2", form="941", jurisdiction="US-Federal",
+                         period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                         rule_id="rule-2", supported=True)
+
     def test_employee_directory_retains_status_and_source_evidence(self):
         book = EmployeeBook()
         employee = book.add("employee-1", "Ada Example", "employee-source-1")

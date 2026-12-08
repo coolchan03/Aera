@@ -183,6 +183,7 @@ class PayrollFilingBook:
 
     def __init__(self):
         self._filings = {}
+        self._filing_keys = set()
 
     @property
     def filings(self):
@@ -200,6 +201,9 @@ class PayrollFilingBook:
         filing_key = filing_id.strip()
         if filing_key in self._filings:
             raise PayrollError("Filing ID already exists.")
+        filing_identity = (form.strip(), jurisdiction.strip(), period_start, period_end)
+        if filing_identity in self._filing_keys:
+            raise PayrollError("A filing already exists for this form, jurisdiction, and period.")
         if supported:
             if not isinstance(rule_id, str) or not rule_id.strip():
                 raise PayrollError("Supported filings require an effective rule ID.")
@@ -213,6 +217,7 @@ class PayrollFilingBook:
         filing = PayrollFiling(filing_key, form.strip(), jurisdiction.strip(),
                                period_start, period_end, effective_rule, status, filing_reason)
         self._filings[filing.filing_id] = filing
+        self._filing_keys.add(filing_identity)
         return filing
 
 
