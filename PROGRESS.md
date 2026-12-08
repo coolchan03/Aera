@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 Taxora approval immutability
+
+Taxora approval results now return defensive copies of nested proposal data, preventing callers from mutating stored approval evidence. Regression coverage verifies repeated approvals retain the original proposal. Full verification passes 289 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 Taxora approval idempotency
 
 AdjustmentInbox now remembers approved proposal hashes, returns identical approvals idempotently, and rejects proposal-ID reuse with changed content. Regression coverage verifies both behaviors. Full verification passes 288 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

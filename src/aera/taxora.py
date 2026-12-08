@@ -98,7 +98,7 @@ class AdjustmentInbox:
         if prior is not None:
             if prior["proposal_hash"] != proposal_hash:
                 raise TaxoraContractError("Proposal ID was already approved with different content.")
-            return dict(prior)
-        result = {"proposal": checked, "actor": actor.strip(), "proposal_hash": proposal_hash}
+            return deepcopy(prior)
+        result = {"proposal": deepcopy(checked), "actor": actor.strip(), "proposal_hash": proposal_hash}
         self._approved[checked["proposal_id"]] = result
-        return dict(result)
+        return deepcopy(result)

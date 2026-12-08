@@ -58,6 +58,14 @@ class TaxoraTests(unittest.TestCase):
         with self.assertRaises(TaxoraContractError):
             inbox.approve_for_posting(changed, "reviewer")
 
+    def test_approval_result_is_defensive_against_nested_mutation(self):
+        inbox = AdjustmentInbox()
+        value = proposal()
+        approved = inbox.approve_for_posting(value, "reviewer")
+        approved["proposal"]["reason"] = "tampered"
+        again = inbox.approve_for_posting(value, "reviewer")
+        self.assertEqual(again["proposal"]["reason"], "Synthetic adjustment")
+
 
 if __name__ == "__main__":
     unittest.main()
