@@ -51,6 +51,14 @@ def parser():
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
+    taxora = actions.add_parser("taxora-export", help="Export the current company snapshot to Taxora draft v1 JSON.")
+    taxora.add_argument("path")
+    taxora.add_argument("--package-id", required=True)
+    taxora.add_argument("--tax-year", type=int, required=True)
+    taxora.add_argument("--period-start", required=True)
+    taxora.add_argument("--period-end", required=True)
+    taxora.add_argument("--generated-at", required=True)
+    taxora.add_argument("--accounting-basis", choices=("cash", "accrual", "tax"), default="accrual")
     for action in ("validate", "post"):
         posting = actions.add_parser(action, help="Validate or approve one ordinary same-currency journal.")
         posting.add_argument("path")
@@ -102,6 +110,11 @@ def main(argv=None):
                       "closed_through": snapshot.closed_through.isoformat() if snapshot.closed_through else None}
             if args.native:
                 result["native"] = _engine(args).inspect(snapshot.native_payload, snapshot.metadata).details
+        elif args.action == "taxora-export":
+            result = CompanyService(_engine(args)).export_taxora(
+                args.path, package_id=args.package_id, tax_year=args.tax_year,
+                period=(date.fromisoformat(args.period_start), date.fromisoformat(args.period_end)),
+                generated_at=args.generated_at, accounting_basis=args.accounting_basis)
         elif args.action in ("validate", "post"):
             posting = command_from_dict(_json_file(args.posting_json))
             service = CompanyService(_engine(args))
