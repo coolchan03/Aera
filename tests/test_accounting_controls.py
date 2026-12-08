@@ -23,6 +23,10 @@ class AccountingControlTests(unittest.TestCase):
         self.assertEqual(command.splits[1].value, "-10.00")
         with self.assertRaises(ControlError):
             book.create("bad", "journal", ({"account_id": "cash", "amount": "1.00", "memo": "unbalanced"},))
+        with self.assertRaises(ControlError):
+            book.create("blank-memo", "journal",
+                        ({"account_id": "cash", "amount": "1.00", "memo": " "},
+                         {"account_id": "income", "amount": "-1.00", "memo": "ok"}))
 
         draft_book = BatchReviewBook()
         draft_book.create("draft", "journal",

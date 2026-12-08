@@ -58,7 +58,8 @@ class BatchReviewBook:
             if not isinstance(entry, dict) or set(entry) != {"account_id", "amount", "memo"}:
                 raise ControlError("Batch entries must contain account, amount, and memo.")
             account_id, memo, amount = entry["account_id"], entry["memo"], entry["amount"]
-            if not isinstance(account_id, str) or not account_id.strip() or not isinstance(memo, str):
+            if (not isinstance(account_id, str) or not account_id.strip() or
+                    not isinstance(memo, str) or not memo.strip()):
                 raise ControlError("Batch entry account and memo are invalid.")
             if not isinstance(amount, str):
                 raise ControlError("Batch entry amount must be an exact decimal string.")
