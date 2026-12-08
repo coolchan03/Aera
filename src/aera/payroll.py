@@ -265,6 +265,7 @@ class PayrollRun:
     source_id: str | None = None
     status: str = "draft"
     approved_by: str | None = None
+    tax_source_ids: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -480,7 +481,8 @@ class PayrollRunBook:
         return tuple(dict(self._liability_reversals[key])
                      for key in sorted(self._liability_reversals))
 
-    def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None, source_id=None):
+    def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None,
+               source_id=None, tax_source_ids=()):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
             raise PayrollError("Payroll run identifiers and rule ID are required.")
         run_key, employee_key, rule_key = run_id.strip(), employee_id.strip(), rule_id.strip()
@@ -491,6 +493,10 @@ class PayrollRunBook:
         source_key = source_id.strip() if isinstance(source_id, str) else source_id
         if source_id is not None and (not isinstance(source_id, str) or not source_key):
             raise PayrollError("Payroll source ID must be nonempty when supplied.")
+        if not isinstance(tax_source_ids, (tuple, list)) or any(
+                not isinstance(value, str) or not value.strip() for value in tax_source_ids):
+            raise PayrollError("Payroll tax source IDs must be nonempty strings.")
+        tax_sources = tuple(dict.fromkeys(value.strip() for value in tax_source_ids))
         gross_value = _money(gross, "Gross pay")
         net_value = _money(net, "Net pay")
         if net_value > gross_value:
@@ -507,7 +513,8 @@ class PayrollRunBook:
                 raise PayrollError("Payroll corrections must retain the original employee.")
             if any(item.corrects_run_id == correction_key for item in self._runs.values()):
                 raise PayrollError("A correction already exists for this payroll run.")
-        run = PayrollRun(run_key, employee_key, gross, net, rule_key, correction_key, source_key)
+        run = PayrollRun(run_key, employee_key, gross, net, rule_key, correction_key, source_key,
+                         "draft", None, tax_sources)
         self._runs[run.run_id] = run
         self._history[run.run_id] = (run,)
         if source_key is not None:
@@ -535,7 +542,7 @@ class PayrollRunBook:
             raise PayrollError("Payroll run is already approved.")
         approved = PayrollRun(run.run_id, run.employee_id, run.gross, run.net,
                               run.rule_id, run.corrects_run_id, run.source_id,
-                              "approved", approver_id.strip())
+                              "approved", approver_id.strip(), run.tax_source_ids)
         self._runs[run.run_id] = approved
         self._history[run.run_id] = self._history[run.run_id] + (approved,)
         return approved
@@ -642,6 +649,13 @@ class PayrollRunBook:
 class PayrollCalculator:
     def runs(self):
         return PayrollRunBook()
+
+    def record_calculation(self, run_book, run_id, result, *, source_id=None):
+        if not isinstance(run_book, PayrollRunBook) or not isinstance(result, PayrollResult):
+            raise PayrollError("A payroll run book and payroll result are required.")
+        return run_book.record(run_id, result.employee_id, result.gross, result.net,
+                               result.rule_id, source_id=source_id,
+                               tax_source_ids=tuple(result.tax_source_ids.values()))
 
     def calculate_with_tax_rules(self, *, employee_id, pay_date, gross, rule_id,
                                  tax_rules, withholding=(), employer=(), earnings=None):

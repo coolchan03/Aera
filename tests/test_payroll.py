@@ -63,6 +63,9 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(result.net, "925.00")
         self.assertEqual(dict(result.tax_source_ids), {
             "federal": "fed-1", "state_unemployment": "state-1"})
+        run = PayrollCalculator().record_calculation(
+            PayrollCalculator().runs(), "run-tax", result, source_id="payroll-source")
+        self.assertEqual(run.tax_source_ids, ("fed-1", "state-1"))
 
     def test_rejects_deductions_above_gross(self):
         with self.assertRaises(PayrollError):
