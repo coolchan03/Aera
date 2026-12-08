@@ -79,6 +79,22 @@ class AssetMileageTests(unittest.TestCase):
         result = register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00")
         self.assertEqual(result["gain_or_loss"], "700.00")
 
+    def test_asset_retains_improvements_and_year_specific_tax_attributes(self):
+        register = AssetRegister()
+        asset = register.add_asset(
+            asset_id=str(uuid4()), acquisition_date=date(2026, 1, 1),
+            placed_in_service_date=date(2026, 1, 1), depreciable=True,
+            classification_reason=None, cost="1200.00", business_use_percent="100",
+            source_record_ids=())
+        improvement = register.add_improvement(
+            asset.asset_id, improvement_id=str(uuid4()), placed_on=date(2026, 6, 1),
+            cost="300.00", source_record_ids=("invoice-improvement",))
+        tax = register.add_tax_attribute(
+            asset.asset_id, tax_year=2026, jurisdiction="US-Federal", method="MACRS",
+            basis="300.00", source_record_ids=("tax-source-1",))
+        self.assertEqual(improvement.cost, "300.00")
+        self.assertEqual(tax.method, "MACRS")
+
 
 if __name__ == "__main__":
     unittest.main()

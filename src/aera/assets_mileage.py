@@ -40,9 +40,30 @@ class Asset:
     source_record_ids: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class AssetImprovement:
+    improvement_id: str
+    asset_id: str
+    placed_on: date
+    cost: str
+    source_record_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AssetTaxAttribute:
+    asset_id: str
+    tax_year: int
+    jurisdiction: str
+    method: str
+    basis: str
+    source_record_ids: tuple[str, ...]
+
+
 class AssetRegister:
     def __init__(self):
         self._assets = {}
+        self._improvements = {}
+        self._tax_attributes = {}
 
     def add_asset(self, *, asset_id, acquisition_date, placed_in_service_date,
                   depreciable, classification_reason, cost, business_use_percent,
@@ -63,6 +84,37 @@ class AssetRegister:
                       tuple(source_record_ids))
         self._assets[identity] = asset
         return asset
+
+    def add_improvement(self, asset_id, *, improvement_id, placed_on, cost, source_record_ids):
+        identity = _uuid(asset_id, "Asset ID")
+        improvement_identity = _uuid(improvement_id, "Improvement ID")
+        if identity not in self._assets:
+            raise ValidationError("Asset was not found.")
+        if not isinstance(placed_on, date) or placed_on < self._assets[identity].acquisition_date:
+            raise ValidationError("Improvement date is invalid.")
+        _decimal(cost, "Improvement cost", minimum=Decimal("0"))
+        if improvement_identity in self._improvements:
+            raise ValidationError("Improvement ID already exists.")
+        improvement = AssetImprovement(improvement_identity, identity, placed_on, cost,
+                                       tuple(source_record_ids))
+        self._improvements[improvement_identity] = improvement
+        return improvement
+
+    def add_tax_attribute(self, asset_id, *, tax_year, jurisdiction, method, basis, source_record_ids):
+        identity = _uuid(asset_id, "Asset ID")
+        if identity not in self._assets:
+            raise ValidationError("Asset was not found.")
+        if type(tax_year) is not int or tax_year < 1 or not all(
+                isinstance(value, str) and value.strip() for value in (jurisdiction, method)):
+            raise ValidationError("Tax attribute identity is invalid.")
+        _decimal(basis, "Tax basis", minimum=Decimal("0"))
+        key = (identity, tax_year, jurisdiction.strip())
+        if key in self._tax_attributes:
+            raise ValidationError("Tax attribute already exists.")
+        attribute = AssetTaxAttribute(identity, tax_year, jurisdiction.strip(), method.strip(),
+                                      basis, tuple(source_record_ids))
+        self._tax_attributes[key] = attribute
+        return attribute
 
     def book_depreciation(self, asset_id, as_of, useful_life_months, salvage_value):
         asset = self._assets.get(asset_id)

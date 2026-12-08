@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 fixed-asset evidence continuation
+
+Added fixed-asset improvement records and year/jurisdiction-specific tax attributes. Improvements retain placement dates, exact costs, stable IDs, and source evidence; tax attributes retain method, basis, jurisdiction, year, and source evidence separately from book depreciation. Duplicate identities and unsupported asset references fail closed.
+
+Verification: focused asset/mileage tests passed (7); full discovery suite passed (172 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 payroll filing evidence continuation
 
 Added immutable payroll filing records for the planned federal/statutory form set (W-2, W-3, W-4, W-9, 1099, 1096, 940, 941, and 944). Filing preparation requires an explicit effective rule for supported output; unsupported jurisdictions or missing authoritative fixtures are recorded as `unavailable` only with a reason, preventing fabricated tax treatment.
