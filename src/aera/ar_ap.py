@@ -72,15 +72,17 @@ class ArApBook:
             raise DocumentError("Document ID is required.")
         if not isinstance(counterparty_id, str) or not counterparty_id.strip():
             raise DocumentError("Counterparty ID is required.")
-        if document_id in self._documents:
+        document_key = document_id.strip()
+        counterparty_key = counterparty_id.strip()
+        if document_key in self._documents:
             raise DocumentError("Document ID already exists.")
         value = _amount(amount, "Document amount")
         if due_date is not None and not isinstance(due_date, date):
             raise DocumentError("Due date must be a date.")
         posting_required = kind not in {"estimate", "purchase_order"}
-        document = Document(kind, document_id, counterparty_id, _format(value),
+        document = Document(kind, document_key, counterparty_key, _format(value),
                             _format(value), "open", posting_required, due_date)
-        self._documents[document_id] = document
+        self._documents[document_key] = document
         return document
 
     def add_documents(self, documents):
@@ -140,7 +142,10 @@ class ArApBook:
         return totals
 
     def apply_payment(self, document_id, amount, source_id, *, fee="0.00"):
-        document = self._documents.get(document_id)
+        if not isinstance(document_id, str) or not document_id.strip():
+            raise DocumentError("Document ID is required.")
+        document_key = document_id.strip()
+        document = self._documents.get(document_key)
         if document is None:
             raise DocumentError("Document was not found.")
         if not document.posting_required:
@@ -156,7 +161,7 @@ class ArApBook:
             raise DocumentError("Payment exceeds the open balance.")
         document.balance = _format(balance - payment)
         document.status = "paid" if balance == payment else "partially_paid"
-        self._payments.append((document_id, source_id.strip(), _format(payment)))
+        self._payments.append((document_key, source_id.strip(), _format(payment)))
         self._fees[source_id.strip()] = settlement_fee
         self._settlement_types[source_id.strip()] = "payment"
         return document

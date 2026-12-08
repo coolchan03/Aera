@@ -104,6 +104,15 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(forecast["customer-1"], "100.00")
         self.assertNotIn("vendor-1", forecast)
 
+    def test_document_identifiers_are_normalized_for_lookup_and_duplicates(self):
+        book = ArApBook()
+        document = book.add_document("invoice", " INV-TRIM ", " customer-1 ", "10.00")
+        self.assertEqual(document.document_id, "INV-TRIM")
+        self.assertEqual(document.counterparty_id, "customer-1")
+        book.apply_payment("INV-TRIM", "10.00", "receipt-1")
+        with self.assertRaises(DocumentError):
+            book.add_document("invoice", "INV-TRIM", "customer-1", "5.00")
+
 
 if __name__ == "__main__":
     unittest.main()
