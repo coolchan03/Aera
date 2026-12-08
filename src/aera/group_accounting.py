@@ -108,9 +108,14 @@ class GroupAccountingBook:
             raise GroupAccountingError("Consolidation requires entity account mappings.")
         totals = {}
         account_spellings = {}
+        entity_spellings = {}
         for entity, accounts in entity_accounts.items():
             if not isinstance(entity, str) or not entity.strip() or not isinstance(accounts, dict):
                 raise GroupAccountingError("Constituent entity data is invalid.")
+            entity_key = entity.strip()
+            if entity_key in entity_spellings and entity_spellings[entity_key] != entity:
+                raise GroupAccountingError("Constituent entity IDs collide after normalization.")
+            entity_spellings[entity_key] = entity
             for account, amount in accounts.items():
                 if not isinstance(account, str) or not account.strip():
                     raise GroupAccountingError("Consolidated account ID is required.")
@@ -141,4 +146,4 @@ class GroupAccountingBook:
         self._eliminations.extend(normalized_eliminations)
         return {"accounts": MappingProxyType({account: format(value, "f") for account, value in totals.items()}),
                 "eliminations": tuple(normalized_eliminations),
-                "entities": tuple(sorted(entity.strip() for entity in entity_accounts))}
+                "entities": tuple(sorted(entity_spellings))}
