@@ -1,8 +1,8 @@
 import unittest
 import os
 
-from aera.backup_security import (BackupError, BackupRotator, decrypt_backup, encrypt_backup,
-                                  rotate_backup_key)
+from aera.backup_security import (BackupError, BackupRotator, backup_context, decrypt_backup,
+                                  encrypt_backup, rotate_backup_key)
 from aera.storage import CompanyStore
 from aera.permissions import PermissionDenied, Role, UserPermissions
 from pathlib import Path
@@ -65,6 +65,18 @@ class BackupSecurityTests(unittest.TestCase):
             self.assertEqual(CompanyStore(restored).read().native_payload, b"native")
             with self.assertRaises(FileExistsError):
                 CompanyStore.restore_backup(restored, envelope, "password")
+
+    def test_company_store_default_backup_context_is_company_bound(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            restored = Path(folder) / "restored.aera"
+            company_id = "12345678-1234-4234-8234-123456789abc"
+            CompanyStore.create(source, {"company_id": company_id}, b"native")
+            envelope = CompanyStore(source).create_backup("password")
+            self.assertEqual(backup_context(envelope), company_id.encode("ascii"))
+            with self.assertRaises(BackupError):
+                decrypt_backup(envelope, "password", b"")
+            CompanyStore.restore_backup(restored, envelope, "password")
 
     def test_company_store_backup_and_restore_honor_permissions(self):
         with tempfile.TemporaryDirectory() as folder:

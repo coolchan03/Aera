@@ -67,6 +67,20 @@ def decrypt_backup(envelope, password, context=b""):
         raise BackupError("Backup authentication failed.") from error
 
 
+def backup_context(envelope):
+    """Read the authenticated context label without attempting decryption."""
+    if not isinstance(envelope, bytes) or not envelope.startswith(_MAGIC):
+        raise BackupError("Backup envelope is invalid.")
+    header = len(_MAGIC)
+    if len(envelope) < header + 1:
+        raise BackupError("Backup envelope is truncated.")
+    size = envelope[header]
+    end = header + 1 + size
+    if len(envelope) < end + _SALT_SIZE + _NONCE_SIZE + 16:
+        raise BackupError("Backup envelope is truncated.")
+    return envelope[header + 1:end]
+
+
 def rotate_backup_key(envelope, old_password, new_password, context=b""):
     """Authenticate an existing backup and re-encrypt it under a new password."""
     payload = decrypt_backup(envelope, old_password, context)

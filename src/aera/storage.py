@@ -11,7 +11,7 @@ import re
 import sqlite3
 from uuid import UUID, uuid4
 
-from .backup_security import decrypt_backup, encrypt_backup, rotate_backup_key
+from .backup_security import backup_context, decrypt_backup, encrypt_backup, rotate_backup_key
 from .backup_security import _write_private
 
 APPLICATION_ID = 0x41455241
@@ -194,11 +194,13 @@ class CompanyStore:
         with self._connection() as connection:
             return self._snapshot(connection)
 
-    def create_backup(self, password, context=b"", *, permissions=None, company_id=None):
+    def create_backup(self, password, context=None, *, permissions=None, company_id=None):
         """Return an authenticated encrypted copy of the complete envelope."""
+        snapshot = self.read()
+        if context is None:
+            context = snapshot.metadata["company_id"].encode("ascii")
         if not isinstance(context, bytes):
             raise ValueError("Backup context must be bytes.")
-        snapshot = self.read()
         scoped_company = _identity(company_id) if company_id is not None else None
         if scoped_company is not None and scoped_company != snapshot.metadata.get("company_id"):
             raise CompanyFormatError("Backup company does not match the requested company.")
@@ -207,17 +209,21 @@ class CompanyStore:
         return encrypt_backup(self.path.read_bytes(), password, context)
 
     @staticmethod
-    def rotate_backup(envelope, old_password, new_password, context=b"", *,
+    def rotate_backup(envelope, old_password, new_password, context=None, *,
                       permissions=None, company_id=None):
         """Rotate an encrypted backup key without exposing plaintext bytes."""
+        if context is None:
+            context = backup_context(envelope)
         if permissions is not None:
             permissions.authorize("restore_backup", company_id=company_id)
         return rotate_backup_key(envelope, old_password, new_password, context)
 
     @classmethod
-    def restore_backup(cls, path, envelope, password, context=b"", *, permissions=None, company_id=None):
+    def restore_backup(cls, path, envelope, password, context=None, *, permissions=None, company_id=None):
         """Restore a verified backup without overwriting an existing company."""
         scoped_company = _identity(company_id) if company_id is not None else None
+        if context is None:
+            context = scoped_company.encode("ascii") if scoped_company is not None else backup_context(envelope)
         if permissions is not None:
             permissions.authorize("restore_backup", company_id=scoped_company)
         store = cls(path)
