@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 loan rate identity
 
-Added duplicate effective-date protection for variable loan rates so payment allocation cannot depend on insertion order when competing rates share a date. Regression coverage verifies repeated effective dates fail closed. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Added duplicate effective-date protection for variable loan rates so payment allocation cannot depend on insertion order when competing rates share a date. Regression coverage verifies repeated effective dates fail closed. Full verification passes 257 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 AR/AP credit and refund rollup correction
 
