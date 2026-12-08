@@ -1,7 +1,7 @@
 """Deterministic payroll calculation records; statutory rules are explicit inputs."""
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from types import MappingProxyType
 
 
@@ -165,6 +165,80 @@ def _line_items(values, label):
             raise PayrollError(f"{label} names collide after normalization.")
         normalized[key] = _money(value, f"{label} {key}")
     return normalized
+
+
+@dataclass(frozen=True)
+class PayrollTaxRule:
+    kind: str
+    jurisdiction: str
+    version: str
+    rate_percent: str
+    effective_on: date
+    source_id: str
+
+
+@dataclass(frozen=True)
+class PayrollTaxResult:
+    kind: str
+    jurisdiction: str
+    version: str
+    base: str
+    rate_percent: str
+    amount: str
+    source_id: str
+
+
+class PayrollTaxRuleBook:
+    """Explicit sourced payroll rates; no jurisdiction defaults are assumed."""
+
+    def __init__(self):
+        self._rules = {}
+        self._sources = set()
+
+    @property
+    def rules(self):
+        return tuple(self._rules[key] for key in sorted(self._rules))
+
+    def register(self, *, kind, jurisdiction, version, rate_percent, effective_on, source_id):
+        values = (kind, jurisdiction, version, source_id)
+        if not all(isinstance(value, str) and value.strip() for value in values):
+            raise PayrollError("Tax kind, jurisdiction, version, and source ID are required.")
+        rate = _money(rate_percent, "Payroll tax rate")
+        if rate > 100:
+            raise PayrollError("Payroll tax rate cannot exceed 100 percent.")
+        if not isinstance(effective_on, date):
+            raise PayrollError("Payroll tax effective date is required.")
+        key = (kind.strip(), jurisdiction.strip(), version.strip())
+        if key in self._rules:
+            raise PayrollError("Payroll tax rule version already exists.")
+        if any(rule.kind == key[0] and rule.jurisdiction == key[1]
+               and rule.effective_on == effective_on for rule in self._rules.values()):
+            raise PayrollError("Payroll tax effective dates must be unique.")
+        source = source_id.strip()
+        if source in self._sources:
+            raise PayrollError("Payroll tax source ID was already recorded.")
+        rule = PayrollTaxRule(*key, format(rate, "f"), effective_on, source)
+        self._rules[key] = rule
+        self._sources.add(source)
+        return rule
+
+    def calculate(self, *, kind, jurisdiction, base, on):
+        if not all(isinstance(value, str) and value.strip() for value in (kind, jurisdiction)):
+            raise PayrollError("Tax kind and jurisdiction are required.")
+        if not isinstance(on, date):
+            raise PayrollError("Payroll tax date is required.")
+        amount_base = _money(base, "Payroll tax base")
+        matches = [rule for rule in self._rules.values()
+                   if rule.kind == kind.strip() and rule.jurisdiction == jurisdiction.strip()
+                   and rule.effective_on <= on]
+        if not matches:
+            raise PayrollError("No evidenced payroll tax rule is effective for this date.")
+        rule = max(matches, key=lambda item: (item.effective_on, item.version))
+        amount = (amount_base * Decimal(rule.rate_percent) / Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return PayrollTaxResult(rule.kind, rule.jurisdiction, rule.version,
+                                format(amount_base, "f"), rule.rate_percent,
+                                format(amount, "f"), rule.source_id)
 
 
 @dataclass(frozen=True)

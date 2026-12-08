@@ -3,10 +3,23 @@ from datetime import date
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
-                          StatutoryCoverageBook)
+                          StatutoryCoverageBook, PayrollTaxRuleBook)
 
 
 class PayrollTests(unittest.TestCase):
+    def test_payroll_tax_calculation_requires_sourced_effective_rule(self):
+        book = PayrollTaxRuleBook()
+        book.register(kind="federal-withholding", jurisdiction="US-Federal",
+                      version="synthetic-2026", rate_percent="7.50",
+                      effective_on=date(2026, 1, 1), source_id="tax-source-1")
+        result = book.calculate(kind="federal-withholding", jurisdiction="US-Federal",
+                                base="1000.00", on=date(2026, 12, 1))
+        self.assertEqual(result.amount, "75.00")
+        self.assertEqual(result.source_id, "tax-source-1")
+        with self.assertRaises(PayrollError):
+            PayrollTaxRuleBook().calculate(kind="federal-withholding", jurisdiction="US-Federal",
+                                           base="1000.00", on=date(2026, 12, 1))
+
     def test_calculation_retains_earnings_breakdown_that_ties_to_gross(self):
         result = PayrollCalculator().calculate(
             employee_id="employee-1", pay_date=date(2026, 12, 1),
