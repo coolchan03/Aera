@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 bank-feed consent continuation
+
+Added explicit provider/account consent records to bank-feed synchronization. A sync now requires a matching consent ID before any transaction content is accepted; repeat-sync idempotency and changed-content collision protection remain enforced.
+
+Verification: focused bank-feed tests passed (3); full discovery suite passed (193 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 attachment authorization continuation
 
 Added explicit attachment permissions. Viewing attachments is a defined role action, and adding attachment metadata/content can be authorized for bookkeepers, accountants, and admins while viewers fail closed. Existing content hashing and duplicate rejection remain unchanged.

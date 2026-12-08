@@ -19,13 +19,25 @@ class FeedSync:
 class BankFeedBook:
     def __init__(self):
         self._syncs = {}
+        self._consents = {}
 
-    def sync(self, *, provider, account_id, sync_id, transactions):
+    def grant_consent(self, *, provider, account_id, consent_id):
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (provider, account_id, consent_id)):
+            raise BankFeedError("Provider, account, and consent IDs are required.")
+        key = (provider.strip(), account_id.strip())
+        self._consents[key] = consent_id.strip()
+        return consent_id.strip()
+
+    def sync(self, *, provider, account_id, consent_id, sync_id, transactions):
         if not all(isinstance(value, str) and value.strip()
                    for value in (provider, account_id, sync_id)):
             raise BankFeedError("Provider, account, and sync IDs are required.")
         if not isinstance(transactions, (tuple, list)):
             raise BankFeedError("Transactions must be a sequence.")
+        consent_key = (provider.strip(), account_id.strip())
+        if self._consents.get(consent_key) != consent_id:
+            raise BankFeedError("A matching feed consent is required.")
         normalized = []
         for transaction in transactions:
             if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
