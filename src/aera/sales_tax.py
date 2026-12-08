@@ -1,0 +1,69 @@
+"""Explicit effective-dated sales-tax rules and exact calculations."""
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+
+class TaxRuleError(ValueError):
+    pass
+
+
+def _decimal(value, label):
+    if not isinstance(value, str):
+        raise TaxRuleError(f"{label} must be an exact decimal string.")
+    try:
+        result = Decimal(value)
+    except InvalidOperation as error:
+        raise TaxRuleError(f"{label} is invalid.") from error
+    if not result.is_finite() or result < 0:
+        raise TaxRuleError(f"{label} must be nonnegative and finite.")
+    return result
+
+
+@dataclass(frozen=True)
+class TaxRule:
+    jurisdiction: str
+    rule_id: str
+    rate_percent: str
+    effective_on: date
+
+
+@dataclass(frozen=True)
+class TaxResult:
+    taxable_amount: str
+    tax: str
+    jurisdiction: str
+    rule_id: str
+    exemption_reason: str | None
+
+
+class SalesTaxBook:
+    def __init__(self):
+        self._rules = {}
+
+    def add_rule(self, jurisdiction, rule_id, rate_percent, effective_on):
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(rule_id, str) or not rule_id.strip():
+            raise TaxRuleError("Jurisdiction and rule ID are required.")
+        if not isinstance(effective_on, date):
+            raise TaxRuleError("Effective date is required.")
+        rate = _decimal(rate_percent, "Rate")
+        if rate > 100:
+            raise TaxRuleError("Rate cannot exceed 100 percent.")
+        rule = TaxRule(jurisdiction.strip(), f"{jurisdiction.strip()}:{rule_id.strip()}", rate_percent, effective_on)
+        self._rules.setdefault(rule.jurisdiction, []).append(rule)
+        self._rules[rule.jurisdiction].sort(key=lambda item: item.effective_on)
+        return rule
+
+    def calculate(self, jurisdiction, taxable_amount, on_date, *, exemption_reason=None):
+        if not isinstance(on_date, date):
+            raise TaxRuleError("Calculation date is required.")
+        amount = _decimal(taxable_amount, "Taxable amount")
+        rules = [rule for rule in self._rules.get(jurisdiction, ()) if rule.effective_on <= on_date]
+        if not rules:
+            raise TaxRuleError("No effective tax rule is available for this jurisdiction and date.")
+        rule = rules[-1]
+        if exemption_reason is not None and (not isinstance(exemption_reason, str) or not exemption_reason.strip()):
+            raise TaxRuleError("Exemption reason must be nonempty.")
+        tax = Decimal("0") if exemption_reason else (amount * _decimal(rule.rate_percent, "Rate") / Decimal("100"))
+        return TaxResult(format(amount, "f"), format(tax.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f"),
+                         rule.jurisdiction, rule.rule_id, exemption_reason.strip() if exemption_reason else None)

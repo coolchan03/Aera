@@ -35,6 +35,8 @@ Added `CompanyService.prepare_taxora_adjustment` to validate inbound financial-b
 
 Added `CompanyService.post_taxora_adjustment`, which requires local approval and routes validated financial-book proposals through the existing `CompanyService.post` boundary for generation checks, idempotency, audit, and native publication. Full verification passes 130 tests with one explicitly skipped native GnuCash gate.
 
+Added explicit effective-dated sales-tax rules and calculations in `src/aera/sales_tax.py`. Rates are selected by jurisdiction/date, exact amounts are rounded to cents, exemptions require reasons, and missing rules fail closed. Full verification passes 133 tests with one explicitly skipped native GnuCash gate; statutory jurisdiction coverage remains intentionally unclaimed.
+
 ## 2026-12-03 recovered candidate integration
 Recovered A2 cumulative cycle 12 as commit `9ae2d889571f54d413dd3f9d6cefb779a897259c` from the pinned SlowBooks v2.32.0 parent. Synthetic verification passed 14 SQLite apply/unapply route tests and 5 Alembic migration upgrade/downgrade tests. A1 and A3 staging is preserved at `cab9ca10702ac2cb4e752f459777329c68c6a9b1`; the release candidate now merges A2 as `b741755` (`Integrate recovered A2 banking and payroll workflows`). Post-merge application compilation completed with the compiler process terminating normally; the release worktree remains lock-free and clean. Full acceptance remains open pending broader workflow verification.
 
