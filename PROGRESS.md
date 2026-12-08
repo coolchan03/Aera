@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 customer and vendor planning
+
+Added source-backed customer profitability and vendor spending forecasts with exact-decimal amounts, period validation, duplicate source protection, and regression coverage. Full verification passes 296 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 report export period dimensions
 
 CSV, HTML, XLSX, and PDF report exports now include the snapshot's annual, monthly, and quarterly period columns, preserving report dimensions across formats. Regression coverage verifies the exported period data. Full verification passes 293 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
