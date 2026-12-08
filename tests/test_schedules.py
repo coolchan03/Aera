@@ -57,6 +57,19 @@ class ScheduleTests(unittest.TestCase):
                 entry_id="release-1", entry_date=date(2026, 1, 1), kind="release",
                 amount="1.00", source_id="source-1", run_id=" ")
 
+    def test_reversal_can_link_to_a_prior_release(self):
+        schedule = PrepaidSchedule("prepaid-1", "100.00")
+        schedule.record(entry_id="release-1", entry_date=date(2026, 1, 1),
+                        kind="release", amount="25.00", source_id="release-1")
+        reversal = schedule.record(entry_id="reverse-1", entry_date=date(2026, 2, 1),
+                                   kind="reversal", amount="25.00", source_id="reverse-1",
+                                   reverses_entry_id="release-1")
+        self.assertEqual(reversal.reverses_entry_id, "release-1")
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="reverse-2", entry_date=date(2026, 2, 2),
+                            kind="reversal", amount="1.00", source_id="reverse-2",
+                            reverses_entry_id="missing")
+
 
 if __name__ == "__main__":
     unittest.main()

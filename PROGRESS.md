@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 linked schedule reversals
+
+Prepaid schedules now allow reversals to explicitly identify an existing release entry, require the target to be a release, and reject reversal amounts greater than the original release. Existing standalone reversal callers remain supported. Regression coverage verifies linkage and missing-target rejection. Full verification passes 371 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 positive-pay void filtering
 
 Positive-pay output now excludes checks explicitly marked void while retaining issued and cleared checks, preventing void instruments from being sent to a payment processor. Regression coverage verifies the export boundary. Full verification passes 370 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
