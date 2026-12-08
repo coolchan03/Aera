@@ -174,7 +174,9 @@ class LoanSchedule:
             raise LoanError("Payment was not found.")
         if any(record["payment_id"] == payment_key for record in self._reversals):
             raise LoanError("Payment was already reversed.")
-        if reversal_key in self._reversal_ids or source_key in self._reversal_sources:
+        if (reversal_key in self._reversal_ids or source_key in self._reversal_sources or
+                source_key in self._payment_sources or
+                any(record["source_id"] == source_key for record in self._rate_history)):
             raise LoanError("Reversal identity was already recorded.")
         if any(item.payment_id != payment_key and not any(
                 record["payment_id"] == item.payment_id for record in self._reversals)
