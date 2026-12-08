@@ -30,6 +30,12 @@ class ScheduleTests(unittest.TestCase):
             schedule.record(entry_id="release-1", entry_date=date(2026, 1, 2),
                             kind="release", amount="1.00", source_id="release-2")
 
+    def test_entry_kind_is_normalized(self):
+        entry = PrepaidSchedule("prepaid-1", "10.00").record(
+            entry_id="release-1", entry_date=date(2026, 1, 1), kind=" release ",
+            amount="1.00", source_id="release")
+        self.assertEqual(entry.kind, "release")
+
     def test_source_ids_are_unique_across_schedule_entries(self):
         schedule = PrepaidSchedule("prepaid-1", "10.00")
         schedule.record(entry_id="add-1", entry_date=date(2026, 1, 1),

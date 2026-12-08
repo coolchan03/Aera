@@ -59,7 +59,8 @@ class PrepaidSchedule:
                reverses_entry_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (entry_id, kind, source_id)):
             raise ScheduleError("Entry ID, kind, and source ID are required.")
-        if kind not in {"addition", "release", "reversal"} or not isinstance(entry_date, date):
+        kind_key = kind.strip()
+        if kind_key not in {"addition", "release", "reversal"} or not isinstance(entry_date, date):
             raise ScheduleError("Schedule entry type or date is invalid.")
         value = _money(amount, "Entry amount")
         entry_key = entry_id.strip()
@@ -71,7 +72,7 @@ class PrepaidSchedule:
         run_key = run_id.strip() if isinstance(run_id, str) else run_id
         if run_id is not None and (not isinstance(run_id, str) or not run_key):
             raise ScheduleError("Schedule run ID must be a nonempty string.")
-        if kind == "release" and run_key is not None and run_key in self._release_runs:
+        if kind_key == "release" and run_key is not None and run_key in self._release_runs:
             raise ScheduleError("Schedule release run was already recorded.")
         reversal_key = (reverses_entry_id.strip() if isinstance(reverses_entry_id, str)
                         else reverses_entry_id)
@@ -81,7 +82,7 @@ class PrepaidSchedule:
             raise ScheduleError("A reversal must identify the release entry it reverses.")
         if reversal_key is not None:
             original = self._entries.get(reversal_key)
-            if kind != "reversal" or original is None or original.kind != "release":
+            if kind_key != "reversal" or original is None or original.kind != "release":
                 raise ScheduleError("A reversal must identify an existing release entry.")
             if entry_date < original.entry_date:
                 raise ScheduleError("A reversal cannot precede the original release date.")
@@ -90,15 +91,15 @@ class PrepaidSchedule:
                  if item.reverses_entry_id == reversal_key), Decimal("0"))
             if already_reversed + value > Decimal(original.amount):
                 raise ScheduleError("Reversal cannot exceed the original release amount.")
-        delta = value if kind == "addition" or kind == "reversal" else -value
+        delta = value if kind_key == "addition" or kind_key == "reversal" else -value
         if self._balance + delta < 0:
             raise ScheduleError("Schedule release exceeds available balance.")
         self._balance += delta
-        entry = ScheduleEntry(entry_key, entry_date, kind, format(value, "f"), source_key,
+        entry = ScheduleEntry(entry_key, entry_date, kind_key, format(value, "f"), source_key,
                               reversal_key)
         self._entries[entry.entry_id] = entry
         self._sources.add(source_key)
-        if kind == "release" and run_key is not None:
+        if kind_key == "release" and run_key is not None:
             self._release_runs.add(run_key)
             self._release_history.append({"run_id": run_key, "entry_id": entry.entry_id,
                                           "entry_date": entry.entry_date,
