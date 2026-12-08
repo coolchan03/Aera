@@ -6,6 +6,17 @@ from aera.assets_mileage import AssetRegister, MileageRegister, ValidationError
 
 
 class AssetMileageTests(unittest.TestCase):
+    def test_actual_expense_deductions_are_filtered_by_vehicle(self):
+        register = MileageRegister()
+        first, second = str(uuid4()), str(uuid4())
+        register.record_actual_expense("fuel-1", date(2026, 5, 1), "75.50", "fuel",
+                                       vehicle_id=first)
+        register.record_actual_expense("fuel-2", date(2026, 5, 2), "20.00", "fuel",
+                                       vehicle_id=second)
+        result = register.deduction_summary(first, 2026, method="actual")
+        self.assertEqual(result["amount"], "75.50")
+        self.assertEqual(result["source_ids"], ("fuel-1",))
+
     def test_zero_identities_are_rejected(self):
         zero = "00000000-0000-0000-0000-000000000000"
         with self.assertRaises(ValidationError):

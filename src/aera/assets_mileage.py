@@ -231,6 +231,7 @@ class MileageRegister:
         self._expense_sources = set()
         self._trip_sources = set()
         self._actual_expenses = {}
+        self._expense_vehicles = {}
 
     @property
     def trips(self):
@@ -249,7 +250,7 @@ class MileageRegister:
             raise ValidationError("Expense source was already recorded.")
         self._expense_sources.add(source)
 
-    def record_actual_expense(self, source_id, expense_date, amount, category):
+    def record_actual_expense(self, source_id, expense_date, amount, category, *, vehicle_id=None):
         if not isinstance(source_id, str) or not source_id.strip() or not isinstance(expense_date, date):
             raise ValidationError("Expense source and date are required.")
         if not isinstance(category, str) or not category.strip():
@@ -258,16 +259,20 @@ class MileageRegister:
         if source in self._expense_sources or source in self._trip_sources:
             raise ValidationError("Expense source was already recorded.")
         _decimal(amount, "Actual expense", minimum=Decimal("0"))
+        vehicle = _uuid(vehicle_id, "Vehicle ID") if vehicle_id is not None else None
         self._expense_sources.add(source)
         self._actual_expenses[source] = (expense_date, amount, category.strip())
+        self._expense_vehicles[source] = vehicle
 
-    def actual_expense_summary(self, year):
+    def actual_expense_summary(self, year, vehicle_id=None):
         if type(year) is not int or year < 1:
             raise ValidationError("Expense year is invalid.")
         total = Decimal("0")
         categories = {}
-        for expense_date, amount, category in self._actual_expenses.values():
-            if expense_date.year == year:
+        vehicle = _uuid(vehicle_id, "Vehicle ID") if vehicle_id is not None else None
+        for source, (expense_date, amount, category) in self._actual_expenses.items():
+            if expense_date.year == year and (
+                    vehicle is None or self._expense_vehicles[source] in (None, vehicle)):
                 value = Decimal(amount)
                 total += value
                 categories[category] = format(Decimal(categories.get(category, "0")) + value, "f")
@@ -280,11 +285,13 @@ class MileageRegister:
         if type(year) is not int or year < 1:
             raise ValidationError("Deduction year is invalid.")
         if method == "actual":
-            summary = self.actual_expense_summary(year)
-            return {"vehicle_id": _uuid(vehicle_id, "Vehicle ID"), "year": year,
+            vehicle = _uuid(vehicle_id, "Vehicle ID")
+            summary = self.actual_expense_summary(year, vehicle)
+            return {"vehicle_id": vehicle, "year": year,
                     "method": method, "amount": summary["total"],
                     "source_ids": tuple(sorted(source for source, value in self._actual_expenses.items()
-                                                if value[0].year == year))}
+                                                if value[0].year == year and
+                                                self._expense_vehicles[source] in (None, vehicle)))}
         if mileage_rate is None:
             raise ValidationError("A mileage rate is required for mileage deductions.")
         rate = Decimal(_decimal(mileage_rate, "Mileage rate", minimum=Decimal("0")))
