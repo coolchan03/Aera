@@ -5,6 +5,10 @@ from aera.report_definitions import ReportDefinitionBook, ReportDefinitionError
 
 
 class ReportDefinitionTests(unittest.TestCase):
+    def test_zero_definition_identity_is_rejected(self):
+        with self.assertRaises(ReportDefinitionError):
+            ReportDefinitionBook().get("00000000-0000-0000-0000-000000000000")
+
     def test_saved_definition_and_snapshot_are_reproducible(self):
         book = ReportDefinitionBook()
         definition = book.save("profit", "accrual", date(2026, 1, 1), date(2026, 12, 31), {"department": "sales"})

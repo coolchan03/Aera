@@ -56,7 +56,10 @@ class ReportDefinitionBook:
 
     def get(self, definition_id):
         try:
-            key = str(UUID(definition_id))
+            identity = UUID(definition_id)
+            if not identity.int:
+                raise ReportDefinitionError("Report definition ID cannot be the zero UUID.")
+            key = str(identity)
         except (TypeError, ValueError, AttributeError) as error:
             raise ReportDefinitionError("Report definition ID is invalid.") from error
         definition = self._definitions.get(key)
