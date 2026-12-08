@@ -1,6 +1,7 @@
 """Reviewable accountant controls that do not mutate the authoritative ledger."""
 from dataclasses import dataclass
 from datetime import date
+from types import MappingProxyType
 
 
 class ControlError(ValueError):
@@ -32,17 +33,20 @@ class CloseChecklistBook:
         if key in self._items:
             raise ControlError("Checklist ID already exists.")
         item = CloseChecklist(key, period_end, owner.strip(),
-                              {task: False for task in normalized_tasks}, "open")
+                              MappingProxyType({task: False for task in normalized_tasks}), "open")
         self._items[key] = item
         return item
 
     def complete_task(self, checklist_id, task):
-        item = self._items.get(checklist_id)
-        if item is None or task not in item.tasks:
+        checklist_key = checklist_id.strip() if isinstance(checklist_id, str) else checklist_id
+        task_key = task.strip() if isinstance(task, str) else task
+        item = self._items.get(checklist_key)
+        if item is None or task_key not in item.tasks:
             raise ControlError("Checklist or task was not found.")
         tasks = dict(item.tasks)
-        tasks[task] = True
+        tasks[task_key] = True
         status = "complete" if all(tasks.values()) else "open"
-        updated = CloseChecklist(item.checklist_id, item.period_end, item.owner, tasks, status)
-        self._items[checklist_id] = updated
+        updated = CloseChecklist(item.checklist_id, item.period_end, item.owner,
+                                 MappingProxyType(tasks), status)
+        self._items[checklist_key] = updated
         return updated

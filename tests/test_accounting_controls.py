@@ -19,6 +19,14 @@ class AccountingControlTests(unittest.TestCase):
         with self.assertRaises(ControlError):
             CloseChecklistBook().create("close-2", date(2026, 12, 31), "owner", ("bank", " bank "))
 
+    def test_checklist_ids_and_tasks_are_normalized_and_tasks_are_immutable(self):
+        book = CloseChecklistBook()
+        item = book.create(" close-1 ", date(2026, 12, 31), "owner", (" bank ",))
+        with self.assertRaises(TypeError):
+            item.tasks["bank"] = True
+        updated = book.complete_task(" close-1 ", " bank ")
+        self.assertEqual(updated.status, "complete")
+
 
 if __name__ == "__main__":
     unittest.main()

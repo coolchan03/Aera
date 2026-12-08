@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 close-control immutability
+
+Hardened close checklists by normalizing checklist/task lookup keys and freezing task mappings in returned records. Completion now works consistently with trimmed identifiers, while callers cannot mutate checklist evidence outside the control book. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 schedule entry identity normalization
 
 Normalized prepaid/accrual schedule entry IDs before duplicate detection, preventing whitespace variants from bypassing duplicate-run protection. Regression coverage verifies canonical entry identity while preserving exact balance behavior. Full verification passes 228 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
