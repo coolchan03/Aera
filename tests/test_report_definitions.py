@@ -13,6 +13,7 @@ class ReportDefinitionTests(unittest.TestCase):
         self.assertEqual(snapshot.filters["department"], "sales")
         self.assertEqual(book.get(definition.definition_id), definition)
         self.assertEqual(book.definitions, (definition,))
+        self.assertEqual(book.snapshots, (snapshot,))
         with self.assertRaises(TypeError):
             definition.filters["department"] = "support"
         with self.assertRaises(TypeError):

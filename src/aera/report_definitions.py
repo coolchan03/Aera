@@ -47,6 +47,7 @@ class ReportSnapshot:
 class ReportDefinitionBook:
     def __init__(self):
         self._definitions = {}
+        self._snapshots = []
 
     @property
     def definitions(self):
@@ -57,6 +58,10 @@ class ReportDefinitionBook:
         if definition is None:
             raise ReportDefinitionError("Report definition was not found.")
         return definition
+
+    @property
+    def snapshots(self):
+        return tuple(self._snapshots)
 
     def save(self, name, basis, period_start, period_end, filters, *, group_by=()):
         if not isinstance(name, str) or not name.strip() or basis not in {"cash", "accrual", "tax"}:
@@ -88,6 +93,8 @@ class ReportDefinitionBook:
         definition = self.get(definition_id)
         if type(generation) is not int or generation < 0 or not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
             raise ReportDefinitionError("Snapshot source identity is invalid.")
-        return ReportSnapshot(definition.definition_id, generation, book_hash, definition.basis,
-                              definition.period_start, definition.period_end, definition.filters,
-                              definition.group_by)
+        snapshot = ReportSnapshot(definition.definition_id, generation, book_hash, definition.basis,
+                                  definition.period_start, definition.period_end, definition.filters,
+                                  definition.group_by)
+        self._snapshots.append(snapshot)
+        return snapshot
