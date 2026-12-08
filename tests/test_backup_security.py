@@ -23,6 +23,19 @@ class BackupSecurityTests(unittest.TestCase):
             self.assertEqual(main(["backup-restore", str(restored), str(backup), "password"]), 0)
             self.assertEqual(CompanyStore(restored).read().native_payload, b"native")
 
+    def test_cli_rotates_encrypted_backup_key(self):
+        from aera.cli import main
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            backup = Path(folder) / "source.aerabackup"
+            rotated = Path(folder) / "rotated.aerabackup"
+            CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
+            main(["backup-create", str(source), str(backup), "old-password"])
+            self.assertEqual(main(["backup-rotate", str(backup), str(rotated), "old-password", "new-password"]), 0)
+            self.assertEqual(decrypt_backup(rotated.read_bytes(), "new-password",
+                                            backup_context(rotated.read_bytes())),
+                             source.read_bytes())
+
     def test_backup_round_trip_encrypts_payload_and_binds_company(self):
         payload = b"synthetic native bytes"
         encrypted = encrypt_backup(payload, "correct horse", b"company-1")
