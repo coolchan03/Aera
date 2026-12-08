@@ -28,6 +28,16 @@ class PlanningTests(unittest.TestCase):
         with self.assertRaises(PlanningError):
             book.vendor_spending_forecast(date(2026, 1, 1), date(2026, 1, 10), date(2025, 12, 31))
 
+    def test_benchmarks_retain_source_date_unit_and_comparability_limits(self):
+        book = PlanningBook()
+        benchmark = book.add_benchmark("b1", "gross-margin", "42.5", "industry-report",
+                                       date(2026, 3, 1), "%", "different fiscal years")
+        self.assertEqual(benchmark.value, "42.5")
+        self.assertEqual(book.benchmarks(metric="gross-margin")[0].comparability_limits,
+                         "different fiscal years")
+        with self.assertRaises(PlanningError):
+            book.add_benchmark("b1", "gross-margin", "43", "other", date(2026, 4, 1), "%", "limits")
+
 
 if __name__ == "__main__":
     unittest.main()

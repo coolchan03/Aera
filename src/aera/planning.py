@@ -34,12 +34,24 @@ class PlanningEntry:
     source_id: str
 
 
+@dataclass(frozen=True)
+class IndustryBenchmark:
+    benchmark_id: str
+    metric: str
+    value: str
+    source: str
+    observed_on: date
+    unit: str
+    comparability_limits: str
+
+
 class PlanningBook:
     """Retain source-backed planning entries and derive deterministic summaries."""
 
     def __init__(self):
         self._entries = {}
         self._sources = set()
+        self._benchmarks = {}
 
     def add(self, entry_id, entity_id, kind, amount, occurred_on, source_id):
         values = (entry_id, entity_id, source_id)
@@ -85,6 +97,27 @@ class PlanningBook:
         return {vendor_id: {"spend_to_date": _format(total),
                             "projected_spend": _format(total * period_days / elapsed_days)}
                 for vendor_id, total in sorted(totals.items())}
+
+    def add_benchmark(self, benchmark_id, metric, value, source, observed_on, unit, comparability_limits):
+        values = (benchmark_id, metric, source, unit, comparability_limits)
+        if any(not isinstance(item, str) or not item.strip() for item in values):
+            raise PlanningError("Benchmark identity, source, unit, and comparability limits are required.")
+        if not isinstance(observed_on, date):
+            raise PlanningError("Benchmark observation date is required.")
+        if benchmark_id.strip() in self._benchmarks:
+            raise PlanningError("Benchmark ID already exists.")
+        benchmark = IndustryBenchmark(benchmark_id.strip(), metric.strip(),
+                                      _format(_money(value, "Benchmark value")), source.strip(),
+                                      observed_on, unit.strip(), comparability_limits.strip())
+        self._benchmarks[benchmark.benchmark_id] = benchmark
+        return benchmark
+
+    def benchmarks(self, *, metric=None):
+        if metric is not None and (not isinstance(metric, str) or not metric.strip()):
+            raise PlanningError("Benchmark metric filter is invalid.")
+        records = (item for item in self._benchmarks.values()
+                   if metric is None or item.metric == metric.strip())
+        return tuple(sorted(records, key=lambda item: (item.metric, item.observed_on, item.benchmark_id)))
 
     def _in_period(self, period_start, period_end):
         return (entry for entry in self._entries.values()
