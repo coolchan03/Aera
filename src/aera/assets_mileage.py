@@ -64,6 +64,19 @@ class AssetRegister:
         self._assets = {}
         self._improvements = {}
         self._tax_attributes = {}
+        self._source_record_ids = set()
+
+    def _sources(self, values):
+        if not isinstance(values, (tuple, list)):
+            raise ValidationError("Source record IDs must be a sequence.")
+        normalized = tuple(value.strip() for value in values
+                           if isinstance(value, str) and value.strip())
+        if len(normalized) != len(values) or len(set(normalized)) != len(normalized):
+            raise ValidationError("Source record IDs must be unique nonempty strings.")
+        if any(value in self._source_record_ids for value in normalized):
+            raise ValidationError("Source record ID was already recorded.")
+        self._source_record_ids.update(normalized)
+        return normalized
 
     def add_asset(self, *, asset_id, acquisition_date, placed_in_service_date,
                   depreciable, classification_reason, cost, business_use_percent,
@@ -79,9 +92,10 @@ class AssetRegister:
         _decimal(business_use_percent, "Business use", minimum=Decimal("0"), maximum=Decimal("100"))
         if identity in self._assets:
             raise ValidationError("Asset ID already exists.")
+        sources = self._sources(source_record_ids)
         asset = Asset(identity, acquisition_date, placed_in_service_date, depreciable,
                       classification_reason, cost, business_use_percent,
-                      tuple(source_record_ids))
+                      sources)
         self._assets[identity] = asset
         return asset
 
@@ -95,8 +109,9 @@ class AssetRegister:
         _decimal(cost, "Improvement cost", minimum=Decimal("0"))
         if improvement_identity in self._improvements:
             raise ValidationError("Improvement ID already exists.")
+        sources = self._sources(source_record_ids)
         improvement = AssetImprovement(improvement_identity, identity, placed_on, cost,
-                                       tuple(source_record_ids))
+                                       sources)
         self._improvements[improvement_identity] = improvement
         return improvement
 
@@ -111,8 +126,9 @@ class AssetRegister:
         key = (identity, tax_year, jurisdiction.strip())
         if key in self._tax_attributes:
             raise ValidationError("Tax attribute already exists.")
+        sources = self._sources(source_record_ids)
         attribute = AssetTaxAttribute(identity, tax_year, jurisdiction.strip(), method.strip(),
-                                      basis, tuple(source_record_ids))
+                                      basis, sources)
         self._tax_attributes[key] = attribute
         return attribute
 

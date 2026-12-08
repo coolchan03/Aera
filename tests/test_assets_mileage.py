@@ -129,6 +129,20 @@ class AssetMileageTests(unittest.TestCase):
         self.assertEqual(improvement.cost, "300.00")
         self.assertEqual(tax.method, "MACRS")
 
+    def test_asset_source_ids_are_validated_and_not_reused(self):
+        register = AssetRegister()
+        register.add_asset(
+            asset_id=str(uuid4()), acquisition_date=date(2026, 1, 1),
+            placed_in_service_date=date(2026, 1, 1), depreciable=True,
+            classification_reason=None, cost="1200.00", business_use_percent="100",
+            source_record_ids=("invoice-1",))
+        with self.assertRaises(ValidationError):
+            register.add_asset(
+                asset_id=str(uuid4()), acquisition_date=date(2026, 1, 1),
+                placed_in_service_date=date(2026, 1, 1), depreciable=True,
+                classification_reason=None, cost="100.00", business_use_percent="100",
+                source_record_ids=("invoice-1",))
+
 
 if __name__ == "__main__":
     unittest.main()

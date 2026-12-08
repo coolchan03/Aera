@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 asset provenance
+
+Added validation and cross-record uniqueness for fixed-asset, improvement and tax-attribute source IDs. Regression coverage verifies malformed or reused source evidence fails closed. Full verification passes 260 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 lease lifecycle provenance
 
 Added lease source-ID uniqueness across commencement, payments, modifications and termination, plus duplicate effective-date protection for modifications. Regression coverage verifies lifecycle provenance cannot be reused. Full verification passes 259 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
