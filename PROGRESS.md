@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 immutable bank-feed transactions
+
+Bank-feed syncs now freeze retained transaction mappings after hashing normalized source data, preventing post-sync caller mutation from changing the evidence used for reconciliation or idempotency. Regression coverage verifies source and stored-record isolation. Full verification passes 345 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 AR/AP document snapshots
 
 AR/AP now provides an explicit mutation-safe document snapshot API while preserving existing live-document behavior for settlement workflows. Regression coverage verifies snapshot isolation before and after payment activity. Full verification passes 344 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

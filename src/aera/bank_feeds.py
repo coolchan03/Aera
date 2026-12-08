@@ -84,7 +84,8 @@ class BankFeedBook:
             if prior.transaction_hash != digest:
                 raise BankFeedError("Sync ID was reused with changed transaction content.")
             return prior
-        record = FeedSync(key[0], key[1], key[2], digest, tuple(normalized))
+        frozen = tuple(MappingProxyType(dict(transaction)) for transaction in normalized)
+        record = FeedSync(key[0], key[1], key[2], digest, frozen)
         self._syncs[key] = record
         return record
 

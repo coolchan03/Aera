@@ -73,6 +73,17 @@ class BankFeedTests(unittest.TestCase):
                            sync_id="sync-1", transactions=({"id": "txn-1", "amount": "10.00"},))
         self.assertEqual(first, second)
 
+    def test_synced_transactions_are_immutable_after_hashing(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        source = {"id": "txn-1", "amount": "10.00"}
+        sync = book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                         sync_id="sync-1", transactions=(source,))
+        source["amount"] = "999.00"
+        self.assertEqual(sync.transactions[0]["amount"], "10.00")
+        with self.assertRaises(TypeError):
+            sync.transactions[0]["amount"] = "0.00"
+
     def test_compare_rejects_malformed_sync_identity(self):
         with self.assertRaises(BankFeedError):
             BankFeedBook().compare(provider=None, account_id="bank-1", consent_id="consent-1",
