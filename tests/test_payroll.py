@@ -60,6 +60,13 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(book.deactivate("employee-1").status, "inactive")
         self.assertEqual(book.get("employee-1").status, "inactive")
 
+    def test_employee_ids_normalize_and_sources_cannot_be_reused(self):
+        book = EmployeeBook()
+        book.add(" employee-1 ", "Ada Example", "employee-source-1")
+        self.assertEqual(book.deactivate(" employee-1 ").status, "inactive")
+        with self.assertRaises(PayrollError):
+            book.add("employee-2", "Bob Example", "employee-source-1")
+
     def test_direct_deposit_retains_token_only_and_requires_consent(self):
         book = DirectDepositBook()
         deposit = book.add(

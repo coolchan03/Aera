@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 employee source identity
+
+Employee records now reject reused source IDs and normalize IDs during deactivation. Regression coverage verifies canonical lifecycle lookup and source provenance. Full verification passes 292 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 AR/AP credit identity
 
 Credit application now normalizes credit and target document IDs and records canonical settlement lineage. Regression coverage verifies padded IDs resolve and persist canonically. Full verification passes 291 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -20,6 +20,7 @@ class Employee:
 class EmployeeBook:
     def __init__(self):
         self._employees = {}
+        self._sources = set()
 
     def add(self, employee_id, name, source_id):
         if not all(isinstance(value, str) and value.strip() for value in (employee_id, name, source_id)):
@@ -27,12 +28,17 @@ class EmployeeBook:
         key = employee_id.strip()
         if key in self._employees:
             raise PayrollError("Employee ID already exists.")
-        employee = Employee(key, name.strip(), "active", source_id.strip())
+        source = source_id.strip()
+        if source in self._sources:
+            raise PayrollError("Employee source ID was already recorded.")
+        employee = Employee(key, name.strip(), "active", source)
         self._employees[key] = employee
+        self._sources.add(source)
         return employee
 
     def deactivate(self, employee_id):
-        employee = self._employees.get(employee_id)
+        key = employee_id.strip() if isinstance(employee_id, str) else employee_id
+        employee = self._employees.get(key)
         if employee is None:
             raise PayrollError("Employee was not found.")
         if employee.status != "active":
