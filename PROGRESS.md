@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 newest-backup restore
+
+Backup rotation now provides a fail-closed restore operation that authenticates the entire retained set and returns only the newest verified company payload. Regression coverage verifies newest selection and wrong-password rejection. Full verification passes 341 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 retained match review decisions
 
 Import matching now retains explicit reviewer decisions with candidate IDs, confidence, and selected matches, while repeated identical reviews are idempotent and changed reviewer/content data fails closed. Regression coverage verifies conflict handling and defensive access. Full verification passes 340 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

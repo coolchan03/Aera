@@ -94,6 +94,13 @@ class BackupRotator:
                 raise BackupError(f"Backup verification failed for {path.name}.") from error
         return paths
 
+    def restore_latest(self, password, context=b""):
+        """Authenticate and return the newest retained company payload."""
+        paths = self.verify(password, context)
+        if not paths:
+            raise BackupError("No retained backup is available for restore.")
+        return decrypt_backup(paths[0].read_bytes(), password, context)
+
     def save(self, payload, password, context=b""):
         envelope = encrypt_backup(payload, password, context)
         target = self.directory / f"aera-{time_ns()}-{uuid4().hex}.backup"

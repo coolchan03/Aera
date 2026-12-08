@@ -81,6 +81,15 @@ class BackupSecurityTests(unittest.TestCase):
             with self.assertRaises(BackupError):
                 rotator.verify("password", b"company")
 
+    def test_rotator_restores_newest_verified_payload(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rotator = BackupRotator(Path(folder), keep=2)
+            rotator.save(b"old", "password", b"company")
+            rotator.save(b"new", "password", b"company")
+            self.assertEqual(rotator.restore_latest("password", b"company"), b"new")
+            with self.assertRaises(BackupError):
+                rotator.restore_latest("wrong", b"company")
+
 
 if __name__ == "__main__":
     unittest.main()
