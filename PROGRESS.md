@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 schedule historical balances
+
+Prepaid schedules now calculate exact balances as of a requested date from opening balance and dated additions, releases, and reversals. Regression coverage verifies period-boundary balances. Full verification passes 303 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 import review summaries
 
 Import batches now expose source-scoped review summaries with accepted, rejected, pending, and complete state, making undecided rows explicit before posting. Regression coverage verifies partial and complete review states. Full verification passes 303 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

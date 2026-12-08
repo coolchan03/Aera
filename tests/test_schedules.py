@@ -11,6 +11,8 @@ class ScheduleTests(unittest.TestCase):
         schedule.record(entry_id="release-1", entry_date=date(2026, 2, 1), kind="release", amount="25.00", source_id="release")
         schedule.record(entry_id="reverse-1", entry_date=date(2026, 3, 1), kind="reversal", amount="10.00", source_id="correction")
         self.assertEqual(schedule.balance, "135.00")
+        self.assertEqual(schedule.balance_as_of(date(2026, 1, 31)), "150.00")
+        self.assertEqual(schedule.balance_as_of(date(2026, 2, 28)), "125.00")
 
     def test_release_cannot_exceed_balance_or_reuse_entry(self):
         schedule = PrepaidSchedule("prepaid-1", "10.00")

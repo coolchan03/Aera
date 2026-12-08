@@ -34,7 +34,8 @@ class PrepaidSchedule:
         if not isinstance(schedule_id, str) or not schedule_id.strip():
             raise ScheduleError("Schedule ID is required.")
         self.schedule_id = schedule_id.strip()
-        self._balance = _money(opening_balance, "Opening balance")
+        self._opening_balance = _money(opening_balance, "Opening balance")
+        self._balance = self._opening_balance
         self._entries = {}
         self._sources = set()
 
@@ -66,3 +67,16 @@ class PrepaidSchedule:
         self._entries[entry.entry_id] = entry
         self._sources.add(source_key)
         return entry
+
+    def balance_as_of(self, as_of):
+        if not isinstance(as_of, date):
+            raise ScheduleError("Balance date is required.")
+        balance = self._opening_balance
+        for entry in self._entries.values():
+            if entry.entry_date > as_of:
+                continue
+            value = Decimal(entry.amount)
+            balance += value if entry.kind in {"addition", "reversal"} else -value
+        if balance < 0:
+            raise ScheduleError("Historical schedule balance cannot be negative.")
+        return format(balance, "f")
