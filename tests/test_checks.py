@@ -16,7 +16,7 @@ class CheckTests(unittest.TestCase):
         book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
         with self.assertRaises(CheckError):
             book.issue("1001", "vendor-2", "25.00", "invoice-2", "actor-1")
-        reprint = book.reprint("1001", "actor-2", "printer jam")
+        reprint = book.reprint(" 1001 ", "actor-2", "printer jam")
         self.assertEqual(reprint["number"], "1001")
         self.assertEqual(reprint["reason"], "printer jam")
         self.assertEqual(len(book.history("1001")), 1)
@@ -26,7 +26,7 @@ class CheckTests(unittest.TestCase):
         with self.assertRaises(CheckError):
             book.issue("1001", "vendor-1", "-1.00", "invoice-1", "actor-1")
         book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
-        book.mark("1001", "void", "actor-2", "duplicate")
+        book.mark(" 1001 ", "void", "actor-2", "duplicate")
         with self.assertRaises(CheckError):
             book.mark("1001", "cleared", "actor-2", "late")
 

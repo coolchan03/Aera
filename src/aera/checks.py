@@ -38,31 +38,34 @@ class CheckBook:
         return MappingProxyType(dict(record))
 
     def mark(self, number, status, actor_id, reason):
-        if number not in self._checks:
+        key = number.strip() if isinstance(number, str) else number
+        if key not in self._checks:
             raise CheckError("Check was not found.")
         if status not in {"cleared", "void"}:
             raise CheckError("Check status is invalid.")
         if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(reason, str) or not reason.strip():
             raise CheckError("Status actor and reason are required.")
-        check = self._checks[number]
+        check = self._checks[key]
         if check["status"] != "issued":
             raise CheckError("Only issued checks can change status.")
         check.update(status=status, status_actor=actor_id.strip(), status_reason=reason.strip())
         return MappingProxyType(dict(check))
 
     def reprint(self, number, actor_id, reason):
-        if number not in self._checks:
+        key = number.strip() if isinstance(number, str) else number
+        if key not in self._checks:
             raise CheckError("Check was not found.")
         if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(reason, str) or not reason.strip():
             raise CheckError("Reprint actor and reason are required.")
-        record = {"number": number, "actor_id": actor_id.strip(), "reason": reason.strip()}
-        self._reprints.setdefault(number, []).append(record)
+        record = {"number": key, "actor_id": actor_id.strip(), "reason": reason.strip()}
+        self._reprints.setdefault(key, []).append(record)
         return MappingProxyType(dict(record))
 
     def history(self, number):
-        if number not in self._checks:
+        key = number.strip() if isinstance(number, str) else number
+        if key not in self._checks:
             raise CheckError("Check was not found.")
-        return tuple(MappingProxyType(dict(item)) for item in self._reprints.get(number, ()))
+        return tuple(MappingProxyType(dict(item)) for item in self._reprints.get(key, ()))
 
     def positive_pay(self):
         return tuple(MappingProxyType(dict(self._checks[number]))
