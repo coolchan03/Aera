@@ -93,6 +93,10 @@ class ReportDefinitionBook:
         definition = self.get(definition_id)
         if type(generation) is not int or generation < 0 or not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
             raise ReportDefinitionError("Snapshot source identity is invalid.")
+        for prior in self._snapshots:
+            if (prior.definition_id, prior.generation, prior.book_hash) == (
+                    definition.definition_id, generation, book_hash):
+                return prior
         snapshot = ReportSnapshot(definition.definition_id, generation, book_hash, definition.basis,
                                   definition.period_start, definition.period_end, definition.filters,
                                   definition.group_by)

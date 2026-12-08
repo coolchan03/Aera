@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 idempotent report snapshots
+
+Report-definition snapshots now return the existing immutable snapshot when the definition, generation, and book hash are identical, preventing duplicate history entries during retries. Regression coverage verifies object and history idempotency. Full verification passes 328 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 Taxora transfer integrity hash
 
 Aera–Taxora transfer envelopes now include a canonical SHA-256 hash of the complete transfer content, with a reusable verifier that excludes only the embedded hash field. Regression coverage verifies self-consistency and content-change detection. Full verification passes 327 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

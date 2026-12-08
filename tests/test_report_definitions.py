@@ -19,6 +19,14 @@ class ReportDefinitionTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             snapshot.filters["department"] = "support"
 
+    def test_repeating_same_source_snapshot_is_idempotent(self):
+        book = ReportDefinitionBook()
+        definition = book.save("profit", "accrual", date(2026, 1, 1), date(2026, 12, 31), {})
+        first = book.snapshot(definition.definition_id, generation=4, book_hash="a" * 64)
+        second = book.snapshot(definition.definition_id, generation=4, book_hash="a" * 64)
+        self.assertIs(first, second)
+        self.assertEqual(len(book.snapshots), 1)
+
     def test_invalid_basis_or_period_is_rejected(self):
         with self.assertRaises(ReportDefinitionError):
             ReportDefinitionBook().save("profit", "unknown", date(2026, 1, 1), date(2025, 1, 1), {})
