@@ -110,6 +110,27 @@ class ImportInbox:
         return tuple(row for row in batch.rows
                      if decisions[row.row_hash].action == ImportDecision.ACCEPT)
 
+    def approved_export(self, source_hash, *, permissions=None, company_id=None):
+        """Return a deterministic, provenance-preserving posting handoff."""
+        if permissions is not None:
+            permissions.authorize("review_import", company_id=company_id)
+        batch = next((item for item in self._batches
+                      if item.source.content_hash == source_hash), None)
+        if batch is None:
+            raise ValueError("The requested import batch was not found.")
+        decisions = {decision.row_hash: decision for decision in self._decisions
+                     if decision.source_hash == source_hash}
+        if len(decisions) != len(batch.rows):
+            raise ValueError("Every import row must be reviewed before approval export.")
+        rows = []
+        for row in batch.rows:
+            decision = decisions[row.row_hash]
+            if decision.action is not ImportDecision.ACCEPT:
+                continue
+            rows.append({"row_number": row.row_number, "values": dict(row.values),
+                         "row_hash": row.row_hash, "reviewer": decision.actor})
+        return {"source": batch.source.identity, "rows": tuple(rows)}
+
     def recognize_format(self, source_name, content):
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes):
             raise ValueError("A source name and byte content are required.")

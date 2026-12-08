@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 approved import posting handoff
+
+Import review now exposes a deterministic approved-export boundary containing source identity, accepted row values and hashes, row numbers, and reviewer attribution. Incomplete review remains rejected, and rejected rows are excluded from the handoff. Regression coverage verifies provenance retention. Full verification passes 380 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 mapped import review handoff
 
 Saved import mappings now register a derived, source-linked review batch in the inbox, allowing mapped rows to proceed through the existing review and approved-row boundary. Repeated mapping of identical content returns the existing derived batch. Regression coverage verifies mapped-row review and approval. Full verification passes 379 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
