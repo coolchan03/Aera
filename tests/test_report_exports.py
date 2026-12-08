@@ -161,6 +161,16 @@ class ReportExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_package(rewritten.getvalue())
 
+    def test_package_verifier_rejects_unlisted_archive_members(self):
+        original = export_package(self.report)
+        rewritten = BytesIO()
+        with ZipFile(BytesIO(original)) as source, ZipFile(rewritten, "w") as target:
+            for info in source.infolist():
+                target.writestr(info, source.read(info.filename))
+            target.writestr("unexpected.txt", b"unexpected")
+        with self.assertRaises(ValueError):
+            verify_package(rewritten.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

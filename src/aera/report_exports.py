@@ -342,13 +342,19 @@ def verify_package(package):
             files = manifest.get("files")
             if not isinstance(files, dict) or not files:
                 raise ValueError("Report package file hashes are missing.")
+            expected_members = {"manifest.json", "report.csv", "report.html",
+                                "report.xlsx", "report.pdf"}
+            member_names = archive.namelist()
+            if (len(member_names) != len(set(member_names)) or
+                    set(member_names) != expected_members):
+                raise ValueError("Report package members are incomplete or unexpected.")
             for name, expected in files.items():
                 if not isinstance(name, str) or not isinstance(expected, str):
                     raise ValueError("Report package file hashes are invalid.")
                 actual = hashlib.sha256(archive.read(name)).hexdigest()
                 if actual != expected:
                     raise ValueError(f"Report package member hash mismatch: {name}.")
-            if set(files) != {"report.csv", "report.html", "report.xlsx", "report.pdf"}:
+            if set(files) != expected_members - {"manifest.json"}:
                 raise ValueError("Report package members are incomplete.")
             return manifest
     except (OSError, KeyError, ValueError, json.JSONDecodeError) as error:
