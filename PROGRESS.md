@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 payroll directory access
+
+Payroll employee and direct-deposit books now expose deterministic directory views for lifecycle and consent review without exposing account numbers or mutable internal state. Regression coverage verifies both accessors. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 company-store backup rotation
 
 CompanyStore now exposes authenticated backup key rotation through the storage boundary, preserving the encrypted company envelope and native payload across restore. Regression coverage verifies the rotated backup restores unchanged payload bytes. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

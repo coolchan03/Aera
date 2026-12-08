@@ -22,6 +22,10 @@ class EmployeeBook:
         self._employees = {}
         self._sources = set()
 
+    @property
+    def employees(self):
+        return tuple(self._employees[key] for key in sorted(self._employees))
+
     def add(self, employee_id, name, source_id):
         if not all(isinstance(value, str) and value.strip() for value in (employee_id, name, source_id)):
             raise PayrollError("Employee ID, name, and source ID are required.")
@@ -66,6 +70,10 @@ class DirectDepositBook:
     def __init__(self):
         self._deposits = {}
         self._sources = set()
+
+    @property
+    def deposits(self):
+        return tuple(self._deposits[key] for key in sorted(self._deposits))
 
     def add(self, employee_id, destination_token, source_id, *, consented):
         if not all(isinstance(value, str) and value.strip()

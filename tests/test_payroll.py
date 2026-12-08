@@ -59,6 +59,7 @@ class PayrollTests(unittest.TestCase):
         employee = book.add("employee-1", "Ada Example", "employee-source-1")
         self.assertEqual(employee.status, "active")
         self.assertEqual(employee.source_id, "employee-source-1")
+        self.assertEqual(book.employees, (employee,))
         self.assertEqual(book.deactivate("employee-1").status, "inactive")
         self.assertEqual(book.get("employee-1").status, "inactive")
 
@@ -83,6 +84,7 @@ class PayrollTests(unittest.TestCase):
         book = DirectDepositBook()
         book.add("employee-1", "bank-token-1", "deposit-source-1", consented=True)
         self.assertEqual(book.get(" employee-1 ").status, "consented")
+        self.assertEqual(tuple(deposit.employee_id for deposit in book.deposits), ("employee-1",))
         book.deactivate(" employee-1 ")
         with self.assertRaises(PayrollError):
             book.deactivate("employee-1")
