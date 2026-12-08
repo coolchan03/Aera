@@ -118,7 +118,7 @@ class SalesTaxBook:
         source_key = source_id.strip() if isinstance(source_id, str) else None
         if source_key is not None and source_key in self._sources:
             raise TaxRuleError("Tax source ID was already recorded.")
-        rule = TaxRule(jurisdiction_key, f"{jurisdiction_key}:{rule_key}", rate_percent,
+        rule = TaxRule(jurisdiction_key, f"{jurisdiction_key}:{rule_key}", format(rate, "f"),
                        effective_on, source_key)
         self._rules.setdefault(rule.jurisdiction, []).append(rule)
         self._rules[rule.jurisdiction].sort(key=lambda item: item.effective_on)

@@ -7,10 +7,11 @@ from aera.sales_tax import SalesTaxBook, TaxRuleError
 class SalesTaxTests(unittest.TestCase):
     def test_calculates_tax_from_effective_rule_and_rounds_to_cents(self):
         book = SalesTaxBook()
-        book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1))
+        book.add_rule("TX", "2026-01", "08.250", date(2026, 1, 1))
         result = book.calculate("TX", "100.00", date(2026, 12, 1))
         self.assertEqual(result.tax, "8.25")
         self.assertEqual(result.rule_id, "TX:2026-01")
+        self.assertEqual(book.rules[0].rate_percent, "8.250")
         self.assertEqual(book.rules[0].rule_id, "TX:2026-01")
 
     def test_sales_and_use_tax_type_is_retained(self):
