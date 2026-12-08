@@ -1,0 +1,56 @@
+"""Immutable saved report definitions and reproducibility snapshots."""
+from dataclasses import dataclass
+from datetime import date
+from copy import deepcopy
+import re
+from uuid import uuid4
+
+
+class ReportDefinitionError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class ReportDefinition:
+    definition_id: str
+    name: str
+    basis: str
+    period_start: date
+    period_end: date
+    filters: dict
+
+
+@dataclass(frozen=True)
+class ReportSnapshot:
+    definition_id: str
+    generation: int
+    book_hash: str
+    basis: str
+    period_start: date
+    period_end: date
+    filters: dict
+
+
+class ReportDefinitionBook:
+    def __init__(self):
+        self._definitions = {}
+
+    def save(self, name, basis, period_start, period_end, filters):
+        if not isinstance(name, str) or not name.strip() or basis not in {"cash", "accrual", "tax"}:
+            raise ReportDefinitionError("Report name and basis are required.")
+        if not isinstance(period_start, date) or not isinstance(period_end, date) or period_start > period_end:
+            raise ReportDefinitionError("Report period is invalid.")
+        if not isinstance(filters, dict):
+            raise ReportDefinitionError("Report filters must be an object.")
+        definition = ReportDefinition(str(uuid4()), name.strip(), basis, period_start, period_end, deepcopy(filters))
+        self._definitions[definition.definition_id] = definition
+        return definition
+
+    def snapshot(self, definition_id, *, generation, book_hash):
+        definition = self._definitions.get(definition_id)
+        if definition is None:
+            raise ReportDefinitionError("Report definition was not found.")
+        if type(generation) is not int or generation < 0 or not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
+            raise ReportDefinitionError("Snapshot source identity is invalid.")
+        return ReportSnapshot(definition.definition_id, generation, book_hash, definition.basis,
+                              definition.period_start, definition.period_end, deepcopy(definition.filters))
