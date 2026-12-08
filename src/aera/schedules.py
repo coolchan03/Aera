@@ -78,7 +78,7 @@ class PrepaidSchedule:
                         else reverses_entry_id)
         if reverses_entry_id is not None and (not isinstance(reverses_entry_id, str) or not reversal_key):
             raise ScheduleError("Reversal entry ID must be nonempty when supplied.")
-        if kind == "reversal" and reversal_key is None:
+        if kind_key == "reversal" and reversal_key is None:
             raise ScheduleError("A reversal must identify the release entry it reverses.")
         if reversal_key is not None:
             original = self._entries.get(reversal_key)

@@ -85,6 +85,10 @@ class ScheduleTests(unittest.TestCase):
             PrepaidSchedule("prepaid-1", "100.00").record(
                 entry_id="reverse-1", entry_date=date(2026, 2, 1), kind="reversal",
                 amount="5.00", source_id="reverse-1")
+        with self.assertRaises(ScheduleError):
+            PrepaidSchedule("prepaid-1", "100.00").record(
+                entry_id="reverse-2", entry_date=date(2026, 2, 1), kind=" reversal ",
+                amount="5.00", source_id="reverse-2")
 
     def test_partial_reversals_cannot_cumulatively_exceed_release(self):
         schedule = PrepaidSchedule("prepaid-1", "100.00")
