@@ -1,0 +1,64 @@
+"""Scoped source-backed inventory quantities, costs, and job links."""
+from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
+
+
+class InventoryError(ValueError):
+    pass
+
+
+def _decimal(value, label, positive=False):
+    if not isinstance(value, str):
+        raise InventoryError(f"{label} must be an exact decimal string.")
+    try:
+        number = Decimal(value)
+    except InvalidOperation as error:
+        raise InventoryError(f"{label} is invalid.") from error
+    if not number.is_finite() or (number <= 0 if positive else number < 0):
+        raise InventoryError(f"{label} is outside its supported range.")
+    return number
+
+
+class InventoryBook:
+    def __init__(self):
+        self._items = {}
+        self._movements = {}
+        self._sources = set()
+        self._on_hand = {}
+
+    def add_item(self, item_id, name):
+        if not all(isinstance(value, str) and value.strip() for value in (item_id, name)):
+            raise InventoryError("Item ID and name are required.")
+        key = item_id.strip()
+        if key in self._items:
+            raise InventoryError("Item ID already exists.")
+        self._items[key] = name.strip()
+        self._on_hand[key] = Decimal("0")
+        return MappingProxyType({"item_id": key, "name": self._items[key]})
+
+    def receive(self, movement_id, item_id, quantity, unit_cost, source_id, *, job_id=None):
+        return self._move(movement_id, item_id, quantity, source_id, "receipt", unit_cost=unit_cost, job_id=job_id)
+
+    def issue(self, movement_id, item_id, quantity, source_id, *, job_id=None):
+        return self._move(movement_id, item_id, quantity, source_id, "issue", job_id=job_id)
+
+    def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None, job_id=None):
+        values = (movement_id, item_id, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise InventoryError("Movement, item, and source IDs are required.")
+        movement_key, item_key, source_key = movement_id.strip(), item_id.strip(), source_id.strip()
+        if item_key not in self._items or movement_key in self._movements or source_key in self._sources:
+            raise InventoryError("Item was not found or movement/source ID already exists.")
+        amount = _decimal(quantity, "Quantity", positive=True)
+        cost = _decimal(unit_cost, "Unit cost", positive=True) if kind == "receipt" else None
+        if kind == "issue" and amount > self._on_hand[item_key]:
+            raise InventoryError("Issue exceeds quantity on hand.")
+        self._on_hand[item_key] += amount if kind == "receipt" else -amount
+        record = {"movement_id": movement_key, "item_id": item_key, "kind": kind,
+                  "quantity": format(amount, "f"), "quantity_on_hand": format(self._on_hand[item_key], "f"),
+                  "source_id": source_key, "job_id": job_id.strip() if isinstance(job_id, str) and job_id.strip() else None}
+        if kind == "receipt":
+            record["unit_cost"] = format(cost, "f")
+        self._movements[movement_key] = record
+        self._sources.add(source_key)
+        return MappingProxyType(dict(record))

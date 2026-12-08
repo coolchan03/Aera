@@ -1,0 +1,27 @@
+import unittest
+
+from aera.inventory import InventoryBook, InventoryError
+
+
+class InventoryTests(unittest.TestCase):
+    def test_receipt_and_issue_retain_item_job_and_source_lineage(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        receipt = book.receive("move-1", "item-1", "10", "5.00", "purchase-1", job_id="job-1")
+        self.assertEqual(receipt["quantity_on_hand"], "10")
+        issue = book.issue("move-2", "item-1", "3", "issue-1", job_id="job-1")
+        self.assertEqual(issue["quantity_on_hand"], "7")
+        self.assertEqual(issue["job_id"], "job-1")
+
+    def test_issue_cannot_create_negative_stock_or_reuse_source(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        book.receive("move-1", "item-1", "2", "5.00", "purchase-1")
+        with self.assertRaises(InventoryError):
+            book.issue("move-2", "item-1", "3", "issue-1")
+        with self.assertRaises(InventoryError):
+            book.receive("move-3", "item-1", "1", "5.00", "purchase-1")
+
+
+if __name__ == "__main__":
+    unittest.main()
