@@ -35,6 +35,7 @@ class PayrollTests(unittest.TestCase):
         correction = book.correct("run-1", "run-2", "90.00", "72.00", "rule-1")
         self.assertEqual(correction.corrects_run_id, "run-1")
         self.assertEqual(book.get("run-1").net, "80.00")
+        self.assertEqual(tuple(run.run_id for run in book.runs), ("run-1", "run-2"))
 
     def test_unsupported_statutory_filing_is_explicitly_unavailable(self):
         filing = PayrollFilingBook().prepare(
@@ -44,9 +45,10 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(filing.status, "unavailable")
         self.assertEqual(filing.reason, "No authoritative fixture loaded")
         book = PayrollFilingBook()
-        book.prepare(filing_id="filing-2", form="941", jurisdiction="US-Federal",
+        second = book.prepare(filing_id="filing-2", form="941", jurisdiction="US-Federal",
                      period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
                      rule_id="", supported=False, reason="unavailable")
+        self.assertEqual(book.filings, (second,))
         with self.assertRaises(PayrollError):
             book.prepare(filing_id=" filing-2 ", form="941", jurisdiction="US-Federal",
                          period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),

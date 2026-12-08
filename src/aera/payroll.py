@@ -162,6 +162,10 @@ class PayrollFilingBook:
     def __init__(self):
         self._filings = {}
 
+    @property
+    def filings(self):
+        return tuple(self._filings[key] for key in sorted(self._filings))
+
     def prepare(self, *, filing_id, form, jurisdiction, period_start, period_end,
                 rule_id, supported, reason=None):
         if not all(isinstance(value, str) and value.strip()
@@ -193,6 +197,10 @@ class PayrollFilingBook:
 class PayrollRunBook:
     def __init__(self):
         self._runs = {}
+
+    @property
+    def runs(self):
+        return tuple(self._runs[key] for key in sorted(self._runs))
 
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):

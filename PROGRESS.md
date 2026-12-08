@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 payroll history access
+
+Payroll filing and run books now expose deterministic public history views, preserving statutory filing status and payroll correction lineage for review. Regression coverage verifies both accessors. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 report definition access
 
 Saved report definitions now expose deterministic listing and validated retrieval, supporting reusable report-designer workflows while preserving immutable filters and grouping. Regression coverage verifies retrieval and listing. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
