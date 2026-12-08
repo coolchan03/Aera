@@ -47,6 +47,16 @@ class SalesTaxTests(unittest.TestCase):
             book.record_filing("TX", "2026-Q4", "100.00", "100.00",
                                date(2027, 1, 31), "return-1")
 
+    def test_jurisdiction_is_normalized_across_calculation_and_filing(self):
+        book = SalesTaxBook()
+        book.add_rule(" TX ", "2026-01", "8.25", date(2026, 1, 1))
+        result = book.calculate(" TX ", "100.00", date(2026, 12, 1))
+        self.assertEqual(result.jurisdiction, "TX")
+        filing = book.record_filing(" TX ", " 2026-Q4 ", "1.00", "0.00", date(2027, 1, 31), "return-1")
+        self.assertEqual(filing.jurisdiction, "TX")
+        with self.assertRaises(TaxRuleError):
+            book.record_filing("TX", "2026-Q4", "1.00", "0.00", date(2027, 1, 31), "return-2")
+
 
 if __name__ == "__main__":
     unittest.main()

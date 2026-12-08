@@ -87,14 +87,17 @@ class SalesTaxBook:
 
     def calculate(self, jurisdiction, taxable_amount, on_date, *, exemption_reason=None,
                   require_nexus=False, tax_type="sales"):
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip():
+            raise TaxRuleError("Jurisdiction is required.")
+        jurisdiction_key = jurisdiction.strip()
         if not isinstance(on_date, date):
             raise TaxRuleError("Calculation date is required.")
         amount = _decimal(taxable_amount, "Taxable amount")
         if tax_type not in {"sales", "use"}:
             raise TaxRuleError("Tax type must be sales or use.")
-        if require_nexus and not any(item.effective_on <= on_date for item in self._nexus.get(jurisdiction, ())):
+        if require_nexus and not any(item.effective_on <= on_date for item in self._nexus.get(jurisdiction_key, ())):
             raise TaxRuleError("No effective nexus evidence is available for this jurisdiction and date.")
-        rules = [rule for rule in self._rules.get(jurisdiction, ()) if rule.effective_on <= on_date]
+        rules = [rule for rule in self._rules.get(jurisdiction_key, ()) if rule.effective_on <= on_date]
         if not rules:
             raise TaxRuleError("No effective tax rule is available for this jurisdiction and date.")
         rule = rules[-1]
