@@ -92,6 +92,11 @@ def parser():
     backup_verify.add_argument("directory")
     backup_verify.add_argument("password")
     backup_verify.add_argument("keep", type=int)
+    backup_latest = actions.add_parser("backup-restore-latest", help="Restore the newest verified rotating backup.")
+    backup_latest.add_argument("path")
+    backup_latest.add_argument("directory")
+    backup_latest.add_argument("password")
+    backup_latest.add_argument("keep", type=int)
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
@@ -179,6 +184,18 @@ def main(argv=None):
             rotator = BackupRotator(args.directory, keep=args.keep)
             verified = rotator.verify(args.password, snapshot.metadata["company_id"].encode("ascii"))
             result = {"verified": [str(path) for path in verified], "count": len(verified)}
+        elif args.action == "backup-restore-latest":
+            rotator = BackupRotator(args.directory, keep=args.keep)
+            candidates = rotator.list()
+            if not candidates:
+                raise ValueError("No retained backup is available for restore.")
+            context = backup_context(candidates[0].read_bytes())
+            verified = rotator.verify(args.password, context)
+            target = company_path(args.path)
+            CompanyStore.restore_backup(target, verified[0].read_bytes(), args.password)
+            snapshot = CompanyStore(target).read()
+            result = {"path": str(target), "company_id": snapshot.metadata["company_id"],
+                      "generation": snapshot.generation}
         elif args.action == "create":
             store = CompanyService(_engine(args)).create(
                 args.path, name=args.name, template=args.template, currency=args.currency,
