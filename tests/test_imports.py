@@ -34,6 +34,13 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(second.status, ImportStatus.DUPLICATE)
         self.assertEqual(second.source.content_hash, first.source.content_hash)
 
+    def test_changed_content_for_same_source_is_flagged_as_conflict(self):
+        inbox = ImportInbox()
+        inbox.import_csv("bank.csv", "date,amount\n2026-12-01,4\n")
+        conflict = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,5\n")
+        self.assertEqual(conflict.status, ImportStatus.CONFLICT)
+        self.assertEqual(conflict.rows, ())
+
     def test_malformed_csv_is_rejected_without_batch(self):
         inbox = ImportInbox()
         with self.assertRaises(ValueError):

@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 class ImportStatus(str, Enum):
     REVIEW = "review"
     DUPLICATE = "duplicate"
+    CONFLICT = "conflict"
 
 
 class ImportDecision(str, Enum):
@@ -52,6 +53,15 @@ class ImportInbox:
         self._mappings = {}
         self._reversals = []
         self._reversed_sources = set()
+
+    def _existing_source_status(self, source):
+        if source.content_hash in self._source_hashes:
+            return ImportStatus.DUPLICATE
+        if any(batch.source.source_id == source.source_id and
+               batch.source.content_hash != source.content_hash
+               for batch in self._batches):
+            return ImportStatus.CONFLICT
+        return None
 
     @property
     def batches(self):
@@ -242,8 +252,9 @@ class ImportInbox:
         source_digest = content_hash(text)
         source = SourceRecord(source_name.strip(), "csv", source_digest,
                               datetime.now(timezone.utc), Availability.AVAILABLE)
-        if source_digest in self._source_hashes:
-            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+        status = self._existing_source_status(source)
+        if status is not None:
+            batch = ImportBatch(source, (), status)
             self._batches.append(batch)
             return batch
         reader = csv.DictReader(io.StringIO(text, newline=""))
@@ -274,8 +285,9 @@ class ImportInbox:
         source_digest = content_hash(text)
         source = SourceRecord(source_name.strip(), "qif", source_digest,
                               datetime.now(timezone.utc), Availability.AVAILABLE)
-        if source_digest in self._source_hashes:
-            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+        status = self._existing_source_status(source)
+        if status is not None:
+            batch = ImportBatch(source, (), status)
             self._batches.append(batch)
             return batch
         rows = []
@@ -312,8 +324,9 @@ class ImportInbox:
         source_digest = content_hash(text)
         source = SourceRecord(source_name.strip(), "ofx", source_digest,
                               datetime.now(timezone.utc), Availability.AVAILABLE)
-        if source_digest in self._source_hashes:
-            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+        status = self._existing_source_status(source)
+        if status is not None:
+            batch = ImportBatch(source, (), status)
             self._batches.append(batch)
             return batch
         try:
@@ -346,8 +359,9 @@ class ImportInbox:
         source_digest = content_hash(text)
         source = SourceRecord(source_name.strip(), "iif", source_digest,
                               datetime.now(timezone.utc), Availability.AVAILABLE)
-        if source_digest in self._source_hashes:
-            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+        status = self._existing_source_status(source)
+        if status is not None:
+            batch = ImportBatch(source, (), status)
             self._batches.append(batch)
             return batch
         lines = list(csv.reader(io.StringIO(text, newline=""), delimiter="\t"))
@@ -399,8 +413,9 @@ class ImportInbox:
         source_digest = content_hash(content.hex())
         source = SourceRecord(source_name.strip(), "xlsx", source_digest,
                               datetime.now(timezone.utc), Availability.AVAILABLE)
-        if source_digest in self._source_hashes:
-            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+        status = self._existing_source_status(source)
+        if status is not None:
+            batch = ImportBatch(source, (), status)
             self._batches.append(batch)
             return batch
         try:
@@ -441,8 +456,9 @@ class ImportInbox:
         source_digest = content_hash(content.hex())
         source = SourceRecord(source_name.strip(), "pdf", source_digest,
                               datetime.now(timezone.utc), Availability.AVAILABLE)
-        if source_digest in self._source_hashes:
-            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+        status = self._existing_source_status(source)
+        if status is not None:
+            batch = ImportBatch(source, (), status)
             self._batches.append(batch)
             return batch
         try:
