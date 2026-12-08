@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 backend controls and contract-hardening continuation
+
+The backend now includes reviewable accountant batches routed through `CompanyService`, reviewed loan allocation suggestions/manual allocations, retained depreciation source history, chronological lease payments, competing-match prevention, signed consolidation and government balances, changed-import conflict status, and timezone-aware Taxora transfer validation. Full discovery verification passes **474 tests with one explicitly skipped native GnuCash acceptance gate**. The configured native Guile runtime still crashes during interpreter initialization; this remains the only known environment-level acceptance blocker in the current checkout. The branch also retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
+
 ## 2026-12-08 income-summary export continuation
 
 CSV, HTML, XLSX, and PDF report exports now retain the report snapshot's income and expense account summary alongside the existing trial-balance, cash-flow, balance-sheet, period, and source-detail sections. Regression coverage verifies the income section across every export format. Full verification passes 460 tests with one explicitly skipped native GnuCash acceptance gate because the configured Guile runtime still crashes during initialization.
