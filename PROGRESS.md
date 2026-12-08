@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 payroll filing source evidence
+
+Payroll filings can now retain normalized source-record IDs with uniqueness enforcement, keeping statutory preparation evidence linked to its originating record without breaking callers that omit source IDs. Regression coverage verifies source retention and duplicate rejection. Full verification passes 360 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll run source evidence
 
 Payroll runs can now retain normalized source-record IDs with uniqueness enforcement, extending existing rule and correction lineage without breaking callers that do not yet provide source IDs. Regression coverage verifies source retention and duplicate rejection. Full verification passes 359 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -66,6 +66,19 @@ class PayrollTests(unittest.TestCase):
                          period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
                          rule_id="", supported=False, reason="unavailable")
 
+    def test_payroll_filings_can_retain_unique_source_evidence(self):
+        book = PayrollFilingBook()
+        filing = book.prepare(
+            filing_id="filing-1", form="941", jurisdiction="US-Federal",
+            period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+            rule_id="rule-1", supported=True, source_id="filing-source-1")
+        self.assertEqual(filing.source_id, "filing-source-1")
+        with self.assertRaises(PayrollError):
+            book.prepare(
+                filing_id="filing-2", form="944", jurisdiction="US-Federal",
+                period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                rule_id="rule-1", supported=True, source_id="filing-source-1")
+
     def test_filing_identity_cannot_be_prepared_twice_under_new_id(self):
         book = PayrollFilingBook()
         book.prepare(filing_id="filing-1", form="941", jurisdiction="US-Federal",

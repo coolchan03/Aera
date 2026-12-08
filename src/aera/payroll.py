@@ -191,6 +191,7 @@ class PayrollFiling:
     rule_id: str | None
     status: str
     reason: str | None = None
+    source_id: str | None = None
 
 
 class PayrollFilingBook:
@@ -199,13 +200,14 @@ class PayrollFilingBook:
     def __init__(self):
         self._filings = {}
         self._filing_keys = set()
+        self._sources = set()
 
     @property
     def filings(self):
         return tuple(self._filings[key] for key in sorted(self._filings))
 
     def prepare(self, *, filing_id, form, jurisdiction, period_start, period_end,
-                rule_id, supported, reason=None):
+                rule_id, supported, reason=None, source_id=None):
         if not all(isinstance(value, str) and value.strip()
                    for value in (filing_id, form, jurisdiction)):
             raise PayrollError("Filing ID, form, and jurisdiction are required.")
@@ -214,8 +216,13 @@ class PayrollFilingBook:
         if not isinstance(period_start, date) or not isinstance(period_end, date) or period_end < period_start:
             raise PayrollError("A valid filing period is required.")
         filing_key = filing_id.strip()
+        source_key = source_id.strip() if isinstance(source_id, str) else source_id
+        if source_id is not None and (not isinstance(source_id, str) or not source_key):
+            raise PayrollError("Payroll filing source ID must be nonempty when supplied.")
         if filing_key in self._filings:
             raise PayrollError("Filing ID already exists.")
+        if source_key is not None and source_key in self._sources:
+            raise PayrollError("Payroll filing source ID was already recorded.")
         filing_identity = (form.strip(), jurisdiction.strip(), period_start, period_end)
         if filing_identity in self._filing_keys:
             raise PayrollError("A filing already exists for this form, jurisdiction, and period.")
@@ -230,9 +237,12 @@ class PayrollFilingBook:
             status, filing_reason = "unavailable", reason.strip()
             effective_rule = None
         filing = PayrollFiling(filing_key, form.strip(), jurisdiction.strip(),
-                               period_start, period_end, effective_rule, status, filing_reason)
+                               period_start, period_end, effective_rule, status,
+                               filing_reason, source_key)
         self._filings[filing.filing_id] = filing
         self._filing_keys.add(filing_identity)
+        if source_key is not None:
+            self._sources.add(source_key)
         return filing
 
 
