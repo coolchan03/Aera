@@ -95,8 +95,10 @@ class AdjustmentInbox:
         key = proposal_id if isinstance(proposal_id, str) else proposal_id
         return tuple(deepcopy(item) for item in self._approval_history.get(key, ()))
 
-    def approve_for_posting(self, proposal, actor):
+    def approve_for_posting(self, proposal, actor, *, permissions=None, company_id=None):
         checked = validate_adjustment_proposal(proposal)
+        if permissions is not None:
+            permissions.authorize("approve_taxora", company_id=company_id or checked["company_id"])
         if checked["scope"] != "financial_book":
             raise TaxoraContractError("Tax-only proposals cannot be approved for ledger posting.")
         if not isinstance(actor, str) or not actor.strip():

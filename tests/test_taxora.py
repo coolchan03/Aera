@@ -2,6 +2,7 @@ import unittest
 from uuid import uuid4
 
 from aera.taxora import AdjustmentInbox, TaxoraContractError, validate_adjustment_proposal
+from aera.permissions import PermissionDenied, Role, UserPermissions
 
 
 def proposal(scope="financial_book"):
@@ -67,6 +68,12 @@ class TaxoraTests(unittest.TestCase):
         approved["proposal"]["reason"] = "tampered"
         again = inbox.approve_for_posting(value, "reviewer")
         self.assertEqual(again["proposal"]["reason"], "Synthetic adjustment")
+
+    def test_approval_honors_company_scoped_permissions(self):
+        value = proposal()
+        permissions = UserPermissions("reviewer", Role.ACCOUNTANT, ("other-company",))
+        with self.assertRaises(PermissionDenied):
+            AdjustmentInbox().approve_for_posting(value, "reviewer", permissions=permissions)
 
 
 if __name__ == "__main__":
