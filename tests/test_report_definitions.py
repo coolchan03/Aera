@@ -30,6 +30,17 @@ class ReportDefinitionTests(unittest.TestCase):
                 "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
                 {}, group_by=("unsupported",))
 
+    def test_filter_dimensions_and_grouping_are_canonical(self):
+        definition = ReportDefinitionBook().save(
+            "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
+            {" department ": "sales"}, group_by=(" customer ",))
+        self.assertEqual(definition.group_by, ("customer",))
+        self.assertEqual(definition.filters["department"], "sales")
+        with self.assertRaises(ReportDefinitionError):
+            ReportDefinitionBook().save(
+                "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
+                {"unsupported": "value"})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 report definition dimensions
+
+Report definitions now reject unsupported filter dimensions, normalize filter and grouping names, and reject post-normalization collisions. Regression coverage verifies canonical saved definitions and invalid dimensions. Full verification passes 268 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 permission fail-closed validation
 
 Permission authorization now normalizes string action names and rejects malformed action values through PermissionDenied rather than leaking collection type errors. Regression coverage verifies malformed and whitespace-padded actions. Full verification passes 267 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

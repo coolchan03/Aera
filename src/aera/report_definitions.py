@@ -56,12 +56,21 @@ class ReportDefinitionBook:
         if not isinstance(filters, dict):
             raise ReportDefinitionError("Report filters must be an object.")
         allowed = {"customer", "vendor", "project", "location", "department", "class", "fund"}
-        if not isinstance(group_by, (tuple, list)) or any(value not in allowed for value in group_by):
+        if any(not isinstance(key, str) or key.strip() not in allowed for key in filters):
+            raise ReportDefinitionError("Report filter dimension is unsupported.")
+        normalized_filters = {}
+        for key, value in filters.items():
+            normalized_key = key.strip()
+            if normalized_key in normalized_filters:
+                raise ReportDefinitionError("Report filter dimensions collide after normalization.")
+            normalized_filters[normalized_key] = value
+        normalized_group_by = tuple(value.strip() for value in group_by) if isinstance(group_by, (tuple, list)) and all(isinstance(value, str) for value in group_by) else None
+        if normalized_group_by is None or any(value not in allowed for value in normalized_group_by):
             raise ReportDefinitionError("Report grouping dimension is unsupported.")
-        if len(set(group_by)) != len(group_by):
+        if len(set(normalized_group_by)) != len(normalized_group_by):
             raise ReportDefinitionError("Report grouping dimensions must be unique.")
         definition = ReportDefinition(str(uuid4()), name.strip(), basis, period_start, period_end,
-                                      _freeze(deepcopy(filters)), tuple(group_by))
+                                      _freeze(deepcopy(normalized_filters)), normalized_group_by)
         self._definitions[definition.definition_id] = definition
         return definition
 
