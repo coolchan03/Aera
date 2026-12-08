@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 asset disposal history access
+
+Asset registers now expose immutable disposal history, making disposal date, proceeds, book basis, and gain/loss reviewable after duplicate-disposal protection is applied. Regression coverage verifies retained disposal evidence. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 immutable loan assumptions
 
 Loan rate assumptions are now exposed through an immutable mapping, preventing callers from rewriting recorded metadata outside validated schedule operations. Regression coverage verifies assumption mutation is rejected. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

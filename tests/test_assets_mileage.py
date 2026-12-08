@@ -112,6 +112,7 @@ class AssetMileageTests(unittest.TestCase):
         )
         result = register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00")
         self.assertEqual(result["gain_or_loss"], "700.00")
+        self.assertEqual(register.disposals[0]["asset_id"], asset.asset_id)
         with self.assertRaises(ValidationError):
             register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00")
 

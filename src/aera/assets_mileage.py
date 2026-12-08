@@ -172,6 +172,10 @@ class AssetRegister:
         self._disposals[asset_id] = result
         return dict(result)
 
+    @property
+    def disposals(self):
+        return tuple(dict(self._disposals[key]) for key in sorted(self._disposals))
+
 
 @dataclass(frozen=True)
 class MileageTrip:
