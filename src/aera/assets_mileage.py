@@ -67,6 +67,18 @@ class AssetRegister:
         self._source_record_ids = set()
         self._disposals = {}
 
+    @property
+    def assets(self):
+        return tuple(self._assets[key] for key in sorted(self._assets))
+
+    @property
+    def improvements(self):
+        return tuple(self._improvements[key] for key in sorted(self._improvements))
+
+    @property
+    def tax_attributes(self):
+        return tuple(self._tax_attributes[key] for key in sorted(self._tax_attributes))
+
     def _sources(self, values):
         if not isinstance(values, (tuple, list)):
             raise ValidationError("Source record IDs must be a sequence.")

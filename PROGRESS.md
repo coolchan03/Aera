@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 fixed-asset register views
+
+Asset registers now expose deterministic read-only collections for assets, improvements, and tax attributes, supporting review and tax-reporting workflows without exposing mutable internal collections. Regression coverage verifies retained records. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 reconciliation workpaper rows
 
 Reconciliation books now expose defensive matched-transaction workpaper rows with transaction, amount, and source identity, including after finalization. Regression coverage verifies the view and mutation isolation. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

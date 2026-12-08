@@ -148,6 +148,9 @@ class AssetMileageTests(unittest.TestCase):
             basis="300.00", source_record_ids=("tax-source-1",))
         self.assertEqual(improvement.cost, "300.00")
         self.assertEqual(tax.method, "MACRS")
+        self.assertEqual(register.assets, (asset,))
+        self.assertEqual(register.improvements, (improvement,))
+        self.assertEqual(register.tax_attributes, (tax,))
 
     def test_depreciation_includes_improvements_available_by_as_of_date(self):
         register = AssetRegister()
