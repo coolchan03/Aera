@@ -31,6 +31,16 @@ class TaxoraTests(unittest.TestCase):
         checked = validate_adjustment_proposal(proposal())
         self.assertEqual(checked["scope"], "financial_book")
 
+    def test_proposal_text_fields_are_canonicalized(self):
+        value = proposal()
+        value["reason"] = "  Synthetic adjustment  "
+        value["journal"]["description"] = "  Adjustment  "
+        value["journal"]["splits"][0]["memo"] = "  memo  "
+        checked = validate_adjustment_proposal(value)
+        self.assertEqual(checked["reason"], "Synthetic adjustment")
+        self.assertEqual(checked["journal"]["description"], "Adjustment")
+        self.assertEqual(checked["journal"]["splits"][0]["memo"], "memo")
+
     def test_tax_only_proposal_cannot_be_locally_approved_for_posting(self):
         inbox = AdjustmentInbox()
         checked = validate_adjustment_proposal(proposal("tax_only"))

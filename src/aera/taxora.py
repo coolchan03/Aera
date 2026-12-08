@@ -45,6 +45,7 @@ def validate_adjustment_proposal(value):
         raise TaxoraContractError("Tax year is invalid.")
     if not isinstance(value["reason"], str) or not value["reason"].strip():
         raise TaxoraContractError("Proposal reason is required.")
+    result["reason"] = value["reason"].strip()
     if type(value["source_company_generation"]) is not int or value["source_company_generation"] < 0:
         raise TaxoraContractError("Source company generation is invalid.")
     journal = value["journal"]
@@ -66,10 +67,11 @@ def validate_adjustment_proposal(value):
         raise TaxoraContractError("Journal kind or currency is invalid.")
     if not isinstance(journal["description"], str) or not journal["description"].strip():
         raise TaxoraContractError("Journal description is required.")
+    result["journal"]["description"] = journal["description"].strip()
     if not isinstance(journal["splits"], list) or len(journal["splits"]) < 2:
         raise TaxoraContractError("Journal requires at least two splits.")
     total = Decimal("0")
-    for split in journal["splits"]:
+    for split_index, split in enumerate(journal["splits"]):
         if not isinstance(split, dict) or set(split) != {"account_id", "value", "memo"}:
             raise TaxoraContractError("Journal split fields are invalid.")
         if not isinstance(split["account_id"], str) or not _ACCOUNT.fullmatch(split["account_id"]):
@@ -82,6 +84,10 @@ def validate_adjustment_proposal(value):
             raise TaxoraContractError("Journal values must be exact decimal strings.") from error
         if not isinstance(split["memo"], str):
             raise TaxoraContractError("Journal memo must be text.")
+        result_split = result["journal"]["splits"][split_index]
+        result_split["account_id"] = split["account_id"].strip()
+        result_split["value"] = split["value"]
+        result_split["memo"] = split["memo"].strip()
     if total != 0:
         raise TaxoraContractError("Journal splits must balance to zero.")
     return result
