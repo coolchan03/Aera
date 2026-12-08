@@ -1,0 +1,81 @@
+"""Bank statement reconciliation evidence and matching records."""
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from uuid import uuid4
+
+
+class ReconciliationError(ValueError):
+    pass
+
+
+def _money(value):
+    if not isinstance(value, str):
+        raise ReconciliationError("Amounts must be exact decimal strings.")
+    try:
+        result = Decimal(value)
+    except InvalidOperation as error:
+        raise ReconciliationError("Amount is invalid.") from error
+    if not result.is_finite():
+        raise ReconciliationError("Amount must be finite.")
+    return result
+
+
+def _fmt(value):
+    return format(value, "f")
+
+
+@dataclass(frozen=True)
+class Statement:
+    statement_id: str
+    account_id: str
+    statement_date: date
+    beginning: str
+    expected_end: str
+
+
+@dataclass(frozen=True)
+class ReconciliationResult:
+    statement_id: str
+    status: str
+    calculated_end: str
+    expected_end: str
+    difference: str
+
+
+class ReconciliationBook:
+    def __init__(self):
+        self._statements = {}
+        self._matches = {}
+        self._sources = set()
+
+    def start(self, account_id, statement_date, beginning, expected_end):
+        if not isinstance(account_id, str) or not account_id.strip() or not isinstance(statement_date, date):
+            raise ReconciliationError("Account and statement date are required.")
+        _money(beginning)
+        _money(expected_end)
+        statement = Statement(str(uuid4()), account_id.strip(), statement_date, beginning, expected_end)
+        self._statements[statement.statement_id] = statement
+        self._matches[statement.statement_id] = []
+        return statement
+
+    def match(self, statement_id, transaction_id, amount, source_id):
+        if statement_id not in self._statements:
+            raise ReconciliationError("Statement was not found.")
+        if not isinstance(transaction_id, str) or not transaction_id.strip() or not isinstance(source_id, str) or not source_id.strip():
+            raise ReconciliationError("Transaction and source IDs are required.")
+        if source_id in self._sources:
+            raise ReconciliationError("Bank source row was already matched.")
+        value = _money(amount)
+        self._matches[statement_id].append((transaction_id.strip(), value, source_id.strip()))
+        self._sources.add(source_id.strip())
+
+    def finish(self, statement_id):
+        statement = self._statements.get(statement_id)
+        if statement is None:
+            raise ReconciliationError("Statement was not found.")
+        calculated = _money(statement.beginning) + sum((amount for _, amount, _ in self._matches[statement_id]), Decimal("0"))
+        expected = _money(statement.expected_end)
+        difference = calculated - expected
+        return ReconciliationResult(statement_id, "reconciled" if difference == 0 else "unreconciled",
+                                    _fmt(calculated), statement.expected_end, _fmt(difference))

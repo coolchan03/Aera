@@ -39,6 +39,8 @@ Added explicit effective-dated sales-tax rules and calculations in `src/aera/sal
 
 Hardened AR/AP settlement lineage so a payment source cannot be applied twice to different or repeated settlements. Full verification passes 134 tests with one explicitly skipped native GnuCash gate.
 
+Added bank reconciliation records in `src/aera/reconciliation.py` with beginning/ending statement evidence, matched transaction/source IDs, duplicate bank-row rejection, exact balance calculation, and explicit reconciled/unreconciled results. Full verification passes 137 tests with one explicitly skipped native GnuCash gate.
+
 ## 2026-12-03 recovered candidate integration
 Recovered A2 cumulative cycle 12 as commit `9ae2d889571f54d413dd3f9d6cefb779a897259c` from the pinned SlowBooks v2.32.0 parent. Synthetic verification passed 14 SQLite apply/unapply route tests and 5 Alembic migration upgrade/downgrade tests. A1 and A3 staging is preserved at `cab9ca10702ac2cb4e752f459777329c68c6a9b1`; the release candidate now merges A2 as `b741755` (`Integrate recovered A2 banking and payroll workflows`). Post-merge application compilation completed with the compiler process terminating normally; the release worktree remains lock-free and clean. Full acceptance remains open pending broader workflow verification.
 

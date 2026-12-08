@@ -1,0 +1,32 @@
+import unittest
+from datetime import date
+
+from aera.reconciliation import ReconciliationBook, ReconciliationError
+
+
+class ReconciliationTests(unittest.TestCase):
+    def test_statement_reconciles_when_matched_activity_ties_out(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "100.00", "125.00")
+        book.match(statement.statement_id, "txn-1", "25.00", "bank-row-1")
+        result = book.finish(statement.statement_id)
+        self.assertEqual(result.status, "reconciled")
+        self.assertEqual(result.calculated_end, "125.00")
+
+    def test_duplicate_bank_source_is_rejected(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
+        with self.assertRaises(ReconciliationError):
+            book.match(statement.statement_id, "txn-2", "10", "bank-row-1")
+
+    def test_unmatched_statement_reports_difference(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        result = book.finish(statement.statement_id)
+        self.assertEqual(result.status, "unreconciled")
+        self.assertEqual(result.difference, "-10")
+
+
+if __name__ == "__main__":
+    unittest.main()
