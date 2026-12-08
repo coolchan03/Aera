@@ -282,10 +282,10 @@ class MileageRegister:
         source = source_id.strip()
         if source in self._expense_sources or source in self._trip_sources:
             raise ValidationError("Expense source was already recorded.")
-        _decimal(amount, "Actual expense", minimum=Decimal("0"))
+        amount_value = Decimal(_decimal(amount, "Actual expense", minimum=Decimal("0")))
         vehicle = _uuid(vehicle_id, "Vehicle ID") if vehicle_id is not None else None
         self._expense_sources.add(source)
-        self._actual_expenses[source] = (expense_date, amount, category.strip())
+        self._actual_expenses[source] = (expense_date, format(amount_value, "f"), category.strip())
         self._expense_vehicles[source] = vehicle
 
     def actual_expense_summary(self, year, vehicle_id=None):

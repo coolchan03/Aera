@@ -194,6 +194,12 @@ class AssetMileageTests(unittest.TestCase):
                 purpose="business", distance="10", distance_unit="mile",
                 business_purpose="Client visit", source_record_ids=("shared-source",))
 
+    def test_actual_expense_amount_is_canonicalized(self):
+        register = MileageRegister()
+        register.record_actual_expense("fuel-source", date(2026, 5, 1), " 75.500 ", "fuel")
+        self.assertEqual(register.actual_expenses[0][2], "75.500")
+        self.assertEqual(register.actual_expense_summary(2026)["total"], "75.500")
+
     def test_deduction_summary_requires_explicit_exclusive_method(self):
         register = MileageRegister()
         vehicle = str(uuid4())
