@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from aera.matching import MatchError, candidate_matches, review_match
+from aera.matching import MatchError, MatchReviewBook, candidate_matches, review_match
 
 
 class MatchingTests(unittest.TestCase):
@@ -49,6 +49,19 @@ class MatchingTests(unittest.TestCase):
                                   "candidates": ("txn-1", "txn-2")})
         self.assertEqual(review_match({"date": "2026-12-01", "amount": "1.00"}, ())[
             "status"], "no_match")
+
+    def test_match_review_book_retains_explicit_decision_and_conflicts(self):
+        book = MatchReviewBook()
+        row = {"date": "2026-12-01", "amount": "25.00"}
+        records = ({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"},)
+        review = book.review("review-1", row, records, " reviewer ", selected_id=" txn-1 ")
+        self.assertEqual(review["selected_id"], "txn-1")
+        self.assertEqual(book.review("review-1", row, records, "reviewer", selected_id="txn-1"), review)
+        with self.assertRaises(MatchError):
+            book.review("review-1", row, records, "other", selected_id="txn-1")
+        reviews = list(book.reviews)
+        reviews[0]["selected_id"] = "tampered"
+        self.assertEqual(book.reviews[0]["selected_id"], "txn-1")
 
 
 if __name__ == "__main__":

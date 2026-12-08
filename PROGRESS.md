@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 retained match review decisions
+
+Import matching now retains explicit reviewer decisions with candidate IDs, confidence, and selected matches, while repeated identical reviews are idempotent and changed reviewer/content data fails closed. Regression coverage verifies conflict handling and defensive access. Full verification passes 340 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 scheduled release history
 
 Prepaid/accrual schedules now expose defensive release-run history linking each accepted scheduled run to its entry, date, exact amount, and source identity while duplicate runs remain rejected. Regression coverage verifies retained history and mutation isolation. Full verification passes 339 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

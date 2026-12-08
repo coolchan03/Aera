@@ -1,10 +1,42 @@
 """Deterministic review candidates for imported bank activity."""
+from copy import deepcopy
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 
 class MatchError(ValueError):
     pass
+
+
+class MatchReviewBook:
+    """Retain explicit human decisions over deterministic match candidates."""
+
+    def __init__(self):
+        self._reviews = {}
+
+    @property
+    def reviews(self):
+        return tuple(deepcopy(self._reviews[key]) for key in sorted(self._reviews))
+
+    def review(self, review_id, import_row, records, actor, *, selected_id=None):
+        if not isinstance(review_id, str) or not review_id.strip():
+            raise MatchError("A match review ID is required.")
+        if not isinstance(actor, str) or not actor.strip():
+            raise MatchError("A match reviewer is required.")
+        result = review_match(import_row, records)
+        if selected_id is not None:
+            if not isinstance(selected_id, str) or selected_id.strip() not in result["candidates"]:
+                raise MatchError("Selected match is not a candidate.")
+            selected_id = selected_id.strip()
+        key = review_id.strip()
+        record = {"review_id": key, "actor": actor.strip(),
+                  "status": result["status"], "confidence": result["confidence"],
+                  "candidates": result["candidates"], "selected_id": selected_id}
+        prior = self._reviews.get(key)
+        if prior is not None and prior != record:
+            raise MatchError("Match review ID was already recorded with different content.")
+        self._reviews[key] = record
+        return deepcopy(record)
 
 
 def _amount(value):
