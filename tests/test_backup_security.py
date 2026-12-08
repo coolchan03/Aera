@@ -55,6 +55,13 @@ class BackupSecurityTests(unittest.TestCase):
         with self.assertRaises(BackupError):
             encrypt_backup(b"secret", "password", b"x" * 256)
 
+    def test_low_level_backup_enforces_strong_passwords(self):
+        with self.assertRaises(BackupError):
+            encrypt_backup(b"secret", "short", b"company")
+        encrypted = encrypt_backup(b"secret", "password", b"company")
+        with self.assertRaises(BackupError):
+            decrypt_backup(encrypted, "short", b"company")
+
     def test_company_store_backup_and_restore_are_no_overwrite(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source.aera"

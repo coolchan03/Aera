@@ -21,9 +21,13 @@ _KEY_SIZE = 32
 _N, _R, _P = 2 ** 15, 8, 1
 
 
+def _validate_password(password):
+    if not isinstance(password, str) or len(password) < 8:
+        raise BackupError("Backup passwords must contain at least 8 characters.")
+
+
 def _key(password, salt):
-    if not isinstance(password, str) or not password:
-        raise BackupError("A backup password is required.")
+    _validate_password(password)
     return Scrypt(salt=salt, length=_KEY_SIZE, n=_N, r=_R, p=_P).derive(password.encode("utf-8"))
 
 
