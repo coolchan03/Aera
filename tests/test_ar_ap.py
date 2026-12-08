@@ -31,6 +31,14 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(document.status, "paid")
         self.assertEqual(document.balance, "0.00")
 
+    def test_payment_retains_exact_fee_without_reducing_document_balance_twice(self):
+        book = ArApBook()
+        document = book.add_document("invoice", "INV-FEE", "customer-1", "100.00")
+        book.apply_payment("INV-FEE", "40.00", "receipt-fee", fee="1.25")
+        self.assertEqual(document.balance, "60.00")
+        self.assertEqual(book.settlements[0]["fee"], "1.25")
+        self.assertEqual(book.settlements[0]["source_id"], "receipt-fee")
+
     def test_payment_cannot_exceed_open_balance(self):
         book = ArApBook()
         book.add_document("bill", "BILL-1", "vendor-1", "10.00")

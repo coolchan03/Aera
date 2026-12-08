@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 AR/AP settlement fees continuation
+
+Added exact-decimal settlement fee capture to AR/AP payments. A fee is validated as nonnegative, retained against the payment source, and exposed through immutable settlement snapshots while the document balance is reduced only by the principal payment amount. Duplicate source protection and existing partial/multiple payment behavior remain unchanged.
+
+Verification: focused AR/AP tests passed (7); full discovery suite passed (169 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 clipboard import continuation
 
 Added a review-only clipboard import adapter that reuses strict CSV row parsing while assigning a distinct `clipboard` provenance source type. The import-preview CLI now exposes clipboard input alongside the existing file formats; no clipboard row can post without later explicit review and the common posting boundary.

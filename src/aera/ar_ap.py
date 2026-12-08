@@ -20,6 +20,18 @@ def _amount(value, label):
     return amount
 
 
+def _fee(value):
+    if not isinstance(value, str):
+        raise DocumentError("Settlement fee must be an exact decimal string.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise DocumentError("Settlement fee is invalid.") from error
+    if not amount.is_finite() or amount < 0:
+        raise DocumentError("Settlement fee must be nonnegative and finite.")
+    return amount
+
+
 def _format(value):
     return format(value, "f")
 
@@ -42,6 +54,13 @@ class ArApBook:
     def __init__(self):
         self._documents = {}
         self._payments = []
+        self._fees = {}
+
+    @property
+    def settlements(self):
+        return tuple({"document_id": document_id, "source_id": source_id,
+                      "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0")))}
+                     for document_id, source_id, amount in self._payments)
 
     def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None):
         if kind not in self._KINDS:
@@ -84,7 +103,7 @@ class ArApBook:
                                        "due_date": document.due_date.isoformat()})
         return buckets
 
-    def apply_payment(self, document_id, amount, source_id):
+    def apply_payment(self, document_id, amount, source_id, *, fee="0.00"):
         document = self._documents.get(document_id)
         if document is None:
             raise DocumentError("Document was not found.")
@@ -95,12 +114,14 @@ class ArApBook:
         if any(source == source_id.strip() for _, source, _ in self._payments):
             raise DocumentError("Payment source was already applied.")
         payment = _amount(amount, "Payment amount")
+        settlement_fee = _fee(fee)
         balance = Decimal(document.balance)
         if payment > balance:
             raise DocumentError("Payment exceeds the open balance.")
         document.balance = _format(balance - payment)
         document.status = "paid" if balance == payment else "partially_paid"
         self._payments.append((document_id, source_id.strip(), _format(payment)))
+        self._fees[source_id.strip()] = settlement_fee
         return document
 
     def apply_credit(self, credit_id, target_id, amount, source_id):
