@@ -28,7 +28,7 @@ class CheckTests(unittest.TestCase):
         with self.assertRaises(CheckError):
             book.issue("1001", "vendor-1", "-1.00", "invoice-1", "actor-1")
         book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
-        book.mark(" 1001 ", "void", "actor-2", "duplicate")
+        book.mark(" 1001 ", " void ", "actor-2", "duplicate")
         self.assertEqual([item["status"] for item in book.status_history("1001")],
                          ["issued", "void"])
         with self.assertRaises(CheckError):

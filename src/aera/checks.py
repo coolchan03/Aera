@@ -55,7 +55,8 @@ class CheckBook:
         key = self._number(number)
         if key not in self._checks:
             raise CheckError("Check was not found.")
-        if status not in {"cleared", "void"}:
+        status_key = status.strip() if isinstance(status, str) else status
+        if status_key not in {"cleared", "void"}:
             raise CheckError("Check status is invalid.")
         if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(reason, str) or not reason.strip():
             raise CheckError("Status actor and reason are required.")
@@ -69,8 +70,8 @@ class CheckBook:
         check = self._checks[key]
         if check["status"] != "issued":
             raise CheckError("Only issued checks can change status.")
-        check.update(status=status, status_actor=actor_id.strip(), status_reason=reason.strip())
-        transition = {"status": status, "actor_id": actor_id.strip(), "reason": reason.strip()}
+        check.update(status=status_key, status_actor=actor_id.strip(), status_reason=reason.strip())
+        transition = {"status": status_key, "actor_id": actor_id.strip(), "reason": reason.strip()}
         if source is not None:
             transition["source_id"] = source
             self._sources.add(source)
