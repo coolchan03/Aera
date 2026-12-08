@@ -36,6 +36,16 @@ class LeaseTests(unittest.TestCase):
         with self.assertRaises(LeaseError):
             book.modify("lease-1", date(2026, 11, 1), "late-change", "After termination")
 
+    def test_lifecycle_source_ids_and_modification_dates_are_unique(self):
+        book = LeaseBook()
+        book.record(lease_id="lease-1", commencement=date(2026, 1, 1), source_id="lease-source",
+                    reason="No approved lease policy fixture")
+        book.modify("lease-1", date(2026, 3, 1), "change-source", "Rent reset")
+        with self.assertRaises(LeaseError):
+            book.modify("lease-1", date(2026, 3, 1), "other-source", "Second reset")
+        with self.assertRaises(LeaseError):
+            book.terminate("lease-1", date(2026, 12, 31), "change-source", "Reuse rejected")
+
 
 if __name__ == "__main__":
     unittest.main()

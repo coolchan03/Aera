@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 lease lifecycle provenance
+
+Added lease source-ID uniqueness across commencement, payments, modifications and termination, plus duplicate effective-date protection for modifications. Regression coverage verifies lifecycle provenance cannot be reused. Full verification passes 259 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 loan rate source identity
 
 Added duplicate source-ID protection for variable loan rates so one source record cannot support multiple rate changes. Regression coverage verifies duplicate effective dates and duplicate source IDs fail closed. Full verification passes 258 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
