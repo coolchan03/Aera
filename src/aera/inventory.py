@@ -115,12 +115,14 @@ class InventoryBook:
             raise InventoryError("Item was not found or movement/source ID already exists.")
         amount = _decimal(quantity, "Quantity", positive=True)
         cost = _decimal(unit_cost, "Unit cost", positive=True) if kind == "receipt" else None
+        if job_id is not None and (not isinstance(job_id, str) or not job_id.strip()):
+            raise InventoryError("Job ID must be a nonempty string when supplied.")
         if kind == "issue" and amount > self._on_hand[item_key]:
             raise InventoryError("Issue exceeds quantity on hand.")
         self._on_hand[item_key] += amount if kind == "receipt" else -amount
         record = {"movement_id": movement_key, "item_id": item_key, "kind": kind,
                   "quantity": format(amount, "f"), "quantity_on_hand": format(self._on_hand[item_key], "f"),
-                  "source_id": source_key, "job_id": job_id.strip() if isinstance(job_id, str) and job_id.strip() else None}
+                  "source_id": source_key, "job_id": job_id.strip() if job_id is not None else None}
         if kind == "receipt":
             record["unit_cost"] = format(cost, "f")
         self._movements[movement_key] = record

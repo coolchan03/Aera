@@ -48,6 +48,14 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(summary["items"]["item-1"]["issued_quantity"], "0")
         self.assertEqual(summary["items"]["item-2"]["issued_quantity"], "1")
 
+    def test_job_id_must_be_valid_when_supplied(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        with self.assertRaises(InventoryError):
+            book.receive("move-1", "item-1", "1", "5.00", "purchase-1", job_id=123)
+        with self.assertRaises(InventoryError):
+            book.receive("move-2", "item-1", "1", "5.00", "purchase-2", job_id=" ")
+
 
 if __name__ == "__main__":
     unittest.main()
