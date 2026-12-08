@@ -136,6 +136,10 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.publish(draft_revision=1)
 
+    def test_publication_rejects_overlong_draft_ids(self):
+        with self.assertRaises(ValueError):
+            self.publish(draft_id="d" * 129, draft_revision=1)
+
     def test_period_lock_enforced_again_at_commit(self):
         self.store.close_period(date(2026, 11, 30), actor="synthetic-test", expected_generation=0)
         with self.assertRaises(PeriodLocked):

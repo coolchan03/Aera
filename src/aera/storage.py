@@ -285,8 +285,8 @@ class CompanyStore:
         if (draft_id is None) != (draft_revision is None):
             raise ValueError("Draft ID and draft revision must be supplied together.")
         if draft_id is not None:
-            if not isinstance(draft_id, str) or not draft_id.strip():
-                raise ValueError("Draft ID must be nonempty when supplied.")
+            if not isinstance(draft_id, str) or not draft_id.strip() or len(draft_id) > 128:
+                raise ValueError("Draft ID must contain 1 to 128 characters when supplied.")
             draft_id = draft_id.strip()
             _revision(draft_revision)
         digest = _payload(native_payload)

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 publication draft ID length boundary
+
+Company publication now enforces the same one-to-128-character draft-ID limit as draft saving, closing an inconsistent identifier boundary. Regression coverage verifies overlong publication IDs are rejected. Full verification passes 377 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 publication draft-argument invariant
 
 Company publication now requires draft IDs and draft revisions to be supplied together, validating the revision before entering the write transaction. This closes a silent-argument gap in stale-draft protection. Regression coverage verifies that a standalone draft revision is rejected. Full verification passes 376 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
