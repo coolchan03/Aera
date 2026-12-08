@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 sales-tax rule identity
+
+Added duplicate identity protection for sales-tax rules so the same jurisdiction/rule ID cannot be registered twice and create insertion-order-dependent effective selection. Regression coverage verifies normalized duplicate rule IDs fail closed. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 matching candidate identity normalization
 
 Normalized imported matching candidate IDs and rejected duplicate candidate identities, including whitespace variants. Ambiguous distinct matches remain available for review, while malformed or conflicting candidate identity data fails closed. Full verification passes 235 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

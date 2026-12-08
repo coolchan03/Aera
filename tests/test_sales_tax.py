@@ -57,6 +57,12 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.record_filing("TX", "2026-Q4", "1.00", "0.00", date(2027, 1, 31), "return-2")
 
+    def test_duplicate_rule_identity_is_rejected(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1))
+        with self.assertRaises(TaxRuleError):
+            book.add_rule(" TX ", " 2026-01 ", "8.50", date(2026, 2, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

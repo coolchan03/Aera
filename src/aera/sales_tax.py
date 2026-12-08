@@ -80,7 +80,12 @@ class SalesTaxBook:
         rate = _decimal(rate_percent, "Rate")
         if rate > 100:
             raise TaxRuleError("Rate cannot exceed 100 percent.")
-        rule = TaxRule(jurisdiction.strip(), f"{jurisdiction.strip()}:{rule_id.strip()}", rate_percent, effective_on)
+        jurisdiction_key = jurisdiction.strip()
+        rule_key = rule_id.strip()
+        if any(item.rule_id == f"{jurisdiction_key}:{rule_key}"
+               for item in self._rules.get(jurisdiction_key, ())):
+            raise TaxRuleError("Tax rule ID already exists for this jurisdiction.")
+        rule = TaxRule(jurisdiction_key, f"{jurisdiction_key}:{rule_key}", rate_percent, effective_on)
         self._rules.setdefault(rule.jurisdiction, []).append(rule)
         self._rules[rule.jurisdiction].sort(key=lambda item: item.effective_on)
         return rule
