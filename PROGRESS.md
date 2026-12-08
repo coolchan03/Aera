@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 general-ledger export continuation
+
+Propagated retained general-ledger source detail through CSV, HTML, XLSX, and PDF exports. Each exported ledger row includes source ID, posting date, account ID, and exact amount. An initial PDF assertion mismatch was corrected after inspecting the generated stream; the exporter now passes the corrected focused and full tests.
+
+Verification: focused export tests passed (4); full discovery suite passed (208 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 typed AR/AP deposits continuation
 
 Added explicit deposit settlement lineage to AR/AP. Deposits reuse guarded balance allocation, retain source and fee metadata, and are distinguishable from payments and refunds without creating posting side effects.

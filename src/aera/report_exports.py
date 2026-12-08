@@ -24,6 +24,10 @@ def export_csv(report):
     for account_type in sorted(report.balance_sheet):
         for account_id in sorted(report.balance_sheet[account_type]):
             writer.writerow((account_type, account_id, report.balance_sheet[account_type][account_id]))
+    writer.writerow(())
+    writer.writerow(("source_id", "posted_on", "account_id", "amount"))
+    for row in report.general_ledger:
+        writer.writerow((row["source_id"], row["posted_on"], row["account_id"], row["amount"]))
     return output.getvalue()
 
 
@@ -42,6 +46,11 @@ def export_html(report):
         for account_type in sorted(report.balance_sheet)
         for account_id, amount in sorted(report.balance_sheet[account_type].items())
     )
+    ledger_rows = "".join(
+        f"<tr><td>{escape(row['source_id'])}</td><td>{escape(row['posted_on'])}</td>"
+        f"<td>{escape(row['account_id'])}</td><td>{escape(row['amount'])}</td></tr>"
+        for row in report.general_ledger
+    )
     return (
         "<!doctype html><meta charset=\"utf-8\">"
         f"<p>Basis: {escape(report.basis)}; generation: {report.generation}; "
@@ -52,6 +61,8 @@ def export_html(report):
         f"<tbody>{cash_rows}</tbody></table>"
         "<table><thead><tr><th>Balance-sheet type</th><th>Account</th><th>Amount</th></tr></thead>"
         f"<tbody>{balance_rows}</tbody></table>"
+        "<table><thead><tr><th>Source</th><th>Date</th><th>Account</th><th>Amount</th></tr></thead>"
+        f"<tbody>{ledger_rows}</tbody></table>"
     )
 
 
@@ -71,6 +82,8 @@ def export_xlsx(report):
     rows.extend((account_type, account_id, amount)
                 for account_type in sorted(report.balance_sheet)
                 for account_id, amount in sorted(report.balance_sheet[account_type].items()))
+    rows.extend((row["source_id"], row["posted_on"], row["account_id"], row["amount"])
+                for row in report.general_ledger)
 
     def cell(value, column, row_number):
         text = escape(str(value), quote=True)
@@ -132,6 +145,9 @@ def export_pdf(report):
     lines.extend(f"{account_type} {account_id} {report.balance_sheet[account_type][account_id]}"
                  for account_type in sorted(report.balance_sheet)
                  for account_id in sorted(report.balance_sheet[account_type]))
+    lines.extend(["", "Source  Date  Account  Amount"])
+    lines.extend(f"{row['source_id']} {row['posted_on']} {row['account_id']} {row['amount']}"
+                 for row in report.general_ledger)
 
     def pdf_text(value):
         return value.encode("ascii", "replace").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")

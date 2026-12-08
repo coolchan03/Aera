@@ -21,6 +21,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("cash,100.00", output)
         self.assertIn("operating,100.00", output)
         self.assertIn("ASSET,cash,100.00", output)
+        self.assertIn("source,2026-01-01,cash,100.00", output)
 
     def test_html_export_escapes_account_ids(self):
         output = export_html(self.report)
@@ -29,6 +30,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertNotIn("<script", output.lower())
         self.assertIn("operating", output)
         self.assertIn("payable", output)
+        self.assertIn("source", output)
 
     def test_xlsx_export_contains_provenance_and_trial_balance(self):
         output = export_xlsx(self.report)
@@ -40,6 +42,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("book_hash", sheet)
         self.assertIn("operating", sheet)
         self.assertIn("payable", sheet)
+        self.assertIn("source", sheet)
 
     def test_pdf_export_contains_provenance_and_trial_balance(self):
         output = export_pdf(self.report)
@@ -48,6 +51,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn(b"cash 100.00", output)
         self.assertIn(b"operating 100.00", output)
         self.assertIn(b"payable -40.00", output)
+        self.assertIn(b"source 2026-01-01 cash 100.00", output)
         self.assertIn(b"%%EOF", output)
 
 
