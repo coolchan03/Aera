@@ -50,6 +50,12 @@ class ProvenanceTests(unittest.TestCase):
                          datetime(2026, 12, 7, tzinfo=timezone.utc),
                          Availability.UNAVAILABLE, " ")
 
+    def test_nonstring_content_hash_fails_with_value_error(self):
+        with self.assertRaises(ValueError):
+            SourceRecord("source-3", "synthetic", 123,
+                         datetime(2026, 12, 7, tzinfo=timezone.utc),
+                         Availability.AVAILABLE)
+
 
 if __name__ == "__main__":
     unittest.main()

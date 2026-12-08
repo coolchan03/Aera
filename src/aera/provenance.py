@@ -44,7 +44,8 @@ class SourceRecord:
             raise ValueError("Captured time must be timezone-aware.")
         if not isinstance(self.availability, Availability):
             raise ValueError("Availability must be explicit.")
-        if self.content_hash is not None and not _HEX64.fullmatch(self.content_hash):
+        if self.content_hash is not None and (not isinstance(self.content_hash, str) or
+                                              not _HEX64.fullmatch(self.content_hash)):
             raise ValueError("Content hash must be a lowercase SHA-256 hex digest.")
         if self.availability is Availability.AVAILABLE and self.content_hash is None:
             raise ValueError("Available sources require a content hash.")

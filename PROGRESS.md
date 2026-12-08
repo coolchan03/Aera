@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 provenance hash type safety
+
+SourceRecord now rejects non-string content hashes through its ValueError boundary instead of leaking a regex TypeError. Regression coverage verifies malformed hash types fail closed. Full verification passes 286 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 Taxora transfer timestamp
 
 Taxora transfer envelopes now require timezone-aware ISO-8601 generation timestamps and canonicalize version/timestamp metadata. Regression coverage verifies naive and padded timestamps. Full verification passes 285 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
