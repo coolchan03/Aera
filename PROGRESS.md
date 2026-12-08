@@ -59,6 +59,8 @@ Added saved report definitions and reproducibility snapshots in `src/aera/report
 
 The real native GnuCash acceptance test was rerun after the non-UI feature slices. It remains explicitly skipped because `AERA_GNUCASH_PYTHON` is unset and no configured native runtime is available in the current D: checkout. This is an external toolchain blocker, not passing evidence: real create/post/save/reopen and unchanged upstream build/binding tests remain unverified.
 
+Added a review-only IIF tabular import adapter to `ImportInbox`, retaining transaction fields, source hash, row numbers, duplicate detection, and malformed/header validation. Full verification passes 150 tests with one explicitly skipped native GnuCash gate.
+
 ## 2026-12-03 recovered candidate integration
 Recovered A2 cumulative cycle 12 as commit `9ae2d889571f54d413dd3f9d6cefb779a897259c` from the pinned SlowBooks v2.32.0 parent. Synthetic verification passed 14 SQLite apply/unapply route tests and 5 Alembic migration upgrade/downgrade tests. A1 and A3 staging is preserved at `cab9ca10702ac2cb4e752f459777329c68c6a9b1`; the release candidate now merges A2 as `b741755` (`Integrate recovered A2 banking and payroll workflows`). Post-merge application compilation completed with the compiler process terminating normally; the release worktree remains lock-free and clean. Full acceptance remains open pending broader workflow verification.
 

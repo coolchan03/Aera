@@ -54,6 +54,15 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(batch.source.source_type, "ofx")
         self.assertEqual(batch.rows[0].values["fitid"], "fit-1")
 
+    def test_iif_import_retains_transaction_rows_for_review(self):
+        inbox = ImportInbox()
+        batch = inbox.import_iif("journal.iif", "!TRNS\tTRNSTYPE\tDATE\tACCNT\tAMOUNT\n"
+                                 "TRNS\tPAYMENT\t12/01/2026\tBank\t-4.25\n"
+                                 "!SPLITS\tACCNT\tAMOUNT\n"
+                                 "SPLITS\tMeals\t4.25\n")
+        self.assertEqual(batch.source.source_type, "iif")
+        self.assertEqual(batch.rows[0].values["amount"], "-4.25")
+
 
 if __name__ == "__main__":
     unittest.main()

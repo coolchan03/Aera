@@ -167,3 +167,42 @@ class ImportInbox:
         self._source_hashes.add(source_digest)
         self._batches.append(batch)
         return batch
+
+    def import_iif(self, source_name: str, text: str) -> ImportBatch:
+        if not isinstance(source_name, str) or not source_name.strip() or not isinstance(text, str) or not text:
+            raise ValueError("An IIF source name and content are required.")
+        source_digest = content_hash(text)
+        source = SourceRecord(source_name.strip(), "iif", source_digest,
+                              datetime.now(timezone.utc), Availability.AVAILABLE)
+        if source_digest in self._source_hashes:
+            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+            self._batches.append(batch)
+            return batch
+        lines = list(csv.reader(io.StringIO(text, newline=""), delimiter="\t"))
+        rows = []
+        headers = None
+        for number, fields in enumerate(lines, start=1):
+            if not fields or fields[0] != "!TRNS":
+                continue
+            headers = [field.strip().lower() for field in fields[1:]]
+            break
+        if not headers or any(not header for header in headers):
+            raise ValueError("IIF requires a !TRNS header.")
+        for number, fields in enumerate(lines, start=1):
+            if not fields or fields[0] != "TRNS":
+                continue
+            values = fields[1:]
+            if len(values) != len(headers):
+                raise ValueError(f"IIF transaction at line {number} has the wrong number of fields.")
+            row = dict(zip(headers, values))
+            if not row.get("date") or not row.get("amount"):
+                raise ValueError(f"IIF transaction at line {number} requires date and amount.")
+            mapped = {"date": row["date"], "amount": row["amount"], **row}
+            frozen = MappingProxyType(mapped)
+            rows.append(ImportRow(number, frozen, content_hash(dict(frozen))))
+        if not rows:
+            raise ValueError("IIF contains no transactions.")
+        batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
+        self._source_hashes.add(source_digest)
+        self._batches.append(batch)
+        return batch
