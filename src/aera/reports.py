@@ -131,7 +131,12 @@ class ReportEngine:
                 not isinstance(key, str) or not key.strip() or not isinstance(value, str)
                 for key, value in filters.items())):
             raise ReportError("Report filters must be a string mapping.")
-        normalized_filters = {key.strip(): value for key, value in (filters or {}).items()}
+        normalized_filters = {}
+        for key, value in (filters or {}).items():
+            normalized_key = key.strip()
+            if normalized_key in normalized_filters:
+                raise ReportError("Report filter dimensions collide after normalization.")
+            normalized_filters[normalized_key] = value
         if not isinstance(group_by, (tuple, list)) or any(
                 not isinstance(value, str) or not value.strip() for value in group_by):
             raise ReportError("Report grouping must be a sequence of strings.")

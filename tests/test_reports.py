@@ -81,6 +81,12 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.trial_balance["cash"], "10.00")
         self.assertEqual(tuple(row["source_id"] for row in report.general_ledger), ("sales-source",))
 
+    def test_filter_dimensions_colliding_after_normalization_are_rejected(self):
+        rows = (SourcePosting("cash", "ASSET", "10.00", date(2026, 1, 1), "source-1", "cash"),)
+        with self.assertRaises(ReportError):
+            ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64,
+                                  filters={"department": "sales", " department ": "support"})
+
     def test_invalid_report_filters_fail_closed(self):
         with self.assertRaises(ReportError):
             ReportEngine().build((), basis="cash", generation=1, book_hash="a" * 64,
