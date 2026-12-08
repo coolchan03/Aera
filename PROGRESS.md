@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 lease termination controls
 
-Hardened lease lifecycle transitions so terminated leases cannot receive later payments or modifications. Regression coverage verifies post-termination mutations fail closed while termination history remains preserved. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Hardened lease lifecycle transitions so terminated leases cannot receive later payments or modifications. Regression coverage verifies post-termination mutations fail closed while termination history remains preserved. Full verification passes 239 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 payroll run identity normalization
 
