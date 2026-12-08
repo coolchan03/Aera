@@ -56,6 +56,8 @@ class HoaTests(unittest.TestCase):
         self.assertEqual(reversal["balance"], "100.00")
         self.assertEqual(book.assessments[0]["balance"], "100.00")
         self.assertEqual(len(book.payments), 1)
+        self.assertEqual(book.owner_balances()["owner-1"]["source_ids"],
+                         ("assessment-source", "payment-source", "reversal-source"))
         with self.assertRaises(HoaError):
             book.reverse_payment("payment-source", "second-reversal")
 

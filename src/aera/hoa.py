@@ -161,6 +161,8 @@ class HoaBook:
                 row["source_ids"].append(record["source_id"])
                 row["source_ids"].extend(payment["source_id"] for payment in self._payments
                                          if payment["assessment_id"] == record["assessment_id"])
+                row["source_ids"].extend(reversal["reversal_source_id"] for reversal in self._payment_reversals.values()
+                                         if reversal["assessment_id"] == record["assessment_id"])
         return MappingProxyType({key: MappingProxyType({
             "balance": format(row["balance"], "f"),
             "source_ids": tuple(sorted(set(row["source_ids"])))})
