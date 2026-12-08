@@ -226,18 +226,22 @@ class MileageRegister:
     def record_expense(self, source_id):
         if not isinstance(source_id, str) or not source_id.strip():
             raise ValidationError("Expense source ID is required.")
-        self._expense_sources.add(source_id.strip())
+        source = source_id.strip()
+        if source in self._expense_sources:
+            raise ValidationError("Expense source was already recorded.")
+        self._expense_sources.add(source)
 
     def record_actual_expense(self, source_id, expense_date, amount, category):
         if not isinstance(source_id, str) or not source_id.strip() or not isinstance(expense_date, date):
             raise ValidationError("Expense source and date are required.")
         if not isinstance(category, str) or not category.strip():
             raise ValidationError("Expense category is required.")
-        if source_id.strip() in self._actual_expenses:
+        source = source_id.strip()
+        if source in self._expense_sources:
             raise ValidationError("Expense source was already recorded.")
         _decimal(amount, "Actual expense", minimum=Decimal("0"))
-        self._expense_sources.add(source_id.strip())
-        self._actual_expenses[source_id.strip()] = (expense_date, amount, category.strip())
+        self._expense_sources.add(source)
+        self._actual_expenses[source] = (expense_date, amount, category.strip())
 
     def actual_expense_summary(self, year):
         if type(year) is not int or year < 1:

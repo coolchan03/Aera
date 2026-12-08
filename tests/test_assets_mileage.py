@@ -118,6 +118,14 @@ class AssetMileageTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             register.record_actual_expense("expense-1", date(2026, 5, 2), "10.00", "fuel")
 
+    def test_expense_sources_cannot_be_reused_as_actual_expenses(self):
+        register = MileageRegister()
+        register.record_expense("expense-1")
+        with self.assertRaises(ValidationError):
+            register.record_actual_expense("expense-1", date(2026, 5, 1), "75.50", "fuel")
+        with self.assertRaises(ValidationError):
+            register.record_expense("expense-1")
+
     def test_deduction_summary_requires_explicit_exclusive_method(self):
         register = MileageRegister()
         vehicle = str(uuid4())
