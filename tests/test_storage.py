@@ -100,6 +100,10 @@ class StorageTests(unittest.TestCase):
             reopened.save_draft("entry-1", {"description": "stale"}, 1)
         self.assertEqual(reopened.get_draft("entry-1")["payload"]["description"], "continued")
 
+    def test_draft_ids_are_normalized_across_lifetime_operations(self):
+        self.assertEqual(self.store.save_draft(" entry-1 ", {"value": 1}, 0), 1)
+        self.assertEqual(self.store.get_draft("entry-1")["draft_id"], "entry-1")
+
     def test_posting_draft_removal_is_atomic(self):
         self.store.save_draft("entry-1", {"description": "unposted"}, 0)
         self.publish(draft_id="entry-1", draft_revision=1)

@@ -269,6 +269,10 @@ class CompanyStore:
             raise ValueError("A canonical SHA-256 command hash is required.")
         if type(posted_on) is not date:
             raise ValueError("A calendar posting date is required.")
+        if draft_id is not None:
+            if not isinstance(draft_id, str) or not draft_id.strip():
+                raise ValueError("Draft ID must be nonempty when supplied.")
+            draft_id = draft_id.strip()
         digest = _payload(native_payload)
         with self._write() as connection:
             existing = self._receipt(connection, command_id, request_hash)
@@ -306,6 +310,7 @@ class CompanyStore:
         _revision(expected_revision)
         if not isinstance(draft_id, str) or not draft_id.strip() or len(draft_id) > 128:
             raise ValueError("A nonempty draft ID of at most 128 characters is required.")
+        draft_id = draft_id.strip()
         if not isinstance(payload, dict):
             raise ValueError("Draft content must be a JSON object.")
         encoded = _json(payload)
@@ -338,6 +343,9 @@ class CompanyStore:
             return [dict(row) for row in rows]
 
     def get_draft(self, draft_id):
+        if not isinstance(draft_id, str) or not draft_id.strip():
+            raise ValueError("A nonempty draft ID is required.")
+        draft_id = draft_id.strip()
         with self._connection() as connection:
             row = connection.execute("SELECT * FROM drafts WHERE draft_id=?", (draft_id,)).fetchone()
             return None if row is None else {"draft_id": row["draft_id"], "revision": row["revision"],
