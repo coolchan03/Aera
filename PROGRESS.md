@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 vehicle actual-expense continuation
+
+Added dated, exact-decimal actual vehicle-expense records with source IDs and categories. Annual actual-expense summaries remain separate from mileage summaries, and duplicate source IDs are rejected to prevent double deductions.
+
+Verification: focused asset/mileage tests passed (9); full discovery suite passed (211 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 automatic import CLI continuation
 
 Exposed automatic format recognition through `import-preview --format auto`. The CLI now reports the detected format while retaining review-only parsing, provenance hashes, and explicit format overrides.

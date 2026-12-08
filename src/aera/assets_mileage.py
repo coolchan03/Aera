@@ -170,11 +170,35 @@ class MileageRegister:
     def __init__(self):
         self._trips = {}
         self._expense_sources = set()
+        self._actual_expenses = {}
 
     def record_expense(self, source_id):
         if not isinstance(source_id, str) or not source_id.strip():
             raise ValidationError("Expense source ID is required.")
         self._expense_sources.add(source_id)
+
+    def record_actual_expense(self, source_id, expense_date, amount, category):
+        if not isinstance(source_id, str) or not source_id.strip() or not isinstance(expense_date, date):
+            raise ValidationError("Expense source and date are required.")
+        if not isinstance(category, str) or not category.strip():
+            raise ValidationError("Expense category is required.")
+        if source_id.strip() in self._actual_expenses:
+            raise ValidationError("Expense source was already recorded.")
+        _decimal(amount, "Actual expense", minimum=Decimal("0"))
+        self._expense_sources.add(source_id.strip())
+        self._actual_expenses[source_id.strip()] = (expense_date, amount, category.strip())
+
+    def actual_expense_summary(self, year):
+        if type(year) is not int or year < 1:
+            raise ValidationError("Expense year is invalid.")
+        total = Decimal("0")
+        categories = {}
+        for expense_date, amount, category in self._actual_expenses.values():
+            if expense_date.year == year:
+                value = Decimal(amount)
+                total += value
+                categories[category] = format(Decimal(categories.get(category, "0")) + value, "f")
+        return {"year": year, "total": format(total, "f"), "categories": categories}
 
     def record_trip(self, *, trip_id, vehicle_id, trip_date, purpose, distance,
                     distance_unit, business_purpose, source_record_ids,

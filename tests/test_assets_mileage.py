@@ -83,6 +83,14 @@ class AssetMileageTests(unittest.TestCase):
                 business_purpose="Client visit", source_record_ids=(),
                 odometer_start="1020", odometer_end="1019")
 
+    def test_actual_vehicle_expenses_are_retained_separately_from_mileage(self):
+        register = MileageRegister()
+        register.record_actual_expense("expense-1", date(2026, 5, 1), "75.50", "fuel")
+        summary = register.actual_expense_summary(2026)
+        self.assertEqual(summary["total"], "75.50")
+        with self.assertRaises(ValidationError):
+            register.record_actual_expense("expense-1", date(2026, 5, 2), "10.00", "fuel")
+
     def test_disposal_calculates_book_gain_or_loss_without_posting(self):
         register = AssetRegister()
         asset = register.add_asset(
