@@ -86,6 +86,8 @@ class ReportTests(unittest.TestCase):
         posting = SourcePosting(" cash ", "ASSET", "1.00", date(2026, 1, 1), " source-1 ", "cash")
         self.assertEqual(posting.account_id, "cash")
         self.assertEqual(posting.source_id, "source-1")
+        with self.assertRaises(ReportError):
+            SourcePosting("cash", "UNKNOWN", "1.00", date(2026, 1, 1), "source-2", "cash")
 
 
 if __name__ == "__main__":
