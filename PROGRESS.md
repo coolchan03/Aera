@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 AR/AP due-date forecasting
+
+Added `ArApBook.forecast`, which returns exact open posting balances due within an inclusive horizon grouped by counterparty. It excludes estimates, purchase orders, settled documents, and undated documents, and rejects invalid start dates or horizons. Focused AR/AP verification passes 12 tests; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 non-UI platform implementation started
 
 Added the shared provenance contract in `src/aera/provenance.py`: deterministic canonical JSON, SHA-256 content hashes, immutable source records, and explicit available/unavailable/not-applicable states with validation. Added four tests; the complete suite passes 98 tests with one explicitly skipped native GnuCash gate. The broader non-UI implementation plan is recorded in `docs/superpowers/specs/2026-12-07-core-accounting-platform-design.md` and `docs/superpowers/plans/2026-12-07-core-accounting-platform-plan.md`.

@@ -126,6 +126,19 @@ class ArApBook:
                                        "due_date": document.due_date.isoformat()})
         return buckets
 
+    def forecast(self, start_date, horizon_days):
+        if not isinstance(start_date, date) or type(horizon_days) is not int or horizon_days < 0:
+            raise DocumentError("Forecast start date and horizon are invalid.")
+        end_date = start_date.fromordinal(start_date.toordinal() + horizon_days)
+        totals = {}
+        for document in self._documents.values():
+            if (not document.posting_required or document.due_date is None or
+                    Decimal(document.balance) <= 0 or not start_date <= document.due_date <= end_date):
+                continue
+            counterparty = document.counterparty_id
+            totals[counterparty] = _format(Decimal(totals.get(counterparty, "0")) + Decimal(document.balance))
+        return totals
+
     def apply_payment(self, document_id, amount, source_id, *, fee="0.00"):
         document = self._documents.get(document_id)
         if document is None:

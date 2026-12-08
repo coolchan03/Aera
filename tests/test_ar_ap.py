@@ -96,6 +96,14 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(document.balance, "80.00")
         self.assertEqual(book.settlements[0]["type"], "deposit")
 
+    def test_due_date_forecast_groups_open_balances_by_counterparty(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-F1", "customer-1", "100.00", due_date=date(2026, 12, 15))
+        book.add_document("bill", "BILL-F1", "vendor-1", "50.00", due_date=date(2027, 1, 15))
+        forecast = book.forecast(date(2026, 12, 1), 31)
+        self.assertEqual(forecast["customer-1"], "100.00")
+        self.assertNotIn("vendor-1", forecast)
+
 
 if __name__ == "__main__":
     unittest.main()
