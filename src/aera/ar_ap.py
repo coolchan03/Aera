@@ -203,7 +203,7 @@ class ArApBook:
                 continue
             counterparty = document.counterparty_id
             totals[counterparty] = _format(Decimal(totals.get(counterparty, "0")) + Decimal(document.balance))
-        return totals
+        return _freeze(totals)
 
     def counterparty_summary(self):
         summary = {}

@@ -141,6 +141,8 @@ class ArApTests(unittest.TestCase):
         forecast = book.forecast(date(2026, 12, 1), 31)
         self.assertEqual(forecast["customer-1"], "100.00")
         self.assertNotIn("vendor-1", forecast)
+        with self.assertRaises(TypeError):
+            forecast["customer-1"] = "0.00"
 
     def test_document_identifiers_are_normalized_for_lookup_and_duplicates(self):
         book = ArApBook()
