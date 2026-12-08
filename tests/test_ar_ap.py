@@ -105,6 +105,19 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.apply_payment("INV-B1", "1.00", "source")
 
+    def test_failed_batch_rolls_back_source_reservations(self):
+        book = ArApBook()
+        with self.assertRaises(DocumentError):
+            book.add_documents((
+                {"kind": "invoice", "document_id": "INV-B1", "counterparty_id": "customer-1",
+                 "amount": "10.00", "source_id": "source-1"},
+                {"kind": "unsupported", "document_id": "INV-B2", "counterparty_id": "customer-1",
+                 "amount": "20.00"},
+            ))
+        document = book.add_document("invoice", "INV-RETRY", "customer-1", "10.00",
+                                     source_id="source-1")
+        self.assertEqual(document.source_id, "source-1")
+
     def test_refund_retains_typed_settlement_lineage(self):
         book = ArApBook()
         document = book.add_document("invoice", "INV-REFUND", "customer-1", "100.00")

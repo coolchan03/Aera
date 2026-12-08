@@ -128,6 +128,7 @@ class ArApBook:
         if not isinstance(documents, (tuple, list)) or not documents:
             raise DocumentError("A nonempty document batch is required.")
         original = dict(self._documents)
+        original_sources = set(self._source_ids)
         created = []
         try:
             for values in documents:
@@ -142,6 +143,7 @@ class ArApBook:
                                                  source_id=values.get("source_id")))
         except Exception:
             self._documents = original
+            self._source_ids = original_sources
             raise
         return tuple(created)
 
