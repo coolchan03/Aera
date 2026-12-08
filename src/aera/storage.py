@@ -12,6 +12,7 @@ import sqlite3
 from uuid import UUID, uuid4
 
 from .backup_security import decrypt_backup, encrypt_backup, rotate_backup_key
+from .backup_security import _write_private
 
 APPLICATION_ID = 0x41455241
 FORMAT_VERSION = 2
@@ -227,7 +228,7 @@ class CompanyStore:
         raw = decrypt_backup(envelope, password, context)
         staged = store.path.with_name("." + uuid4().hex + ".restore.aera")
         try:
-            staged.write_bytes(raw)
+            _write_private(staged, raw)
             candidate = cls(staged)
             restored = candidate.read()
             if scoped_company is not None and restored.metadata.get("company_id") != scoped_company:

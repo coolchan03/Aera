@@ -1,6 +1,7 @@
 """Authenticated encrypted backup envelope for company bytes."""
 import struct
 import secrets
+import os
 from pathlib import Path
 from time import time_ns
 from uuid import uuid4
@@ -72,6 +73,26 @@ def rotate_backup_key(envelope, old_password, new_password, context=b""):
     return encrypt_backup(payload, new_password, context)
 
 
+def _write_private(path, payload):
+    """Write sensitive bytes with private permissions before they become visible."""
+    if not isinstance(payload, bytes) or not payload:
+        raise BackupError("A nonempty payload is required.")
+    descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb", closefd=False) as stream:
+            stream.write(payload)
+            stream.flush()
+        os.fsync(descriptor)
+    except BaseException:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+        raise
+    finally:
+        os.close(descriptor)
+
+
 class BackupRotator:
     def __init__(self, directory, *, keep=5):
         self.directory = Path(directory).absolute()
@@ -106,7 +127,7 @@ class BackupRotator:
         target = self.directory / f"aera-{time_ns()}-{uuid4().hex}.backup"
         staged = self.directory / f".{target.name}.tmp"
         try:
-            staged.write_bytes(envelope)
+            _write_private(staged, envelope)
             staged.replace(target)
             for old in self.list()[self.keep:]:
                 old.unlink()

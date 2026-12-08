@@ -1,4 +1,5 @@
 import unittest
+import os
 
 from aera.backup_security import (BackupError, BackupRotator, decrypt_backup, encrypt_backup,
                                   rotate_backup_key)
@@ -6,6 +7,7 @@ from aera.storage import CompanyStore
 from aera.permissions import PermissionDenied, Role, UserPermissions
 from pathlib import Path
 import tempfile
+import stat
 
 
 class BackupSecurityTests(unittest.TestCase):
@@ -121,6 +123,12 @@ class BackupSecurityTests(unittest.TestCase):
             first = rotator.save(b"one", "password", b"company")
             second = rotator.save(b"two", "password", b"company")
             self.assertNotEqual(first.name, second.name)
+
+    def test_rotator_backup_file_is_private(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = BackupRotator(Path(folder)).save(b"secret", "password", b"company")
+            if hasattr(stat, "S_IMODE") and os.name != "nt":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
     def test_rotator_verifies_all_retained_backups_and_fails_closed_on_tamper(self):
         with tempfile.TemporaryDirectory() as folder:
