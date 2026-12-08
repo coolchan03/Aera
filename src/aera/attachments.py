@@ -28,9 +28,14 @@ class AttachmentBook:
     def attachments(self):
         return tuple(self._items.values())
 
-    def list(self, *, permissions=None, company_id=None):
+    @staticmethod
+    def _company_key(company_id):
         if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
             raise AttachmentError("Company ID must be nonempty when supplied.")
+        return company_id.strip() if isinstance(company_id, str) else company_id
+
+    def list(self, *, permissions=None, company_id=None):
+        company_id = self._company_key(company_id)
         if permissions is not None:
             if company_id is None:
                 permissions.authorize("view_attachments")
@@ -41,6 +46,7 @@ class AttachmentBook:
         return tuple(sorted(items, key=lambda item: item.attachment_id))
 
     def add(self, kind, name, content, transaction_id, *, permissions=None, company_id=None):
+        company_id = self._company_key(company_id)
         if permissions is not None:
             if company_id is None:
                 permissions.authorize("add_attachment")
@@ -52,8 +58,6 @@ class AttachmentBook:
             raise AttachmentError("Attachment content must be nonempty bytes.")
         if not isinstance(transaction_id, str) or not transaction_id.strip():
             raise AttachmentError("Transaction ID is required.")
-        if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
-            raise AttachmentError("Company ID must be nonempty when supplied.")
         digest = hashlib.sha256(content).hexdigest()
         if digest in self._hashes:
             raise AttachmentError("Attachment content was already recorded.")
@@ -66,8 +70,7 @@ class AttachmentBook:
         return item
 
     def content(self, attachment_id, *, permissions=None, company_id=None):
-        if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
-            raise AttachmentError("Company ID must be nonempty when supplied.")
+        company_id = self._company_key(company_id)
         if permissions is not None:
             if company_id is None:
                 permissions.authorize("view_attachments")
@@ -84,8 +87,7 @@ class AttachmentBook:
         return self._content[key]
 
     def for_transaction(self, transaction_id, *, permissions=None, company_id=None):
-        if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
-            raise AttachmentError("Company ID must be nonempty when supplied.")
+        company_id = self._company_key(company_id)
         if permissions is not None:
             if company_id is None:
                 permissions.authorize("view_attachments")

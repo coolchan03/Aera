@@ -81,6 +81,14 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(AttachmentError):
             book.content(item.attachment_id, company_id="company-2")
 
+    def test_attachment_company_scope_is_canonicalized_before_filtering(self):
+        book = AttachmentBook()
+        item = book.add("receipt", "receipt.pdf", b"company-one", "txn-1",
+                        company_id="company-1")
+        self.assertEqual(book.list(company_id=" company-1 "), (item,))
+        self.assertEqual(book.for_transaction("txn-1", company_id=" company-1 "), (item,))
+        self.assertEqual(book.content(item.attachment_id, company_id=" company-1 "), b"company-one")
+
     def test_attachment_rejects_blank_company_binding(self):
         with self.assertRaises(AttachmentError):
             AttachmentBook().add("receipt", "receipt.pdf", b"data", "txn-1",
