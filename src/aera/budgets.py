@@ -110,11 +110,12 @@ class BudgetBook:
         budget = self.latest(budget_id)
         if not isinstance(actuals, dict):
             raise BudgetError("Actuals must be an account mapping.")
-        keys = sorted(set(budget.amounts) | set(actuals))
+        normalized_actuals = self._actuals(actuals)
+        keys = sorted(set(budget.amounts) | set(normalized_actuals))
         result = {}
         for account in keys:
             budgeted = _money(budget.amounts.get(account, "0"), "Budget amount")
-            actual = _money(actuals.get(account, "0"), "Actual amount")
+            actual = _money(normalized_actuals.get(account, "0"), "Actual amount")
             result[account] = {"budget": _format(budgeted), "actual": _format(actual),
                                "variance": _format(actual - budgeted)}
         return {"budget_id": budget.budget_id, "version": budget.version,
@@ -128,13 +129,14 @@ class BudgetBook:
             raise BudgetError("Forecast date must be inside the budget period.")
         if not isinstance(actuals_to_date, dict):
             raise BudgetError("Actuals must be an account mapping.")
+        normalized_actuals = self._actuals(actuals_to_date)
         elapsed_days = (as_of - budget.period_start).days + 1
         period_days = (budget.period_end - budget.period_start).days + 1
-        keys = sorted(set(budget.amounts) | set(actuals_to_date))
+        keys = sorted(set(budget.amounts) | set(normalized_actuals))
         result = {}
         for account in keys:
             budgeted = _money(budget.amounts.get(account, "0"), "Budget amount")
-            actual = _money(actuals_to_date.get(account, "0"), "Actual amount")
+            actual = _money(normalized_actuals.get(account, "0"), "Actual amount")
             projected = actual * Decimal(period_days) / Decimal(elapsed_days)
             result[account] = {"budget": _format(budgeted), "actual_to_date": _format(actual),
                                "projected": _format(projected),
@@ -143,3 +145,15 @@ class BudgetBook:
                 "as_of": as_of.isoformat(), "period_start": budget.period_start.isoformat(),
                 "period_end": budget.period_end.isoformat(), "source_id": budget.source_id,
                 "accounts": result}
+
+    @staticmethod
+    def _actuals(actuals):
+        normalized = {}
+        for account, value in actuals.items():
+            if not isinstance(account, str) or not account.strip():
+                raise BudgetError("Actual account IDs must be nonempty strings.")
+            key = account.strip()
+            if key in normalized:
+                raise BudgetError("Actual account IDs collide after normalization.")
+            normalized[key] = value
+        return normalized

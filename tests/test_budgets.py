@@ -64,6 +64,14 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaises(BudgetError):
             book.forecast(None, date(2026, 1, 1), {})
 
+    def test_actual_accounts_are_normalized_and_collisions_rejected(self):
+        book = BudgetBook()
+        book.save("2026", date(2026, 1, 1), date(2026, 12, 31), {"sales": "100"}, "source")
+        result = book.variance("2026", {" sales ": "110"})
+        self.assertEqual(result["accounts"]["sales"]["actual"], "110")
+        with self.assertRaises(BudgetError):
+            book.variance("2026", {"sales": "110", " sales ": "120"})
+
 
 if __name__ == "__main__":
     unittest.main()
