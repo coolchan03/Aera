@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 income-summary export continuation
+
+CSV, HTML, XLSX, and PDF report exports now retain the report snapshot's income and expense account summary alongside the existing trial-balance, cash-flow, balance-sheet, period, and source-detail sections. Regression coverage verifies the income section across every export format. Full verification passes 460 tests with one explicitly skipped native GnuCash acceptance gate because the configured Guile runtime still crashes during initialization.
+
 ## 2026-12-08 security, provenance, and round-trip continuation
 
 Continued backend hardening on `dev/draft-recovery-20261201`: sensitive non-admin actions and bank-feed reads require company scope; default company backups bind their authenticated context to the company identity; backup staging writes use private permissions and durable flushing; bank consent history redacts raw tokens; attachment reads enforce bound-company scope; bank statements, checks, AR/AP documents, review notes, and Taxora packages retain stronger source/freshness evidence; import routing exposes recognition confidence and reasons; report snapshots reject stale generation/book identities. Full discovery verification passes 425 tests with one explicitly skipped native GnuCash acceptance gate because no configured native runtime/build is available. The company file remains explicitly marked `plaintext-development`; encryption-at-rest and the native acceptance gate are still open requirements.
