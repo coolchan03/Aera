@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 from datetime import date
 from uuid import uuid4
 
@@ -140,6 +141,9 @@ class AssetMileageTests(unittest.TestCase):
         self.assertEqual(summary["total_miles"], "15.0")
         self.assertEqual(summary["business_use_percent"], "66.67")
         self.assertEqual(summary["source_ids"], ("trip-1", "trip-2"))
+        self.assertIsInstance(summary, MappingProxyType)
+        with self.assertRaises(TypeError):
+            summary["business_miles"] = "tampered"
 
     def test_mileage_trip_retains_valid_odometer_readings(self):
         register = MileageRegister()

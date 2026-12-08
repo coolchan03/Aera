@@ -2,11 +2,20 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
 from uuid import UUID
 
 
 class ValidationError(ValueError):
     pass
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
 
 
 def _uuid(value, label):
@@ -286,7 +295,7 @@ class MileageRegister:
                 value = Decimal(amount)
                 total += value
                 categories[category] = format(Decimal(categories.get(category, "0")) + value, "f")
-        return {"year": year, "total": format(total, "f"), "categories": categories}
+        return _freeze({"year": year, "total": format(total, "f"), "categories": categories})
 
     def deduction_summary(self, vehicle_id, year, *, method, mileage_rate=None):
         """Return one explicit vehicle deduction method for a tax year."""
@@ -297,20 +306,20 @@ class MileageRegister:
         if method == "actual":
             vehicle = _uuid(vehicle_id, "Vehicle ID")
             summary = self.actual_expense_summary(year, vehicle)
-            return {"vehicle_id": vehicle, "year": year,
-                    "method": method, "amount": summary["total"],
-                    "source_ids": tuple(sorted(source for source, value in self._actual_expenses.items()
-                                                if value[0].year == year and
-                                                self._expense_vehicles[source] in (None, vehicle)))}
+            return _freeze({"vehicle_id": vehicle, "year": year,
+                            "method": method, "amount": summary["total"],
+                            "source_ids": tuple(sorted(source for source, value in self._actual_expenses.items()
+                                                        if value[0].year == year and
+                                                        self._expense_vehicles[source] in (None, vehicle)))})
         if mileage_rate is None:
             raise ValidationError("A mileage rate is required for mileage deductions.")
         rate = Decimal(_decimal(mileage_rate, "Mileage rate", minimum=Decimal("0")))
         summary = self.annual_summary(vehicle_id, year)
         amount = (Decimal(summary["business_miles"]) * rate).quantize(Decimal("0.01"))
-        return {"vehicle_id": summary["vehicle_id"], "year": year, "method": method,
-                "amount": format(amount, "f"), "distance_unit": summary["distance_unit"],
-                "business_distance": summary["business_miles"],
-                "source_ids": summary["source_ids"]}
+        return _freeze({"vehicle_id": summary["vehicle_id"], "year": year, "method": method,
+                        "amount": format(amount, "f"), "distance_unit": summary["distance_unit"],
+                        "business_distance": summary["business_miles"],
+                        "source_ids": summary["source_ids"]})
 
     def record_trip(self, *, trip_id, vehicle_id, trip_date, purpose, distance,
                     distance_unit, business_purpose, source_record_ids,
@@ -370,12 +379,12 @@ class MileageRegister:
             totals[trip.purpose] += Decimal(trip.distance)
         total = sum(totals.values(), Decimal("0"))
         business_percent = (totals["business"] / total * Decimal("100")).quantize(Decimal("0.01")) if total else Decimal("0")
-        return {"vehicle_id": vehicle_id, "year": year, "distance_unit": next(iter(units)),
-                "business_miles": format(totals["business"], "f"),
-                "personal_miles": format(totals["personal"], "f"),
-                "commuting_miles": format(totals["commuting"], "f"),
-                "other_miles": format(totals["other"], "f"),
-                "total_miles": format(total, "f"),
-                "business_use_percent": format(business_percent, "f"),
-                "source_ids": tuple(sorted(source for trip in trips
-                                            for source in trip.source_record_ids))}
+        return _freeze({"vehicle_id": vehicle_id, "year": year, "distance_unit": next(iter(units)),
+                        "business_miles": format(totals["business"], "f"),
+                        "personal_miles": format(totals["personal"], "f"),
+                        "commuting_miles": format(totals["commuting"], "f"),
+                        "other_miles": format(totals["other"], "f"),
+                        "total_miles": format(total, "f"),
+                        "business_use_percent": format(business_percent, "f"),
+                        "source_ids": tuple(sorted(source for trip in trips
+                                                    for source in trip.source_record_ids))})
