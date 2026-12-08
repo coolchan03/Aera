@@ -121,6 +121,8 @@ class LeaseBook:
             raise LeaseError("Lease source ID already exists.")
         if self._source_in_use(lease_id, source):
             raise LeaseError("Lease source ID already exists.")
+        if any(row["effective_on"] > effective_on for row in self._modifications.get(lease_id, ())):
+            raise LeaseError("Lease modifications must be chronological.")
         if any(row["effective_on"] == effective_on for row in self._modifications.get(lease_id, ())):
             raise LeaseError("Lease modification date already exists.")
         row = MappingProxyType({"lease_id": lease_id, "effective_on": effective_on,
@@ -138,6 +140,9 @@ class LeaseBook:
             raise LeaseError("Lease has already been terminated.")
         if not isinstance(terminated_on, date) or terminated_on < lease.commencement:
             raise LeaseError("Lease termination date is invalid.")
+        if (any(row["effective_on"] > terminated_on for row in self._modifications.get(lease_id, ())) or
+                any(row["payment_date"] > terminated_on for row in self._payments.get(lease_id, ()) )):
+            raise LeaseError("Lease termination must follow all recorded lifecycle events.")
         if not all(isinstance(value, str) and value.strip() for value in (source_id, reason)):
             raise LeaseError("Lease termination source and reason are required.")
         source = source_id.strip()

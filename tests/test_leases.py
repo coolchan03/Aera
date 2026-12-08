@@ -59,6 +59,17 @@ class LeaseTests(unittest.TestCase):
             book.record(lease_id="lease-2", commencement=date(2026, 1, 1),
                         source_id="lease-source", reason="unsupported")
 
+    def test_lease_lifecycle_dates_are_chronological(self):
+        book = LeaseBook()
+        book.record(lease_id="lease-1", commencement=date(2026, 1, 1),
+                    source_id="lease-source", reason="unsupported")
+        book.modify("lease-1", date(2026, 3, 1), "change-1", "Rent reset")
+        with self.assertRaises(LeaseError):
+            book.modify("lease-1", date(2026, 2, 1), "change-2", "Backdated change")
+        book.add_payment("lease-1", date(2026, 4, 1), "100.00", "payment-1")
+        with self.assertRaises(LeaseError):
+            book.terminate("lease-1", date(2026, 3, 15), "termination-1", "Too early")
+
 
 if __name__ == "__main__":
     unittest.main()
