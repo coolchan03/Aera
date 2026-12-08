@@ -38,6 +38,11 @@ class LoanTests(unittest.TestCase):
         self.assertEqual(payment.interest, "20.00")
         self.assertEqual(loan.rate_history[-1]["source_id"], "rate-source-1")
 
+    def test_zero_payment_is_rejected(self):
+        with self.assertRaises(LoanError):
+            LoanSchedule("loan-1", "100.00", "0.00", 12).apply_payment(
+                date(2026, 12, 1), "0.00", "payment-1")
+
 
 if __name__ == "__main__":
     unittest.main()

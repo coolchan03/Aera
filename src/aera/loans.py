@@ -76,6 +76,8 @@ class LoanSchedule:
         if not isinstance(payment_date, date) or not isinstance(payment_id, str) or not payment_id.strip():
             raise LoanError("Payment date and ID are required.")
         payment = _decimal(amount, "Payment")
+        if payment <= 0:
+            raise LoanError("Payment must be positive.")
         extra = _decimal(extra_principal, "Extra principal")
         payment_fee = _decimal(fee, "Fee")
         payment_escrow = _decimal(escrow, "Escrow")

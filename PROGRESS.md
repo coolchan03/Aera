@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 loan payment integrity
+
+Hardened loan payment allocation to reject zero-dollar payments, which previously could create no-op payment records when interest was zero. Fees, escrow, rates, and balances retain their existing exact-decimal rules. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 permission identity normalization
 
 Normalized validated `UserPermissions.user_id` values in the frozen authorization record so audit actors have one canonical identity. Regression coverage verifies whitespace-trimmed IDs are retained canonically. Full verification passes 230 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
