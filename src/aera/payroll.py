@@ -286,6 +286,7 @@ class PayrollRunBook:
     def __init__(self):
         self._runs = {}
         self._sources = set()
+        self._source_ids = set()
         self._history = {}
         self._payments = {}
         self._payment_sources = set()
@@ -309,6 +310,9 @@ class PayrollRunBook:
             raise PayrollError("Payroll run identifiers and rule ID are required.")
         run_key, employee_key, rule_key = run_id.strip(), employee_id.strip(), rule_id.strip()
         correction_key = corrects_run_id.strip() if isinstance(corrects_run_id, str) else corrects_run_id
+        if corrects_run_id is not None and (
+                not isinstance(corrects_run_id, str) or not correction_key):
+            raise PayrollError("Corrected payroll run ID must be nonempty when supplied.")
         source_key = source_id.strip() if isinstance(source_id, str) else source_id
         if source_id is not None and (not isinstance(source_id, str) or not source_key):
             raise PayrollError("Payroll source ID must be nonempty when supplied.")
@@ -318,13 +322,22 @@ class PayrollRunBook:
             raise PayrollError("Net pay cannot exceed gross pay.")
         if run_key in self._runs:
             raise PayrollError("Payroll run ID already exists.")
-        if source_key is not None and source_key in self._sources:
+        if source_key is not None and source_key in self._source_ids:
             raise PayrollError("Payroll source ID was already recorded.")
+        if correction_key is not None:
+            original = self._runs.get(correction_key)
+            if original is None:
+                raise PayrollError("Corrected payroll run was not found.")
+            if original.employee_id != employee_key:
+                raise PayrollError("Payroll corrections must retain the original employee.")
+            if any(item.corrects_run_id == correction_key for item in self._runs.values()):
+                raise PayrollError("A correction already exists for this payroll run.")
         run = PayrollRun(run_key, employee_key, gross, net, rule_key, correction_key, source_key)
         self._runs[run.run_id] = run
         self._history[run.run_id] = (run,)
         if source_key is not None:
             self._sources.add(source_key)
+            self._source_ids.add(source_key)
         return run
 
     def get(self, run_id):
@@ -358,7 +371,7 @@ class PayrollRunBook:
         if not isinstance(source_id, str) or not source_id.strip():
             raise PayrollError("A payroll payment source ID is required.")
         source_key = source_id.strip()
-        if source_key in self._payment_sources:
+        if source_key in self._source_ids:
             raise PayrollError("Payroll payment source ID was already recorded.")
         payment_value = _money(amount, "Payroll payment")
         if payment_value != _money(run.net, "Net pay"):
@@ -366,6 +379,7 @@ class PayrollRunBook:
         payment = PayrollPayment(run_id, _format(payment_value), source_key)
         self._payments[run_id] = payment
         self._payment_sources.add(source_key)
+        self._source_ids.add(source_key)
         return payment
 
     def record_liability(self, run_id, kind, amount, source_id):
@@ -380,12 +394,13 @@ class PayrollRunBook:
         source_key = source_id.strip()
         if liability_key in self._liabilities:
             raise PayrollError("Payroll liability was already recorded.")
-        if source_key in self._liability_sources:
+        if source_key in self._source_ids:
             raise PayrollError("Payroll liability source ID was already recorded.")
         liability = PayrollLiability(run_id, kind.strip(),
                                      _format(_money(amount, "Payroll liability")), source_key)
         self._liabilities[liability_key] = liability
         self._liability_sources.add(source_key)
+        self._source_ids.add(source_key)
         return liability
 
     def corrections(self, run_id):

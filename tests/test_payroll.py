@@ -1,7 +1,8 @@
 import unittest
 from datetime import date
 
-from aera.payroll import PayrollCalculator, PayrollError, PayrollFilingBook, EmployeeBook, DirectDepositBook
+from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
+                          PayrollRunBook, EmployeeBook, DirectDepositBook)
 
 
 class PayrollTests(unittest.TestCase):
@@ -92,6 +93,32 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(correction.corrects_filing_id, original.filing_id)
         self.assertEqual(tuple(item.filing_id for item in book.filings),
                          ("filing-1", "filing-2"))
+
+    def test_payroll_run_corrections_require_existing_same_employee_and_unique_lineage(self):
+        book = PayrollRunBook()
+        book.record("run-1", "employee-1", "100.00", "70.00", "rule-1")
+        with self.assertRaises(PayrollError):
+            book.record("run-2", "employee-1", "100.00", "70.00", "rule-1",
+                        corrects_run_id="missing")
+        with self.assertRaises(PayrollError):
+            book.record("run-2", "employee-2", "100.00", "70.00", "rule-1",
+                        corrects_run_id="run-1")
+        book.record("run-2", "employee-1", "110.00", "75.00", "rule-2",
+                    corrects_run_id="run-1")
+        with self.assertRaises(PayrollError):
+            book.record("run-3", "employee-1", "120.00", "80.00", "rule-3",
+                        corrects_run_id="run-1")
+
+    def test_payroll_payment_and_liability_sources_share_run_namespace(self):
+        book = PayrollRunBook()
+        book.record("run-1", "employee-1", "100.00", "70.00", "rule-1",
+                    source_id="run-source")
+        book.approve("run-1", "approver")
+        with self.assertRaises(PayrollError):
+            book.record_payment("run-1", "70.00", "run-source")
+        book.record_payment("run-1", "70.00", "payment-source")
+        with self.assertRaises(PayrollError):
+            book.record_liability("run-1", "federal", "30.00", "payment-source")
 
     def test_filing_identity_cannot_be_prepared_twice_under_new_id(self):
         book = PayrollFilingBook()
