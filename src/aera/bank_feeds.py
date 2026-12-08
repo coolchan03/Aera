@@ -106,6 +106,14 @@ class BankFeedBook:
         for transaction in values:
             if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
                 raise BankFeedError(f"Each transaction in {label} requires a stable ID.")
+            if not isinstance(transaction.get("amount"), str):
+                raise BankFeedError(f"Each transaction in {label} requires an exact decimal amount.")
+            try:
+                amount = Decimal(transaction["amount"])
+            except InvalidOperation as error:
+                raise BankFeedError(f"Each transaction in {label} requires an exact decimal amount.") from error
+            if not amount.is_finite():
+                raise BankFeedError(f"Each transaction in {label} requires a finite decimal amount.")
             transaction_id = transaction["id"].strip()
             if transaction_id in seen_ids:
                 raise BankFeedError(f"A {label} contains duplicate transaction IDs.")

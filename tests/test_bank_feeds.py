@@ -54,16 +54,18 @@ class BankFeedTests(unittest.TestCase):
         book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
         with self.assertRaises(BankFeedError):
             book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1", sync_id="sync-1",
-                      transactions=({"id": "duplicate"}, {"id": "duplicate"}))
+                      transactions=({"id": "duplicate", "amount": "1"},
+                                    {"id": "duplicate", "amount": "1"}))
 
     def test_duplicate_transaction_ids_in_comparison_are_rejected(self):
         book = BankFeedBook()
         book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
         book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1", sync_id="sync-1",
-                  transactions=({"id": "one"},))
+                  transactions=({"id": "one", "amount": "1"},))
         with self.assertRaises(BankFeedError):
             book.compare(provider="synthetic", account_id="bank-1", consent_id="consent-1",
-                         previous_sync_id="sync-1", transactions=({"id": "two"}, {"id": "two"}))
+                         previous_sync_id="sync-1", transactions=({"id": "two", "amount": "1"},
+                                                                      {"id": "two", "amount": "1"}))
 
     def test_transaction_id_whitespace_is_canonical_for_retries(self):
         book = BankFeedBook()
