@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 bank-feed canonical identity
+
+Centralized bank-feed transaction normalization so trimmed IDs are stored and hashed canonically across retries and comparisons, and malformed comparison identities fail with domain errors. Regression coverage verifies whitespace-stable idempotency and input rejection. Full verification passes 262 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 asset provenance
 
 Added validation and cross-record uniqueness for fixed-asset, improvement and tax-attribute source IDs. Regression coverage verifies malformed or reused source evidence fails closed. Full verification passes 260 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

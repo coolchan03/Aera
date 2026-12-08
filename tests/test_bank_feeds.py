@@ -61,6 +61,20 @@ class BankFeedTests(unittest.TestCase):
             book.compare(provider="synthetic", account_id="bank-1", consent_id="consent-1",
                          previous_sync_id="sync-1", transactions=({"id": "two"}, {"id": "two"}))
 
+    def test_transaction_id_whitespace_is_canonical_for_retries(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        first = book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                          sync_id="sync-1", transactions=({"id": " txn-1 ", "amount": "10.00"},))
+        second = book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                           sync_id="sync-1", transactions=({"id": "txn-1", "amount": "10.00"},))
+        self.assertEqual(first, second)
+
+    def test_compare_rejects_malformed_sync_identity(self):
+        with self.assertRaises(BankFeedError):
+            BankFeedBook().compare(provider=None, account_id="bank-1", consent_id="consent-1",
+                                    previous_sync_id="sync-1", transactions=())
+
 
 if __name__ == "__main__":
     unittest.main()

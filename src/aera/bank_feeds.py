@@ -35,25 +35,32 @@ class BankFeedBook:
             raise BankFeedError("Consent ID is required.")
         return value.strip()
 
+    @staticmethod
+    def _transactions(values, label):
+        if not isinstance(values, (tuple, list)):
+            raise BankFeedError("Transactions must be a sequence.")
+        normalized = []
+        seen_ids = set()
+        for transaction in values:
+            if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
+                raise BankFeedError(f"Each transaction in {label} requires a stable ID.")
+            transaction_id = transaction["id"].strip()
+            if transaction_id in seen_ids:
+                raise BankFeedError(f"A {label} contains duplicate transaction IDs.")
+            seen_ids.add(transaction_id)
+            normalized_transaction = dict(transaction)
+            normalized_transaction["id"] = transaction_id
+            normalized.append(normalized_transaction)
+        return normalized
+
     def sync(self, *, provider, account_id, consent_id, sync_id, transactions):
         if not all(isinstance(value, str) and value.strip()
                    for value in (provider, account_id, sync_id)):
             raise BankFeedError("Provider, account, and sync IDs are required.")
-        if not isinstance(transactions, (tuple, list)):
-            raise BankFeedError("Transactions must be a sequence.")
         consent_key = (provider.strip(), account_id.strip())
         if self._consents.get(consent_key) != self._consent(consent_id):
             raise BankFeedError("A matching feed consent is required.")
-        normalized = []
-        seen_ids = set()
-        for transaction in transactions:
-            if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
-                raise BankFeedError("Each transaction requires a stable ID.")
-            transaction_id = transaction["id"].strip()
-            if transaction_id in seen_ids:
-                raise BankFeedError("A sync contains duplicate transaction IDs.")
-            seen_ids.add(transaction_id)
-            normalized.append(dict(transaction))
+        normalized = self._transactions(transactions, "sync")
         digest = content_hash(normalized)
         key = (provider.strip(), account_id.strip(), sync_id.strip())
         prior = self._syncs.get(key)
@@ -66,22 +73,18 @@ class BankFeedBook:
         return record
 
     def compare(self, *, provider, account_id, consent_id, previous_sync_id, transactions):
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (provider, account_id, previous_sync_id)):
+            raise BankFeedError("Provider, account, and previous sync IDs are required.")
         key = (provider.strip(), account_id.strip(), previous_sync_id.strip())
         if self._consents.get((provider.strip(), account_id.strip())) != self._consent(consent_id):
             raise BankFeedError("A matching feed consent is required.")
         prior = self._syncs.get(key)
         if prior is None:
             raise BankFeedError("Previous sync was not found.")
-        if not isinstance(transactions, (tuple, list)):
-            raise BankFeedError("Transactions must be a sequence.")
         current = {}
-        for transaction in transactions:
-            if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
-                raise BankFeedError("Each transaction requires a stable ID.")
-            transaction_id = transaction["id"].strip()
-            if transaction_id in current:
-                raise BankFeedError("A comparison contains duplicate transaction IDs.")
-            current[transaction_id] = dict(transaction)
+        for transaction in self._transactions(transactions, "comparison"):
+            current[transaction["id"]] = transaction
         old = {transaction["id"].strip(): transaction for transaction in prior.transactions}
         return {"added": tuple(sorted(set(current) - set(old))),
                 "deleted": tuple(sorted(set(old) - set(current))),
