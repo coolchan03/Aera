@@ -24,6 +24,7 @@ class GovernmentBook:
         self._funds = {}
         self._activities = {}
         self._sources = set()
+        self._conversion_sources = set()
 
     def add_fund(self, fund_id, name, fund_type):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
@@ -66,10 +67,20 @@ class GovernmentBook:
                 continue
             fund_totals[activity["account"]] = fund_totals.get(activity["account"], Decimal("0")) + Decimal(activity["amount"])
             source_ids.append(activity["source_id"])
-        converted = {account.strip(): _money(amount) for account, amount in government_wide_accounts.items()
-                     if isinstance(account, str) and account.strip()}
+        converted = {}
+        for account, amount in government_wide_accounts.items():
+            if not isinstance(account, str) or not account.strip():
+                raise GovernmentError("Government-wide account IDs are required.")
+            account_key = account.strip()
+            if account_key in converted:
+                raise GovernmentError("Government-wide account IDs collide after normalization.")
+            converted[account_key] = _money(amount)
         if set(converted) != set(fund_totals) or any(converted[key] != fund_totals[key] for key in fund_totals):
             raise GovernmentError("Government-wide conversion does not reconcile to fund activity.")
-        source_ids.append(conversion_source_id.strip())
+        conversion_source = conversion_source_id.strip()
+        if conversion_source in self._sources or conversion_source in self._conversion_sources:
+            raise GovernmentError("Conversion source ID was already recorded.")
+        self._conversion_sources.add(conversion_source)
+        source_ids.append(conversion_source)
         return {"status": "reconciled", "fund_id": fund_key,
                 "source_ids": tuple(source_ids), "basis": self._funds[fund_key]["basis"]}

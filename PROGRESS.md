@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 government reconciliation provenance
+
+Government-wide reconciliation now rejects reused conversion sources and normalized account-key collisions. Regression coverage verifies repeated conversion evidence and malformed account mappings fail closed. Full verification passes 273 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 HOA provenance
 
 HOA assessments, payments and reserve transfers now enforce book-wide source-ID uniqueness, and reserve transfer IDs cannot be reused after normalization. Regression coverage verifies assessment and reserve identity collisions fail closed. Full verification passes 272 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

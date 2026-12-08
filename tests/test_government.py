@@ -28,6 +28,16 @@ class GovernmentTests(unittest.TestCase):
         with self.assertRaises(GovernmentError):
             book.record_activity("activity-2", "general", "expense", "1.00", "source-1")
 
+    def test_conversion_sources_and_account_keys_are_unique(self):
+        book = GovernmentBook()
+        book.add_fund("general", "General", "governmental")
+        book.record_activity("activity-1", "general", "revenue", "1.00", "source-1")
+        book.reconcile_government_wide("general", {"revenue": "1.00"}, "conversion-1")
+        with self.assertRaises(GovernmentError):
+            book.reconcile_government_wide("general", {"revenue": "1.00"}, "conversion-1")
+        with self.assertRaises(GovernmentError):
+            book.reconcile_government_wide("general", {" revenue ": "1.00", "revenue": "1.00"}, "conversion-2")
+
 
 if __name__ == "__main__":
     unittest.main()
