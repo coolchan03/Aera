@@ -162,6 +162,8 @@ class MileageTrip:
     distance_unit: str
     business_purpose: str
     source_record_ids: tuple[str, ...]
+    odometer_start: str | None = None
+    odometer_end: str | None = None
 
 
 class MileageRegister:
@@ -175,15 +177,23 @@ class MileageRegister:
         self._expense_sources.add(source_id)
 
     def record_trip(self, *, trip_id, vehicle_id, trip_date, purpose, distance,
-                    distance_unit, business_purpose, source_record_ids):
+                    distance_unit, business_purpose, source_record_ids,
+                    odometer_start=None, odometer_end=None):
         trip = MileageTrip(_uuid(trip_id, "Trip ID"), _uuid(vehicle_id, "Vehicle ID"),
                            trip_date, purpose, distance, distance_unit, business_purpose,
-                           tuple(source_record_ids))
+                           tuple(source_record_ids), odometer_start, odometer_end)
         if not isinstance(trip_date, date) or purpose not in {"business", "personal", "commuting", "other"}:
             raise ValidationError("Trip date or purpose is invalid.")
         if distance_unit not in {"mile", "kilometer"}:
             raise ValidationError("Distance unit is unsupported.")
         _decimal(distance, "Distance", minimum=Decimal("0"))
+        if (odometer_start is None) != (odometer_end is None):
+            raise ValidationError("Both odometer readings are required together.")
+        if odometer_start is not None:
+            start = Decimal(_decimal(odometer_start, "Starting odometer", minimum=Decimal("0")))
+            end = Decimal(_decimal(odometer_end, "Ending odometer", minimum=Decimal("0")))
+            if end < start:
+                raise ValidationError("Ending odometer cannot precede starting odometer.")
         if not isinstance(business_purpose, str) or not business_purpose.strip():
             raise ValidationError("Business purpose evidence is required.")
         if any(source in self._expense_sources for source in source_record_ids):

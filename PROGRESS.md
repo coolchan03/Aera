@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 mileage odometer continuation
+
+Added optional paired odometer readings to mileage trips. Readings retain exact source values, require both start and end when used, and reject decreasing odometers; existing distance/purpose and duplicate-deduction protections remain unchanged.
+
+Verification: focused asset/mileage tests passed (8); full discovery suite passed (187 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 typed AR/AP refunds continuation
 
 Added explicit refund settlement lineage to AR/AP. Refunds reuse the guarded payment allocation path, retain their source ID and fee, reduce the balance once, and are returned as settlement type `refund`; duplicate sources and overpayments remain rejected.

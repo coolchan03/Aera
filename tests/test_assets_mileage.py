@@ -68,6 +68,21 @@ class AssetMileageTests(unittest.TestCase):
         self.assertEqual(summary["total_miles"], "15.0")
         self.assertEqual(summary["business_use_percent"], "66.67")
 
+    def test_mileage_trip_retains_valid_odometer_readings(self):
+        register = MileageRegister()
+        trip = register.record_trip(
+            trip_id=str(uuid4()), vehicle_id=str(uuid4()), trip_date=date(2026, 5, 1),
+            purpose="business", distance="12.5", distance_unit="mile",
+            business_purpose="Client visit", source_record_ids=(),
+            odometer_start="1000.0", odometer_end="1012.5")
+        self.assertEqual(trip.odometer_end, "1012.5")
+        with self.assertRaises(ValidationError):
+            register.record_trip(
+                trip_id=str(uuid4()), vehicle_id=trip.vehicle_id, trip_date=date(2026, 5, 2),
+                purpose="business", distance="5", distance_unit="mile",
+                business_purpose="Client visit", source_record_ids=(),
+                odometer_start="1020", odometer_end="1019")
+
     def test_disposal_calculates_book_gain_or_loss_without_posting(self):
         register = AssetRegister()
         asset = register.add_asset(
