@@ -12,6 +12,8 @@ from aera.company import CompanyService
 from aera.cli import main
 from aera.engine import NativeResult
 from aera.models import AccountView, BookView
+from aera.taxora import TaxoraContractError
+from aera.storage import RevisionConflict
 
 
 class Engine:
@@ -53,6 +55,27 @@ class CompanyTaxoraTests(unittest.TestCase):
                                "--generated-at", "2026-12-07T12:00:00+00:00"])
             self.assertEqual(status, 0)
             self.assertEqual(json.loads(output.getvalue())["schema_version"], "aera-taxora/1.0-draft")
+
+    def test_adjustment_import_checks_snapshot_before_preparing_journal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            store = service.create(path, name="Synthetic")
+            snapshot = store.read()
+            proposal = {"proposal_id": "12345678-1234-4234-8234-123456789abc",
+                        "company_id": snapshot.metadata["company_id"],
+                        "source_package_id": "12345678-1234-4234-8234-123456789abd",
+                        "source_book_sha256": snapshot.payload_hash, "scope": "financial_book",
+                        "tax_year": 2026, "reason": "Synthetic adjustment",
+                        "source_company_generation": snapshot.generation,
+                        "journal": {"command_id": "12345678-1234-4234-8234-123456789abe",
+                                    "company_id": snapshot.metadata["company_id"],
+                                    "posted_on": "2026-12-01", "currency": "USD",
+                                    "description": "Synthetic adjustment", "kind": "journal",
+                                    "splits": [{"account_id": "a" * 32, "value": "1.00", "memo": ""},
+                                               {"account_id": "b" * 32, "value": "-1.00", "memo": ""}]}}
+            with self.assertRaises(RevisionConflict):
+                service.prepare_taxora_adjustment(path, {**proposal, "source_book_sha256": "b" * 64})
 
 
 if __name__ == "__main__":

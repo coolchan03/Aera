@@ -10,6 +10,7 @@ from .storage import CompanyStore, RevisionConflict
 from .templates import TEMPLATES
 from .validation import _native_text, validate_posting
 from .taxora_transfer import build_transfer
+from .taxora import TaxoraContractError, validate_adjustment_proposal
 
 @dataclass(frozen=True)
 class CompanyProfile:
@@ -114,6 +115,20 @@ class CompanyService:
             engine_version=engine_version, taxora_client_id=taxora_client_id,
             sections=sections,
         )
+
+    def prepare_taxora_adjustment(self, path, proposal):
+        checked = validate_adjustment_proposal(proposal)
+        snapshot, native = self.inspect(path)
+        if checked["company_id"] != snapshot.metadata["company_id"]:
+            raise TaxoraContractError("Adjustment company does not match the company file.")
+        if checked["source_company_generation"] != snapshot.generation:
+            raise RevisionConflict("Adjustment source generation is stale.")
+        if checked["source_book_sha256"] != snapshot.payload_hash:
+            raise RevisionConflict("Adjustment source book hash is stale.")
+        if checked["scope"] != "financial_book":
+            raise TaxoraContractError("Tax-only adjustments cannot enter the ledger posting path.")
+        command = command_from_dict(checked["journal"])
+        return validate_posting(command, native.book, snapshot.closed_through)
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None):
