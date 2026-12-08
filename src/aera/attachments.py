@@ -26,7 +26,9 @@ class AttachmentBook:
     def attachments(self):
         return tuple(self._items.values())
 
-    def add(self, kind, name, content, transaction_id):
+    def add(self, kind, name, content, transaction_id, *, permissions=None):
+        if permissions is not None:
+            permissions.authorize("add_attachment")
         if not isinstance(kind, str) or not kind.strip() or not isinstance(name, str) or not name.strip():
             raise AttachmentError("Attachment kind and name are required.")
         if not isinstance(content, bytes) or not content:

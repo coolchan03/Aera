@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 attachment authorization continuation
+
+Added explicit attachment permissions. Viewing attachments is a defined role action, and adding attachment metadata/content can be authorized for bookkeepers, accountants, and admins while viewers fail closed. Existing content hashing and duplicate rejection remain unchanged.
+
+Verification: focused attachment/permission tests passed (5); full discovery suite passed (192 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 reconciliation history continuation
 
 Reconciliation results are now retained as permanent immutable history records. Finishing a statement still reports the same calculated/expected ending balance and difference, while the book exposes prior outcomes for audit and reporting.

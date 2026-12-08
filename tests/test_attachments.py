@@ -1,6 +1,7 @@
 import unittest
 
 from aera.attachments import AttachmentBook, AttachmentError
+from aera.permissions import Role, UserPermissions, PermissionDenied
 
 
 class AttachmentTests(unittest.TestCase):
@@ -15,6 +16,11 @@ class AttachmentTests(unittest.TestCase):
         book.add("receipt", "one.pdf", b"same", "txn-1")
         with self.assertRaises(AttachmentError):
             book.add("bill", "two.pdf", b"same", "txn-2")
+
+    def test_attachment_mutation_requires_review_or_accounting_role(self):
+        viewer = UserPermissions("viewer-1", Role.VIEWER)
+        with self.assertRaises(PermissionDenied):
+            AttachmentBook().add("receipt", "receipt.pdf", b"data", "txn-1", permissions=viewer)
 
 
 if __name__ == "__main__":
