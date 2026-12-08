@@ -50,6 +50,7 @@ class ImportInbox:
         self._source_hashes = set()
         self._decisions = []
         self._mappings = {}
+        self._reversals = []
 
     @property
     def batches(self):
@@ -98,6 +99,20 @@ class ImportInbox:
                 raise ValueError("Import row is missing a mapped source field.")
             rows.append(ImportRow(row.row_number, MappingProxyType(values), content_hash(dict(values))))
         return ImportBatch(batch.source, tuple(rows), ImportStatus.REVIEW)
+
+    def reverse_batch(self, source_hash, actor):
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("A reversal actor is required.")
+        if not any(batch.source.content_hash == source_hash for batch in self._batches):
+            raise ValueError("The requested import batch was not found.")
+        reversal = {"source_hash": source_hash, "actor": actor.strip(),
+                    "sequence": len(self._reversals) + 1}
+        self._reversals.append(reversal)
+        return dict(reversal)
+
+    @property
+    def reversals(self):
+        return tuple(dict(reversal) for reversal in self._reversals)
 
     def import_csv(self, source_name: str, text: str) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip():

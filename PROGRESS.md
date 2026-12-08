@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 import reversal continuation
+
+Added actor-attributed import-batch reversal records. Reversal requests link to the immutable source hash, receive stable sequence numbers, and preserve original batches/rows and prior review decisions for audit.
+
+Verification: focused import tests passed (13); full discovery suite passed (201 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 prepaid-accrual schedules continuation
 
 Added exact-decimal prepaid/accrual schedules with opening balances, additions, releases, reversals, source IDs, immutable entries, duplicate-entry protection, and release-over-balance rejection. The schedule is operational evidence only and does not bypass the native posting boundary.

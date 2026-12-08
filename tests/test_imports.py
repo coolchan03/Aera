@@ -55,6 +55,14 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(mapped.rows[0].values["amount"], "-4.25")
         self.assertEqual(mapped.rows[0].row_number, 2)
 
+    def test_batch_reversal_is_actor_attributed_and_preserves_original_rows(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,-4.25\n")
+        reversal = inbox.reverse_batch(batch.source.content_hash, "reviewer-1")
+        self.assertEqual(reversal["source_hash"], batch.source.content_hash)
+        self.assertEqual(reversal["actor"], "reviewer-1")
+        self.assertEqual(len(inbox.batches[0].rows), 1)
+
     def test_qif_import_retains_transactions_for_review(self):
         inbox = ImportInbox()
         batch = inbox.import_qif("bank.qif", "!Type:Bank\nD12/01/2026\nT-4.25\nPCoffee\n^")
