@@ -126,6 +126,16 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.add_document("invoice", "INV-TRIM", "customer-1", "5.00")
 
+    def test_documents_retain_unique_source_evidence(self):
+        book = ArApBook()
+        document = book.add_document("invoice", "INV-SOURCE-DOC", "customer-1", "10.00",
+                                     source_id="invoice-source")
+        self.assertEqual(document.source_id, "invoice-source")
+        self.assertEqual(book.document_snapshot("INV-SOURCE-DOC").source_id, "invoice-source")
+        with self.assertRaises(DocumentError):
+            book.add_document("bill", "BILL-SOURCE-DOC", "vendor-1", "5.00",
+                              source_id=" invoice-source ")
+
     def test_counterparty_summary_reports_original_open_and_settled_balances(self):
         book = ArApBook()
         book.add_document("invoice", "INV-SUM", " customer-1 ", "100.00")
