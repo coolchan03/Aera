@@ -57,6 +57,13 @@ class CounterpartyTests(unittest.TestCase):
         with self.assertRaises(CounterpartyError):
             book.amend_w9("vendor-1", "w9-source-2", "2028-01-01")
 
+    def test_w9_amendments_cannot_be_backdated(self):
+        book = CounterpartyBook()
+        book.add("vendor-1", "Vendor One", "vendor")
+        book.record_w9("vendor-1", "w9-source-1", "2026-06-01")
+        with self.assertRaises(CounterpartyError):
+            book.amend_w9("vendor-1", "w9-source-2", "2026-05-31")
+
 
 if __name__ == "__main__":
     unittest.main()

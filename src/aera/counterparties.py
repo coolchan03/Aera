@@ -70,6 +70,8 @@ class CounterpartyBook:
             received = date.fromisoformat(received_on)
         except ValueError as error:
             raise CounterpartyError("W-9 date is invalid.") from error
+        if record.w9_received_on is not None and received < record.w9_received_on:
+            raise CounterpartyError("W-9 amendments must be chronological.")
         source_key = source_id.strip()
         if source_key in self._w9_sources:
             raise CounterpartyError("W-9 source ID was already recorded.")
