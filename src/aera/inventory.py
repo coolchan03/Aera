@@ -26,6 +26,17 @@ class InventoryBook:
         self._sources = set()
         self._on_hand = {}
 
+    @property
+    def items(self):
+        return tuple(MappingProxyType({"item_id": key, "name": self._items[key],
+                                       "quantity_on_hand": format(self._on_hand[key], "f")})
+                     for key in sorted(self._items))
+
+    @property
+    def movements(self):
+        return tuple(MappingProxyType(dict(self._movements[key]))
+                     for key in sorted(self._movements))
+
     def add_item(self, item_id, name):
         if not all(isinstance(value, str) and value.strip() for value in (item_id, name)):
             raise InventoryError("Item ID and name are required.")

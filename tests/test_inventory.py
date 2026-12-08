@@ -12,6 +12,8 @@ class InventoryTests(unittest.TestCase):
         issue = book.issue("move-2", "item-1", "3", "issue-1", job_id="job-1")
         self.assertEqual(issue["quantity_on_hand"], "7")
         self.assertEqual(issue["job_id"], "job-1")
+        self.assertEqual(book.items[0]["quantity_on_hand"], "7")
+        self.assertEqual(book.movements[1]["source_id"], "issue-1")
 
     def test_issue_cannot_create_negative_stock_or_reuse_source(self):
         book = InventoryBook()
