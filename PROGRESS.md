@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 import reversal idempotency
+
+Import batch reversals now reject duplicate reversal attempts for the same source hash, preserving one authoritative reversal record. Regression coverage verifies repeated reversal fails closed. Full verification passes 277 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 backup context validation
 
 Backup encryption and decryption now reject contexts over the envelope’s one-byte length limit with BackupError instead of leaking a struct packing exception. Regression coverage verifies oversized contexts fail closed. Full verification passes 277 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

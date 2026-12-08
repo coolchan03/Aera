@@ -68,6 +68,8 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(reversal["source_hash"], batch.source.content_hash)
         self.assertEqual(reversal["actor"], "reviewer-1")
         self.assertEqual(len(inbox.batches[0].rows), 1)
+        with self.assertRaises(ValueError):
+            inbox.reverse_batch(batch.source.content_hash, "reviewer-2")
 
     def test_qif_import_retains_transactions_for_review(self):
         inbox = ImportInbox()

@@ -51,6 +51,7 @@ class ImportInbox:
         self._decisions = []
         self._mappings = {}
         self._reversals = []
+        self._reversed_sources = set()
 
     @property
     def batches(self):
@@ -121,9 +122,12 @@ class ImportInbox:
             raise ValueError("A reversal actor is required.")
         if not any(batch.source.content_hash == source_hash for batch in self._batches):
             raise ValueError("The requested import batch was not found.")
+        if source_hash in self._reversed_sources:
+            raise ValueError("The requested import batch was already reversed.")
         reversal = {"source_hash": source_hash, "actor": actor.strip(),
                     "sequence": len(self._reversals) + 1}
         self._reversals.append(reversal)
+        self._reversed_sources.add(source_hash)
         return dict(reversal)
 
     @property
