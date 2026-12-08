@@ -36,6 +36,14 @@ class GroupAccountingTests(unittest.TestCase):
         book.record("ic-2", "entity-b", "entity-a", "90.00", "USD", date(2026, 12, 2), "source-b")
         with self.assertRaises(GroupAccountingError):
             book.reconcile("ic-1", "ic-2")
+        self.assertEqual([entry.entry_id for entry in book.unmatched()], ["ic-1", "ic-2"])
+
+    def test_reconciled_entries_leave_no_unmatched_records(self):
+        book = GroupAccountingBook()
+        book.record("ic-1", "entity-a", "entity-b", "100.00", "USD", date(2026, 12, 1), "source-a")
+        book.record("ic-2", "entity-b", "entity-a", "100.00", "USD", date(2026, 12, 2), "source-b")
+        book.reconcile("ic-1", "ic-2")
+        self.assertEqual(book.unmatched(), ())
 
     def test_consolidation_rejects_reused_eliminations_and_account_collisions(self):
         book = GroupAccountingBook()

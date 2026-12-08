@@ -74,6 +74,11 @@ class GroupAccountingBook:
                 "source_ids": (first.source_id, second.source_id), "currency": first.currency,
                 "amount": first.amount}
 
+    def unmatched(self):
+        """Return intercompany entries that still lack a reciprocal match."""
+        return tuple(self._entries[key] for key in sorted(self._entries)
+                     if key not in self._reconciled_entries)
+
     def consolidate(self, entity_accounts, eliminations=()):
         if not isinstance(entity_accounts, dict) or not entity_accounts:
             raise GroupAccountingError("Consolidation requires entity account mappings.")
