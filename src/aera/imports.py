@@ -97,10 +97,16 @@ class ImportInbox:
                not isinstance(source, str) or not source.strip()
                for target, source in mapping.items()):
             raise ValueError("Mapping fields must be nonempty strings.")
+        normalized = {}
+        for target, source in mapping.items():
+            target_key = target.strip()
+            if target_key in normalized:
+                raise ValueError("Mapping targets collide after normalization.")
+            normalized[target_key] = source.strip()
         key = name.strip()
         if key in self._mappings:
             raise ValueError("Mapping name already exists.")
-        self._mappings[key] = dict(mapping)
+        self._mappings[key] = normalized
         return dict(self._mappings[key])
 
     def apply_mapping(self, source_hash, mapping_name):

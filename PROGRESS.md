@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 import mapping canonicalization
+
+Saved import mappings now normalize target field names and reject target collisions after normalization, preventing ambiguous remapped review rows. Regression coverage verifies mapping identity safeguards. Full verification passes 277 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 import reversal idempotency
 
 Import batch reversals now reject duplicate reversal attempts for the same source hash, preserving one authoritative reversal record. Regression coverage verifies repeated reversal fails closed. Full verification passes 277 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

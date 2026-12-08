@@ -60,6 +60,8 @@ class ImportInboxTests(unittest.TestCase):
         mapped = inbox.apply_mapping(batch.source.content_hash, " bank-basic ")
         self.assertEqual(mapped.rows[0].values["amount"], "-4.25")
         self.assertEqual(mapped.rows[0].row_number, 2)
+        with self.assertRaises(ValueError):
+            inbox.save_mapping("ambiguous", {" amount ": "AMT", "amount": "DATE"})
 
     def test_batch_reversal_is_actor_attributed_and_preserves_original_rows(self):
         inbox = ImportInbox()
