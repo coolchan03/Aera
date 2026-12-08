@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from aera.payroll import PayrollCalculator, PayrollError, PayrollFilingBook, EmployeeBook
+from aera.payroll import PayrollCalculator, PayrollError, PayrollFilingBook, EmployeeBook, DirectDepositBook
 
 
 class PayrollTests(unittest.TestCase):
@@ -48,6 +48,14 @@ class PayrollTests(unittest.TestCase):
         employee = EmployeeBook().add("employee-1", "Ada Example", "employee-source-1")
         self.assertEqual(employee.status, "active")
         self.assertEqual(employee.source_id, "employee-source-1")
+
+    def test_direct_deposit_retains_token_only_and_requires_consent(self):
+        deposit = DirectDepositBook().add(
+            "employee-1", "bank-token-1", "deposit-source-1", consented=True)
+        self.assertEqual(deposit.destination_token, "bank-token-1")
+        self.assertNotIn("account", deposit.__dict__)
+        with self.assertRaises(PayrollError):
+            DirectDepositBook().add("employee-1", "bank-token-1", "source", consented=False)
 
 
 if __name__ == "__main__":

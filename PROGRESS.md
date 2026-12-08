@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 payroll direct-deposit continuation
+
+Added consented direct-deposit destination records that retain only a destination token and source ID; no account or routing number is accepted or stored. Duplicate employee destinations and missing consent fail closed, and no payment is initiated.
+
+Verification: focused payroll tests passed (7); full discovery suite passed (206 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 variable loan rates continuation
 
 Added dated variable-rate assumptions to loan schedules. Rate changes retain effective dates, exact rates, and source IDs; payment allocation selects the latest effective assumption for the payment date while preserving the original rate and payment history.

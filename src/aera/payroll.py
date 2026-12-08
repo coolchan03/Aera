@@ -31,6 +31,32 @@ class EmployeeBook:
         self._employees[key] = employee
         return employee
 
+
+@dataclass(frozen=True)
+class DirectDeposit:
+    employee_id: str
+    destination_token: str
+    source_id: str
+    status: str
+
+
+class DirectDepositBook:
+    def __init__(self):
+        self._deposits = {}
+
+    def add(self, employee_id, destination_token, source_id, *, consented):
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (employee_id, destination_token, source_id)):
+            raise PayrollError("Employee, destination token, and source ID are required.")
+        if consented is not True:
+            raise PayrollError("Direct-deposit consent is required.")
+        key = employee_id.strip()
+        if key in self._deposits:
+            raise PayrollError("Direct-deposit destination already exists.")
+        deposit = DirectDeposit(key, destination_token.strip(), source_id.strip(), "consented")
+        self._deposits[key] = deposit
+        return deposit
+
     def deactivate(self, employee_id):
         employee = self._employees.get(employee_id)
         if employee is None:
