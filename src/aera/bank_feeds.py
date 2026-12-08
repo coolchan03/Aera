@@ -9,6 +9,16 @@ class BankFeedError(ValueError):
     pass
 
 
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, tuple):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 @dataclass(frozen=True)
 class FeedSync:
     provider: str
@@ -101,7 +111,7 @@ class BankFeedBook:
             if prior.transaction_hash != digest:
                 raise BankFeedError("Sync ID was reused with changed transaction content.")
             return prior
-        frozen = tuple(MappingProxyType(dict(transaction)) for transaction in normalized)
+        frozen = tuple(_freeze(transaction) for transaction in normalized)
         record = FeedSync(key[0], key[1], key[2], digest, frozen)
         self._syncs[key] = record
         return record
