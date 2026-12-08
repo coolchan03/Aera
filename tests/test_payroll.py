@@ -170,7 +170,9 @@ class PayrollTests(unittest.TestCase):
             "employee-1", "bank-token-1", "deposit-source-1", consented=True)
         self.assertEqual(deposit.destination_token, "bank-token-1")
         self.assertNotIn("account", deposit.__dict__)
-        self.assertEqual(book.deactivate("employee-1").status, "deactivated")
+        deactivated = book.deactivate("employee-1", "deactivation-source-1")
+        self.assertEqual(deactivated.status, "deactivated")
+        self.assertEqual(deactivated.status_source_id, "deactivation-source-1")
         self.assertEqual([item.status for item in book.history("employee-1")],
                          ["consented", "deactivated"])
         with self.assertRaises(PayrollError):
@@ -190,6 +192,14 @@ class PayrollTests(unittest.TestCase):
         book.add("employee-1", "bank-token-1", "deposit-source-1", consented=True)
         with self.assertRaises(PayrollError):
             book.add("employee-2", "bank-token-2", "deposit-source-1", consented=True)
+
+    def test_direct_deposit_deactivation_source_cannot_be_reused(self):
+        book = DirectDepositBook()
+        book.add("employee-1", "bank-token-1", "deposit-source-1", consented=True)
+        book.add("employee-2", "bank-token-2", "deposit-source-2", consented=True)
+        book.deactivate("employee-1", "deactivation-source-1")
+        with self.assertRaises(PayrollError):
+            book.deactivate("employee-2", "deactivation-source-1")
 
     def test_payroll_run_rejects_net_above_gross(self):
         with self.assertRaises(PayrollError):

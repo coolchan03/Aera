@@ -73,6 +73,7 @@ class DirectDeposit:
     destination_token: str
     source_id: str
     status: str
+    status_source_id: str | None = None
 
 
 class DirectDepositBook:
@@ -103,7 +104,7 @@ class DirectDepositBook:
         self._sources.add(source)
         return deposit
 
-    def deactivate(self, employee_id):
+    def deactivate(self, employee_id, source_id=None):
         if not isinstance(employee_id, str) or not employee_id.strip():
             raise PayrollError("Employee ID is required.")
         key = employee_id.strip()
@@ -112,10 +113,17 @@ class DirectDepositBook:
             raise PayrollError("Direct-deposit destination was not found.")
         if deposit.status != "consented":
             raise PayrollError("Direct-deposit destination is already deactivated.")
+        source_key = source_id.strip() if isinstance(source_id, str) else source_id
+        if source_id is not None and (not isinstance(source_id, str) or not source_key):
+            raise PayrollError("Direct-deposit deactivation source ID must be nonempty when supplied.")
+        if source_key is not None and source_key in self._sources:
+            raise PayrollError("Direct-deposit source ID was already recorded.")
         updated = DirectDeposit(deposit.employee_id, deposit.destination_token,
-                                deposit.source_id, "deactivated")
+                                deposit.source_id, "deactivated", source_key)
         self._deposits[deposit.employee_id] = updated
         self._history[deposit.employee_id] = self._history[deposit.employee_id] + (updated,)
+        if source_key is not None:
+            self._sources.add(source_key)
         return updated
 
     def get(self, employee_id):
