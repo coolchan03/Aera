@@ -34,6 +34,7 @@ class BankFeedTests(unittest.TestCase):
         result = book.compare(provider="synthetic", account_id="bank-1", consent_id=" consent-1 ",
                               previous_sync_id="sync-1", transactions=())
         self.assertEqual(result, {"added": (), "deleted": (), "changed": ()})
+        self.assertEqual(book.discrepancy_history[0]["previous_sync_id"], "sync-1")
 
     def test_compare_syncs_reports_added_deleted_and_changed_transactions(self):
         book = BankFeedBook()
@@ -44,6 +45,7 @@ class BankFeedTests(unittest.TestCase):
             provider="synthetic", account_id="bank-1", consent_id="consent-1", previous_sync_id="sync-1",
             transactions=({"id": "keep", "amount": "3"}, {"id": "add", "amount": "4"}))
         self.assertEqual(result, {"added": ("add",), "deleted": ("delete",), "changed": ("keep",)})
+        self.assertEqual(book.discrepancy_history[0]["deleted"], ("delete",))
 
     def test_duplicate_transaction_ids_in_one_sync_are_rejected(self):
         book = BankFeedBook()

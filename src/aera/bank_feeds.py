@@ -1,5 +1,6 @@
 """Consent-scoped, review-only bank-feed synchronization records."""
 from dataclasses import dataclass
+from types import MappingProxyType
 from .provenance import content_hash
 
 
@@ -20,6 +21,11 @@ class BankFeedBook:
     def __init__(self):
         self._syncs = {}
         self._consents = {}
+        self._comparisons = []
+
+    @property
+    def discrepancy_history(self):
+        return tuple(self._comparisons)
 
     def grant_consent(self, *, provider, account_id, consent_id):
         if not all(isinstance(value, str) and value.strip()
@@ -86,6 +92,12 @@ class BankFeedBook:
         for transaction in self._transactions(transactions, "comparison"):
             current[transaction["id"]] = transaction
         old = {transaction["id"].strip(): transaction for transaction in prior.transactions}
-        return {"added": tuple(sorted(set(current) - set(old))),
-                "deleted": tuple(sorted(set(old) - set(current))),
-                "changed": tuple(sorted(key for key in set(current) & set(old) if current[key] != old[key]))}
+        result = {"added": tuple(sorted(set(current) - set(old))),
+                  "deleted": tuple(sorted(set(old) - set(current))),
+                  "changed": tuple(sorted(key for key in set(current) & set(old)
+                                          if current[key] != old[key]))}
+        history = {"provider": prior.provider, "account_id": prior.account_id,
+                   "previous_sync_id": prior.sync_id, **result}
+        frozen = MappingProxyType(history)
+        self._comparisons.append(frozen)
+        return result

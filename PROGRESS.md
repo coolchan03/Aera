@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 bank-feed discrepancy history
+
+Bank-feed comparisons now retain immutable, account-scoped discrepancy history with provider and prior-sync provenance while preserving the existing comparison response shape. Regression coverage verifies added/deleted/changed evidence persists. Full verification passes 302 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 reconciliation completeness finalization
 
 Reconciliation finalization now accepts expected statement source IDs, persists missing-source evidence on the immutable result, and marks incomplete statements distinctly from balance differences. Existing callers remain compatible. Full verification passes 302 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
