@@ -69,6 +69,18 @@ class ArApBook:
                      for document_id, source_id, amount in self._payments)
 
     @property
+    def settlement_history(self):
+        """Return settlement and reversal lineage for review/export consumers."""
+        events = [{"action": "settled", "document_id": document_id,
+                   "source_id": source_id, "amount": amount,
+                   "fee": _format(self._fees.get(source_id, Decimal("0"))),
+                   "type": self._settlement_types.get(source_id, "payment")}
+                  for document_id, source_id, amount in self._payments]
+        events.extend({"action": "reversed", **dict(self._reversals[key])}
+                      for key in self._reversals)
+        return tuple(dict(event) for event in events)
+
+    @property
     def reversals(self):
         return tuple(dict(self._reversals[key]) for key in sorted(self._reversals))
 

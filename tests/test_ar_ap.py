@@ -209,6 +209,16 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.reverse_settlement("payment-source", "second-reversal")
 
+    def test_settlement_history_unifies_settlement_and_reversal_lineage(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-HISTORY", "customer-1", "100.00")
+        book.apply_refund("INV-HISTORY", "10.00", "refund-source", fee="1.00")
+        book.reverse_settlement("refund-source", "refund-reversal")
+        self.assertEqual([event["action"] for event in book.settlement_history],
+                         ["settled", "reversed"])
+        self.assertEqual(book.settlement_history[0]["type"], "refund")
+        self.assertEqual(book.settlement_history[1]["reversal_source_id"], "refund-reversal")
+
     def test_reversal_sources_cannot_be_reused_by_later_settlements(self):
         book = ArApBook()
         book.add_document("invoice", "INV-SOURCE", "customer-1", "100.00")
