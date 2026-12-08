@@ -219,6 +219,7 @@ class PayrollFiling:
     reason: str | None = None
     source_id: str | None = None
     corrects_filing_id: str | None = None
+    coverage_source_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -323,6 +324,7 @@ class PayrollFilingBook:
                 raise PayrollError("A correction already exists for this filing.")
         elif filing_identity in self._filing_keys:
             raise PayrollError("A filing already exists for this form, jurisdiction, and period.")
+        coverage_source = None
         if supported:
             if not isinstance(rule_id, str) or not rule_id.strip():
                 raise PayrollError("Supported filings require an effective rule ID.")
@@ -331,6 +333,7 @@ class PayrollFilingBook:
                                                  on=period_start)
                 if rule_id.strip() != coverage.version:
                     raise PayrollError("Filing rule ID does not match evidenced statutory coverage.")
+                coverage_source = coverage.source_id
             status, filing_reason = "prepared", None
             effective_rule = rule_id.strip()
         else:
@@ -340,7 +343,7 @@ class PayrollFilingBook:
             effective_rule = None
         filing = PayrollFiling(filing_key, form.strip(), jurisdiction.strip(),
                                period_start, period_end, effective_rule, status,
-                               filing_reason, source_key, correction_key)
+                               filing_reason, source_key, correction_key, coverage_source)
         self._filings[filing.filing_id] = filing
         self._filing_keys.add(filing_identity)
         if source_key is not None:

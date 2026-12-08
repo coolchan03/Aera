@@ -110,6 +110,7 @@ class PayrollTests(unittest.TestCase):
             period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
             rule_id="2026-Q4", supported=True, coverage_book=coverage)
         self.assertEqual(filing.rule_id, "2026-Q4")
+        self.assertEqual(filing.coverage_source_id, "irs-941-2026-q4")
         with self.assertRaises(PayrollError):
             PayrollFilingBook().prepare(
                 filing_id="filing-no-coverage", form="941", jurisdiction="US-Federal",
