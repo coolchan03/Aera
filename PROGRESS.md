@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 sales-tax jurisdiction normalization
 
-Normalized and validated sales-tax jurisdictions at calculation and filing boundaries so trimmed rule/nexus records are found consistently and filing duplicate detection uses one canonical key. Regression coverage verifies whitespace-normalized calculation and filing behavior. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Normalized and validated sales-tax jurisdictions at calculation and filing boundaries so trimmed rule/nexus records are found consistently and filing duplicate detection uses one canonical key. Regression coverage verifies whitespace-normalized calculation and filing behavior. Full verification passes 232 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 loan payment integrity
 
