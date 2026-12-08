@@ -5,6 +5,7 @@ from html import escape
 import io
 import json
 import re
+from datetime import date
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
@@ -309,6 +310,19 @@ def verify_package(package):
                     not isinstance(manifest["notes"], list) or
                     any(not isinstance(note, str) for note in manifest["notes"])):
                 raise ValueError("Report package manifest metadata is invalid.")
+            for key in ("period_start", "period_end"):
+                if manifest[key] is not None and not isinstance(manifest[key], str):
+                    raise ValueError("Report package period metadata is invalid.")
+            if manifest["period_start"] is not None or manifest["period_end"] is not None:
+                if manifest["period_start"] is None or manifest["period_end"] is None:
+                    raise ValueError("Report package period metadata is incomplete.")
+                try:
+                    start = date.fromisoformat(manifest["period_start"])
+                    end = date.fromisoformat(manifest["period_end"])
+                except ValueError as error:
+                    raise ValueError("Report package period metadata is invalid.") from error
+                if start > end:
+                    raise ValueError("Report package period metadata is reversed.")
             files = manifest.get("files")
             if not isinstance(files, dict) or not files:
                 raise ValueError("Report package file hashes are missing.")

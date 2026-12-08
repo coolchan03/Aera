@@ -135,6 +135,20 @@ class ReportExportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_package(rewritten.getvalue())
 
+    def test_package_verifier_rejects_reversed_period_metadata(self):
+        original = export_package(self.report)
+        rewritten = BytesIO()
+        with ZipFile(BytesIO(original)) as source, ZipFile(rewritten, "w", ZIP_DEFLATED) as target:
+            for name in source.namelist():
+                content = source.read(name)
+                if name == "manifest.json":
+                    manifest = json.loads(content)
+                    manifest["period_start"], manifest["period_end"] = "2027-01-01", "2026-01-01"
+                    content = json.dumps(manifest).encode("utf-8")
+                target.writestr(name, content)
+        with self.assertRaises(ValueError):
+            verify_package(rewritten.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
