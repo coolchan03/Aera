@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import re
+from types import MappingProxyType
 
 
 class ReportError(ValueError):
@@ -23,6 +24,14 @@ def _money(value):
 
 def _fmt(value):
     return format(value, "f")
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
 
 
 def safe_ratio(numerator, denominator):
@@ -112,5 +121,7 @@ class ReportEngine:
                     raise ReportError("Unsupported cash-flow classification.")
                 cash_flow[row.cash_flow_class] = _fmt(
                     Decimal(cash_flow.get(row.cash_flow_class, "0")) + amount)
-        return ReportSnapshot(basis, generation, book_hash, trial, income, cash_flow, balance_sheet,
-                               tuple(general_ledger), annual_columns, monthly_columns, quarterly_columns)
+        return ReportSnapshot(basis, generation, book_hash, _freeze(trial), _freeze(income),
+                               _freeze(cash_flow), _freeze(balance_sheet),
+                               tuple(_freeze(row) for row in general_ledger), _freeze(annual_columns),
+                               _freeze(monthly_columns), _freeze(quarterly_columns))

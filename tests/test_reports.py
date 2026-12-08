@@ -74,6 +74,14 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             ReportEngine().build(rows, basis="accrual", generation=1, book_hash="a" * 64)
 
+    def test_report_snapshot_values_are_immutable(self):
+        rows = (SourcePosting("cash", "ASSET", "1.00", date(2026, 1, 1), "x", "cash"),)
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
+        with self.assertRaises(TypeError):
+            report.trial_balance["cash"] = "2.00"
+        with self.assertRaises(TypeError):
+            report.general_ledger[0]["amount"] = "2.00"
+
 
 if __name__ == "__main__":
     unittest.main()
