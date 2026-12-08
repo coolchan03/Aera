@@ -98,6 +98,14 @@ class ImportInbox:
         self._batches.append(batch)
         return batch
 
+    def import_clipboard(self, source_name: str, text: str) -> ImportBatch:
+        """Parse tabular clipboard text as CSV while retaining clipboard provenance."""
+        batch = self.import_csv(source_name, text)
+        source = replace(batch.source, source_type="clipboard")
+        clipboard_batch = replace(batch, source=source)
+        self._batches[-1] = clipboard_batch
+        return clipboard_batch
+
     def import_qif(self, source_name: str, text: str) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(text, str) or not text:
             raise ValueError("A QIF source name and content are required.")

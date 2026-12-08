@@ -16,6 +16,13 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(batch.rows[0].values["description"], "Coffee")
         self.assertEqual(len(batch.source.content_hash), 64)
 
+    def test_clipboard_import_is_review_only_and_provenance_distinct(self):
+        batch = ImportInbox().import_clipboard(
+            "clipboard-2026-12-07", "date,description,amount\n2026-12-01,Coffee,-4.25\n")
+        self.assertEqual(batch.status, ImportStatus.REVIEW)
+        self.assertEqual(batch.source.source_type, "clipboard")
+        self.assertEqual(batch.rows[0].values["description"], "Coffee")
+
     def test_duplicate_source_is_not_imported_twice(self):
         inbox = ImportInbox()
         first = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,4\n")

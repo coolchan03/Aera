@@ -54,7 +54,7 @@ def parser():
     info.add_argument("--native", action="store_true")
     import_preview = actions.add_parser("import-preview", help="Parse an import source into review-only rows.")
     import_preview.add_argument("source")
-    import_preview.add_argument("--format", choices=("csv", "xlsx", "qif", "ofx", "qfx", "qbo", "iif"), required=True)
+    import_preview.add_argument("--format", choices=("csv", "clipboard", "xlsx", "qif", "ofx", "qfx", "qbo", "iif"), required=True)
     rename = actions.add_parser("rename", help="Rename a company without changing its native payload.")
     rename.add_argument("path")
     rename.add_argument("name")
