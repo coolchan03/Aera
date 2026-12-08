@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 mileage source reuse guard
+
+Mileage trips now reject duplicate source IDs within a trip and reuse of a source across trips, closing a source-lineage and double-counting gap while preserving the existing separate actual-expense guard. Regression coverage verifies both failure paths. Full verification passes 366 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 sales-tax filing amendments
 
 Sales-tax filings now support explicit amendments that validate the current filing source, retain the original record in filing history, and expose the correction link on the replacement filing. Regression coverage verifies preservation and linkage. Full verification passes 365 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

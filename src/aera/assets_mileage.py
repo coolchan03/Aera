@@ -211,6 +211,7 @@ class MileageRegister:
     def __init__(self):
         self._trips = {}
         self._expense_sources = set()
+        self._trip_sources = set()
         self._actual_expenses = {}
 
     @property
@@ -295,14 +296,19 @@ class MileageRegister:
                 any(not isinstance(source, str) or not source.strip() for source in source_record_ids)):
             raise ValidationError("Trip source record IDs must be nonempty strings.")
         normalized_sources = tuple(source.strip() for source in source_record_ids)
+        if len(set(normalized_sources)) != len(normalized_sources):
+            raise ValidationError("Trip source record IDs must be unique within a trip.")
         if any(source in self._expense_sources for source in normalized_sources):
             raise ValidationError("An expense source cannot also support a mileage deduction.")
+        if any(source in self._trip_sources for source in normalized_sources):
+            raise ValidationError("A mileage source cannot support multiple trips.")
         if trip.trip_id in self._trips:
             raise ValidationError("Trip ID already exists.")
         self._trips[trip.trip_id] = MileageTrip(
             trip.trip_id, trip.vehicle_id, trip.trip_date, trip.purpose, trip.distance,
             trip.distance_unit, trip.business_purpose, normalized_sources,
             trip.odometer_start, trip.odometer_end)
+        self._trip_sources.update(normalized_sources)
         return self._trips[trip.trip_id]
 
     def annual_summary(self, vehicle_id, year):

@@ -53,6 +53,21 @@ class AssetMileageTests(unittest.TestCase):
                 business_purpose="Client visit", source_record_ids=("",),
             )
 
+    def test_mileage_sources_cannot_be_reused_across_trips_or_within_one_trip(self):
+        register = MileageRegister()
+        vehicle = str(uuid4())
+        trip_values = dict(vehicle_id=vehicle, trip_date=date(2026, 2, 1),
+                           purpose="business", distance="1", distance_unit="mile",
+                           business_purpose="Client visit", source_record_ids=("trip-source",))
+        register.record_trip(trip_id=str(uuid4()), **trip_values)
+        with self.assertRaises(ValidationError):
+            register.record_trip(trip_id=str(uuid4()), **trip_values)
+        with self.assertRaises(ValidationError):
+            register.record_trip(trip_id=str(uuid4()), vehicle_id=vehicle,
+                                 trip_date=date(2026, 2, 2), purpose="business", distance="1",
+                                 distance_unit="mile", business_purpose="Client visit",
+                                 source_record_ids=("duplicate", " duplicate "))
+
     def test_straight_line_book_depreciation_is_explicit(self):
         register = AssetRegister()
         asset = register.add_asset(
