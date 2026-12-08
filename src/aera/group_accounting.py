@@ -16,7 +16,14 @@ def _money(value, label):
         number = Decimal(value)
     except InvalidOperation as error:
         raise GroupAccountingError(f"{label} is invalid.") from error
-    if not number.is_finite() or number < 0:
+    if not number.is_finite():
+        raise GroupAccountingError(f"{label} must be finite.")
+    return number
+
+
+def _nonnegative(value, label):
+    number = _money(value, label)
+    if number < 0:
         raise GroupAccountingError(f"{label} must be nonnegative and finite.")
     return number
 
@@ -73,7 +80,7 @@ class GroupAccountingBook:
         if not isinstance(currency, str) or len(currency.strip()) != 3 or not currency.strip().isupper():
             raise GroupAccountingError("Intercompany currency must be an uppercase ISO code.")
         entry = IntercompanyEntry(entry_key, source_entity_key, target_entity_key,
-                                  format(_money(amount, "Amount"), "f"),
+                                  format(_nonnegative(amount, "Amount"), "f"),
                                   currency.strip(), entry_date, source_key)
         self._entries[entry_key] = entry
         self._sources.add(source_key)
@@ -133,7 +140,7 @@ class GroupAccountingBook:
                     not item["account"].strip() or not isinstance(item["source_id"], str) or
                     not item["source_id"].strip()):
                 raise GroupAccountingError("Eliminations require approved source-backed records.")
-            value = _money(item["amount"], "Elimination amount")
+            value = _nonnegative(item["amount"], "Elimination amount")
             account = item["account"].strip()
             if account not in totals:
                 raise GroupAccountingError("Elimination account is absent from constituent books.")

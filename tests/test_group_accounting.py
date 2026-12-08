@@ -68,6 +68,11 @@ class GroupAccountingTests(unittest.TestCase):
             GroupAccountingBook().consolidate({" entity-a ": {"cash": "1.00"},
                                                "entity-a": {"cash": "2.00"}})
 
+    def test_consolidation_retains_signed_constituent_balances(self):
+        result = GroupAccountingBook().consolidate(
+            {"entity-a": {"accounts-payable": "-125.00", "cash": "50.00"}})
+        self.assertEqual(result["accounts"]["accounts-payable"], "-125.00")
+
     def test_intercompany_source_ids_cannot_be_reused(self):
         book = GroupAccountingBook()
         book.record("ic-1", "entity-a", "entity-b", "100.00", "USD", date(2026, 12, 1), "source-a")
