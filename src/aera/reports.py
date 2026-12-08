@@ -33,6 +33,7 @@ class SourcePosting:
     posted_on: date
     source_id: str
     basis: str
+    cash_flow_class: str | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class ReportSnapshot:
     book_hash: str
     trial_balance: dict
     income_summary: dict
+    cash_flow_summary: dict
 
 
 class ReportEngine:
@@ -54,6 +56,7 @@ class ReportEngine:
             raise ReportError("Book hash must be lowercase SHA-256.")
         trial = {}
         income = {}
+        cash_flow = {}
         for row in rows:
             if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
                 raise ReportError("Report rows must be source postings.")
@@ -65,4 +68,9 @@ class ReportEngine:
             trial[row.account_id] = _fmt(Decimal(trial.get(row.account_id, "0")) + amount)
             if row.account_type in {"INCOME", "EXPENSE"}:
                 income[row.account_id] = _fmt(Decimal(income.get(row.account_id, "0")) + amount)
-        return ReportSnapshot(basis, generation, book_hash, trial, income)
+            if row.cash_flow_class is not None:
+                if row.cash_flow_class not in {"operating", "investing", "financing"}:
+                    raise ReportError("Unsupported cash-flow classification.")
+                cash_flow[row.cash_flow_class] = _fmt(
+                    Decimal(cash_flow.get(row.cash_flow_class, "0")) + amount)
+        return ReportSnapshot(basis, generation, book_hash, trial, income, cash_flow)

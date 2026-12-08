@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 cash-flow reporting continuation
+
+Added an explicit cash-flow classification to source postings and a deterministic cash-flow summary on report snapshots. Only rows explicitly classified as operating, investing, or financing contribute; unknown classifications fail closed, avoiding inferred cash treatment from account names alone.
+
+Verification: focused report/export tests passed (7); full discovery suite passed (174 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 sales-tax nexus continuation
 
 Added explicit effective-dated sales-tax nexus evidence. Calculations can require nexus and fail closed when no evidence source is effective for the calculation date; existing rule-only calculations remain backward compatible, and nexus records retain their source IDs.

@@ -16,6 +16,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.generation, 4)
         self.assertEqual(report.basis, "accrual")
 
+    def test_cash_flow_summary_requires_explicit_cash_flow_classification(self):
+        rows = (
+            SourcePosting("cash", "ASSET", "100.00", date(2026, 1, 1), "cash", "accrual", "operating"),
+            SourcePosting("equipment", "ASSET", "-25.00", date(2026, 1, 2), "buy", "accrual", "investing"),
+        )
+        report = ReportEngine().build(rows, basis="accrual", generation=1, book_hash="a" * 64)
+        self.assertEqual(report.cash_flow_summary["operating"], "100.00")
+        self.assertEqual(report.cash_flow_summary["investing"], "-25.00")
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):
