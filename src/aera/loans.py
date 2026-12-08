@@ -61,6 +61,8 @@ class LoanSchedule:
         if not isinstance(effective_on, date) or not isinstance(source_id, str) or not source_id.strip():
             raise LoanError("Rate effective date and source ID are required.")
         rate = _decimal(annual_rate_percent, "Annual rate")
+        if any(record["effective_on"] == effective_on for record in self._rate_history):
+            raise LoanError("A rate is already recorded for this effective date.")
         record = {"effective_on": effective_on, "annual_rate_percent": _format(rate),
                   "source_id": source_id.strip()}
         self._rate_history.append(record)
