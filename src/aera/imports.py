@@ -5,13 +5,18 @@ import csv
 import io
 from types import MappingProxyType
 
-from .provenance import Availability, SourceRecord, canonical_json, content_hash
+from .provenance import Availability, SourceRecord, content_hash
 from datetime import datetime, timezone
 
 
 class ImportStatus(str, Enum):
     REVIEW = "review"
     DUPLICATE = "duplicate"
+
+
+class ImportDecision(str, Enum):
+    ACCEPT = "accept"
+    REJECT = "reject"
 
 
 @dataclass(frozen=True)
@@ -28,14 +33,41 @@ class ImportBatch:
     status: ImportStatus
 
 
+@dataclass(frozen=True)
+class RowDecision:
+    source_hash: str
+    row_hash: str
+    action: ImportDecision
+    actor: str
+
+
 class ImportInbox:
     def __init__(self):
         self._batches = []
         self._source_hashes = set()
+        self._decisions = []
 
     @property
     def batches(self):
         return tuple(self._batches)
+
+    @property
+    def decisions(self):
+        return tuple(self._decisions)
+
+    def review_row(self, source_hash: str, row_hash: str,
+                   action: ImportDecision, actor: str) -> RowDecision:
+        if not isinstance(action, ImportDecision):
+            raise ValueError("An explicit import decision is required.")
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("A nonempty review actor is required.")
+        batch = next((batch for batch in self._batches
+                      if batch.source.content_hash == source_hash), None)
+        if batch is None or not any(row.row_hash == row_hash for row in batch.rows):
+            raise ValueError("The requested import row was not found.")
+        decision = RowDecision(source_hash, row_hash, action, actor.strip())
+        self._decisions.append(decision)
+        return decision
 
     def import_csv(self, source_name: str, text: str) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip():

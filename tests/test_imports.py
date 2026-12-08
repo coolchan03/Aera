@@ -1,6 +1,6 @@
 import unittest
 
-from aera.imports import ImportInbox, ImportStatus
+from aera.imports import ImportDecision, ImportInbox, ImportStatus
 
 
 class ImportInboxTests(unittest.TestCase):
@@ -26,6 +26,17 @@ class ImportInboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inbox.import_csv("bank.csv", "date,amount\n2026-12-01\n")
         self.assertEqual(inbox.batches, ())
+
+    def test_row_review_requires_actor_and_records_explicit_decision(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,4\n")
+        decision = inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
+                                    ImportDecision.ACCEPT, "reviewer")
+        self.assertEqual(decision.action, ImportDecision.ACCEPT)
+        self.assertEqual(decision.actor, "reviewer")
+        with self.assertRaises(ValueError):
+            inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
+                             ImportDecision.REJECT, " ")
 
 
 if __name__ == "__main__":
