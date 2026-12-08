@@ -26,6 +26,7 @@ class TaxRule:
     rule_id: str
     rate_percent: str
     effective_on: date
+    source_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -94,7 +95,7 @@ class SalesTaxBook:
         self._sources.add(source_key)
         return nexus
 
-    def add_rule(self, jurisdiction, rule_id, rate_percent, effective_on):
+    def add_rule(self, jurisdiction, rule_id, rate_percent, effective_on, source_id=None):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(rule_id, str) or not rule_id.strip():
             raise TaxRuleError("Jurisdiction and rule ID are required.")
         if not isinstance(effective_on, date):
@@ -102,6 +103,8 @@ class SalesTaxBook:
         rate = _decimal(rate_percent, "Rate")
         if rate > 100:
             raise TaxRuleError("Rate cannot exceed 100 percent.")
+        if source_id is not None and (not isinstance(source_id, str) or not source_id.strip()):
+            raise TaxRuleError("Tax rule source ID must be nonempty when supplied.")
         jurisdiction_key = jurisdiction.strip()
         rule_key = rule_id.strip()
         if any(item.rule_id == f"{jurisdiction_key}:{rule_key}"
@@ -109,9 +112,15 @@ class SalesTaxBook:
             raise TaxRuleError("Tax rule ID already exists for this jurisdiction.")
         if any(item.effective_on == effective_on for item in self._rules.get(jurisdiction_key, ())):
             raise TaxRuleError("A tax rule already exists for this jurisdiction and effective date.")
-        rule = TaxRule(jurisdiction_key, f"{jurisdiction_key}:{rule_key}", rate_percent, effective_on)
+        source_key = source_id.strip() if isinstance(source_id, str) else None
+        if source_key is not None and source_key in self._sources:
+            raise TaxRuleError("Tax source ID was already recorded.")
+        rule = TaxRule(jurisdiction_key, f"{jurisdiction_key}:{rule_key}", rate_percent,
+                       effective_on, source_key)
         self._rules.setdefault(rule.jurisdiction, []).append(rule)
         self._rules[rule.jurisdiction].sort(key=lambda item: item.effective_on)
+        if source_key is not None:
+            self._sources.add(source_key)
         return rule
 
     def calculate(self, jurisdiction, taxable_amount, on_date, *, exemption_reason=None,

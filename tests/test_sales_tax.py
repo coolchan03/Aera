@@ -81,6 +81,13 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.add_nexus(" TX ", date(2026, 1, 1), "nexus-2")
 
+    def test_tax_rule_can_retain_unique_source_evidence(self):
+        book = SalesTaxBook()
+        rule = book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1), "rule-source-1")
+        self.assertEqual(rule.source_id, "rule-source-1")
+        with self.assertRaises(TaxRuleError):
+            book.add_rule("CA", "2026-01", "8.25", date(2026, 1, 1), "rule-source-1")
+
 
 if __name__ == "__main__":
     unittest.main()
