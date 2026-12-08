@@ -146,7 +146,8 @@ class AssetRegister:
         return attribute
 
     def book_depreciation(self, asset_id, as_of, useful_life_months, salvage_value):
-        asset = self._assets.get(asset_id)
+        identity = _uuid(asset_id, "Asset ID")
+        asset = self._assets.get(identity)
         if asset is None or not asset.depreciable or asset.placed_in_service_date is None:
             raise ValidationError("A depreciable asset with a service date is required.")
         if not isinstance(as_of, date) or as_of < asset.placed_in_service_date:
@@ -172,10 +173,11 @@ class AssetRegister:
                 "useful_life_months": useful_life_months}
 
     def dispose(self, asset_id, disposal_date, proceeds, book_basis):
-        asset = self._assets.get(asset_id)
+        identity = _uuid(asset_id, "Asset ID")
+        asset = self._assets.get(identity)
         if asset is None:
             raise ValidationError("Asset was not found.")
-        if asset_id in self._disposals:
+        if identity in self._disposals:
             raise ValidationError("Asset was already disposed.")
         if not isinstance(disposal_date, date) or asset.placed_in_service_date is not None and disposal_date < asset.placed_in_service_date:
             raise ValidationError("Disposal date is invalid.")
@@ -185,7 +187,7 @@ class AssetRegister:
         result = {"asset_id": asset.asset_id, "disposal_date": disposal_date.isoformat(),
                 "proceeds": format(proceeds_value, "f"), "book_basis": format(basis_value, "f"),
                 "gain_or_loss": format(gain_or_loss, "f")}
-        self._disposals[asset_id] = result
+        self._disposals[identity] = result
         return dict(result)
 
     @property

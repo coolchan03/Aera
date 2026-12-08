@@ -157,6 +157,19 @@ class AssetMileageTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00")
 
+    def test_asset_lifecycle_lookups_canonicalize_uuid_ids(self):
+        register = AssetRegister()
+        asset = register.add_asset(
+            asset_id=str(uuid4()), acquisition_date=date(2026, 1, 1),
+            placed_in_service_date=date(2026, 1, 1), depreciable=True,
+            classification_reason=None, cost="1200.00", business_use_percent="100",
+            source_record_ids=())
+        compact_upper = asset.asset_id.replace("-", "").upper()
+        self.assertEqual(register.book_depreciation(compact_upper, date(2026, 1, 31), 12, "0")['asset_id'],
+                         asset.asset_id)
+        self.assertEqual(register.dispose(compact_upper, date(2026, 12, 31), "1", "1")["asset_id"],
+                         asset.asset_id)
+
     def test_asset_retains_improvements_and_year_specific_tax_attributes(self):
         register = AssetRegister()
         asset = register.add_asset(
