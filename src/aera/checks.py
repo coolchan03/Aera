@@ -85,7 +85,8 @@ class CheckBook:
 
     def positive_pay(self):
         return tuple(MappingProxyType(dict(self._checks[number]))
-                     for number in sorted(self._checks))
+                     for number in sorted(self._checks)
+                     if self._checks[number]["status"] != "void")
 
     def checks(self):
         return tuple(MappingProxyType(dict(self._checks[number]))

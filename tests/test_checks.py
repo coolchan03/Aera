@@ -33,6 +33,13 @@ class CheckTests(unittest.TestCase):
         with self.assertRaises(CheckError):
             book.mark("1001", "cleared", "actor-2", "late")
 
+    def test_positive_pay_excludes_void_checks(self):
+        book = CheckBook()
+        book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
+        book.issue("1002", "vendor-2", "25.00", "invoice-2", "actor-1")
+        book.mark("1002", "void", "actor-2", "duplicate")
+        self.assertEqual([item["number"] for item in book.positive_pay()], ["1001"])
+
     def test_check_source_ids_are_unique_and_identifiers_are_validated(self):
         book = CheckBook()
         book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")

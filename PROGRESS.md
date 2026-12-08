@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 positive-pay void filtering
+
+Positive-pay output now excludes checks explicitly marked void while retaining issued and cleared checks, preventing void instruments from being sent to a payment processor. Regression coverage verifies the export boundary. Full verification passes 370 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 authorized attachment content retrieval
 
 Attachment records now retain their original bytes behind metadata-only public records and expose an authorization-aware content-read path for backup/export workflows. Missing and malformed attachment IDs fail closed, and company scope is honored when permissions are supplied. Regression coverage verifies retrieval and lookup failure. Full verification passes 369 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
