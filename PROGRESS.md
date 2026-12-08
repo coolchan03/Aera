@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 Taxora transfer hash verification
+
+Taxora transfer packages now have a fail-closed verifier for the embedded canonical content hash, in addition to the hash builder. Regression coverage verifies valid packages and tampered-content rejection. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 report snapshot comparisons
 
 ReportEngine now compares snapshots by account with exact-decimal changes, requiring shared basis and period identity before comparison. Regression coverage verifies account deltas and mismatched-identity rejection. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

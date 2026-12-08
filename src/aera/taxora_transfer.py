@@ -28,6 +28,15 @@ def transfer_hash(package):
     return hashlib.sha256(encoded).hexdigest()
 
 
+def verify_transfer_hash(package):
+    if not isinstance(package, dict) or not isinstance(package.get("transfer_sha256"), str):
+        raise TransferError("Transfer package hash is missing.")
+    expected = transfer_hash(package)
+    if package["transfer_sha256"] != expected:
+        raise TransferError("Transfer package hash does not match its content.")
+    return True
+
+
 def _uuid(value, label):
     try:
         return str(UUID(value))
