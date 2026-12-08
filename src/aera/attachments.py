@@ -15,6 +15,7 @@ class Attachment:
     name: str
     content_hash: str
     transaction_id: str
+    company_id: str | None = None
 
 
 class AttachmentBook:
@@ -33,7 +34,9 @@ class AttachmentBook:
                 permissions.authorize("view_attachments")
             else:
                 permissions.authorize("view_attachments", company_id=company_id)
-        return tuple(sorted(self._items.values(), key=lambda item: item.attachment_id))
+        items = self._items.values() if company_id is None else (
+            item for item in self._items.values() if item.company_id == company_id)
+        return tuple(sorted(items, key=lambda item: item.attachment_id))
 
     def add(self, kind, name, content, transaction_id, *, permissions=None, company_id=None):
         if permissions is not None:
@@ -50,7 +53,9 @@ class AttachmentBook:
         digest = hashlib.sha256(content).hexdigest()
         if digest in self._hashes:
             raise AttachmentError("Attachment content was already recorded.")
-        item = Attachment(str(uuid4()), kind.strip(), name.strip(), digest, transaction_id.strip())
+        bound_company = company_id.strip() if isinstance(company_id, str) and company_id.strip() else None
+        item = Attachment(str(uuid4()), kind.strip(), name.strip(), digest, transaction_id.strip(),
+                          bound_company)
         self._items[item.attachment_id] = item
         self._content[item.attachment_id] = bytes(content)
         self._hashes.add(digest)
@@ -67,6 +72,9 @@ class AttachmentBook:
         key = attachment_id.strip()
         if key not in self._items:
             raise AttachmentError("Attachment was not found.")
+        item = self._items[key]
+        if company_id is not None and item.company_id != company_id:
+            raise AttachmentError("Attachment is not in the requested company scope.")
         return self._content[key]
 
     def for_transaction(self, transaction_id, *, permissions=None, company_id=None):
@@ -79,5 +87,6 @@ class AttachmentBook:
             raise AttachmentError("Transaction ID is required.")
         key = transaction_id.strip()
         return tuple(sorted((item for item in self._items.values()
-                             if item.transaction_id == key),
+                             if item.transaction_id == key and
+                             (company_id is None or item.company_id == company_id)),
                            key=lambda item: item.attachment_id))

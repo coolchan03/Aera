@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 company-bound attachments
+
+Attachments can now retain an optional owning company ID, and scoped listing, transaction lookup, and content retrieval filter or reject records outside the requested company. Existing unbound attachment callers remain compatible. Regression coverage verifies company-bound reads. Full verification passes 373 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 Taxora approval company binding
 
 Taxora adjustment approval now binds authorization to the proposal’s embedded company identity and rejects an explicit company-scope override that does not match it. Regression coverage verifies the cross-company override is rejected while existing scoped approval behavior remains intact. Full verification passes 372 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

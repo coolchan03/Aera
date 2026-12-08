@@ -70,6 +70,17 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(AttachmentError):
             book.content("missing")
 
+    def test_attachment_reads_filter_by_bound_company(self):
+        book = AttachmentBook()
+        item = book.add("receipt", "receipt.pdf", b"company-one", "txn-1",
+                        company_id="company-1")
+        book.add("receipt", "other.pdf", b"company-two", "txn-1",
+                 company_id="company-2")
+        self.assertEqual(book.list(company_id="company-1"), (item,))
+        self.assertEqual(book.for_transaction("txn-1", company_id="company-1"), (item,))
+        with self.assertRaises(AttachmentError):
+            book.content(item.attachment_id, company_id="company-2")
+
 
 if __name__ == "__main__":
     unittest.main()
