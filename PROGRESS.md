@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 lease identifier normalization
+
+Lease payment, modification, termination, summary, lifecycle, and history lookups now normalize lease IDs consistently with lease creation. Regression coverage verifies whitespace-normalized payment lookup. Full verification passes 374 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 attachment read-scope validation
 
 Attachment listing, transaction lookup, and content reads now reject blank company-scope arguments instead of silently returning empty results. Regression coverage verifies malformed scope rejection. Full verification passes 374 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -39,6 +39,12 @@ class LeaseBook:
         self._terminations = {}
         self._sources = set()
 
+    @staticmethod
+    def _lease_key(lease_id):
+        if not isinstance(lease_id, str) or not lease_id.strip():
+            raise LeaseError("Lease ID is required.")
+        return lease_id.strip()
+
     @property
     def leases(self):
         return tuple(self._leases[key] for key in sorted(self._leases))
@@ -78,6 +84,7 @@ class LeaseBook:
         return record
 
     def add_payment(self, lease_id, payment_date, amount, source_id):
+        lease_id = self._lease_key(lease_id)
         lease = self._leases.get(lease_id)
         if lease is None:
             raise LeaseError("Lease was not found.")
@@ -99,6 +106,7 @@ class LeaseBook:
         return row
 
     def modify(self, lease_id, effective_on, source_id, reason):
+        lease_id = self._lease_key(lease_id)
         lease = self._leases.get(lease_id)
         if lease is None:
             raise LeaseError("Lease was not found.")
@@ -122,6 +130,7 @@ class LeaseBook:
         return row
 
     def terminate(self, lease_id, terminated_on, source_id, reason):
+        lease_id = self._lease_key(lease_id)
         lease = self._leases.get(lease_id)
         if lease is None:
             raise LeaseError("Lease was not found.")
@@ -143,27 +152,32 @@ class LeaseBook:
         return row
 
     def payments(self, lease_id):
+        lease_id = self._lease_key(lease_id)
         if lease_id not in self._leases:
             raise LeaseError("Lease was not found.")
         return tuple(self._payments.get(lease_id, ()))
 
     def modifications(self, lease_id):
+        lease_id = self._lease_key(lease_id)
         if lease_id not in self._leases:
             raise LeaseError("Lease was not found.")
         return tuple(self._modifications.get(lease_id, ()))
 
     def termination(self, lease_id):
+        lease_id = self._lease_key(lease_id)
         if lease_id not in self._leases:
             raise LeaseError("Lease was not found.")
         return self._terminations.get(lease_id)
 
     def payment_summary(self, lease_id):
+        lease_id = self._lease_key(lease_id)
         rows = self.payments(lease_id)
         return {"lease_id": lease_id, "payment_count": len(rows),
                 "total_paid": format(sum((Decimal(row["amount"]) for row in rows), Decimal("0")), "f"),
                 "source_ids": tuple(row["source_id"] for row in rows)}
 
     def lifecycle(self, lease_id):
+        lease_id = self._lease_key(lease_id)
         lease = self._leases.get(lease_id)
         if lease is None:
             raise LeaseError("Lease was not found.")

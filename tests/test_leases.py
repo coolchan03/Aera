@@ -31,6 +31,7 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(book.termination("lease-1"), termination)
         self.assertEqual(len(book.lifecycle("lease-1")["payments"]), 1)
         self.assertEqual(book.payment_summary("lease-1")["total_paid"], "500.00")
+        self.assertEqual(book.payments(" lease-1 "), (payment,))
         with self.assertRaises(LeaseError):
             book.add_payment("lease-1", date(2026, 2, 1), "500.00", "payment-source")
         with self.assertRaises(LeaseError):
