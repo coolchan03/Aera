@@ -82,6 +82,7 @@ class GroupAccountingBook:
                 value = _money(amount, "Constituent amount")
                 totals[account.strip()] = totals.get(account.strip(), Decimal("0")) + value
         normalized_eliminations = []
+        elimination_sources = set()
         for item in eliminations:
             if (not isinstance(item, dict) or set(item) != {"account", "amount", "source_id", "approved"} or
                     item["approved"] is not True or not isinstance(item["account"], str) or
@@ -90,9 +91,13 @@ class GroupAccountingBook:
                 raise GroupAccountingError("Eliminations require approved source-backed records.")
             value = _money(item["amount"], "Elimination amount")
             account = item["account"].strip()
+            source_key = item["source_id"].strip()
+            if source_key in elimination_sources:
+                raise GroupAccountingError("Elimination source ID was already recorded.")
+            elimination_sources.add(source_key)
             totals[account] = totals.get(account, Decimal("0")) - value
             normalized_eliminations.append(MappingProxyType({"account": account, "amount": format(value, "f"),
-                                                             "source_id": item["source_id"].strip(), "approved": True}))
+                                                             "source_id": source_key, "approved": True}))
         return {"accounts": MappingProxyType({account: format(value, "f") for account, value in totals.items()}),
                 "eliminations": tuple(normalized_eliminations),
                 "entities": tuple(sorted(entity.strip() for entity in entity_accounts))}

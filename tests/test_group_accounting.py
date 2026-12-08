@@ -23,6 +23,10 @@ class GroupAccountingTests(unittest.TestCase):
         with self.assertRaises(GroupAccountingError):
             book.consolidate({"entity-a": {"cash": "1.00"}},
                              ({"account": "cash", "amount": "1.00", "source_id": "elim-2", "approved": False},))
+        with self.assertRaises(GroupAccountingError):
+            book.consolidate({"entity-a": {"cash": "2.00"}},
+                             ({"account": "cash", "amount": "1.00", "source_id": "elim-1", "approved": True},
+                              {"account": "cash", "amount": "1.00", "source_id": " elim-1 ", "approved": True}))
 
     def test_unmatched_or_incompatible_reciprocal_entries_fail_closed(self):
         book = GroupAccountingBook()

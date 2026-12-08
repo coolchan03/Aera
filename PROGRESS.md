@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 consolidation elimination uniqueness
+
+Added duplicate-source protection for approved consolidation eliminations so one source adjustment cannot be applied twice in a consolidated result. Regression coverage verifies whitespace-normalized reused elimination IDs fail closed. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 report account-type validation
 
 Added explicit `SourcePosting` account-type validation for asset, liability, equity, income, and expense categories. Unknown categories now fail at the source-record boundary instead of silently disappearing from report summaries. Full verification passes 255 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
