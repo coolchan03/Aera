@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 employee lifecycle controls
 
-Completed the payroll employee directory lifecycle by adding explicit `EmployeeBook.deactivate` and `get` operations with missing/already-inactive validation and regression coverage. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Completed the payroll employee directory lifecycle by adding explicit `EmployeeBook.deactivate` and `get` operations with missing/already-inactive validation and regression coverage. Full verification passes 220 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 payroll control correction
 
