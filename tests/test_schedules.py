@@ -1,5 +1,6 @@
 import unittest
 from datetime import date
+from types import MappingProxyType
 
 from aera.schedules import PrepaidSchedule, ScheduleError
 
@@ -48,8 +49,10 @@ class ScheduleTests(unittest.TestCase):
                             run_id="2026-01")
         self.assertEqual(schedule.balance, "90.00")
         self.assertEqual(schedule.release_history[0]["entry_id"], "release-1")
+        self.assertIsInstance(schedule.release_history[0], MappingProxyType)
         history = list(schedule.release_history)
-        history[0]["entry_id"] = "tampered"
+        with self.assertRaises(TypeError):
+            history[0]["entry_id"] = "tampered"
         self.assertEqual(schedule.release_history[0]["entry_id"], "release-1")
 
     def test_run_id_is_only_required_to_be_nonempty_when_supplied(self):

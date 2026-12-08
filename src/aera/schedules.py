@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from datetime import date
+from types import MappingProxyType
 
 
 class ScheduleError(ValueError):
@@ -52,7 +53,7 @@ class PrepaidSchedule:
 
     @property
     def release_history(self):
-        return tuple(dict(item) for item in self._release_history)
+        return tuple(MappingProxyType(dict(item)) for item in self._release_history)
 
     def record(self, *, entry_id, entry_date, kind, amount, source_id, run_id=None,
                reverses_entry_id=None):
