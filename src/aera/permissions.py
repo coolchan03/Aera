@@ -1,6 +1,7 @@
 """Explicit role-to-action authorization for sensitive accounting operations."""
 from dataclasses import dataclass
 from enum import Enum
+from types import MappingProxyType
 
 
 class PermissionDenied(PermissionError):
@@ -78,3 +79,66 @@ class UserPermissions:
             if self.role != Role.ADMIN and company_id.strip() not in self.company_ids:
                 raise PermissionDenied("User is not authorized for this company.")
         return True
+
+
+class PermissionBook:
+    """Admin-managed user roles and company scopes with retained changes."""
+
+    def __init__(self):
+        self._users = {}
+        self._history = []
+
+    @staticmethod
+    def _actor(actor):
+        if not isinstance(actor, UserPermissions):
+            raise PermissionDenied("An administrator identity is required.")
+        actor.authorize("manage_permissions")
+        return actor
+
+    @property
+    def users(self):
+        return tuple(self._users[key] for key in sorted(self._users))
+
+    @property
+    def history(self):
+        return tuple(MappingProxyType(dict(item)) for item in self._history)
+
+    def add(self, actor, user_id, role, company_ids=()):
+        self._actor(actor)
+        user = UserPermissions(user_id, role, company_ids)
+        if user.user_id in self._users:
+            raise ValueError("User permissions already exist.")
+        self._users[user.user_id] = user
+        self._history.append({"action": "added", "user_id": user.user_id,
+                              "actor_id": actor.user_id, "role": user.role.value,
+                              "company_ids": user.company_ids})
+        return user
+
+    def update(self, actor, user_id, role, company_ids=()):
+        self._actor(actor)
+        key = user_id.strip() if isinstance(user_id, str) else user_id
+        if key not in self._users:
+            raise ValueError("User permissions were not found.")
+        user = UserPermissions(key, role, company_ids)
+        self._users[key] = user
+        self._history.append({"action": "updated", "user_id": key,
+                              "actor_id": actor.user_id, "role": user.role.value,
+                              "company_ids": user.company_ids})
+        return user
+
+    def remove(self, actor, user_id):
+        self._actor(actor)
+        key = user_id.strip() if isinstance(user_id, str) else user_id
+        if key not in self._users:
+            raise ValueError("User permissions were not found.")
+        removed = self._users.pop(key)
+        self._history.append({"action": "removed", "user_id": key,
+                              "actor_id": actor.user_id, "role": removed.role.value,
+                              "company_ids": removed.company_ids})
+        return removed
+
+    def get(self, user_id):
+        key = user_id.strip() if isinstance(user_id, str) else user_id
+        if key not in self._users:
+            raise ValueError("User permissions were not found.")
+        return self._users[key]

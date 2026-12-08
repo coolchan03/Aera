@@ -1,6 +1,6 @@
 import unittest
 
-from aera.permissions import PermissionDenied, Role, UserPermissions
+from aera.permissions import PermissionBook, PermissionDenied, Role, UserPermissions
 
 
 class PermissionTests(unittest.TestCase):
@@ -41,6 +41,22 @@ class PermissionTests(unittest.TestCase):
     def test_admin_can_access_a_company_without_an_explicit_scope(self):
         self.assertTrue(UserPermissions("root", Role.ADMIN).authorize(
             "restore_backup", company_id="company-1"))
+
+    def test_permission_book_requires_admin_and_retains_user_history(self):
+        book = PermissionBook()
+        admin = UserPermissions("root", Role.ADMIN)
+        viewer = book.add(admin, "alice", Role.VIEWER, ("company-1",))
+        self.assertTrue(viewer.authorize("view", company_id="company-1"))
+        updated = book.update(admin, " alice ", Role.ACCOUNTANT, ("company-1", "company-2"))
+        self.assertEqual(updated.role, Role.ACCOUNTANT)
+        removed = book.remove(admin, "alice")
+        self.assertEqual(removed.user_id, "alice")
+        self.assertEqual([event["action"] for event in book.history],
+                         ["added", "updated", "removed"])
+        with self.assertRaises(TypeError):
+            book.history[0]["action"] = "changed"
+        with self.assertRaises(PermissionDenied):
+            book.add(UserPermissions("viewer", Role.VIEWER), "bob", Role.VIEWER)
 
 
 if __name__ == "__main__":
