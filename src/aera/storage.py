@@ -225,7 +225,9 @@ class CompanyStore:
         try:
             staged.write_bytes(raw)
             candidate = cls(staged)
-            candidate.read()
+            restored = candidate.read()
+            if company_id is not None and restored.metadata.get("company_id") != company_id:
+                raise CompanyFormatError("Backup company does not match the requested company.")
             _new_file(staged, store.path)
         finally:
             if staged.exists():
