@@ -96,6 +96,16 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.grouped_columns[("sales",)]["cash"], "10.00")
         self.assertEqual(report.grouped_columns[("support",)]["cash"], "20.00")
 
+    def test_grouped_columns_honor_custom_period_filter(self):
+        rows = (SourcePosting("cash", "ASSET", "10.00", date(2026, 1, 1), "jan",
+                              "cash", dimensions={"department": "sales"}),
+                SourcePosting("cash", "ASSET", "20.00", date(2026, 2, 1), "feb",
+                              "cash", dimensions={"department": "sales"}))
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64,
+                                      period_start=date(2026, 2, 1), period_end=date(2026, 2, 1),
+                                      group_by=("department",))
+        self.assertEqual(report.grouped_columns[("sales",)]["cash"], "20.00")
+
     def test_snapshot_ratio_is_exact_and_rejects_zero_denominator(self):
         rows = (SourcePosting("sales", "INCOME", "100.00", date(2026, 1, 1), "sales",
                               "cash"),

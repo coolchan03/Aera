@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 period-filtered report grouping
+
+Report grouped columns now apply the requested period filter before aggregation, preventing out-of-period postings from contaminating grouped custom-period reports. Regression coverage verifies the corrected result. Full verification passes 375 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 lease identifier normalization
 
 Lease payment, modification, termination, summary, lifecycle, and history lookups now normalize lease IDs consistently with lease creation. Regression coverage verifies whitespace-normalized payment lookup. Full verification passes 374 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

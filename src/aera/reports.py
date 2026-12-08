@@ -153,13 +153,13 @@ class ReportEngine:
                 raise ReportError("Report rows must be source postings.")
             if any(row.dimensions.get(key) != value for key, value in normalized_filters.items()):
                 continue
+            if period_start is not None and not (period_start <= row.posted_on <= period_end):
+                continue
             if normalized_group_by:
                 group_key = tuple(row.dimensions.get(key, "") for key in normalized_group_by)
                 group = grouped_columns.setdefault(group_key, {})
                 amount = _money(row.amount)
                 group[row.account_id] = _fmt(Decimal(group.get(row.account_id, "0")) + amount)
-            if period_start is not None and not (period_start <= row.posted_on <= period_end):
-                continue
             if row.source_id in seen_sources:
                 raise ReportError("Report source IDs must be unique.")
             seen_sources.add(row.source_id)
