@@ -94,7 +94,7 @@ class SalesTaxTests(unittest.TestCase):
                                       date(2027, 1, 31), "return-1")
         amended = book.amend_filing("TX", "2026-Q4", "110.00", "110.00",
                                     date(2027, 2, 15), "return-2",
-                                    corrects_source_id="return-1")
+                                    corrects_source_id=" return-1 ")
         self.assertEqual(amended.status, "paid")
         self.assertEqual(amended.corrects_source_id, "return-1")
         self.assertEqual(book.filings, (amended,))

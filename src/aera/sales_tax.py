@@ -185,7 +185,10 @@ class SalesTaxBook:
         original = self._filings.get(key)
         if original is None:
             raise TaxRuleError("Tax filing was not found.")
-        if corrects_source_id != original.source_id:
+        corrected_source = (corrects_source_id.strip()
+                            if isinstance(corrects_source_id, str)
+                            else corrects_source_id)
+        if corrected_source != original.source_id:
             raise TaxRuleError("Amendment must identify the current filing source.")
         if not isinstance(filed_on, date) or not isinstance(source_id, str) or not source_id.strip():
             raise TaxRuleError("Filing date and source ID are required.")
