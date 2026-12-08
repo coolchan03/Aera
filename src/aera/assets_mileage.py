@@ -175,7 +175,7 @@ class MileageRegister:
     def record_expense(self, source_id):
         if not isinstance(source_id, str) or not source_id.strip():
             raise ValidationError("Expense source ID is required.")
-        self._expense_sources.add(source_id)
+        self._expense_sources.add(source_id.strip())
 
     def record_actual_expense(self, source_id, expense_date, amount, category):
         if not isinstance(source_id, str) or not source_id.strip() or not isinstance(expense_date, date):
@@ -220,12 +220,19 @@ class MileageRegister:
                 raise ValidationError("Ending odometer cannot precede starting odometer.")
         if not isinstance(business_purpose, str) or not business_purpose.strip():
             raise ValidationError("Business purpose evidence is required.")
-        if any(source in self._expense_sources for source in source_record_ids):
+        if (not isinstance(source_record_ids, (tuple, list)) or
+                any(not isinstance(source, str) or not source.strip() for source in source_record_ids)):
+            raise ValidationError("Trip source record IDs must be nonempty strings.")
+        normalized_sources = tuple(source.strip() for source in source_record_ids)
+        if any(source in self._expense_sources for source in normalized_sources):
             raise ValidationError("An expense source cannot also support a mileage deduction.")
         if trip.trip_id in self._trips:
             raise ValidationError("Trip ID already exists.")
-        self._trips[trip.trip_id] = trip
-        return trip
+        self._trips[trip.trip_id] = MileageTrip(
+            trip.trip_id, trip.vehicle_id, trip.trip_date, trip.purpose, trip.distance,
+            trip.distance_unit, trip.business_purpose, normalized_sources,
+            trip.odometer_start, trip.odometer_end)
+        return self._trips[trip.trip_id]
 
     def annual_summary(self, vehicle_id, year):
         vehicle_id = _uuid(vehicle_id, "Vehicle ID")

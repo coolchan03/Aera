@@ -34,12 +34,23 @@ class AssetMileageTests(unittest.TestCase):
 
     def test_mileage_rejects_duplicate_expense_source(self):
         register = MileageRegister()
-        register.record_expense("expense-1")
+        register.record_expense(" expense-1 ")
         with self.assertRaises(ValidationError):
             register.record_trip(
                 trip_id=str(uuid4()), vehicle_id=str(uuid4()), trip_date=date(2026, 2, 1),
                 purpose="business", distance="12.5", distance_unit="mile",
                 business_purpose="Client visit", source_record_ids=("expense-1",),
+            )
+
+    def test_mileage_source_ids_must_be_nonempty_strings(self):
+        register = MileageRegister()
+        with self.assertRaises(ValidationError):
+            register.record_expense(" ")
+        with self.assertRaises(ValidationError):
+            register.record_trip(
+                trip_id=str(uuid4()), vehicle_id=str(uuid4()), trip_date=date(2026, 2, 1),
+                purpose="business", distance="1", distance_unit="mile",
+                business_purpose="Client visit", source_record_ids=("",),
             )
 
     def test_straight_line_book_depreciation_is_explicit(self):
