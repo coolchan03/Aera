@@ -41,6 +41,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.general_ledger[0]["source_id"], "source-1")
         self.assertEqual(report.general_ledger[0]["amount"], "100.00")
 
+    def test_annual_columns_group_source_postings_by_year(self):
+        rows = (
+            SourcePosting("sales", "INCOME", "10.00", date(2025, 1, 1), "s1", "cash"),
+            SourcePosting("sales", "INCOME", "12.00", date(2026, 1, 1), "s2", "cash"),
+        )
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
+        self.assertEqual(report.annual_columns["2025"]["sales"], "10.00")
+        self.assertEqual(report.annual_columns["2026"]["sales"], "12.00")
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):

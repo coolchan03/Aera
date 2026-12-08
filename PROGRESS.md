@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 annual report columns continuation
+
+Added deterministic annual columns to report snapshots, grouping source postings by posting year and account while preserving basis validation and general-ledger provenance. Years are derived from explicit source posting dates; no missing date or inferred period is accepted.
+
+Verification: focused report/export tests passed (10); full discovery suite passed (185 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 saved import mappings continuation
 
 Added validated reusable import mappings and explicit remapped review batches. Mapping application preserves source batch identity and original row numbers while hashing the remapped row values; missing fields fail closed and no posting side effect occurs.
