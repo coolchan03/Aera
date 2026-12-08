@@ -1,0 +1,35 @@
+import unittest
+
+from aera.checks import CheckBook, CheckError
+
+
+class CheckTests(unittest.TestCase):
+    def test_check_registers_number_and_positive_pay_record(self):
+        book = CheckBook()
+        check = book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
+        self.assertEqual(check["number"], "1001")
+        self.assertEqual(check["status"], "issued")
+        self.assertEqual(book.positive_pay()[0]["amount"], "125.00")
+
+    def test_duplicate_number_and_reprint_require_explicit_history(self):
+        book = CheckBook()
+        book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
+        with self.assertRaises(CheckError):
+            book.issue("1001", "vendor-2", "25.00", "invoice-2", "actor-1")
+        reprint = book.reprint("1001", "actor-2", "printer jam")
+        self.assertEqual(reprint["number"], "1001")
+        self.assertEqual(reprint["reason"], "printer jam")
+        self.assertEqual(len(book.history("1001")), 1)
+
+    def test_invalid_amount_and_status_changes_fail_closed(self):
+        book = CheckBook()
+        with self.assertRaises(CheckError):
+            book.issue("1001", "vendor-1", "-1.00", "invoice-1", "actor-1")
+        book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
+        book.mark("1001", "void", "actor-2", "duplicate")
+        with self.assertRaises(CheckError):
+            book.mark("1001", "cleared", "actor-2", "late")
+
+
+if __name__ == "__main__":
+    unittest.main()

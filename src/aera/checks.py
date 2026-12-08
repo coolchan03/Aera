@@ -1,0 +1,69 @@
+"""Non-posting check register, reprint history, and positive-pay records."""
+from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
+
+
+class CheckError(ValueError):
+    pass
+
+
+def _amount(value):
+    if not isinstance(value, str):
+        raise CheckError("Check amount must be an exact decimal string.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise CheckError("Check amount is invalid.") from error
+    if not amount.is_finite() or amount <= 0:
+        raise CheckError("Check amount must be positive and finite.")
+    return format(amount, "f")
+
+
+class CheckBook:
+    def __init__(self):
+        self._checks = {}
+        self._reprints = {}
+
+    def issue(self, number, payee_id, amount, source_id, actor_id):
+        values = (number, payee_id, source_id, actor_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise CheckError("Check number, payee, source, and actor are required.")
+        key = number.strip()
+        if key in self._checks:
+            raise CheckError("Check number has already been issued.")
+        record = {"number": key, "payee_id": payee_id.strip(), "amount": _amount(amount),
+                  "source_id": source_id.strip(), "issued_by": actor_id.strip(),
+                  "status": "issued"}
+        self._checks[key] = record
+        return MappingProxyType(dict(record))
+
+    def mark(self, number, status, actor_id, reason):
+        if number not in self._checks:
+            raise CheckError("Check was not found.")
+        if status not in {"cleared", "void"}:
+            raise CheckError("Check status is invalid.")
+        if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(reason, str) or not reason.strip():
+            raise CheckError("Status actor and reason are required.")
+        check = self._checks[number]
+        if check["status"] != "issued":
+            raise CheckError("Only issued checks can change status.")
+        check.update(status=status, status_actor=actor_id.strip(), status_reason=reason.strip())
+        return MappingProxyType(dict(check))
+
+    def reprint(self, number, actor_id, reason):
+        if number not in self._checks:
+            raise CheckError("Check was not found.")
+        if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(reason, str) or not reason.strip():
+            raise CheckError("Reprint actor and reason are required.")
+        record = {"number": number, "actor_id": actor_id.strip(), "reason": reason.strip()}
+        self._reprints.setdefault(number, []).append(record)
+        return MappingProxyType(dict(record))
+
+    def history(self, number):
+        if number not in self._checks:
+            raise CheckError("Check was not found.")
+        return tuple(MappingProxyType(dict(item)) for item in self._reprints.get(number, ()))
+
+    def positive_pay(self):
+        return tuple(MappingProxyType(dict(self._checks[number]))
+                     for number in sorted(self._checks))

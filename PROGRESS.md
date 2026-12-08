@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 check register controls
+
+Added `src/aera/checks.py` with non-posting check records, unique numbering, positive-pay export records, explicit issued-to-cleared/void status changes, and actor/reason-attributed reprint history. Invalid amounts, duplicate numbers, unsupported transitions, and missing evidence fail closed. Focused verification passes 3 tests; full verification follows after this slice. The native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 budget run-rate forecasting
 
 Added `BudgetBook.forecast`, a versioned budget run-rate projection from explicit actuals through an in-period as-of date. The result retains budget, actual-to-date, projected, and exact variance values per account plus the budget source and version; out-of-period forecast dates fail closed. Full verification passes 216 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
