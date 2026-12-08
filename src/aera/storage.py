@@ -422,13 +422,19 @@ class CompanyStore:
             return None if row is None else {"draft_id": row["draft_id"], "revision": row["revision"],
                                              "payload": json.loads(row["payload"]), "updated_at": row["updated_at"]}
 
-    def close_period(self, closed_through, *, actor, expected_generation):
+    def close_period(self, closed_through, *, actor, expected_generation,
+                     permissions=None, company_id=None):
         actor = _actor(actor)
         _revision(expected_generation)
         if type(closed_through) is not date:
             raise ValueError("A calendar lock date is required.")
         with self._write() as connection:
             before = self._snapshot(connection)
+            scoped_company = _identity(company_id) if company_id is not None else None
+            if scoped_company is not None and scoped_company != before.metadata["company_id"]:
+                raise CompanyFormatError("Company scope does not match the company file.")
+            if permissions is not None:
+                permissions.authorize("close_period", company_id=scoped_company or before.metadata["company_id"])
             if before.generation != expected_generation:
                 raise RevisionConflict("Company changed; reload before closing.")
             if before.closed_through is not None and closed_through < before.closed_through:
