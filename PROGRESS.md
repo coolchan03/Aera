@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 statement completeness continuation
+
+Added reconciliation statement-completeness checks against an explicit expected source-ID set. Results distinguish missing statement rows from balance differences and report expected, matched, and missing counts without posting or inferring transactions.
+
+Verification: focused reconciliation tests passed (4); full discovery suite passed (175 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 cash-flow reporting continuation
 
 Added an explicit cash-flow classification to source postings and a deterministic cash-flow summary on report snapshots. Only rows explicitly classified as operating, investing, or financing contribute; unknown classifications fail closed, avoiding inferred cash treatment from account names alone.

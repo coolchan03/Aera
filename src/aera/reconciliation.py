@@ -79,3 +79,17 @@ class ReconciliationBook:
         difference = calculated - expected
         return ReconciliationResult(statement_id, "reconciled" if difference == 0 else "unreconciled",
                                     _fmt(calculated), statement.expected_end, _fmt(difference))
+
+    def check_completeness(self, statement_id, expected_source_ids):
+        if statement_id not in self._statements:
+            raise ReconciliationError("Statement was not found.")
+        if not isinstance(expected_source_ids, (tuple, list)) or any(
+                not isinstance(source_id, str) or not source_id.strip()
+                for source_id in expected_source_ids):
+            raise ReconciliationError("Expected source IDs must be nonempty strings.")
+        matched = {source_id for _, _, source_id in self._matches[statement_id]}
+        expected = tuple(dict.fromkeys(source_id.strip() for source_id in expected_source_ids))
+        missing = tuple(source_id for source_id in expected if source_id not in matched)
+        return {"statement_id": statement_id, "complete": not missing,
+                "expected_count": len(expected), "matched_count": len(matched & set(expected)),
+                "missing_source_ids": missing}

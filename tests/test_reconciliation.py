@@ -27,6 +27,15 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(result.status, "unreconciled")
         self.assertEqual(result.difference, "-10")
 
+    def test_statement_completeness_reports_missing_expected_sources(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
+        completeness = book.check_completeness(
+            statement.statement_id, ("bank-row-1", "bank-row-2"))
+        self.assertEqual(completeness["complete"], False)
+        self.assertEqual(completeness["missing_source_ids"], ("bank-row-2",))
+
 
 if __name__ == "__main__":
     unittest.main()
