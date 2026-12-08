@@ -26,6 +26,16 @@ class BankFeedTests(unittest.TestCase):
             BankFeedBook().sync(provider="synthetic", account_id="bank-1", consent_id="missing",
                                 sync_id="sync-1", transactions=())
 
+    def test_compare_syncs_reports_added_deleted_and_changed_transactions(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1", sync_id="sync-1",
+                  transactions=({"id": "keep", "amount": "1"}, {"id": "delete", "amount": "2"}))
+        result = book.compare(
+            provider="synthetic", account_id="bank-1", consent_id="consent-1", previous_sync_id="sync-1",
+            transactions=({"id": "keep", "amount": "3"}, {"id": "add", "amount": "4"}))
+        self.assertEqual(result, {"added": ("add",), "deleted": ("delete",), "changed": ("keep",)})
+
 
 if __name__ == "__main__":
     unittest.main()

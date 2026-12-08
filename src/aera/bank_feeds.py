@@ -53,3 +53,22 @@ class BankFeedBook:
         record = FeedSync(key[0], key[1], key[2], digest, tuple(normalized))
         self._syncs[key] = record
         return record
+
+    def compare(self, *, provider, account_id, consent_id, previous_sync_id, transactions):
+        key = (provider.strip(), account_id.strip(), previous_sync_id.strip())
+        if self._consents.get((provider.strip(), account_id.strip())) != consent_id:
+            raise BankFeedError("A matching feed consent is required.")
+        prior = self._syncs.get(key)
+        if prior is None:
+            raise BankFeedError("Previous sync was not found.")
+        if not isinstance(transactions, (tuple, list)):
+            raise BankFeedError("Transactions must be a sequence.")
+        current = {}
+        for transaction in transactions:
+            if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
+                raise BankFeedError("Each transaction requires a stable ID.")
+            current[transaction["id"].strip()] = dict(transaction)
+        old = {transaction["id"].strip(): transaction for transaction in prior.transactions}
+        return {"added": tuple(sorted(set(current) - set(old))),
+                "deleted": tuple(sorted(set(old) - set(current))),
+                "changed": tuple(sorted(key for key in set(current) & set(old) if current[key] != old[key]))}
