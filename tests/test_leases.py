@@ -18,6 +18,12 @@ class LeaseTests(unittest.TestCase):
             LeaseBook().record(lease_id="lease-1", commencement=date(2026, 1, 1),
                                source_id="lease-source", supported=True)
 
+    def test_lease_support_status_requires_a_boolean(self):
+        with self.assertRaises(LeaseError):
+            LeaseBook().record(lease_id="lease-1", commencement=date(2026, 1, 1),
+                               source_id="lease-source", supported="yes",
+                               policy_id="policy-1")
+
     def test_payment_modification_and_termination_retain_source_evidence(self):
         book = LeaseBook()
         book.record(lease_id="lease-1", commencement=date(2026, 1, 1),

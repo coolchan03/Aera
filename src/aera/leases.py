@@ -61,6 +61,8 @@ class LeaseBook:
     def record(self, *, lease_id, commencement, source_id, supported=False, policy_id=None, reason=None):
         if not all(isinstance(value, str) and value.strip() for value in (lease_id, source_id)):
             raise LeaseError("Lease and source IDs are required.")
+        if not isinstance(supported, bool):
+            raise LeaseError("Lease support status must be a boolean.")
         if not isinstance(commencement, date):
             raise LeaseError("Lease commencement is required.")
         key = lease_id.strip()
