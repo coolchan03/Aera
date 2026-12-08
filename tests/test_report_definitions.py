@@ -56,6 +56,12 @@ class ReportDefinitionTests(unittest.TestCase):
                 "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
                 {"unsupported": "value"})
 
+    def test_string_filter_values_are_canonicalized(self):
+        definition = ReportDefinitionBook().save(
+            "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
+            {"department": " sales "})
+        self.assertEqual(definition.filters["department"], "sales")
+
     def test_clone_preserves_definition_inputs_with_new_identity(self):
         book = ReportDefinitionBook()
         original = book.save("sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),

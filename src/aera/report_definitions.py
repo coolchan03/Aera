@@ -86,7 +86,7 @@ class ReportDefinitionBook:
             normalized_key = key.strip()
             if normalized_key in normalized_filters:
                 raise ReportDefinitionError("Report filter dimensions collide after normalization.")
-            normalized_filters[normalized_key] = value
+            normalized_filters[normalized_key] = value.strip() if isinstance(value, str) else value
         normalized_group_by = tuple(value.strip() for value in group_by) if isinstance(group_by, (tuple, list)) and all(isinstance(value, str) for value in group_by) else None
         if normalized_group_by is None or any(value not in allowed for value in normalized_group_by):
             raise ReportDefinitionError("Report grouping dimension is unsupported.")
