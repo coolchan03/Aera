@@ -64,6 +64,13 @@ class ImportInboxTests(unittest.TestCase):
         inbox.review_row(batch.source.content_hash, batch.rows[1].row_hash,
                          ImportDecision.REJECT, "reviewer")
         self.assertTrue(inbox.review_summary(batch.source.content_hash)["complete"])
+        self.assertEqual(inbox.approved_rows(batch.source.content_hash), (batch.rows[0],))
+
+    def test_approved_rows_requires_complete_review(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,4\n")
+        with self.assertRaises(ValueError):
+            inbox.approved_rows(batch.source.content_hash)
 
     def test_saved_mapping_creates_remapped_review_batch_with_row_provenance(self):
         inbox = ImportInbox()

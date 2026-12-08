@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 approved import rows
+
+Import inboxes now expose approved rows only after every source row has an explicit review decision, preserving the review-only boundary and row provenance. Regression coverage verifies incomplete-review rejection and accepted-row selection. Full verification passes 329 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 budget version history
 
 Budget planning now exposes immutable version history in addition to latest-version variance and forecast calculations. Regression coverage verifies normalized historical access. Full verification passes 328 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
