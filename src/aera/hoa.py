@@ -161,11 +161,12 @@ class HoaBook:
                 row["source_ids"].append(record["source_id"])
                 row["source_ids"].extend(payment["source_id"] for payment in self._payments
                                          if payment["assessment_id"] == record["assessment_id"])
-        return {key: {"balance": format(row["balance"], "f"),
-                      "source_ids": tuple(sorted(set(row["source_ids"])))}
-                for key, row in sorted(totals.items())}
+        return MappingProxyType({key: MappingProxyType({
+            "balance": format(row["balance"], "f"),
+            "source_ids": tuple(sorted(set(row["source_ids"])))})
+            for key, row in sorted(totals.items())})
 
     def reserve_summary(self):
-        return {"reserve_balance": format(self._reserve_balance, "f"),
-                "transfer_count": len(self._transfer_ids),
-                "source_ids": tuple(item["source_id"] for item in self._reserve_transfers)}
+        return MappingProxyType({"reserve_balance": format(self._reserve_balance, "f"),
+                                 "transfer_count": len(self._transfer_ids),
+                                 "source_ids": tuple(item["source_id"] for item in self._reserve_transfers)})
