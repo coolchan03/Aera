@@ -70,6 +70,18 @@ class ScheduleTests(unittest.TestCase):
                             kind="reversal", amount="1.00", source_id="reverse-2",
                             reverses_entry_id="missing")
 
+    def test_partial_reversals_cannot_cumulatively_exceed_release(self):
+        schedule = PrepaidSchedule("prepaid-1", "100.00")
+        schedule.record(entry_id="release-1", entry_date=date(2026, 1, 1),
+                        kind="release", amount="25.00", source_id="release-1")
+        schedule.record(entry_id="reverse-1", entry_date=date(2026, 2, 1),
+                        kind="reversal", amount="15.00", source_id="reverse-1",
+                        reverses_entry_id="release-1")
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="reverse-2", entry_date=date(2026, 3, 1),
+                            kind="reversal", amount="11.00", source_id="reverse-2",
+                            reverses_entry_id="release-1")
+
 
 if __name__ == "__main__":
     unittest.main()
