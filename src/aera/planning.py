@@ -83,10 +83,13 @@ class PlanningBook:
         for entry in self._in_period(period_start, period_end):
             if entry.kind not in {"customer_revenue", "customer_cost"}:
                 continue
-            row = result.setdefault(entry.entity_id, {"revenue": Decimal("0"), "cost": Decimal("0")})
+            row = result.setdefault(entry.entity_id, {"revenue": Decimal("0"), "cost": Decimal("0"),
+                                                      "source_ids": []})
             row["revenue" if entry.kind == "customer_revenue" else "cost"] += Decimal(entry.amount)
+            row["source_ids"].append(entry.source_id)
         return {entity_id: {"revenue": _format(row["revenue"]), "cost": _format(row["cost"]),
-                            "profit": _format(row["revenue"] - row["cost"])}
+                            "profit": _format(row["revenue"] - row["cost"]),
+                            "source_ids": tuple(sorted(row["source_ids"]))}
                 for entity_id, row in sorted(result.items())}
 
     def vendor_spending_forecast(self, period_start, period_end, as_of):
@@ -98,10 +101,13 @@ class PlanningBook:
         totals = {}
         for entry in self._in_period(period_start, as_of):
             if entry.kind == "vendor_spend":
-                totals[entry.entity_id] = totals.get(entry.entity_id, Decimal("0")) + Decimal(entry.amount)
-        return {vendor_id: {"spend_to_date": _format(total),
-                            "projected_spend": _format(total * period_days / elapsed_days)}
-                for vendor_id, total in sorted(totals.items())}
+                row = totals.setdefault(entry.entity_id, {"amount": Decimal("0"), "source_ids": []})
+                row["amount"] += Decimal(entry.amount)
+                row["source_ids"].append(entry.source_id)
+        return {vendor_id: {"spend_to_date": _format(row["amount"]),
+                            "projected_spend": _format(row["amount"] * period_days / elapsed_days),
+                            "source_ids": tuple(sorted(row["source_ids"]))}
+                for vendor_id, row in sorted(totals.items())}
 
     def add_benchmark(self, benchmark_id, metric, value, source, observed_on, unit, comparability_limits):
         values = (benchmark_id, metric, source, unit, comparability_limits)
