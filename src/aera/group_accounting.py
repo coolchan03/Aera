@@ -39,6 +39,7 @@ class GroupAccountingBook:
         self._elimination_sources = set()
         self._reconciled_entries = set()
         self._reconciliations = []
+        self._eliminations = []
 
     @property
     def entries(self):
@@ -47,6 +48,10 @@ class GroupAccountingBook:
     @property
     def reconciliation_history(self):
         return tuple(MappingProxyType(dict(item)) for item in self._reconciliations)
+
+    @property
+    def elimination_history(self):
+        return tuple(self._eliminations)
 
     def record(self, entry_id, source_entity, target_entity, amount, currency, entry_date, source_id):
         values = (entry_id, source_entity, target_entity, currency, source_id)
@@ -125,6 +130,7 @@ class GroupAccountingBook:
             normalized_eliminations.append(MappingProxyType({"account": account, "amount": format(value, "f"),
                                                              "source_id": source_key, "approved": True}))
         self._elimination_sources.update(elimination_sources)
+        self._eliminations.extend(normalized_eliminations)
         return {"accounts": MappingProxyType({account: format(value, "f") for account, value in totals.items()}),
                 "eliminations": tuple(normalized_eliminations),
                 "entities": tuple(sorted(entity.strip() for entity in entity_accounts))}

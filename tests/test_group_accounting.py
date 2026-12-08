@@ -24,6 +24,7 @@ class GroupAccountingTests(unittest.TestCase):
             ({"account": "cash", "amount": "10.00", "source_id": "elim-1", "approved": True},))
         self.assertEqual(result["accounts"]["cash"], "140.00")
         self.assertEqual(result["eliminations"][0]["source_id"], "elim-1")
+        self.assertEqual(book.elimination_history[0]["source_id"], "elim-1")
         with self.assertRaises(GroupAccountingError):
             book.consolidate({"entity-a": {"cash": "1.00"}},
                              ({"account": "cash", "amount": "1.00", "source_id": "elim-2", "approved": False},))
