@@ -98,6 +98,8 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(deposit.destination_token, "bank-token-1")
         self.assertNotIn("account", deposit.__dict__)
         self.assertEqual(book.deactivate("employee-1").status, "deactivated")
+        self.assertEqual([item.status for item in book.history("employee-1")],
+                         ["consented", "deactivated"])
         with self.assertRaises(PayrollError):
             DirectDepositBook().add("employee-1", "bank-token-1", "source", consented=False)
 

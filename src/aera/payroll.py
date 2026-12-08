@@ -72,6 +72,7 @@ class DirectDepositBook:
     def __init__(self):
         self._deposits = {}
         self._sources = set()
+        self._history = {}
 
     @property
     def deposits(self):
@@ -91,6 +92,7 @@ class DirectDepositBook:
             raise PayrollError("Direct-deposit source ID was already recorded.")
         deposit = DirectDeposit(key, destination_token.strip(), source, "consented")
         self._deposits[key] = deposit
+        self._history[key] = (deposit,)
         self._sources.add(source)
         return deposit
 
@@ -106,6 +108,7 @@ class DirectDepositBook:
         updated = DirectDeposit(deposit.employee_id, deposit.destination_token,
                                 deposit.source_id, "deactivated")
         self._deposits[deposit.employee_id] = updated
+        self._history[deposit.employee_id] = self._history[deposit.employee_id] + (updated,)
         return updated
 
     def get(self, employee_id):
@@ -115,6 +118,10 @@ class DirectDepositBook:
         if deposit is None:
             raise PayrollError("Direct-deposit destination was not found.")
         return deposit
+
+    def history(self, employee_id):
+        deposit = self.get(employee_id)
+        return tuple(self._history[deposit.employee_id])
 
 
 def _money(value, label):
