@@ -11,6 +11,18 @@ import stat
 
 
 class BackupSecurityTests(unittest.TestCase):
+    def test_cli_creates_and_restores_encrypted_backup_files(self):
+        from aera.cli import main
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            backup = Path(folder) / "source.aerabackup"
+            restored = Path(folder) / "restored.aera"
+            CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
+            self.assertEqual(main(["backup-create", str(source), str(backup), "password"]), 0)
+            self.assertTrue(backup.is_file())
+            self.assertEqual(main(["backup-restore", str(restored), str(backup), "password"]), 0)
+            self.assertEqual(CompanyStore(restored).read().native_payload, b"native")
+
     def test_backup_round_trip_encrypts_payload_and_binds_company(self):
         payload = b"synthetic native bytes"
         encrypted = encrypt_backup(payload, "correct horse", b"company-1")

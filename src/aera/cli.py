@@ -25,6 +25,25 @@ def _json_file(path):
 def _print(value, stream=None):
     print(json.dumps(value, ensure_ascii=True, allow_nan=False, indent=2), file=stream or sys.stdout)
 
+def _write_new_private(path, content):
+    target = Path(path).absolute()
+    if target.exists():
+        raise FileExistsError(target)
+    if not target.parent.is_dir():
+        raise FileNotFoundError(target.parent)
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    descriptor = os.open(target, flags, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = None
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+    return target
+
 def _engine(args):
     return GnuCashEngine(Path(args.gnucash_python), Path(args.stage_root),
                          module_paths=args.module_path, dll_paths=args.dll_path)
@@ -49,6 +68,14 @@ def parser():
     create.add_argument("--fiscal-start-month", type=int, default=1)
     listing = actions.add_parser("list", help="List .aera company metadata in a directory.")
     listing.add_argument("directory")
+    backup_create = actions.add_parser("backup-create", help="Create an encrypted company backup.")
+    backup_create.add_argument("path")
+    backup_create.add_argument("backup_path")
+    backup_create.add_argument("password")
+    backup_restore = actions.add_parser("backup-restore", help="Restore an encrypted company backup without overwriting.")
+    backup_restore.add_argument("path")
+    backup_restore.add_argument("backup_path")
+    backup_restore.add_argument("password")
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
@@ -105,6 +132,18 @@ def main(argv=None):
             result = {name: [asdict(a) for a in accounts] for name, accounts in TEMPLATES.items()}
         elif args.action == "list":
             result = list_companies(args.directory)
+        elif args.action == "backup-create":
+            source = CompanyStore(company_path(args.path))
+            envelope = source.create_backup(args.password)
+            target = _write_new_private(args.backup_path, envelope)
+            result = {"backup_path": str(target), "bytes": len(envelope)}
+        elif args.action == "backup-restore":
+            target = company_path(args.path)
+            envelope = Path(args.backup_path).read_bytes()
+            CompanyStore.restore_backup(target, envelope, args.password)
+            snapshot = CompanyStore(target).read()
+            result = {"path": str(target), "company_id": snapshot.metadata["company_id"],
+                      "generation": snapshot.generation}
         elif args.action == "create":
             store = CompanyService(_engine(args)).create(
                 args.path, name=args.name, template=args.template, currency=args.currency,
