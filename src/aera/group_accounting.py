@@ -38,6 +38,15 @@ class GroupAccountingBook:
         self._sources = set()
         self._elimination_sources = set()
         self._reconciled_entries = set()
+        self._reconciliations = []
+
+    @property
+    def entries(self):
+        return tuple(self._entries[key] for key in sorted(self._entries))
+
+    @property
+    def reconciliation_history(self):
+        return tuple(MappingProxyType(dict(item)) for item in self._reconciliations)
 
     def record(self, entry_id, source_entity, target_entity, amount, currency, entry_date, source_id):
         values = (entry_id, source_entity, target_entity, currency, source_id)
@@ -70,9 +79,11 @@ class GroupAccountingBook:
         if first.amount != second.amount or first.currency != second.currency:
             raise GroupAccountingError("Intercompany amounts or currencies do not reconcile.")
         self._reconciled_entries.update((first.entry_id, second.entry_id))
-        return {"status": "reconciled", "entry_ids": (first.entry_id, second.entry_id),
-                "source_ids": (first.source_id, second.source_id), "currency": first.currency,
-                "amount": first.amount}
+        result = {"status": "reconciled", "entry_ids": (first.entry_id, second.entry_id),
+                  "source_ids": (first.source_id, second.source_id), "currency": first.currency,
+                  "amount": first.amount}
+        self._reconciliations.append(dict(result))
+        return result
 
     def unmatched(self):
         """Return intercompany entries that still lack a reciprocal match."""

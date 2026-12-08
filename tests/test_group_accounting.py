@@ -12,6 +12,8 @@ class GroupAccountingTests(unittest.TestCase):
         result = book.reconcile("ic-1", "ic-2")
         self.assertEqual(result["status"], "reconciled")
         self.assertEqual(result["source_ids"], ("source-a", "source-b"))
+        self.assertEqual(book.entries[0].source_id, "source-a")
+        self.assertEqual(book.reconciliation_history[0]["entry_ids"], ("ic-1", "ic-2"))
         with self.assertRaises(GroupAccountingError):
             book.reconcile("ic-1", "ic-2")
 

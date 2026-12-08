@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 intercompany reconciliation history
+
+Intercompany books now retain immutable reconciliation history alongside entry and unmatched views, preserving reciprocal entry IDs, source IDs, currency, and exact amount for later consolidation review. Regression coverage verifies retained history. Full verification passes 358 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 scoped Taxora preparation
 
 Taxora adjustment preparation now threads company-scoped view authorization through the service inspection boundary, preventing cross-company proposal validation reads. Regression coverage verifies preparation denial for an out-of-scope viewer. Full verification passes 358 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
