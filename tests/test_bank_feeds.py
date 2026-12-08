@@ -36,6 +36,13 @@ class BankFeedTests(unittest.TestCase):
             transactions=({"id": "keep", "amount": "3"}, {"id": "add", "amount": "4"}))
         self.assertEqual(result, {"added": ("add",), "deleted": ("delete",), "changed": ("keep",)})
 
+    def test_duplicate_transaction_ids_in_one_sync_are_rejected(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        with self.assertRaises(BankFeedError):
+            book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1", sync_id="sync-1",
+                      transactions=({"id": "duplicate"}, {"id": "duplicate"}))
+
 
 if __name__ == "__main__":
     unittest.main()

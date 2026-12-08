@@ -39,9 +39,14 @@ class BankFeedBook:
         if self._consents.get(consent_key) != consent_id:
             raise BankFeedError("A matching feed consent is required.")
         normalized = []
+        seen_ids = set()
         for transaction in transactions:
             if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
                 raise BankFeedError("Each transaction requires a stable ID.")
+            transaction_id = transaction["id"].strip()
+            if transaction_id in seen_ids:
+                raise BankFeedError("A sync contains duplicate transaction IDs.")
+            seen_ids.add(transaction_id)
             normalized.append(dict(transaction))
         digest = content_hash(normalized)
         key = (provider.strip(), account_id.strip(), sync_id.strip())

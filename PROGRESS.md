@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 bank-feed duplicate validation continuation
+
+Bank-feed sync now rejects duplicate stable transaction IDs within a single payload before hashing or recording the sync. This prevents silent overwrite and preserves deterministic source completeness.
+
+Verification: focused bank-feed tests passed (5); full discovery suite passed (203 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 monthly-quarterly report columns continuation
 
 Added deterministic monthly (`YYYY-MM`) and quarterly (`YYYY-Qn`) account columns to report snapshots alongside annual columns. All period groupings derive from validated source posting dates and preserve the existing basis and provenance controls.
