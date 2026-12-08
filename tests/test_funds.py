@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 
 from aera.funds import FundBook, FundError
 
@@ -16,6 +17,7 @@ class FundTests(unittest.TestCase):
         self.assertEqual(book.releases[0]["source_id"], "expense-1")
         self.assertEqual(book.donor_summary()["donor-1"]["source_ids"],
                          ("expense-1", "gift-1"))
+        self.assertIsInstance(book.donor_summary(), MappingProxyType)
 
     def test_releases_cannot_exceed_donation_or_reuse_source(self):
         book = FundBook()

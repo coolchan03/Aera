@@ -138,11 +138,12 @@ class FundBook:
             row["source_ids"].append(donation["source_id"])
             row["source_ids"].extend(release["source_id"] for release in self._releases
                                      if release["donation_id"] == donation["donation_id"])
-        return {donor: {"donated": format(row["donated"], "f"),
-                        "released": format(row["donated"] - row["remaining"], "f"),
-                        "remaining": format(row["remaining"], "f"),
-                        "source_ids": tuple(sorted(set(row["source_ids"])))}
-                for donor, row in sorted(totals.items())}
+        return MappingProxyType({donor: MappingProxyType({
+            "donated": format(row["donated"], "f"),
+            "released": format(row["donated"] - row["remaining"], "f"),
+            "remaining": format(row["remaining"], "f"),
+            "source_ids": tuple(sorted(set(row["source_ids"])))})
+            for donor, row in sorted(totals.items())})
 
     def fund_summary(self, fund_id=None):
         if fund_id is not None and (not isinstance(fund_id, str) or not fund_id.strip()):
@@ -164,9 +165,10 @@ class FundBook:
             row["source_ids"].append(donation["source_id"])
             row["source_ids"].extend(release["source_id"] for release in self._releases
                                      if release["donation_id"] == donation["donation_id"])
-        return {fund: {"name": row["name"], "restriction": row["restriction"],
-                       "donated": format(row["donated"], "f"),
-                       "released": format(row["donated"] - row["remaining"], "f"),
-                       "remaining": format(row["remaining"], "f"),
-                       "source_ids": tuple(sorted(set(row["source_ids"])))}
-                for fund, row in sorted(totals.items())}
+        return MappingProxyType({fund: MappingProxyType({
+            "name": row["name"], "restriction": row["restriction"],
+            "donated": format(row["donated"], "f"),
+            "released": format(row["donated"] - row["remaining"], "f"),
+            "remaining": format(row["remaining"], "f"),
+            "source_ids": tuple(sorted(set(row["source_ids"])))})
+            for fund, row in sorted(totals.items())})
