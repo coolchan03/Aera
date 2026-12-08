@@ -14,6 +14,7 @@ from .engine import GnuCashEngine, NativeEngineError, NativeRuntimeUnavailable
 from .storage import CompanyStore
 from .templates import TEMPLATES
 from .validation import ValidationError
+from .imports import ImportInbox
 
 def _reject_nonfinite(value):
     raise ValueError("Nonfinite JSON values are unsupported.")
@@ -51,6 +52,9 @@ def parser():
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
+    import_preview = actions.add_parser("import-preview", help="Parse an import source into review-only rows.")
+    import_preview.add_argument("source")
+    import_preview.add_argument("--format", choices=("csv", "xlsx", "qif", "ofx", "qfx", "qbo", "iif"), required=True)
     rename = actions.add_parser("rename", help="Rename a company without changing its native payload.")
     rename.add_argument("path")
     rename.add_argument("name")
@@ -115,6 +119,18 @@ def main(argv=None):
                       "closed_through": snapshot.closed_through.isoformat() if snapshot.closed_through else None}
             if args.native:
                 result["native"] = _engine(args).inspect(snapshot.native_payload, snapshot.metadata).details
+        elif args.action == "import-preview":
+            content = Path(args.source).read_bytes()
+            inbox = ImportInbox()
+            method = getattr(inbox, f"import_{args.format}")
+            batch = method(args.source, content if args.format == "xlsx" else content.decode("utf-8-sig"))
+            result = {"status": batch.status.value,
+                      "source": {"name": batch.source.source_id,
+                                 "type": batch.source.source_type,
+                                 "content_hash": batch.source.content_hash},
+                      "rows": [{"row_number": row.row_number,
+                                "values": dict(row.values), "row_hash": row.row_hash}
+                               for row in batch.rows]}
         elif args.action == "taxora-export":
             result = CompanyService(_engine(args)).export_taxora(
                 args.path, package_id=args.package_id, tax_year=args.tax_year,
