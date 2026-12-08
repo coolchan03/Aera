@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 government reconciliation history
+
+Government-wide conversions now retain immutable reconciliation history with fund, basis, and source provenance. Regression coverage verifies the retained record. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 inventory job item detail
 
 Inventory job summaries now retain per-item issued quantities and receipt costs in addition to job totals, preventing multi-SKU jobs from losing costing detail. Regression coverage verifies item separation. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

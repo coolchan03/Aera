@@ -11,6 +11,7 @@ class GovernmentTests(unittest.TestCase):
         result = book.reconcile_government_wide("general", {"revenue": "100.00"}, "conversion-1")
         self.assertEqual(result["status"], "reconciled")
         self.assertEqual(result["source_ids"], ("source-1", "conversion-1"))
+        self.assertEqual(book.reconciliation_history[0]["fund_id"], "general")
 
     def test_unmatched_conversion_and_invalid_fund_type_fail_closed(self):
         book = GovernmentBook()

@@ -25,6 +25,11 @@ class GovernmentBook:
         self._activities = {}
         self._sources = set()
         self._conversion_sources = set()
+        self._reconciliations = []
+
+    @property
+    def reconciliation_history(self):
+        return tuple(MappingProxyType(dict(item)) for item in self._reconciliations)
 
     def add_fund(self, fund_id, name, fund_type):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
@@ -82,5 +87,7 @@ class GovernmentBook:
             raise GovernmentError("Conversion source ID was already recorded.")
         self._conversion_sources.add(conversion_source)
         source_ids.append(conversion_source)
-        return {"status": "reconciled", "fund_id": fund_key,
-                "source_ids": tuple(source_ids), "basis": self._funds[fund_key]["basis"]}
+        result = {"status": "reconciled", "fund_id": fund_key,
+                  "source_ids": tuple(source_ids), "basis": self._funds[fund_key]["basis"]}
+        self._reconciliations.append(dict(result))
+        return result
