@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 Taxora transfer timestamp
+
+Taxora transfer envelopes now require timezone-aware ISO-8601 generation timestamps and canonicalize version/timestamp metadata. Regression coverage verifies naive and padded timestamps. Full verification passes 285 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 receipt lookup validation
 
 Direct receipt lookup now enforces the same lowercase SHA-256 request-hash contract as publication, preventing malformed idempotency queries from crossing the storage boundary. Regression coverage verifies invalid hashes fail closed. Full verification passes 284 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

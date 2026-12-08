@@ -1,6 +1,6 @@
 """Builder for the source-backed Taxora transfer envelope draft v1."""
 from copy import deepcopy
-from datetime import date
+from datetime import date, datetime
 import hashlib
 import re
 from uuid import UUID
@@ -59,6 +59,12 @@ def build_transfer(*, package_id, company_id, tax_year, currency, accounting_bas
             not isinstance(aera_version, str) or not aera_version.strip() or
             not isinstance(engine_version, str) or not engine_version.strip()):
         raise TransferError("Generation and engine version metadata are required.")
+    try:
+        generated = datetime.fromisoformat(generated_at.strip())
+    except ValueError as error:
+        raise TransferError("Generated-at timestamp must be ISO-8601.") from error
+    if generated.tzinfo is None:
+        raise TransferError("Generated-at timestamp must include a timezone.")
     if sections is not None and not isinstance(sections, dict):
         raise TransferError("Transfer sections must be an object.")
     supplied = sections or {}
@@ -75,7 +81,7 @@ def build_transfer(*, package_id, company_id, tax_year, currency, accounting_bas
         "period": {"start": period[0].isoformat(), "end": period[1].isoformat()},
         "source": {"company_generation": company_generation,
                    "book_payload_sha256": hashlib.sha256(book_payload).hexdigest(),
-                   "aera_version": aera_version, "engine_version": engine_version,
-                   "generated_at": generated_at},
+                   "aera_version": aera_version.strip(), "engine_version": engine_version.strip(),
+                   "generated_at": generated.isoformat()},
         "sections": normalized,
     }
