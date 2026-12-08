@@ -176,6 +176,17 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.reverse_settlement("payment-source", "second-reversal")
 
+    def test_reversal_sources_cannot_be_reused_by_later_settlements(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-SOURCE", "customer-1", "100.00")
+        book.apply_payment("INV-SOURCE", "40.00", "payment-source")
+        book.reverse_settlement("payment-source", "reversal-source")
+        with self.assertRaises(DocumentError):
+            book.apply_payment("INV-SOURCE", "10.00", "reversal-source")
+        book.add_document("credit", "CREDIT-SOURCE", "customer-1", "5.00")
+        with self.assertRaises(DocumentError):
+            book.apply_credit("CREDIT-SOURCE", "INV-SOURCE", "1.00", "reversal-source")
+
 
 if __name__ == "__main__":
     unittest.main()

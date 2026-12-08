@@ -58,6 +58,7 @@ class ArApBook:
         self._settlement_types = {}
         self._review_notes = {}
         self._reversals = {}
+        self._source_ids = set()
 
     @property
     def settlements(self):
@@ -197,7 +198,8 @@ class ArApBook:
             raise DocumentError("Nonposting documents cannot receive payments.")
         if not isinstance(source_id, str) or not source_id.strip():
             raise DocumentError("Payment source ID is required.")
-        if any(source == source_id.strip() for _, source, _ in self._payments):
+        source_key = source_id.strip()
+        if source_key in self._source_ids:
             raise DocumentError("Payment source was already applied.")
         payment = _amount(amount, "Payment amount")
         settlement_fee = _fee(fee)
@@ -206,9 +208,10 @@ class ArApBook:
             raise DocumentError("Payment exceeds the open balance.")
         document.balance = _format(balance - payment)
         document.status = "paid" if balance == payment else "partially_paid"
-        self._payments.append((document_key, source_id.strip(), _format(payment)))
-        self._fees[source_id.strip()] = settlement_fee
-        self._settlement_types[source_id.strip()] = "payment"
+        self._payments.append((document_key, source_key, _format(payment)))
+        self._fees[source_key] = settlement_fee
+        self._settlement_types[source_key] = "payment"
+        self._source_ids.add(source_key)
         return document
 
     def apply_refund(self, document_id, amount, source_id, *, fee="0.00"):
@@ -229,9 +232,7 @@ class ArApBook:
         source_key, reversal_key = source_id.strip(), reversal_source_id.strip()
         if source_key in self._reversals:
             raise DocumentError("Settlement was already reversed.")
-        if (any(source == reversal_key for _, source, _ in self._payments) or
-                any(item["reversal_source_id"] == reversal_key
-                    for item in self._reversals.values())):
+        if reversal_key in self._source_ids:
             raise DocumentError("Settlement reversal source ID was already applied.")
         payment = next((item for item in self._payments if item[1] == source_key), None)
         if payment is None:
@@ -248,6 +249,7 @@ class ArApBook:
                     "fee": _format(self._fees.get(source_key, Decimal("0"))),
                     "type": self._settlement_types.get(source_key, "payment")}
         self._reversals[source_key] = reversal
+        self._source_ids.add(reversal_key)
         return dict(reversal)
 
     def add_review_note(self, document_id, text, actor):
@@ -276,7 +278,7 @@ class ArApBook:
             raise DocumentError("A valid credit and target document are required.")
         if target.kind not in {"invoice", "bill"} or credit.counterparty_id != target.counterparty_id:
             raise DocumentError("Credit and target counterparty/document are incompatible.")
-        if not isinstance(source_id, str) or not source_id.strip() or any(source == source_id.strip() for _, source, _ in self._payments):
+        if not isinstance(source_id, str) or not source_id.strip() or source_id.strip() in self._source_ids:
             raise DocumentError("Credit source ID was already applied or is missing.")
         value = _amount(amount, "Credit amount")
         credit_balance, target_balance = Decimal(credit.balance), Decimal(target.balance)
@@ -287,4 +289,5 @@ class ArApBook:
         credit.status = "paid" if credit_balance == value else "partially_paid"
         target.status = "paid" if target_balance == value else "partially_paid"
         self._payments.append((target_key, source_id.strip(), _format(value)))
+        self._source_ids.add(source_id.strip())
         return target
