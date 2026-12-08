@@ -143,6 +143,12 @@ class LeaseBook:
             raise LeaseError("Lease was not found.")
         return self._terminations.get(lease_id)
 
+    def payment_summary(self, lease_id):
+        rows = self.payments(lease_id)
+        return {"lease_id": lease_id, "payment_count": len(rows),
+                "total_paid": format(sum((Decimal(row["amount"]) for row in rows), Decimal("0")), "f"),
+                "source_ids": tuple(row["source_id"] for row in rows)}
+
     def lifecycle(self, lease_id):
         lease = self._leases.get(lease_id)
         if lease is None:
