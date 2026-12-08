@@ -51,6 +51,9 @@ class LoanSchedule:
             raise LoanError("Principal must be positive.")
         self._rate = _decimal(annual_rate_percent, "Annual rate")
         self._periods = periods_per_year
+        if 12 % periods_per_year:
+            raise LoanError("Periods per year must describe a monthly-compatible frequency.")
+        self._months_per_period = 12 // periods_per_year
         self._rate_history = []
         self.assumptions = MappingProxyType({"annual_rate_percent": annual_rate_percent,
                                              "periods_per_year": str(periods_per_year)})
@@ -81,7 +84,7 @@ class LoanSchedule:
         balance = self._principal
         result = []
         for index in range(periods):
-            payment_date = self._add_months(start_date, index)
+            payment_date = self._add_months(start_date, index * self._months_per_period)
             rate = self._rate
             for record in self._rate_history:
                 if record["effective_on"] <= payment_date:

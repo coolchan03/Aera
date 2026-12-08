@@ -5,6 +5,12 @@ from aera.loans import LoanSchedule, LoanError
 
 
 class LoanTests(unittest.TestCase):
+    def test_projected_schedule_uses_declared_quarterly_frequency(self):
+        loan = LoanSchedule("loan-1", "1000.00", "0.00", 4)
+        projection = loan.projected_schedule("250.00", date(2026, 1, 31), 2)
+        self.assertEqual([item["payment_date"] for item in projection],
+                         [date(2026, 1, 31), date(2026, 4, 30)])
+
     def test_payment_allocates_interest_then_principal_and_retains_assumptions(self):
         loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
         payment = loan.apply_payment(date(2026, 12, 1), "100.00", "payment-1")
