@@ -47,6 +47,21 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(result.rule_id, "synthetic-2026-v1")
         self.assertEqual(result.employer_liabilities["employer_tax"], "76.00")
 
+    def test_payroll_calculator_can_apply_sourced_tax_rules(self):
+        rules = PayrollTaxRuleBook()
+        rules.register(kind="withholding", jurisdiction="US-Federal", version="v1",
+                       rate_percent="7.50", effective_on=date(2026, 1, 1), source_id="fed-1")
+        rules.register(kind="unemployment", jurisdiction="US-State", version="v1",
+                       rate_percent="2.00", effective_on=date(2026, 1, 1), source_id="state-1")
+        result = PayrollCalculator().calculate_with_tax_rules(
+            employee_id="employee-1", pay_date=date(2026, 12, 1), gross="1000.00",
+            rule_id="payroll-v1", tax_rules=rules,
+            withholding=(("federal", "withholding", "US-Federal"),),
+            employer=(("state_unemployment", "unemployment", "US-State"),))
+        self.assertEqual(result.deductions["federal"], "75.00")
+        self.assertEqual(result.employer_liabilities["state_unemployment"], "20.00")
+        self.assertEqual(result.net, "925.00")
+
     def test_rejects_deductions_above_gross(self):
         with self.assertRaises(PayrollError):
             PayrollCalculator().calculate(

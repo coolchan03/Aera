@@ -642,6 +642,31 @@ class PayrollCalculator:
     def runs(self):
         return PayrollRunBook()
 
+    def calculate_with_tax_rules(self, *, employee_id, pay_date, gross, rule_id,
+                                 tax_rules, withholding=(), employer=(), earnings=None):
+        """Calculate a run from explicit sourced withholding/liability rules."""
+        if not isinstance(tax_rules, PayrollTaxRuleBook):
+            raise PayrollError("An evidence-backed payroll tax rule book is required.")
+        if not isinstance(withholding, (tuple, list)) or not isinstance(employer, (tuple, list)):
+            raise PayrollError("Payroll tax rule selections must be sequences.")
+        deductions = {}
+        liabilities = {}
+        for target, selections in ((deductions, withholding), (liabilities, employer)):
+            for selection in selections:
+                if not isinstance(selection, (tuple, list)) or len(selection) != 3:
+                    raise PayrollError("Each payroll tax selection requires label, kind, and jurisdiction.")
+                label, kind, jurisdiction = selection
+                if not isinstance(label, str) or not label.strip():
+                    raise PayrollError("Payroll tax selection labels are required.")
+                if label.strip() in target:
+                    raise PayrollError("Payroll tax selection labels must be unique.")
+                result = tax_rules.calculate(kind=kind, jurisdiction=jurisdiction,
+                                             base=gross, on=pay_date)
+                target[label.strip()] = result.amount
+        return self.calculate(employee_id=employee_id, pay_date=pay_date, gross=gross,
+                              deductions=deductions, employer_liabilities=liabilities,
+                              rule_id=rule_id, earnings=earnings)
+
     def calculate(self, *, employee_id, pay_date, gross, deductions,
                   employer_liabilities, rule_id, earnings=None):
         if not isinstance(employee_id, str) or not employee_id.strip():
