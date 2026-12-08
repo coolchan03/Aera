@@ -140,6 +140,17 @@ class NativeProtocolTests(unittest.TestCase):
             "USD", 100, "Synthetic receipt",
             (ValidatedSplit(_PROTOCOL_CASH, 12525, ""), ValidatedSplit(_PROTOCOL_INCOME, -12525, "")))
 
+    def test_native_result_detaches_worker_details_and_payload(self):
+        details = {"transactions": [{"description": "Original"}]}
+        payload = bytearray(b"candidate")
+        result = NativeResult(payload, BookView(_PROTOCOL_COMPANY, "USD", 100, ()), details=details)
+
+        details["transactions"][0]["description"] = "Mutated input"
+        payload[0] = ord("X")
+
+        self.assertEqual(result.details["transactions"][0]["description"], "Original")
+        self.assertEqual(result.native_payload, b"candidate")
+
     def test_create_rejects_changed_saved_snapshot_before_returning(self):
         candidate = _protocol_snapshot(False)
         details = deepcopy(candidate.details)

@@ -1,6 +1,7 @@
 """Process-isolated adapter to the pinned native GnuCash engine."""
 from dataclasses import asdict, dataclass, field
 from fractions import Fraction
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,13 @@ class NativeResult:
     book: BookView
     transaction_id: str | None = None
     details: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        # Worker responses are parsed into ordinary mutable dictionaries. Keep
+        # the frozen result boundary isolated from the parser/caller so a later
+        # mutation cannot rewrite the state used by publication or audit code.
+        object.__setattr__(self, "native_payload", bytes(self.native_payload))
+        object.__setattr__(self, "details", deepcopy(self.details))
 
 @dataclass(frozen=True)
 class _SnapshotNumber:
