@@ -27,6 +27,8 @@ class CounterpartyTests(unittest.TestCase):
                          ["customer-1", "vendor-1", "vendor-2"])
         self.assertEqual([row.counterparty_id for row in book.list(kind="vendor")],
                          ["vendor-1", "vendor-2"])
+        self.assertEqual([row.counterparty_id for row in book.list(kind=" vendor ")],
+                         ["vendor-1", "vendor-2"])
 
     def test_counterparty_ids_are_normalized_for_w9_and_duplicates(self):
         book = CounterpartyBook()

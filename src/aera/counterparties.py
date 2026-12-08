@@ -96,10 +96,11 @@ class CounterpartyBook:
         return record.kind == "vendor" and record.w9_status == "available"
 
     def list(self, *, kind=None):
-        if kind is not None and kind not in {"customer", "vendor"}:
+        kind_key = kind.strip() if isinstance(kind, str) else kind
+        if kind is not None and kind_key not in {"customer", "vendor"}:
             raise CounterpartyError("Counterparty kind must be customer or vendor.")
         records = (record for record in self._records.values()
-                   if kind is None or record.kind == kind)
+                   if kind_key is None or record.kind == kind_key)
         return tuple(sorted(records, key=lambda record: (record.name.casefold(), record.counterparty_id)))
 
     def eligible_1099_vendors(self):
