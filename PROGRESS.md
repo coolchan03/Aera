@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 statutory and attachment export continuation
+
+Payroll filings can now be tied to an effective, versioned statutory coverage record and retain its source ID; filing corrections expose deterministic original-to-correction history. Attachment books now provide an authorized deterministic export boundary with immutable records and fail-closed content-hash verification for backup/export consumers. Full verification passes **488 tests with one explicitly skipped native GnuCash acceptance gate**; the configured Guile runtime still crashes during interpreter initialization. The branch retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
+
 ## 2026-12-08 authorization and statutory coverage continuation
 
 Storage boundaries now enforce optional company-scoped authorization for company reads, audit and receipt reads, drafts, journal publication and idempotent publication retries, period closing, and rename. Scoped encrypted backups bind their context to the company identity and fail safely before audit publication when encryption preflight fails. Payroll now includes an evidence-backed, versioned statutory form/jurisdiction coverage registry that resolves only effective sourced coverage and leaves unsupported treatments unavailable. Full verification passes **485 tests with one explicitly skipped native GnuCash acceptance gate**; the configured Guile runtime still crashes during interpreter initialization. The branch retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.
