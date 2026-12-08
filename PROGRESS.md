@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 government activity views
+
+Government accounting now exposes defensive fund and activity collections, allowing government-wide reconciliations to be traced back to the exact source-backed fund activity records. Regression coverage verifies retained activity and fund identity. Full verification passes 343 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 sales-tax rule provenance
 
 Sales-tax rules can now retain normalized source evidence IDs, with uniqueness enforced across rule, nexus, and filing records. Existing rule callers remain compatible while new rules can be traced to authoritative evidence. Regression coverage verifies retained provenance and duplicate-source rejection. Full verification passes 343 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

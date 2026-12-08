@@ -32,6 +32,15 @@ class GovernmentBook:
     def reconciliation_history(self):
         return tuple(MappingProxyType(dict(item)) for item in self._reconciliations)
 
+    @property
+    def funds(self):
+        return tuple(self._funds[key] for key in sorted(self._funds))
+
+    @property
+    def activities(self):
+        return tuple(MappingProxyType(dict(self._activities[key]))
+                     for key in sorted(self._activities))
+
     def add_fund(self, fund_id, name, fund_type):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
             raise GovernmentError("Fund ID and name are required.")
