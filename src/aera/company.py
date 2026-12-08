@@ -9,6 +9,7 @@ from .models import PostingCommand, SplitInput
 from .storage import CompanyStore, RevisionConflict
 from .templates import TEMPLATES
 from .validation import _native_text, validate_posting
+from .taxora_transfer import build_transfer
 
 @dataclass(frozen=True)
 class CompanyProfile:
@@ -98,6 +99,21 @@ class CompanyService:
     def validate(self, path, command):
         snapshot, native = self.inspect(path)
         return validate_posting(command, native.book, snapshot.closed_through)
+
+    def export_taxora(self, path, *, package_id, tax_year, period, generated_at,
+                      accounting_basis="accrual", taxora_client_id=None, sections=None):
+        snapshot, native = self.inspect(path)
+        engine = snapshot.metadata.get("native_engine", {})
+        engine_version = engine.get("version", "unknown") if isinstance(engine, dict) else str(engine)
+        return build_transfer(
+            package_id=package_id, company_id=snapshot.metadata["company_id"],
+            tax_year=tax_year, currency=snapshot.metadata["currency"],
+            accounting_basis=accounting_basis, period=period,
+            company_generation=snapshot.generation, book_payload=snapshot.native_payload,
+            generated_at=generated_at, aera_version="development",
+            engine_version=engine_version, taxora_client_id=taxora_client_id,
+            sections=sections,
+        )
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None):
