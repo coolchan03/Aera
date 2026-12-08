@@ -39,6 +39,7 @@ class PrepaidSchedule:
         self._entries = {}
         self._sources = set()
         self._release_runs = set()
+        self._release_history = []
 
     @property
     def balance(self):
@@ -47,6 +48,10 @@ class PrepaidSchedule:
     @property
     def entries(self):
         return tuple(self._entries.values())
+
+    @property
+    def release_history(self):
+        return tuple(dict(item) for item in self._release_history)
 
     def record(self, *, entry_id, entry_date, kind, amount, source_id, run_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (entry_id, kind, source_id)):
@@ -74,6 +79,9 @@ class PrepaidSchedule:
         self._sources.add(source_key)
         if kind == "release" and run_key is not None:
             self._release_runs.add(run_key)
+            self._release_history.append({"run_id": run_key, "entry_id": entry.entry_id,
+                                          "entry_date": entry.entry_date,
+                                          "amount": entry.amount, "source_id": entry.source_id})
         return entry
 
     def balance_as_of(self, as_of):

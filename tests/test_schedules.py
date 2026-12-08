@@ -46,6 +46,10 @@ class ScheduleTests(unittest.TestCase):
                             kind="release", amount="10.00", source_id="release-2",
                             run_id="2026-01")
         self.assertEqual(schedule.balance, "90.00")
+        self.assertEqual(schedule.release_history[0]["entry_id"], "release-1")
+        history = list(schedule.release_history)
+        history[0]["entry_id"] = "tampered"
+        self.assertEqual(schedule.release_history[0]["entry_id"], "release-1")
 
     def test_run_id_is_only_required_to_be_nonempty_when_supplied(self):
         with self.assertRaises(ScheduleError):

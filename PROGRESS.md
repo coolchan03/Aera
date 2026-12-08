@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 scheduled release history
+
+Prepaid/accrual schedules now expose defensive release-run history linking each accepted scheduled run to its entry, date, exact amount, and source identity while duplicate runs remain rejected. Regression coverage verifies retained history and mutation isolation. Full verification passes 339 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 backup set verification
 
 Backup rotation now provides fail-closed verification of every retained encrypted backup, authenticating each envelope against the supplied company context before it is treated as usable. Regression coverage verifies intact and tampered backup sets. Full verification passes 339 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
