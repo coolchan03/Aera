@@ -37,7 +37,9 @@ class BankFeedBook:
     def statement_history(self):
         return tuple(self._statements)
 
-    def grant_consent(self, *, provider, account_id, consent_id):
+    def grant_consent(self, *, provider, account_id, consent_id, permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
         if not all(isinstance(value, str) and value.strip()
                    for value in (provider, account_id, consent_id)):
             raise BankFeedError("Provider, account, and consent IDs are required.")
@@ -69,7 +71,10 @@ class BankFeedBook:
             normalized.append(normalized_transaction)
         return normalized
 
-    def sync(self, *, provider, account_id, consent_id, sync_id, transactions):
+    def sync(self, *, provider, account_id, consent_id, sync_id, transactions,
+             permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
         if not all(isinstance(value, str) and value.strip()
                    for value in (provider, account_id, sync_id)):
             raise BankFeedError("Provider, account, and sync IDs are required.")
@@ -89,7 +94,10 @@ class BankFeedBook:
         self._syncs[key] = record
         return record
 
-    def compare(self, *, provider, account_id, consent_id, previous_sync_id, transactions):
+    def compare(self, *, provider, account_id, consent_id, previous_sync_id, transactions,
+                permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("view_bank_feed", company_id=company_id)
         if not all(isinstance(value, str) and value.strip()
                    for value in (provider, account_id, previous_sync_id)):
             raise BankFeedError("Provider, account, and previous sync IDs are required.")
@@ -114,8 +122,10 @@ class BankFeedBook:
         return result
 
     def reconcile_statement(self, *, provider, account_id, consent_id, sync_id,
-                            beginning_balance, ending_balance):
+                            beginning_balance, ending_balance, permissions=None, company_id=None):
         """Verify a synced transaction set ties beginning and ending balances."""
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
         if not all(isinstance(value, str) and value.strip()
                    for value in (provider, account_id, sync_id)):
             raise BankFeedError("Provider, account, and sync IDs are required.")

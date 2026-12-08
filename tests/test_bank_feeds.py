@@ -1,6 +1,7 @@
 import unittest
 
 from aera.bank_feeds import BankFeedBook, BankFeedError
+from aera.permissions import PermissionDenied, Role, UserPermissions
 
 
 class BankFeedTests(unittest.TestCase):
@@ -111,6 +112,13 @@ class BankFeedTests(unittest.TestCase):
             book.reconcile_statement(provider="synthetic", account_id="bank-1",
                                      consent_id="consent-1", sync_id="sync-1",
                                      beginning_balance="100.00", ending_balance="124.99")
+
+    def test_feed_management_honors_company_scope(self):
+        permissions = UserPermissions("bookkeeper", Role.BOOKKEEPER, ("company-1",))
+        book = BankFeedBook()
+        with self.assertRaises(PermissionDenied):
+            book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                               permissions=permissions, company_id="company-2")
 
 
 if __name__ == "__main__":

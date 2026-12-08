@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 scoped bank-feed authorization
+
+Bank-feed consent, synchronization, comparison, and statement reconciliation now accept optional permission scopes with explicit view/manage actions and company identity enforcement. Regression coverage verifies cross-company consent denial. Full verification passes 354 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 scoped company read boundary
 
 Company inspection, validation, and Taxora export now share an optional company-scoped view authorization at the read boundary, preventing unauthorized company data from being loaded through service APIs. Regression coverage verifies cross-company inspection denial. Full verification passes 353 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

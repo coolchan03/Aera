@@ -17,7 +17,9 @@ class Role(str, Enum):
 _ACTIONS = {
     "view": {Role.VIEWER, Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
     "view_attachments": {Role.VIEWER, Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
+    "view_bank_feed": {Role.VIEWER, Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
     "add_attachment": {Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
+    "manage_bank_feed": {Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
     "review_import": {Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
     "post_journal": {Role.ACCOUNTANT, Role.ADMIN},
     "close_period": {Role.ACCOUNTANT, Role.ADMIN},
