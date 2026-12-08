@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 AR/AP aging continuation
+
+Added due-date-aware AR/AP aging analysis. Posting documents with positive open balances are grouped into current, 1-30, 31-60, 61-90, and over-90-day buckets as of an explicit date; each entry retains document ID, counterparty ID, kind, balance, and due date. Undated, non-posting, and fully settled documents are excluded. Existing document creation remains backward compatible because due dates are optional.
+
+Verification: focused AR/AP tests passed (6); full discovery suite passed (164 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-01 draft recovery continuation
 
 Date: 2026-12-01 (America/Chicago). Base: 314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3. Work isolated on dev/draft-recovery-20261201; existing worktrees and recovery data retained. This is an M03 increment; all complete product milestone gates remain open.

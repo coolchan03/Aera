@@ -1,10 +1,27 @@
 import unittest
+from datetime import date
 from decimal import Decimal
 
 from aera.ar_ap import ArApBook, DocumentError
 
 
 class ArApTests(unittest.TestCase):
+    def test_aging_groups_open_documents_by_due_date_and_preserves_lineage(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-CURRENT", "customer-1", "100.00", due_date=date(2026, 12, 7))
+        book.add_document("invoice", "INV-30", "customer-1", "40.00", due_date=date(2026, 11, 20))
+        book.add_document("bill", "BILL-60", "vendor-1", "75.00", due_date=date(2026, 10, 1))
+        book.add_document("invoice", "INV-PAID", "customer-2", "25.00", due_date=date(2026, 11, 1))
+        book.apply_payment("INV-PAID", "25.00", "receipt-paid")
+
+        aging = book.aging(date(2026, 12, 7))
+
+        self.assertEqual(aging["current"]["total"], "100.00")
+        self.assertEqual(aging["1_30"]["total"], "40.00")
+        self.assertEqual(aging["61_90"]["total"], "75.00")
+        self.assertEqual(aging["current"]["documents"][0]["document_id"], "INV-CURRENT")
+        self.assertEqual(aging["61_90"]["documents"][0]["counterparty_id"], "vendor-1")
+
     def test_invoice_supports_partial_and_multiple_payments(self):
         book = ArApBook()
         document = book.add_document("invoice", "INV-1", "customer-1", "100.00")

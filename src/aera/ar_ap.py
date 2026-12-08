@@ -1,5 +1,6 @@
 """Operational AR/AP documents and settlement lineage, without ledger posting."""
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 
@@ -32,6 +33,7 @@ class Document:
     balance: str
     status: str
     posting_required: bool
+    due_date: date | None = None
 
 
 class ArApBook:
@@ -41,7 +43,7 @@ class ArApBook:
         self._documents = {}
         self._payments = []
 
-    def add_document(self, kind, document_id, counterparty_id, amount):
+    def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None):
         if kind not in self._KINDS:
             raise DocumentError("Unsupported AR/AP document kind.")
         if not isinstance(document_id, str) or not document_id.strip():
@@ -51,11 +53,36 @@ class ArApBook:
         if document_id in self._documents:
             raise DocumentError("Document ID already exists.")
         value = _amount(amount, "Document amount")
+        if due_date is not None and not isinstance(due_date, date):
+            raise DocumentError("Due date must be a date.")
         posting_required = kind not in {"estimate", "purchase_order"}
         document = Document(kind, document_id, counterparty_id, _format(value),
-                            _format(value), "open", posting_required)
+                            _format(value), "open", posting_required, due_date)
         self._documents[document_id] = document
         return document
+
+    def aging(self, as_of):
+        """Return open AR/AP balances in standard due-date aging buckets."""
+        if not isinstance(as_of, date):
+            raise DocumentError("Aging date must be a date.")
+        buckets = {name: {"total": "0.00", "documents": []}
+                   for name in ("current", "1_30", "31_60", "61_90", "over_90")}
+        for document in self._documents.values():
+            if not document.posting_required or document.due_date is None or Decimal(document.balance) <= 0:
+                continue
+            days_overdue = max(0, (as_of - document.due_date).days)
+            bucket = ("current" if days_overdue == 0 else
+                      "1_30" if days_overdue <= 30 else
+                      "31_60" if days_overdue <= 60 else
+                      "61_90" if days_overdue <= 90 else "over_90")
+            entry = buckets[bucket]
+            entry["total"] = _format(Decimal(entry["total"]) + Decimal(document.balance))
+            entry["documents"].append({"document_id": document.document_id,
+                                       "counterparty_id": document.counterparty_id,
+                                       "kind": document.kind,
+                                       "balance": document.balance,
+                                       "due_date": document.due_date.isoformat()})
+        return buckets
 
     def apply_payment(self, document_id, amount, source_id):
         document = self._documents.get(document_id)
