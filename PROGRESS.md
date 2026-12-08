@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 direct-deposit accessor
+
+Fixed the direct-deposit accessor to return the stored consent record instead of referencing a nonexistent employee collection. IDs are normalized and repeated deactivation is rejected. Regression coverage verifies accessor and lifecycle behavior. Full verification passes 264 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 reconciliation finalization
 
 Finished reconciliation statements are now immutable; attempts to add matches after finalization fail instead of leaving permanent history inconsistent with later state. Regression coverage verifies the control. Full verification passes 263 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
