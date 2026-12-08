@@ -15,18 +15,20 @@ class CloseChecklist:
     owner: str
     tasks: dict
     status: str
+    source_id: str | None = None
 
 
 class CloseChecklistBook:
     def __init__(self):
         self._items = {}
         self._history = []
+        self._sources = set()
 
     @property
     def history(self):
         return tuple(self._history)
 
-    def create(self, checklist_id, period_end, owner, tasks):
+    def create(self, checklist_id, period_end, owner, tasks, source_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (checklist_id, owner)):
             raise ControlError("Checklist ID and owner are required.")
         if not isinstance(period_end, date) or not isinstance(tasks, (tuple, list)) or not tasks:
@@ -34,12 +36,21 @@ class CloseChecklistBook:
         normalized_tasks = tuple(task.strip() for task in tasks) if all(isinstance(task, str) for task in tasks) else ()
         if any(not isinstance(task, str) or not task.strip() for task in tasks) or len(set(normalized_tasks)) != len(normalized_tasks):
             raise ControlError("Checklist tasks must be unique nonempty strings.")
+        source_key = None
+        if source_id is not None:
+            if not isinstance(source_id, str) or not source_id.strip():
+                raise ControlError("Checklist source ID must be a nonempty string.")
+            source_key = source_id.strip()
+            if source_key in self._sources:
+                raise ControlError("Checklist source ID was already recorded.")
         key = checklist_id.strip()
         if key in self._items:
             raise ControlError("Checklist ID already exists.")
         item = CloseChecklist(key, period_end, owner.strip(),
-                              MappingProxyType({task: False for task in normalized_tasks}), "open")
+                              MappingProxyType({task: False for task in normalized_tasks}), "open", source_key)
         self._items[key] = item
+        if source_key is not None:
+            self._sources.add(source_key)
         self._history.append(item)
         return item
 
@@ -55,7 +66,7 @@ class CloseChecklistBook:
         tasks[task_key] = True
         status = "complete" if all(tasks.values()) else "open"
         updated = CloseChecklist(item.checklist_id, item.period_end, item.owner,
-                                 MappingProxyType(tasks), status)
+                                 MappingProxyType(tasks), status, item.source_id)
         self._items[checklist_key] = updated
         self._history.append(updated)
         return updated
@@ -70,7 +81,7 @@ class CloseChecklistBook:
         if not all(item.tasks.values()):
             raise ControlError("All checklist tasks must be complete before finalization.")
         finalized = CloseChecklist(item.checklist_id, item.period_end, item.owner,
-                                   item.tasks, "finalized")
+                                   item.tasks, "finalized", item.source_id)
         self._items[key] = finalized
         self._history.append(finalized)
         return finalized

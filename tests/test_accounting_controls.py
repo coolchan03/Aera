@@ -40,6 +40,15 @@ class AccountingControlTests(unittest.TestCase):
         with self.assertRaises(ControlError):
             book.complete_task("close-1", "bank")
 
+    def test_checklists_can_retain_unique_source_evidence(self):
+        book = CloseChecklistBook()
+        item = book.create("close-1", date(2026, 12, 31), "owner", ("bank",),
+                           source_id="close-source")
+        self.assertEqual(item.source_id, "close-source")
+        with self.assertRaises(ControlError):
+            book.create("close-2", date(2026, 12, 31), "owner", ("bank",),
+                        source_id=" close-source ")
+
 
 if __name__ == "__main__":
     unittest.main()
