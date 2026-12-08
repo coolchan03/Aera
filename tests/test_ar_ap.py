@@ -31,6 +31,14 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.apply_payment("INV-2", "10.00", "receipt-1")
 
+    def test_credit_can_be_applied_once_to_matching_counterparty_invoice(self):
+        book = ArApBook()
+        credit = book.add_document("credit", "CREDIT-1", "customer-1", "25.00")
+        invoice = book.add_document("invoice", "INV-3", "customer-1", "100.00")
+        book.apply_credit("CREDIT-1", "INV-3", "25.00", "credit-source-1")
+        self.assertEqual(credit.status, "paid")
+        self.assertEqual(invoice.balance, "75.00")
+
 
 if __name__ == "__main__":
     unittest.main()

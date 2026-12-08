@@ -75,3 +75,23 @@ class ArApBook:
         document.status = "paid" if balance == payment else "partially_paid"
         self._payments.append((document_id, source_id.strip(), _format(payment)))
         return document
+
+    def apply_credit(self, credit_id, target_id, amount, source_id):
+        credit = self._documents.get(credit_id)
+        target = self._documents.get(target_id)
+        if credit is None or target is None or credit.kind != "credit":
+            raise DocumentError("A valid credit and target document are required.")
+        if target.kind not in {"invoice", "bill"} or credit.counterparty_id != target.counterparty_id:
+            raise DocumentError("Credit and target counterparty/document are incompatible.")
+        if not isinstance(source_id, str) or not source_id.strip() or any(source == source_id.strip() for _, source, _ in self._payments):
+            raise DocumentError("Credit source ID was already applied or is missing.")
+        value = _amount(amount, "Credit amount")
+        credit_balance, target_balance = Decimal(credit.balance), Decimal(target.balance)
+        if value > credit_balance or value > target_balance:
+            raise DocumentError("Credit exceeds an open balance.")
+        credit.balance = _format(credit_balance - value)
+        target.balance = _format(target_balance - value)
+        credit.status = "paid" if credit_balance == value else "partially_paid"
+        target.status = "paid" if target_balance == value else "partially_paid"
+        self._payments.append((target_id, source_id.strip(), _format(value)))
+        return target
