@@ -1,0 +1,74 @@
+"""Exact-decimal loan payment allocation with retained assumptions."""
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+
+class LoanError(ValueError):
+    pass
+
+
+def _decimal(value, label):
+    if not isinstance(value, str):
+        raise LoanError(f"{label} must be an exact decimal string.")
+    try:
+        result = Decimal(value)
+    except InvalidOperation as error:
+        raise LoanError(f"{label} is invalid.") from error
+    if not result.is_finite() or result < 0:
+        raise LoanError(f"{label} must be nonnegative and finite.")
+    return result
+
+
+def _format(value):
+    return format(value, "f")
+
+
+@dataclass(frozen=True)
+class LoanPayment:
+    payment_id: str
+    payment_date: date
+    amount: str
+    interest: str
+    principal: str
+    extra_principal: str
+
+
+class LoanSchedule:
+    def __init__(self, loan_id, principal, annual_rate_percent, periods_per_year):
+        if not isinstance(loan_id, str) or not loan_id.strip():
+            raise LoanError("Loan ID is required.")
+        if type(periods_per_year) is not int or periods_per_year <= 0:
+            raise LoanError("Periods per year must be positive.")
+        self.loan_id = loan_id.strip()
+        self._principal = _decimal(principal, "Principal")
+        if self._principal <= 0:
+            raise LoanError("Principal must be positive.")
+        self._rate = _decimal(annual_rate_percent, "Annual rate")
+        self._periods = periods_per_year
+        self.assumptions = {"annual_rate_percent": annual_rate_percent,
+                            "periods_per_year": str(periods_per_year)}
+        self.payments = []
+
+    @property
+    def principal(self):
+        return _format(self._principal)
+
+    def apply_payment(self, payment_date, amount, payment_id, *, extra_principal="0"):
+        if not isinstance(payment_date, date) or not isinstance(payment_id, str) or not payment_id.strip():
+            raise LoanError("Payment date and ID are required.")
+        payment = _decimal(amount, "Payment")
+        extra = _decimal(extra_principal, "Extra principal")
+        interest = (self._principal * self._rate / Decimal("100") /
+                    Decimal(self._periods)).quantize(Decimal("0.01"))
+        regular_principal = payment - interest
+        if regular_principal < 0:
+            raise LoanError("Payment does not cover accrued interest.")
+        principal_reduction = regular_principal + extra
+        if principal_reduction > self._principal:
+            raise LoanError("Payment exceeds outstanding principal.")
+        self._principal -= principal_reduction
+        record = LoanPayment(payment_id.strip(), payment_date, _format(payment),
+                             _format(interest), _format(principal_reduction), _format(extra))
+        self.payments.append(record)
+        return record

@@ -1,0 +1,25 @@
+import unittest
+from datetime import date
+
+from aera.loans import LoanSchedule, LoanError
+
+
+class LoanTests(unittest.TestCase):
+    def test_payment_allocates_interest_then_principal_and_retains_assumptions(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        payment = loan.apply_payment(date(2026, 12, 1), "100.00", "payment-1")
+        self.assertEqual(payment.interest, "10.00")
+        self.assertEqual(payment.principal, "90.00")
+        self.assertEqual(loan.principal, "910.00")
+        self.assertEqual(loan.assumptions["annual_rate_percent"], "12.00")
+
+    def test_extra_principal_is_explicit_and_cannot_exceed_balance(self):
+        loan = LoanSchedule("loan-1", "100.00", "0.00", 12)
+        payment = loan.apply_payment(date(2026, 12, 1), "25.00", "payment-1", extra_principal="5.00")
+        self.assertEqual(payment.principal, "30.00")
+        with self.assertRaises(LoanError):
+            loan.apply_payment(date(2026, 12, 2), "80.00", "payment-2")
+
+
+if __name__ == "__main__":
+    unittest.main()

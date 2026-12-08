@@ -15,6 +15,8 @@ Added deterministic payroll calculation records in `src/aera/payroll.py`. Gross 
 
 Added operational AR/AP records in `src/aera/ar_ap.py` for invoices, bills, credits, refunds, estimates, and purchase orders. Documents retain exact balances and settlement lineage, support partial/multiple payments, reject overpayment, and keep estimates/purchase orders explicitly nonposting. Full verification passes 114 tests with one explicitly skipped native GnuCash gate.
 
+Added exact-decimal loan payment allocation in `src/aera/loans.py`. It retains annual-rate and frequency assumptions, separates interest from regular and extra principal, prevents principal overpayment and interest shortfalls, and records payment lineage. Full verification passes 116 tests with one explicitly skipped native GnuCash gate.
+
 ## 2026-12-03 recovered candidate integration
 Recovered A2 cumulative cycle 12 as commit `9ae2d889571f54d413dd3f9d6cefb779a897259c` from the pinned SlowBooks v2.32.0 parent. Synthetic verification passed 14 SQLite apply/unapply route tests and 5 Alembic migration upgrade/downgrade tests. A1 and A3 staging is preserved at `cab9ca10702ac2cb4e752f459777329c68c6a9b1`; the release candidate now merges A2 as `b741755` (`Integrate recovered A2 banking and payroll workflows`). Post-merge application compilation completed with the compiler process terminating normally; the release worktree remains lock-free and clean. Full acceptance remains open pending broader workflow verification.
 
