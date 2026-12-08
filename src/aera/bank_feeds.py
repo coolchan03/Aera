@@ -244,6 +244,8 @@ class BankFeedBook:
             source = statement_source_id.strip()
             if source in self._statement_sources:
                 raise BankFeedError("Statement source ID has already been used.")
+        if not isinstance(beginning_balance, str) or not isinstance(ending_balance, str):
+            raise BankFeedError("Statement balances must be decimal strings.")
         try:
             start = Decimal(beginning_balance)
             end = Decimal(ending_balance)
