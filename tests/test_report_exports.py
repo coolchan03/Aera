@@ -1,6 +1,8 @@
 import unittest
+from io import BytesIO
+from zipfile import ZipFile
 
-from aera.report_exports import export_csv, export_html
+from aera.report_exports import export_csv, export_html, export_xlsx
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
 
@@ -22,6 +24,15 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("<table>", output)
         self.assertIn("cash", output)
         self.assertNotIn("<script", output.lower())
+
+    def test_xlsx_export_contains_provenance_and_trial_balance(self):
+        output = export_xlsx(self.report)
+        with ZipFile(BytesIO(output)) as archive:
+            sheet = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        self.assertIn("basis", sheet)
+        self.assertIn("cash", sheet)
+        self.assertIn("100.00", sheet)
+        self.assertIn("book_hash", sheet)
 
 
 if __name__ == "__main__":

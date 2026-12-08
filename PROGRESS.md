@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 XLSX report export continuation
+
+Added a deterministic minimal XLSX report export containing report basis, generation, native book hash, and sorted trial-balance rows. The workbook is generated with standard-library ZIP/XML primitives, fixed ZIP timestamps, escaped inline strings, and no external spreadsheet dependency. Added an archive-level export test that reads the worksheet and checks provenance and values.
+
+Verification: report-export tests passed (3); full discovery suite passed (166 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 AR/AP aging continuation
 
 Added due-date-aware AR/AP aging analysis. Posting documents with positive open balances are grouped into current, 1-30, 31-60, 61-90, and over-90-day buckets as of an explicit date; each entry retains document ID, counterparty ID, kind, balance, and due date. Undated, non-posting, and fully settled documents are excluded. Existing document creation remains backward compatible because due dates are optional.
