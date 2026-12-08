@@ -24,6 +24,8 @@ class MatchReviewBook:
         if not isinstance(actor, str) or not actor.strip():
             raise MatchError("A match reviewer is required.")
         result = review_match(import_row, records)
+        if len(result["candidates"]) > 1 and selected_id is None:
+            raise MatchError("Ambiguous matches require an explicit candidate selection.")
         if selected_id is not None:
             if not isinstance(selected_id, str) or selected_id.strip() not in result["candidates"]:
                 raise MatchError("Selected match is not a candidate.")

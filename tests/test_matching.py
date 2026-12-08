@@ -63,6 +63,14 @@ class MatchingTests(unittest.TestCase):
         reviews[0]["selected_id"] = "tampered"
         self.assertEqual(book.reviews[0]["selected_id"], "txn-1")
 
+    def test_ambiguous_match_review_requires_candidate_selection(self):
+        book = MatchReviewBook()
+        row = {"date": "2026-12-01", "amount": "25.00"}
+        records = ({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"},
+                   {"id": "txn-2", "date": date(2026, 12, 1), "amount": "25.00"})
+        with self.assertRaises(MatchError):
+            book.review("review-ambiguous", row, records, "reviewer")
+
 
 if __name__ == "__main__":
     unittest.main()
