@@ -152,6 +152,8 @@ class BankFeedBook:
         provider = getattr(adapter, "provider", None)
         if not isinstance(provider, str) or not provider.strip():
             raise BankFeedError("A feed adapter must declare a provider.")
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
         if not isinstance(credential, str) or not credential.strip():
             raise BankFeedError("An adapter credential is required.")
         fetch = getattr(adapter, "fetch", None)
