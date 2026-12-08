@@ -54,7 +54,7 @@ class ImportInboxTests(unittest.TestCase):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "DATE,AMT\n2026-12-01,-4.25\n")
         inbox.save_mapping("bank-basic", {"date": "DATE", "amount": "AMT"})
-        mapped = inbox.apply_mapping(batch.source.content_hash, "bank-basic")
+        mapped = inbox.apply_mapping(batch.source.content_hash, " bank-basic ")
         self.assertEqual(mapped.rows[0].values["amount"], "-4.25")
         self.assertEqual(mapped.rows[0].row_number, 2)
 

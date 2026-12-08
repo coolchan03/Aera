@@ -101,7 +101,8 @@ class ImportInbox:
 
     def apply_mapping(self, source_hash, mapping_name):
         batch = next((item for item in self._batches if item.source.content_hash == source_hash), None)
-        mapping = self._mappings.get(mapping_name)
+        mapping_key = mapping_name.strip() if isinstance(mapping_name, str) else mapping_name
+        mapping = self._mappings.get(mapping_key)
         if batch is None or mapping is None:
             raise ValueError("Import batch or mapping was not found.")
         rows = []
