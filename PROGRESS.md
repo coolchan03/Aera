@@ -19,6 +19,8 @@ Added exact-decimal loan payment allocation in `src/aera/loans.py`. It retains a
 
 Added basis-aware source-backed report snapshots in `src/aera/reports.py`. Reports aggregate explicit trial-balance and income/expense source postings, retain generation and native book hash, enforce cash/accrual/tax basis selection, and reject mixed-basis inputs. Full verification passes 118 tests with one explicitly skipped native GnuCash gate.
 
+Added deterministic CSV and escaped HTML report exports in `src/aera/report_exports.py`, carrying basis, generation, native book hash, and trial-balance data. Full verification passes 120 tests with one explicitly skipped native GnuCash gate; PDF/XLSX rendering remains unimplemented.
+
 ## 2026-12-03 recovered candidate integration
 Recovered A2 cumulative cycle 12 as commit `9ae2d889571f54d413dd3f9d6cefb779a897259c` from the pinned SlowBooks v2.32.0 parent. Synthetic verification passed 14 SQLite apply/unapply route tests and 5 Alembic migration upgrade/downgrade tests. A1 and A3 staging is preserved at `cab9ca10702ac2cb4e752f459777329c68c6a9b1`; the release candidate now merges A2 as `b741755` (`Integrate recovered A2 banking and payroll workflows`). Post-merge application compilation completed with the compiler process terminating normally; the release worktree remains lock-free and clean. Full acceptance remains open pending broader workflow verification.
 
