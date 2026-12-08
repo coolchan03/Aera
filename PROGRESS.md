@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 AR/AP credit and refund rollup correction
 
-Corrected counterparty summaries so credits and refunds offset customer/vendor exposure instead of being added as positive balances. Regression coverage verifies net original and open balances for mixed invoices and credits. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Corrected counterparty summaries so credits and refunds offset customer/vendor exposure instead of being added as positive balances. Regression coverage verifies net original and open balances for mixed invoices and credits. Full verification passes 256 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 consolidation elimination uniqueness
 
