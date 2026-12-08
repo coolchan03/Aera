@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 
 class ReconciliationError(ValueError):
@@ -52,6 +52,13 @@ class ReconciliationBook:
         self._history = []
         self._finished = {}
 
+    @staticmethod
+    def _statement_key(statement_id):
+        try:
+            return str(UUID(statement_id))
+        except (TypeError, ValueError, AttributeError) as error:
+            raise ReconciliationError("Statement ID is invalid.") from error
+
     @property
     def statements(self):
         return tuple(self._statements[key] for key in sorted(self._statements))
@@ -75,6 +82,7 @@ class ReconciliationBook:
         return statement
 
     def match(self, statement_id, transaction_id, amount, source_id):
+        statement_id = self._statement_key(statement_id)
         if statement_id not in self._statements:
             raise ReconciliationError("Statement was not found.")
         if statement_id in self._finished:
@@ -91,6 +99,7 @@ class ReconciliationBook:
         self._sources.add(source_id.strip())
 
     def finish(self, statement_id, expected_source_ids=None):
+        statement_id = self._statement_key(statement_id)
         statement = self._statements.get(statement_id)
         if statement is None:
             raise ReconciliationError("Statement was not found.")
@@ -110,6 +119,7 @@ class ReconciliationBook:
         return result
 
     def check_completeness(self, statement_id, expected_source_ids):
+        statement_id = self._statement_key(statement_id)
         if statement_id not in self._statements:
             raise ReconciliationError("Statement was not found.")
         missing = self._missing_sources(statement_id, expected_source_ids)
@@ -120,6 +130,7 @@ class ReconciliationBook:
                 "missing_source_ids": missing}
 
     def matches(self, statement_id):
+        statement_id = self._statement_key(statement_id)
         if statement_id not in self._statements:
             raise ReconciliationError("Statement was not found.")
         return tuple({"transaction_id": transaction_id, "amount": _fmt(amount),

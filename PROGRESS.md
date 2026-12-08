@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 reconciliation statement identity normalization
+
+Reconciliation matching, finishing, completeness checks, and workpaper reads now canonicalize statement UUIDs across compact and uppercase forms. Regression coverage verifies the normalized lifecycle path. Full verification passes 381 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 approved import posting handoff
 
 Import review now exposes a deterministic approved-export boundary containing source identity, accepted row values and hashes, row numbers, and reviewer attribution. Incomplete review remains rejected, and rejected rows are excluded from the handoff. Regression coverage verifies provenance retention. Full verification passes 380 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

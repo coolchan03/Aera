@@ -91,6 +91,14 @@ class ReconciliationTests(unittest.TestCase):
         rows[0]["amount"] = "tampered"
         self.assertEqual(book.matches(statement.statement_id)[0]["amount"], "10")
 
+    def test_statement_ids_are_normalized_across_lifecycle_operations(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        compact = statement.statement_id.replace("-", "").upper()
+        book.match(compact, "txn-1", "10", "bank-row-1")
+        self.assertEqual(book.finish(compact).status, "reconciled")
+        self.assertEqual(book.matches(compact)[0]["transaction_id"], "txn-1")
+
 
 if __name__ == "__main__":
     unittest.main()
