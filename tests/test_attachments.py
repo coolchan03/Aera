@@ -44,6 +44,15 @@ class AttachmentTests(unittest.TestCase):
         self.assertEqual(book.list(permissions=viewer), tuple(sorted((first, second),
                                                                        key=lambda item: item.attachment_id)))
 
+    def test_authorized_export_retains_metadata_hash_and_bytes(self):
+        book = AttachmentBook()
+        item = book.add("receipt", "one.pdf", b"one", "txn-1", company_id="company-1")
+        permissions = UserPermissions("reviewer", Role.ACCOUNTANT, ("company-1",))
+        exported = book.export(permissions=permissions, company_id="company-1")
+        self.assertEqual(exported[0]["attachment_id"], item.attachment_id)
+        self.assertEqual(exported[0]["content_hash"], item.content_hash)
+        self.assertEqual(exported[0]["content"], b"one")
+
     def test_attachment_mutation_requires_review_or_accounting_role(self):
         viewer = UserPermissions("viewer-1", Role.VIEWER)
         with self.assertRaises(PermissionDenied):
