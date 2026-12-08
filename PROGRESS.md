@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 report-definition immutability
 
-Hardened saved report definitions and snapshots by recursively freezing filter mappings and sequences. Mutating either a saved definition or snapshot now fails instead of changing reproducibility inputs. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Hardened saved report definitions and snapshots by recursively freezing filter mappings and sequences. Mutating either a saved definition or snapshot now fails instead of changing reproducibility inputs. Full verification passes 225 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 AR/AP identifier normalization
 
