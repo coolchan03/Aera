@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 typed AR/AP refunds continuation
+
+Added explicit refund settlement lineage to AR/AP. Refunds reuse the guarded payment allocation path, retain their source ID and fee, reduce the balance once, and are returned as settlement type `refund`; duplicate sources and overpayments remain rejected.
+
+Verification: focused AR/AP tests passed (10); full discovery suite passed (186 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 annual report columns continuation
 
 Added deterministic annual columns to report snapshots, grouping source postings by posting year and account while preserving basis validation and general-ledger provenance. Years are derived from explicit source posting dates; no missing date or inferred period is accepted.

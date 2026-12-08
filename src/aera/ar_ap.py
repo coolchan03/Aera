@@ -55,12 +55,14 @@ class ArApBook:
         self._documents = {}
         self._payments = []
         self._fees = {}
+        self._settlement_types = {}
         self._review_notes = {}
 
     @property
     def settlements(self):
         return tuple({"document_id": document_id, "source_id": source_id,
-                      "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0")))}
+                      "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0"))),
+                      "type": self._settlement_types.get(source_id, "payment")}
                      for document_id, source_id, amount in self._payments)
 
     def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None):
@@ -143,6 +145,12 @@ class ArApBook:
         document.status = "paid" if balance == payment else "partially_paid"
         self._payments.append((document_id, source_id.strip(), _format(payment)))
         self._fees[source_id.strip()] = settlement_fee
+        self._settlement_types[source_id.strip()] = "payment"
+        return document
+
+    def apply_refund(self, document_id, amount, source_id, *, fee="0.00"):
+        document = self.apply_payment(document_id, amount, source_id, fee=fee)
+        self._settlement_types[source_id.strip()] = "refund"
         return document
 
     def add_review_note(self, document_id, text, actor):

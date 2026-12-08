@@ -82,6 +82,13 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.apply_payment("INV-B1", "1.00", "source")
 
+    def test_refund_retains_typed_settlement_lineage(self):
+        book = ArApBook()
+        document = book.add_document("invoice", "INV-REFUND", "customer-1", "100.00")
+        book.apply_refund("INV-REFUND", "15.00", "refund-source")
+        self.assertEqual(document.balance, "85.00")
+        self.assertEqual(book.settlements[0]["type"], "refund")
+
 
 if __name__ == "__main__":
     unittest.main()
