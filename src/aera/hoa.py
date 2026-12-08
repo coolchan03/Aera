@@ -102,3 +102,7 @@ class HoaBook:
             if record["owner_id"] in totals:
                 totals[record["owner_id"]] += Decimal(record["balance"])
         return {key: format(value, "f") for key, value in sorted(totals.items())}
+
+    def reserve_summary(self):
+        return {"reserve_balance": format(self._reserve_balance, "f"),
+                "transfer_count": len(self._transfer_ids)}

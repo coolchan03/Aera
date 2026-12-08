@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 HOA reserve summary
+
+HOA accounting now exposes a deterministic reserve summary with current reserve balance and transfer count, alongside owner balances and assessment lineage. Regression coverage verifies reserve reporting. Full verification passes 319 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 fund-level summaries
 
 Nonprofit fund records now provide deterministic fund-level summaries with name, restriction, donated, released, and remaining balances, alongside existing donor summaries. Regression coverage verifies restricted-fund reporting and unknown-fund rejection. Full verification passes 319 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
