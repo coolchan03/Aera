@@ -334,7 +334,8 @@ class CompanyStore:
         return Receipt(**json.loads(row["result"]))
 
     def publish(self, *, expected_generation, command_id, request_hash, native_payload,
-                native_transaction_id, actor, posted_on, draft_id=None, draft_revision=None):
+                native_transaction_id, actor, posted_on, draft_id=None, draft_revision=None,
+                permissions=None, company_id=None):
         _revision(expected_generation)
         command_id = _identity(command_id)
         native_transaction_id = _identity(native_transaction_id)
@@ -355,6 +356,11 @@ class CompanyStore:
             if existing is not None:
                 return existing
             before = self._snapshot(connection)
+            scoped_company = _identity(company_id) if company_id is not None else None
+            if scoped_company is not None and scoped_company != before.metadata["company_id"]:
+                raise CompanyFormatError("Company scope does not match the company file.")
+            if permissions is not None:
+                permissions.authorize("post_journal", company_id=scoped_company or before.metadata["company_id"])
             if before.generation != expected_generation:
                 raise RevisionConflict("Company changed; reload and validate again.")
             if before.closed_through is not None and posted_on <= before.closed_through:

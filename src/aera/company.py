@@ -210,7 +210,8 @@ class CompanyService:
                              native_payload=result.native_payload,
                              native_transaction_id=result.transaction_id, actor=actor.strip(),
                              posted_on=validated.posted_on,
-                             draft_id=draft_id, draft_revision=draft_revision)
+                             draft_id=draft_id, draft_revision=draft_revision,
+                             permissions=permissions, company_id=snapshot.metadata["company_id"])
 
 def list_companies(directory):
     folder = Path(directory)
