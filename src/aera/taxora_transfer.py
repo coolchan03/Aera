@@ -55,8 +55,12 @@ def build_transfer(*, package_id, company_id, tax_year, currency, accounting_bas
         raise TransferError("Company generation is invalid.")
     if not isinstance(book_payload, bytes) or not book_payload:
         raise TransferError("Native book payload is required.")
-    if not isinstance(generated_at, str) or not generated_at:
-        raise TransferError("Generation timestamp is required.")
+    if (not isinstance(generated_at, str) or not generated_at.strip() or
+            not isinstance(aera_version, str) or not aera_version.strip() or
+            not isinstance(engine_version, str) or not engine_version.strip()):
+        raise TransferError("Generation and engine version metadata are required.")
+    if sections is not None and not isinstance(sections, dict):
+        raise TransferError("Transfer sections must be an object.")
     supplied = sections or {}
     if set(supplied) - set(_SECTIONS):
         raise TransferError("Unknown transfer section.")

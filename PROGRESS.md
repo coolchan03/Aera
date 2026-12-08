@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 Taxora transfer input hardening
+
+Hardened the Taxora transfer builder so malformed section containers and missing/blank Aera or engine version metadata fail with structured `TransferError` responses instead of leaking type errors or producing incomplete provenance. Focused verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 report-definition immutability
 
 Hardened saved report definitions and snapshots by recursively freezing filter mappings and sequences. Mutating either a saved definition or snapshot now fails instead of changing reproducibility inputs. Full verification passes 225 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
