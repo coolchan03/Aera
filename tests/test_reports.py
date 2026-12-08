@@ -86,6 +86,16 @@ class ReportTests(unittest.TestCase):
             ReportEngine().build((), basis="cash", generation=1, book_hash="a" * 64,
                                  filters={"department": 1})
 
+    def test_grouping_dimensions_produce_grouped_snapshot_columns(self):
+        rows = (SourcePosting("cash", "ASSET", "10.00", date(2026, 1, 1), "sales-source",
+                              "cash", dimensions={"department": "sales"}),
+                SourcePosting("cash", "ASSET", "20.00", date(2026, 1, 1), "support-source",
+                              "cash", dimensions={"department": "support"}))
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64,
+                                      group_by=("department",))
+        self.assertEqual(report.grouped_columns[("sales",)]["cash"], "10.00")
+        self.assertEqual(report.grouped_columns[("support",)]["cash"], "20.00")
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):

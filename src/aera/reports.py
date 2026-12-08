@@ -89,11 +89,12 @@ class ReportSnapshot:
     quarterly_columns: dict
     period_start: date | None = None
     period_end: date | None = None
+    grouped_columns: dict = field(default_factory=dict)
 
 
 class ReportEngine:
     def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None,
-              filters=None):
+              filters=None, group_by=()):
         if basis not in {"cash", "accrual", "tax"}:
             raise ReportError("Unsupported reporting basis.")
         if type(generation) is not int or generation < 0:
@@ -108,6 +109,12 @@ class ReportEngine:
                 for key, value in filters.items())):
             raise ReportError("Report filters must be a string mapping.")
         normalized_filters = {key.strip(): value for key, value in (filters or {}).items()}
+        if not isinstance(group_by, (tuple, list)) or any(
+                not isinstance(value, str) or not value.strip() for value in group_by):
+            raise ReportError("Report grouping must be a sequence of strings.")
+        normalized_group_by = tuple(value.strip() for value in group_by)
+        if len(set(normalized_group_by)) != len(normalized_group_by):
+            raise ReportError("Report grouping dimensions must be unique.")
         trial = {}
         income = {}
         cash_flow = {}
@@ -116,12 +123,18 @@ class ReportEngine:
         annual_columns = {}
         monthly_columns = {}
         quarterly_columns = {}
+        grouped_columns = {}
         seen_sources = set()
         for row in rows:
             if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
                 raise ReportError("Report rows must be source postings.")
             if any(row.dimensions.get(key) != value for key, value in normalized_filters.items()):
                 continue
+            if normalized_group_by:
+                group_key = tuple(row.dimensions.get(key, "") for key in normalized_group_by)
+                group = grouped_columns.setdefault(group_key, {})
+                amount = _money(row.amount)
+                group[row.account_id] = _fmt(Decimal(group.get(row.account_id, "0")) + amount)
             if period_start is not None and not (period_start <= row.posted_on <= period_end):
                 continue
             if row.source_id in seen_sources:
@@ -159,4 +172,4 @@ class ReportEngine:
                                _freeze(cash_flow), _freeze(balance_sheet),
                                tuple(_freeze(row) for row in general_ledger), _freeze(annual_columns),
                                _freeze(monthly_columns), _freeze(quarterly_columns),
-                               period_start, period_end)
+                               period_start, period_end, _freeze(grouped_columns))

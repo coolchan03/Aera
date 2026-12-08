@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 grouped report columns
+
+Report snapshots now support validated grouping dimensions and retain grouped account columns alongside existing totals, periods, and filters. Regression coverage verifies department grouping. Full verification passes 333 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 dimensional report filters
 
 Report source postings now retain validated dimensions and ReportEngine applies normalized dimensional filters during snapshot construction. Regression coverage verifies department selection and malformed-filter rejection. Full verification passes 332 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
