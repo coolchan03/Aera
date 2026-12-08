@@ -9,7 +9,8 @@ class ScheduleTests(unittest.TestCase):
         schedule = PrepaidSchedule("prepaid-1", "100.00")
         schedule.record(entry_id="add-1", entry_date=date(2026, 1, 1), kind="addition", amount="50.00", source_id="invoice")
         schedule.record(entry_id="release-1", entry_date=date(2026, 2, 1), kind="release", amount="25.00", source_id="release")
-        schedule.record(entry_id="reverse-1", entry_date=date(2026, 3, 1), kind="reversal", amount="10.00", source_id="correction")
+        schedule.record(entry_id="reverse-1", entry_date=date(2026, 3, 1), kind="reversal", amount="10.00", source_id="correction",
+                        reverses_entry_id="release-1")
         self.assertEqual(schedule.balance, "135.00")
         self.assertEqual(schedule.balance_as_of(date(2026, 1, 31)), "150.00")
         self.assertEqual(schedule.balance_as_of(date(2026, 2, 28)), "125.00")
@@ -69,6 +70,12 @@ class ScheduleTests(unittest.TestCase):
             schedule.record(entry_id="reverse-2", entry_date=date(2026, 2, 2),
                             kind="reversal", amount="1.00", source_id="reverse-2",
                             reverses_entry_id="missing")
+
+    def test_reversal_requires_release_lineage(self):
+        with self.assertRaises(ScheduleError):
+            PrepaidSchedule("prepaid-1", "100.00").record(
+                entry_id="reverse-1", entry_date=date(2026, 2, 1), kind="reversal",
+                amount="5.00", source_id="reverse-1")
 
     def test_partial_reversals_cannot_cumulatively_exceed_release(self):
         schedule = PrepaidSchedule("prepaid-1", "100.00")
