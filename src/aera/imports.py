@@ -103,6 +103,8 @@ class ImportInbox:
         batch = next((item for item in self._batches if item.source.content_hash == source_hash), None)
         if batch is None:
             raise ValueError("The requested import batch was not found.")
+        if source_hash in self._reversed_sources:
+            raise ValueError("The requested import batch was reversed.")
         decisions = {decision.row_hash: decision for decision in self._decisions
                      if decision.source_hash == source_hash}
         if len(decisions) != len(batch.rows):
@@ -118,6 +120,8 @@ class ImportInbox:
                       if item.source.content_hash == source_hash), None)
         if batch is None:
             raise ValueError("The requested import batch was not found.")
+        if source_hash in self._reversed_sources:
+            raise ValueError("The requested import batch was reversed.")
         decisions = {decision.row_hash: decision for decision in self._decisions
                      if decision.source_hash == source_hash}
         if len(decisions) != len(batch.rows):
