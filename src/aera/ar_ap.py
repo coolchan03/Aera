@@ -194,19 +194,21 @@ class ArApBook:
         return document
 
     def add_review_note(self, document_id, text, actor):
-        if document_id not in self._documents:
+        document_key = document_id.strip() if isinstance(document_id, str) else document_id
+        if document_key not in self._documents:
             raise DocumentError("Document was not found.")
         if not isinstance(text, str) or not text.strip() or not isinstance(actor, str) or not actor.strip():
             raise DocumentError("Review note text and actor are required.")
-        note = {"document_id": document_id, "text": text.strip(), "actor": actor.strip(),
-                "sequence": len(self._review_notes.get(document_id, ())) + 1}
-        self._review_notes.setdefault(document_id, []).append(note)
+        note = {"document_id": document_key, "text": text.strip(), "actor": actor.strip(),
+                "sequence": len(self._review_notes.get(document_key, ())) + 1}
+        self._review_notes.setdefault(document_key, []).append(note)
         return dict(note)
 
     def review_notes(self, document_id):
-        if document_id not in self._documents:
+        document_key = document_id.strip() if isinstance(document_id, str) else document_id
+        if document_key not in self._documents:
             raise DocumentError("Document was not found.")
-        return tuple(dict(note) for note in self._review_notes.get(document_id, ()))
+        return tuple(dict(note) for note in self._review_notes.get(document_key, ()))
 
     def apply_credit(self, credit_id, target_id, amount, source_id):
         credit = self._documents.get(credit_id)

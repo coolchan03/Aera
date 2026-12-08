@@ -72,6 +72,12 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(document.balance, "100.00")
         self.assertEqual(book.review_notes("INV-NOTE")[0]["text"], "Needs receipt")
 
+    def test_review_note_document_ids_are_normalized(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-NOTE-TRIM", "customer-1", "10.00")
+        book.add_review_note(" INV-NOTE-TRIM ", "Needs receipt", "reviewer-1")
+        self.assertEqual(book.review_notes(" INV-NOTE-TRIM ")[0]["document_id"], "INV-NOTE-TRIM")
+
     def test_batch_document_creation_is_atomic(self):
         book = ArApBook()
         with self.assertRaises(DocumentError):

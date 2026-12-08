@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 AR/AP review-note identity
+
+AR/AP review-note creation and lookup now normalize document IDs, preserving notes for canonical documents when callers provide padded identifiers. Regression coverage verifies normalized note lineage. Full verification passes 280 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 report source uniqueness
 
 Report construction now rejects duplicate source IDs within the selected report period, preventing one ledger source from contributing more than once. Regression coverage verifies duplicate source postings fail closed. Full verification passes 279 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
