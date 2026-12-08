@@ -87,6 +87,11 @@ def parser():
     backup_rotating.add_argument("directory")
     backup_rotating.add_argument("password")
     backup_rotating.add_argument("keep", type=int)
+    backup_verify = actions.add_parser("backup-verify", help="Authenticate every retained company backup.")
+    backup_verify.add_argument("path")
+    backup_verify.add_argument("directory")
+    backup_verify.add_argument("password")
+    backup_verify.add_argument("keep", type=int)
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
@@ -168,6 +173,12 @@ def main(argv=None):
             rotator = BackupRotator(args.directory, keep=args.keep)
             target = rotator.save(payload, args.password, context)
             result = {"backup_path": str(target), "retained": len(rotator.list())}
+        elif args.action == "backup-verify":
+            source = CompanyStore(company_path(args.path))
+            snapshot = source.read()
+            rotator = BackupRotator(args.directory, keep=args.keep)
+            verified = rotator.verify(args.password, snapshot.metadata["company_id"].encode("ascii"))
+            result = {"verified": [str(path) for path in verified], "count": len(verified)}
         elif args.action == "create":
             store = CompanyService(_engine(args)).create(
                 args.path, name=args.name, template=args.template, currency=args.currency,
