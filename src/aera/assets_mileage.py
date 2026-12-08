@@ -150,6 +150,8 @@ class AssetRegister:
         asset = self._assets.get(identity)
         if asset is None or not asset.depreciable or asset.placed_in_service_date is None:
             raise ValidationError("A depreciable asset with a service date is required.")
+        if identity in self._disposals:
+            raise ValidationError("Disposed assets cannot receive further depreciation.")
         if not isinstance(as_of, date) or as_of < asset.placed_in_service_date:
             raise ValidationError("Depreciation date is invalid.")
         if type(useful_life_months) is not int or useful_life_months <= 0:
