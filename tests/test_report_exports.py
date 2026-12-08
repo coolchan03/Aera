@@ -10,7 +10,7 @@ from datetime import date
 class ReportExportTests(unittest.TestCase):
     def setUp(self):
         self.report = ReportEngine().build(
-            (SourcePosting("cash", "ASSET", "100.00", date(2026, 1, 1), "source", "cash"),),
+            (SourcePosting("cash", "ASSET", "100.00", date(2026, 1, 1), "source", "cash", "operating"),),
             basis="cash", generation=2, book_hash="a" * 64)
 
     def test_csv_export_contains_provenance_and_quoted_values(self):
@@ -18,12 +18,14 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("basis,cash", output)
         self.assertIn("generation,2", output)
         self.assertIn("cash,100.00", output)
+        self.assertIn("operating,100.00", output)
 
     def test_html_export_escapes_account_ids(self):
         output = export_html(self.report)
         self.assertIn("<table>", output)
         self.assertIn("cash", output)
         self.assertNotIn("<script", output.lower())
+        self.assertIn("operating", output)
 
     def test_xlsx_export_contains_provenance_and_trial_balance(self):
         output = export_xlsx(self.report)
@@ -33,12 +35,14 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("cash", sheet)
         self.assertIn("100.00", sheet)
         self.assertIn("book_hash", sheet)
+        self.assertIn("operating", sheet)
 
     def test_pdf_export_contains_provenance_and_trial_balance(self):
         output = export_pdf(self.report)
         self.assertTrue(output.startswith(b"%PDF-1.4"))
         self.assertIn(b"Basis: cash", output)
         self.assertIn(b"cash 100.00", output)
+        self.assertIn(b"operating 100.00", output)
         self.assertIn(b"%%EOF", output)
 
 
