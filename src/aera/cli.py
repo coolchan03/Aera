@@ -15,6 +15,7 @@ from .storage import CompanyStore
 from .templates import TEMPLATES
 from .validation import ValidationError
 from .imports import ImportInbox
+from .backup_security import BackupRotator, backup_context, decrypt_backup
 
 def _reject_nonfinite(value):
     raise ValueError("Nonfinite JSON values are unsupported.")
@@ -81,6 +82,11 @@ def parser():
     backup_rotate.add_argument("rotated_path")
     backup_rotate.add_argument("old_password")
     backup_rotate.add_argument("new_password")
+    backup_rotating = actions.add_parser("backup-save-rotating", help="Create a retained rotating encrypted company backup.")
+    backup_rotating.add_argument("path")
+    backup_rotating.add_argument("directory")
+    backup_rotating.add_argument("password")
+    backup_rotating.add_argument("keep", type=int)
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
@@ -154,6 +160,14 @@ def main(argv=None):
             rotated = CompanyStore.rotate_backup(envelope, args.old_password, args.new_password)
             target = _write_new_private(args.rotated_path, rotated)
             result = {"backup_path": str(target), "bytes": len(rotated)}
+        elif args.action == "backup-save-rotating":
+            source = CompanyStore(company_path(args.path))
+            envelope = source.create_backup(args.password)
+            context = backup_context(envelope)
+            payload = decrypt_backup(envelope, args.password, context)
+            rotator = BackupRotator(args.directory, keep=args.keep)
+            target = rotator.save(payload, args.password, context)
+            result = {"backup_path": str(target), "retained": len(rotator.list())}
         elif args.action == "create":
             store = CompanyService(_engine(args)).create(
                 args.path, name=args.name, template=args.template, currency=args.currency,
