@@ -40,6 +40,14 @@ class AccountingControlTests(unittest.TestCase):
         with self.assertRaises(ControlError):
             book.complete_task("close-1", "bank")
 
+    def test_completing_a_task_twice_is_idempotent(self):
+        book = CloseChecklistBook()
+        book.create("close-1", date(2026, 12, 31), "owner", ("bank",))
+        first = book.complete_task("close-1", "bank")
+        second = book.complete_task("close-1", "bank")
+        self.assertIs(second, first)
+        self.assertEqual(len(book.history), 2)
+
     def test_checklists_can_retain_unique_source_evidence(self):
         book = CloseChecklistBook()
         item = book.create("close-1", date(2026, 12, 31), "owner", ("bank",),

@@ -62,6 +62,8 @@ class CloseChecklistBook:
             raise ControlError("Checklist or task was not found.")
         if item.status == "finalized":
             raise ControlError("Finalized checklists cannot be modified.")
+        if item.tasks[task_key]:
+            return item
         tasks = dict(item.tasks)
         tasks[task_key] = True
         status = "complete" if all(tasks.values()) else "open"
