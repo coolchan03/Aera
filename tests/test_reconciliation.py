@@ -50,6 +50,15 @@ class ReconciliationTests(unittest.TestCase):
         result = book.finish(statement.statement_id)
         self.assertEqual(book.history[0], result)
 
+    def test_finish_is_idempotent_for_same_statement(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
+        first = book.finish(statement.statement_id)
+        second = book.finish(statement.statement_id)
+        self.assertEqual(first, second)
+        self.assertEqual(len(book.history), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

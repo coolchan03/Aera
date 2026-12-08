@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 reconciliation finish idempotency
+
+Made reconciliation completion idempotent: retrying `finish` for a statement now returns the existing result instead of appending duplicate permanent history. Regression coverage verifies stable results and one history record per statement. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 draft identity normalization
 
 Normalized draft IDs across save, read, and publish operations so whitespace variants cannot create separate draft lifetimes or bypass revision/retirement checks. Regression coverage verifies canonical IDs survive autosave lookup. Full verification passes 237 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

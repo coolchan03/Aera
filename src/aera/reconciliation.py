@@ -49,6 +49,7 @@ class ReconciliationBook:
         self._matches = {}
         self._sources = set()
         self._history = []
+        self._finished = {}
 
     @property
     def history(self):
@@ -82,12 +83,15 @@ class ReconciliationBook:
         statement = self._statements.get(statement_id)
         if statement is None:
             raise ReconciliationError("Statement was not found.")
+        if statement_id in self._finished:
+            return self._finished[statement_id]
         calculated = _money(statement.beginning) + sum((amount for _, amount, _ in self._matches[statement_id]), Decimal("0"))
         expected = _money(statement.expected_end)
         difference = calculated - expected
         result = ReconciliationResult(statement_id, "reconciled" if difference == 0 else "unreconciled",
                                       _fmt(calculated), statement.expected_end, _fmt(difference))
         self._history.append(result)
+        self._finished[statement_id] = result
         return result
 
     def check_completeness(self, statement_id, expected_source_ids):
