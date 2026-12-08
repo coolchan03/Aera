@@ -70,6 +70,14 @@ class LeaseTests(unittest.TestCase):
         with self.assertRaises(LeaseError):
             book.terminate("lease-1", date(2026, 3, 15), "termination-1", "Too early")
 
+    def test_lease_payments_must_be_chronological(self):
+        book = LeaseBook()
+        book.record(lease_id="lease-1", commencement=date(2026, 1, 1),
+                    source_id="lease-source", reason="unsupported")
+        book.add_payment("lease-1", date(2026, 4, 1), "100.00", "payment-1")
+        with self.assertRaises(LeaseError):
+            book.add_payment("lease-1", date(2026, 3, 1), "100.00", "payment-2")
+
 
 if __name__ == "__main__":
     unittest.main()

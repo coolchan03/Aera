@@ -92,6 +92,8 @@ class LeaseBook:
             raise LeaseError("Terminated leases cannot receive payments.")
         if not isinstance(payment_date, date) or payment_date < lease.commencement:
             raise LeaseError("Lease payment date is invalid.")
+        if self._payments.get(lease_id) and payment_date < self._payments[lease_id][-1]["payment_date"]:
+            raise LeaseError("Lease payments must be chronological.")
         if not isinstance(source_id, str) or not source_id.strip():
             raise LeaseError("Lease payment source ID is required.")
         source = source_id.strip()
