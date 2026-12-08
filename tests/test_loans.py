@@ -22,6 +22,10 @@ class LoanTests(unittest.TestCase):
     def test_approved_manual_allocation_requires_exact_balance(self):
         loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
         with self.assertRaises(LoanError):
+            loan.apply_allocated_payment(date(2026, 12, 1), "0.00", "payment-zero",
+                                         interest="0.00", principal="0.00",
+                                         approved_by="reviewer")
+        with self.assertRaises(LoanError):
             loan.apply_allocated_payment(date(2026, 12, 1), "115.00", "payment-1",
                                          interest="10.00", principal="95.00", fee="5.00",
                                          escrow="5.00", approved_by=" ")

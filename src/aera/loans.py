@@ -185,6 +185,8 @@ class LoanSchedule:
         if not isinstance(approved_by, str) or not approved_by.strip():
             raise LoanError("Manual loan allocations require approval.")
         payment_value = _decimal(amount, "Payment")
+        if payment_value <= 0:
+            raise LoanError("Payment must be positive.")
         interest_value = _decimal(interest, "Interest")
         principal_value = _decimal(principal, "Principal allocation")
         fee_value = _decimal(fee, "Fee")
