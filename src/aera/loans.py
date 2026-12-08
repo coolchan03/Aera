@@ -63,6 +63,8 @@ class LoanSchedule:
         rate = _decimal(annual_rate_percent, "Annual rate")
         if any(record["effective_on"] == effective_on for record in self._rate_history):
             raise LoanError("A rate is already recorded for this effective date.")
+        if any(record["source_id"] == source_id.strip() for record in self._rate_history):
+            raise LoanError("A rate already uses this source ID.")
         record = {"effective_on": effective_on, "annual_rate_percent": _format(rate),
                   "source_id": source_id.strip()}
         self._rate_history.append(record)

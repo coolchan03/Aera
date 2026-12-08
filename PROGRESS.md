@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 loan rate source identity
+
+Added duplicate source-ID protection for variable loan rates so one source record cannot support multiple rate changes. Regression coverage verifies duplicate effective dates and duplicate source IDs fail closed. Full verification passes 258 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 loan rate identity
 
 Added duplicate effective-date protection for variable loan rates so payment allocation cannot depend on insertion order when competing rates share a date. Regression coverage verifies repeated effective dates fail closed. Full verification passes 257 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

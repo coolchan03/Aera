@@ -49,6 +49,12 @@ class LoanTests(unittest.TestCase):
         with self.assertRaises(LoanError):
             loan.set_rate(date(2026, 12, 1), "30.00", "rate-2")
 
+    def test_duplicate_rate_source_is_rejected(self):
+        loan = LoanSchedule("loan-1", "100.00", "12.00", 12)
+        loan.set_rate(date(2026, 12, 1), "24.00", "rate-1")
+        with self.assertRaises(LoanError):
+            loan.set_rate(date(2027, 1, 1), "30.00", "rate-1")
+
 
 if __name__ == "__main__":
     unittest.main()
