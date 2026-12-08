@@ -74,7 +74,8 @@ def validate_adjustment_proposal(value):
     for split_index, split in enumerate(journal["splits"]):
         if not isinstance(split, dict) or set(split) != {"account_id", "value", "memo"}:
             raise TaxoraContractError("Journal split fields are invalid.")
-        if not isinstance(split["account_id"], str) or not _ACCOUNT.fullmatch(split["account_id"]):
+        account_id = split["account_id"].strip() if isinstance(split["account_id"], str) else None
+        if account_id is None or not _ACCOUNT.fullmatch(account_id):
             raise TaxoraContractError("Journal account ID is invalid.")
         if not isinstance(split["value"], str) or not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", split["value"]):
             raise TaxoraContractError("Journal values must be exact decimal strings.")
@@ -85,7 +86,7 @@ def validate_adjustment_proposal(value):
         if not isinstance(split["memo"], str):
             raise TaxoraContractError("Journal memo must be text.")
         result_split = result["journal"]["splits"][split_index]
-        result_split["account_id"] = split["account_id"].strip()
+        result_split["account_id"] = account_id
         result_split["value"] = split["value"]
         result_split["memo"] = split["memo"].strip()
     if total != 0:

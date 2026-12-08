@@ -41,6 +41,12 @@ class TaxoraTests(unittest.TestCase):
         self.assertEqual(checked["journal"]["description"], "Adjustment")
         self.assertEqual(checked["journal"]["splits"][0]["memo"], "memo")
 
+    def test_journal_account_ids_are_canonicalized_before_validation(self):
+        value = proposal()
+        value["journal"]["splits"][0]["account_id"] = "  " + ("a" * 32) + "  "
+        checked = validate_adjustment_proposal(value)
+        self.assertEqual(checked["journal"]["splits"][0]["account_id"], "a" * 32)
+
     def test_tax_only_proposal_cannot_be_locally_approved_for_posting(self):
         inbox = AdjustmentInbox()
         checked = validate_adjustment_proposal(proposal("tax_only"))
