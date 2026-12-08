@@ -12,6 +12,8 @@ class GroupAccountingTests(unittest.TestCase):
         result = book.reconcile("ic-1", "ic-2")
         self.assertEqual(result["status"], "reconciled")
         self.assertEqual(result["source_ids"], ("source-a", "source-b"))
+        with self.assertRaises(GroupAccountingError):
+            book.reconcile("ic-1", "ic-2")
 
     def test_consolidation_requires_approved_eliminations_and_retains_provenance(self):
         book = GroupAccountingBook()

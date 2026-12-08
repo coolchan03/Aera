@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 intercompany reconciliation identity
+
+Group accounting now records reconciled intercompany entries and rejects repeated or conflicting reconciliation attempts, preserving one-to-one reciprocal audit identity. Regression coverage verifies repeat reconciliation fails closed. Full verification passes 303 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 lease lifecycle access
 
 Lease records now expose defensive termination and complete lifecycle summaries alongside payments and modifications, preserving reviewable source-backed lifecycle evidence. Regression coverage verifies termination access. Full verification passes 303 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

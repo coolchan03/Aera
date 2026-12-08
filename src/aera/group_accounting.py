@@ -37,6 +37,7 @@ class GroupAccountingBook:
         self._entries = {}
         self._sources = set()
         self._elimination_sources = set()
+        self._reconciled_entries = set()
 
     def record(self, entry_id, source_entity, target_entity, amount, currency, entry_date, source_id):
         values = (entry_id, source_entity, target_entity, currency, source_id)
@@ -62,10 +63,13 @@ class GroupAccountingBook:
         first, second = self._entries.get(entry_id), self._entries.get(reciprocal_entry_id)
         if first is None or second is None or first.entry_id == second.entry_id:
             raise GroupAccountingError("Intercompany entries were not found or are identical.")
+        if first.entry_id in self._reconciled_entries or second.entry_id in self._reconciled_entries:
+            raise GroupAccountingError("Intercompany entry was already reconciled.")
         if (first.source_entity, first.target_entity) != (second.target_entity, second.source_entity):
             raise GroupAccountingError("Intercompany entities are not reciprocal.")
         if first.amount != second.amount or first.currency != second.currency:
             raise GroupAccountingError("Intercompany amounts or currencies do not reconcile.")
+        self._reconciled_entries.update((first.entry_id, second.entry_id))
         return {"status": "reconciled", "entry_ids": (first.entry_id, second.entry_id),
                 "source_ids": (first.source_id, second.source_id), "currency": first.currency,
                 "amount": first.amount}
