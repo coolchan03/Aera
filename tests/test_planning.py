@@ -1,5 +1,6 @@
 import unittest
 from datetime import date
+from types import MappingProxyType
 
 from aera.planning import PlanningBook, PlanningError
 
@@ -14,6 +15,9 @@ class PlanningTests(unittest.TestCase):
         result = book.customer_profitability(date(2026, 1, 1), date(2026, 1, 31))
         self.assertEqual(result["customer-1"]["profit"], "100.25")
         self.assertEqual(result["customer-1"]["source_ids"], ("source-1", "source-2"))
+        self.assertIsInstance(result, MappingProxyType)
+        with self.assertRaises(TypeError):
+            result["customer-1"]["profit"] = "tampered"
 
     def test_vendor_forecast_annualizes_spend_to_period_end(self):
         book = PlanningBook()

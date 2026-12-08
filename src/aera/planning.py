@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
 
 
 class PlanningError(ValueError):
@@ -22,6 +23,14 @@ def _money(value, label):
 
 def _format(value):
     return format(value, "f")
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
 
 
 @dataclass(frozen=True)
@@ -87,10 +96,10 @@ class PlanningBook:
                                                       "source_ids": []})
             row["revenue" if entry.kind == "customer_revenue" else "cost"] += Decimal(entry.amount)
             row["source_ids"].append(entry.source_id)
-        return {entity_id: {"revenue": _format(row["revenue"]), "cost": _format(row["cost"]),
-                            "profit": _format(row["revenue"] - row["cost"]),
-                            "source_ids": tuple(sorted(row["source_ids"]))}
-                for entity_id, row in sorted(result.items())}
+        return _freeze({entity_id: {"revenue": _format(row["revenue"]), "cost": _format(row["cost"]),
+                                   "profit": _format(row["revenue"] - row["cost"]),
+                                   "source_ids": tuple(sorted(row["source_ids"]))}
+                       for entity_id, row in sorted(result.items())})
 
     def vendor_spending_forecast(self, period_start, period_end, as_of):
         self._validate_period(period_start, period_end)
@@ -104,10 +113,10 @@ class PlanningBook:
                 row = totals.setdefault(entry.entity_id, {"amount": Decimal("0"), "source_ids": []})
                 row["amount"] += Decimal(entry.amount)
                 row["source_ids"].append(entry.source_id)
-        return {vendor_id: {"spend_to_date": _format(row["amount"]),
-                            "projected_spend": _format(row["amount"] * period_days / elapsed_days),
-                            "source_ids": tuple(sorted(row["source_ids"]))}
-                for vendor_id, row in sorted(totals.items())}
+        return _freeze({vendor_id: {"spend_to_date": _format(row["amount"]),
+                                   "projected_spend": _format(row["amount"] * period_days / elapsed_days),
+                                   "source_ids": tuple(sorted(row["source_ids"]))}
+                       for vendor_id, row in sorted(totals.items())})
 
     def add_benchmark(self, benchmark_id, metric, value, source, observed_on, unit, comparability_limits):
         values = (benchmark_id, metric, source, unit, comparability_limits)
