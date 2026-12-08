@@ -286,3 +286,26 @@ def export_package(report, *, notes=()):
         for name, content in files.items():
             _package_entry(archive, name, content)
     return output.getvalue()
+
+
+def verify_package(package):
+    """Validate a report package manifest and return its canonical metadata."""
+    if not isinstance(package, bytes) or not package:
+        raise ValueError("A nonempty report package is required.")
+    try:
+        with ZipFile(io.BytesIO(package)) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            files = manifest.get("files")
+            if not isinstance(files, dict) or not files:
+                raise ValueError("Report package file hashes are missing.")
+            for name, expected in files.items():
+                if not isinstance(name, str) or not isinstance(expected, str):
+                    raise ValueError("Report package file hashes are invalid.")
+                actual = hashlib.sha256(archive.read(name)).hexdigest()
+                if actual != expected:
+                    raise ValueError(f"Report package member hash mismatch: {name}.")
+            return manifest
+    except (OSError, KeyError, ValueError, json.JSONDecodeError) as error:
+        if isinstance(error, ValueError) and str(error).startswith("Report package"):
+            raise
+        raise ValueError("Report package is invalid.") from error

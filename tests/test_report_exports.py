@@ -2,7 +2,7 @@ import unittest
 from io import BytesIO
 from zipfile import ZipFile
 
-from aera.report_exports import export_csv, export_html, export_package, export_pdf, export_xlsx
+from aera.report_exports import export_csv, export_html, export_package, export_pdf, export_xlsx, verify_package
 import json
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
@@ -78,6 +78,7 @@ class ReportExportTests(unittest.TestCase):
                 import hashlib
                 self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)
             self.assertIn(b"Basis: cash", archive.read("report.pdf"))
+        self.assertEqual(verify_package(output)["generation"], 2)
 
     def test_exports_retain_grouped_columns(self):
         report = ReportEngine().build(

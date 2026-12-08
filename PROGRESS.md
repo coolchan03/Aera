@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 report package verification
+
+Report exports now provide a fail-closed package verifier that validates the manifest and every member hash before consumers trust an exported package. Regression coverage verifies manifest validation on generated packages. Full verification passes 348 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 report package file hashes
 
 Report package manifests now retain SHA-256 hashes for every exported CSV, HTML, XLSX, and PDF file, enabling consumers to detect package-member tampering while preserving deterministic package output. Regression coverage verifies each manifest hash against its archive member. Full verification passes 348 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
