@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 payroll run identity normalization
 
-Normalized payroll run, employee, rule, and correction IDs before duplicate detection and immutable record creation. Whitespace variants can no longer create separate payroll runs. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Normalized payroll run, employee, rule, and correction IDs before duplicate detection and immutable record creation. Whitespace variants can no longer create separate payroll runs. Full verification passes 239 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 reconciliation finish idempotency
 
