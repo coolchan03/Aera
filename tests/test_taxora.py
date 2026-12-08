@@ -21,6 +21,12 @@ def proposal(scope="financial_book"):
 
 
 class TaxoraTests(unittest.TestCase):
+    def test_zero_contract_identities_are_rejected(self):
+        value = proposal()
+        value["proposal_id"] = "00000000-0000-0000-0000-000000000000"
+        with self.assertRaises(TaxoraContractError):
+            validate_adjustment_proposal(value)
+
     def test_valid_proposal_is_canonicalized(self):
         checked = validate_adjustment_proposal(proposal())
         self.assertEqual(checked["scope"], "financial_book")

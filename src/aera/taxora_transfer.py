@@ -105,7 +105,10 @@ def validate_transfer_package(package):
 
 def _uuid(value, label):
     try:
-        return str(UUID(value))
+        identity = UUID(value)
+        if not identity.int:
+            raise TransferError(f"{label} cannot be the zero UUID.")
+        return str(identity)
     except (TypeError, ValueError, AttributeError) as error:
         raise TransferError(f"{label} must be a UUID.") from error
 

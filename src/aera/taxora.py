@@ -18,7 +18,10 @@ _ACCOUNT = re.compile(r"^[0-9a-f]{32}$")
 
 def _uuid(value, label):
     try:
-        return str(UUID(value))
+        identity = UUID(value)
+        if not identity.int:
+            raise TaxoraContractError(f"{label} cannot be the zero UUID.")
+        return str(identity)
     except (AttributeError, ValueError, TypeError) as error:
         raise TaxoraContractError(f"{label} must be a UUID.") from error
 

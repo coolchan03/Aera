@@ -8,6 +8,16 @@ from aera.taxora_transfer import (TransferError, build_transfer, transfer_hash,
 
 
 class TaxoraTransferTests(unittest.TestCase):
+    def test_zero_transfer_identities_are_rejected(self):
+        with self.assertRaises(TransferError):
+            build_transfer(
+                package_id="00000000-0000-0000-0000-000000000000",
+                company_id=str(uuid4()), tax_year=2026, currency="USD",
+                accounting_basis="cash", period=(date(2026, 1, 1), date(2026, 12, 31)),
+                company_generation=0, book_payload=b"native",
+                generated_at="2026-12-07T12:00:00+00:00", aera_version="0.1",
+                engine_version="5.17")
+
     def test_transfer_contains_all_sections_and_source_identity(self):
         company = str(uuid4())
         package = build_transfer(
