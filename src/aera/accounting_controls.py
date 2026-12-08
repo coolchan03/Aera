@@ -4,6 +4,8 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 
+from .models import PostingCommand, SplitInput
+
 
 class ControlError(ValueError):
     pass
@@ -101,6 +103,19 @@ class BatchReviewBook:
         self._batches[key] = updated
         self._history.append(updated)
         return updated
+
+    def as_posting_command(self, batch_id, *, command_id, company_id, posted_on,
+                           currency, description):
+        _, batch = self._get(batch_id)
+        if batch.status != "approved":
+            raise ControlError("Only approved batches can enter the posting boundary.")
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (command_id, company_id, posted_on, currency, description)):
+            raise ControlError("Posting command metadata is required.")
+        splits = tuple(SplitInput(entry["account_id"], entry["amount"], entry["memo"])
+                       for entry in batch.entries)
+        return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
+                              currency.strip(), description.strip(), splits)
 
     def reject(self, batch_id, actor):
         key, batch = self._get(batch_id)

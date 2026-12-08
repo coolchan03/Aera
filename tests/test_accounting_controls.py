@@ -16,8 +16,22 @@ class AccountingControlTests(unittest.TestCase):
         approved = book.approve("batch-1", "reviewer")
         self.assertEqual(approved.status, "approved")
         self.assertEqual(approved.approved_by, "reviewer")
+        command = book.as_posting_command(
+            "batch-1", command_id="command-1", company_id="company-1",
+            posted_on="2026-12-31", currency="USD", description="Batch reclass")
+        self.assertEqual(command.splits[0].account_id, "expense")
+        self.assertEqual(command.splits[1].value, "-10.00")
         with self.assertRaises(ControlError):
             book.create("bad", "journal", ({"account_id": "cash", "amount": "1.00", "memo": "unbalanced"},))
+
+        draft_book = BatchReviewBook()
+        draft_book.create("draft", "journal",
+                          ({"account_id": "a", "amount": "1.00", "memo": "x"},
+                           {"account_id": "b", "amount": "-1.00", "memo": "x"}))
+        with self.assertRaises(ControlError):
+            draft_book.as_posting_command(
+                "draft", command_id="command-2", company_id="company-1",
+                posted_on="2026-12-31", currency="USD", description="Draft")
 
     def test_batch_review_rejects_changes_after_approval_and_retains_reversal(self):
         book = BatchReviewBook()
