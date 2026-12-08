@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 lease lifecycle evidence
 
-Extended `LeaseBook` with source-backed payment schedule records, modification records, and one-time termination records. Dates must follow commencement, amounts are exact positive decimals, duplicate payment sources and repeated termination fail closed, and all lifecycle records retain source IDs and reasons. Focused verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Extended `LeaseBook` with source-backed payment schedule records, modification records, and one-time termination records. Dates must follow commencement, amounts are exact positive decimals, duplicate payment sources and repeated termination fail closed, and all lifecycle records retain source IDs and reasons. Full verification passes 221 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 employee lifecycle controls
 
