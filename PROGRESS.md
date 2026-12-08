@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 intercompany source uniqueness
 
-Added one-to-one source-ID protection for intercompany entries so the same evidence cannot support multiple linked movements. Regression coverage verifies reused source IDs fail closed while reciprocal reconciliation remains available for distinct source records. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Added one-to-one source-ID protection for intercompany entries so the same evidence cannot support multiple linked movements. Regression coverage verifies reused source IDs fail closed while reciprocal reconciliation remains available for distinct source records. Full verification passes 254 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 governmental source uniqueness
 
