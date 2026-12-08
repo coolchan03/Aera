@@ -155,7 +155,7 @@ def main(argv=None):
             result = list_companies(args.directory)
         elif args.action == "backup-create":
             source = CompanyStore(company_path(args.path))
-            envelope = source.create_backup(args.password)
+            envelope = source.create_backup(args.password, record_audit=False)
             target = _write_new_private(args.backup_path, envelope)
             result = {"backup_path": str(target), "bytes": len(envelope)}
         elif args.action == "backup-restore":
@@ -172,7 +172,7 @@ def main(argv=None):
             result = {"backup_path": str(target), "bytes": len(rotated)}
         elif args.action == "backup-save-rotating":
             source = CompanyStore(company_path(args.path))
-            envelope = source.create_backup(args.password)
+            envelope = source.create_backup(args.password, record_audit=False)
             context = backup_context(envelope)
             payload = decrypt_backup(envelope, args.password, context)
             rotator = BackupRotator(args.directory, keep=args.keep)

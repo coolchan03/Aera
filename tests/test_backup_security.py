@@ -121,6 +121,17 @@ class BackupSecurityTests(unittest.TestCase):
                     store.create_backup("password")
             self.assertNotIn("backup.created", [event["action"] for event in store.audit_events()])
 
+    def test_successful_backup_contains_its_committed_audit_event(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
+            store = CompanyStore(source)
+            envelope = store.create_backup("password")
+            restored_bytes = decrypt_backup(envelope, "password", backup_context(envelope))
+            restored = Path(folder) / "restored.aera"
+            restored.write_bytes(restored_bytes)
+            self.assertEqual(CompanyStore(restored).audit_events()[-1]["action"], "backup.created")
+
     def test_oversized_backup_context_fails_with_domain_error(self):
         with self.assertRaises(BackupError):
             encrypt_backup(b"secret", "password", b"x" * 256)

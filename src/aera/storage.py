@@ -204,7 +204,8 @@ class CompanyStore:
                 permissions.authorize("view", company_id=scoped_company or snapshot.metadata["company_id"])
             return snapshot
 
-    def create_backup(self, password, context=None, *, permissions=None, company_id=None):
+    def create_backup(self, password, context=None, *, permissions=None, company_id=None,
+                      record_audit=True):
         """Return an authenticated encrypted copy of the complete envelope."""
         _backup_password(password)
         snapshot = self.read()
@@ -219,10 +220,10 @@ class CompanyStore:
             raise CompanyFormatError("Backup context does not match the requested company.")
         if permissions is not None:
             permissions.authorize("create_backup", company_id=scoped_company or snapshot.metadata["company_id"])
-        # Preflight crypto before publishing the audit event.  The final
-        # envelope is generated after the event so the backup includes the
-        # successful backup record itself.
-        encrypt_backup(self.path.read_bytes(), password, context)
+        if record_audit is not True:
+            if record_audit is not False:
+                raise ValueError("Backup audit option must be boolean.")
+            return encrypt_backup(self.path.read_bytes(), password, context)
         with self._write() as connection:
             current = self._snapshot(connection)
             connection.execute(
@@ -231,8 +232,9 @@ class CompanyStore:
                 ("backup.created", "backup-system", _now(), current.generation,
                  current.payload_hash, current.payload_hash,
                  _json({"context_sha256": hashlib.sha256(context).hexdigest()})))
-        envelope = encrypt_backup(self.path.read_bytes(), password, context)
-        return envelope
+            # Serialize the transaction's candidate bytes before commit.  If
+            # encryption fails, _write rolls back the audit event as well.
+            return encrypt_backup(connection.serialize(), password, context)
 
     @staticmethod
     def rotate_backup(envelope, old_password, new_password, context=None, *,
