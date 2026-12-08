@@ -92,7 +92,7 @@ class AdjustmentInbox:
         return tuple(deepcopy(self._approved[key]) for key in sorted(self._approved))
 
     def approval_history(self, proposal_id):
-        key = proposal_id if isinstance(proposal_id, str) else proposal_id
+        key = _uuid(proposal_id, "Proposal ID")
         return tuple(deepcopy(item) for item in self._approval_history.get(key, ()))
 
     def approve_for_posting(self, proposal, actor, *, permissions=None, company_id=None):
