@@ -29,6 +29,13 @@ class TaxRule:
 
 
 @dataclass(frozen=True)
+class TaxNexus:
+    jurisdiction: str
+    effective_on: date
+    source_id: str
+
+
+@dataclass(frozen=True)
 class TaxResult:
     taxable_amount: str
     tax: str
@@ -52,6 +59,17 @@ class SalesTaxBook:
     def __init__(self):
         self._rules = {}
         self._filings = {}
+        self._nexus = {}
+
+    def add_nexus(self, jurisdiction, effective_on, source_id):
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(effective_on, date):
+            raise TaxRuleError("Jurisdiction and nexus effective date are required.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise TaxRuleError("Nexus evidence source ID is required.")
+        nexus = TaxNexus(jurisdiction.strip(), effective_on, source_id.strip())
+        self._nexus.setdefault(nexus.jurisdiction, []).append(nexus)
+        self._nexus[nexus.jurisdiction].sort(key=lambda item: item.effective_on)
+        return nexus
 
     def add_rule(self, jurisdiction, rule_id, rate_percent, effective_on):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(rule_id, str) or not rule_id.strip():
@@ -66,10 +84,12 @@ class SalesTaxBook:
         self._rules[rule.jurisdiction].sort(key=lambda item: item.effective_on)
         return rule
 
-    def calculate(self, jurisdiction, taxable_amount, on_date, *, exemption_reason=None):
+    def calculate(self, jurisdiction, taxable_amount, on_date, *, exemption_reason=None, require_nexus=False):
         if not isinstance(on_date, date):
             raise TaxRuleError("Calculation date is required.")
         amount = _decimal(taxable_amount, "Taxable amount")
+        if require_nexus and not any(item.effective_on <= on_date for item in self._nexus.get(jurisdiction, ())):
+            raise TaxRuleError("No effective nexus evidence is available for this jurisdiction and date.")
         rules = [rule for rule in self._rules.get(jurisdiction, ()) if rule.effective_on <= on_date]
         if not rules:
             raise TaxRuleError("No effective tax rule is available for this jurisdiction and date.")

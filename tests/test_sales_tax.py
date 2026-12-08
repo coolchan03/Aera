@@ -23,6 +23,15 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.calculate("TX", "100.00", date(2026, 1, 1))
 
+    def test_required_nexus_fails_closed_until_explicitly_evidenced(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1))
+        with self.assertRaises(TaxRuleError):
+            book.calculate("TX", "100.00", date(2026, 12, 1), require_nexus=True)
+        book.add_nexus("TX", date(2026, 1, 1), "nexus-evidence-1")
+        result = book.calculate("TX", "100.00", date(2026, 12, 1), require_nexus=True)
+        self.assertEqual(result.tax, "8.25")
+
     def test_filing_history_retains_period_liability_payment_and_source(self):
         book = SalesTaxBook()
         filing = book.record_filing("TX", "2026-Q4", "100.00", "100.00",
