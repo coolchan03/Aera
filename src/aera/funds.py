@@ -26,6 +26,7 @@ class FundBook:
         self._releases = []
         self._release_sources = set()
         self._sources = set()
+        self._release_reversals = {}
 
     @property
     def funds(self):
@@ -39,6 +40,11 @@ class FundBook:
     @property
     def releases(self):
         return tuple(MappingProxyType(dict(item)) for item in self._releases)
+
+    @property
+    def release_reversals(self):
+        return tuple(MappingProxyType(dict(self._release_reversals[key]))
+                     for key in sorted(self._release_reversals))
 
     def add_fund(self, fund_id, name, restriction):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
@@ -92,6 +98,29 @@ class FundBook:
                    "source_id": source_key}
         self._releases.append(release)
         return MappingProxyType(dict(release))
+
+    def reverse_release(self, source_id, reversal_source_id):
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise FundError("Release source ID is required.")
+        if not isinstance(reversal_source_id, str) or not reversal_source_id.strip():
+            raise FundError("Release reversal source ID is required.")
+        source_key, reversal_key = source_id.strip(), reversal_source_id.strip()
+        if source_key in self._release_reversals:
+            raise FundError("Release was already reversed.")
+        if source_key not in self._release_sources:
+            raise FundError("Release was not found.")
+        if reversal_key in self._sources:
+            raise FundError("Release reversal source ID was already recorded.")
+        release = next(item for item in self._releases if item["source_id"] == source_key)
+        donation = self._donations[release["donation_id"]]
+        restored = Decimal(donation["remaining"]) + Decimal(release["amount"])
+        donation["remaining"] = format(restored, "f")
+        reversal = {"donation_id": donation["donation_id"], "fund_id": donation["fund_id"],
+                    "source_id": source_key, "reversal_source_id": reversal_key,
+                    "amount": release["amount"], "remaining": donation["remaining"]}
+        self._release_reversals[source_key] = reversal
+        self._sources.add(reversal_key)
+        return MappingProxyType(dict(reversal))
 
     def donor_summary(self, donor_id=None):
         if donor_id is not None and (not isinstance(donor_id, str) or not donor_id.strip()):

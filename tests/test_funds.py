@@ -55,6 +55,18 @@ class FundTests(unittest.TestCase):
         with self.assertRaises(FundError):
             book.fund_summary("unknown")
 
+    def test_release_reversal_restores_donation_balance_and_preserves_release(self):
+        book = FundBook()
+        book.add_fund("restricted-1", "Scholarship", "restricted")
+        book.record_donation("donation-1", "restricted-1", "donor-1", "100.00", "gift-1")
+        book.release("donation-1", "25.00", "student aid", "expense-1")
+        reversal = book.reverse_release(" expense-1 ", "reversal-1")
+        self.assertEqual(reversal["remaining"], "100.00")
+        self.assertEqual(book.donations[0]["remaining"], "100.00")
+        self.assertEqual(len(book.releases), 1)
+        with self.assertRaises(FundError):
+            book.reverse_release("expense-1", "reversal-2")
+
 
 if __name__ == "__main__":
     unittest.main()
