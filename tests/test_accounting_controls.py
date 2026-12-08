@@ -1,0 +1,22 @@
+import unittest
+from datetime import date
+
+from aera.accounting_controls import CloseChecklistBook, ControlError
+
+
+class AccountingControlTests(unittest.TestCase):
+    def test_close_checklist_requires_all_tasks(self):
+        book = CloseChecklistBook()
+        item = book.create("close-1", date(2026, 12, 31), "accountant-1", ("bank", "payroll"))
+        self.assertEqual(item.status, "open")
+        book.complete_task("close-1", "bank")
+        item = book.complete_task("close-1", "payroll")
+        self.assertEqual(item.status, "complete")
+
+    def test_duplicate_tasks_are_rejected(self):
+        with self.assertRaises(ControlError):
+            CloseChecklistBook().create("close-1", date(2026, 12, 31), "owner", ("bank", "bank"))
+
+
+if __name__ == "__main__":
+    unittest.main()
