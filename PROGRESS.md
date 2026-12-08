@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 direct-deposit source identity
+
+Direct-deposit records now reject source-ID reuse across employees, preserving consent and destination provenance. Regression coverage verifies duplicate sources fail closed. Full verification passes 293 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 employee source identity
 
 Employee records now reject reused source IDs and normalize IDs during deactivation. Regression coverage verifies canonical lifecycle lookup and source provenance. Full verification passes 292 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

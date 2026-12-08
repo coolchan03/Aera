@@ -65,6 +65,7 @@ class DirectDeposit:
 class DirectDepositBook:
     def __init__(self):
         self._deposits = {}
+        self._sources = set()
 
     def add(self, employee_id, destination_token, source_id, *, consented):
         if not all(isinstance(value, str) and value.strip()
@@ -75,8 +76,12 @@ class DirectDepositBook:
         key = employee_id.strip()
         if key in self._deposits:
             raise PayrollError("Direct-deposit destination already exists.")
-        deposit = DirectDeposit(key, destination_token.strip(), source_id.strip(), "consented")
+        source = source_id.strip()
+        if source in self._sources:
+            raise PayrollError("Direct-deposit source ID was already recorded.")
+        deposit = DirectDeposit(key, destination_token.strip(), source, "consented")
         self._deposits[key] = deposit
+        self._sources.add(source)
         return deposit
 
     def deactivate(self, employee_id):

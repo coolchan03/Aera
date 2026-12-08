@@ -85,6 +85,12 @@ class PayrollTests(unittest.TestCase):
         with self.assertRaises(PayrollError):
             book.deactivate("employee-1")
 
+    def test_direct_deposit_source_ids_cannot_be_reused(self):
+        book = DirectDepositBook()
+        book.add("employee-1", "bank-token-1", "deposit-source-1", consented=True)
+        with self.assertRaises(PayrollError):
+            book.add("employee-2", "bank-token-2", "deposit-source-1", consented=True)
+
     def test_payroll_run_rejects_net_above_gross(self):
         with self.assertRaises(PayrollError):
             PayrollCalculator().runs().record("run-1", "employee-1", "80.00", "80.01", "rule-1")
