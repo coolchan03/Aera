@@ -83,6 +83,18 @@ class TaxoraTransferTests(unittest.TestCase):
         package = build_transfer(**kwargs, generated_at=" 2026-12-07T12:00:00+00:00 ")
         self.assertEqual(package["source"]["generated_at"], "2026-12-07T12:00:00+00:00")
 
+    def test_validation_rejects_timezone_naive_generated_at_even_with_valid_hash(self):
+        package = build_transfer(
+            package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+            currency="USD", accounting_basis="cash",
+            period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=0,
+            book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+            aera_version="0.1", engine_version="5.17")
+        package["source"]["generated_at"] = "2026-12-07T12:00:00"
+        package["transfer_sha256"] = transfer_hash(package)
+        with self.assertRaises(TransferError):
+            validate_transfer_package(package)
+
     def test_validation_canonicalizes_transfer_identity_uuids(self):
         package = build_transfer(
             package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,

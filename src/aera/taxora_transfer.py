@@ -91,9 +91,11 @@ def validate_transfer_package(package):
         if not isinstance(source[key], str) or not source[key].strip():
             raise TransferError("Transfer source metadata is invalid.")
     try:
-        datetime.fromisoformat(source["generated_at"])
+        generated_at = datetime.fromisoformat(source["generated_at"])
     except ValueError as error:
         raise TransferError("Generated-at timestamp is invalid.") from error
+    if generated_at.tzinfo is None:
+        raise TransferError("Generated-at timestamp must include a timezone.")
     sections = package["sections"]
     if not isinstance(sections, dict) or set(sections) != set(_SECTIONS):
         raise TransferError("Transfer sections are incomplete.")
