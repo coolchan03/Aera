@@ -46,6 +46,17 @@ class CounterpartyTests(unittest.TestCase):
         with self.assertRaises(CounterpartyError):
             book.record_w9("vendor-2", "w9-source-1", "2026-02-01")
 
+    def test_w9_amendment_preserves_prior_evidence(self):
+        book = CounterpartyBook()
+        book.add("vendor-1", "Vendor One", "vendor")
+        book.record_w9("vendor-1", "w9-source-1", "2026-01-01")
+        amended = book.amend_w9(" vendor-1 ", "w9-source-2", "2027-01-01")
+        self.assertEqual(amended.w9_source_id, "w9-source-2")
+        self.assertEqual([item.w9_source_id for item in book.w9_history("vendor-1")],
+                         ["w9-source-1", "w9-source-2"])
+        with self.assertRaises(CounterpartyError):
+            book.amend_w9("vendor-1", "w9-source-2", "2028-01-01")
+
 
 if __name__ == "__main__":
     unittest.main()

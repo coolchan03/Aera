@@ -59,6 +59,27 @@ class CounterpartyBook:
         self._w9_history[counterparty_key] = self._w9_history[counterparty_key] + (updated,)
         return updated
 
+    def amend_w9(self, counterparty_id, source_id, received_on):
+        counterparty_key = counterparty_id.strip() if isinstance(counterparty_id, str) else counterparty_id
+        record = self._records.get(counterparty_key)
+        if record is None or record.kind != "vendor" or record.w9_status != "available":
+            raise CounterpartyError("An existing vendor W-9 is required for amendment.")
+        if not isinstance(source_id, str) or not source_id.strip() or not isinstance(received_on, str):
+            raise CounterpartyError("W-9 source and date are required.")
+        try:
+            received = date.fromisoformat(received_on)
+        except ValueError as error:
+            raise CounterpartyError("W-9 date is invalid.") from error
+        source_key = source_id.strip()
+        if source_key in self._w9_sources:
+            raise CounterpartyError("W-9 source ID was already recorded.")
+        updated = Counterparty(record.counterparty_id, record.name, record.kind, "available",
+                               source_key, received)
+        self._records[counterparty_key] = updated
+        self._w9_sources.add(source_key)
+        self._w9_history[counterparty_key] = self._w9_history[counterparty_key] + (updated,)
+        return updated
+
     def w9_history(self, counterparty_id):
         key = counterparty_id.strip() if isinstance(counterparty_id, str) else counterparty_id
         if key not in self._records:
