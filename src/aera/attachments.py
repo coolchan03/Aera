@@ -29,6 +29,8 @@ class AttachmentBook:
         return tuple(self._items.values())
 
     def list(self, *, permissions=None, company_id=None):
+        if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
+            raise AttachmentError("Company ID must be nonempty when supplied.")
         if permissions is not None:
             if company_id is None:
                 permissions.authorize("view_attachments")
@@ -64,6 +66,8 @@ class AttachmentBook:
         return item
 
     def content(self, attachment_id, *, permissions=None, company_id=None):
+        if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
+            raise AttachmentError("Company ID must be nonempty when supplied.")
         if permissions is not None:
             if company_id is None:
                 permissions.authorize("view_attachments")
@@ -80,6 +84,8 @@ class AttachmentBook:
         return self._content[key]
 
     def for_transaction(self, transaction_id, *, permissions=None, company_id=None):
+        if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
+            raise AttachmentError("Company ID must be nonempty when supplied.")
         if permissions is not None:
             if company_id is None:
                 permissions.authorize("view_attachments")

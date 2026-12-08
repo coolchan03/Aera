@@ -85,6 +85,8 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(AttachmentError):
             AttachmentBook().add("receipt", "receipt.pdf", b"data", "txn-1",
                                  company_id=" ")
+        with self.assertRaises(AttachmentError):
+            AttachmentBook().list(company_id=" ")
 
 
 if __name__ == "__main__":

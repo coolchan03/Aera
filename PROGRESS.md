@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 attachment read-scope validation
+
+Attachment listing, transaction lookup, and content reads now reject blank company-scope arguments instead of silently returning empty results. Regression coverage verifies malformed scope rejection. Full verification passes 374 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 attachment scope validation
 
 Attachment creation now rejects blank company bindings instead of silently creating an unscoped record. Regression coverage verifies the fail-closed behavior. Full verification passes 374 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
