@@ -23,6 +23,7 @@ class GovernmentBook:
     def __init__(self):
         self._funds = {}
         self._activities = {}
+        self._sources = set()
 
     def add_fund(self, fund_id, name, fund_type):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
@@ -41,12 +42,15 @@ class GovernmentBook:
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise GovernmentError("Activity, fund, account, and source IDs are required.")
         activity_key, fund_key = activity_id.strip(), fund_id.strip()
-        if fund_key not in self._funds or activity_key in self._activities:
+        source_key = source_id.strip()
+        if (fund_key not in self._funds or activity_key in self._activities or
+                source_key in self._sources):
             raise GovernmentError("Fund was not found or activity ID already exists.")
         value = _money(amount)
         record = {"activity_id": activity_key, "fund_id": fund_key, "account": account.strip(),
-                  "amount": format(value, "f"), "source_id": source_id.strip()}
+                  "amount": format(value, "f"), "source_id": source_key}
         self._activities[activity_key] = record
+        self._sources.add(source_key)
         return MappingProxyType(dict(record))
 
     def reconcile_government_wide(self, fund_id, government_wide_accounts, conversion_source_id):

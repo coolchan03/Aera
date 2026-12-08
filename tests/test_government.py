@@ -21,6 +21,13 @@ class GovernmentTests(unittest.TestCase):
         with self.assertRaises(GovernmentError):
             book.reconcile_government_wide("general", {"revenue": "99.00"}, "conversion-1")
 
+    def test_activity_source_ids_cannot_be_reused(self):
+        book = GovernmentBook()
+        book.add_fund("general", "General", "governmental")
+        book.record_activity("activity-1", "general", "revenue", "1.00", "source-1")
+        with self.assertRaises(GovernmentError):
+            book.record_activity("activity-2", "general", "expense", "1.00", "source-1")
+
 
 if __name__ == "__main__":
     unittest.main()
