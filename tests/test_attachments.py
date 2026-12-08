@@ -22,6 +22,10 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             AttachmentBook().add("receipt", "receipt.pdf", b"data", "txn-1", permissions=viewer)
 
+    def test_permission_user_id_is_normalized(self):
+        permissions = UserPermissions(" reviewer-1 ", Role.ACCOUNTANT)
+        self.assertEqual(permissions.user_id, "reviewer-1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -39,6 +39,7 @@ class UserPermissions:
             raise ValueError("User ID is required.")
         if not isinstance(self.role, Role):
             raise ValueError("Role must be explicit.")
+        object.__setattr__(self, "user_id", self.user_id.strip())
 
     def authorize(self, action):
         if action not in _ACTIONS:
