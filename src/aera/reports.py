@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from collections.abc import Mapping
 import re
 from types import MappingProxyType
 
@@ -90,6 +91,19 @@ class ReportSnapshot:
     period_start: date | None = None
     period_end: date | None = None
     grouped_columns: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        for field_name in ("trial_balance", "income_summary", "cash_flow_summary",
+                           "balance_sheet", "annual_columns", "monthly_columns",
+                           "quarterly_columns", "grouped_columns"):
+            value = getattr(self, field_name)
+            if not isinstance(value, Mapping):
+                raise ReportError(f"{field_name} must be a mapping.")
+            object.__setattr__(self, field_name, _freeze(dict(value)))
+        if not isinstance(self.general_ledger, (tuple, list)):
+            raise ReportError("general_ledger must be a sequence.")
+        object.__setattr__(self, "general_ledger",
+                           tuple(_freeze(row) for row in self.general_ledger))
 
 
 class ReportEngine:

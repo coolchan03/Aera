@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from aera.reports import ReportError, ReportEngine, SourcePosting, safe_ratio
+from aera.reports import ReportError, ReportEngine, ReportSnapshot, SourcePosting, safe_ratio
 
 
 class ReportTests(unittest.TestCase):
@@ -155,6 +155,14 @@ class ReportTests(unittest.TestCase):
             report.trial_balance["cash"] = "2.00"
         with self.assertRaises(TypeError):
             report.general_ledger[0]["amount"] = "2.00"
+
+    def test_direct_report_snapshot_construction_is_also_immutable(self):
+        report = ReportSnapshot("cash", 1, "a" * 64, {"cash": "1.00"}, {}, {}, {},
+                                ({"source_id": "source-1"},), {}, {}, {})
+        with self.assertRaises(TypeError):
+            report.trial_balance["cash"] = "2.00"
+        with self.assertRaises(TypeError):
+            report.general_ledger[0]["source_id"] = "tampered"
 
     def test_source_posting_identifiers_are_normalized(self):
         posting = SourcePosting(" cash ", "ASSET", "1.00", date(2026, 1, 1), " source-1 ", "cash")
