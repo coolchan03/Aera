@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 payroll employee records continuation
+
+Added a validated employee directory for payroll. Employee records retain stable IDs, names, active/inactive status, and source evidence; deactivation replaces the immutable record rather than deleting history.
+
+Verification: focused payroll tests passed (6); full discovery suite passed (188 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 mileage odometer continuation
 
 Added optional paired odometer readings to mileage trips. Readings retain exact source values, require both start and end when used, and reject decreasing odometers; existing distance/purpose and duplicate-deduction protections remain unchanged.

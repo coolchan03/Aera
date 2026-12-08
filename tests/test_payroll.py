@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from aera.payroll import PayrollCalculator, PayrollError, PayrollFilingBook
+from aera.payroll import PayrollCalculator, PayrollError, PayrollFilingBook, EmployeeBook
 
 
 class PayrollTests(unittest.TestCase):
@@ -43,6 +43,11 @@ class PayrollTests(unittest.TestCase):
             rule_id="", supported=False, reason="No authoritative fixture loaded")
         self.assertEqual(filing.status, "unavailable")
         self.assertEqual(filing.reason, "No authoritative fixture loaded")
+
+    def test_employee_directory_retains_status_and_source_evidence(self):
+        employee = EmployeeBook().add("employee-1", "Ada Example", "employee-source-1")
+        self.assertEqual(employee.status, "active")
+        self.assertEqual(employee.source_id, "employee-source-1")
 
 
 if __name__ == "__main__":

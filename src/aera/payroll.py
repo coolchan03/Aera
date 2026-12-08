@@ -9,6 +9,43 @@ class PayrollError(ValueError):
     pass
 
 
+@dataclass(frozen=True)
+class Employee:
+    employee_id: str
+    name: str
+    status: str
+    source_id: str
+
+
+class EmployeeBook:
+    def __init__(self):
+        self._employees = {}
+
+    def add(self, employee_id, name, source_id):
+        if not all(isinstance(value, str) and value.strip() for value in (employee_id, name, source_id)):
+            raise PayrollError("Employee ID, name, and source ID are required.")
+        key = employee_id.strip()
+        if key in self._employees:
+            raise PayrollError("Employee ID already exists.")
+        employee = Employee(key, name.strip(), "active", source_id.strip())
+        self._employees[key] = employee
+        return employee
+
+    def deactivate(self, employee_id):
+        employee = self._employees.get(employee_id)
+        if employee is None:
+            raise PayrollError("Employee was not found.")
+        updated = Employee(employee.employee_id, employee.name, "inactive", employee.source_id)
+        self._employees[employee.employee_id] = updated
+        return updated
+
+    def get(self, employee_id):
+        employee = self._employees.get(employee_id)
+        if employee is None:
+            raise PayrollError("Employee was not found.")
+        return employee
+
+
 def _money(value, label):
     if not isinstance(value, str):
         raise PayrollError(f"{label} must be an exact decimal string.")
