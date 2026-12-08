@@ -11,6 +11,7 @@ class SalesTaxTests(unittest.TestCase):
         result = book.calculate("TX", "100.00", date(2026, 12, 1))
         self.assertEqual(result.tax, "8.25")
         self.assertEqual(result.rule_id, "TX:2026-01")
+        self.assertEqual(book.rules[0].rule_id, "TX:2026-01")
 
     def test_sales_and_use_tax_type_is_retained(self):
         book = SalesTaxBook()
@@ -37,6 +38,7 @@ class SalesTaxTests(unittest.TestCase):
         book.add_nexus("TX", date(2026, 1, 1), "nexus-evidence-1")
         result = book.calculate("TX", "100.00", date(2026, 12, 1), require_nexus=True)
         self.assertEqual(result.tax, "8.25")
+        self.assertEqual(book.nexus[0].source_id, "nexus-evidence-1")
 
     def test_filing_history_retains_period_liability_payment_and_source(self):
         book = SalesTaxBook()

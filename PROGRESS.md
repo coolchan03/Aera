@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 sales-tax rule and nexus history
+
+Sales-tax books now expose deterministic effective-rule and nexus-evidence histories alongside filings, supporting rate and jurisdiction review without mutating internal state. Regression coverage verifies both views. Full verification passes 306 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll line-item normalization
 
 Payroll deduction and employer-liability labels are now validated, whitespace-normalized, and protected against canonical collisions before calculation. Regression coverage verifies normalized labels and duplicate rejection. Full verification passes 306 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
