@@ -198,10 +198,11 @@ class CompanyStore:
         if not isinstance(context, bytes):
             raise ValueError("Backup context must be bytes.")
         snapshot = self.read()
-        if company_id is not None and company_id != snapshot.metadata.get("company_id"):
+        scoped_company = _identity(company_id) if company_id is not None else None
+        if scoped_company is not None and scoped_company != snapshot.metadata.get("company_id"):
             raise CompanyFormatError("Backup company does not match the requested company.")
         if permissions is not None:
-            permissions.authorize("create_backup", company_id=company_id or snapshot.metadata["company_id"])
+            permissions.authorize("create_backup", company_id=scoped_company or snapshot.metadata["company_id"])
         return encrypt_backup(self.path.read_bytes(), password, context)
 
     @staticmethod
@@ -215,8 +216,9 @@ class CompanyStore:
     @classmethod
     def restore_backup(cls, path, envelope, password, context=b"", *, permissions=None, company_id=None):
         """Restore a verified backup without overwriting an existing company."""
+        scoped_company = _identity(company_id) if company_id is not None else None
         if permissions is not None:
-            permissions.authorize("restore_backup", company_id=company_id)
+            permissions.authorize("restore_backup", company_id=scoped_company)
         store = cls(path)
         if store.path.exists():
             raise FileExistsError(store.path)
@@ -228,7 +230,7 @@ class CompanyStore:
             staged.write_bytes(raw)
             candidate = cls(staged)
             restored = candidate.read()
-            if company_id is not None and restored.metadata.get("company_id") != company_id:
+            if scoped_company is not None and restored.metadata.get("company_id") != scoped_company:
                 raise CompanyFormatError("Backup company does not match the requested company.")
             _new_file(staged, store.path)
         finally:

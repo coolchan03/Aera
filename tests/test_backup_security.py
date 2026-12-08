@@ -75,12 +75,14 @@ class BackupSecurityTests(unittest.TestCase):
             admin = UserPermissions("admin", Role.ADMIN)
             with self.assertRaises(PermissionDenied):
                 store.create_backup("password", permissions=viewer)
-            envelope = store.create_backup("password", permissions=admin)
+            compact_upper = company_id.replace("-", "").upper()
+            envelope = store.create_backup("password", permissions=admin,
+                                           company_id=compact_upper)
             with self.assertRaises(PermissionDenied):
                 CompanyStore.restore_backup(restored, envelope, "password",
                                             permissions=viewer, company_id=company_id)
             CompanyStore.restore_backup(restored, envelope, "password",
-                                        permissions=admin, company_id=company_id)
+                                        permissions=admin, company_id=compact_upper)
 
     def test_restore_rejects_payload_for_a_different_company_scope(self):
         with tempfile.TemporaryDirectory() as folder:
