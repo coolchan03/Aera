@@ -387,10 +387,11 @@ class PayrollRunBook:
         return approved
 
     def record_payment(self, run_id, amount, source_id):
-        run = self.get(run_id)
+        run_key = run_id.strip() if isinstance(run_id, str) else run_id
+        run = self.get(run_key)
         if run.status != "approved":
             raise PayrollError("Only approved payroll runs can be paid.")
-        if run_id in self._payments:
+        if run_key in self._payments:
             raise PayrollError("Payroll run payment was already recorded.")
         if not isinstance(source_id, str) or not source_id.strip():
             raise PayrollError("A payroll payment source ID is required.")
@@ -400,27 +401,28 @@ class PayrollRunBook:
         payment_value = _money(amount, "Payroll payment")
         if payment_value != _money(run.net, "Net pay"):
             raise PayrollError("Payroll payment must equal the approved net pay.")
-        payment = PayrollPayment(run_id, _format(payment_value), source_key)
-        self._payments[run_id] = payment
+        payment = PayrollPayment(run_key, _format(payment_value), source_key)
+        self._payments[run_key] = payment
         self._payment_sources.add(source_key)
         self._source_ids.add(source_key)
         return payment
 
     def record_liability(self, run_id, kind, amount, source_id):
-        run = self.get(run_id)
+        run_key = run_id.strip() if isinstance(run_id, str) else run_id
+        run = self.get(run_key)
         if run.status != "approved":
             raise PayrollError("Only approved payroll runs can record liabilities.")
         if not isinstance(kind, str) or not kind.strip():
             raise PayrollError("A payroll liability kind is required.")
         if not isinstance(source_id, str) or not source_id.strip():
             raise PayrollError("A payroll liability source ID is required.")
-        liability_key = (run_id, kind.strip())
+        liability_key = (run_key, kind.strip())
         source_key = source_id.strip()
         if liability_key in self._liabilities:
             raise PayrollError("Payroll liability was already recorded.")
         if source_key in self._source_ids:
             raise PayrollError("Payroll liability source ID was already recorded.")
-        liability = PayrollLiability(run_id, kind.strip(),
+        liability = PayrollLiability(run_key, kind.strip(),
                                      _format(_money(amount, "Payroll liability")), source_key)
         self._liabilities[liability_key] = liability
         self._liability_sources.add(source_key)
