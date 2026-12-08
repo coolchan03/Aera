@@ -96,12 +96,13 @@ class ArApBook:
     def documents(self, *, counterparty_id=None, kind=None):
         if counterparty_id is not None and (not isinstance(counterparty_id, str) or not counterparty_id.strip()):
             raise DocumentError("Counterparty filter is invalid.")
-        if kind is not None and kind not in self._KINDS:
+        kind_key = kind.strip() if isinstance(kind, str) else kind
+        if kind is not None and kind_key not in self._KINDS:
             raise DocumentError("Document kind filter is unsupported.")
         counterparty = counterparty_id.strip() if isinstance(counterparty_id, str) else None
         records = (document for document in self._documents.values()
                    if (counterparty is None or document.counterparty_id == counterparty)
-                   and (kind is None or document.kind == kind))
+                   and (kind is None or document.kind == kind_key))
         return tuple(Document(document.kind, document.document_id, document.counterparty_id,
                               document.original_amount, document.balance, document.status,
                               document.posting_required, document.due_date, document.source_id)
@@ -117,7 +118,8 @@ class ArApBook:
                         document.posting_required, document.due_date, document.source_id)
 
     def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None, source_id=None):
-        if kind not in self._KINDS:
+        kind_key = kind.strip() if isinstance(kind, str) else kind
+        if kind_key not in self._KINDS:
             raise DocumentError("Unsupported AR/AP document kind.")
         if not isinstance(document_id, str) or not document_id.strip():
             raise DocumentError("Document ID is required.")
@@ -137,8 +139,8 @@ class ArApBook:
             source_key = source_id.strip()
             if source_key in self._source_ids:
                 raise DocumentError("Document source ID was already applied.")
-        posting_required = kind not in {"estimate", "purchase_order"}
-        document = Document(kind, document_key, counterparty_key, _format(value),
+        posting_required = kind_key not in {"estimate", "purchase_order"}
+        document = Document(kind_key, document_key, counterparty_key, _format(value),
                             _format(value), "open", posting_required, due_date, source_key)
         self._documents[document_key] = document
         if source_key is not None:
