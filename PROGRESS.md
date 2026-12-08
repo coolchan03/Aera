@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 payroll control correction
 
-Fixed `DirectDepositBook.deactivate` to update the direct-deposit record rather than referencing an unrelated employee collection, and added an explicit net-pay-not-above-gross invariant to payroll run records. Regression coverage now verifies deactivation and rejects invalid run totals. Full verification follows after this correction; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Fixed `DirectDepositBook.deactivate` to update the direct-deposit record rather than referencing an unrelated employee collection, and added an explicit net-pay-not-above-gross invariant to payroll run records. Regression coverage now verifies deactivation and rejects invalid run totals. Full verification passes 220 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 check register controls
 
