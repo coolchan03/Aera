@@ -131,12 +131,17 @@ class FundBook:
             donor = donation["donor_id"]
             if selected is not None and donor != selected:
                 continue
-            row = totals.setdefault(donor, {"donated": Decimal("0"), "remaining": Decimal("0")})
+            row = totals.setdefault(donor, {"donated": Decimal("0"), "remaining": Decimal("0"),
+                                            "source_ids": []})
             row["donated"] += Decimal(donation["amount"])
             row["remaining"] += Decimal(donation["remaining"])
+            row["source_ids"].append(donation["source_id"])
+            row["source_ids"].extend(release["source_id"] for release in self._releases
+                                     if release["donation_id"] == donation["donation_id"])
         return {donor: {"donated": format(row["donated"], "f"),
                         "released": format(row["donated"] - row["remaining"], "f"),
-                        "remaining": format(row["remaining"], "f")}
+                        "remaining": format(row["remaining"], "f"),
+                        "source_ids": tuple(sorted(set(row["source_ids"])))}
                 for donor, row in sorted(totals.items())}
 
     def fund_summary(self, fund_id=None):
@@ -152,11 +157,16 @@ class FundBook:
             fund = self._funds[donation["fund_id"]]
             row = totals.setdefault(donation["fund_id"],
                                     {"name": fund["name"], "restriction": fund["restriction"],
-                                     "donated": Decimal("0"), "remaining": Decimal("0")})
+                                     "donated": Decimal("0"), "remaining": Decimal("0"),
+                                     "source_ids": []})
             row["donated"] += Decimal(donation["amount"])
             row["remaining"] += Decimal(donation["remaining"])
+            row["source_ids"].append(donation["source_id"])
+            row["source_ids"].extend(release["source_id"] for release in self._releases
+                                     if release["donation_id"] == donation["donation_id"])
         return {fund: {"name": row["name"], "restriction": row["restriction"],
                        "donated": format(row["donated"], "f"),
                        "released": format(row["donated"] - row["remaining"], "f"),
-                       "remaining": format(row["remaining"], "f")}
+                       "remaining": format(row["remaining"], "f"),
+                       "source_ids": tuple(sorted(set(row["source_ids"])))}
                 for fund, row in sorted(totals.items())}
