@@ -112,6 +112,8 @@ class AssetMileageTests(unittest.TestCase):
         )
         result = register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00")
         self.assertEqual(result["gain_or_loss"], "700.00")
+        with self.assertRaises(ValidationError):
+            register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00")
 
     def test_asset_retains_improvements_and_year_specific_tax_attributes(self):
         register = AssetRegister()

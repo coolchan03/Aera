@@ -65,6 +65,7 @@ class AssetRegister:
         self._improvements = {}
         self._tax_attributes = {}
         self._source_record_ids = set()
+        self._disposals = {}
 
     def _sources(self, values):
         if not isinstance(values, (tuple, list)):
@@ -158,14 +159,18 @@ class AssetRegister:
         asset = self._assets.get(asset_id)
         if asset is None:
             raise ValidationError("Asset was not found.")
+        if asset_id in self._disposals:
+            raise ValidationError("Asset was already disposed.")
         if not isinstance(disposal_date, date) or asset.placed_in_service_date is not None and disposal_date < asset.placed_in_service_date:
             raise ValidationError("Disposal date is invalid.")
         proceeds_value = Decimal(_decimal(proceeds, "Disposal proceeds", minimum=Decimal("0")))
         basis_value = Decimal(_decimal(book_basis, "Book basis", minimum=Decimal("0")))
         gain_or_loss = proceeds_value - basis_value
-        return {"asset_id": asset.asset_id, "disposal_date": disposal_date.isoformat(),
+        result = {"asset_id": asset.asset_id, "disposal_date": disposal_date.isoformat(),
                 "proceeds": format(proceeds_value, "f"), "book_basis": format(basis_value, "f"),
                 "gain_or_loss": format(gain_or_loss, "f")}
+        self._disposals[asset_id] = result
+        return dict(result)
 
 
 @dataclass(frozen=True)

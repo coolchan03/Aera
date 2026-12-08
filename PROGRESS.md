@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 asset disposal lifecycle
+
+Asset disposal is now recorded and repeated disposal of the same asset fails closed. Regression coverage verifies disposal lifecycle identity. Full verification passes 293 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 direct-deposit source identity
 
 Direct-deposit records now reject source-ID reuse across employees, preserving consent and destination provenance. Regression coverage verifies duplicate sources fail closed. Full verification passes 293 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
