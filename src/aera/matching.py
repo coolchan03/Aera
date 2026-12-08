@@ -28,9 +28,16 @@ def candidate_matches(import_row, records):
         raise MatchError("Imported date is invalid.") from error
     imported_amount = _amount(import_row.get("amount"))
     result = []
+    seen_ids = set()
     for record in records:
         if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not isinstance(record.get("date"), date):
             raise MatchError("Candidate records are malformed.")
+        candidate_id = record["id"].strip()
+        if not candidate_id:
+            raise MatchError("Candidate ID is required.")
+        if candidate_id in seen_ids:
+            raise MatchError("Candidate IDs must be unique.")
+        seen_ids.add(candidate_id)
         if record["date"] == imported_date and _amount(record.get("amount")) == imported_amount:
-            result.append(record["id"])
+            result.append(candidate_id)
     return tuple(result)

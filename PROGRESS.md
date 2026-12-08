@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 matching candidate identity normalization
+
+Normalized imported matching candidate IDs and rejected duplicate candidate identities, including whitespace variants. Ambiguous distinct matches remain available for review, while malformed or conflicting candidate identity data fails closed. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 import decision uniqueness
 
 Hardened review-only import decisions so each source row can receive only one explicit accept/reject decision. Repeated decisions now fail closed instead of creating contradictory review history. Full verification passes 234 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

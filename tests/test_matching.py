@@ -22,6 +22,17 @@ class MatchingTests(unittest.TestCase):
         with self.assertRaises(MatchError):
             candidate_matches({"date": "not-a-date", "amount": "25"}, ())
 
+    def test_candidate_ids_are_normalized_and_unique(self):
+        candidates = candidate_matches(
+            {"date": "2026-12-01", "amount": "25.00"},
+            ({"id": " txn-1 ", "date": date(2026, 12, 1), "amount": "25.00"},))
+        self.assertEqual(candidates, ("txn-1",))
+        with self.assertRaises(MatchError):
+            candidate_matches(
+                {"date": "2026-12-01", "amount": "25.00"},
+                ({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"},
+                 {"id": " txn-1 ", "date": date(2026, 12, 1), "amount": "25.00"}))
+
 
 if __name__ == "__main__":
     unittest.main()
