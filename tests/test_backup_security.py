@@ -68,6 +68,19 @@ class BackupSecurityTests(unittest.TestCase):
             second = rotator.save(b"two", "password", b"company")
             self.assertNotEqual(first.name, second.name)
 
+    def test_rotator_verifies_all_retained_backups_and_fails_closed_on_tamper(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rotator = BackupRotator(Path(folder), keep=2)
+            rotator.save(b"one", "password", b"company")
+            rotator.save(b"two", "password", b"company")
+            self.assertEqual(len(rotator.verify("password", b"company")), 2)
+            newest = rotator.list()[0]
+            tampered = bytearray(newest.read_bytes())
+            tampered[-1] ^= 1
+            newest.write_bytes(bytes(tampered))
+            with self.assertRaises(BackupError):
+                rotator.verify("password", b"company")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -84,6 +84,16 @@ class BackupRotator:
         return sorted(self.directory.glob("aera-*.backup"),
                       key=lambda path: path.stat().st_mtime_ns, reverse=True)
 
+    def verify(self, password, context=b""):
+        """Authenticate every retained backup and return newest-first paths."""
+        paths = tuple(self.list())
+        for path in paths:
+            try:
+                decrypt_backup(path.read_bytes(), password, context)
+            except (OSError, BackupError) as error:
+                raise BackupError(f"Backup verification failed for {path.name}.") from error
+        return paths
+
     def save(self, payload, password, context=b""):
         envelope = encrypt_backup(payload, password, context)
         target = self.directory / f"aera-{time_ns()}-{uuid4().hex}.backup"
