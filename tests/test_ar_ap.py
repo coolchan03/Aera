@@ -24,6 +24,13 @@ class ArApTests(unittest.TestCase):
         document = ArApBook().add_document("estimate", "EST-1", "customer-1", "50.00")
         self.assertFalse(document.posting_required)
 
+    def test_payment_source_cannot_be_applied_twice(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-2", "customer-1", "100.00")
+        book.apply_payment("INV-2", "10.00", "receipt-1")
+        with self.assertRaises(DocumentError):
+            book.apply_payment("INV-2", "10.00", "receipt-1")
+
 
 if __name__ == "__main__":
     unittest.main()

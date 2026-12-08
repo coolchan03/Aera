@@ -65,6 +65,8 @@ class ArApBook:
             raise DocumentError("Nonposting documents cannot receive payments.")
         if not isinstance(source_id, str) or not source_id.strip():
             raise DocumentError("Payment source ID is required.")
+        if any(source == source_id.strip() for _, source, _ in self._payments):
+            raise DocumentError("Payment source was already applied.")
         payment = _amount(amount, "Payment amount")
         balance = Decimal(document.balance)
         if payment > balance:
