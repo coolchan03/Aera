@@ -81,6 +81,26 @@ class ArApBook:
         self._documents[document_id] = document
         return document
 
+    def add_documents(self, documents):
+        if not isinstance(documents, (tuple, list)) or not documents:
+            raise DocumentError("A nonempty document batch is required.")
+        original = dict(self._documents)
+        created = []
+        try:
+            for values in documents:
+                if not isinstance(values, dict):
+                    raise DocumentError("Batch documents must be objects.")
+                allowed = {"kind", "document_id", "counterparty_id", "amount", "due_date"}
+                if set(values) - allowed:
+                    raise DocumentError("Batch document fields are invalid.")
+                created.append(self.add_document(values["kind"], values["document_id"],
+                                                 values["counterparty_id"], values["amount"],
+                                                 due_date=values.get("due_date")))
+        except Exception:
+            self._documents = original
+            raise
+        return tuple(created)
+
     def aging(self, as_of):
         """Return open AR/AP balances in standard due-date aging buckets."""
         if not isinstance(as_of, date):

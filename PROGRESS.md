@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 atomic AR/AP batches continuation
+
+Added atomic batch document creation for AR/AP. Batch rows are validated through the same document rules; any malformed or unsupported row rolls back all documents created by that batch, preventing partial operational state.
+
+Verification: focused AR/AP tests passed (9); full discovery suite passed (183 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 AR/AP review notes continuation
 
 Added actor-attributed AR/AP review notes with stable per-document sequence numbers. Notes are returned as copies, remain separate from settlement state, and cannot alter balances or authorize posting.

@@ -72,6 +72,16 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(document.balance, "100.00")
         self.assertEqual(book.review_notes("INV-NOTE")[0]["text"], "Needs receipt")
 
+    def test_batch_document_creation_is_atomic(self):
+        book = ArApBook()
+        with self.assertRaises(DocumentError):
+            book.add_documents((
+                {"kind": "invoice", "document_id": "INV-B1", "counterparty_id": "customer-1", "amount": "10.00"},
+                {"kind": "unsupported", "document_id": "INV-B2", "counterparty_id": "customer-1", "amount": "20.00"},
+            ))
+        with self.assertRaises(DocumentError):
+            book.apply_payment("INV-B1", "1.00", "source")
+
 
 if __name__ == "__main__":
     unittest.main()
