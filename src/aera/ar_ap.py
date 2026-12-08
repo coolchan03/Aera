@@ -263,14 +263,24 @@ class ArApBook:
         self._source_ids.add(reversal_key)
         return dict(reversal)
 
-    def add_review_note(self, document_id, text, actor):
+    def add_review_note(self, document_id, text, actor, source_id=None):
         document_key = document_id.strip() if isinstance(document_id, str) else document_id
         if document_key not in self._documents:
             raise DocumentError("Document was not found.")
         if not isinstance(text, str) or not text.strip() or not isinstance(actor, str) or not actor.strip():
             raise DocumentError("Review note text and actor are required.")
+        source_key = None
+        if source_id is not None:
+            if not isinstance(source_id, str) or not source_id.strip():
+                raise DocumentError("Review note source ID must be a nonempty string.")
+            source_key = source_id.strip()
+            if source_key in self._source_ids:
+                raise DocumentError("Review note source ID was already applied.")
         note = {"document_id": document_key, "text": text.strip(), "actor": actor.strip(),
                 "sequence": len(self._review_notes.get(document_key, ())) + 1}
+        if source_key is not None:
+            note["source_id"] = source_key
+            self._source_ids.add(source_key)
         self._review_notes.setdefault(document_key, []).append(note)
         return dict(note)
 

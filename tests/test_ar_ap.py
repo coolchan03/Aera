@@ -79,6 +79,16 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(document.balance, "100.00")
         self.assertEqual(book.review_notes("INV-NOTE")[0]["text"], "Needs receipt")
 
+    def test_review_notes_can_retain_unique_source_evidence(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-NOTE-SOURCE", "customer-1", "10.00")
+        note = book.add_review_note("INV-NOTE-SOURCE", "Needs receipt", "reviewer-1",
+                                    source_id="note-source")
+        self.assertEqual(note["source_id"], "note-source")
+        with self.assertRaises(DocumentError):
+            book.add_review_note("INV-NOTE-SOURCE", "Second note", "reviewer-2",
+                                 source_id=" note-source ")
+
     def test_review_note_document_ids_are_normalized(self):
         book = ArApBook()
         book.add_document("invoice", "INV-NOTE-TRIM", "customer-1", "10.00")
