@@ -208,6 +208,7 @@ class PayrollTests(unittest.TestCase):
     def test_payroll_run_ids_are_normalized_before_duplicate_check(self):
         book = PayrollCalculator().runs()
         book.record(" run-1 ", " employee-1 ", "80.00", "70.00", " rule-1 ")
+        self.assertEqual(book.get(" run-1 ").run_id, "run-1")
         with self.assertRaises(PayrollError):
             book.record("run-1", "employee-1", "80.00", "70.00", "rule-1")
 

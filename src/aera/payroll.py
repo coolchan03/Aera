@@ -361,9 +361,12 @@ class PayrollRunBook:
         return run
 
     def get(self, run_id):
-        if run_id not in self._runs:
+        key = run_id.strip() if isinstance(run_id, str) else run_id
+        if not isinstance(key, str) or not key:
+            raise PayrollError("Payroll run ID is required.")
+        if key not in self._runs:
             raise PayrollError("Payroll run was not found.")
-        return self._runs[run_id]
+        return self._runs[key]
 
     def history(self, run_id):
         self.get(run_id)
