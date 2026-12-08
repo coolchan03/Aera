@@ -1,0 +1,36 @@
+import unittest
+
+from aera.funds import FundBook, FundError
+
+
+class FundTests(unittest.TestCase):
+    def test_donation_and_release_retain_fund_donor_and_source_lineage(self):
+        book = FundBook()
+        book.add_fund("restricted-1", "Scholarship", "restricted")
+        donation = book.record_donation("donation-1", "restricted-1", "donor-1", "100.00", "gift-1")
+        self.assertEqual(donation["remaining"], "100.00")
+        release = book.release("donation-1", "25.00", "student aid", "expense-1")
+        self.assertEqual(release["remaining"], "75.00")
+        self.assertEqual(release["fund_id"], "restricted-1")
+
+    def test_releases_cannot_exceed_donation_or_reuse_source(self):
+        book = FundBook()
+        book.add_fund("general", "General", "unrestricted")
+        book.record_donation("donation-1", "general", "donor-1", "10.00", "gift-1")
+        with self.assertRaises(FundError):
+            book.release("donation-1", "11.00", "purpose", "expense-1")
+        book.release("donation-1", "5.00", "purpose", "expense-1")
+        with self.assertRaises(FundError):
+            book.release("donation-1", "1.00", "purpose", "expense-1")
+
+    def test_unknown_restriction_and_duplicate_ids_fail_closed(self):
+        book = FundBook()
+        with self.assertRaises(FundError):
+            book.add_fund("fund-1", "Fund", "conditional")
+        book.add_fund("fund-1", "Fund", "unrestricted")
+        with self.assertRaises(FundError):
+            book.add_fund(" fund-1 ", "Duplicate", "unrestricted")
+
+
+if __name__ == "__main__":
+    unittest.main()

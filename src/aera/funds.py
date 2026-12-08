@@ -1,0 +1,72 @@
+"""Source-backed nonprofit fund, restriction, donor, and release records."""
+from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
+
+
+class FundError(ValueError):
+    pass
+
+
+def _money(value, label):
+    if not isinstance(value, str):
+        raise FundError(f"{label} must be an exact decimal string.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise FundError(f"{label} is invalid.") from error
+    if not amount.is_finite() or amount <= 0:
+        raise FundError(f"{label} must be positive and finite.")
+    return amount
+
+
+class FundBook:
+    def __init__(self):
+        self._funds = {}
+        self._donations = {}
+        self._release_sources = set()
+
+    def add_fund(self, fund_id, name, restriction):
+        if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
+            raise FundError("Fund ID and name are required.")
+        if restriction not in {"restricted", "unrestricted"}:
+            raise FundError("Fund restriction must be restricted or unrestricted.")
+        key = fund_id.strip()
+        if key in self._funds:
+            raise FundError("Fund ID already exists.")
+        self._funds[key] = MappingProxyType({"fund_id": key, "name": name.strip(),
+                                             "restriction": restriction})
+        return self._funds[key]
+
+    def record_donation(self, donation_id, fund_id, donor_id, amount, source_id):
+        values = (donation_id, fund_id, donor_id, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise FundError("Donation, fund, donor, and source IDs are required.")
+        donation_key, fund_key = donation_id.strip(), fund_id.strip()
+        if fund_key not in self._funds or donation_key in self._donations:
+            raise FundError("Fund was not found or donation ID already exists.")
+        value = _money(amount, "Donation amount")
+        record = {"donation_id": donation_key, "fund_id": fund_key, "donor_id": donor_id.strip(),
+                  "amount": format(value, "f"), "remaining": format(value, "f"),
+                  "source_id": source_id.strip()}
+        self._donations[donation_key] = record
+        return MappingProxyType(dict(record))
+
+    def release(self, donation_id, amount, purpose, source_id):
+        record = self._donations.get(donation_id.strip() if isinstance(donation_id, str) else donation_id)
+        if record is None:
+            raise FundError("Donation was not found.")
+        if not isinstance(purpose, str) or not purpose.strip() or not isinstance(source_id, str) or not source_id.strip():
+            raise FundError("Release purpose and source ID are required.")
+        source_key = source_id.strip()
+        if source_key in self._release_sources:
+            raise FundError("Release source ID was already recorded.")
+        value = _money(amount, "Release amount")
+        remaining = Decimal(record["remaining"])
+        if value > remaining:
+            raise FundError("Release exceeds remaining donation balance.")
+        record["remaining"] = format(remaining - value, "f")
+        self._release_sources.add(source_key)
+        return MappingProxyType({"donation_id": record["donation_id"], "fund_id": record["fund_id"],
+                                 "donor_id": record["donor_id"], "amount": format(value, "f"),
+                                 "remaining": record["remaining"], "purpose": purpose.strip(),
+                                 "source_id": source_key})

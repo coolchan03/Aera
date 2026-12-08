@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 nonprofit fund and donor boundary
+
+Added `src/aera/funds.py` with source-backed restricted/unrestricted funds, donor-attributed donations, and controlled releases that preserve remaining balances and source lineage. Unknown restrictions, duplicate IDs/sources, and over-releases fail closed; this is an explicit scoped boundary, not a claim of complete nonprofit statutory accounting. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 intercompany and consolidation boundary
 
 Added `src/aera/group_accounting.py` with source-backed intercompany entries, reciprocal entity/currency/amount reconciliation, and consolidation of constituent account mappings with approved, source-attributed eliminations. Entity books are not mutated; unmatched or unapproved intercompany/consolidation data fails closed. Full verification passes 242 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
