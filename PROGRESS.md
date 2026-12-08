@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 reconciliation duplicate-transaction control
 
-Hardened statement reconciliation to reject duplicate transaction IDs within a statement, in addition to the existing global bank-source duplicate guard. This prevents repeated transaction rows from inflating calculated statement balances and retains explicit failure evidence. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Hardened statement reconciliation to reject duplicate transaction IDs within a statement, in addition to the existing global bank-source duplicate guard. This prevents repeated transaction rows from inflating calculated statement balances and retains explicit failure evidence. Full verification passes 224 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 bank-feed consent normalization
 
