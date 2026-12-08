@@ -71,6 +71,21 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.period_start, date(2026, 2, 1))
         self.assertEqual(report.period_end, date(2026, 2, 1))
 
+    def test_dimensional_filters_select_source_postings(self):
+        rows = (SourcePosting("cash", "ASSET", "10.00", date(2026, 1, 1), "sales-source",
+                              "cash", dimensions={"department": "sales"}),
+                SourcePosting("cash", "ASSET", "20.00", date(2026, 1, 1), "support-source",
+                              "cash", dimensions={"department": "support"}))
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64,
+                                      filters={" department ": "sales"})
+        self.assertEqual(report.trial_balance["cash"], "10.00")
+        self.assertEqual(tuple(row["source_id"] for row in report.general_ledger), ("sales-source",))
+
+    def test_invalid_report_filters_fail_closed(self):
+        with self.assertRaises(ReportError):
+            ReportEngine().build((), basis="cash", generation=1, book_hash="a" * 64,
+                                 filters={"department": 1})
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):

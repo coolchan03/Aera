@@ -1,5 +1,5 @@
 """Deterministic source-backed accounting summaries with explicit basis."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import re
@@ -52,6 +52,7 @@ class SourcePosting:
     source_id: str
     basis: str
     cash_flow_class: str | None = None
+    dimensions: dict = field(default_factory=dict)
 
     def __post_init__(self):
         if not isinstance(self.account_id, str) or not self.account_id.strip():
@@ -66,6 +67,11 @@ class SourcePosting:
             raise ReportError("Reporting basis is unsupported.")
         object.__setattr__(self, "account_id", self.account_id.strip())
         object.__setattr__(self, "source_id", self.source_id.strip())
+        if not isinstance(self.dimensions, dict) or any(
+                not isinstance(key, str) or not key.strip() or not isinstance(value, str)
+                for key, value in self.dimensions.items()):
+            raise ReportError("Posting dimensions must be a string mapping.")
+        object.__setattr__(self, "dimensions", _freeze(dict(self.dimensions)))
 
 
 @dataclass(frozen=True)
@@ -86,7 +92,8 @@ class ReportSnapshot:
 
 
 class ReportEngine:
-    def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None):
+    def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None,
+              filters=None):
         if basis not in {"cash", "accrual", "tax"}:
             raise ReportError("Unsupported reporting basis.")
         if type(generation) is not int or generation < 0:
@@ -96,6 +103,11 @@ class ReportEngine:
         if (period_start is None) != (period_end is None) or (period_start is not None and
                 (not isinstance(period_start, date) or not isinstance(period_end, date) or period_start > period_end)):
             raise ReportError("Report period is invalid.")
+        if filters is not None and (not isinstance(filters, dict) or any(
+                not isinstance(key, str) or not key.strip() or not isinstance(value, str)
+                for key, value in filters.items())):
+            raise ReportError("Report filters must be a string mapping.")
+        normalized_filters = {key.strip(): value for key, value in (filters or {}).items()}
         trial = {}
         income = {}
         cash_flow = {}
@@ -108,6 +120,8 @@ class ReportEngine:
         for row in rows:
             if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
                 raise ReportError("Report rows must be source postings.")
+            if any(row.dimensions.get(key) != value for key, value in normalized_filters.items()):
+                continue
             if period_start is not None and not (period_start <= row.posted_on <= period_end):
                 continue
             if row.source_id in seen_sources:

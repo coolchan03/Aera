@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 dimensional report filters
+
+Report source postings now retain validated dimensions and ReportEngine applies normalized dimensional filters during snapshot construction. Regression coverage verifies department selection and malformed-filter rejection. Full verification passes 332 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 sales-tax nexus identity guard
 
 Sales-tax nexus evidence now rejects duplicate effective dates within a jurisdiction, preventing ambiguous active nexus records while preserving dated history. Regression coverage verifies normalized duplicate rejection. Full verification passes 330 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
