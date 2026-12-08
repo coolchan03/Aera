@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 company-scoped permissions
+
+User permissions now retain normalized company scopes and enforce them during authorization, with administrators explicitly allowed to access any supplied company scope. Regression coverage verifies allowed, denied, and malformed scopes. Full verification passes 323 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll filing identity guards
 
 Payroll filing preparation now rejects duplicate form, jurisdiction, and period identities even when a new filing ID is supplied. Regression coverage verifies semantic duplicate rejection. Full verification passes 321 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

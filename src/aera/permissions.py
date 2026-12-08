@@ -33,18 +33,29 @@ _ACTIONS = {
 class UserPermissions:
     user_id: str
     role: Role
+    company_ids: tuple = ()
 
     def __post_init__(self):
         if not isinstance(self.user_id, str) or not self.user_id.strip():
             raise ValueError("User ID is required.")
         if not isinstance(self.role, Role):
             raise ValueError("Role must be explicit.")
+        if not isinstance(self.company_ids, (tuple, list)) or any(
+                not isinstance(company_id, str) or not company_id.strip() for company_id in self.company_ids):
+            raise ValueError("Company scopes must be nonempty strings.")
         object.__setattr__(self, "user_id", self.user_id.strip())
+        object.__setattr__(self, "company_ids", tuple(dict.fromkeys(
+            company_id.strip() for company_id in self.company_ids)))
 
-    def authorize(self, action):
+    def authorize(self, action, *, company_id=None):
         if not isinstance(action, str) or action.strip() not in _ACTIONS:
             raise PermissionDenied("Unknown action is denied by default.")
         action = action.strip()
         if self.role not in _ACTIONS[action]:
             raise PermissionDenied(f"Role {self.role.value} cannot perform {action}.")
+        if company_id is not None:
+            if not isinstance(company_id, str) or not company_id.strip():
+                raise PermissionDenied("A company scope is required.")
+            if self.role != Role.ADMIN and company_id.strip() not in self.company_ids:
+                raise PermissionDenied("User is not authorized for this company.")
         return True

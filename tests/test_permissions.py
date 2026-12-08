@@ -21,6 +21,18 @@ class PermissionTests(unittest.TestCase):
             permissions.authorize(["post_journal"])
         self.assertTrue(permissions.authorize(" view "))
 
+    def test_company_scope_is_required_for_non_admin_sensitive_access(self):
+        accountant = UserPermissions("alice", Role.ACCOUNTANT, ("company-1",))
+        self.assertTrue(accountant.authorize("post_journal", company_id="company-1"))
+        with self.assertRaises(PermissionDenied):
+            accountant.authorize("post_journal", company_id="company-2")
+        with self.assertRaises(PermissionDenied):
+            accountant.authorize("post_journal", company_id=" ")
+
+    def test_admin_can_access_a_company_without_an_explicit_scope(self):
+        self.assertTrue(UserPermissions("root", Role.ADMIN).authorize(
+            "restore_backup", company_id="company-1"))
+
 
 if __name__ == "__main__":
     unittest.main()
