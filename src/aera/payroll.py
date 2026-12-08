@@ -172,6 +172,7 @@ class PayrollResult:
     employee_id: str
     pay_date: date
     gross: str
+    earnings: MappingProxyType
     deductions: MappingProxyType
     employer_liabilities: MappingProxyType
     net: str
@@ -487,7 +488,7 @@ class PayrollCalculator:
         return PayrollRunBook()
 
     def calculate(self, *, employee_id, pay_date, gross, deductions,
-                  employer_liabilities, rule_id):
+                  employer_liabilities, rule_id, earnings=None):
         if not isinstance(employee_id, str) or not employee_id.strip():
             raise PayrollError("Employee ID is required.")
         if not isinstance(pay_date, date):
@@ -497,12 +498,21 @@ class PayrollCalculator:
         if not isinstance(deductions, dict) or not isinstance(employer_liabilities, dict):
             raise PayrollError("Payroll deductions and liabilities must be mappings.")
         gross_value = _money(gross, "Gross pay")
+        if earnings is None:
+            earning_values = {}
+        else:
+            if not isinstance(earnings, dict):
+                raise PayrollError("Payroll earnings must be a mapping.")
+            earning_values = _line_items(earnings, "Earning")
+            if sum(earning_values.values(), Decimal("0")) != gross_value:
+                raise PayrollError("Earnings must equal gross pay.")
         deduction_values = _line_items(deductions, "Deduction")
         liability_values = _line_items(employer_liabilities, "Liability")
         total_deductions = sum(deduction_values.values(), Decimal("0"))
         if total_deductions > gross_value:
             raise PayrollError("Deductions cannot exceed gross pay.")
         return PayrollResult(employee_id.strip(), pay_date, _format(gross_value),
+                             MappingProxyType({k: _format(v) for k, v in earning_values.items()}),
                              MappingProxyType({k: _format(v) for k, v in deduction_values.items()}),
                              MappingProxyType({k: _format(v) for k, v in liability_values.items()}),
                              _format(gross_value - total_deductions), rule_id.strip())

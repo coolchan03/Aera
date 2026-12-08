@@ -6,6 +6,23 @@ from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
 
 
 class PayrollTests(unittest.TestCase):
+    def test_calculation_retains_earnings_breakdown_that_ties_to_gross(self):
+        result = PayrollCalculator().calculate(
+            employee_id="employee-1", pay_date=date(2026, 12, 1),
+            gross="1250.00",
+            earnings={"regular": "1000.00", "overtime": "250.00"},
+            deductions={"federal": "100.00"},
+            employer_liabilities={}, rule_id="synthetic-2026-v1")
+        self.assertEqual(dict(result.earnings), {"regular": "1000.00", "overtime": "250.00"})
+        self.assertEqual(result.gross, "1250.00")
+
+    def test_calculation_rejects_earnings_breakdown_that_does_not_tie_to_gross(self):
+        with self.assertRaises(PayrollError):
+            PayrollCalculator().calculate(
+                employee_id="employee-1", pay_date=date(2026, 12, 1),
+                gross="1250.00", earnings={"regular": "1000.00"},
+                deductions={}, employer_liabilities={}, rule_id="rule")
+
     def test_calculates_exact_net_and_retains_effective_rule(self):
         result = PayrollCalculator().calculate(
             employee_id="employee-1", pay_date=date(2026, 12, 1),
