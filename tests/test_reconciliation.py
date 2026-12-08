@@ -81,6 +81,15 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaises(ReconciliationError):
             book.match(statement.statement_id, "txn-2", "1", "bank-row-2")
 
+    def test_matches_exposes_defensive_statement_workpaper_rows(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
+        rows = book.matches(statement.statement_id)
+        self.assertEqual(rows, ({"transaction_id": "txn-1", "amount": "10", "source_id": "bank-row-1"},))
+        rows[0]["amount"] = "tampered"
+        self.assertEqual(book.matches(statement.statement_id)[0]["amount"], "10")
+
 
 if __name__ == "__main__":
     unittest.main()

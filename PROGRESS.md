@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 reconciliation workpaper rows
+
+Reconciliation books now expose defensive matched-transaction workpaper rows with transaction, amount, and source identity, including after finalization. Regression coverage verifies the view and mutation isolation. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 canonical source identities
 
 Provenance records now expose a stable metadata identity projection for audit and export consumers while remaining immutable internally. Regression coverage verifies the projection is defensive. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

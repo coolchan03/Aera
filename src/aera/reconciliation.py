@@ -115,6 +115,13 @@ class ReconciliationBook:
                 "expected_count": len(expected), "matched_count": len(matched & set(expected)),
                 "missing_source_ids": missing}
 
+    def matches(self, statement_id):
+        if statement_id not in self._statements:
+            raise ReconciliationError("Statement was not found.")
+        return tuple({"transaction_id": transaction_id, "amount": _fmt(amount),
+                      "source_id": source_id}
+                     for transaction_id, amount, source_id in self._matches[statement_id])
+
     def _missing_sources(self, statement_id, expected_source_ids):
         if expected_source_ids is None:
             return ()
