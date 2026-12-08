@@ -52,6 +52,7 @@ class PlanningBook:
         self._entries = {}
         self._sources = set()
         self._benchmarks = {}
+        self._benchmark_sources = set()
 
     def add(self, entry_id, entity_id, kind, amount, occurred_on, source_id):
         values = (entry_id, entity_id, source_id)
@@ -110,10 +111,14 @@ class PlanningBook:
             raise PlanningError("Benchmark observation date is required.")
         if benchmark_id.strip() in self._benchmarks:
             raise PlanningError("Benchmark ID already exists.")
+        source_key = source.strip()
+        if source_key in self._benchmark_sources:
+            raise PlanningError("Benchmark source was already recorded.")
         benchmark = IndustryBenchmark(benchmark_id.strip(), metric.strip(),
-                                      _format(_money(value, "Benchmark value")), source.strip(),
+                                      _format(_money(value, "Benchmark value")), source_key,
                                       observed_on, unit.strip(), comparability_limits.strip())
         self._benchmarks[benchmark.benchmark_id] = benchmark
+        self._benchmark_sources.add(source_key)
         return benchmark
 
     def benchmarks(self, *, metric=None):

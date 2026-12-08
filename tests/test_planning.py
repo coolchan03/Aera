@@ -38,6 +38,8 @@ class PlanningTests(unittest.TestCase):
                          "different fiscal years")
         with self.assertRaises(PlanningError):
             book.add_benchmark("b1", "gross-margin", "43", "other", date(2026, 4, 1), "%", "limits")
+        with self.assertRaises(PlanningError):
+            book.add_benchmark("b2", "net-margin", "20", "industry-report", date(2026, 4, 1), "%", "limits")
 
 
 if __name__ == "__main__":
