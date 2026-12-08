@@ -216,6 +216,13 @@ class ImportInbox:
         self._batches[-1] = qbo_batch
         return qbo_batch
 
+    def import_qfx(self, source_name: str, text: str) -> ImportBatch:
+        batch = self.import_ofx(source_name, text)
+        qfx_source = replace(batch.source, source_type="qfx")
+        qfx_batch = replace(batch, source=qfx_source)
+        self._batches[-1] = qfx_batch
+        return qfx_batch
+
     def import_xlsx(self, source_name: str, content: bytes) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes) or not content:
             raise ValueError("An XLSX source name and content are required.")

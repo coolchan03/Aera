@@ -72,6 +72,14 @@ class ImportInboxTests(unittest.TestCase):
                                  "<FITID>fit-qbo</FITID></STMTTRN></BANKTRANLIST></OFX>")
         self.assertEqual(batch.source.source_type, "qbo")
 
+    def test_qfx_import_uses_distinct_source_type(self):
+        inbox = ImportInbox()
+        batch = inbox.import_qfx("bank.qfx", "<OFX><BANKTRANLIST><STMTTRN>"
+                                 "<DTPOSTED>20261201</DTPOSTED><TRNAMT>-4.25</TRNAMT>"
+                                 "<FITID>fit-qfx</FITID></STMTTRN></BANKTRANLIST></OFX>")
+        self.assertEqual(batch.source.source_type, "qfx")
+        self.assertEqual(batch.rows[0].values["fitid"], "fit-qfx")
+
     def test_xlsx_import_reads_first_sheet_values_for_review(self):
         workbook = BytesIO()
         with ZipFile(workbook, "w", ZIP_DEFLATED) as archive:
