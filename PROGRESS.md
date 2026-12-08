@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 PDF report export continuation
+
+Added a deterministic single-page PDF report export using the standard library, with report basis, generation, native book hash, and sorted trial-balance rows. The generated document includes a valid catalog/pages/font/content structure and stable cross-reference offsets. Added byte-level content tests and validated a generated file with Poppler `pdfinfo` as a one-page letter PDF.
+
+Verification: report-export tests passed (4); full discovery suite passed (167 tests, 1 native integration skipped); `pdfinfo` parsed the generated PDF successfully; `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 XLSX report export continuation
 
 Added a deterministic minimal XLSX report export containing report basis, generation, native book hash, and sorted trial-balance rows. The workbook is generated with standard-library ZIP/XML primitives, fixed ZIP timestamps, escaped inline strings, and no external spreadsheet dependency. Added an archive-level export test that reads the worksheet and checks provenance and values.

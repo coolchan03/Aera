@@ -2,7 +2,7 @@ import unittest
 from io import BytesIO
 from zipfile import ZipFile
 
-from aera.report_exports import export_csv, export_html, export_xlsx
+from aera.report_exports import export_csv, export_html, export_pdf, export_xlsx
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
 
@@ -33,6 +33,13 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("cash", sheet)
         self.assertIn("100.00", sheet)
         self.assertIn("book_hash", sheet)
+
+    def test_pdf_export_contains_provenance_and_trial_balance(self):
+        output = export_pdf(self.report)
+        self.assertTrue(output.startswith(b"%PDF-1.4"))
+        self.assertIn(b"Basis: cash", output)
+        self.assertIn(b"cash 100.00", output)
+        self.assertIn(b"%%EOF", output)
 
 
 if __name__ == "__main__":

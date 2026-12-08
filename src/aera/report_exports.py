@@ -87,3 +87,46 @@ def export_xlsx(report):
             info.compress_type = ZIP_DEFLATED
             archive.writestr(info, content.encode("utf-8"))
     return output.getvalue()
+
+
+def export_pdf(report):
+    """Return a deterministic, single-page PDF report without external dependencies."""
+    lines = [f"Aera Report - Basis: {report.basis}",
+             f"Generation: {report.generation}",
+             f"Book hash: {report.book_hash}",
+             "", "Account                         Trial balance"]
+    lines.extend(f"{account_id} {report.trial_balance[account_id]}"
+                 for account_id in sorted(report.trial_balance))
+
+    def pdf_text(value):
+        return value.encode("ascii", "replace").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+
+    commands = [b"BT", b"/F1 10 Tf", b"50 750 Td"]
+    for index, line in enumerate(lines):
+        if index:
+            commands.append(b"0 -16 Td")
+        commands.append(b"(" + pdf_text(line) + b") Tj")
+    commands.append(b"ET")
+    stream = b"\n".join(commands) + b"\n"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"endstream",
+    ]
+    output = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for number, obj in enumerate(objects, start=1):
+        offsets.append(len(output))
+        output.extend(f"{number} 0 obj\n".encode("ascii"))
+        output.extend(obj)
+        output.extend(b"\nendobj\n")
+    xref_offset = len(output)
+    output.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    output.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        output.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    output.extend((f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+                   f"startxref\n{xref_offset}\n%%EOF\n").encode("ascii"))
+    return bytes(output)
