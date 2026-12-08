@@ -4,10 +4,21 @@ from datetime import date
 from copy import deepcopy
 import re
 from uuid import uuid4
+from types import MappingProxyType
 
 
 class ReportDefinitionError(ValueError):
     pass
+
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, tuple):
+        return tuple(_freeze(item) for item in value)
+    return value
 
 
 @dataclass(frozen=True)
@@ -50,7 +61,7 @@ class ReportDefinitionBook:
         if len(set(group_by)) != len(group_by):
             raise ReportDefinitionError("Report grouping dimensions must be unique.")
         definition = ReportDefinition(str(uuid4()), name.strip(), basis, period_start, period_end,
-                                      deepcopy(filters), tuple(group_by))
+                                      _freeze(deepcopy(filters)), tuple(group_by))
         self._definitions[definition.definition_id] = definition
         return definition
 
@@ -61,5 +72,5 @@ class ReportDefinitionBook:
         if type(generation) is not int or generation < 0 or not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
             raise ReportDefinitionError("Snapshot source identity is invalid.")
         return ReportSnapshot(definition.definition_id, generation, book_hash, definition.basis,
-                              definition.period_start, definition.period_end, deepcopy(definition.filters),
+                              definition.period_start, definition.period_end, definition.filters,
                               definition.group_by)

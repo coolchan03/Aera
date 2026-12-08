@@ -11,6 +11,10 @@ class ReportDefinitionTests(unittest.TestCase):
         snapshot = book.snapshot(definition.definition_id, generation=4, book_hash="a" * 64)
         self.assertEqual(snapshot.definition_id, definition.definition_id)
         self.assertEqual(snapshot.filters["department"], "sales")
+        with self.assertRaises(TypeError):
+            definition.filters["department"] = "support"
+        with self.assertRaises(TypeError):
+            snapshot.filters["department"] = "support"
 
     def test_invalid_basis_or_period_is_rejected(self):
         with self.assertRaises(ReportDefinitionError):
