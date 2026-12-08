@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 government reconciliation idempotency
+
+Government-wide reconciliation now rejects repeated conversion of the same unchanged fund activity snapshot, preserving one authoritative reconciliation history entry per fund state. Regression coverage verifies duplicate conversion rejection. Full verification passes 320 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 HOA reserve summary
 
 HOA accounting now exposes a deterministic reserve summary with current reserve balance and transfer count, alongside owner balances and assessment lineage. Regression coverage verifies reserve reporting. Full verification passes 319 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

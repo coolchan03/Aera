@@ -26,6 +26,7 @@ class GovernmentBook:
         self._sources = set()
         self._conversion_sources = set()
         self._reconciliations = []
+        self._reconciled_funds = set()
 
     @property
     def reconciliation_history(self):
@@ -63,6 +64,8 @@ class GovernmentBook:
         fund_key = fund_id.strip() if isinstance(fund_id, str) else fund_id
         if fund_key not in self._funds:
             raise GovernmentError("Fund was not found.")
+        if fund_key in self._reconciled_funds:
+            raise GovernmentError("Fund activity was already reconciled.")
         if not isinstance(conversion_source_id, str) or not conversion_source_id.strip() or not isinstance(government_wide_accounts, dict):
             raise GovernmentError("Government-wide conversion evidence is required.")
         fund_totals = {}
@@ -86,6 +89,7 @@ class GovernmentBook:
         if conversion_source in self._sources or conversion_source in self._conversion_sources:
             raise GovernmentError("Conversion source ID was already recorded.")
         self._conversion_sources.add(conversion_source)
+        self._reconciled_funds.add(fund_key)
         source_ids.append(conversion_source)
         result = {"status": "reconciled", "fund_id": fund_key,
                   "source_ids": tuple(source_ids), "basis": self._funds[fund_key]["basis"]}
