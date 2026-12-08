@@ -100,7 +100,7 @@ def validate_transfer_package(package):
     if not isinstance(sections, dict) or set(sections) != set(_SECTIONS):
         raise TransferError("Transfer sections are incomplete.")
     for name in _SECTIONS:
-        _section(sections[name], name)
+        result["sections"][name] = _section(sections[name], name)
     result["transfer_sha256"] = transfer_hash(result)
     return result
 
