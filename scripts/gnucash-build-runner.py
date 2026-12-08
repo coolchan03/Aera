@@ -149,8 +149,10 @@ def build_environment(msys, runtime, parent):
             msys / "ucrt64/bin", msys / "usr/bin", windows / "System32", windows)),
     }
     env.update({key: str(runtime / suffix) for key, suffix in RUNTIME_DIRECTORIES.items()})
+    msys_home = "/" + runtime.drive[0].lower() + str(runtime / "profile")[2:].replace("\\", "/")
     env.update(
-        HOMEDRIVE=runtime.drive, HOMEPATH=str(runtime / "profile")[len(runtime.drive):], CHERE_INVOKING="1",
+        HOMEDRIVE=runtime.drive, HOMEPATH=str(runtime / "profile")[len(runtime.drive):],
+        HOME=msys_home, CHERE_INVOKING="1",
         PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", PYTHONUTF8="1",
         MSYSTEM="UCRT64", GUILE_AUTO_COMPILE="0", GSETTINGS_BACKEND="memory",
         GUILE_LOAD_PATH="/ucrt64/share/guile/site/3.0",
@@ -196,7 +198,8 @@ def main():
             raise subprocess.CalledProcessError(result.returncode, command)
         return result.returncode
     def shell(label, command, allow_failure=False):
-        command = "export PATH=/ucrt64/bin:/usr/bin; export MINGW_PREFIX=/ucrt64; " + command
+        command = ("export PATH=/ucrt64/bin:/usr/bin; export MINGW_PREFIX=/ucrt64; "
+                   "export HOME=" + shlex.quote(env["HOME"]) + "; " + command)
         return run(label, [str(msys / "usr/bin/bash.exe"), "--noprofile", "--norc", "-c", command], allow_failure)
     deadline = time.monotonic() + (14400 if args.wait else 0)
     def ready(path):
