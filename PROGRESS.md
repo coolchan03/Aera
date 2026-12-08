@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 check lookup normalization
 
-Normalized check-number lookup for status changes, reprints, and reprint history so all check controls use the canonical number retained at issuance. Regression coverage verifies trimmed lookup inputs. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Normalized check-number lookup for status changes, reprints, and reprint history so all check controls use the canonical number retained at issuance. Regression coverage verifies trimmed lookup inputs. Full verification passes 251 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 governmental fund reconciliation boundary
 
