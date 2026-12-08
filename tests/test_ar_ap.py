@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 from datetime import date
 from decimal import Decimal
 
@@ -206,6 +207,7 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(reversal["fee"], "1.25")
         self.assertEqual(document.balance, "100.00")
         self.assertEqual(len(book.settlements), 1)
+        self.assertIsInstance(book.settlements[0], MappingProxyType)
         self.assertEqual(book.reversals[0]["reversal_source_id"], "reversal-source")
         with self.assertRaises(DocumentError):
             book.reverse_settlement("payment-source", "second-reversal")

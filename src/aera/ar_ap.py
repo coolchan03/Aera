@@ -37,6 +37,14 @@ def _format(value):
     return format(value, "f")
 
 
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 @dataclass
 class Document:
     kind: str
@@ -64,9 +72,9 @@ class ArApBook:
 
     @property
     def settlements(self):
-        return tuple({"document_id": document_id, "source_id": source_id,
-                      "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0"))),
-                      "type": self._settlement_types.get(source_id, "payment")}
+        return tuple(MappingProxyType({"document_id": document_id, "source_id": source_id,
+                                       "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0"))),
+                                       "type": self._settlement_types.get(source_id, "payment")})
                      for document_id, source_id, amount in self._payments)
 
     @property
@@ -83,7 +91,7 @@ class ArApBook:
 
     @property
     def reversals(self):
-        return tuple(dict(self._reversals[key]) for key in sorted(self._reversals))
+        return tuple(MappingProxyType(dict(self._reversals[key])) for key in sorted(self._reversals))
 
     def documents(self, *, counterparty_id=None, kind=None):
         if counterparty_id is not None and (not isinstance(counterparty_id, str) or not counterparty_id.strip()):
@@ -181,7 +189,7 @@ class ArApBook:
                                        "kind": document.kind,
                                        "balance": document.balance,
                                        "due_date": document.due_date.isoformat()})
-        return buckets
+        return _freeze(buckets)
 
     def forecast(self, start_date, horizon_days):
         if not isinstance(start_date, date) or type(horizon_days) is not int or horizon_days < 0:
@@ -210,8 +218,8 @@ class ArApBook:
             row["original"] += original
             row["open"] += open_balance
             row["settled"] += original - open_balance
-        return {counterparty: {key: _format(value) for key, value in values.items()}
-                for counterparty, values in sorted(summary.items())}
+        return _freeze({counterparty: {key: _format(value) for key, value in values.items()}
+                        for counterparty, values in sorted(summary.items())})
 
     def apply_payment(self, document_id, amount, source_id, *, fee="0.00"):
         if not isinstance(document_id, str) or not document_id.strip():
@@ -276,7 +284,7 @@ class ArApBook:
                     "type": self._settlement_types.get(source_key, "payment")}
         self._reversals[source_key] = reversal
         self._source_ids.add(reversal_key)
-        return dict(reversal)
+        return MappingProxyType(dict(reversal))
 
     def add_review_note(self, document_id, text, actor, source_id=None):
         document_key = document_id.strip() if isinstance(document_id, str) else document_id
