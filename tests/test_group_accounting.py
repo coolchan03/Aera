@@ -35,6 +35,16 @@ class GroupAccountingTests(unittest.TestCase):
         with self.assertRaises(GroupAccountingError):
             book.reconcile("ic-1", "ic-2")
 
+    def test_consolidation_rejects_reused_eliminations_and_account_collisions(self):
+        book = GroupAccountingBook()
+        book.consolidate({"entity-a": {" cash ": "100.00"}},
+                         ({"account": "cash", "amount": "10.00", "source_id": "elim-1", "approved": True},))
+        with self.assertRaises(GroupAccountingError):
+            book.consolidate({"entity-a": {"cash": "100.00"}},
+                             ({"account": "cash", "amount": "10.00", "source_id": "elim-1", "approved": True},))
+        with self.assertRaises(GroupAccountingError):
+            book.consolidate({"entity-a": {" cash ": "100.00", "cash": "50.00"}})
+
     def test_intercompany_source_ids_cannot_be_reused(self):
         book = GroupAccountingBook()
         book.record("ic-1", "entity-a", "entity-b", "100.00", "USD", date(2026, 12, 1), "source-a")

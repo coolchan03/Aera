@@ -36,6 +36,7 @@ class GroupAccountingBook:
     def __init__(self):
         self._entries = {}
         self._sources = set()
+        self._elimination_sources = set()
 
     def record(self, entry_id, source_entity, target_entity, amount, currency, entry_date, source_id):
         values = (entry_id, source_entity, target_entity, currency, source_id)
@@ -73,6 +74,7 @@ class GroupAccountingBook:
         if not isinstance(entity_accounts, dict) or not entity_accounts:
             raise GroupAccountingError("Consolidation requires entity account mappings.")
         totals = {}
+        account_spellings = {}
         for entity, accounts in entity_accounts.items():
             if not isinstance(entity, str) or not entity.strip() or not isinstance(accounts, dict):
                 raise GroupAccountingError("Constituent entity data is invalid.")
@@ -80,7 +82,11 @@ class GroupAccountingBook:
                 if not isinstance(account, str) or not account.strip():
                     raise GroupAccountingError("Consolidated account ID is required.")
                 value = _money(amount, "Constituent amount")
-                totals[account.strip()] = totals.get(account.strip(), Decimal("0")) + value
+                account_key = account.strip()
+                if account_key in account_spellings and account_spellings[account_key] != account:
+                    raise GroupAccountingError("Constituent account IDs collide after normalization.")
+                account_spellings[account_key] = account
+                totals[account_key] = totals.get(account_key, Decimal("0")) + value
         normalized_eliminations = []
         elimination_sources = set()
         for item in eliminations:
@@ -92,12 +98,13 @@ class GroupAccountingBook:
             value = _money(item["amount"], "Elimination amount")
             account = item["account"].strip()
             source_key = item["source_id"].strip()
-            if source_key in elimination_sources:
+            if source_key in elimination_sources or source_key in self._elimination_sources:
                 raise GroupAccountingError("Elimination source ID was already recorded.")
             elimination_sources.add(source_key)
             totals[account] = totals.get(account, Decimal("0")) - value
             normalized_eliminations.append(MappingProxyType({"account": account, "amount": format(value, "f"),
                                                              "source_id": source_key, "approved": True}))
+        self._elimination_sources.update(elimination_sources)
         return {"accounts": MappingProxyType({account: format(value, "f") for account, value in totals.items()}),
                 "eliminations": tuple(normalized_eliminations),
                 "entities": tuple(sorted(entity.strip() for entity in entity_accounts))}
