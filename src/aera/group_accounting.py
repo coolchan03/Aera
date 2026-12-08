@@ -135,6 +135,8 @@ class GroupAccountingBook:
                 raise GroupAccountingError("Eliminations require approved source-backed records.")
             value = _money(item["amount"], "Elimination amount")
             account = item["account"].strip()
+            if account not in totals:
+                raise GroupAccountingError("Elimination account is absent from constituent books.")
             source_key = item["source_id"].strip()
             if source_key in elimination_sources or source_key in self._elimination_sources:
                 raise GroupAccountingError("Elimination source ID was already recorded.")

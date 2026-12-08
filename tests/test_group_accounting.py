@@ -57,6 +57,11 @@ class GroupAccountingTests(unittest.TestCase):
                              ({"account": "cash", "amount": "10.00", "source_id": "elim-1", "approved": True},))
         with self.assertRaises(GroupAccountingError):
             book.consolidate({"entity-a": {" cash ": "100.00", "cash": "50.00"}})
+        with self.assertRaises(GroupAccountingError):
+            GroupAccountingBook().consolidate(
+                {"entity-a": {"cash": "100.00"}},
+                ({"account": "income", "amount": "10.00", "source_id": "elim-unknown",
+                  "approved": True},))
 
     def test_consolidation_rejects_entity_collisions_after_normalization(self):
         with self.assertRaises(GroupAccountingError):
