@@ -42,8 +42,9 @@ class UserPermissions:
         object.__setattr__(self, "user_id", self.user_id.strip())
 
     def authorize(self, action):
-        if action not in _ACTIONS:
+        if not isinstance(action, str) or action.strip() not in _ACTIONS:
             raise PermissionDenied("Unknown action is denied by default.")
+        action = action.strip()
         if self.role not in _ACTIONS[action]:
             raise PermissionDenied(f"Role {self.role.value} cannot perform {action}.")
         return True

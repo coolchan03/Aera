@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 permission fail-closed validation
+
+Permission authorization now normalizes string action names and rejects malformed action values through PermissionDenied rather than leaking collection type errors. Regression coverage verifies malformed and whitespace-padded actions. Full verification passes 267 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 budget identity safeguards
 
 Budget versions now reject source-ID reuse and account-name collisions after normalization instead of silently replacing amounts. Regression coverage verifies both controls. Full verification passes 266 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

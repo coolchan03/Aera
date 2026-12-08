@@ -15,6 +15,12 @@ class PermissionTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             UserPermissions("alice", Role.ACCOUNTANT).authorize("restore_backup")
 
+    def test_malformed_or_whitespace_actions_fail_closed(self):
+        permissions = UserPermissions("alice", Role.ACCOUNTANT)
+        with self.assertRaises(PermissionDenied):
+            permissions.authorize(["post_journal"])
+        self.assertTrue(permissions.authorize(" view "))
+
 
 if __name__ == "__main__":
     unittest.main()
