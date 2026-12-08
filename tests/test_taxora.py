@@ -42,6 +42,12 @@ class TaxoraTests(unittest.TestCase):
         with self.assertRaises(TaxoraContractError):
             validate_adjustment_proposal(value)
 
+    def test_nonstring_journal_currency_fails_with_contract_error(self):
+        value = proposal()
+        value["journal"]["currency"] = 123
+        with self.assertRaises(TaxoraContractError):
+            validate_adjustment_proposal(value)
+
 
 if __name__ == "__main__":
     unittest.main()

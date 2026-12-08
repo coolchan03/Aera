@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 Taxora currency type safety
+
+Taxora proposal validation now guards journal currency types before regex matching, ensuring malformed currencies raise TaxoraContractError rather than TypeError. Regression coverage verifies non-string currencies fail closed. Full verification passes 287 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 provenance hash type safety
 
 SourceRecord now rejects non-string content hashes through its ValueError boundary instead of leaking a regex TypeError. Regression coverage verifies malformed hash types fail closed. Full verification passes 286 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

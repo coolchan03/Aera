@@ -56,7 +56,8 @@ def validate_adjustment_proposal(value):
         date.fromisoformat(journal["posted_on"])
     except (TypeError, ValueError) as error:
         raise TaxoraContractError("Journal date is invalid.") from error
-    if journal["kind"] != "journal" or not re.fullmatch(r"[A-Z]{3}", journal["currency"]):
+    if (journal["kind"] != "journal" or not isinstance(journal["currency"], str) or
+            not re.fullmatch(r"[A-Z]{3}", journal["currency"])):
         raise TaxoraContractError("Journal kind or currency is invalid.")
     if not isinstance(journal["description"], str) or not journal["description"].strip():
         raise TaxoraContractError("Journal description is required.")
