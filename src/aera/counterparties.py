@@ -1,0 +1,54 @@
+"""Customer/vendor master records and source-backed 1099 eligibility."""
+from dataclasses import dataclass
+from datetime import date
+
+
+class CounterpartyError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Counterparty:
+    counterparty_id: str
+    name: str
+    kind: str
+    w9_status: str
+    w9_source_id: str | None = None
+    w9_received_on: date | None = None
+
+
+class CounterpartyBook:
+    def __init__(self):
+        self._records = {}
+
+    def add(self, counterparty_id, name, kind):
+        if not isinstance(counterparty_id, str) or not counterparty_id.strip() or not isinstance(name, str) or not name.strip():
+            raise CounterpartyError("Counterparty ID and name are required.")
+        if kind not in {"customer", "vendor"}:
+            raise CounterpartyError("Counterparty kind must be customer or vendor.")
+        if counterparty_id in self._records:
+            raise CounterpartyError("Counterparty ID already exists.")
+        record = Counterparty(counterparty_id.strip(), name.strip(), kind, "missing")
+        self._records[record.counterparty_id] = record
+        return record
+
+    def record_w9(self, counterparty_id, source_id, received_on):
+        record = self._records.get(counterparty_id)
+        if record is None or record.kind != "vendor":
+            raise CounterpartyError("W-9 evidence requires an existing vendor.")
+        if not isinstance(source_id, str) or not source_id.strip() or not isinstance(received_on, str):
+            raise CounterpartyError("W-9 source and date are required.")
+        try:
+            received = date.fromisoformat(received_on)
+        except ValueError as error:
+            raise CounterpartyError("W-9 date is invalid.") from error
+        updated = Counterparty(record.counterparty_id, record.name, record.kind, "available",
+                               source_id.strip(), received)
+        self._records[counterparty_id] = updated
+        return updated
+
+    def is_1099_eligible(self, counterparty_id):
+        record = self._records.get(counterparty_id)
+        if record is None:
+            raise CounterpartyError("Counterparty was not found.")
+        return record.kind == "vendor" and record.w9_status == "available"
