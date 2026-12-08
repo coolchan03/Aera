@@ -203,8 +203,11 @@ class CompanyStore:
         return encrypt_backup(self.path.read_bytes(), password, context)
 
     @staticmethod
-    def rotate_backup(envelope, old_password, new_password, context=b""):
+    def rotate_backup(envelope, old_password, new_password, context=b"", *,
+                      permissions=None, company_id=None):
         """Rotate an encrypted backup key without exposing plaintext bytes."""
+        if permissions is not None:
+            permissions.authorize("restore_backup", company_id=company_id)
         return rotate_backup_key(envelope, old_password, new_password, context)
 
     @classmethod

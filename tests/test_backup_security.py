@@ -36,6 +36,19 @@ class BackupSecurityTests(unittest.TestCase):
         with self.assertRaises(BackupError):
             decrypt_backup(rotated, "new-password", b"company-2")
 
+    def test_company_store_backup_rotation_honors_admin_permission(self):
+        encrypted = encrypt_backup(b"secret", "old-password", b"company-1")
+        viewer = UserPermissions("viewer", Role.VIEWER, ("company-1",))
+        admin = UserPermissions("admin", Role.ADMIN)
+        with self.assertRaises(PermissionDenied):
+            CompanyStore.rotate_backup(encrypted, "old-password", "new-password",
+                                       b"company-1", permissions=viewer,
+                                       company_id="company-1")
+        rotated = CompanyStore.rotate_backup(encrypted, "old-password", "new-password",
+                                             b"company-1", permissions=admin,
+                                             company_id="company-1")
+        self.assertEqual(decrypt_backup(rotated, "new-password", b"company-1"), b"secret")
+
     def test_oversized_backup_context_fails_with_domain_error(self):
         with self.assertRaises(BackupError):
             encrypt_backup(b"secret", "password", b"x" * 256)
