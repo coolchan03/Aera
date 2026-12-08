@@ -51,7 +51,7 @@ class CheckBook:
             raise CheckError("Check number is required.")
         return value.strip()
 
-    def mark(self, number, status, actor_id, reason):
+    def mark(self, number, status, actor_id, reason, source_id=None):
         key = self._number(number)
         if key not in self._checks:
             raise CheckError("Check was not found.")
@@ -59,21 +59,39 @@ class CheckBook:
             raise CheckError("Check status is invalid.")
         if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(reason, str) or not reason.strip():
             raise CheckError("Status actor and reason are required.")
+        source = None
+        if source_id is not None:
+            if not isinstance(source_id, str) or not source_id.strip():
+                raise CheckError("Status source must be a nonempty string.")
+            source = source_id.strip()
+            if source in self._sources:
+                raise CheckError("Source record has already been used for a check.")
         check = self._checks[key]
         if check["status"] != "issued":
             raise CheckError("Only issued checks can change status.")
         check.update(status=status, status_actor=actor_id.strip(), status_reason=reason.strip())
-        self._status_history[key].append({"status": status, "actor_id": actor_id.strip(),
-                                          "reason": reason.strip()})
+        transition = {"status": status, "actor_id": actor_id.strip(), "reason": reason.strip()}
+        if source is not None:
+            transition["source_id"] = source
+            self._sources.add(source)
+        self._status_history[key].append(transition)
         return MappingProxyType(dict(check))
 
-    def reprint(self, number, actor_id, reason):
+    def reprint(self, number, actor_id, reason, source_id=None):
         key = self._number(number)
         if key not in self._checks:
             raise CheckError("Check was not found.")
         if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(reason, str) or not reason.strip():
             raise CheckError("Reprint actor and reason are required.")
         record = {"number": key, "actor_id": actor_id.strip(), "reason": reason.strip()}
+        if source_id is not None:
+            if not isinstance(source_id, str) or not source_id.strip():
+                raise CheckError("Reprint source must be a nonempty string.")
+            source = source_id.strip()
+            if source in self._sources:
+                raise CheckError("Source record has already been used for a check.")
+            record["source_id"] = source
+            self._sources.add(source)
         self._reprints.setdefault(key, []).append(record)
         return MappingProxyType(dict(record))
 

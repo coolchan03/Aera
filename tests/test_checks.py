@@ -48,6 +48,19 @@ class CheckTests(unittest.TestCase):
         with self.assertRaises(CheckError):
             book.reprint(" ", "actor-2", "printer jam")
 
+    def test_status_and_reprint_sources_are_retained_and_unique(self):
+        book = CheckBook()
+        book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
+        book.mark("1001", "void", "actor-2", "duplicate", source_id="void-evidence")
+        self.assertEqual(book.status_history("1001")[-1]["source_id"], "void-evidence")
+        with self.assertRaises(CheckError):
+            book.reprint("1001", "actor-3", "printer jam", source_id="void-evidence")
+
+        book2 = CheckBook()
+        book2.issue("1002", "vendor-2", "25.00", "invoice-2", "actor-1")
+        reprint = book2.reprint("1002", "actor-2", "printer jam", source_id="reprint-evidence")
+        self.assertEqual(reprint["source_id"], "reprint-evidence")
+
 
 if __name__ == "__main__":
     unittest.main()
