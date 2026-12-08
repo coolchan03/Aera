@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 report export period dimensions
+
+CSV, HTML, XLSX, and PDF report exports now include the snapshot's annual, monthly, and quarterly period columns, preserving report dimensions across formats. Regression coverage verifies the exported period data. Full verification passes 293 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 asset disposal lifecycle
 
 Asset disposal is now recorded and repeated disposal of the same asset fails closed. Regression coverage verifies disposal lifecycle identity. Full verification passes 293 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

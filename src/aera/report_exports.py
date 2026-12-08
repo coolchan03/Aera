@@ -24,6 +24,13 @@ def export_csv(report):
     for account_type in sorted(report.balance_sheet):
         for account_id in sorted(report.balance_sheet[account_type]):
             writer.writerow((account_type, account_id, report.balance_sheet[account_type][account_id]))
+    for label, columns in (("annual", report.annual_columns), ("monthly", report.monthly_columns),
+                           ("quarterly", report.quarterly_columns)):
+        writer.writerow(())
+        writer.writerow((f"{label}_period", "account_id", "amount"))
+        for period in sorted(columns):
+            for account_id in sorted(columns[period]):
+                writer.writerow((period, account_id, columns[period][account_id]))
     writer.writerow(())
     writer.writerow(("source_id", "posted_on", "account_id", "amount"))
     for row in report.general_ledger:
@@ -46,6 +53,19 @@ def export_html(report):
         for account_type in sorted(report.balance_sheet)
         for account_id, amount in sorted(report.balance_sheet[account_type].items())
     )
+    period_tables = []
+    for label, columns in (("annual", report.annual_columns), ("monthly", report.monthly_columns),
+                           ("quarterly", report.quarterly_columns)):
+        period_rows = "".join(
+            f"<tr><td>{escape(str(period))}</td><td>{escape(str(account_id))}</td>"
+            f"<td>{escape(str(amount))}</td></tr>"
+            for period in sorted(columns) for account_id, amount in sorted(columns[period].items())
+        )
+        period_tables.append(
+            f"<h2>{escape(label.title())}</h2><table><thead><tr><th>Period</th><th>Account</th>"
+            f"<th>Amount</th></tr></thead><tbody>{period_rows}</tbody></table>"
+        )
+    period_tables = "".join(period_tables)
     ledger_rows = "".join(
         f"<tr><td>{escape(row['source_id'])}</td><td>{escape(row['posted_on'])}</td>"
         f"<td>{escape(row['account_id'])}</td><td>{escape(row['amount'])}</td></tr>"
@@ -61,6 +81,7 @@ def export_html(report):
         f"<tbody>{cash_rows}</tbody></table>"
         "<table><thead><tr><th>Balance-sheet type</th><th>Account</th><th>Amount</th></tr></thead>"
         f"<tbody>{balance_rows}</tbody></table>"
+        f"{period_tables}"
         "<table><thead><tr><th>Source</th><th>Date</th><th>Account</th><th>Amount</th></tr></thead>"
         f"<tbody>{ledger_rows}</tbody></table>"
     )
@@ -82,6 +103,11 @@ def export_xlsx(report):
     rows.extend((account_type, account_id, amount)
                 for account_type in sorted(report.balance_sheet)
                 for account_id, amount in sorted(report.balance_sheet[account_type].items()))
+    for label, columns in (("annual", report.annual_columns), ("monthly", report.monthly_columns),
+                           ("quarterly", report.quarterly_columns)):
+        rows.append((label, "period", "account_id", "amount"))
+        rows.extend((label, period, account_id, columns[period][account_id])
+                    for period in sorted(columns) for account_id in sorted(columns[period]))
     rows.extend((row["source_id"], row["posted_on"], row["account_id"], row["amount"])
                 for row in report.general_ledger)
 
@@ -145,6 +171,11 @@ def export_pdf(report):
     lines.extend(f"{account_type} {account_id} {report.balance_sheet[account_type][account_id]}"
                  for account_type in sorted(report.balance_sheet)
                  for account_id in sorted(report.balance_sheet[account_type]))
+    for label, columns in (("Annual", report.annual_columns), ("Monthly", report.monthly_columns),
+                           ("Quarterly", report.quarterly_columns)):
+        lines.extend(["", f"{label} period  Account  Amount"])
+        lines.extend(f"{period} {account_id} {columns[period][account_id]}"
+                     for period in sorted(columns) for account_id in sorted(columns[period]))
     lines.extend(["", "Source  Date  Account  Amount"])
     lines.extend(f"{row['source_id']} {row['posted_on']} {row['account_id']} {row['amount']}"
                  for row in report.general_ledger)
