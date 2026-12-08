@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 AR/AP identifier normalization
 
-Normalized AR/AP document and counterparty IDs at creation so lookup, duplicate detection, settlement lineage, aging, and forecasting use one canonical identity. Regression coverage verifies whitespace-trimmed IDs can be settled and cannot be re-created under the same canonical key. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Normalized AR/AP document and counterparty IDs at creation so lookup, duplicate detection, settlement lineage, aging, and forecasting use one canonical identity. Regression coverage verifies whitespace-trimmed IDs can be settled and cannot be re-created under the same canonical key. Full verification passes 225 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 reconciliation duplicate-transaction control
 
