@@ -3,7 +3,8 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from aera.taxora_transfer import (TransferError, build_transfer, transfer_hash,
-                                  validate_transfer_package, verify_transfer_hash)
+                                  validate_transfer_freshness, validate_transfer_package,
+                                  verify_transfer_hash)
 
 
 class TaxoraTransferTests(unittest.TestCase):
@@ -84,6 +85,20 @@ class TaxoraTransferTests(unittest.TestCase):
         checked = validate_transfer_package(package)
         self.assertEqual(checked["package_id"], str(UUID(package["package_id"])))
         self.assertTrue(verify_transfer_hash(checked))
+
+    def test_transfer_freshness_rejects_generation_or_book_changes(self):
+        package = build_transfer(
+            package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+            currency="USD", accounting_basis="cash",
+            period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=4,
+            book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+            aera_version="0.1", engine_version="5.17")
+        self.assertEqual(validate_transfer_freshness(
+            package, company_generation=4, book_payload=b"native"), package)
+        with self.assertRaises(TransferError):
+            validate_transfer_freshness(package, company_generation=5, book_payload=b"native")
+        with self.assertRaises(TransferError):
+            validate_transfer_freshness(package, company_generation=4, book_payload=b"changed")
 
 
 if __name__ == "__main__":

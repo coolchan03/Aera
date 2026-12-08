@@ -37,6 +37,20 @@ def verify_transfer_hash(package):
     return True
 
 
+def validate_transfer_freshness(package, *, company_generation, book_payload):
+    """Reject a structurally valid export that no longer describes the current book."""
+    checked = validate_transfer_package(package)
+    if type(company_generation) is not int or company_generation < 0:
+        raise TransferError("Company generation is invalid.")
+    if not isinstance(book_payload, bytes) or not book_payload:
+        raise TransferError("Native book payload is required.")
+    if checked["source"]["company_generation"] != company_generation:
+        raise TransferError("Transfer package is stale for the current company generation.")
+    if checked["source"]["book_payload_sha256"] != hashlib.sha256(book_payload).hexdigest():
+        raise TransferError("Transfer package is stale for the current native book.")
+    return checked
+
+
 def validate_transfer_package(package):
     """Validate the signed transfer envelope structure after hash verification."""
     verify_transfer_hash(package)
