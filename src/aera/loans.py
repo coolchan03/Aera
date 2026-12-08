@@ -32,6 +32,8 @@ class LoanPayment:
     interest: str
     principal: str
     extra_principal: str
+    fee: str = "0"
+    escrow: str = "0"
 
 
 class LoanSchedule:
@@ -54,14 +56,19 @@ class LoanSchedule:
     def principal(self):
         return _format(self._principal)
 
-    def apply_payment(self, payment_date, amount, payment_id, *, extra_principal="0"):
+    def apply_payment(self, payment_date, amount, payment_id, *, extra_principal="0",
+                      fee="0", escrow="0"):
         if not isinstance(payment_date, date) or not isinstance(payment_id, str) or not payment_id.strip():
             raise LoanError("Payment date and ID are required.")
         payment = _decimal(amount, "Payment")
         extra = _decimal(extra_principal, "Extra principal")
+        payment_fee = _decimal(fee, "Fee")
+        payment_escrow = _decimal(escrow, "Escrow")
+        if any(record.payment_id == payment_id.strip() for record in self.payments):
+            raise LoanError("Payment ID was already applied.")
         interest = (self._principal * self._rate / Decimal("100") /
                     Decimal(self._periods)).quantize(Decimal("0.01"))
-        regular_principal = payment - interest
+        regular_principal = payment - interest - payment_fee - payment_escrow
         if regular_principal < 0:
             raise LoanError("Payment does not cover accrued interest.")
         principal_reduction = regular_principal + extra
@@ -69,6 +76,7 @@ class LoanSchedule:
             raise LoanError("Payment exceeds outstanding principal.")
         self._principal -= principal_reduction
         record = LoanPayment(payment_id.strip(), payment_date, _format(payment),
-                             _format(interest), _format(principal_reduction), _format(extra))
+                             _format(interest), _format(principal_reduction), _format(extra),
+                             _format(payment_fee), _format(payment_escrow))
         self.payments.append(record)
         return record

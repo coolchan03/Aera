@@ -20,6 +20,17 @@ class LoanTests(unittest.TestCase):
         with self.assertRaises(LoanError):
             loan.apply_payment(date(2026, 12, 2), "80.00", "payment-2")
 
+    def test_payment_retains_fee_and_escrow_and_rejects_duplicate_id(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        payment = loan.apply_payment(date(2026, 12, 1), "115.00", "payment-1",
+                                     fee="5.00", escrow="10.00")
+        self.assertEqual(payment.interest, "10.00")
+        self.assertEqual(payment.principal, "90.00")
+        self.assertEqual(payment.fee, "5.00")
+        self.assertEqual(payment.escrow, "10.00")
+        with self.assertRaises(LoanError):
+            loan.apply_payment(date(2026, 12, 2), "10.00", "payment-1")
+
 
 if __name__ == "__main__":
     unittest.main()
