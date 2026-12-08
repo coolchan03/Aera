@@ -56,7 +56,10 @@ class ReconciliationBook:
     @staticmethod
     def _statement_key(statement_id):
         try:
-            return str(UUID(statement_id))
+            identity = UUID(statement_id)
+            if not identity.int:
+                raise ReconciliationError("Statement ID cannot be the zero UUID.")
+            return str(identity)
         except (TypeError, ValueError, AttributeError) as error:
             raise ReconciliationError("Statement ID is invalid.") from error
 

@@ -5,6 +5,12 @@ from aera.reconciliation import ReconciliationBook, ReconciliationError
 
 
 class ReconciliationTests(unittest.TestCase):
+    def test_zero_statement_identity_is_rejected(self):
+        book = ReconciliationBook()
+        with self.assertRaises(ReconciliationError):
+            book.match("00000000-0000-0000-0000-000000000000",
+                       "txn-1", "1.00", "bank-row-1")
+
     def test_statement_reconciles_when_matched_activity_ties_out(self):
         book = ReconciliationBook()
         statement = book.start("bank-1", date(2026, 12, 1), "100.00", "125.00")
