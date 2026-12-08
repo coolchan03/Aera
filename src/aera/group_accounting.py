@@ -1,0 +1,94 @@
+"""Strict intercompany and consolidation records without mutating entity books."""
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
+
+
+class GroupAccountingError(ValueError):
+    pass
+
+
+def _money(value, label):
+    if not isinstance(value, str):
+        raise GroupAccountingError(f"{label} must be an exact decimal string.")
+    try:
+        number = Decimal(value)
+    except InvalidOperation as error:
+        raise GroupAccountingError(f"{label} is invalid.") from error
+    if not number.is_finite() or number < 0:
+        raise GroupAccountingError(f"{label} must be nonnegative and finite.")
+    return number
+
+
+@dataclass(frozen=True)
+class IntercompanyEntry:
+    entry_id: str
+    source_entity: str
+    target_entity: str
+    amount: str
+    currency: str
+    entry_date: date
+    source_id: str
+
+
+class GroupAccountingBook:
+    def __init__(self):
+        self._entries = {}
+
+    def record(self, entry_id, source_entity, target_entity, amount, currency, entry_date, source_id):
+        values = (entry_id, source_entity, target_entity, currency, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise GroupAccountingError("Intercompany identities and currency are required.")
+        entry_key = entry_id.strip()
+        if entry_key in self._entries:
+            raise GroupAccountingError("Intercompany entry ID already exists.")
+        source_key, target_key = source_entity.strip(), target_entity.strip()
+        if source_key == target_key or not isinstance(entry_date, date):
+            raise GroupAccountingError("Intercompany entity or date is invalid.")
+        if not isinstance(currency, str) or len(currency.strip()) != 3 or not currency.strip().isupper():
+            raise GroupAccountingError("Intercompany currency must be an uppercase ISO code.")
+        entry = IntercompanyEntry(entry_key, source_key, target_key, format(_money(amount, "Amount"), "f"),
+                                  currency.strip(), entry_date, source_id.strip())
+        self._entries[entry_key] = entry
+        return entry
+
+    def reconcile(self, entry_id, reciprocal_entry_id):
+        first, second = self._entries.get(entry_id), self._entries.get(reciprocal_entry_id)
+        if first is None or second is None or first.entry_id == second.entry_id:
+            raise GroupAccountingError("Intercompany entries were not found or are identical.")
+        if (first.source_entity, first.target_entity) != (second.target_entity, second.source_entity):
+            raise GroupAccountingError("Intercompany entities are not reciprocal.")
+        if first.amount != second.amount or first.currency != second.currency:
+            raise GroupAccountingError("Intercompany amounts or currencies do not reconcile.")
+        return {"status": "reconciled", "entry_ids": (first.entry_id, second.entry_id),
+                "source_ids": (first.source_id, second.source_id), "currency": first.currency,
+                "amount": first.amount}
+
+    def consolidate(self, entity_accounts, eliminations=()):
+        if not isinstance(entity_accounts, dict) or not entity_accounts:
+            raise GroupAccountingError("Consolidation requires entity account mappings.")
+        totals = {}
+        for entity, accounts in entity_accounts.items():
+            if not isinstance(entity, str) or not entity.strip() or not isinstance(accounts, dict):
+                raise GroupAccountingError("Constituent entity data is invalid.")
+            for account, amount in accounts.items():
+                if not isinstance(account, str) or not account.strip():
+                    raise GroupAccountingError("Consolidated account ID is required.")
+                value = _money(amount, "Constituent amount")
+                totals[account.strip()] = totals.get(account.strip(), Decimal("0")) + value
+        normalized_eliminations = []
+        for item in eliminations:
+            if (not isinstance(item, dict) or set(item) != {"account", "amount", "source_id", "approved"} or
+                    item["approved"] is not True or not isinstance(item["account"], str) or
+                    not item["account"].strip() or not isinstance(item["source_id"], str) or
+                    not item["source_id"].strip()):
+                raise GroupAccountingError("Eliminations require approved source-backed records.")
+            value = _money(item["amount"], "Elimination amount")
+            account = item["account"].strip()
+            totals[account] = totals.get(account, Decimal("0")) - value
+            normalized_eliminations.append(MappingProxyType({"account": account, "amount": format(value, "f"),
+                                                             "source_id": item["source_id"].strip(), "approved": True}))
+        return {"accounts": MappingProxyType({account: format(value, "f") for account, value in totals.items()}),
+                "eliminations": tuple(normalized_eliminations),
+                "entities": tuple(sorted(entity.strip() for entity in entity_accounts))}

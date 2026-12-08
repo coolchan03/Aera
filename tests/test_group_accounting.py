@@ -1,0 +1,36 @@
+import unittest
+from datetime import date
+
+from aera.group_accounting import GroupAccountingError, GroupAccountingBook
+
+
+class GroupAccountingTests(unittest.TestCase):
+    def test_intercompany_entries_reconcile_reciprocal_source_records(self):
+        book = GroupAccountingBook()
+        book.record("ic-1", "entity-a", "entity-b", "100.00", "USD", date(2026, 12, 1), "source-a")
+        book.record("ic-2", "entity-b", "entity-a", "100.00", "USD", date(2026, 12, 2), "source-b")
+        result = book.reconcile("ic-1", "ic-2")
+        self.assertEqual(result["status"], "reconciled")
+        self.assertEqual(result["source_ids"], ("source-a", "source-b"))
+
+    def test_consolidation_requires_approved_eliminations_and_retains_provenance(self):
+        book = GroupAccountingBook()
+        result = book.consolidate(
+            {"entity-a": {"cash": "100.00"}, "entity-b": {"cash": "50.00"}},
+            ({"account": "cash", "amount": "10.00", "source_id": "elim-1", "approved": True},))
+        self.assertEqual(result["accounts"]["cash"], "140.00")
+        self.assertEqual(result["eliminations"][0]["source_id"], "elim-1")
+        with self.assertRaises(GroupAccountingError):
+            book.consolidate({"entity-a": {"cash": "1.00"}},
+                             ({"account": "cash", "amount": "1.00", "source_id": "elim-2", "approved": False},))
+
+    def test_unmatched_or_incompatible_reciprocal_entries_fail_closed(self):
+        book = GroupAccountingBook()
+        book.record("ic-1", "entity-a", "entity-b", "100.00", "USD", date(2026, 12, 1), "source-a")
+        book.record("ic-2", "entity-b", "entity-a", "90.00", "USD", date(2026, 12, 2), "source-b")
+        with self.assertRaises(GroupAccountingError):
+            book.reconcile("ic-1", "ic-2")
+
+
+if __name__ == "__main__":
+    unittest.main()

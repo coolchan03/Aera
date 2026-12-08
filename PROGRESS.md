@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 intercompany and consolidation boundary
+
+Added `src/aera/group_accounting.py` with source-backed intercompany entries, reciprocal entity/currency/amount reconciliation, and consolidation of constituent account mappings with approved, source-attributed eliminations. Entity books are not mutated; unmatched or unapproved intercompany/consolidation data fails closed. Focused verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+
 ## 2026-12-07 lease termination controls
 
 Hardened lease lifecycle transitions so terminated leases cannot receive later payments or modifications. Regression coverage verifies post-termination mutations fail closed while termination history remains preserved. Full verification passes 239 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
