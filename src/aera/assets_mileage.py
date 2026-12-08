@@ -176,7 +176,7 @@ class AssetRegister:
                 "business_use_depreciation": format(business_use, "f"),
                 "useful_life_months": useful_life_months}
 
-    def dispose(self, asset_id, disposal_date, proceeds, book_basis):
+    def dispose(self, asset_id, disposal_date, proceeds, book_basis, source_record_ids=()):
         identity = _uuid(asset_id, "Asset ID")
         asset = self._assets.get(identity)
         if asset is None:
@@ -187,11 +187,20 @@ class AssetRegister:
             raise ValidationError("Disposal date is invalid.")
         proceeds_value = Decimal(_decimal(proceeds, "Disposal proceeds", minimum=Decimal("0")))
         basis_value = Decimal(_decimal(book_basis, "Book basis", minimum=Decimal("0")))
+        if not isinstance(source_record_ids, (tuple, list)):
+            raise ValidationError("Disposal source record IDs must be a sequence.")
+        sources = tuple(value.strip() for value in source_record_ids
+                        if isinstance(value, str) and value.strip())
+        if len(sources) != len(source_record_ids) or len(set(sources)) != len(sources):
+            raise ValidationError("Disposal source record IDs must be unique nonempty strings.")
+        if any(source in self._source_record_ids for source in sources):
+            raise ValidationError("Disposal source record ID was already recorded.")
         gain_or_loss = proceeds_value - basis_value
         result = {"asset_id": asset.asset_id, "disposal_date": disposal_date.isoformat(),
                 "proceeds": format(proceeds_value, "f"), "book_basis": format(basis_value, "f"),
-                "gain_or_loss": format(gain_or_loss, "f")}
+                "gain_or_loss": format(gain_or_loss, "f"), "source_record_ids": sources}
         self._disposals[identity] = result
+        self._source_record_ids.update(sources)
         return dict(result)
 
     @property

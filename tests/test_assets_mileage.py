@@ -151,8 +151,10 @@ class AssetMileageTests(unittest.TestCase):
             classification_reason=None, cost="1200.00", business_use_percent="100",
             source_record_ids=(),
         )
-        result = register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00")
+        result = register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00",
+                                  source_record_ids=("disposal-source",))
         self.assertEqual(result["gain_or_loss"], "700.00")
+        self.assertEqual(result["source_record_ids"], ("disposal-source",))
         self.assertEqual(register.disposals[0]["asset_id"], asset.asset_id)
         with self.assertRaises(ValidationError):
             register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00")
@@ -167,7 +169,8 @@ class AssetMileageTests(unittest.TestCase):
         compact_upper = asset.asset_id.replace("-", "").upper()
         self.assertEqual(register.book_depreciation(compact_upper, date(2026, 1, 31), 12, "0")['asset_id'],
                          asset.asset_id)
-        self.assertEqual(register.dispose(compact_upper, date(2026, 12, 31), "1", "1")["asset_id"],
+        self.assertEqual(register.dispose(compact_upper, date(2026, 12, 31), "1", "1",
+                                          source_record_ids=("disposal-source",))["asset_id"],
                          asset.asset_id)
         with self.assertRaises(ValidationError):
             register.book_depreciation(asset.asset_id, date(2026, 12, 31), 12, "0")
