@@ -7,7 +7,7 @@ from aera.government import GovernmentBook, GovernmentError
 class GovernmentTests(unittest.TestCase):
     def test_modified_accrual_fund_and_government_wide_reconciliation_retain_sources(self):
         book = GovernmentBook()
-        book.add_fund("general", "General Fund", "governmental")
+        book.add_fund("general", "General Fund", " governmental ")
         book.record_activity("activity-1", "general", "revenue", "100.00", "source-1")
         result = book.reconcile_government_wide("general", {"revenue": "100.00"}, "conversion-1")
         self.assertIsInstance(result, MappingProxyType)

@@ -44,13 +44,14 @@ class GovernmentBook:
     def add_fund(self, fund_id, name, fund_type):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
             raise GovernmentError("Fund ID and name are required.")
-        if fund_type not in {"governmental", "proprietary", "fiduciary"}:
+        fund_type_key = fund_type.strip() if isinstance(fund_type, str) else fund_type
+        if fund_type_key not in {"governmental", "proprietary", "fiduciary"}:
             raise GovernmentError("Government fund type is unsupported.")
         key = fund_id.strip()
         if key in self._funds:
             raise GovernmentError("Fund ID already exists.")
         self._funds[key] = MappingProxyType({"fund_id": key, "name": name.strip(),
-                                             "fund_type": fund_type, "basis": "modified_accrual" if fund_type == "governmental" else "accrual"})
+                                             "fund_type": fund_type_key, "basis": "modified_accrual" if fund_type_key == "governmental" else "accrual"})
         return self._funds[key]
 
     def record_activity(self, activity_id, fund_id, account, amount, source_id):
