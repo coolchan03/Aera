@@ -13,6 +13,8 @@ class HoaTests(unittest.TestCase):
         self.assertEqual(payment["balance"], "150.00")
         reserve = book.transfer_to_reserve("reserve-1", "50.00", "reserve-source")
         self.assertEqual(reserve["reserve_balance"], "50.00")
+        self.assertEqual(book.owner_balances(), {"owner-1": "150.00"})
+        self.assertEqual(book.owner_balances(" owner-1 "), {"owner-1": "150.00"})
 
     def test_overpayment_and_duplicate_sources_fail_closed(self):
         book = HoaBook()

@@ -90,3 +90,15 @@ class HoaBook:
         self._transfer_ids.add(transfer_key)
         return MappingProxyType({"transfer_id": transfer_key, "amount": format(value, "f"),
                                  "reserve_balance": format(self._reserve_balance, "f"), "source_id": source_key})
+
+    def owner_balances(self, owner_id=None):
+        if owner_id is not None and (not isinstance(owner_id, str) or not owner_id.strip()):
+            raise HoaError("Owner ID filter is invalid.")
+        selected = owner_id.strip() if isinstance(owner_id, str) else None
+        if selected is not None and selected not in self._owners:
+            raise HoaError("Owner was not found.")
+        totals = {key: Decimal("0") for key in self._owners if selected is None or key == selected}
+        for record in self._assessments.values():
+            if record["owner_id"] in totals:
+                totals[record["owner_id"]] += Decimal(record["balance"])
+        return {key: format(value, "f") for key, value in sorted(totals.items())}
