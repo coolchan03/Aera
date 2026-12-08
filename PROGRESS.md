@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 canonical Taxora transfer identities
+
+Validated Taxora transfer packages now canonicalize package, company, and client UUIDs consistently with journal identities and recompute the envelope hash for the normalized returned package. Regression coverage verifies canonicalization and post-normalization hash validity. Full verification passes 379 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 Taxora approval-history identity normalization
 
 Taxora approval-history lookup now canonicalizes proposal UUIDs before reading retained history, so equivalent uppercase or compact identifiers resolve the same approval record. Regression coverage verifies normalized lookup. Full verification passes 378 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

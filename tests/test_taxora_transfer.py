@@ -1,6 +1,6 @@
 import unittest
 from datetime import date
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from aera.taxora_transfer import (TransferError, build_transfer, transfer_hash,
                                   validate_transfer_package, verify_transfer_hash)
@@ -71,6 +71,19 @@ class TaxoraTransferTests(unittest.TestCase):
             build_transfer(**kwargs, generated_at="2026-12-07T12:00:00")
         package = build_transfer(**kwargs, generated_at=" 2026-12-07T12:00:00+00:00 ")
         self.assertEqual(package["source"]["generated_at"], "2026-12-07T12:00:00+00:00")
+
+    def test_validation_canonicalizes_transfer_identity_uuids(self):
+        package = build_transfer(
+            package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+            currency="USD", accounting_basis="cash",
+            period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=0,
+            book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+            aera_version="0.1", engine_version="5.17")
+        package["package_id"] = package["package_id"].replace("-", "").upper()
+        package["transfer_sha256"] = transfer_hash(package)
+        checked = validate_transfer_package(package)
+        self.assertEqual(checked["package_id"], str(UUID(package["package_id"])))
+        self.assertTrue(verify_transfer_hash(checked))
 
 
 if __name__ == "__main__":

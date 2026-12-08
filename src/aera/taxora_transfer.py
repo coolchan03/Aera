@@ -40,15 +40,16 @@ def verify_transfer_hash(package):
 def validate_transfer_package(package):
     """Validate the signed transfer envelope structure after hash verification."""
     verify_transfer_hash(package)
+    result = deepcopy(package)
     required = {"schema_version", "package_id", "company_id", "taxora_client_id",
                 "tax_year", "currency", "accounting_basis", "period", "source",
                 "sections", "transfer_sha256"}
     if set(package) != required or package["schema_version"] != "aera-taxora/1.0-draft":
         raise TransferError("Transfer package fields or schema version are invalid.")
-    _uuid(package["package_id"], "Package ID")
-    _uuid(package["company_id"], "Company ID")
+    result["package_id"] = _uuid(package["package_id"], "Package ID")
+    result["company_id"] = _uuid(package["company_id"], "Company ID")
     if package["taxora_client_id"] is not None:
-        _uuid(package["taxora_client_id"], "Taxora client ID")
+        result["taxora_client_id"] = _uuid(package["taxora_client_id"], "Taxora client ID")
     if type(package["tax_year"]) is not int or not 1900 <= package["tax_year"] <= 9999:
         raise TransferError("Tax year is invalid.")
     if not isinstance(package["currency"], str) or not re.fullmatch(r"[A-Z]{3}", package["currency"]):
@@ -84,7 +85,8 @@ def validate_transfer_package(package):
         raise TransferError("Transfer sections are incomplete.")
     for name in _SECTIONS:
         _section(sections[name], name)
-    return deepcopy(package)
+    result["transfer_sha256"] = transfer_hash(result)
+    return result
 
 
 def _uuid(value, label):
