@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 payroll line-item normalization
+
+Payroll deduction and employer-liability labels are now validated, whitespace-normalized, and protected against canonical collisions before calculation. Regression coverage verifies normalized labels and duplicate rejection. Full verification passes 306 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 asset disposal history access
 
 Asset registers now expose immutable disposal history, making disposal date, proceeds, book basis, and gain/loss reviewable after duplicate-disposal protection is applied. Regression coverage verifies retained disposal evidence. Full verification passes 305 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -133,6 +133,18 @@ def _format(number):
     return format(number, "f")
 
 
+def _line_items(values, label):
+    normalized = {}
+    for name, value in values.items():
+        if not isinstance(name, str) or not name.strip():
+            raise PayrollError(f"{label} names must be nonempty strings.")
+        key = name.strip()
+        if key in normalized:
+            raise PayrollError(f"{label} names collide after normalization.")
+        normalized[key] = _money(value, f"{label} {key}")
+    return normalized
+
+
 @dataclass(frozen=True)
 class PayrollResult:
     employee_id: str
@@ -252,10 +264,8 @@ class PayrollCalculator:
         if not isinstance(deductions, dict) or not isinstance(employer_liabilities, dict):
             raise PayrollError("Payroll deductions and liabilities must be mappings.")
         gross_value = _money(gross, "Gross pay")
-        deduction_values = {name: _money(value, f"Deduction {name}")
-                            for name, value in deductions.items()}
-        liability_values = {name: _money(value, f"Liability {name}")
-                            for name, value in employer_liabilities.items()}
+        deduction_values = _line_items(deductions, "Deduction")
+        liability_values = _line_items(employer_liabilities, "Liability")
         total_deductions = sum(deduction_values.values(), Decimal("0"))
         if total_deductions > gross_value:
             raise PayrollError("Deductions cannot exceed gross pay.")

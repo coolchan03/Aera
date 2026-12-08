@@ -22,6 +22,17 @@ class PayrollTests(unittest.TestCase):
                 deductions={"federal": "11"}, employer_liabilities={}, rule_id="rule",
             )
 
+    def test_payroll_line_item_names_are_normalized_and_unique(self):
+        result = PayrollCalculator().calculate(
+            employee_id="employee-1", pay_date=date(2026, 12, 1), gross="10.00",
+            deductions={" federal ": "1.00"}, employer_liabilities={}, rule_id="rule")
+        self.assertEqual(result.deductions["federal"], "1.00")
+        with self.assertRaises(PayrollError):
+            PayrollCalculator().calculate(
+                employee_id="employee-1", pay_date=date(2026, 12, 1), gross="10.00",
+                deductions={"federal": "1.00", " federal ": "2.00"},
+                employer_liabilities={}, rule_id="rule")
+
     def test_rejects_missing_rule_instead_of_inventing_tax_treatment(self):
         with self.assertRaises(PayrollError):
             PayrollCalculator().calculate(
