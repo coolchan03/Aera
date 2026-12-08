@@ -1,0 +1,34 @@
+import unittest
+from datetime import date
+
+from aera.payroll import PayrollCalculator, PayrollError
+
+
+class PayrollTests(unittest.TestCase):
+    def test_calculates_exact_net_and_retains_effective_rule(self):
+        result = PayrollCalculator().calculate(
+            employee_id="employee-1", pay_date=date(2026, 12, 1),
+            gross="1000.00", deductions={"federal": "100.00", "benefits": "25.50"},
+            employer_liabilities={"employer_tax": "76.00"}, rule_id="synthetic-2026-v1",
+        )
+        self.assertEqual(result.net, "874.50")
+        self.assertEqual(result.rule_id, "synthetic-2026-v1")
+        self.assertEqual(result.employer_liabilities["employer_tax"], "76.00")
+
+    def test_rejects_deductions_above_gross(self):
+        with self.assertRaises(PayrollError):
+            PayrollCalculator().calculate(
+                employee_id="employee-1", pay_date=date(2026, 12, 1), gross="10",
+                deductions={"federal": "11"}, employer_liabilities={}, rule_id="rule",
+            )
+
+    def test_rejects_missing_rule_instead_of_inventing_tax_treatment(self):
+        with self.assertRaises(PayrollError):
+            PayrollCalculator().calculate(
+                employee_id="employee-1", pay_date=date(2026, 12, 1), gross="10",
+                deductions={}, employer_liabilities={}, rule_id="",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
