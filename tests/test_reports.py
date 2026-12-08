@@ -68,6 +68,8 @@ class ReportTests(unittest.TestCase):
         report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64,
                                       period_start=date(2026, 2, 1), period_end=date(2026, 2, 1))
         self.assertEqual(report.trial_balance["sales"], "12.00")
+        self.assertEqual(report.period_start, date(2026, 2, 1))
+        self.assertEqual(report.period_end, date(2026, 2, 1))
 
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)

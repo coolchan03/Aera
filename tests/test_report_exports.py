@@ -18,6 +18,7 @@ class ReportExportTests(unittest.TestCase):
         output = export_csv(self.report)
         self.assertIn("basis,cash", output)
         self.assertIn("generation,2", output)
+        self.assertIn("period_start,", output)
         self.assertIn("cash,100.00", output)
         self.assertIn("operating,100.00", output)
         self.assertIn("ASSET,cash,100.00", output)
@@ -33,6 +34,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("payable", output)
         self.assertIn("source", output)
         self.assertIn("Annual", output)
+        self.assertIn("Period:", output)
 
     def test_xlsx_export_contains_provenance_and_trial_balance(self):
         output = export_xlsx(self.report)
@@ -46,6 +48,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("payable", sheet)
         self.assertIn("source", sheet)
         self.assertIn("2026", sheet)
+        self.assertIn("period_start", sheet)
 
     def test_pdf_export_contains_provenance_and_trial_balance(self):
         output = export_pdf(self.report)
@@ -56,6 +59,7 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn(b"payable -40.00", output)
         self.assertIn(b"source 2026-01-01 cash 100.00", output)
         self.assertIn(b"2026 cash 100.00", output)
+        self.assertIn(b"Period:", output)
         self.assertIn(b"%%EOF", output)
 
 

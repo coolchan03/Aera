@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 report period provenance
+
+Report snapshots and CSV, HTML, XLSX, and PDF exports now retain explicit period start/end provenance when custom report bounds are supplied. Regression coverage verifies period identity in snapshots and exports. Full verification passes 306 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 report snapshot history
 
 Report definition books now retain immutable reproducibility snapshots with generation and book-hash provenance, alongside reusable definition access. Regression coverage verifies snapshot history retention. Full verification passes 306 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

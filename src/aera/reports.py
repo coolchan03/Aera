@@ -81,6 +81,8 @@ class ReportSnapshot:
     annual_columns: dict
     monthly_columns: dict
     quarterly_columns: dict
+    period_start: date | None = None
+    period_end: date | None = None
 
 
 class ReportEngine:
@@ -142,4 +144,5 @@ class ReportEngine:
         return ReportSnapshot(basis, generation, book_hash, _freeze(trial), _freeze(income),
                                _freeze(cash_flow), _freeze(balance_sheet),
                                tuple(_freeze(row) for row in general_ledger), _freeze(annual_columns),
-                               _freeze(monthly_columns), _freeze(quarterly_columns))
+                               _freeze(monthly_columns), _freeze(quarterly_columns),
+                               period_start, period_end)

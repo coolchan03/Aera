@@ -11,6 +11,8 @@ def export_csv(report):
     writer.writerow(("basis", report.basis))
     writer.writerow(("generation", report.generation))
     writer.writerow(("book_hash", report.book_hash))
+    writer.writerow(("period_start", report.period_start.isoformat() if report.period_start else ""))
+    writer.writerow(("period_end", report.period_end.isoformat() if report.period_end else ""))
     writer.writerow(())
     writer.writerow(("account_id", "trial_balance"))
     for account_id in sorted(report.trial_balance):
@@ -74,6 +76,8 @@ def export_html(report):
     return (
         "<!doctype html><meta charset=\"utf-8\">"
         f"<p>Basis: {escape(report.basis)}; generation: {report.generation}; "
+        f"Period: {escape(report.period_start.isoformat() if report.period_start else '')} to "
+        f"{escape(report.period_end.isoformat() if report.period_end else '')}; "
         f"book: {escape(report.book_hash)}</p>"
         "<table><thead><tr><th>Account</th><th>Trial balance</th></tr></thead>"
         f"<tbody>{rows}</tbody></table>"
@@ -93,6 +97,8 @@ def export_xlsx(report):
         ("basis", report.basis),
         ("generation", str(report.generation)),
         ("book_hash", report.book_hash),
+        ("period_start", report.period_start.isoformat() if report.period_start else ""),
+        ("period_end", report.period_end.isoformat() if report.period_end else ""),
         (),
         ("account_id", "trial_balance"),
     ]
@@ -160,6 +166,8 @@ def export_pdf(report):
     """Return a deterministic, single-page PDF report without external dependencies."""
     lines = [f"Aera Report - Basis: {report.basis}",
              f"Generation: {report.generation}",
+             f"Period: {report.period_start.isoformat() if report.period_start else ''} to "
+             f"{report.period_end.isoformat() if report.period_end else ''}",
              f"Book hash: {report.book_hash}",
              "", "Account                         Trial balance"]
     lines.extend(f"{account_id} {report.trial_balance[account_id]}"
