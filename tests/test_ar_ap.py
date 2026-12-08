@@ -113,6 +113,17 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.add_document("invoice", "INV-TRIM", "customer-1", "5.00")
 
+    def test_counterparty_summary_reports_original_open_and_settled_balances(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-SUM", " customer-1 ", "100.00")
+        book.add_document("bill", "BILL-SUM", "vendor-1", "40.00")
+        book.apply_payment("INV-SUM", "25.00", "receipt-sum")
+        summary = book.counterparty_summary()
+        self.assertEqual(summary["customer-1"]["original"], "100.00")
+        self.assertEqual(summary["customer-1"]["open"], "75.00")
+        self.assertEqual(summary["customer-1"]["settled"], "25.00")
+        self.assertEqual(summary["vendor-1"]["open"], "40.00")
+
 
 if __name__ == "__main__":
     unittest.main()

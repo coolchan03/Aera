@@ -141,6 +141,22 @@ class ArApBook:
             totals[counterparty] = _format(Decimal(totals.get(counterparty, "0")) + Decimal(document.balance))
         return totals
 
+    def counterparty_summary(self):
+        summary = {}
+        for document in self._documents.values():
+            if not document.posting_required:
+                continue
+            row = summary.setdefault(document.counterparty_id, {"original": Decimal("0"),
+                                                                 "open": Decimal("0"),
+                                                                 "settled": Decimal("0")})
+            original = Decimal(document.original_amount)
+            open_balance = Decimal(document.balance)
+            row["original"] += original
+            row["open"] += open_balance
+            row["settled"] += original - open_balance
+        return {counterparty: {key: _format(value) for key, value in values.items()}
+                for counterparty, values in sorted(summary.items())}
+
     def apply_payment(self, document_id, amount, source_id, *, fee="0.00"):
         if not isinstance(document_id, str) or not document_id.strip():
             raise DocumentError("Document ID is required.")
