@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 check source provenance
+
+Added unique source-record enforcement across issued checks and consistent check-number validation for status, reprint and history operations. Regression coverage verifies reused sources and malformed identifiers fail closed. Full verification passes 265 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 direct-deposit accessor
 
 Fixed the direct-deposit accessor to return the stored consent record instead of referencing a nonexistent employee collection. IDs are normalized and repeated deactivation is rejected. Regression coverage verifies accessor and lifecycle behavior. Full verification passes 264 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

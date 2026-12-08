@@ -23,6 +23,7 @@ class CheckBook:
     def __init__(self):
         self._checks = {}
         self._reprints = {}
+        self._sources = set()
 
     def issue(self, number, payee_id, amount, source_id, actor_id):
         values = (number, payee_id, source_id, actor_id)
@@ -31,14 +32,24 @@ class CheckBook:
         key = number.strip()
         if key in self._checks:
             raise CheckError("Check number has already been issued.")
+        source = source_id.strip()
+        if source in self._sources:
+            raise CheckError("Source record has already been used for a check.")
         record = {"number": key, "payee_id": payee_id.strip(), "amount": _amount(amount),
-                  "source_id": source_id.strip(), "issued_by": actor_id.strip(),
+                  "source_id": source, "issued_by": actor_id.strip(),
                   "status": "issued"}
         self._checks[key] = record
+        self._sources.add(source)
         return MappingProxyType(dict(record))
 
+    @staticmethod
+    def _number(value):
+        if not isinstance(value, str) or not value.strip():
+            raise CheckError("Check number is required.")
+        return value.strip()
+
     def mark(self, number, status, actor_id, reason):
-        key = number.strip() if isinstance(number, str) else number
+        key = self._number(number)
         if key not in self._checks:
             raise CheckError("Check was not found.")
         if status not in {"cleared", "void"}:
@@ -52,7 +63,7 @@ class CheckBook:
         return MappingProxyType(dict(check))
 
     def reprint(self, number, actor_id, reason):
-        key = number.strip() if isinstance(number, str) else number
+        key = self._number(number)
         if key not in self._checks:
             raise CheckError("Check was not found.")
         if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(reason, str) or not reason.strip():
@@ -62,7 +73,7 @@ class CheckBook:
         return MappingProxyType(dict(record))
 
     def history(self, number):
-        key = number.strip() if isinstance(number, str) else number
+        key = self._number(number)
         if key not in self._checks:
             raise CheckError("Check was not found.")
         return tuple(MappingProxyType(dict(item)) for item in self._reprints.get(key, ()))

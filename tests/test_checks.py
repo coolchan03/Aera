@@ -30,6 +30,14 @@ class CheckTests(unittest.TestCase):
         with self.assertRaises(CheckError):
             book.mark("1001", "cleared", "actor-2", "late")
 
+    def test_check_source_ids_are_unique_and_identifiers_are_validated(self):
+        book = CheckBook()
+        book.issue("1001", "vendor-1", "125.00", "invoice-1", "actor-1")
+        with self.assertRaises(CheckError):
+            book.issue("1002", "vendor-2", "25.00", "invoice-1", "actor-1")
+        with self.assertRaises(CheckError):
+            book.reprint(" ", "actor-2", "printer jam")
+
 
 if __name__ == "__main__":
     unittest.main()
