@@ -87,6 +87,7 @@ class AssetMileageTests(unittest.TestCase):
             business_purpose="Client visit", source_record_ids=(),
             odometer_start="1000.0", odometer_end="1012.5")
         self.assertEqual(trip.odometer_end, "1012.5")
+        self.assertEqual(register.trips, (trip,))
         with self.assertRaises(ValidationError):
             register.record_trip(
                 trip_id=str(uuid4()), vehicle_id=trip.vehicle_id, trip_date=date(2026, 5, 2),

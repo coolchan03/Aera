@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 mileage register views
+
+Mileage registers now expose deterministic trip and actual-expense collections for tracing annual deduction summaries back to source-backed records. Regression coverage verifies retained trip access. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 fixed-asset register views
 
 Asset registers now expose deterministic read-only collections for assets, improvements, and tax attributes, supporting review and tax-reporting workflows without exposing mutable internal collections. Regression coverage verifies retained records. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

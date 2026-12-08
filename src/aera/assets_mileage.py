@@ -213,6 +213,15 @@ class MileageRegister:
         self._expense_sources = set()
         self._actual_expenses = {}
 
+    @property
+    def trips(self):
+        return tuple(self._trips[key] for key in sorted(self._trips))
+
+    @property
+    def actual_expenses(self):
+        return tuple((source_id, *self._actual_expenses[source_id])
+                     for source_id in sorted(self._actual_expenses))
+
     def record_expense(self, source_id):
         if not isinstance(source_id, str) or not source_id.strip():
             raise ValidationError("Expense source ID is required.")
