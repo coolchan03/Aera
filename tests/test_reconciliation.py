@@ -36,6 +36,13 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(completeness["complete"], False)
         self.assertEqual(completeness["missing_source_ids"], ("bank-row-2",))
 
+    def test_finish_retains_permanent_reconciliation_history(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        book.match(statement.statement_id, "txn-1", "10", "bank-row-1")
+        result = book.finish(statement.statement_id)
+        self.assertEqual(book.history[0], result)
+
 
 if __name__ == "__main__":
     unittest.main()

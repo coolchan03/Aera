@@ -48,6 +48,11 @@ class ReconciliationBook:
         self._statements = {}
         self._matches = {}
         self._sources = set()
+        self._history = []
+
+    @property
+    def history(self):
+        return tuple(self._history)
 
     def start(self, account_id, statement_date, beginning, expected_end):
         if not isinstance(account_id, str) or not account_id.strip() or not isinstance(statement_date, date):
@@ -77,8 +82,10 @@ class ReconciliationBook:
         calculated = _money(statement.beginning) + sum((amount for _, amount, _ in self._matches[statement_id]), Decimal("0"))
         expected = _money(statement.expected_end)
         difference = calculated - expected
-        return ReconciliationResult(statement_id, "reconciled" if difference == 0 else "unreconciled",
-                                    _fmt(calculated), statement.expected_end, _fmt(difference))
+        result = ReconciliationResult(statement_id, "reconciled" if difference == 0 else "unreconciled",
+                                      _fmt(calculated), statement.expected_end, _fmt(difference))
+        self._history.append(result)
+        return result
 
     def check_completeness(self, statement_id, expected_source_ids):
         if statement_id not in self._statements:

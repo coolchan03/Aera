@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 reconciliation history continuation
+
+Reconciliation results are now retained as permanent immutable history records. Finishing a statement still reports the same calculated/expected ending balance and difference, while the book exposes prior outcomes for audit and reporting.
+
+Verification: focused reconciliation tests passed (5); full discovery suite passed (191 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 bank-feed idempotency continuation
 
 Added a provider-neutral, review-only bank-feed sync inbox. Syncs retain provider/account/sync identity and a canonical transaction hash; identical retries return the original record, while changed content under a reused sync ID fails closed. No feed record posts to the ledger.
