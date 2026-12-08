@@ -12,6 +12,7 @@ class AccountingControlTests(unittest.TestCase):
         book.complete_task("close-1", "bank")
         item = book.complete_task("close-1", "payroll")
         self.assertEqual(item.status, "complete")
+        self.assertEqual([entry.status for entry in book.history], ["open", "open", "complete"])
 
     def test_duplicate_tasks_are_rejected(self):
         with self.assertRaises(ControlError):

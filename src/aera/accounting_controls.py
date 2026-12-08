@@ -20,6 +20,11 @@ class CloseChecklist:
 class CloseChecklistBook:
     def __init__(self):
         self._items = {}
+        self._history = []
+
+    @property
+    def history(self):
+        return tuple(self._history)
 
     def create(self, checklist_id, period_end, owner, tasks):
         if not all(isinstance(value, str) and value.strip() for value in (checklist_id, owner)):
@@ -35,6 +40,7 @@ class CloseChecklistBook:
         item = CloseChecklist(key, period_end, owner.strip(),
                               MappingProxyType({task: False for task in normalized_tasks}), "open")
         self._items[key] = item
+        self._history.append(item)
         return item
 
     def complete_task(self, checklist_id, task):
@@ -49,4 +55,5 @@ class CloseChecklistBook:
         updated = CloseChecklist(item.checklist_id, item.period_end, item.owner,
                                  MappingProxyType(tasks), status)
         self._items[checklist_key] = updated
+        self._history.append(updated)
         return updated

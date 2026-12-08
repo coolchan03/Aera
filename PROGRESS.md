@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 close checklist history
+
+Accountant close checklists now retain immutable state-transition history from creation through task completion. Regression coverage verifies open and complete transition evidence. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 sales-tax filing history access
 
 Sales-tax filings now expose a deterministic public history view retaining jurisdiction, period, liability, payment, status, and source evidence. Regression coverage verifies filing retrieval. Full verification passes 304 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
