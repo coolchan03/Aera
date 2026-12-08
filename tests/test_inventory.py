@@ -22,6 +22,16 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaises(InventoryError):
             book.receive("move-3", "item-1", "1", "5.00", "purchase-1")
 
+    def test_job_summary_reports_issued_quantity_and_receipt_cost(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        book.receive("move-1", "item-1", "10", "5.00", "purchase-1", job_id="job-1")
+        book.issue("move-2", "item-1", "3", "issue-1", job_id="job-1")
+        summary = book.job_summary("job-1")
+        self.assertEqual(summary["issued_quantity"], "3")
+        self.assertEqual(summary["receipt_cost"], "50.00")
+        self.assertEqual(summary["movement_count"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

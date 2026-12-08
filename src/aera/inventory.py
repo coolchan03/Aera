@@ -42,6 +42,20 @@ class InventoryBook:
     def issue(self, movement_id, item_id, quantity, source_id, *, job_id=None):
         return self._move(movement_id, item_id, quantity, source_id, "issue", job_id=job_id)
 
+    def job_summary(self, job_id):
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise InventoryError("Job ID is required.")
+        key = job_id.strip()
+        movements = [row for row in self._movements.values() if row.get("job_id") == key]
+        if not movements:
+            raise InventoryError("Job has no inventory movements.")
+        issued = sum((Decimal(row["quantity"]) for row in movements if row["kind"] == "issue"), Decimal("0"))
+        receipt_cost = sum((Decimal(row["quantity"]) * Decimal(row["unit_cost"])
+                            for row in movements if row["kind"] == "receipt"), Decimal("0"))
+        return {"job_id": key, "issued_quantity": format(issued, "f"),
+                "receipt_cost": format(receipt_cost, "f"), "movement_count": len(movements),
+                "source_ids": tuple(row["source_id"] for row in movements)}
+
     def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None, job_id=None):
         values = (movement_id, item_id, source_id)
         if any(not isinstance(value, str) or not value.strip() for value in values):
