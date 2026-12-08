@@ -55,6 +55,7 @@ class TaxFiling:
     filed_on: date
     source_id: str
     status: str
+    corrects_source_id: str | None = None
 
 
 class SalesTaxBook:
@@ -63,6 +64,7 @@ class SalesTaxBook:
         self._filings = {}
         self._nexus = {}
         self._sources = set()
+        self._filing_history = {}
 
     @property
     def filings(self):
@@ -164,5 +166,41 @@ class SalesTaxBook:
         filing = TaxFiling(key[0], key[1], format(liability_value, "f"), format(payment_value, "f"),
                             filed_on, source_key, "paid" if payment_value == liability_value else "filed")
         self._filings[key] = filing
+        self._filing_history[key] = (filing,)
         self._sources.add(source_key)
         return filing
+
+    def filing_history(self, jurisdiction, period):
+        key = (jurisdiction.strip() if isinstance(jurisdiction, str) else jurisdiction,
+               period.strip() if isinstance(period, str) else period)
+        if key not in self._filing_history:
+            raise TaxRuleError("Tax filing was not found.")
+        return tuple(self._filing_history[key])
+
+    def amend_filing(self, jurisdiction, period, liability, payment, filed_on, source_id,
+                     *, corrects_source_id):
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():
+            raise TaxRuleError("Jurisdiction and filing period are required.")
+        key = (jurisdiction.strip(), period.strip())
+        original = self._filings.get(key)
+        if original is None:
+            raise TaxRuleError("Tax filing was not found.")
+        if corrects_source_id != original.source_id:
+            raise TaxRuleError("Amendment must identify the current filing source.")
+        if not isinstance(filed_on, date) or not isinstance(source_id, str) or not source_id.strip():
+            raise TaxRuleError("Filing date and source ID are required.")
+        liability_value = _decimal(liability, "Liability")
+        payment_value = _decimal(payment, "Payment")
+        if payment_value > liability_value:
+            raise TaxRuleError("Payment cannot exceed filed liability.")
+        source_key = source_id.strip()
+        if source_key in self._sources:
+            raise TaxRuleError("Tax source ID was already recorded.")
+        amended = TaxFiling(key[0], key[1], format(liability_value, "f"),
+                            format(payment_value, "f"), filed_on, source_key,
+                            "paid" if payment_value == liability_value else "filed",
+                            original.source_id)
+        self._filings[key] = amended
+        self._filing_history[key] = self._filing_history[key] + (amended,)
+        self._sources.add(source_key)
+        return amended

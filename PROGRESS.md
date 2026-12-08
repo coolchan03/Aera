@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 sales-tax filing amendments
+
+Sales-tax filings now support explicit amendments that validate the current filing source, retain the original record in filing history, and expose the correction link on the replacement filing. Regression coverage verifies preservation and linkage. Full verification passes 365 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll liabilities
 
 Approved payroll runs can now retain separately keyed liability records with normalized kinds, exact positive amounts, and unique source IDs. Liability recording requires approval and rejects duplicate run/kind or source identities. Regression coverage verifies the liability path. Full verification passes 364 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

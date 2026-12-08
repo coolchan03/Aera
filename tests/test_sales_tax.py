@@ -88,6 +88,18 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.add_rule("CA", "2026-01", "8.25", date(2026, 1, 1), "rule-source-1")
 
+    def test_filing_amendment_preserves_original_and_links_correction(self):
+        book = SalesTaxBook()
+        original = book.record_filing("TX", "2026-Q4", "100.00", "0.00",
+                                      date(2027, 1, 31), "return-1")
+        amended = book.amend_filing("TX", "2026-Q4", "110.00", "110.00",
+                                    date(2027, 2, 15), "return-2",
+                                    corrects_source_id="return-1")
+        self.assertEqual(amended.status, "paid")
+        self.assertEqual(amended.corrects_source_id, "return-1")
+        self.assertEqual(book.filings, (amended,))
+        self.assertEqual(book.filing_history("TX", "2026-Q4"), (original, amended))
+
 
 if __name__ == "__main__":
     unittest.main()
