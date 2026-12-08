@@ -76,6 +76,10 @@ def _request_hash(value):
         raise ValueError("A canonical SHA-256 command hash is required.")
     return value
 
+def _backup_password(value):
+    if not isinstance(value, str) or len(value) < 8:
+        raise ValueError("Company backup passwords must contain at least 8 characters.")
+
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -196,6 +200,7 @@ class CompanyStore:
 
     def create_backup(self, password, context=None, *, permissions=None, company_id=None):
         """Return an authenticated encrypted copy of the complete envelope."""
+        _backup_password(password)
         snapshot = self.read()
         if context is None:
             context = snapshot.metadata["company_id"].encode("ascii")
@@ -212,6 +217,8 @@ class CompanyStore:
     def rotate_backup(envelope, old_password, new_password, context=None, *,
                       permissions=None, company_id=None):
         """Rotate an encrypted backup key without exposing plaintext bytes."""
+        _backup_password(old_password)
+        _backup_password(new_password)
         if context is None:
             context = backup_context(envelope)
         if permissions is not None:

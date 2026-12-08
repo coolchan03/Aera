@@ -78,6 +78,13 @@ class BackupSecurityTests(unittest.TestCase):
                 decrypt_backup(envelope, "password", b"")
             CompanyStore.restore_backup(restored, envelope, "password")
 
+    def test_company_store_rejects_weak_backup_passwords(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
+            with self.assertRaises(ValueError):
+                CompanyStore(source).create_backup("short")
+
     def test_company_store_backup_and_restore_honor_permissions(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source.aera"
