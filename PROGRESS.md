@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 report source uniqueness
+
+Report construction now rejects duplicate source IDs within the selected report period, preventing one ledger source from contributing more than once. Regression coverage verifies duplicate source postings fail closed. Full verification passes 279 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 matching date normalization
 
 Imported transaction matching now trims date strings before ISO parsing, making candidate selection deterministic for whitespace-padded input. Regression coverage verifies normalized matching. Full verification passes 278 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

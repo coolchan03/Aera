@@ -98,11 +98,15 @@ class ReportEngine:
         annual_columns = {}
         monthly_columns = {}
         quarterly_columns = {}
+        seen_sources = set()
         for row in rows:
             if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
                 raise ReportError("Report rows must be source postings.")
             if period_start is not None and not (period_start <= row.posted_on <= period_end):
                 continue
+            if row.source_id in seen_sources:
+                raise ReportError("Report source IDs must be unique.")
+            seen_sources.add(row.source_id)
             if row.basis != basis:
                 raise ReportError("Mixed reporting bases are not allowed.")
             if not row.account_id or not row.source_id:

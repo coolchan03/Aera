@@ -89,6 +89,12 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             SourcePosting("cash", "UNKNOWN", "1.00", date(2026, 1, 1), "source-2", "cash")
 
+    def test_duplicate_source_postings_are_rejected(self):
+        rows = (SourcePosting("cash", "ASSET", "1.00", date(2026, 1, 1), "source-1", "cash"),
+                SourcePosting("cash", "ASSET", "2.00", date(2026, 1, 2), "source-1", "cash"))
+        with self.assertRaises(ReportError):
+            ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
+
 
 if __name__ == "__main__":
     unittest.main()
