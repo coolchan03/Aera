@@ -146,6 +146,8 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(correction.corrects_filing_id, original.filing_id)
         self.assertEqual(tuple(item.filing_id for item in book.filings),
                          ("filing-1", "filing-2"))
+        self.assertEqual(tuple(item.filing_id for item in book.history("filing-2")),
+                         ("filing-1", "filing-2"))
 
     def test_payroll_run_corrections_require_existing_same_employee_and_unique_lineage(self):
         book = PayrollRunBook()

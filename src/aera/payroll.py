@@ -289,6 +289,22 @@ class PayrollFilingBook:
     def filings(self):
         return tuple(self._filings[key] for key in sorted(self._filings))
 
+    def history(self, filing_id):
+        if not isinstance(filing_id, str) or not filing_id.strip():
+            raise PayrollError("Filing ID is required.")
+        current = self._filings.get(filing_id.strip())
+        if current is None:
+            raise PayrollError("Filing was not found.")
+        while current.corrects_filing_id is not None:
+            current = self._filings[current.corrects_filing_id]
+        chain = [current]
+        while True:
+            replacement = next((item for item in self._filings.values()
+                                if item.corrects_filing_id == chain[-1].filing_id), None)
+            if replacement is None:
+                return tuple(chain)
+            chain.append(replacement)
+
     def prepare(self, *, filing_id, form, jurisdiction, period_start, period_end,
                 rule_id, supported, reason=None, source_id=None,
                 corrects_filing_id=None, coverage_book=None):
