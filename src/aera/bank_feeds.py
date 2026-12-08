@@ -1,6 +1,7 @@
 """Consent-scoped, review-only bank-feed synchronization records."""
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+import hashlib
 from types import MappingProxyType
 from .provenance import content_hash
 
@@ -52,6 +53,10 @@ class BankFeedBook:
     def consent_history(self):
         return tuple(dict(item) for item in self._consent_history)
 
+    @staticmethod
+    def _consent_fingerprint(consent_id):
+        return hashlib.sha256(consent_id.encode("utf-8")).hexdigest()
+
     def grant_consent(self, *, provider, account_id, consent_id, permissions=None, company_id=None):
         if permissions is not None:
             permissions.authorize("manage_bank_feed", company_id=company_id)
@@ -66,7 +71,8 @@ class BankFeedBook:
         if prior is None:
             self._consents[key] = consent_key
             self._consent_history.append({"provider": key[0], "account_id": key[1],
-                                          "consent_id": consent_key, "status": "granted"})
+                                          "consent_fingerprint": self._consent_fingerprint(consent_key),
+                                          "status": "granted"})
         return consent_key
 
     def revoke_consent(self, *, provider, account_id, consent_id, permissions=None, company_id=None):
@@ -80,7 +86,8 @@ class BankFeedBook:
             raise BankFeedError("A matching feed consent is required.")
         del self._consents[key]
         self._consent_history.append({"provider": key[0], "account_id": key[1],
-                                      "consent_id": consent_id.strip(), "status": "revoked"})
+                                      "consent_fingerprint": self._consent_fingerprint(consent_id.strip()),
+                                      "status": "revoked"})
         return True
 
     @staticmethod

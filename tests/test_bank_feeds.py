@@ -149,6 +149,8 @@ class BankFeedTests(unittest.TestCase):
         book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-2")
         self.assertEqual([item["status"] for item in book.consent_history],
                          ["granted", "revoked", "granted"])
+        self.assertNotIn("consent_id", book.consent_history[0])
+        self.assertEqual(len(book.consent_history[0]["consent_fingerprint"]), 64)
 
 
 if __name__ == "__main__":
