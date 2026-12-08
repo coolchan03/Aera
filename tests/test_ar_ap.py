@@ -124,6 +124,14 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(summary["customer-1"]["settled"], "25.00")
         self.assertEqual(summary["vendor-1"]["open"], "40.00")
 
+    def test_counterparty_summary_offsets_credits_and_refunds(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-NET", "customer-1", "100.00")
+        book.add_document("credit", "CREDIT-NET", "customer-1", "20.00")
+        summary = book.counterparty_summary()["customer-1"]
+        self.assertEqual(summary["original"], "80.00")
+        self.assertEqual(summary["open"], "80.00")
+
 
 if __name__ == "__main__":
     unittest.main()

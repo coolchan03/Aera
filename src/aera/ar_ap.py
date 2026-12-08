@@ -149,8 +149,9 @@ class ArApBook:
             row = summary.setdefault(document.counterparty_id, {"original": Decimal("0"),
                                                                  "open": Decimal("0"),
                                                                  "settled": Decimal("0")})
-            original = Decimal(document.original_amount)
-            open_balance = Decimal(document.balance)
+            sign = Decimal("-1") if document.kind in {"credit", "refund"} else Decimal("1")
+            original = Decimal(document.original_amount) * sign
+            open_balance = Decimal(document.balance) * sign
             row["original"] += original
             row["open"] += open_balance
             row["settled"] += original - open_balance
