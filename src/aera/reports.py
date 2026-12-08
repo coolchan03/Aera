@@ -93,6 +93,15 @@ class ReportSnapshot:
 
 
 class ReportEngine:
+    @staticmethod
+    def ratio(report, numerator_account, denominator_account):
+        if not isinstance(numerator_account, str) or not numerator_account.strip() or not isinstance(
+                denominator_account, str) or not denominator_account.strip():
+            raise ReportError("Ratio account IDs are required.")
+        numerator = report.trial_balance.get(numerator_account.strip(), "0")
+        denominator = report.trial_balance.get(denominator_account.strip(), "0")
+        return safe_ratio(numerator, denominator)
+
     def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None,
               filters=None, group_by=()):
         if basis not in {"cash", "accrual", "tax"}:

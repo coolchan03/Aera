@@ -96,6 +96,16 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.grouped_columns[("sales",)]["cash"], "10.00")
         self.assertEqual(report.grouped_columns[("support",)]["cash"], "20.00")
 
+    def test_snapshot_ratio_is_exact_and_rejects_zero_denominator(self):
+        rows = (SourcePosting("sales", "INCOME", "100.00", date(2026, 1, 1), "sales",
+                              "cash"),
+                SourcePosting("cost", "EXPENSE", "25.00", date(2026, 1, 1), "cost",
+                              "cash"))
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
+        self.assertEqual(ReportEngine.ratio(report, "sales", "cost"), "4")
+        with self.assertRaises(ReportError):
+            ReportEngine.ratio(report, "sales", "missing")
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):

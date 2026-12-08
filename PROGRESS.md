@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 safe report ratios
+
+ReportEngine now exposes exact-decimal snapshot ratios by account, reusing finite-value and zero-denominator validation. Regression coverage verifies a valid ratio and failed missing/zero denominator handling. Full verification passes 336 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 AR/AP document center
 
 AR/AP now exposes deterministic, defensive document-center listings filtered by counterparty and document kind, covering posting and nonposting records without exposing internal mutable objects. Regression coverage verifies filtering and defensive copies. Full verification passes 335 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
