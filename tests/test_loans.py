@@ -31,6 +31,13 @@ class LoanTests(unittest.TestCase):
         with self.assertRaises(LoanError):
             loan.apply_payment(date(2026, 12, 2), "10.00", "payment-1")
 
+    def test_dated_variable_rate_assumption_applies_to_later_payment(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        loan.set_rate(date(2026, 12, 1), "24.00", "rate-source-1")
+        payment = loan.apply_payment(date(2026, 12, 2), "100.00", "payment-1")
+        self.assertEqual(payment.interest, "20.00")
+        self.assertEqual(loan.rate_history[-1]["source_id"], "rate-source-1")
+
 
 if __name__ == "__main__":
     unittest.main()

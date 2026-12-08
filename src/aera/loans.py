@@ -48,9 +48,24 @@ class LoanSchedule:
             raise LoanError("Principal must be positive.")
         self._rate = _decimal(annual_rate_percent, "Annual rate")
         self._periods = periods_per_year
+        self._rate_history = []
         self.assumptions = {"annual_rate_percent": annual_rate_percent,
                             "periods_per_year": str(periods_per_year)}
         self.payments = []
+
+    @property
+    def rate_history(self):
+        return tuple(dict(item) for item in self._rate_history)
+
+    def set_rate(self, effective_on, annual_rate_percent, source_id):
+        if not isinstance(effective_on, date) or not isinstance(source_id, str) or not source_id.strip():
+            raise LoanError("Rate effective date and source ID are required.")
+        rate = _decimal(annual_rate_percent, "Annual rate")
+        record = {"effective_on": effective_on, "annual_rate_percent": _format(rate),
+                  "source_id": source_id.strip()}
+        self._rate_history.append(record)
+        self._rate_history.sort(key=lambda item: item["effective_on"])
+        return dict(record)
 
     @property
     def principal(self):
@@ -66,7 +81,11 @@ class LoanSchedule:
         payment_escrow = _decimal(escrow, "Escrow")
         if any(record.payment_id == payment_id.strip() for record in self.payments):
             raise LoanError("Payment ID was already applied.")
-        interest = (self._principal * self._rate / Decimal("100") /
+        effective_rate = self._rate
+        for record in self._rate_history:
+            if record["effective_on"] <= payment_date:
+                effective_rate = Decimal(record["annual_rate_percent"])
+        interest = (self._principal * effective_rate / Decimal("100") /
                     Decimal(self._periods)).quantize(Decimal("0.01"))
         regular_principal = payment - interest - payment_fee - payment_escrow
         if regular_principal < 0:

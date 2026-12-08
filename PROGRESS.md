@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 variable loan rates continuation
+
+Added dated variable-rate assumptions to loan schedules. Rate changes retain effective dates, exact rates, and source IDs; payment allocation selects the latest effective assumption for the payment date while preserving the original rate and payment history.
+
+Verification: focused loan tests passed (4); full discovery suite passed (205 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 close checklist normalization hardening
 
 Hardened close-checklist validation so task names are normalized before uniqueness checks. Whitespace variants now fail closed instead of collapsing into a single task after validation.
