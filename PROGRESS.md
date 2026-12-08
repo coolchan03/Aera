@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 import mapping identity normalization
 
-Normalized saved import mapping names during lookup so trimmed and untrimmed caller input resolves the same review mapping. Regression coverage verifies remapping remains review-only and preserves row provenance under normalized names. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Normalized saved import mapping names during lookup so trimmed and untrimmed caller input resolves the same review mapping. Regression coverage verifies remapping remains review-only and preserves row provenance under normalized names. Full verification passes 234 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 source-posting identity normalization
 
