@@ -140,6 +140,16 @@ class BankFeedTests(unittest.TestCase):
             book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
                       sync_id="sync-1", transactions=())
 
+    def test_consent_replacement_requires_revocation_and_retains_history(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        with self.assertRaises(BankFeedError):
+            book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-2")
+        book.revoke_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-2")
+        self.assertEqual([item["status"] for item in book.consent_history],
+                         ["granted", "revoked", "granted"])
+
 
 if __name__ == "__main__":
     unittest.main()

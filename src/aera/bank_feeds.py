@@ -34,6 +34,7 @@ class BankFeedBook:
         self._consents = {}
         self._comparisons = []
         self._statements = []
+        self._consent_history = []
 
     @property
     def discrepancy_history(self):
@@ -47,6 +48,10 @@ class BankFeedBook:
     def statement_history(self):
         return tuple(self._statements)
 
+    @property
+    def consent_history(self):
+        return tuple(dict(item) for item in self._consent_history)
+
     def grant_consent(self, *, provider, account_id, consent_id, permissions=None, company_id=None):
         if permissions is not None:
             permissions.authorize("manage_bank_feed", company_id=company_id)
@@ -54,8 +59,15 @@ class BankFeedBook:
                    for value in (provider, account_id, consent_id)):
             raise BankFeedError("Provider, account, and consent IDs are required.")
         key = (provider.strip(), account_id.strip())
-        self._consents[key] = consent_id.strip()
-        return consent_id.strip()
+        consent_key = consent_id.strip()
+        prior = self._consents.get(key)
+        if prior is not None and prior != consent_key:
+            raise BankFeedError("Revoke the existing feed consent before replacing it.")
+        if prior is None:
+            self._consents[key] = consent_key
+            self._consent_history.append({"provider": key[0], "account_id": key[1],
+                                          "consent_id": consent_key, "status": "granted"})
+        return consent_key
 
     def revoke_consent(self, *, provider, account_id, consent_id, permissions=None, company_id=None):
         if permissions is not None:
@@ -67,6 +79,8 @@ class BankFeedBook:
         if self._consents.get(key) != consent_id.strip():
             raise BankFeedError("A matching feed consent is required.")
         del self._consents[key]
+        self._consent_history.append({"provider": key[0], "account_id": key[1],
+                                      "consent_id": consent_id.strip(), "status": "revoked"})
         return True
 
     @staticmethod
