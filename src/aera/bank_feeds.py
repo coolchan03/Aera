@@ -72,7 +72,10 @@ class BankFeedBook:
         for transaction in transactions:
             if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str) or not transaction["id"].strip():
                 raise BankFeedError("Each transaction requires a stable ID.")
-            current[transaction["id"].strip()] = dict(transaction)
+            transaction_id = transaction["id"].strip()
+            if transaction_id in current:
+                raise BankFeedError("A comparison contains duplicate transaction IDs.")
+            current[transaction_id] = dict(transaction)
         old = {transaction["id"].strip(): transaction for transaction in prior.transactions}
         return {"added": tuple(sorted(set(current) - set(old))),
                 "deleted": tuple(sorted(set(old) - set(current))),
