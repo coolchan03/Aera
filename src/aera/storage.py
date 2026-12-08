@@ -211,7 +211,16 @@ class CompanyStore:
             raise CompanyFormatError("Backup company does not match the requested company.")
         if permissions is not None:
             permissions.authorize("create_backup", company_id=scoped_company or snapshot.metadata["company_id"])
-        return encrypt_backup(self.path.read_bytes(), password, context)
+        envelope = encrypt_backup(self.path.read_bytes(), password, context)
+        with self._write() as connection:
+            current = self._snapshot(connection)
+            connection.execute(
+                "INSERT INTO audit_events(action,actor,occurred_at,generation,before_hash,after_hash,details) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("backup.created", "backup-system", _now(), current.generation,
+                 current.payload_hash, current.payload_hash,
+                 _json({"envelope_sha256": hashlib.sha256(envelope).hexdigest()})))
+        return envelope
 
     @staticmethod
     def rotate_backup(envelope, old_password, new_password, context=None, *,
@@ -246,6 +255,14 @@ class CompanyStore:
             restored = candidate.read()
             if scoped_company is not None and restored.metadata.get("company_id") != scoped_company:
                 raise CompanyFormatError("Backup company does not match the requested company.")
+            with candidate._write() as connection:
+                current = candidate._snapshot(connection)
+                connection.execute(
+                    "INSERT INTO audit_events(action,actor,occurred_at,generation,before_hash,after_hash,details) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    ("backup.restored", "backup-system", _now(), current.generation,
+                     current.payload_hash, current.payload_hash,
+                     _json({"source_envelope_sha256": hashlib.sha256(envelope).hexdigest()})))
             _new_file(staged, store.path)
         finally:
             if staged.exists():

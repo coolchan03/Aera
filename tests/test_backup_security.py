@@ -98,6 +98,16 @@ class BackupSecurityTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 CompanyStore.restore_backup(restored, envelope, "password")
 
+    def test_backup_and_restore_are_retained_in_audit_history(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source.aera"
+            restored = Path(folder) / "restored.aera"
+            CompanyStore.create(source, {"company_id": "12345678-1234-4234-8234-123456789abc"}, b"native")
+            envelope = CompanyStore(source).create_backup("password")
+            CompanyStore.restore_backup(restored, envelope, "password")
+            self.assertEqual(CompanyStore(source).audit_events()[-1]["action"], "backup.created")
+            self.assertEqual(CompanyStore(restored).audit_events()[-1]["action"], "backup.restored")
+
     def test_company_store_default_backup_context_is_company_bound(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "source.aera"
