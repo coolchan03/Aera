@@ -135,6 +135,14 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             ReportEngine.compare(current, other)
 
+    def test_report_freshness_rejects_changed_generation_or_book(self):
+        report = ReportEngine().build((), basis="cash", generation=3, book_hash="a" * 64)
+        self.assertTrue(ReportEngine.validate_freshness(report, generation=3, book_hash="a" * 64))
+        with self.assertRaises(ReportError):
+            ReportEngine.validate_freshness(report, generation=4, book_hash="a" * 64)
+        with self.assertRaises(ReportError):
+            ReportEngine.validate_freshness(report, generation=3, book_hash="b" * 64)
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):

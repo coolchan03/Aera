@@ -94,6 +94,19 @@ class ReportSnapshot:
 
 class ReportEngine:
     @staticmethod
+    def validate_freshness(report, *, generation, book_hash):
+        """Reject a valid report snapshot that no longer matches the source book."""
+        if not isinstance(report, ReportSnapshot):
+            raise ReportError("Report snapshot is required.")
+        if type(generation) is not int or generation < 0:
+            raise ReportError("Generation must be nonnegative.")
+        if not isinstance(book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", book_hash):
+            raise ReportError("Book hash must be lowercase SHA-256.")
+        if report.generation != generation or report.book_hash != book_hash:
+            raise ReportError("Report snapshot is stale for the current book.")
+        return True
+
+    @staticmethod
     def ratio(report, numerator_account, denominator_account):
         if not isinstance(numerator_account, str) or not numerator_account.strip() or not isinstance(
                 denominator_account, str) or not denominator_account.strip():
