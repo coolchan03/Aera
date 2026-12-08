@@ -23,6 +23,7 @@ _ACTIONS = {
     "create_backup": {Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
     "restore_backup": {Role.ADMIN},
     "manage_permissions": {Role.ADMIN},
+    "manage_company": {Role.ACCOUNTANT, Role.ADMIN},
 }
 
 

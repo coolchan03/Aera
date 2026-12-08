@@ -97,7 +97,9 @@ class CompanyService:
         snapshot = CompanyStore(company_path(path)).read()
         return snapshot, self.engine.inspect(snapshot.native_payload, snapshot.metadata)
 
-    def rename(self, path, name, *, actor, expected_generation):
+    def rename(self, path, name, *, actor, expected_generation, permissions=None):
+        if permissions is not None:
+            permissions.authorize("manage_company")
         if not _native_text(name) or not name.strip() or len(name) > 200:
             raise ValueError("Company name must contain 1 to 200 valid text characters.")
         return CompanyStore(company_path(path)).rename(name.strip(), actor=actor,
@@ -145,7 +147,9 @@ class CompanyService:
                          actor=actor, approved=approved)
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
-             draft_id=None, draft_revision=None):
+             draft_id=None, draft_revision=None, permissions=None):
+        if permissions is not None:
+            permissions.authorize("post_journal")
         _post_authority(approved, actor, expected_generation)
         store = CompanyStore(company_path(path))
         snapshot = store.read()

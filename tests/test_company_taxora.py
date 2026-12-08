@@ -15,6 +15,7 @@ from aera.engine import NativeResult
 from aera.models import AccountView, BookView
 from aera.taxora import TaxoraContractError
 from aera.storage import RevisionConflict
+from aera.permissions import PermissionDenied, Role, UserPermissions
 
 
 class Engine:
@@ -122,6 +123,15 @@ class CompanyTaxoraTests(unittest.TestCase):
                 status = main(["rename", str(path), "After", "--expected-generation", "0", "--actor", "admin"])
             self.assertEqual(status, 0)
             self.assertEqual(json.loads(output.getvalue())["generation"], 1)
+
+    def test_viewer_cannot_rename_company_at_service_boundary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            service.create(path, name="Before")
+            with self.assertRaises(PermissionDenied):
+                service.rename(path, "After", actor="viewer", expected_generation=0,
+                               permissions=UserPermissions("viewer", Role.VIEWER))
 
 
 if __name__ == "__main__":
