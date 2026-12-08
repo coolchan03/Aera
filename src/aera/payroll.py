@@ -179,13 +179,15 @@ class PayrollRunBook:
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
             raise PayrollError("Payroll run identifiers and rule ID are required.")
+        run_key, employee_key, rule_key = run_id.strip(), employee_id.strip(), rule_id.strip()
+        correction_key = corrects_run_id.strip() if isinstance(corrects_run_id, str) else corrects_run_id
         gross_value = _money(gross, "Gross pay")
         net_value = _money(net, "Net pay")
         if net_value > gross_value:
             raise PayrollError("Net pay cannot exceed gross pay.")
-        if run_id in self._runs:
+        if run_key in self._runs:
             raise PayrollError("Payroll run ID already exists.")
-        run = PayrollRun(run_id.strip(), employee_id.strip(), gross, net, rule_id.strip(), corrects_run_id)
+        run = PayrollRun(run_key, employee_key, gross, net, rule_key, correction_key)
         self._runs[run.run_id] = run
         return run
 
