@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 counterparty identifier normalization
 
-Normalized customer/vendor IDs at creation and W-9 lookup so whitespace variants share one canonical identity. Duplicate vendor creation and 1099 eligibility now behave consistently across trimmed and untrimmed inputs. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Normalized customer/vendor IDs at creation and W-9 lookup so whitespace variants share one canonical identity. Duplicate vendor creation and 1099 eligibility now behave consistently across trimmed and untrimmed inputs. Full verification passes 227 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 Taxora transfer input hardening
 
