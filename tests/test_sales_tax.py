@@ -63,6 +63,15 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.add_rule(" TX ", " 2026-01 ", "8.50", date(2026, 2, 1))
 
+    def test_effective_date_and_source_identity_are_unique(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rule-1", "8.25", date(2026, 1, 1))
+        with self.assertRaises(TaxRuleError):
+            book.add_rule("TX", "rule-2", "8.50", date(2026, 1, 1))
+        book.add_nexus("TX", date(2026, 1, 1), "source-1")
+        with self.assertRaises(TaxRuleError):
+            book.record_filing("TX", "2026-Q4", "1.00", "0.00", date(2027, 1, 31), "source-1")
+
 
 if __name__ == "__main__":
     unittest.main()

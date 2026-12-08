@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 sales-tax effective identity
+
+Sales-tax rules now reject competing effective dates within a jurisdiction, and nexus/filing source IDs are protected book-wide. Regression coverage verifies insertion-order ambiguity and source reuse fail closed. Full verification passes 275 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 counterparty W-9 provenance
 
 Vendor W-9 evidence is now immutable per vendor, source IDs cannot be reused, and 1099 eligibility lookups normalize counterparty IDs. Regression coverage verifies replacement and reuse fail closed. Full verification passes 274 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

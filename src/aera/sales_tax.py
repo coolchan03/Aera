@@ -61,15 +61,20 @@ class SalesTaxBook:
         self._rules = {}
         self._filings = {}
         self._nexus = {}
+        self._sources = set()
 
     def add_nexus(self, jurisdiction, effective_on, source_id):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(effective_on, date):
             raise TaxRuleError("Jurisdiction and nexus effective date are required.")
         if not isinstance(source_id, str) or not source_id.strip():
             raise TaxRuleError("Nexus evidence source ID is required.")
+        source_key = source_id.strip()
+        if source_key in self._sources:
+            raise TaxRuleError("Tax source ID was already recorded.")
         nexus = TaxNexus(jurisdiction.strip(), effective_on, source_id.strip())
         self._nexus.setdefault(nexus.jurisdiction, []).append(nexus)
         self._nexus[nexus.jurisdiction].sort(key=lambda item: item.effective_on)
+        self._sources.add(source_key)
         return nexus
 
     def add_rule(self, jurisdiction, rule_id, rate_percent, effective_on):
@@ -85,6 +90,8 @@ class SalesTaxBook:
         if any(item.rule_id == f"{jurisdiction_key}:{rule_key}"
                for item in self._rules.get(jurisdiction_key, ())):
             raise TaxRuleError("Tax rule ID already exists for this jurisdiction.")
+        if any(item.effective_on == effective_on for item in self._rules.get(jurisdiction_key, ())):
+            raise TaxRuleError("A tax rule already exists for this jurisdiction and effective date.")
         rule = TaxRule(jurisdiction_key, f"{jurisdiction_key}:{rule_key}", rate_percent, effective_on)
         self._rules.setdefault(rule.jurisdiction, []).append(rule)
         self._rules[rule.jurisdiction].sort(key=lambda item: item.effective_on)
@@ -125,7 +132,11 @@ class SalesTaxBook:
         key = (jurisdiction.strip(), period.strip())
         if key in self._filings:
             raise TaxRuleError("A filing already exists for this jurisdiction and period.")
+        source_key = source_id.strip()
+        if source_key in self._sources:
+            raise TaxRuleError("Tax source ID was already recorded.")
         filing = TaxFiling(key[0], key[1], format(liability_value, "f"), format(payment_value, "f"),
-                            filed_on, source_id.strip(), "paid" if payment_value == liability_value else "filed")
+                            filed_on, source_key, "paid" if payment_value == liability_value else "filed")
         self._filings[key] = filing
+        self._sources.add(source_key)
         return filing
