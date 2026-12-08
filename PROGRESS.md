@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 customer-vendor directory continuation
+
+Added deterministic customer/vendor directory listing and eligible-1099 vendor filtering. Results are sorted by case-insensitive name and stable ID; invalid kind filters fail closed. W-9 evidence and eligibility rules remain source-backed and vendor-only.
+
+Verification: focused counterparty tests passed (3); full discovery suite passed (181 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 versioned budgets continuation
 
 Added a source-backed `BudgetBook` with immutable numbered versions, exact-decimal account budgets, period validation, and actual-versus-budget variance results. Every version retains its source ID; invalid periods, identifiers, and numeric values fail closed. This is a planning record and does not create ledger postings.

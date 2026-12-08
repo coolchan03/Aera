@@ -17,6 +17,16 @@ class CounterpartyTests(unittest.TestCase):
         with self.assertRaises(CounterpartyError):
             book.record_w9("customer-1", "w9-source-1", "2026-01-01")
 
+    def test_directory_lists_customers_and_vendors_deterministically(self):
+        book = CounterpartyBook()
+        book.add("vendor-2", "Zeta", "vendor")
+        book.add("customer-1", "Alpha", "customer")
+        book.add("vendor-1", "Beta", "vendor")
+        self.assertEqual([row.counterparty_id for row in book.list()],
+                         ["customer-1", "vendor-1", "vendor-2"])
+        self.assertEqual([row.counterparty_id for row in book.list(kind="vendor")],
+                         ["vendor-1", "vendor-2"])
+
 
 if __name__ == "__main__":
     unittest.main()
