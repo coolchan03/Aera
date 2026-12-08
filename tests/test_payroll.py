@@ -295,6 +295,12 @@ class PayrollTests(unittest.TestCase):
         with self.assertRaises(PayrollError):
             PayrollCalculator().runs().record("run-1", "employee-1", "80.00", "80.01", "rule-1")
 
+    def test_payroll_run_amounts_are_canonicalized(self):
+        run = PayrollCalculator().runs().record(
+            "run-1", "employee-1", " 80.500 ", "70.5000", "rule-1")
+        self.assertEqual(run.gross, "80.500")
+        self.assertEqual(run.net, "70.5000")
+
     def test_payroll_run_ids_are_normalized_before_duplicate_check(self):
         book = PayrollCalculator().runs()
         book.record(" run-1 ", " employee-1 ", "80.00", "70.00", " rule-1 ")

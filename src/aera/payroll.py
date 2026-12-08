@@ -513,7 +513,7 @@ class PayrollRunBook:
                 raise PayrollError("Payroll corrections must retain the original employee.")
             if any(item.corrects_run_id == correction_key for item in self._runs.values()):
                 raise PayrollError("A correction already exists for this payroll run.")
-        run = PayrollRun(run_key, employee_key, gross, net, rule_key, correction_key, source_key,
+        run = PayrollRun(run_key, employee_key, _format(gross_value), _format(net_value), rule_key, correction_key, source_key,
                          "draft", None, tax_sources)
         self._runs[run.run_id] = run
         self._history[run.run_id] = (run,)
