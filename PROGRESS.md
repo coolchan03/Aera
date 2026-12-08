@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 check status history
+
+Check records now retain immutable status-transition history in addition to reprint history and current positive-pay state. Regression coverage verifies the issued-to-void audit trail. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 bank-feed sync history
 
 Bank-feed records now expose deterministic retained sync history alongside discrepancy and statement histories. Regression coverage verifies idempotent sync retention. Full verification passes 337 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

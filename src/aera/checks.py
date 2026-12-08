@@ -23,6 +23,7 @@ class CheckBook:
     def __init__(self):
         self._checks = {}
         self._reprints = {}
+        self._status_history = {}
         self._sources = set()
 
     def issue(self, number, payee_id, amount, source_id, actor_id):
@@ -39,6 +40,8 @@ class CheckBook:
                   "source_id": source, "issued_by": actor_id.strip(),
                   "status": "issued"}
         self._checks[key] = record
+        self._status_history[key] = [{"status": "issued", "actor_id": actor_id.strip(),
+                                     "reason": "issued"}]
         self._sources.add(source)
         return MappingProxyType(dict(record))
 
@@ -60,6 +63,8 @@ class CheckBook:
         if check["status"] != "issued":
             raise CheckError("Only issued checks can change status.")
         check.update(status=status, status_actor=actor_id.strip(), status_reason=reason.strip())
+        self._status_history[key].append({"status": status, "actor_id": actor_id.strip(),
+                                          "reason": reason.strip()})
         return MappingProxyType(dict(check))
 
     def reprint(self, number, actor_id, reason):
@@ -81,3 +86,9 @@ class CheckBook:
     def positive_pay(self):
         return tuple(MappingProxyType(dict(self._checks[number]))
                      for number in sorted(self._checks))
+
+    def status_history(self, number):
+        key = self._number(number)
+        if key not in self._checks:
+            raise CheckError("Check was not found.")
+        return tuple(MappingProxyType(dict(item)) for item in self._status_history[key])
