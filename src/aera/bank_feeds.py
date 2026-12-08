@@ -10,6 +10,33 @@ class BankFeedError(ValueError):
     pass
 
 
+class _TransportAdapter:
+    provider = None
+
+    def __init__(self, transport):
+        if not callable(transport):
+            raise BankFeedError("A provider transport must be callable.")
+        self._transport = transport
+
+    def fetch(self, *, account_id, credential):
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise BankFeedError("A provider account ID is required.")
+        if not isinstance(credential, str) or not credential.strip():
+            raise BankFeedError("A provider credential is required.")
+        result = self._transport(account_id=account_id.strip(), credential=credential)
+        if not isinstance(result, dict) or set(result) != {"sync_id", "transactions"}:
+            raise BankFeedError("Provider transport returned an invalid sync result.")
+        return result
+
+
+class SimpleFinAdapter(_TransportAdapter):
+    provider = "simplefin"
+
+
+class PlaidAdapter(_TransportAdapter):
+    provider = "plaid"
+
+
 def _freeze(value):
     if isinstance(value, dict):
         return MappingProxyType({key: _freeze(item) for key, item in value.items()})

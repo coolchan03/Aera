@@ -1,10 +1,26 @@
 import unittest
 
-from aera.bank_feeds import BankFeedBook, BankFeedError
+from aera.bank_feeds import BankFeedBook, BankFeedError, SimpleFinAdapter, PlaidAdapter
 from aera.permissions import PermissionDenied, Role, UserPermissions
 
 
 class BankFeedTests(unittest.TestCase):
+    def test_named_provider_adapters_normalize_transport_results(self):
+        calls = []
+
+        def transport(**request):
+            calls.append(request)
+            return {"sync_id": "sync-1", "transactions": ()}
+
+        for adapter_class, provider in ((SimpleFinAdapter, "simplefin"), (PlaidAdapter, "plaid")):
+            adapter = adapter_class(transport)
+            self.assertEqual(adapter.provider, provider)
+            self.assertEqual(adapter.fetch(account_id="bank-1", credential="secret")["sync_id"], "sync-1")
+        self.assertEqual(calls, [
+            {"account_id": "bank-1", "credential": "secret"},
+            {"account_id": "bank-1", "credential": "secret"},
+        ])
+
     def test_adapter_sync_routes_credentials_without_retaining_them(self):
         class Adapter:
             provider = "simplefin"
