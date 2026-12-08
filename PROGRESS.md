@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 bank-feed consent normalization
 
-Normalized and validated bank-feed consent IDs at sync and comparison boundaries, matching the trimmed value retained by consent registration. Whitespace-normalized valid tokens now work consistently, while missing or non-string consent fails closed. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Normalized and validated bank-feed consent IDs at sync and comparison boundaries, matching the trimmed value retained by consent registration. Whitespace-normalized valid tokens now work consistently, while missing or non-string consent fails closed. Full verification passes 223 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 mileage provenance normalization
 
