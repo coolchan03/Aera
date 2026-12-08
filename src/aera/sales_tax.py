@@ -44,6 +44,7 @@ class TaxResult:
     rule_id: str
     exemption_reason: str | None
     tax_type: str = "sales"
+    source_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -146,7 +147,7 @@ class SalesTaxBook:
         tax = Decimal("0") if exemption_reason else (amount * _decimal(rule.rate_percent, "Rate") / Decimal("100"))
         return TaxResult(format(amount, "f"), format(tax.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f"),
                          rule.jurisdiction, rule.rule_id, exemption_reason.strip() if exemption_reason else None,
-                         tax_type)
+                         tax_type, rule.source_id)
 
     def record_filing(self, jurisdiction, period, liability, payment, filed_on, source_id):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():

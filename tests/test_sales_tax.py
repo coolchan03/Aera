@@ -88,6 +88,12 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.add_rule("CA", "2026-01", "8.25", date(2026, 1, 1), "rule-source-1")
 
+    def test_calculation_retains_the_effective_rule_source_evidence(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1), "rule-source-1")
+        result = book.calculate("TX", "100.00", date(2026, 12, 1))
+        self.assertEqual(result.source_id, "rule-source-1")
+
     def test_filing_amendment_preserves_original_and_links_correction(self):
         book = SalesTaxBook()
         original = book.record_filing("TX", "2026-Q4", "100.00", "0.00",
