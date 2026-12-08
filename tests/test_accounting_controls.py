@@ -1,10 +1,36 @@
 import unittest
 from datetime import date
 
-from aera.accounting_controls import CloseChecklistBook, ControlError
+from aera.accounting_controls import BatchReviewBook, CloseChecklistBook, ControlError
 
 
 class AccountingControlTests(unittest.TestCase):
+    def test_batch_review_requires_balanced_entries_and_approval(self):
+        book = BatchReviewBook()
+        batch = book.create(
+            "batch-1", "reclassification",
+            ({"account_id": "expense", "amount": "10.00", "memo": "move"},
+             {"account_id": "asset", "amount": "-10.00", "memo": "move"}),
+            source_id="batch-source")
+        self.assertEqual(batch.status, "draft")
+        approved = book.approve("batch-1", "reviewer")
+        self.assertEqual(approved.status, "approved")
+        self.assertEqual(approved.approved_by, "reviewer")
+        with self.assertRaises(ControlError):
+            book.create("bad", "journal", ({"account_id": "cash", "amount": "1.00", "memo": "unbalanced"},))
+
+    def test_batch_review_rejects_changes_after_approval_and_retains_reversal(self):
+        book = BatchReviewBook()
+        book.create("batch-1", "adjustment",
+                    ({"account_id": "a", "amount": "1.00", "memo": "x"},
+                     {"account_id": "b", "amount": "-1.00", "memo": "x"}))
+        book.approve("batch-1", "reviewer")
+        with self.assertRaises(ControlError):
+            book.reject("batch-1", "reviewer")
+        reversal = book.reverse("batch-1", "reviewer", "reverse-source")
+        self.assertEqual(reversal.status, "reversed")
+        self.assertEqual(book.history[-1].status, "reversed")
+
     def test_close_checklist_requires_all_tasks(self):
         book = CloseChecklistBook()
         item = book.create("close-1", date(2026, 12, 31), "accountant-1", ("bank", "payroll"))
