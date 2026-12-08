@@ -171,6 +171,10 @@ class AssetMileageTests(unittest.TestCase):
                          asset.asset_id)
         with self.assertRaises(ValidationError):
             register.book_depreciation(asset.asset_id, date(2026, 12, 31), 12, "0")
+        with self.assertRaises(ValidationError):
+            register.add_improvement(asset.asset_id, improvement_id=str(uuid4()),
+                                     placed_on=date(2026, 12, 31), cost="10.00",
+                                     source_record_ids=("post-disposal-improvement",))
 
     def test_asset_retains_improvements_and_year_specific_tax_attributes(self):
         register = AssetRegister()

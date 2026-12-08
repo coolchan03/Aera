@@ -117,6 +117,8 @@ class AssetRegister:
         improvement_identity = _uuid(improvement_id, "Improvement ID")
         if identity not in self._assets:
             raise ValidationError("Asset was not found.")
+        if identity in self._disposals:
+            raise ValidationError("Disposed assets cannot receive improvements.")
         if not isinstance(placed_on, date) or placed_on < self._assets[identity].acquisition_date:
             raise ValidationError("Improvement date is invalid.")
         _decimal(cost, "Improvement cost", minimum=Decimal("0"))
