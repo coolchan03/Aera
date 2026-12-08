@@ -21,6 +21,7 @@ class LeaseTests(unittest.TestCase):
         book = LeaseBook()
         book.record(lease_id="lease-1", commencement=date(2026, 1, 1),
                     source_id="lease-source", reason="No approved lease policy fixture")
+        self.assertEqual(book.leases[0].lease_id, "lease-1")
         payment = book.add_payment("lease-1", date(2026, 2, 1), "500.00", "payment-source")
         self.assertEqual(payment["amount"], "500.00")
         change = book.modify("lease-1", date(2026, 3, 1), "change-source", "Rent reset")

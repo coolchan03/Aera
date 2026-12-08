@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 lease register views
+
+Lease books now expose deterministic read-only lease records for lifecycle review alongside existing payment, modification, and termination access. Regression coverage verifies retained lease identity. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 mileage register views
 
 Mileage registers now expose deterministic trip and actual-expense collections for tracing annual deduction summaries back to source-backed records. Regression coverage verifies retained trip access. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

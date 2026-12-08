@@ -38,6 +38,10 @@ class LeaseBook:
         self._modifications = {}
         self._terminations = {}
 
+    @property
+    def leases(self):
+        return tuple(self._leases[key] for key in sorted(self._leases))
+
     def _source_in_use(self, lease_id, source_id):
         if self._leases[lease_id].source_id == source_id:
             return True
