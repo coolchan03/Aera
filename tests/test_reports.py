@@ -35,6 +35,12 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.balance_sheet["ASSET"]["cash"], "100.00")
         self.assertEqual(report.balance_sheet["LIABILITY"]["payable"], "-40.00")
 
+    def test_general_ledger_retains_source_detail_for_drill_through(self):
+        rows = (SourcePosting("cash", "ASSET", "100.00", date(2026, 1, 1), "source-1", "cash"),)
+        report = ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
+        self.assertEqual(report.general_ledger[0]["source_id"], "source-1")
+        self.assertEqual(report.general_ledger[0]["amount"], "100.00")
+
     def test_mixed_basis_rows_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1", date(2026, 1, 1), "x", "cash"),)
         with self.assertRaises(ReportError):

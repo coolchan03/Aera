@@ -284,6 +284,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_upstream_sources.py
 
 
+## 2026-12-07 general-ledger drill-through continuation
+
+Added source-backed general-ledger detail to report snapshots. Each retained row includes account identity/type, exact amount, posting date, source ID, and reporting basis, enabling summary-to-source drill-through without maintaining a second ledger.
+
+Verification: focused report tests passed (5); full discovery suite passed (177 tests, 1 native integration skipped); `git diff --check` passed. Native integration remains explicitly unverified because the configured GnuCash runtime/build gate is unavailable in this checkout.
+
 ## 2026-12-07 balance-sheet export continuation
 
 Propagated balance-sheet summaries through CSV, HTML, XLSX, and PDF exports. Exported reports now retain the same asset/liability/equity account-level values as the report snapshot, alongside cash-flow, trial-balance, and provenance sections.

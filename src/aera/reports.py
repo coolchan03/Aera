@@ -45,6 +45,7 @@ class ReportSnapshot:
     income_summary: dict
     cash_flow_summary: dict
     balance_sheet: dict
+    general_ledger: tuple
 
 
 class ReportEngine:
@@ -59,6 +60,7 @@ class ReportEngine:
         income = {}
         cash_flow = {}
         balance_sheet = {account_type: {} for account_type in ("ASSET", "LIABILITY", "EQUITY")}
+        general_ledger = []
         for row in rows:
             if not isinstance(row, SourcePosting) or not isinstance(row.posted_on, date):
                 raise ReportError("Report rows must be source postings.")
@@ -67,6 +69,9 @@ class ReportEngine:
             if not row.account_id or not row.source_id:
                 raise ReportError("Account and source IDs are required.")
             amount = _money(row.amount)
+            general_ledger.append({"account_id": row.account_id, "account_type": row.account_type,
+                                   "amount": _fmt(amount), "posted_on": row.posted_on.isoformat(),
+                                   "source_id": row.source_id, "basis": row.basis})
             trial[row.account_id] = _fmt(Decimal(trial.get(row.account_id, "0")) + amount)
             if row.account_type in {"INCOME", "EXPENSE"}:
                 income[row.account_id] = _fmt(Decimal(income.get(row.account_id, "0")) + amount)
@@ -78,4 +83,5 @@ class ReportEngine:
                     raise ReportError("Unsupported cash-flow classification.")
                 cash_flow[row.cash_flow_class] = _fmt(
                     Decimal(cash_flow.get(row.cash_flow_class, "0")) + amount)
-        return ReportSnapshot(basis, generation, book_hash, trial, income, cash_flow, balance_sheet)
+        return ReportSnapshot(basis, generation, book_hash, trial, income, cash_flow, balance_sheet,
+                               tuple(general_ledger))
