@@ -153,6 +153,18 @@ class PayrollTests(unittest.TestCase):
             book.record("run-2", "employee-1", "80.00", "70.00", "rule-1",
                         source_id="payroll-source-1")
 
+    def test_payroll_runs_require_explicit_approval_and_retain_history(self):
+        book = PayrollCalculator().runs()
+        run = book.record("run-1", "employee-1", "80.00", "70.00", "rule-1")
+        self.assertEqual(run.status, "draft")
+        approved = book.approve("run-1", "reviewer-1")
+        self.assertEqual(approved.status, "approved")
+        self.assertEqual(approved.approved_by, "reviewer-1")
+        self.assertEqual([item.status for item in book.history("run-1")],
+                         ["draft", "approved"])
+        with self.assertRaises(PayrollError):
+            book.approve("run-1", "reviewer-2")
+
 
 if __name__ == "__main__":
     unittest.main()

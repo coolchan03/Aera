@@ -179,6 +179,8 @@ class PayrollRun:
     rule_id: str
     corrects_run_id: str | None = None
     source_id: str | None = None
+    status: str = "draft"
+    approved_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -250,6 +252,7 @@ class PayrollRunBook:
     def __init__(self):
         self._runs = {}
         self._sources = set()
+        self._history = {}
 
     @property
     def runs(self):
@@ -273,6 +276,7 @@ class PayrollRunBook:
             raise PayrollError("Payroll source ID was already recorded.")
         run = PayrollRun(run_key, employee_key, gross, net, rule_key, correction_key, source_key)
         self._runs[run.run_id] = run
+        self._history[run.run_id] = (run,)
         if source_key is not None:
             self._sources.add(source_key)
         return run
@@ -281,6 +285,23 @@ class PayrollRunBook:
         if run_id not in self._runs:
             raise PayrollError("Payroll run was not found.")
         return self._runs[run_id]
+
+    def history(self, run_id):
+        self.get(run_id)
+        return tuple(self._history[run_id])
+
+    def approve(self, run_id, approver_id):
+        run = self.get(run_id)
+        if not isinstance(approver_id, str) or not approver_id.strip():
+            raise PayrollError("A payroll approver ID is required.")
+        if run.status != "draft":
+            raise PayrollError("Payroll run is already approved.")
+        approved = PayrollRun(run.run_id, run.employee_id, run.gross, run.net,
+                              run.rule_id, run.corrects_run_id, run.source_id,
+                              "approved", approver_id.strip())
+        self._runs[run.run_id] = approved
+        self._history[run.run_id] = self._history[run.run_id] + (approved,)
+        return approved
 
     def corrections(self, run_id):
         self.get(run_id)
