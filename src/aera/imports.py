@@ -70,6 +70,9 @@ class ImportInbox:
                       if batch.source.content_hash == source_hash), None)
         if batch is None or not any(row.row_hash == row_hash for row in batch.rows):
             raise ValueError("The requested import row was not found.")
+        if any(decision.source_hash == source_hash and decision.row_hash == row_hash
+               for decision in self._decisions):
+            raise ValueError("The requested import row already has a review decision.")
         decision = RowDecision(source_hash, row_hash, action, actor.strip())
         self._decisions.append(decision)
         return decision

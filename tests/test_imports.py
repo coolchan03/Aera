@@ -49,6 +49,9 @@ class ImportInboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
                              ImportDecision.REJECT, " ")
+        with self.assertRaises(ValueError):
+            inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
+                             ImportDecision.REJECT, "reviewer-2")
 
     def test_saved_mapping_creates_remapped_review_batch_with_row_provenance(self):
         inbox = ImportInbox()
