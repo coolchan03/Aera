@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-07 governmental fund reconciliation boundary
 
-Added `src/aera/government.py` with explicit governmental/proprietary/fiduciary fund types, modified-accrual policy for governmental funds, source-backed activities, and government-wide reconciliation checks. Unsupported fund types and unmatched conversions fail closed; this is a scoped boundary, not a claim of complete governmental accounting compliance. Full verification follows after this slice; the native GnuCash acceptance gate remains explicitly skipped because no configured native runtime is available.
+Added `src/aera/government.py` with explicit governmental/proprietary/fiduciary fund types, modified-accrual policy for governmental funds, source-backed activities, and government-wide reconciliation checks. Unsupported fund types and unmatched conversions fail closed; this is a scoped boundary, not a claim of complete governmental accounting compliance. Full verification passes 251 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
 
 ## 2026-12-07 inventory and job-cost boundary
 
