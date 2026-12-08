@@ -26,6 +26,14 @@ def _format(value):
     return format(value, "f")
 
 
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 @dataclass(frozen=True)
 class LoanPayment:
     payment_id: str
@@ -55,7 +63,7 @@ class LoanSchedule:
             raise LoanError("Periods per year must describe a monthly-compatible frequency.")
         self._months_per_period = 12 // periods_per_year
         self._rate_history = []
-        self.assumptions = MappingProxyType({"annual_rate_percent": annual_rate_percent,
+        self.assumptions = MappingProxyType({"annual_rate_percent": _format(self._rate),
                                              "periods_per_year": str(periods_per_year)})
         self._payments = []
         self._payment_sources = set()
@@ -104,7 +112,7 @@ class LoanSchedule:
             balance -= principal
             if balance == 0:
                 break
-        return tuple(result)
+        return tuple(_freeze(item) for item in result)
 
     @staticmethod
     def _add_months(value, months):
@@ -163,10 +171,10 @@ class LoanSchedule:
         if principal < 0:
             raise LoanError("Payment does not cover accrued interest and charges.")
         principal = min(self._principal, principal)
-        return {"amount": _format(payment), "interest": _format(interest),
-                "principal": _format(principal), "fee": _format(payment_fee),
-                "escrow": _format(payment_escrow), "extra_principal": "0",
-                "rate_source_id": self._rate_source_for(payment_date)}
+        return _freeze({"amount": _format(payment), "interest": _format(interest),
+                        "principal": _format(principal), "fee": _format(payment_fee),
+                        "escrow": _format(payment_escrow), "extra_principal": "0",
+                        "rate_source_id": self._rate_source_for(payment_date)})
 
     def apply_allocated_payment(self, payment_date, amount, payment_id, *, interest,
                                 principal, fee="0", escrow="0", source_id=None,

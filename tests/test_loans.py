@@ -1,18 +1,23 @@
 import unittest
 from datetime import date
+from types import MappingProxyType
 
 from aera.loans import LoanSchedule, LoanError
 
 
 class LoanTests(unittest.TestCase):
     def test_suggested_allocation_is_non_mutating(self):
-        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        loan = LoanSchedule("loan-1", "1000.00", "012.00", 12)
         suggestion = loan.suggest_allocation(date(2026, 12, 1), "100.00")
         self.assertEqual(suggestion, {
             "amount": "100.00", "interest": "10.00", "principal": "90.00",
             "fee": "0", "escrow": "0", "extra_principal": "0",
             "rate_source_id": None})
         self.assertEqual(loan.principal, "1000.00")
+        self.assertIsInstance(suggestion, MappingProxyType)
+        with self.assertRaises(TypeError):
+            suggestion["principal"] = "0"
+        self.assertEqual(loan.assumptions["annual_rate_percent"], "12.00")
 
     def test_approved_manual_allocation_requires_exact_balance(self):
         loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
