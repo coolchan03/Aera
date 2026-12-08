@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 security, provenance, and round-trip continuation
+
+Continued backend hardening on `dev/draft-recovery-20261201`: sensitive non-admin actions and bank-feed reads require company scope; default company backups bind their authenticated context to the company identity; backup staging writes use private permissions and durable flushing; bank consent history redacts raw tokens; attachment reads enforce bound-company scope; bank statements, checks, AR/AP documents, review notes, and Taxora packages retain stronger source/freshness evidence; import routing exposes recognition confidence and reasons; report snapshots reject stale generation/book identities. Full discovery verification passes 425 tests with one explicitly skipped native GnuCash acceptance gate because no configured native runtime/build is available. The company file remains explicitly marked `plaintext-development`; encryption-at-rest and the native acceptance gate are still open requirements.
+
 ## 2026-12-08 reconciliation statement source evidence
 
 Reconciliation statements can now retain optional normalized statement source IDs with uniqueness enforcement, linking beginning and ending balance evidence to the workpaper while preserving compatibility for existing callers. Regression coverage verifies source retention and duplicate rejection. Full verification passes 382 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
