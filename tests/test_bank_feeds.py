@@ -1,10 +1,27 @@
 import unittest
+from types import MappingProxyType
 
 from aera.bank_feeds import BankFeedBook, BankFeedError, SimpleFinAdapter, PlaidAdapter
 from aera.permissions import PermissionDenied, Role, UserPermissions
 
 
 class BankFeedTests(unittest.TestCase):
+    def test_evidence_outputs_are_immutable(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=[{"id": "tx-1", "amount": "4.00"}])
+
+        comparison = book.compare(provider="simplefin", account_id="bank-1",
+                                  consent_id="consent-1", previous_sync_id="sync-1",
+                                  transactions=[{"id": "tx-1", "amount": "5.00"}])
+
+        self.assertIsInstance(comparison, MappingProxyType)
+        self.assertIsInstance(book.consent_history[0], MappingProxyType)
+        with self.assertRaises(TypeError):
+            comparison["changed"] = ()
+        with self.assertRaises(TypeError):
+            book.consent_history[0]["status"] = "tampered"
     def test_named_provider_adapters_normalize_transport_results(self):
         calls = []
 

@@ -79,7 +79,7 @@ class BankFeedBook:
 
     @property
     def consent_history(self):
-        return tuple(dict(item) for item in self._consent_history)
+        return tuple(self._consent_history)
 
     @staticmethod
     def _consent_fingerprint(consent_id):
@@ -98,9 +98,11 @@ class BankFeedBook:
             raise BankFeedError("Revoke the existing feed consent before replacing it.")
         if prior is None:
             self._consents[key] = consent_key
-            self._consent_history.append({"provider": key[0], "account_id": key[1],
-                                          "consent_fingerprint": self._consent_fingerprint(consent_key),
-                                          "status": "granted"})
+            self._consent_history.append(MappingProxyType({
+                "provider": key[0], "account_id": key[1],
+                "consent_fingerprint": self._consent_fingerprint(consent_key),
+                "status": "granted",
+            }))
         return consent_key
 
     def revoke_consent(self, *, provider, account_id, consent_id, permissions=None, company_id=None):
@@ -113,9 +115,11 @@ class BankFeedBook:
         if self._consents.get(key) != consent_id.strip():
             raise BankFeedError("A matching feed consent is required.")
         del self._consents[key]
-        self._consent_history.append({"provider": key[0], "account_id": key[1],
-                                      "consent_fingerprint": self._consent_fingerprint(consent_id.strip()),
-                                      "status": "revoked"})
+        self._consent_history.append(MappingProxyType({
+            "provider": key[0], "account_id": key[1],
+            "consent_fingerprint": self._consent_fingerprint(consent_id.strip()),
+            "status": "revoked",
+        }))
         return True
 
     @staticmethod
@@ -216,9 +220,8 @@ class BankFeedBook:
                                           if current[key] != old[key]))}
         history = {"provider": prior.provider, "account_id": prior.account_id,
                    "previous_sync_id": prior.sync_id, **result}
-        frozen = MappingProxyType(history)
-        self._comparisons.append(frozen)
-        return result
+        self._comparisons.append(MappingProxyType(history))
+        return MappingProxyType(result)
 
     def reconcile_statement(self, *, provider, account_id, consent_id, sync_id,
                             beginning_balance, ending_balance, statement_source_id=None,
@@ -263,5 +266,6 @@ class BankFeedBook:
         if source is not None:
             result["statement_source_id"] = source
             self._statement_sources.add(source)
-        self._statements.append(MappingProxyType(result))
-        return dict(result)
+        frozen = MappingProxyType(result)
+        self._statements.append(frozen)
+        return frozen
