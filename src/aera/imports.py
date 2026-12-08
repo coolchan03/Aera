@@ -4,6 +4,8 @@ from enum import Enum
 import csv
 import io
 import xml.etree.ElementTree as ET
+from zipfile import BadZipFile, ZipFile
+from io import BytesIO
 from types import MappingProxyType
 
 from .provenance import Availability, SourceRecord, content_hash
@@ -213,3 +215,45 @@ class ImportInbox:
         qbo_batch = replace(batch, source=qbo_source)
         self._batches[-1] = qbo_batch
         return qbo_batch
+
+    def import_xlsx(self, source_name: str, content: bytes) -> ImportBatch:
+        if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes) or not content:
+            raise ValueError("An XLSX source name and content are required.")
+        source_digest = content_hash(content.hex())
+        source = SourceRecord(source_name.strip(), "xlsx", source_digest,
+                              datetime.now(timezone.utc), Availability.AVAILABLE)
+        if source_digest in self._source_hashes:
+            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+            self._batches.append(batch)
+            return batch
+        try:
+            with ZipFile(BytesIO(content)) as archive:
+                sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+        except (BadZipFile, KeyError, ET.ParseError) as error:
+            raise ValueError("XLSX first worksheet is malformed or missing.") from error
+        rows = []
+        for row_number, row in enumerate((node for node in sheet.iter() if node.tag.split("}")[-1] == "row"), start=1):
+            values = []
+            for cell in row:
+                if cell.tag.split("}")[-1] != "c":
+                    continue
+                inline = next((node for node in cell.iter() if node.tag.split("}")[-1] == "t"), None)
+                value = inline.text if inline is not None else next((node.text for node in cell if node.tag.split("}")[-1] == "v"), "")
+                values.append(value or "")
+            if values:
+                rows.append(values)
+        if len(rows) < 2 or not all(rows[0]):
+            raise ValueError("XLSX requires a nonempty header and at least one row.")
+        headers = [str(value).strip().lower() for value in rows[0]]
+        if len(set(headers)) != len(headers) or any(not header for header in headers):
+            raise ValueError("XLSX headers must be nonempty and unique.")
+        import_rows = []
+        for number, values in enumerate(rows[1:], start=2):
+            if len(values) != len(headers):
+                raise ValueError(f"XLSX row {number} has the wrong number of columns.")
+            mapped = MappingProxyType(dict(zip(headers, values)))
+            import_rows.append(ImportRow(number, mapped, content_hash(dict(mapped))))
+        batch = ImportBatch(source, tuple(import_rows), ImportStatus.REVIEW)
+        self._source_hashes.add(source_digest)
+        self._batches.append(batch)
+        return batch

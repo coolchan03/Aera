@@ -1,4 +1,6 @@
 import unittest
+from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from aera.imports import ImportDecision, ImportInbox, ImportStatus
 
@@ -69,6 +71,16 @@ class ImportInboxTests(unittest.TestCase):
                                  "<DTPOSTED>20261201</DTPOSTED><TRNAMT>-4.25</TRNAMT>"
                                  "<FITID>fit-qbo</FITID></STMTTRN></BANKTRANLIST></OFX>")
         self.assertEqual(batch.source.source_type, "qbo")
+
+    def test_xlsx_import_reads_first_sheet_values_for_review(self):
+        workbook = BytesIO()
+        with ZipFile(workbook, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("xl/workbook.xml", "<workbook><sheets><sheet name='Sheet1' sheetId='1' r:id='rId1'/></sheets></workbook>")
+            archive.writestr("xl/_rels/workbook.xml.rels", "<Relationships><Relationship Id='rId1' Target='worksheets/sheet1.xml'/></Relationships>")
+            archive.writestr("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c t='inlineStr'><is><t>date</t></is></c><c t='inlineStr'><is><t>amount</t></is></c></row><row><c t='inlineStr'><is><t>2026-12-01</t></is></c><c t='inlineStr'><is><t>-4.25</t></is></c></row></sheetData></worksheet>")
+        batch = ImportInbox().import_xlsx("bank.xlsx", workbook.getvalue())
+        self.assertEqual(batch.source.source_type, "xlsx")
+        self.assertEqual(batch.rows[0].values["amount"], "-4.25")
 
 
 if __name__ == "__main__":
