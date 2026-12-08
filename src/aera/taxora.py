@@ -1,0 +1,85 @@
+"""Strict draft boundary for Taxora adjustment proposals."""
+from copy import deepcopy
+from datetime import date
+import hashlib
+import json
+import re
+from uuid import UUID
+
+
+class TaxoraContractError(ValueError):
+    pass
+
+
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_ACCOUNT = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _uuid(value, label):
+    try:
+        return str(UUID(value))
+    except (AttributeError, ValueError, TypeError) as error:
+        raise TaxoraContractError(f"{label} must be a UUID.") from error
+
+
+def validate_adjustment_proposal(value):
+    if not isinstance(value, dict):
+        raise TaxoraContractError("Adjustment proposal must be an object.")
+    required = {"proposal_id", "company_id", "source_package_id", "source_book_sha256",
+                "scope", "tax_year", "reason", "source_company_generation", "journal"}
+    if set(value) != required:
+        raise TaxoraContractError("Adjustment proposal fields are incomplete or unknown.")
+    result = deepcopy(value)
+    result["proposal_id"] = _uuid(value["proposal_id"], "Proposal ID")
+    result["company_id"] = _uuid(value["company_id"], "Company ID")
+    result["source_package_id"] = _uuid(value["source_package_id"], "Source package ID")
+    if not isinstance(value["source_book_sha256"], str) or not _HEX64.fullmatch(value["source_book_sha256"]):
+        raise TaxoraContractError("Source book hash must be lowercase SHA-256.")
+    if value["scope"] not in ("financial_book", "tax_only"):
+        raise TaxoraContractError("Proposal scope is unsupported.")
+    if type(value["tax_year"]) is not int or not 1900 <= value["tax_year"] <= 9999:
+        raise TaxoraContractError("Tax year is invalid.")
+    if not isinstance(value["reason"], str) or not value["reason"].strip():
+        raise TaxoraContractError("Proposal reason is required.")
+    if type(value["source_company_generation"]) is not int or value["source_company_generation"] < 0:
+        raise TaxoraContractError("Source company generation is invalid.")
+    journal = value["journal"]
+    if not isinstance(journal, dict) or set(journal) != {"command_id", "company_id", "posted_on",
+            "currency", "description", "kind", "splits"}:
+        raise TaxoraContractError("Journal fields are incomplete or unknown.")
+    result["journal"]["command_id"] = _uuid(journal["command_id"], "Command ID")
+    result["journal"]["company_id"] = _uuid(journal["company_id"], "Journal company ID")
+    if result["journal"]["company_id"] != result["company_id"]:
+        raise TaxoraContractError("Journal company does not match proposal company.")
+    try:
+        date.fromisoformat(journal["posted_on"])
+    except (TypeError, ValueError) as error:
+        raise TaxoraContractError("Journal date is invalid.") from error
+    if journal["kind"] != "journal" or not re.fullmatch(r"[A-Z]{3}", journal["currency"]):
+        raise TaxoraContractError("Journal kind or currency is invalid.")
+    if not isinstance(journal["description"], str) or not journal["description"].strip():
+        raise TaxoraContractError("Journal description is required.")
+    if not isinstance(journal["splits"], list) or len(journal["splits"]) < 2:
+        raise TaxoraContractError("Journal requires at least two splits.")
+    for split in journal["splits"]:
+        if not isinstance(split, dict) or set(split) != {"account_id", "value", "memo"}:
+            raise TaxoraContractError("Journal split fields are invalid.")
+        if not isinstance(split["account_id"], str) or not _ACCOUNT.fullmatch(split["account_id"]):
+            raise TaxoraContractError("Journal account ID is invalid.")
+        if not isinstance(split["value"], str) or not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", split["value"]):
+            raise TaxoraContractError("Journal values must be exact decimal strings.")
+        if not isinstance(split["memo"], str):
+            raise TaxoraContractError("Journal memo must be text.")
+    return result
+
+
+class AdjustmentInbox:
+    def approve_for_posting(self, proposal, actor):
+        checked = validate_adjustment_proposal(proposal)
+        if checked["scope"] != "financial_book":
+            raise TaxoraContractError("Tax-only proposals cannot be approved for ledger posting.")
+        if not isinstance(actor, str) or not actor.strip():
+            raise TaxoraContractError("Local approval actor is required.")
+        return {"proposal": checked, "actor": actor.strip(),
+                "proposal_hash": hashlib.sha256(json.dumps(checked, sort_keys=True,
+                    separators=(",", ":")).encode()).hexdigest()}

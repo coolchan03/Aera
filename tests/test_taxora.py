@@ -1,0 +1,41 @@
+import unittest
+from uuid import uuid4
+
+from aera.taxora import AdjustmentInbox, TaxoraContractError, validate_adjustment_proposal
+
+
+def proposal(scope="financial_book"):
+    company = str(uuid4())
+    return {
+        "proposal_id": str(uuid4()), "company_id": company,
+        "source_package_id": str(uuid4()), "source_book_sha256": "a" * 64,
+        "scope": scope, "tax_year": 2026, "reason": "Synthetic adjustment",
+        "source_company_generation": 3,
+        "journal": {"command_id": str(uuid4()), "company_id": company,
+                     "posted_on": "2026-12-01", "currency": "USD",
+                     "description": "Synthetic adjustment", "kind": "journal",
+                     "splits": [{"account_id": "a" * 32, "value": "1.00", "memo": ""},
+                                {"account_id": "b" * 32, "value": "-1.00", "memo": ""}]},
+    }
+
+
+class TaxoraTests(unittest.TestCase):
+    def test_valid_proposal_is_canonicalized(self):
+        checked = validate_adjustment_proposal(proposal())
+        self.assertEqual(checked["scope"], "financial_book")
+
+    def test_tax_only_proposal_cannot_be_locally_approved_for_posting(self):
+        inbox = AdjustmentInbox()
+        checked = validate_adjustment_proposal(proposal("tax_only"))
+        with self.assertRaises(TaxoraContractError):
+            inbox.approve_for_posting(checked, "reviewer")
+
+    def test_mixed_company_journal_is_rejected(self):
+        value = proposal()
+        value["journal"]["company_id"] = str(uuid4())
+        with self.assertRaises(TaxoraContractError):
+            validate_adjustment_proposal(value)
+
+
+if __name__ == "__main__":
+    unittest.main()
