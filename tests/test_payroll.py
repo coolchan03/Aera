@@ -47,6 +47,7 @@ class PayrollTests(unittest.TestCase):
         self.assertEqual(correction.corrects_run_id, "run-1")
         self.assertEqual(book.get("run-1").net, "80.00")
         self.assertEqual(tuple(run.run_id for run in book.runs), ("run-1", "run-2"))
+        self.assertEqual(book.corrections("run-1"), (correction,))
 
     def test_unsupported_statutory_filing_is_explicitly_unavailable(self):
         filing = PayrollFilingBook().prepare(

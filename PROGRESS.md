@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 payroll correction history
+
+Payroll run books now expose retained correction relationships for each original run, preserving the original run and its linked correction records for review. Regression coverage verifies correction lookup. Full verification passes 341 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 newest-backup restore
 
 Backup rotation now provides a fail-closed restore operation that authenticates the entire retained set and returns only the newest verified company payload. Regression coverage verifies newest selection and wrong-password rejection. Full verification passes 341 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

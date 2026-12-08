@@ -263,6 +263,10 @@ class PayrollRunBook:
             raise PayrollError("Payroll run was not found.")
         return self._runs[run_id]
 
+    def corrections(self, run_id):
+        self.get(run_id)
+        return tuple(run for run in self.runs if run.corrects_run_id == run_id)
+
     def correct(self, original_run_id, run_id, gross, net, rule_id):
         self.get(original_run_id)
         return self.record(run_id, self.get(original_run_id).employee_id, gross, net, rule_id, original_run_id)
