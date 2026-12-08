@@ -1,0 +1,64 @@
+"""Review-only import inbox; approved rows must later use the posting boundary."""
+from dataclasses import dataclass
+from enum import Enum
+import csv
+import io
+from types import MappingProxyType
+
+from .provenance import Availability, SourceRecord, canonical_json, content_hash
+from datetime import datetime, timezone
+
+
+class ImportStatus(str, Enum):
+    REVIEW = "review"
+    DUPLICATE = "duplicate"
+
+
+@dataclass(frozen=True)
+class ImportRow:
+    row_number: int
+    values: MappingProxyType
+    row_hash: str
+
+
+@dataclass(frozen=True)
+class ImportBatch:
+    source: SourceRecord
+    rows: tuple[ImportRow, ...]
+    status: ImportStatus
+
+
+class ImportInbox:
+    def __init__(self):
+        self._batches = []
+        self._source_hashes = set()
+
+    @property
+    def batches(self):
+        return tuple(self._batches)
+
+    def import_csv(self, source_name: str, text: str) -> ImportBatch:
+        if not isinstance(source_name, str) or not source_name.strip():
+            raise ValueError("A source name is required.")
+        if not isinstance(text, str) or not text:
+            raise ValueError("CSV content is required.")
+        source_digest = content_hash(text)
+        source = SourceRecord(source_name.strip(), "csv", source_digest,
+                              datetime.now(timezone.utc), Availability.AVAILABLE)
+        if source_digest in self._source_hashes:
+            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+            self._batches.append(batch)
+            return batch
+        reader = csv.DictReader(io.StringIO(text, newline=""))
+        if not reader.fieldnames or any(not field for field in reader.fieldnames):
+            raise ValueError("CSV must contain a nonempty header row.")
+        rows = []
+        for number, row in enumerate(reader, start=2):
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"CSV row {number} has the wrong number of fields.")
+            values = MappingProxyType(dict(row))
+            rows.append(ImportRow(number, values, content_hash(dict(values))))
+        batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
+        self._source_hashes.add(source_digest)
+        self._batches.append(batch)
+        return batch
