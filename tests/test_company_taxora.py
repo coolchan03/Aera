@@ -61,6 +61,18 @@ class CompanyTaxoraTests(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertEqual(json.loads(output.getvalue())["schema_version"], "aera-taxora/1.0-draft")
 
+    def test_taxora_export_honors_company_scoped_view_permissions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            store = service.create(path, name="Synthetic")
+            permissions = UserPermissions("viewer", Role.VIEWER, ("other-company",))
+            with self.assertRaises(PermissionDenied):
+                service.export_taxora(path, package_id=str(uuid4()), tax_year=2026,
+                                      period=(date(2026, 1, 1), date(2026, 12, 31)),
+                                      generated_at="2026-12-07T12:00:00+00:00",
+                                      permissions=permissions)
+
     def test_adjustment_import_checks_snapshot_before_preparing_journal(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "company.aera"

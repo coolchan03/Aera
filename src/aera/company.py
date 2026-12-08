@@ -111,8 +111,11 @@ class CompanyService:
         return validate_posting(command, native.book, snapshot.closed_through)
 
     def export_taxora(self, path, *, package_id, tax_year, period, generated_at,
-                      accounting_basis="accrual", taxora_client_id=None, sections=None):
+                      accounting_basis="accrual", taxora_client_id=None, sections=None,
+                      permissions=None):
         snapshot, native = self.inspect(path)
+        if permissions is not None:
+            permissions.authorize("view", company_id=snapshot.metadata["company_id"])
         engine = snapshot.metadata.get("native_engine", {})
         engine_version = engine.get("version", "unknown") if isinstance(engine, dict) else str(engine)
         return build_transfer(
