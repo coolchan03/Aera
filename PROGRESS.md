@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 W-9 evidence history
+
+Counterparty records now retain immutable W-9 evidence history per vendor, preserving source and date lineage alongside current 1099 eligibility. Regression coverage verifies retained evidence history. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 reconciliation statement views
 
 Reconciliation books now expose deterministic statement records for review across open and finalized work, alongside matched rows and permanent results. Regression coverage verifies statement retention. Full verification passes 338 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

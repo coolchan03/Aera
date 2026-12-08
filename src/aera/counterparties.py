@@ -21,6 +21,7 @@ class CounterpartyBook:
     def __init__(self):
         self._records = {}
         self._w9_sources = set()
+        self._w9_history = {}
 
     def add(self, counterparty_id, name, kind):
         if not isinstance(counterparty_id, str) or not counterparty_id.strip() or not isinstance(name, str) or not name.strip():
@@ -32,6 +33,7 @@ class CounterpartyBook:
             raise CounterpartyError("Counterparty ID already exists.")
         record = Counterparty(counterparty_key, name.strip(), kind, "missing")
         self._records[record.counterparty_id] = record
+        self._w9_history[record.counterparty_id] = ()
         return record
 
     def record_w9(self, counterparty_id, source_id, received_on):
@@ -54,7 +56,14 @@ class CounterpartyBook:
                                source_key, received)
         self._records[counterparty_key] = updated
         self._w9_sources.add(source_key)
+        self._w9_history[counterparty_key] = self._w9_history[counterparty_key] + (updated,)
         return updated
+
+    def w9_history(self, counterparty_id):
+        key = counterparty_id.strip() if isinstance(counterparty_id, str) else counterparty_id
+        if key not in self._records:
+            raise CounterpartyError("Counterparty was not found.")
+        return tuple(self._w9_history[key])
 
     def is_1099_eligible(self, counterparty_id):
         key = counterparty_id.strip() if isinstance(counterparty_id, str) else counterparty_id

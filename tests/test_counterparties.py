@@ -10,6 +10,7 @@ class CounterpartyTests(unittest.TestCase):
         self.assertFalse(vendor.w9_status == "available")
         book.record_w9("vendor-1", "w9-source-1", "2026-01-01")
         self.assertTrue(book.is_1099_eligible("vendor-1"))
+        self.assertEqual(book.w9_history("vendor-1")[0].w9_source_id, "w9-source-1")
 
     def test_customer_cannot_receive_vendor_w9(self):
         book = CounterpartyBook()
