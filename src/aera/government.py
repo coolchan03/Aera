@@ -14,8 +14,8 @@ def _money(value):
         number = Decimal(value)
     except InvalidOperation as error:
         raise GovernmentError("Government amount is invalid.") from error
-    if not number.is_finite() or number < 0:
-        raise GovernmentError("Government amount must be nonnegative and finite.")
+    if not number.is_finite():
+        raise GovernmentError("Government amount must be finite.")
     return number
 
 

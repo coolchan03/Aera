@@ -49,6 +49,13 @@ class GovernmentTests(unittest.TestCase):
         with self.assertRaises(GovernmentError):
             book.reconcile_government_wide("general", {"revenue": "1.00"}, "conversion-2")
 
+    def test_government_wide_reconciliation_accepts_signed_activity_balances(self):
+        book = GovernmentBook()
+        book.add_fund("general", "General", "governmental")
+        book.record_activity("activity-1", "general", "expense", "-100.00", "source-1")
+        result = book.reconcile_government_wide("general", {"expense": "-100.00"}, "conversion-1")
+        self.assertEqual(result["status"], "reconciled")
+
 
 if __name__ == "__main__":
     unittest.main()
