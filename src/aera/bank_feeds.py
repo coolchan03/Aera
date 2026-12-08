@@ -47,6 +47,18 @@ class BankFeedBook:
         self._consents[key] = consent_id.strip()
         return consent_id.strip()
 
+    def revoke_consent(self, *, provider, account_id, consent_id, permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (provider, account_id, consent_id)):
+            raise BankFeedError("Provider, account, and consent IDs are required.")
+        key = (provider.strip(), account_id.strip())
+        if self._consents.get(key) != consent_id.strip():
+            raise BankFeedError("A matching feed consent is required.")
+        del self._consents[key]
+        return True
+
     @staticmethod
     def _consent(value):
         if not isinstance(value, str) or not value.strip():

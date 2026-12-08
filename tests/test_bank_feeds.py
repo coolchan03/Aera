@@ -120,6 +120,15 @@ class BankFeedTests(unittest.TestCase):
             book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1",
                                permissions=permissions, company_id="company-2")
 
+    def test_consent_can_be_revoked_and_blocks_future_sync(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        self.assertTrue(book.revoke_consent(provider="synthetic", account_id="bank-1",
+                                            consent_id="consent-1"))
+        with self.assertRaises(BankFeedError):
+            book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                      sync_id="sync-1", transactions=())
+
 
 if __name__ == "__main__":
     unittest.main()

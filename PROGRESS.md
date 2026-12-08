@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 bank-feed consent revocation
+
+Bank-feed consents can now be explicitly revoked with the same company-scoped management authorization used for granting consent. Revocation removes the active credential boundary while preserving prior sync history and blocks subsequent synchronization with the revoked consent. Regression coverage verifies the revocation path. Full verification passes 363 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 payroll payments
 
 Approved payroll runs can now retain one exact payment record linked to a source ID. Payments are rejected for missing runs, unapproved runs, mismatched amounts, duplicate runs, and reused payment sources. Regression coverage verifies the approved-run payment path. Full verification passes 362 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
