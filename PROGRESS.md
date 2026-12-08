@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 lease source identity guard
+
+Lease books now enforce source-ID uniqueness across all leases, payments, modifications, and terminations, preventing one evidence record from being reused across separate lease lifecycles. Regression coverage verifies cross-lease duplicate rejection. Full verification passes 346 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 budget index view
 
 Budget books now expose a deterministic latest-version index by budget ID for review and downstream consumers, while full version history and forecast/variance behavior remain unchanged. Regression coverage verifies latest-version selection. Full verification passes 345 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

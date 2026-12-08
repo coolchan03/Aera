@@ -37,6 +37,7 @@ class LeaseBook:
         self._payments = {}
         self._modifications = {}
         self._terminations = {}
+        self._sources = set()
 
     @property
     def leases(self):
@@ -59,6 +60,9 @@ class LeaseBook:
         key = lease_id.strip()
         if key in self._leases:
             raise LeaseError("Lease ID already exists.")
+        source = source_id.strip()
+        if source in self._sources:
+            raise LeaseError("Lease source ID already exists.")
         if supported:
             if not isinstance(policy_id, str) or not policy_id.strip():
                 raise LeaseError("Supported lease treatments require a policy ID.")
@@ -68,8 +72,9 @@ class LeaseBook:
                 raise LeaseError("Unsupported lease treatments require a reason.")
             status, effective_policy, effective_reason = "unavailable", None, reason.strip()
         record = LeasePolicyRecord(key, commencement, status, effective_policy,
-                                   effective_reason, source_id.strip())
+                                   effective_reason, source)
         self._leases[key] = record
+        self._sources.add(source)
         return record
 
     def add_payment(self, lease_id, payment_date, amount, source_id):
@@ -83,11 +88,14 @@ class LeaseBook:
         if not isinstance(source_id, str) or not source_id.strip():
             raise LeaseError("Lease payment source ID is required.")
         source = source_id.strip()
+        if source in self._sources:
+            raise LeaseError("Lease source ID already exists.")
         if any(row["source_id"] == source for row in self._payments.get(lease_id, ())):
             raise LeaseError("Lease payment source ID already exists.")
         row = MappingProxyType({"lease_id": lease_id, "payment_date": payment_date,
                                 "amount": _money(amount), "source_id": source})
         self._payments.setdefault(lease_id, []).append(row)
+        self._sources.add(source)
         return row
 
     def modify(self, lease_id, effective_on, source_id, reason):
@@ -101,6 +109,8 @@ class LeaseBook:
         if not all(isinstance(value, str) and value.strip() for value in (source_id, reason)):
             raise LeaseError("Lease modification source and reason are required.")
         source = source_id.strip()
+        if source in self._sources:
+            raise LeaseError("Lease source ID already exists.")
         if self._source_in_use(lease_id, source):
             raise LeaseError("Lease source ID already exists.")
         if any(row["effective_on"] == effective_on for row in self._modifications.get(lease_id, ())):
@@ -108,6 +118,7 @@ class LeaseBook:
         row = MappingProxyType({"lease_id": lease_id, "effective_on": effective_on,
                                 "source_id": source, "reason": reason.strip()})
         self._modifications.setdefault(lease_id, []).append(row)
+        self._sources.add(source)
         return row
 
     def terminate(self, lease_id, terminated_on, source_id, reason):
@@ -121,11 +132,14 @@ class LeaseBook:
         if not all(isinstance(value, str) and value.strip() for value in (source_id, reason)):
             raise LeaseError("Lease termination source and reason are required.")
         source = source_id.strip()
+        if source in self._sources:
+            raise LeaseError("Lease source ID already exists.")
         if self._source_in_use(lease_id, source):
             raise LeaseError("Lease source ID already exists.")
         row = MappingProxyType({"lease_id": lease_id, "terminated_on": terminated_on,
                                 "source_id": source, "reason": reason.strip()})
         self._terminations[lease_id] = row
+        self._sources.add(source)
         return row
 
     def payments(self, lease_id):
