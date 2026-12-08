@@ -13,6 +13,7 @@ class MatchReviewBook:
 
     def __init__(self):
         self._reviews = {}
+        self._selected = {}
 
     @property
     def reviews(self):
@@ -37,6 +38,11 @@ class MatchReviewBook:
         prior = self._reviews.get(key)
         if prior is not None and prior != record:
             raise MatchError("Match review ID was already recorded with different content.")
+        if selected_id is not None:
+            owner = self._selected.get(selected_id)
+            if owner is not None and owner != key:
+                raise MatchError("Candidate is already selected by another match review.")
+            self._selected[selected_id] = key
         self._reviews[key] = record
         return deepcopy(record)
 

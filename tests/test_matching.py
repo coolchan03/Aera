@@ -71,6 +71,14 @@ class MatchingTests(unittest.TestCase):
         with self.assertRaises(MatchError):
             book.review("review-ambiguous", row, records, "reviewer")
 
+    def test_selected_candidates_cannot_be_competing_matches(self):
+        book = MatchReviewBook()
+        row = {"date": "2026-12-01", "amount": "25.00"}
+        records = (({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"}),)
+        book.review("review-1", row, records, "reviewer", selected_id="txn-1")
+        with self.assertRaises(MatchError):
+            book.review("review-2", row, records, "reviewer", selected_id="txn-1")
+
 
 if __name__ == "__main__":
     unittest.main()
