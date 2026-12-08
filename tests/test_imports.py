@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 from aera.permissions import PermissionDenied, Role, UserPermissions
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -89,6 +90,24 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(exported["source"]["content_hash"], batch.source.content_hash)
         self.assertEqual(exported["rows"][0]["row_hash"], batch.rows[0].row_hash)
         self.assertEqual(exported["rows"][0]["reviewer"], "reviewer")
+
+    def test_approved_export_is_immutable_at_every_handoff_level(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,4\n")
+        inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
+                         ImportDecision.ACCEPT, "reviewer")
+
+        exported = inbox.approved_export(batch.source.content_hash)
+
+        self.assertIsInstance(exported, MappingProxyType)
+        self.assertIsInstance(exported["rows"][0], MappingProxyType)
+        self.assertIsInstance(exported["rows"][0]["values"], MappingProxyType)
+        with self.assertRaises(TypeError):
+            exported["rows"] = ()
+        with self.assertRaises(TypeError):
+            exported["rows"][0]["reviewer"] = "tampered"
+        with self.assertRaises(TypeError):
+            exported["rows"][0]["values"]["amount"] = "999"
 
     def test_saved_mapping_creates_remapped_review_batch_with_row_provenance(self):
         inbox = ImportInbox()

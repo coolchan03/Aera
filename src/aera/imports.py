@@ -141,9 +141,13 @@ class ImportInbox:
             decision = decisions[row.row_hash]
             if decision.action is not ImportDecision.ACCEPT:
                 continue
-            rows.append({"row_number": row.row_number, "values": dict(row.values),
-                         "row_hash": row.row_hash, "reviewer": decision.actor})
-        return {"source": batch.source.identity, "rows": tuple(rows)}
+            rows.append(MappingProxyType({
+                "row_number": row.row_number,
+                "values": MappingProxyType(dict(row.values)),
+                "row_hash": row.row_hash,
+                "reviewer": decision.actor,
+            }))
+        return MappingProxyType({"source": batch.source.identity, "rows": tuple(rows)})
 
     def recognize_format(self, source_name, content):
         return self.recognize_format_details(source_name, content)["format"]
