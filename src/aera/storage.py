@@ -361,15 +361,15 @@ class CompanyStore:
             _revision(draft_revision)
         digest = _payload(native_payload)
         with self._write() as connection:
-            existing = self._receipt(connection, command_id, request_hash)
-            if existing is not None:
-                return existing
             before = self._snapshot(connection)
             scoped_company = _identity(company_id) if company_id is not None else None
             if scoped_company is not None and scoped_company != before.metadata["company_id"]:
                 raise CompanyFormatError("Company scope does not match the company file.")
             if permissions is not None:
                 permissions.authorize("post_journal", company_id=scoped_company or before.metadata["company_id"])
+            existing = self._receipt(connection, command_id, request_hash)
+            if existing is not None:
+                return existing
             if before.generation != expected_generation:
                 raise RevisionConflict("Company changed; reload and validate again.")
             if before.closed_through is not None and posted_on <= before.closed_through:
