@@ -45,6 +45,15 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(batch.rows[0].values["payee"], "Coffee")
         self.assertEqual(batch.rows[0].values["amount"], "-4.25")
 
+    def test_ofx_import_retains_bank_transaction_fields(self):
+        inbox = ImportInbox()
+        batch = inbox.import_ofx("bank.ofx", """<OFX><BANKTRANLIST><STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20261201120000</DTPOSTED>
+            <TRNAMT>-4.25</TRNAMT><FITID>fit-1</FITID><NAME>Coffee</NAME>
+            </STMTTRN></BANKTRANLIST></OFX>""")
+        self.assertEqual(batch.source.source_type, "ofx")
+        self.assertEqual(batch.rows[0].values["fitid"], "fit-1")
+
 
 if __name__ == "__main__":
     unittest.main()

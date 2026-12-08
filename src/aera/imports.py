@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 import csv
 import io
+import xml.etree.ElementTree as ET
 from types import MappingProxyType
 
 from .provenance import Availability, SourceRecord, content_hash
@@ -128,6 +129,40 @@ class ImportInbox:
             current[field] = line[1:]
         if current:
             raise ValueError("QIF transaction is missing its terminator.")
+        batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
+        self._source_hashes.add(source_digest)
+        self._batches.append(batch)
+        return batch
+
+    def import_ofx(self, source_name: str, text: str) -> ImportBatch:
+        if not isinstance(source_name, str) or not source_name.strip() or not isinstance(text, str) or not text:
+            raise ValueError("An OFX source name and content are required.")
+        source_digest = content_hash(text)
+        source = SourceRecord(source_name.strip(), "ofx", source_digest,
+                              datetime.now(timezone.utc), Availability.AVAILABLE)
+        if source_digest in self._source_hashes:
+            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+            self._batches.append(batch)
+            return batch
+        try:
+            root = ET.fromstring(text)
+        except ET.ParseError as error:
+            raise ValueError("OFX XML is malformed.") from error
+        rows = []
+        for number, transaction in enumerate(root.iter(), start=1):
+            if transaction.tag.upper().split("}")[-1] != "STMTTRN":
+                continue
+            fields = {}
+            for child in transaction:
+                fields[child.tag.upper().split("}")[-1].lower()] = (child.text or "").strip()
+            if not fields.get("fitid") or not fields.get("dtposted") or not fields.get("trnamt"):
+                raise ValueError("OFX transaction requires FITID, DTPOSTED, and TRNAMT.")
+            fields["date"] = fields["dtposted"][:8]
+            fields["amount"] = fields["trnamt"]
+            values = MappingProxyType(fields)
+            rows.append(ImportRow(number, values, content_hash(dict(values))))
+        if not rows:
+            raise ValueError("OFX contains no bank transactions.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
         self._source_hashes.add(source_digest)
         self._batches.append(batch)
