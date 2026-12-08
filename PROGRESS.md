@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 fund source provenance
+
+Fund donations and releases now share book-wide source-ID uniqueness enforcement, preventing one source record from supporting multiple fund events. Regression coverage verifies donation/release reuse fails closed. Full verification passes 271 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 group consolidation provenance
 
 Consolidation now rejects constituent account IDs that collide after normalization and prevents elimination source IDs from being reused across calls. Regression coverage verifies both controls. Full verification passes 270 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -31,6 +31,15 @@ class FundTests(unittest.TestCase):
         with self.assertRaises(FundError):
             book.add_fund(" fund-1 ", "Duplicate", "unrestricted")
 
+    def test_donation_and_release_sources_are_unique(self):
+        book = FundBook()
+        book.add_fund("fund-1", "Fund", "restricted")
+        book.record_donation("donation-1", "fund-1", "donor-1", "10.00", "source-1")
+        with self.assertRaises(FundError):
+            book.record_donation("donation-2", "fund-1", "donor-1", "5.00", "source-1")
+        with self.assertRaises(FundError):
+            book.release("donation-1", "1.00", "purpose", "source-1")
+
 
 if __name__ == "__main__":
     unittest.main()

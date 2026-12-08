@@ -24,6 +24,7 @@ class FundBook:
         self._funds = {}
         self._donations = {}
         self._release_sources = set()
+        self._sources = set()
 
     def add_fund(self, fund_id, name, restriction):
         if not all(isinstance(value, str) and value.strip() for value in (fund_id, name)):
@@ -44,11 +45,15 @@ class FundBook:
         donation_key, fund_key = donation_id.strip(), fund_id.strip()
         if fund_key not in self._funds or donation_key in self._donations:
             raise FundError("Fund was not found or donation ID already exists.")
+        source_key = source_id.strip()
+        if source_key in self._sources:
+            raise FundError("Fund source ID was already recorded.")
         value = _money(amount, "Donation amount")
         record = {"donation_id": donation_key, "fund_id": fund_key, "donor_id": donor_id.strip(),
                   "amount": format(value, "f"), "remaining": format(value, "f"),
-                  "source_id": source_id.strip()}
+                  "source_id": source_key}
         self._donations[donation_key] = record
+        self._sources.add(source_key)
         return MappingProxyType(dict(record))
 
     def release(self, donation_id, amount, purpose, source_id):
@@ -58,7 +63,7 @@ class FundBook:
         if not isinstance(purpose, str) or not purpose.strip() or not isinstance(source_id, str) or not source_id.strip():
             raise FundError("Release purpose and source ID are required.")
         source_key = source_id.strip()
-        if source_key in self._release_sources:
+        if source_key in self._release_sources or source_key in self._sources:
             raise FundError("Release source ID was already recorded.")
         value = _money(amount, "Release amount")
         remaining = Decimal(record["remaining"])
@@ -66,6 +71,7 @@ class FundBook:
             raise FundError("Release exceeds remaining donation balance.")
         record["remaining"] = format(remaining - value, "f")
         self._release_sources.add(source_key)
+        self._sources.add(source_key)
         return MappingProxyType({"donation_id": record["donation_id"], "fund_id": record["fund_id"],
                                  "donor_id": record["donor_id"], "amount": format(value, "f"),
                                  "remaining": record["remaining"], "purpose": purpose.strip(),
