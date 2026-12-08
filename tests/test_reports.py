@@ -95,6 +95,12 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             ReportEngine().build(rows, basis="cash", generation=1, book_hash="a" * 64)
 
+    def test_source_posting_requires_valid_date_and_basis(self):
+        with self.assertRaises(ReportError):
+            SourcePosting("cash", "ASSET", "1.00", "2026-01-01", "source-1", "cash")
+        with self.assertRaises(ReportError):
+            SourcePosting("cash", "ASSET", "1.00", date(2026, 1, 1), "source-1", "unknown")
+
 
 if __name__ == "__main__":
     unittest.main()

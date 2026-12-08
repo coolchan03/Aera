@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 source posting invariants
+
+SourcePosting now validates its calendar date and reporting basis at construction, preventing malformed typed records from bypassing the report boundary. Regression coverage verifies invalid date and basis inputs fail closed. Full verification passes 282 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 provenance record normalization
 
 Source records now canonicalize source IDs/types and require nonblank reasons for unavailable or not-applicable evidence. Regression coverage verifies normalized identity and fail-closed reason validation. Full verification passes 281 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

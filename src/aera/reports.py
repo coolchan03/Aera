@@ -60,6 +60,10 @@ class SourcePosting:
             raise ReportError("Source ID is required.")
         if self.account_type not in {"ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"}:
             raise ReportError("Account type is unsupported.")
+        if not isinstance(self.posted_on, date):
+            raise ReportError("Posted date is required.")
+        if self.basis not in {"cash", "accrual", "tax"}:
+            raise ReportError("Reporting basis is unsupported.")
         object.__setattr__(self, "account_id", self.account_id.strip())
         object.__setattr__(self, "source_id", self.source_id.strip())
 
