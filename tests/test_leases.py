@@ -31,6 +31,10 @@ class LeaseTests(unittest.TestCase):
             book.add_payment("lease-1", date(2026, 2, 1), "500.00", "payment-source")
         with self.assertRaises(LeaseError):
             book.terminate("lease-1", date(2027, 1, 1), "other-source", "Repeat")
+        with self.assertRaises(LeaseError):
+            book.add_payment("lease-1", date(2026, 11, 1), "10.00", "late-payment")
+        with self.assertRaises(LeaseError):
+            book.modify("lease-1", date(2026, 11, 1), "late-change", "After termination")
 
 
 if __name__ == "__main__":

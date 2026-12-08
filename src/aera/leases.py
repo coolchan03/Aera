@@ -63,6 +63,8 @@ class LeaseBook:
         lease = self._leases.get(lease_id)
         if lease is None:
             raise LeaseError("Lease was not found.")
+        if lease_id in self._terminations:
+            raise LeaseError("Terminated leases cannot receive payments.")
         if not isinstance(payment_date, date) or payment_date < lease.commencement:
             raise LeaseError("Lease payment date is invalid.")
         if not isinstance(source_id, str) or not source_id.strip():
@@ -79,6 +81,8 @@ class LeaseBook:
         lease = self._leases.get(lease_id)
         if lease is None:
             raise LeaseError("Lease was not found.")
+        if lease_id in self._terminations:
+            raise LeaseError("Terminated leases cannot be modified.")
         if not isinstance(effective_on, date) or effective_on < lease.commencement:
             raise LeaseError("Lease modification date is invalid.")
         if not all(isinstance(value, str) and value.strip() for value in (source_id, reason)):
