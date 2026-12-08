@@ -94,3 +94,41 @@ class ImportInbox:
         self._source_hashes.add(source_digest)
         self._batches.append(batch)
         return batch
+
+    def import_qif(self, source_name: str, text: str) -> ImportBatch:
+        if not isinstance(source_name, str) or not source_name.strip() or not isinstance(text, str) or not text:
+            raise ValueError("A QIF source name and content are required.")
+        source_digest = content_hash(text)
+        source = SourceRecord(source_name.strip(), "qif", source_digest,
+                              datetime.now(timezone.utc), Availability.AVAILABLE)
+        if source_digest in self._source_hashes:
+            batch = ImportBatch(source, (), ImportStatus.DUPLICATE)
+            self._batches.append(batch)
+            return batch
+        rows = []
+        current = {}
+        start_line = 0
+        for number, raw in enumerate(text.splitlines(), start=1):
+            line = raw.strip()
+            if not line or line.startswith("!"):
+                continue
+            if line == "^":
+                if "date" not in current or "amount" not in current:
+                    raise ValueError(f"QIF transaction at line {start_line} is incomplete.")
+                values = MappingProxyType(dict(current))
+                rows.append(ImportRow(start_line, values, content_hash(dict(values))))
+                current, start_line = {}, 0
+                continue
+            if len(line) < 2 or line[0] not in "DTPML":
+                raise ValueError(f"Unsupported QIF field at line {number}.")
+            if not start_line:
+                start_line = number
+            field = {"D": "date", "T": "amount", "P": "payee",
+                     "M": "memo", "L": "category"}[line[0]]
+            current[field] = line[1:]
+        if current:
+            raise ValueError("QIF transaction is missing its terminator.")
+        batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
+        self._source_hashes.add(source_digest)
+        self._batches.append(batch)
+        return batch

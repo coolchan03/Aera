@@ -38,6 +38,13 @@ class ImportInboxTests(unittest.TestCase):
             inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
                              ImportDecision.REJECT, " ")
 
+    def test_qif_import_retains_transactions_for_review(self):
+        inbox = ImportInbox()
+        batch = inbox.import_qif("bank.qif", "!Type:Bank\nD12/01/2026\nT-4.25\nPCoffee\n^")
+        self.assertEqual(batch.source.source_type, "qif")
+        self.assertEqual(batch.rows[0].values["payee"], "Coffee")
+        self.assertEqual(batch.rows[0].values["amount"], "-4.25")
+
 
 if __name__ == "__main__":
     unittest.main()
