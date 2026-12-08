@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-07 import review summaries
+
+Import batches now expose source-scoped review summaries with accepted, rejected, pending, and complete state, making undecided rows explicit before posting. Regression coverage verifies partial and complete review states. Full verification passes 303 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-07 bank-feed discrepancy history
 
 Bank-feed comparisons now retain immutable, account-scoped discrepancy history with provider and prior-sync provenance while preserving the existing comparison response shape. Regression coverage verifies added/deleted/changed evidence persists. Full verification passes 302 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

@@ -78,6 +78,21 @@ class ImportInbox:
         self._decisions.append(decision)
         return decision
 
+    def review_summary(self, source_hash):
+        batch = next((batch for batch in self._batches
+                      if batch.source.content_hash == source_hash), None)
+        if batch is None:
+            raise ValueError("The requested import batch was not found.")
+        decisions = [decision for decision in self._decisions
+                     if decision.source_hash == source_hash]
+        accepted = sum(decision.action == ImportDecision.ACCEPT for decision in decisions)
+        rejected = sum(decision.action == ImportDecision.REJECT for decision in decisions)
+        pending = len(batch.rows) - len(decisions)
+        return {"source_hash": source_hash, "status": batch.status,
+                "total_rows": len(batch.rows), "accepted": accepted,
+                "rejected": rejected, "pending": pending,
+                "complete": pending == 0}
+
     def recognize_format(self, source_name, content):
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes):
             raise ValueError("A source name and byte content are required.")

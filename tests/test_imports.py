@@ -53,6 +53,18 @@ class ImportInboxTests(unittest.TestCase):
             inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
                              ImportDecision.REJECT, "reviewer-2")
 
+    def test_review_summary_proves_batch_is_decided(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,4\n2026-12-02,5\n")
+        inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
+                         ImportDecision.ACCEPT, "reviewer")
+        summary = inbox.review_summary(batch.source.content_hash)
+        self.assertEqual((summary["accepted"], summary["rejected"], summary["pending"]), (1, 0, 1))
+        self.assertFalse(summary["complete"])
+        inbox.review_row(batch.source.content_hash, batch.rows[1].row_hash,
+                         ImportDecision.REJECT, "reviewer")
+        self.assertTrue(inbox.review_summary(batch.source.content_hash)["complete"])
+
     def test_saved_mapping_creates_remapped_review_batch_with_row_provenance(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "DATE,AMT\n2026-12-01,-4.25\n")
