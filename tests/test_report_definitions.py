@@ -61,6 +61,10 @@ class ReportDefinitionTests(unittest.TestCase):
         self.assertEqual(clone.basis, original.basis)
         self.assertEqual(clone.filters, original.filters)
         self.assertEqual(clone.group_by, original.group_by)
+        compact_upper = original.definition_id.replace("-", "").upper()
+        self.assertIs(book.get(compact_upper), original)
+        self.assertIs(book.snapshot(compact_upper, generation=1, book_hash="b" * 64),
+                      book.snapshot(original.definition_id, generation=1, book_hash="b" * 64))
 
 
 if __name__ == "__main__":

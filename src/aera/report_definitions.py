@@ -4,6 +4,7 @@ from datetime import date
 from copy import deepcopy
 import re
 from uuid import uuid4
+from uuid import UUID
 from types import MappingProxyType
 
 
@@ -54,7 +55,11 @@ class ReportDefinitionBook:
         return tuple(self._definitions[key] for key in sorted(self._definitions))
 
     def get(self, definition_id):
-        definition = self._definitions.get(definition_id)
+        try:
+            key = str(UUID(definition_id))
+        except (TypeError, ValueError, AttributeError) as error:
+            raise ReportDefinitionError("Report definition ID is invalid.") from error
+        definition = self._definitions.get(key)
         if definition is None:
             raise ReportDefinitionError("Report definition was not found.")
         return definition
