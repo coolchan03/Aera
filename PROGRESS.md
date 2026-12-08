@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 improvement-adjusted depreciation
+
+Fixed-asset depreciation now includes improvements placed on or before the requested calculation date, while later improvements remain excluded until available. Regression coverage verifies both sides of the date boundary. Full verification passes 311 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.
+
 ## 2026-12-08 projected loan schedules
 
 Loan management now provides a non-mutating amortization projection that applies dated variable-rate assumptions, reduces interest on the projected balance, and stops at payoff. Regression coverage verifies rate transitions, month-end dates, immutability, and insufficient-payment rejection. Full verification passes 310 tests with one explicitly skipped native GnuCash gate because no configured native runtime is available.

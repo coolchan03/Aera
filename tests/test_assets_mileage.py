@@ -132,6 +132,21 @@ class AssetMileageTests(unittest.TestCase):
         self.assertEqual(improvement.cost, "300.00")
         self.assertEqual(tax.method, "MACRS")
 
+    def test_depreciation_includes_improvements_available_by_as_of_date(self):
+        register = AssetRegister()
+        asset = register.add_asset(
+            asset_id=str(uuid4()), acquisition_date=date(2026, 1, 1),
+            placed_in_service_date=date(2026, 1, 1), depreciable=True,
+            classification_reason=None, cost="1200.00", business_use_percent="100",
+            source_record_ids=())
+        register.add_improvement(asset.asset_id, improvement_id=str(uuid4()),
+                                 placed_on=date(2026, 6, 1), cost="300.00",
+                                 source_record_ids=("improvement-source",))
+        before = register.book_depreciation(asset.asset_id, date(2026, 5, 31), 12, "0.00")
+        after = register.book_depreciation(asset.asset_id, date(2026, 12, 31), 12, "0.00")
+        self.assertEqual(before["depreciation"], "500.00")
+        self.assertEqual(after["depreciation"], "1500.00")
+
     def test_asset_source_ids_are_validated_and_not_reused(self):
         register = AssetRegister()
         register.add_asset(

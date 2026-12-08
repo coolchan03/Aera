@@ -141,7 +141,11 @@ class AssetRegister:
             raise ValidationError("Depreciation date is invalid.")
         if type(useful_life_months) is not int or useful_life_months <= 0:
             raise ValidationError("Useful life must be positive months.")
-        cost = Decimal(asset.cost)
+        cost = Decimal(asset.cost) + sum(
+            (Decimal(improvement.cost) for improvement in self._improvements.values()
+             if improvement.asset_id == asset.asset_id and improvement.placed_on <= as_of),
+            Decimal("0"),
+        )
         salvage = Decimal(_decimal(salvage_value, "Salvage value", minimum=Decimal("0")))
         if salvage > cost:
             raise ValidationError("Salvage value cannot exceed cost.")
