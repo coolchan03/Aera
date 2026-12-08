@@ -21,6 +21,12 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual({r.command_id for r in results}, {canonical})
         self.assertEqual(len({r.request_hash for r in results}), 1)
 
+    def test_split_account_uuid_aliases_are_canonicalized(self):
+        alias = CASH.replace("-", "").upper()
+        result = validate_posting(command(splits=(SplitInput(alias, "1"),
+                                                  SplitInput(SALES, "-1"))), book())
+        self.assertEqual(result.splits[0].account_id, CASH)
+
     def test_dates_obey_native_range(self):
         for value in ("0001-01-01", "1399-12-31"):
             with self.subTest(value=value), self.assertRaises(ValidationError):
