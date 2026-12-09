@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable import reversal recovery
+
+The optional import store now retains reversal identity, actor, date, accepted row hashes, and each native reversal receipt. If a multirow reversal stops after some postings, a restarted inbox restores the completed receipts, blocks a competing reversal, and resumes with the same stable journal command IDs; load checks that reversal rows were accepted and originally posted. The import suite passes **49 tests** and full discovery passes **744 tests with one native GnuCash acceptance check skipped**. This improves M06.04 recovery evidence but does not establish the full import gate or native-engine acceptance.
+
 ## 2026-12-09 durable import posting receipts
 
 The optional import store now records each accepted row's source-stable `PostingCommand` and native `Receipt` after the owning company service commits it. Restart verifies the stored hashes, row reference, deterministic command ID and receipt identity, restores posting history, and permits an idempotent retry through the service without duplicating the ledger entry. The import suite passes **49 tests** and full discovery passes **744 tests with one native GnuCash acceptance check skipped**. Reversal receipts and multi-process import coordination remain open; M06 is not accepted.

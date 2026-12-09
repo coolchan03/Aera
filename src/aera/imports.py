@@ -151,6 +151,12 @@ class SQLiteImportBatchStore:
                     connection.execute("CREATE TABLE IF NOT EXISTS import_postings "
                                        "(source_hash TEXT NOT NULL, row_hash TEXT NOT NULL, payload_hash TEXT NOT NULL, "
                                        "payload TEXT NOT NULL, PRIMARY KEY(source_hash, row_hash))")
+                    connection.execute("CREATE TABLE IF NOT EXISTS import_reversals "
+                                       "(source_hash TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
+                    connection.execute("CREATE TABLE IF NOT EXISTS import_reversal_receipts "
+                                       "(source_hash TEXT NOT NULL, reversal_id TEXT NOT NULL, row_hash TEXT NOT NULL, "
+                                       "payload_hash TEXT NOT NULL, payload TEXT NOT NULL, "
+                                       "PRIMARY KEY(source_hash, reversal_id, row_hash))")
         except (OSError, sqlite3.Error) as error:
             raise ValueError("Durable import-batch storage could not be opened.") from error
 
@@ -176,6 +182,8 @@ class SQLiteImportBatchStore:
                 decisions = connection.execute("SELECT source_hash, row_hash, payload_hash, payload FROM import_decisions ORDER BY rowid").fetchall()
                 matches = connection.execute("SELECT review_id, selected_id, payload_hash, payload FROM import_match_reviews ORDER BY rowid").fetchall()
                 postings = connection.execute("SELECT source_hash, row_hash, payload_hash, payload FROM import_postings ORDER BY rowid").fetchall()
+                reversals = connection.execute("SELECT source_hash, payload_hash, payload FROM import_reversals ORDER BY rowid").fetchall()
+                reversal_receipts = connection.execute("SELECT source_hash, reversal_id, row_hash, payload_hash, payload FROM import_reversal_receipts ORDER BY rowid").fetchall()
             restored = []
             for source_hash, digest, payload in batches:
                 raw = json.loads(payload)
@@ -200,6 +208,9 @@ class SQLiteImportBatchStore:
                                                        ImportDecision(raw["action"]), raw["actor"]))
             valid_rows = {(batch.source.content_hash, row.row_hash)
                           for batch in restored for row in batch.rows}
+            accepted_rows = {(decision.source_hash, decision.row_hash)
+                             for decision in restored_decisions
+                             if decision.action is ImportDecision.ACCEPT}
             if any((decision.source_hash, decision.row_hash) not in valid_rows
                    for decision in restored_decisions):
                 raise ValueError("Durable import decision references an unknown row.")
@@ -242,7 +253,55 @@ class SQLiteImportBatchStore:
                 except (ValueError, TypeError, AttributeError) as error:
                     raise ValueError("Durable import posting receipt has an invalid transaction identity.") from error
                 restored_postings[(source_hash, row_hash)] = (command, receipt)
-            return restored, restored_decisions, restored_matches, restored_postings
+            restored_reversals = []
+            restored_reversal_rows = {}
+            reversed_sources = set()
+            for source_hash, digest, payload in reversals:
+                raw = json.loads(payload)
+                if (content_hash(raw) != digest or raw["source_hash"] != source_hash or
+                        source_hash not in valid_sources or
+                        any((source_hash, row_hash) not in valid_rows or
+                            (source_hash, row_hash) not in accepted_rows or
+                            (source_hash, row_hash) not in restored_postings
+                            for row_hash in raw["row_hashes"])):
+                    raise ValueError("Durable import reversal failed its integrity check.")
+                key = (source_hash, raw["reversal_id"])
+                restored_reversal_rows[key] = tuple(raw["row_hashes"])
+                restored_reversals.append({"source_hash": source_hash, "actor": raw["actor"],
+                                           "reversal_id": raw["reversal_id"],
+                                           "sequence": raw["sequence"], "completed": raw["completed"],
+                                           "reversal_date": raw["reversal_date"]})
+                if raw["completed"]:
+                    reversed_sources.add(source_hash)
+            restored_reversal_receipts = {}
+            for source_hash, reversal_id, row_hash, digest, payload in reversal_receipts:
+                raw = json.loads(payload)
+                if (content_hash(raw) != digest or raw["source_hash"] != source_hash or
+                        raw["reversal_id"] != reversal_id or raw["row_hash"] != row_hash or
+                        row_hash not in restored_reversal_rows.get((source_hash, reversal_id), ())):
+                    raise ValueError("Durable import reversal receipt failed its integrity check.")
+                receipt = Receipt(**raw["receipt"])
+                original = restored_postings[(source_hash, row_hash)][0]
+                expected_id = str(uuid5(NAMESPACE_URL,
+                                        f"aera-import-reversal:{source_hash}:{reversal_id}:"
+                                        f"{row_hash}:{original.company_id}"))
+                if (receipt.command_id != expected_id or type(receipt.generation) is not int or receipt.generation < 1 or
+                        not re.fullmatch(r"[0-9a-f]{64}", receipt.payload_hash)):
+                    raise ValueError("Durable import reversal receipt is malformed.")
+                try:
+                    if UUID(receipt.native_transaction_id).int == 0:
+                        raise ValueError
+                except (ValueError, TypeError, AttributeError) as error:
+                    raise ValueError("Durable import reversal receipt has an invalid transaction identity.") from error
+                restored_reversal_receipts[(source_hash, reversal_id, row_hash)] = receipt
+            if any(record["completed"] and any(
+                    (record["source_hash"], record["reversal_id"], row_hash) not in restored_reversal_receipts
+                    for row_hash in restored_reversal_rows[(record["source_hash"], record["reversal_id"])])
+                   for record in restored_reversals):
+                raise ValueError("Completed durable import reversal has missing receipts.")
+            return (restored, restored_decisions, restored_matches, restored_postings,
+                    restored_reversals, restored_reversal_rows, restored_reversal_receipts,
+                    reversed_sources)
         except ValueError:
             raise
         except (sqlite3.Error, json.JSONDecodeError, KeyError, TypeError) as error:
@@ -325,6 +384,66 @@ class SQLiteImportBatchStore:
         except sqlite3.Error as error:
             raise ValueError("Import posting could not be saved.") from error
 
+    def save_reversal(self, record):
+        raw = dict(record)
+        raw["row_hashes"] = list(raw["row_hashes"])
+        payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    prior = connection.execute("SELECT payload_hash, payload FROM import_reversals WHERE source_hash = ?",
+                                               (raw["source_hash"],)).fetchone()
+                    if prior is not None:
+                        existing = json.loads(prior[1])
+                        existing["completed"] = raw["completed"]
+                        if existing != raw:
+                            raise ValueError("Import reversal ID or reviewed rows changed after it started.")
+                        return
+                    connection.execute("INSERT INTO import_reversals VALUES (?, ?, ?)",
+                                       (raw["source_hash"], content_hash(raw), payload))
+        except ValueError:
+            raise
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Import reversal already exists in durable storage.") from error
+        except sqlite3.Error as error:
+            raise ValueError("Import reversal could not be saved.") from error
+
+    def save_reversal_receipt(self, source_hash, reversal_id, row_hash, receipt):
+        raw = {"source_hash": source_hash, "reversal_id": reversal_id, "row_hash": row_hash,
+               "receipt": {"command_id": receipt.command_id, "generation": receipt.generation,
+                           "payload_hash": receipt.payload_hash,
+                           "native_transaction_id": receipt.native_transaction_id}}
+        payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("INSERT INTO import_reversal_receipts VALUES (?, ?, ?, ?, ?)",
+                                       (source_hash, reversal_id, row_hash, content_hash(raw), payload))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Import reversal receipt already exists in durable storage.") from error
+        except sqlite3.Error as error:
+            raise ValueError("Import reversal receipt could not be saved.") from error
+
+    def complete_reversal(self, source_hash, reversal_id):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    row = connection.execute("SELECT payload FROM import_reversals WHERE source_hash = ?",
+                                             (source_hash,)).fetchone()
+                    if row is None:
+                        raise ValueError("Import reversal was not found in durable storage.")
+                    raw = json.loads(row[0])
+                    if raw["reversal_id"] != reversal_id:
+                        raise ValueError("Import reversal identity changed.")
+                    raw["completed"] = True
+                    payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                    connection.execute("UPDATE import_reversals SET payload_hash = ?, payload = ? WHERE source_hash = ?",
+                                       (content_hash(raw), payload, source_hash))
+        except ValueError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, KeyError) as error:
+            raise ValueError("Import reversal completion could not be saved.") from error
+
 
 class ImportInbox:
     def __init__(self, *, mapping_store=None, batch_store=None):
@@ -334,20 +453,17 @@ class ImportInbox:
             raise ValueError("Batch storage must use SQLiteImportBatchStore.")
         self._mapping_store = mapping_store
         self._batch_store = batch_store
-        self._batches, self._decisions, self._match_reviews, restored_postings = (
-            batch_store.load() if batch_store else ([], [], {}, {}))
+        (self._batches, self._decisions, self._match_reviews, restored_postings,
+         self._reversals, self._reversal_row_hashes, self._reversal_posting_receipts,
+         self._reversed_sources) = batch_store.load() if batch_store else ([], [], {}, {}, [], {}, {}, set())
         self._source_hashes = {batch.source.content_hash for batch in self._batches
                                if batch.status is ImportStatus.REVIEW}
         self._mappings = mapping_store.load() if mapping_store is not None else {}
         self._selected_match_ids = {record["selected_id"]: review_id
                                     for review_id, record in self._match_reviews.items()
                                     if record["selected_id"] is not None}
-        self._reversals = []
-        self._reversed_sources = set()
         self._posting_receipts = {key: value[1] for key, value in restored_postings.items()}
         self._posting_commands = {key: value[0] for key, value in restored_postings.items()}
-        self._reversal_posting_receipts = {}
-        self._reversal_row_hashes = {}
 
     def _existing_source_status(self, source):
         if source.content_hash in self._source_hashes:
@@ -568,18 +684,19 @@ class ImportInbox:
             if existing.get("reversal_id") != reversal_key:
                 raise ValueError("The import batch already has a different reversal.")
             if self._reversal_row_hashes.get((source_hash, reversal_key)) != tuple(row.row_hash for row in rows):
-                raise ValueError("The accepted rows changed after the completed reversal.")
-            return tuple(self._reversal_posting_receipts[(source_hash, reversal_key, row.row_hash)]
-                         for row in rows)
+                raise ValueError("The accepted rows changed after the reversal started.")
+            receipt_keys = [(source_hash, reversal_key, row.row_hash) for row in rows]
+            if all(key in self._reversal_posting_receipts for key in receipt_keys):
+                return tuple(self._reversal_posting_receipts[key] for key in receipt_keys)
         if source_hash in self._reversed_sources:
             raise ValueError("The import batch was already reversed outside the ledger workflow.")
-        if any(item.get("reversal_id") == reversal_key for item in self._reversals):
+        if any(item.get("reversal_id") == reversal_key and item.get("source_hash") != source_hash
+               for item in self._reversals):
             raise ValueError("Reversal ID was already used by another import batch.")
         active_partial_reversals = {
-            prior_reversal for prior_source, prior_reversal in self._reversal_row_hashes
-            if prior_source == source_hash and prior_reversal != reversal_key and
-            any(key[0] == prior_source and key[1] == prior_reversal
-                for key in self._reversal_posting_receipts)
+            item["reversal_id"] for item in self._reversals
+            if item["source_hash"] == source_hash and item["reversal_id"] != reversal_key
+            and not item.get("completed", False)
         }
         if active_partial_reversals:
             raise ValueError("Resume the in-progress reversal before starting another reversal.")
@@ -625,6 +742,15 @@ class ImportInbox:
             validate(company_path, command, encryption_password=encryption_password,
                      permissions=permissions)
             prepared.append((row, command))
+        reversal_record = {"source_hash": source_hash, "reversal_id": reversal_key,
+                           "actor": actor.strip(),
+                           "sequence": existing["sequence"] if existing is not None else len(self._reversals) + 1,
+                           "reversal_date": reversal_date.isoformat(),
+                           "row_hashes": current_row_hashes, "completed": False}
+        if self._batch_store is not None:
+            self._batch_store.save_reversal(reversal_record)
+        if existing is None:
+            self._reversals.append(dict(reversal_record))
         receipts = []
         for row, command in prepared:
             current, _native = inspect(company_path, encryption_password=encryption_password,
@@ -643,11 +769,17 @@ class ImportInbox:
                     raise ValueError
             except (ValueError, TypeError, AttributeError) as error:
                 raise ValueError("Native reversal receipt has an invalid transaction identity.") from error
-            self._reversal_posting_receipts[(source_hash, reversal_key, row.row_hash)] = receipt
+            receipt_key = (source_hash, reversal_key, row.row_hash)
+            if self._batch_store is not None and receipt_key not in self._reversal_posting_receipts:
+                self._batch_store.save_reversal_receipt(source_hash, reversal_key, row.row_hash, receipt)
+            self._reversal_posting_receipts[receipt_key] = receipt
             receipts.append(receipt)
-        self._reversals.append({"source_hash": source_hash, "actor": actor.strip(),
-                                "reversal_id": reversal_key,
-                                "sequence": len(self._reversals) + 1})
+        if self._batch_store is not None:
+            self._batch_store.complete_reversal(source_hash, reversal_key)
+        completed = next((item for item in self._reversals
+                          if item["source_hash"] == source_hash), None)
+        if completed is not None:
+            completed["completed"] = True
         self._reversed_sources.add(source_hash)
         return tuple(receipts)
 
@@ -899,6 +1031,9 @@ class ImportInbox:
             raise ValueError("The requested import batch was not found.")
         if source_hash in self._reversed_sources:
             raise ValueError("The requested import batch was already reversed.")
+        if any(item.get("source_hash") == source_hash and item.get("completed") is False
+               for item in self._reversals):
+            raise ValueError("Resume the in-progress ledger reversal before recording a batch reversal.")
         if any(key[0] == source_hash for key in self._reversal_posting_receipts):
             raise ValueError("A ledger reversal is in progress; resume it through the posting service.")
         reversal = {"source_hash": source_hash, "actor": actor.strip(),

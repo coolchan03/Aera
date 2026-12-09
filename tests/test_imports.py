@@ -242,7 +242,10 @@ class ImportInboxTests(unittest.TestCase):
                 self.commands[command.command_id] = command
                 return receipt
 
-        inbox = ImportInbox()
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        store_path = Path(temporary.name) / "import-batches.sqlite"
+        inbox = ImportInbox(batch_store=SQLiteImportBatchStore(store_path))
         batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,-4.25\n2026-12-02,-5.75\n")
         for row in batch.rows:
             inbox.review_row(batch.source.content_hash, row.row_hash, ImportDecision.ACCEPT, "reviewer")
@@ -268,6 +271,8 @@ class ImportInboxTests(unittest.TestCase):
             inbox.reverse_posted_batch(
                 batch.source.content_hash, "reversal-1", service, "company.aera",
                 reversal_date=date(2026, 12, 31), actor="poster")
+        self.assertEqual(len(inbox.reversal_receipts), 1)
+        inbox = ImportInbox(batch_store=SQLiteImportBatchStore(store_path))
         self.assertEqual(len(inbox.reversal_receipts), 1)
         with self.assertRaises(ValueError):
             inbox.reverse_posted_batch(
