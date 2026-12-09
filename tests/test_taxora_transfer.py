@@ -121,6 +121,15 @@ class TaxoraTransferTests(unittest.TestCase):
         self.assertEqual(checked["package_id"], str(UUID(package["package_id"])))
         self.assertTrue(verify_transfer_hash(checked))
 
+    def test_transfer_accounting_basis_is_canonicalized(self):
+        package = build_transfer(
+            package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+            currency="USD", accounting_basis=" ACCRUAL ",
+            period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=0,
+            book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+            aera_version="0.1", engine_version="5.17")
+        self.assertEqual(package["accounting_basis"], "accrual")
+
     def test_transfer_freshness_rejects_generation_or_book_changes(self):
         package = build_transfer(
             package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,

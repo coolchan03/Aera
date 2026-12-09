@@ -68,8 +68,12 @@ def validate_transfer_package(package):
         raise TransferError("Tax year is invalid.")
     if not isinstance(package["currency"], str) or not re.fullmatch(r"[A-Z]{3}", package["currency"]):
         raise TransferError("Currency is invalid.")
-    if package["accounting_basis"] not in {"cash", "accrual", "tax"}:
+    accounting_basis = (package["accounting_basis"].strip().lower()
+                        if isinstance(package["accounting_basis"], str)
+                        else package["accounting_basis"])
+    if accounting_basis not in {"cash", "accrual", "tax"}:
         raise TransferError("Accounting basis is invalid.")
+    result["accounting_basis"] = accounting_basis
     period = package["period"]
     if not isinstance(period, dict) or set(period) != {"start", "end"}:
         raise TransferError("Transfer period is invalid.")
@@ -140,6 +144,7 @@ def build_transfer(*, package_id, company_id, tax_year, currency, accounting_bas
         raise TransferError("Tax year is invalid.")
     if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
         raise TransferError("Currency must be an uppercase ISO code.")
+    accounting_basis = accounting_basis.strip().lower() if isinstance(accounting_basis, str) else accounting_basis
     if accounting_basis not in {"cash", "accrual", "tax"}:
         raise TransferError("Accounting basis is unsupported.")
     if not isinstance(period, tuple) or len(period) != 2 or any(not isinstance(item, date) for item in period) or period[0] > period[1]:
