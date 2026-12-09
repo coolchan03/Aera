@@ -1,7 +1,8 @@
 import unittest
 from datetime import date
 
-from aera.accounting_controls import BatchReviewBook, CloseChecklistBook, ControlError
+from aera.accounting_controls import (BatchReview, BatchReviewBook, CloseChecklist,
+                                      CloseChecklistBook, ControlError)
 
 
 class AccountingControlTests(unittest.TestCase):
@@ -36,6 +37,18 @@ class AccountingControlTests(unittest.TestCase):
             draft_book.as_posting_command(
                 "draft", command_id="command-2", company_id="company-1",
                 posted_on="2026-12-31", currency="USD", description="Draft")
+
+    def test_direct_control_records_freeze_nested_state(self):
+        entries = [{"account_id": "cash", "amount": "1.00", "memo": "x"}]
+        tasks = {"bank": False}
+        batch = BatchReview("batch", "journal", entries, "draft")
+        checklist = CloseChecklist("close", date(2026, 12, 31), "owner", tasks, "open")
+        entries[0]["memo"] = "tampered"
+        tasks["bank"] = True
+        self.assertEqual(batch.entries[0]["memo"], "x")
+        self.assertFalse(checklist.tasks["bank"])
+        with self.assertRaises(TypeError):
+            checklist.tasks["bank"] = True
 
     def test_batch_review_rejects_changes_after_approval_and_retains_reversal(self):
         book = BatchReviewBook()

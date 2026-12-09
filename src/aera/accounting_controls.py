@@ -23,6 +23,19 @@ class BatchReview:
     reversal_source_id: str | None = None
     rejected_by: str | None = None
 
+    def __post_init__(self):
+        if not isinstance(self.entries, (tuple, list)):
+            raise ControlError("Batch entries must be a sequence.")
+        frozen = []
+        for entry in self.entries:
+            if isinstance(entry, MappingProxyType):
+                frozen.append(entry)
+            elif isinstance(entry, dict):
+                frozen.append(MappingProxyType(dict(entry)))
+            else:
+                raise ControlError("Batch entries must be mappings.")
+        object.__setattr__(self, "entries", tuple(frozen))
+
 
 class BatchReviewBook:
     """Review-only balanced proposals for batch journals and reclassifications."""
@@ -156,6 +169,11 @@ class CloseChecklist:
     tasks: dict
     status: str
     source_id: str | None = None
+
+    def __post_init__(self):
+        if not isinstance(self.tasks, dict) and not isinstance(self.tasks, MappingProxyType):
+            raise ControlError("Checklist tasks must be a mapping.")
+        object.__setattr__(self, "tasks", MappingProxyType(dict(self.tasks)))
 
 
 class CloseChecklistBook:
