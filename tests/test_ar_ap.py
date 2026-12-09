@@ -91,6 +91,14 @@ class ArApTests(unittest.TestCase):
             book.add_review_note("INV-NOTE-SOURCE", "Second note", "reviewer-2",
                                  source_id=" note-source ")
 
+    def test_review_note_history_is_immutable(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-NOTE-HISTORY", "customer-1", "10.00")
+        book.add_review_note("INV-NOTE-HISTORY", "Needs receipt", "reviewer-1")
+        with self.assertRaises(TypeError):
+            book.review_notes("INV-NOTE-HISTORY")[0]["text"] = "tampered"
+        self.assertEqual(book.review_notes("INV-NOTE-HISTORY")[0]["text"], "Needs receipt")
+
     def test_review_note_document_ids_are_normalized(self):
         book = ArApBook()
         book.add_document("invoice", "INV-NOTE-TRIM", "customer-1", "10.00")

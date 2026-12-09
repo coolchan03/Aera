@@ -360,7 +360,8 @@ class ArApBook:
         document_key = document_id.strip() if isinstance(document_id, str) else document_id
         if document_key not in self._documents:
             raise DocumentError("Document was not found.")
-        return tuple(dict(note) for note in self._review_notes.get(document_key, ()))
+        return tuple(MappingProxyType(dict(note))
+                     for note in self._review_notes.get(document_key, ()))
 
     def apply_credit(self, credit_id, target_id, amount, source_id):
         credit_key = credit_id.strip() if isinstance(credit_id, str) else credit_id
