@@ -8,6 +8,17 @@ from aera.taxora_transfer import (TransferError, build_transfer, transfer_hash,
 
 
 class TaxoraTransferTests(unittest.TestCase):
+    def test_transfer_rejects_duplicate_typed_record_identities(self):
+        base = dict(package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+                    currency="USD", accounting_basis="cash",
+                    period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=0,
+                    book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+                    aera_version="0.1", engine_version="5.17")
+        account = {"account_id": "a" * 32, "account_name": "Cash",
+                   "net_debit_balance": "10.00", "source_split_ids": ["b" * 32]}
+        with self.assertRaises(TransferError):
+            build_transfer(**base, sections={"trial_balance": {"status": "available",
+                "records": [account, dict(account)]}})
     def test_typed_sections_reject_float_amounts_invalid_ids_and_out_of_range_values(self):
         base = dict(package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
                     currency="USD", accounting_basis="cash",

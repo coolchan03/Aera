@@ -134,6 +134,12 @@ def _section(value, name):
         if validator:
             for record in records:
                 validator(record)
+            identity_field = {"trial_balance": "account_id", "fixed_assets": "asset_id",
+                              "mileage": "trip_id"}.get(name)
+            if identity_field:
+                identities = [record[identity_field] for record in records]
+                if len(identities) != len(set(identities)):
+                    raise TransferError(f"Section {name} contains duplicate identities.")
         return {"status": status, "records": records}
     if status not in {"not_applicable", "unavailable"}:
         raise TransferError(f"Section {name} has unsupported status.")
