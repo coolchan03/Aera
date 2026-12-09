@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 content-based import recognition evidence
+
+Format recognition now inspects PDF/XLSX/OFX/QBO/QFX/QIF/IIF signatures and delimited text rather than trusting supported filename extensions alone. It returns a confidence score, reason and explicit manual-review flag; `import_content` retains that evidence on the batch, detects clipboard tabular input, and routes detected CSV delimiters (including semicolon) to the matching parser. The import suite passes **57 tests** and full discovery passes **752 tests with one native GnuCash acceptance check skipped**. Recognition remains heuristic and every batch remains review-only; full source-format acceptance and M06 remain open.
+
 ## 2026-12-09 source-linked statement completeness
 
 Statement checks can now reference an imported statement source, account ID and inclusive period. Only activity rows in that period are summed; the check retains source/row hashes and exact balances in the optional SQLite import store, rejects changed results under the same check identity, and revalidates the arithmetic and period on restart. The import suite passes **51 tests** and full discovery passes **746 tests with one native GnuCash acceptance check skipped**. This advances M06.03 partially; statement-document extraction, full native reconciliation and M06 acceptance remain open.

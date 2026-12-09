@@ -744,7 +744,7 @@ VERSION:102
         inbox = ImportInbox()
         self.assertEqual(inbox.recognize_format("bank.qfx", b"<OFX>"), "qfx")
         self.assertEqual(inbox.recognize_format("report.bin", b"%PDF-1.7"), "pdf")
-        self.assertEqual(inbox.recognize_format_details("bank.qfx", b"<OFX>")['confidence'], "extension")
+        self.assertEqual(inbox.recognize_format_details("bank.qfx", b"<OFX>")['confidence'], "signature")
         self.assertEqual(inbox.recognize_format_details("report.bin", b"%PDF-1.7")['score'], 0.99)
         self.assertEqual(inbox.recognize_format_details("report.bin", b"%PDF-1.7")['reason'], "pdf_signature")
         with self.assertRaises(ValueError):
@@ -755,6 +755,51 @@ VERSION:102
             "bank.data", b"OFXHEADER:100\nDATA:OFXSGML\n<OFX>")
         self.assertEqual(details["format"], "ofx")
         self.assertEqual(details["reason"], "ofx_signature")
+
+    def test_format_recognition_uses_content_for_unknown_extensions_and_flags_uncertainty(self):
+        inbox = ImportInbox()
+        csv_content = b"date,amount\n2026-12-01,-4.25\n"
+        details = inbox.recognize_format_details("statement.data", csv_content)
+        self.assertEqual(details["format"], "csv")
+        self.assertTrue(details["review_required"])
+        self.assertEqual(details["confidence"], "content")
+        self.assertEqual(inbox.recognize_format("bank.csv", b"<OFX><BANKMSGSRSV1>"), "ofx")
+
+    def test_format_recognition_identifies_qif_iif_and_clipboard_contents(self):
+        inbox = ImportInbox()
+        self.assertEqual(inbox.recognize_format("legacy.data", b"!Type:Bank\nD12/01/2026\nT-5.00\n^"),
+                         "qif")
+        self.assertEqual(inbox.recognize_format("export.data", b"!TRNS\tDATE\tAMOUNT\nTRNS\t2026-12-01\t-5.00"),
+                         "iif")
+        clipboard = inbox.recognize_format_details("paste.data", b"date\tamount\n2026-12-01\t-5.00")
+        self.assertEqual(clipboard["format"], "clipboard")
+        self.assertTrue(clipboard["review_required"])
+
+    def test_incorrect_or_unverified_extension_requires_manual_review(self):
+        details = ImportInbox().recognize_format_details("bank.csv", b"date,amount\n")
+        self.assertEqual(details["confidence"], "extension")
+        self.assertEqual(details["score"], 0.65)
+        self.assertTrue(details["review_required"])
+
+    def test_import_content_retains_recognition_evidence(self):
+        batch = ImportInbox().import_content(
+            "statement.data", b"date,amount\n2026-12-01,-4.25\n")
+        self.assertEqual(batch.recognition["format"], "csv")
+        self.assertTrue(batch.recognition["review_required"])
+
+    def test_import_content_routes_semicolon_csv_using_detected_delimiter(self):
+        batch = ImportInbox().import_content(
+            "bank.csv", b"date;amount\n2026-12-01;-4.25\n")
+        self.assertEqual(batch.recognition["delimiter"], ";")
+        self.assertEqual(batch.rows[0].values["amount"], "-4.25")
+
+    def test_import_recognition_evidence_survives_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "import-batches.sqlite"
+            inbox = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            batch = inbox.import_content("statement.data", b"date,amount\n2026-12-01,-4.25\n")
+            restarted = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            self.assertEqual(restarted.batches[0].recognition, batch.recognition)
 
     def test_import_content_routes_recognized_files_into_review(self):
         inbox = ImportInbox()

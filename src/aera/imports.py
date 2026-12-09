@@ -62,11 +62,16 @@ class ImportBatch:
     rows: tuple[ImportRow, ...]
     status: ImportStatus
     original_source_hash: str | None = None
+    recognition: MappingProxyType | None = None
 
     def __post_init__(self):
         if not isinstance(self.rows, (tuple, list)):
             raise ValueError("Import batch rows must be a sequence.")
         object.__setattr__(self, "rows", tuple(self.rows))
+        if self.recognition is not None:
+            if not isinstance(self.recognition, Mapping):
+                raise ValueError("Import recognition evidence must be a mapping.")
+            object.__setattr__(self, "recognition", _freeze_value(self.recognition))
 
 
 @dataclass(frozen=True)
@@ -169,6 +174,7 @@ class SQLiteImportBatchStore:
                            "captured_at": batch.source.captured_at.isoformat(),
                            "availability": batch.source.availability.value, "reason": batch.source.reason},
                 "status": batch.status.value, "original_source_hash": batch.original_source_hash,
+                "recognition": dict(batch.recognition) if batch.recognition is not None else None,
                 "rows": [{"row_number": row.row_number, "values": dict(row.values),
                           "row_hash": row.row_hash} for row in batch.rows]}
 
@@ -201,7 +207,7 @@ class SQLiteImportBatchStore:
                 if any(row.row_hash != _row_hash(row.row_number, row.values) for row in rows):
                     raise ValueError("Durable import row failed its integrity check.")
                 restored.append(ImportBatch(source, rows, ImportStatus(raw["status"]),
-                                            raw["original_source_hash"]))
+                                            raw["original_source_hash"], raw.get("recognition")))
             restored_decisions = []
             for source_hash, row_hash, digest, payload in decisions:
                 raw = json.loads(payload)
@@ -902,32 +908,83 @@ class ImportInbox:
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes):
             raise ValueError("A source name and byte content are required.")
         suffix = source_name.lower().rsplit(".", 1)[-1] if "." in source_name else ""
-        if suffix in {"csv", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf"}:
-            return {"format": suffix, "confidence": "extension", "score": 0.95,
-                    "reason": "filename_extension"}
+        supported = {"csv", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf", "clipboard"}
+
+        def result(format_name, confidence, score, reason, **details):
+            return {"format": format_name, "confidence": confidence, "score": score,
+                    "reason": reason, "review_required": score < 0.9, **details}
+
         if content.startswith(b"%PDF-"):
-            return {"format": "pdf", "confidence": "signature", "score": 0.99,
-                    "reason": "pdf_signature"}
-        normalized_content = content.lstrip().upper()
-        if (normalized_content.startswith(b"<OFX") or
-                normalized_content.startswith(b"OFXHEADER:")):
-            return {"format": "ofx", "confidence": "signature", "score": 0.99,
-                    "reason": "ofx_signature"}
-        raise ValueError("Import format could not be recognized.")
+            return result("pdf", "signature", 0.99, "pdf_signature")
+        try:
+            with ZipFile(BytesIO(content)) as archive:
+                names = set(archive.namelist())
+                if {"[Content_Types].xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml"} <= names:
+                    return result("xlsx", "signature", 0.99, "xlsx_package_signature")
+        except (BadZipFile, OSError):
+            pass
+        normalized = content.lstrip(b"\xef\xbb\xbf \t\r\n").upper()
+        if normalized.startswith(b"<OFX") or normalized.startswith(b"OFXHEADER:"):
+            if suffix in {"qbo", "qfx"}:
+                return result(suffix, "signature", 0.99, "ofx_signature_extension_variant")
+            return result("ofx", "signature", 0.99, "ofx_signature")
+        signature_content = content.lstrip(b"\xef\xbb\xbf \t\r\n")
+        if re.match(rb"(?im)^!TYPE\s*:\s*(BANK|CASH|CCARD|INVESTMENT)\b", signature_content):
+            return result("qif", "signature", 0.98, "qif_type_header")
+        first_line = next((line for line in signature_content.splitlines() if line.strip()), b"")
+        if first_line.upper().startswith(b"!TRNS\t"):
+            return result("iif", "signature", 0.98, "iif_transaction_header")
+        if suffix in {"clipboard", "tsv"}:
+            return result("clipboard", "extension", 0.75, "tabular_extension_unverified")
+        try:
+            sample = content[:65536].decode("utf-8-sig")
+            sniffed = csv.Sniffer().sniff(sample, delimiters=",;\t")
+            rows = []
+            for row in csv.reader(io.StringIO(sample), sniffed, strict=True):
+                if row and any(value.strip() for value in row):
+                    rows.append(row)
+                if len(rows) >= 12:
+                    break
+            if len(rows) >= 2 and len(rows[0]) > 1 and all(
+                    len(row) == len(rows[0]) for row in rows[1:]):
+                tabular_format = "clipboard" if sniffed.delimiter == "\t" else "csv"
+                if suffix == tabular_format:
+                    return result(tabular_format, "content", 0.99, "extension_content_match",
+                                  **({"delimiter": sniffed.delimiter} if tabular_format == "csv" else {}))
+                if suffix in {"", "data", "txt", "bin"}:
+                    return result(tabular_format, "content", 0.84, "structured_delimited_text",
+                                  **({"delimiter": sniffed.delimiter} if tabular_format == "csv" else {}))
+                return result(tabular_format, "content", 0.82, "content_extension_mismatch",
+                              **({"delimiter": sniffed.delimiter} if tabular_format == "csv" else {}))
+        except (UnicodeDecodeError, csv.Error):
+            pass
+        if suffix in supported:
+            return result(suffix, "extension", 0.65, "filename_extension_unverified")
+        raise ValueError("Import format could not be recognized from its contents or filename.")
 
     def import_content(self, source_name, content):
         """Recognize and route a file import into the review-only inbox."""
-        format_name = self.recognize_format_details(source_name, content)["format"]
+        recognition = self.recognize_format_details(source_name, content)
+        format_name = recognition["format"]
+        if format_name == "clipboard":
+            text = content.decode("utf-8-sig")
+            batch = self.import_clipboard(source_name, text)
+            return self._replace_last_batch(replace(batch, recognition=recognition))
         if format_name in {"xlsx", "pdf"}:
-            return getattr(self, f"import_{format_name}")(source_name, content)
+            batch = getattr(self, f"import_{format_name}")(source_name, content)
+            return self._replace_last_batch(replace(batch, recognition=recognition))
         try:
-            text = content.decode("utf-8")
+            text = content.decode("utf-8-sig")
         except (AttributeError, UnicodeDecodeError) as error:
             raise ValueError("Text import content must be valid UTF-8 bytes.") from error
         importer = getattr(self, f"import_{format_name}", None)
         if importer is None:
             raise ValueError(f"Import format {format_name} is not supported.")
-        return importer(source_name, text)
+        if format_name == "csv":
+            batch = importer(source_name, text, delimiter=recognition.get("delimiter", ","))
+        else:
+            batch = importer(source_name, text)
+        return self._replace_last_batch(replace(batch, recognition=recognition))
 
     def save_mapping(self, name, mapping):
         if not isinstance(name, str) or not name.strip() or not isinstance(mapping, dict) or not mapping:
@@ -1163,11 +1220,13 @@ class ImportInbox:
     def reversals(self):
         return tuple(MappingProxyType(dict(reversal)) for reversal in self._reversals)
 
-    def import_csv(self, source_name: str, text: str) -> ImportBatch:
+    def import_csv(self, source_name: str, text: str, *, delimiter=",") -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip():
             raise ValueError("A source name is required.")
         if not isinstance(text, str) or not text:
             raise ValueError("CSV content is required.")
+        if not isinstance(delimiter, str) or len(delimiter) != 1 or delimiter in "\r\n\"":
+            raise ValueError("CSV delimiter must be one valid character.")
         source_digest = content_hash(text)
         source = SourceRecord(source_name.strip(), "csv", source_digest,
                               datetime.now(timezone.utc), Availability.AVAILABLE)
@@ -1175,7 +1234,7 @@ class ImportInbox:
         if status is not None:
             batch = ImportBatch(source, (), status)
             return self._append_batch(batch)
-        reader = csv.DictReader(io.StringIO(text, newline=""))
+        reader = csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter)
         if not reader.fieldnames or any(not field for field in reader.fieldnames):
             raise ValueError("CSV must contain a nonempty header row.")
         rows = []
