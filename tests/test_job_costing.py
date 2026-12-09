@@ -109,3 +109,30 @@ class JobCostingTests(unittest.TestCase):
                                 period_end=date(2026, 2, 28))
         self.assertEqual(result["open_commitment_total"], "100")
         self.assertEqual(result["commitment_source_ids"], ("po-source-1",))
+    def test_job_summary_compares_actual_cost_to_reviewed_cost_code_budgets(self):
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1200.00", "700.00", "estimate-1")
+        book.record_cost_budget("job-1", "materials", "400.00", "budget-materials")
+        book.record_cost_budget("job-1", "labor", "250.00", "budget-labor")
+        postings = (
+            SourcePosting("materials", "EXPENSE", "450.00", date(2026, 2, 3), "materials-bill", "accrual",
+                          dimensions={"project": "job-1", "cost_code": "materials"}),
+            SourcePosting("labor", "EXPENSE", "150.00", date(2026, 2, 4), "labor-payroll", "accrual",
+                          dimensions={"project": "job-1", "cost_code": "labor"}),
+        )
+        result = book.summarize("job-1", postings, basis="accrual",
+                                period_start=date(2026, 2, 1), period_end=date(2026, 2, 28))
+        self.assertEqual(result["estimated_cost_by_code"], {
+            "labor": "250.00", "materials": "400.00", "uncoded": "50.00"})
+        self.assertEqual(result["cost_variance_by_code"], {
+            "labor": "100.00", "materials": "-50.00", "uncoded": "50.00"})
+        self.assertEqual(result["budget_source_ids"], ("budget-labor", "budget-materials"))
+
+    def test_cost_code_budgets_cannot_exceed_the_job_estimate_or_reuse_sources(self):
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1000", "100", "estimate-1")
+        book.record_cost_budget("job-1", "materials", "80", "budget-1")
+        with self.assertRaises(JobCostingError):
+            book.record_cost_budget("job-1", "labor", "21", "budget-2")
+        with self.assertRaises(JobCostingError):
+            book.record_cost_budget("job-1", "labor", "10", "budget-1")

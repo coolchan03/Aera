@@ -42,6 +42,7 @@ class JobCostBook:
     def __init__(self):
         self._jobs = {}
         self._sources = set()
+        self._cost_budgets = {}
         self._commitments = {}
         self._billing_events = {}
 
@@ -58,6 +59,26 @@ class JobCostBook:
         self._jobs[key] = estimate
         self._sources.add(source)
         return estimate
+
+    def record_cost_budget(self, job_id, cost_code, amount, source_id):
+        values = (job_id, cost_code, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise JobCostingError("Job, cost code, and budget source IDs are required.")
+        job_key, code, source = (value.strip() for value in values)
+        if job_key not in self._jobs:
+            raise JobCostingError("Cost budget must reference a known job.")
+        job_budgets = self._cost_budgets.get(job_key, {})
+        if code in job_budgets or source in self._sources:
+            raise JobCostingError("Cost code budget or source ID already exists.")
+        value = _amount(amount, "Cost code budget")
+        estimate = Decimal(self._jobs[job_key].estimated_cost)
+        current_total = sum((entry["amount"] for entry in job_budgets.values()), Decimal("0"))
+        if current_total + value > estimate:
+            raise JobCostingError("Cost code budgets cannot exceed the job estimated cost.")
+        self._cost_budgets.setdefault(job_key, {})[code] = {"amount": value, "source_id": source}
+        self._sources.add(source)
+        return MappingProxyType({"job_id": job_key, "cost_code": code,
+                                 "amount": _format(value), "source_id": source})
 
     def record_commitment(self, commitment_id, job_id, cost_code, amount, source_id, *, committed_on):
         values = (commitment_id, job_id, cost_code, source_id)
@@ -167,6 +188,22 @@ class JobCostBook:
         actual_profit = revenue - cost
         open_commitment_total = sum(open_commitments.values(), Decimal("0"))
         projected_cost = cost + open_commitment_total
+        budget_rows = self._cost_budgets.get(estimate.job_id, {})
+        estimated_by_code = {code: entry["amount"] for code, entry in budget_rows.items()}
+        budgeted_total = sum(estimated_by_code.values(), Decimal("0"))
+        residual_estimate = Decimal(estimate.estimated_cost) - budgeted_total
+        if residual_estimate:
+            estimated_by_code["uncoded"] = estimated_by_code.get("uncoded", Decimal("0")) + residual_estimate
+        variance_codes = set(estimated_by_code) | set(costs_by_code) | set(open_commitments)
+        cost_variance_by_code = {
+            code: estimated_by_code.get(code, Decimal("0")) - costs_by_code.get(code, Decimal("0"))
+            for code in variance_codes
+        }
+        projected_variance_by_code = {
+            code: estimated_by_code.get(code, Decimal("0")) - costs_by_code.get(code, Decimal("0")) -
+                  open_commitments.get(code, Decimal("0"))
+            for code in variance_codes
+        }
         return MappingProxyType({
             "job_id": estimate.job_id,
             "customer_id": estimate.customer_id,
@@ -180,6 +217,13 @@ class JobCostBook:
             "estimated_cost": estimate.estimated_cost,
             "actual_cost": _format(cost),
             "cost_variance": _format(Decimal(estimate.estimated_cost) - cost),
+            "estimated_cost_by_code": MappingProxyType({key: _format(value)
+                                                          for key, value in sorted(estimated_by_code.items())}),
+            "cost_variance_by_code": MappingProxyType({key: _format(value)
+                                                         for key, value in sorted(cost_variance_by_code.items())}),
+            "projected_cost_variance_by_code": MappingProxyType({key: _format(value)
+                                                                  for key, value in sorted(projected_variance_by_code.items())}),
+            "budget_source_ids": tuple(sorted(entry["source_id"] for entry in budget_rows.values())),
             "open_commitment_total": _format(open_commitment_total),
             "projected_cost": _format(projected_cost),
             "projected_cost_variance": _format(Decimal(estimate.estimated_cost) - projected_cost),
