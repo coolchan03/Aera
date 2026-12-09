@@ -247,9 +247,10 @@ production workflow and applicable acceptance gate are verified and recorded.
   Partial source-backed reports, package export/receipts, configured
   effective-dated due-date calendars, source-backed closure-date rollover,
   sourced item-to-code assignments in the durable inventory catalog, and an
-  optional invoice consistency check are recorded in `PROGRESS.md`; automatic
-  catalog workflow integration, supported tax codes/exemptions, official
-  filing integrations, complete jurisdiction holiday calendars and ledger
+  optional invoice consistency check plus reviewed sales-tax-payment journal
+  routing are recorded in `PROGRESS.md`; durable tax-book recovery, complete
+  return-map coverage, supported tax codes/exemptions, official filing
+  integrations, complete jurisdiction holiday calendars and full ledger
   tie-out remain open.
 
 ### Reports, dashboards, budgets and forecasts — M10–M12, M19, M21

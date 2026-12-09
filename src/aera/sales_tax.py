@@ -622,10 +622,10 @@ class SalesTaxBook:
                                  "period": summary["period"], "sha256": digest,
                                  "content": content})
 
-    def record_filing_receipt(self, package, *, action, receipt_id, actor,
-                              occurred_on, approved, amount=None,
-                              external_reference=None):
-        """Retain user-approved evidence of external submission or tax payment."""
+    def validate_filing_receipt(self, package, *, action, receipt_id, actor,
+                                occurred_on, approved, amount=None,
+                                external_reference=None, ledger_command_id=None):
+        """Validate a filing receipt without changing the tax book."""
         if approved is not True:
             raise TaxRuleError("Recording a filing receipt requires explicit user approval.")
         if not isinstance(package, MappingProxyType) or set(package) != {
@@ -643,6 +643,10 @@ class SalesTaxBook:
         if external_reference is not None and (not isinstance(external_reference, str) or
                                                not external_reference.strip()):
             raise TaxRuleError("External receipt reference must be nonempty when supplied.")
+        if ledger_command_id is not None and (
+                action != "payment" or not isinstance(ledger_command_id, str)
+                or not ledger_command_id.strip()):
+            raise TaxRuleError("A native ledger command can be attached only to a tax payment receipt.")
         receipt_key = receipt_id.strip()
         prior = self._filing_receipt_sources.get(receipt_key)
         record = {"receipt_id": receipt_key, "action": action,
@@ -662,16 +666,59 @@ class SalesTaxBook:
         else:
             if package["sha256"] not in self._filing_receipts:
                 raise TaxRuleError("A submission receipt is required before recording payment.")
-            paid = _decimal(amount, "Tax payment")
-            if paid == 0 or paid.quantize(Decimal("0.01")) != paid:
-                raise TaxRuleError("Tax payment must be positive and use cent precision.")
+            normalized_amount = self.normalize_payment_amount(amount)
+            paid = Decimal(normalized_amount)
             liability = Decimal(self.filing_summary(package["jurisdiction"], package["period"])["total_tax_due"])
             prior_paid = sum((Decimal(item["amount"]) for item in self._filing_receipts[package["sha256"]]
                               if item["action"] == "payment" and item["receipt_id"] != receipt_key), Decimal("0"))
             if prior_paid + paid > liability:
                 raise TaxRuleError("Recorded tax payments cannot exceed the package liability.")
-            record["amount"] = format(paid, ".2f")
+            record["amount"] = normalized_amount
             record["status"] = "paid" if prior_paid + paid == liability else "partially_paid"
+        if ledger_command_id is not None:
+            record["ledger_command_id"] = ledger_command_id.strip()
+        if prior is not None:
+            prior_record = dict(prior["record"])
+            for field in ("ledger_generation", "ledger_payload_hash", "ledger_transaction_id"):
+                prior_record.pop(field, None)
+            if prior_record != record:
+                raise TaxRuleError("Filing receipt ID was reused with changed details.")
+        return MappingProxyType(record)
+
+    @staticmethod
+    def normalize_payment_amount(amount):
+        paid = _decimal(amount, "Tax payment")
+        if paid == 0 or paid.quantize(Decimal("0.01")) != paid:
+            raise TaxRuleError("Tax payment must be positive and use cent precision.")
+        return format(paid, ".2f")
+
+    def record_filing_receipt(self, package, *, action, receipt_id, actor,
+                              occurred_on, approved, amount=None,
+                              external_reference=None, ledger_receipt=None):
+        """Retain approved filing evidence and an optional matching Aera posting receipt."""
+        ledger_command_id = None
+        if ledger_receipt is not None:
+            from .storage import Receipt
+            if not isinstance(ledger_receipt, Receipt):
+                raise TaxRuleError("A native company posting receipt is required.")
+            ledger_command_id = ledger_receipt.command_id
+            if (type(ledger_receipt.generation) is not int or ledger_receipt.generation < 1
+                    or not isinstance(ledger_receipt.payload_hash, str)
+                    or len(ledger_receipt.payload_hash) != 64
+                    or not isinstance(ledger_receipt.native_transaction_id, str)
+                    or not ledger_receipt.native_transaction_id.strip()):
+                raise TaxRuleError("Native tax-payment posting receipt is invalid.")
+        receipt = self.validate_filing_receipt(
+            package, action=action, receipt_id=receipt_id, actor=actor,
+            occurred_on=occurred_on, approved=approved, amount=amount,
+            external_reference=external_reference, ledger_command_id=ledger_command_id)
+        receipt_key = receipt["receipt_id"]
+        prior = self._filing_receipt_sources.get(receipt_key)
+        record = dict(receipt)
+        if ledger_receipt is not None:
+            record.update({"ledger_generation": ledger_receipt.generation,
+                           "ledger_payload_hash": ledger_receipt.payload_hash,
+                           "ledger_transaction_id": ledger_receipt.native_transaction_id})
         receipt_digest = hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True,
                                                    separators=(",", ":")).encode("utf-8")).hexdigest()
         if prior is not None:

@@ -1,9 +1,11 @@
 """Company workflows sharing one validation and native publication boundary."""
 from dataclasses import asdict, dataclass
+from datetime import date
 from pathlib import Path
 import re
 import sqlite3
-from uuid import UUID, uuid4
+from types import MappingProxyType
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from .models import PostingCommand, SplitInput
 from .storage import CompanyStore, RevisionConflict
@@ -433,6 +435,76 @@ class CompanyService:
             f"vendor-payment:{settlement_source_id}", command, receipt,
             request_hash=validated.request_hash, event_type="vendor_payment",
             payment_id=settlement_source_id)
+        return receipt
+
+    def post_sales_tax_payment(self, path, sales_tax_book, package, *, receipt_id,
+                               amount, occurred_on, posted_on, bank_account_id,
+                               tax_payable_account_id, expected_generation, actor,
+                               approved=False, external_reference=None,
+                               encryption_password=None, permissions=None):
+        """Post a reviewed sales-tax remittance and retain its ledger receipt."""
+        from .sales_tax import SalesTaxBook, TaxRuleError
+        if not isinstance(sales_tax_book, SalesTaxBook):
+            raise ValueError("Sales-tax payment requires a SalesTaxBook.")
+        _post_authority(approved, actor, expected_generation)
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if snapshot.metadata["currency"] != "USD":
+            raise ValueError("Sales-tax ledger payments currently require a USD company.")
+        if permissions is not None:
+            permissions.authorize("post_journal", company_id=company_id)
+            if permissions.user_id != actor.strip():
+                raise PermissionError("Posting actor must match the authenticated user.")
+        if (not isinstance(posted_on, str) or len(posted_on) != 10
+                or not all(isinstance(value, str) and value.strip()
+                           for value in (bank_account_id, tax_payable_account_id))):
+            raise ValueError("Sales-tax payment date and ledger accounts are required.")
+        try:
+            if date.fromisoformat(posted_on).isoformat() != posted_on:
+                raise ValueError
+        except ValueError as error:
+            raise ValueError("Sales-tax payment posting date must use YYYY-MM-DD.") from error
+        if not isinstance(receipt_id, str) or not receipt_id.strip():
+            raise ValueError("Sales-tax receipt ID is required.")
+        if not isinstance(package, MappingProxyType):
+            raise ValueError("A generated sales-tax filing package is required.")
+        package_hash = package.get("sha256")
+        if not isinstance(package_hash, str) or not package_hash.strip():
+            raise ValueError("A generated sales-tax filing package is required.")
+        try:
+            normalized_amount = sales_tax_book.normalize_payment_amount(amount)
+        except TaxRuleError as error:
+            raise ValueError("Sales-tax payment amount is invalid.") from error
+        identity = "|".join((company_id, package_hash, receipt_id.strip(),
+                             normalized_amount, posted_on, bank_account_id.strip(),
+                             tax_payable_account_id.strip()))
+        command_id = str(uuid5(NAMESPACE_URL, "aera-sales-tax-payment:" + identity))
+        try:
+            proposed = sales_tax_book.validate_filing_receipt(
+                package, action="payment", receipt_id=receipt_id, actor=actor,
+                occurred_on=occurred_on, approved=approved, amount=amount,
+                external_reference=external_reference, ledger_command_id=command_id)
+        except TaxRuleError as error:
+            raise ValueError("Sales-tax payment receipt conflicts with a prior payment.") from error
+        memo = f"Sales tax {package['jurisdiction']} {package['period']} ({package['sha256']})"
+        command = PostingCommand(
+            command_id, company_id, posted_on, "USD",
+            f"Sales tax payment {package['jurisdiction']} {package['period']}",
+            (SplitInput(tax_payable_account_id, proposed["amount"], memo),
+             SplitInput(bank_account_id, "-" + proposed["amount"], memo)))
+        self.validate(path, command, encryption_password=encryption_password,
+                      permissions=permissions)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        try:
+            sales_tax_book.record_filing_receipt(
+                package, action="payment", receipt_id=receipt_id, actor=actor,
+                occurred_on=occurred_on, approved=approved, amount=amount,
+                external_reference=external_reference, ledger_receipt=receipt)
+        except TaxRuleError as error:
+            raise ValueError("Ledger payment posted, but its tax-book receipt needs recovery.") from error
         return receipt
 
     def post(self, path, command, *, expected_generation, actor, approved=False,

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 reviewed sales-tax remittance posting
+
+`CompanyService.post_sales_tax_payment` now validates that the filing package is current, a submission receipt exists, and cumulative remittances do not exceed the package liability, then posts a balanced sales-tax-payable/bank journal after explicit approval. A deterministic command ID makes retries return the same company receipt; the tax filing record retains the associated command and native transaction IDs, including recovery after an interrupted tax-book receipt write. Sales-tax/company suites pass **65 tests**; full regression passes **817 tests with one native GnuCash acceptance test skipped**. This orchestration is covered by a test engine, not native GnuCash acceptance; the tax book is not yet durable, and complete return maps, durable recovery, reconciliation and e-filing remain open.
+
 ## 2026-12-09 renewable bank-feed worker leases
 
 The SQLite bank-feed scheduler now renews a live worker claim every five minutes while a provider sync runs; renewal is fenced by worker token and refuses expired or replaced claims. This prevents normal long syncs from becoming claimable by a second worker during execution, while abandoned workers remain recoverable after lease expiry. Scheduler-focused tests pass **11 tests**; full regression passes **816 tests with one native GnuCash acceptance test skipped**. Persistent service supervision, provider-specific recovery, and end-to-end server operation remain open.

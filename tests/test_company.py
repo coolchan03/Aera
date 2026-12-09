@@ -594,5 +594,59 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertFalse(target.exists())
         self.assertEqual(list(stage.iterdir()), [])
 
+    def test_sales_tax_payment_posts_to_ledger_and_records_idempotent_receipt(self):
+        from datetime import date
+        from aera.sales_tax import SalesTaxBook
+
+        class SalesTaxPaymentEngine(WorkflowOnlyEngine):
+            def __init__(self):
+                self.commands = []
+
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "BANK"),
+                    AccountView("b" * 32, identity, "USD", 100, "LIABILITY"),
+                ))
+
+            def post(self, payload, metadata, posting):
+                self.commands.append(posting)
+                return super().post(payload, metadata, posting)
+
+        engine = SalesTaxPaymentEngine()
+        self.path = Path(self.folder.name) / "SalesTaxPayment.aera"
+        self.service = CompanyService(engine)
+        self.store = self.service.create(self.path, name="Synthetic tax remittance")
+        tax = SalesTaxBook()
+        tax.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "tax-rate-source")
+        result = tax.calculate("TX", "100.00", date(2026, 11, 15))
+        tax.record_activity("sale-1", "2026-11", result, "invoice-1")
+        package = tax.filing_package("TX", "2026-11")
+        tax.record_filing_receipt(package, action="submitted", receipt_id="submission-1",
+                                  actor="tax-user", occurred_on=date(2026, 12, 1),
+                                  approved=True, external_reference="state-confirmation")
+        args = dict(receipt_id="payment-1", amount="8.25", occurred_on=date(2026, 12, 2),
+                    posted_on="2026-12-02", bank_account_id="a" * 32,
+                    tax_payable_account_id="b" * 32, expected_generation=0,
+                    actor="tax-user", approved=True)
+
+        from unittest.mock import patch
+        from aera.sales_tax import TaxRuleError
+        with patch.object(tax, "record_filing_receipt", side_effect=TaxRuleError("simulated save interruption")):
+            with self.assertRaisesRegex(ValueError, "needs recovery"):
+                self.service.post_sales_tax_payment(self.path, tax, package, **args)
+        receipt = self.service.post_sales_tax_payment(self.path, tax, package, **args)
+        replay = self.service.post_sales_tax_payment(self.path, tax, package, **args)
+
+        self.assertEqual(receipt, replay)
+        self.assertEqual(receipt.generation, 1)
+        self.assertEqual(len(engine.commands), 1)
+        self.assertEqual(tuple(split.value_minor for split in engine.commands[0].splits),
+                         (825, -825))
+        payment = next(item for item in tax.filing_receipts if item["receipt_id"] == "payment-1")
+        self.assertEqual(payment["ledger_command_id"], receipt.command_id)
+        self.assertEqual(payment["ledger_transaction_id"], receipt.native_transaction_id)
+
 if __name__ == "__main__":
     unittest.main()
