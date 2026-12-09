@@ -2,7 +2,9 @@
 from dataclasses import dataclass, replace
 from enum import Enum
 import csv
+from html import unescape
 import io
+import re
 import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 from io import BytesIO
@@ -368,23 +370,33 @@ class ImportInbox:
             batch = ImportBatch(source, (), status)
             self._batches.append(batch)
             return batch
-        try:
-            root = ET.fromstring(text)
-        except ET.ParseError as error:
-            raise ValueError("OFX XML is malformed.") from error
         rows = []
-        for number, transaction in enumerate(root.iter(), start=1):
-            if transaction.tag.upper().split("}")[-1] != "STMTTRN":
-                continue
-            fields = {}
-            for child in transaction:
-                fields[child.tag.upper().split("}")[-1].lower()] = (child.text or "").strip()
+
+        def add_transaction(fields, number):
             if not fields.get("fitid") or not fields.get("dtposted") or not fields.get("trnamt"):
                 raise ValueError("OFX transaction requires FITID, DTPOSTED, and TRNAMT.")
             fields["date"] = fields["dtposted"][:8]
             fields["amount"] = fields["trnamt"]
             values = MappingProxyType(fields)
             rows.append(ImportRow(number, values, _row_hash(number, values)))
+
+        try:
+            root = ET.fromstring(text)
+        except ET.ParseError:
+            transactions = re.finditer(r"(?is)<STMTTRN\b[^>]*>(.*?)</STMTTRN\s*>", text)
+            for number, transaction in enumerate(transactions, start=1):
+                fields = {name.lower(): unescape(value.strip())
+                          for name, value in re.findall(
+                              r"(?im)<([A-Z][A-Z0-9]*)\s*>\s*([^<\r\n]*)", transaction.group(1))}
+                add_transaction(fields, number)
+        else:
+            for number, transaction in enumerate(root.iter(), start=1):
+                if transaction.tag.upper().split("}")[-1] != "STMTTRN":
+                    continue
+                fields = {}
+                for child in transaction:
+                    fields[child.tag.upper().split("}")[-1].lower()] = (child.text or "").strip()
+                add_transaction(fields, number)
         if not rows:
             raise ValueError("OFX contains no bank transactions.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)

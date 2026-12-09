@@ -236,6 +236,22 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(batch.source.source_type, "ofx")
         self.assertEqual(batch.rows[0].values["fitid"], "fit-1")
 
+    def test_ofx_sgml_import_retains_unclosed_field_values(self):
+        batch = ImportInbox().import_ofx("bank.ofx", """OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+<OFX>
+<BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNTYPE>DEBIT
+<DTPOSTED>20261201120000
+<TRNAMT>-4.25
+<FITID>fit-sgml
+<NAME>Coffee &amp; Tea
+</STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>""")
+
+        self.assertEqual(batch.rows[0].values["fitid"], "fit-sgml")
+        self.assertEqual(batch.rows[0].values["name"], "Coffee & Tea")
+
     def test_iif_import_retains_transaction_rows_for_review(self):
         inbox = ImportInbox()
         batch = inbox.import_iif("journal.iif", "!TRNS\tTRNSTYPE\tDATE\tACCNT\tAMOUNT\n"
