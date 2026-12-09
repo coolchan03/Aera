@@ -235,7 +235,11 @@ class ImportInbox:
             rows.append(ImportRow(row.row_number, MappingProxyType(values),
                                   _row_hash(row.row_number, values)))
         mapped_rows = tuple(rows)
-        mapped_hash = content_hash([dict(row.values) for row in mapped_rows])
+        mapped_hash = content_hash({
+            "source_content_hash": batch.source.content_hash,
+            "mapping_name": mapping_key,
+            "rows": [dict(row.values) for row in mapped_rows],
+        })
         existing = next((item for item in self._batches
                          if item.source.content_hash == mapped_hash), None)
         if existing is not None:

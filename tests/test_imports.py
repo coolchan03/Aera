@@ -149,6 +149,21 @@ class ImportInboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inbox.save_mapping("ambiguous", {" amount ": "AMT", "amount": "DATE"})
 
+    def test_saved_mapping_does_not_merge_distinct_source_provenance(self):
+        inbox = ImportInbox()
+        first = inbox.import_csv("first.csv", "DATE,AMT,NOTE\n2026-12-01,4.25,one\n")
+        second = inbox.import_csv("second.csv", "DATE,AMT,NOTE\n2026-12-01,4.25,two\n")
+        inbox.save_mapping("bank-basic", {"date": "DATE", "amount": "AMT"})
+
+        mapped_first = inbox.apply_mapping(first.source.content_hash, "bank-basic")
+        mapped_second = inbox.apply_mapping(second.source.content_hash, "bank-basic")
+
+        self.assertNotEqual(mapped_first.source.content_hash, mapped_second.source.content_hash)
+        self.assertEqual(mapped_first.source.source_id,
+                         f"{first.source.source_id}:mapping:bank-basic")
+        self.assertEqual(mapped_second.source.source_id,
+                         f"{second.source.source_id}:mapping:bank-basic")
+
     def test_batch_reversal_is_actor_attributed_and_preserves_original_rows(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,-4.25\n")
