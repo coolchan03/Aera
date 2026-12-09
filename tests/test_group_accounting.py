@@ -102,6 +102,19 @@ class GroupAccountingTests(unittest.TestCase):
              "source_id": "source-a"},))
         self.assertEqual(entries[0].entry_id, "ic-1")
 
+    def test_elimination_reversal_preserves_original_and_provenance(self):
+        book = GroupAccountingBook()
+        book.consolidate(
+            {"entity-a": {"cash": "100.00"}},
+            ({"account": "cash", "amount": "10.00", "source_id": "elim-1", "approved": True},))
+        reversal = book.reverse_elimination("elim-1", "elim-reversal-1")
+        self.assertEqual(reversal["source_id"], "elim-1")
+        self.assertEqual(reversal["reversal_source_id"], "elim-reversal-1")
+        self.assertEqual(book.elimination_history[0]["source_id"], "elim-1")
+        self.assertEqual(book.elimination_reversals[0]["amount"], "10.00")
+        with self.assertRaises(GroupAccountingError):
+            book.reverse_elimination("elim-1", "elim-reversal-2")
+
     def test_elimination_history_is_immutable(self):
         book = GroupAccountingBook()
         book.consolidate(

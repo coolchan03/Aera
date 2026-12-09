@@ -47,6 +47,7 @@ class GroupAccountingBook:
         self._reconciled_entries = set()
         self._reconciliations = []
         self._eliminations = []
+        self._elimination_reversals = {}
 
     @property
     def entries(self):
@@ -59,6 +60,11 @@ class GroupAccountingBook:
     @property
     def elimination_history(self):
         return tuple(MappingProxyType(dict(item)) for item in self._eliminations)
+
+    @property
+    def elimination_reversals(self):
+        return tuple(MappingProxyType(dict(self._elimination_reversals[key]))
+                     for key in sorted(self._elimination_reversals))
 
     @staticmethod
     def _entry_key(entry_id):
@@ -181,3 +187,22 @@ class GroupAccountingBook:
             "eliminations": tuple(normalized_eliminations),
             "entities": tuple(sorted(entity_spellings)),
         })
+
+    def reverse_elimination(self, source_id, reversal_source_id):
+        if (not isinstance(source_id, str) or not source_id.strip() or
+                not isinstance(reversal_source_id, str) or not reversal_source_id.strip()):
+            raise GroupAccountingError("Elimination and reversal source IDs are required.")
+        source_key, reversal_key = source_id.strip(), reversal_source_id.strip()
+        if source_key in self._elimination_reversals:
+            raise GroupAccountingError("Elimination was already reversed.")
+        if source_key not in {item["source_id"] for item in self._eliminations}:
+            raise GroupAccountingError("Elimination was not found.")
+        if reversal_key in self._elimination_sources or reversal_key in self._sources:
+            raise GroupAccountingError("Elimination reversal source ID was already recorded.")
+        original = next(item for item in self._eliminations if item["source_id"] == source_key)
+        reversal = {"account": original["account"], "amount": original["amount"],
+                    "source_id": source_key, "reversal_source_id": reversal_key,
+                    "approved": True}
+        self._elimination_reversals[source_key] = reversal
+        self._elimination_sources.add(reversal_key)
+        return MappingProxyType(dict(reversal))
