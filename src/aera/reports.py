@@ -75,6 +75,7 @@ class SourcePosting:
             raise ReportError("Reporting basis is unsupported.")
         object.__setattr__(self, "account_id", self.account_id.strip())
         object.__setattr__(self, "source_id", self.source_id.strip())
+        object.__setattr__(self, "amount", _fmt(_money(self.amount)))
         if not isinstance(self.dimensions, dict) or any(
                 not isinstance(key, str) or not key.strip() or not isinstance(value, str)
                 for key, value in self.dimensions.items()):

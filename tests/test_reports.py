@@ -189,6 +189,11 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(posting.basis, "cash")
         self.assertEqual(posting.cash_flow_class, "operating")
 
+    def test_source_posting_amount_is_canonicalized(self):
+        posting = SourcePosting("cash", "ASSET", " 1.500 ", date(2026, 1, 1),
+                                "source-1", "cash")
+        self.assertEqual(posting.amount, "1.500")
+
     def test_duplicate_source_postings_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1.00", date(2026, 1, 1), "source-1", "cash"),
                 SourcePosting("cash", "ASSET", "2.00", date(2026, 1, 2), "source-1", "cash"))
