@@ -245,6 +245,30 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.apply_credit("CREDIT-SOURCE", "INV-SOURCE", "1.00", "reversal-source")
 
+    def test_settlement_batch_is_atomic(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-BATCH-SETTLE", "customer-1", "100.00")
+        with self.assertRaises(DocumentError):
+            book.apply_settlements((
+                {"document_id": "INV-BATCH-SETTLE", "amount": "25.00", "source_id": "batch-1"},
+                {"document_id": "INV-BATCH-SETTLE", "amount": "80.00", "source_id": "batch-2"},
+            ))
+        self.assertEqual(book.document_snapshot("INV-BATCH-SETTLE").balance, "100.00")
+        self.assertEqual(book.settlements, ())
+
+    def test_settlement_batch_supports_typed_fees(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-BATCH-TYPES", "customer-1", "100.00")
+        book.apply_settlements((
+            {"document_id": "INV-BATCH-TYPES", "amount": "20.00", "source_id": "deposit-1",
+             "type": "deposit"},
+            {"document_id": "INV-BATCH-TYPES", "amount": "30.00", "source_id": "refund-1",
+             "type": "refund", "fee": "1.25"},
+        ))
+        self.assertEqual(book.document_snapshot("INV-BATCH-TYPES").balance, "50.00")
+        self.assertEqual(tuple(item["type"] for item in book.settlements), ("deposit", "refund"))
+        self.assertEqual(book.settlements[1]["fee"], "1.25")
+
 
 if __name__ == "__main__":
     unittest.main()

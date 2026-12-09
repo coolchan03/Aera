@@ -270,6 +270,43 @@ class ArApBook:
         self._settlement_types[source_id.strip()] = "deposit"
         return document
 
+    def apply_settlements(self, settlements):
+        """Apply payment-like settlements atomically as one import batch."""
+        if not isinstance(settlements, (tuple, list)) or not settlements:
+            raise DocumentError("A nonempty settlement batch is required.")
+        allowed = {"document_id", "amount", "source_id", "fee", "type"}
+        original_documents = {
+            key: Document(document.kind, document.document_id, document.counterparty_id,
+                          document.original_amount, document.balance, document.status,
+                          document.posting_required, document.due_date, document.source_id)
+            for key, document in self._documents.items()
+        }
+        original_payments = list(self._payments)
+        original_fees = dict(self._fees)
+        original_types = dict(self._settlement_types)
+        original_sources = set(self._source_ids)
+        try:
+            results = []
+            for values in settlements:
+                if not isinstance(values, dict) or set(values) - allowed:
+                    raise DocumentError("Batch settlement fields are invalid.")
+                settlement_type = values.get("type", "payment")
+                if settlement_type not in {"payment", "deposit", "refund"}:
+                    raise DocumentError("Batch settlement type is unsupported.")
+                document = self.apply_payment(values.get("document_id"), values.get("amount"),
+                                              values.get("source_id"), fee=values.get("fee", "0.00"))
+                source_key = values["source_id"].strip()
+                self._settlement_types[source_key] = settlement_type
+                results.append(document)
+        except Exception:
+            self._documents = original_documents
+            self._payments = original_payments
+            self._fees = original_fees
+            self._settlement_types = original_types
+            self._source_ids = original_sources
+            raise
+        return tuple(results)
+
     def reverse_settlement(self, source_id, reversal_source_id):
         if not isinstance(source_id, str) or not source_id.strip():
             raise DocumentError("Settlement source ID is required.")
