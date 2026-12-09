@@ -13,6 +13,35 @@ from aera.validation import validate_posting
 
 
 class ArApTests(unittest.TestCase):
+    def test_estimate_conversion_creates_linked_invoice_once_and_preserves_nonposting_source(self):
+        book = ArApBook()
+        estimate = book.add_document("estimate", "EST-CONVERT", "customer-1", "125.00",
+                                     due_date=date(2027, 1, 15), source_id="estimate-source")
+        invoice = book.convert_to_posting_document(
+            "EST-CONVERT", "INV-FROM-EST", source_id="converted-invoice-source")
+        self.assertEqual((invoice.kind, invoice.original_amount, invoice.due_date),
+                         ("invoice", "125.00", date(2027, 1, 15)))
+        self.assertFalse(estimate.posting_required)
+        self.assertEqual(book.conversion_snapshot("EST-CONVERT")["target_document_id"],
+                         "INV-FROM-EST")
+        with self.assertRaises(DocumentError):
+            book.convert_to_posting_document(
+                "EST-CONVERT", "INV-FROM-EST-2", source_id="converted-invoice-source-2")
+
+    def test_purchase_order_conversion_to_bill_preserves_job_dimensions_and_survives_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("purchase_order", "PO-CONVERT", "vendor-1", "80.00",
+                                 source_id="po-source", project_id="job-1", cost_code="materials")
+            bill = book.convert_to_posting_document(
+                "PO-CONVERT", "BILL-FROM-PO", source_id="bill-source")
+            reopened = ArApBook.open(store)
+            self.assertEqual((bill.kind, bill.project_id, bill.cost_code),
+                             ("bill", "job-1", "materials"))
+            self.assertEqual(reopened.conversion_snapshot("PO-CONVERT")["target_document_id"],
+                             "BILL-FROM-PO")
+
     def test_sqlite_ar_ap_store_round_trips_invoice_settlement_and_review_lineage(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")

@@ -166,6 +166,7 @@ class ArApBook:
         self._source_ids = set()
         self._payment_allocations = {}
         self._ledger_receipts = {}
+        self._conversions = {}
         if store is not None:
             saved = store.load(self._book_id)
             if saved is None and not create:
@@ -194,6 +195,7 @@ class ArApBook:
                 "reversals": {key: dict(value) for key, value in self._reversals.items()},
                 "source_ids": sorted(self._source_ids),
                 "ledger_receipts": {key: dict(value) for key, value in self._ledger_receipts.items()},
+                "conversions": {key: dict(value) for key, value in self._conversions.items()},
                 "payment_allocations": {
                     key: {"digest": value["digest"], "receipt": _plain(value["receipt"])}
                     for key, value in self._payment_allocations.items()}}
@@ -201,7 +203,7 @@ class ArApBook:
     def _restore(self, payload):
         expected = {"documents", "payments", "fees", "settlement_types", "review_notes",
                     "reversals", "source_ids", "payment_allocations", "ledger_receipts"}
-        if not isinstance(payload, dict) or set(payload) != expected:
+        if not isinstance(payload, dict) or set(payload) not in (expected, expected | {"conversions"}):
             raise DocumentError("Durable AR/AP snapshot has an unsupported shape.")
         try:
             for value in payload["documents"]:
@@ -234,6 +236,8 @@ class ArApBook:
             self._source_ids = set(payload["source_ids"])
             self._ledger_receipts = {key: dict(value)
                                      for key, value in payload["ledger_receipts"].items()}
+            self._conversions = {key: dict(value)
+                                 for key, value in payload.get("conversions", {}).items()}
             self._payment_allocations = {
                 key: {"digest": value["digest"],
                       "receipt": _freeze(value["receipt"])}
@@ -244,7 +248,8 @@ class ArApBook:
                     set(self._settlement_types) != set(self._fees) or
                     set(self._review_notes) - set(self._documents) or
                     set(self._payment_allocations) - self._source_ids or
-                    any(key != value.get("event_id") for key, value in self._ledger_receipts.items())):
+                    any(key != value.get("event_id") for key, value in self._ledger_receipts.items()) or
+                    any(key != value.get("source_document_id") for key, value in self._conversions.items())):
                 raise ValueError
             used = {document.source_id for document in self._documents.values()
                     if document.source_id is not None}
@@ -294,6 +299,17 @@ class ArApBook:
                         not any(source == key and document_id == value.get("document_id") and amount == value.get("amount")
                                 for document_id, source, amount in self._payments)):
                     raise ValueError
+            for key, value in self._conversions.items():
+                source = self._documents.get(key)
+                target = self._documents.get(value.get("target_document_id"))
+                if (source is None or target is None or source.kind != value.get("source_kind") or
+                        target.kind != value.get("target_kind") or
+                        source.kind not in {"estimate", "purchase_order"} or
+                        target.kind != ("invoice" if source.kind == "estimate" else "bill") or
+                        target.source_id != value.get("source_id") or
+                        source.original_amount != target.original_amount or
+                        source.counterparty_id != target.counterparty_id):
+                    raise ValueError
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise DocumentError("Durable AR/AP snapshot failed semantic validation.") from error
 
@@ -330,6 +346,7 @@ class ArApBook:
             self._source_ids = set()
             self._payment_allocations = {}
             self._ledger_receipts = {}
+            self._conversions = {}
             self._revision = backup[1]
             self._restore(backup[0])
             raise
@@ -337,6 +354,41 @@ class ArApBook:
     def create_document(self, kind, document_id, counterparty_id, amount, **options):
         return self._atomic(lambda: self.add_document(
             kind, document_id, counterparty_id, amount, **options))
+
+    def convert_to_posting_document(self, source_document_id, target_document_id, *,
+                                    source_id, due_date=None):
+        source_key = (source_document_id.strip() if isinstance(source_document_id, str)
+                      else "")
+        source = self._documents.get(source_key)
+        if source is None or source.kind not in {"estimate", "purchase_order"}:
+            raise DocumentError("Only a saved estimate or purchase order can be converted.")
+        if source_key in self._conversions:
+            raise DocumentError("Nonposting document was already converted.")
+        if due_date is not None and not isinstance(due_date, date):
+            raise DocumentError("Converted document due date must be a date.")
+        target_kind = "invoice" if source.kind == "estimate" else "bill"
+
+        def operation():
+            target = self.add_document(
+                target_kind, target_document_id, source.counterparty_id,
+                source.original_amount, due_date=due_date or source.due_date,
+                source_id=source_id,
+                project_id=source.project_id if target_kind == "bill" else None,
+                cost_code=source.cost_code if target_kind == "bill" else None)
+            self._conversions[source_key] = {
+                "source_document_id": source_key, "source_kind": source.kind,
+                "target_document_id": target.document_id, "target_kind": target.kind,
+                "source_id": source_id.strip() if isinstance(source_id, str) else source_id,
+            }
+            return target
+        return self._atomic(operation)
+
+    def conversion_snapshot(self, source_document_id):
+        key = source_document_id.strip() if isinstance(source_document_id, str) else source_document_id
+        value = self._conversions.get(key)
+        if value is None:
+            raise DocumentError("Nonposting document conversion was not found.")
+        return MappingProxyType(dict(value))
 
     def receive_payment(self, document_id, amount, source_id, *, fee="0.00"):
         return self._atomic(lambda: self.apply_payment(document_id, amount, source_id, fee=fee))

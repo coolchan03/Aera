@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 estimate and purchase-order conversion
+
+Added one-time conversion of estimates to invoices and purchase orders to bills. Conversion lineage is retained and validated in durable AR/AP snapshots; conversion preserves counterparty, amount, inherited or supplied due date, and purchase-order job/cost dimensions. Source estimates and purchase orders remain nonposting. Full discovery passes **790 tests with one native GnuCash acceptance test skipped**. Line-item conversions, approvals, partial receipts and broader order lifecycle behavior remain open.
+
 ## 2026-12-09 durable AR/AP book snapshots
 
 Added optional `SQLiteArApStore` persistence for AR/AP documents, itemized tax invoices, settlement and fee history, customer-payment allocation receipts, review notes, reversals, and source reservations. Canonical snapshots carry a content hash, are semantically checked on reopen, and use a revision compare-and-swap so stale writers cannot overwrite newer balances. Store-backed transactional APIs save document creation, single/customer payments, credit applications, reversals, taxed invoices, and review notes; stale commits roll the attempted in-memory change back and require reopening. Focused AR/AP/payment-link tests pass **48 tests**; full discovery passes **778 tests with one native GnuCash acceptance test skipped**. This is optional AR/AP state persistence, not the authoritative company ledger; invoice journal commands still need native post/save/reopen acceptance.
