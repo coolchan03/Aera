@@ -475,12 +475,12 @@ class PayrollRunBook:
 
     @property
     def payment_reversals(self):
-        return tuple(dict(self._payment_reversals[key])
+        return tuple(MappingProxyType(dict(self._payment_reversals[key]))
                      for key in sorted(self._payment_reversals))
 
     @property
     def liability_reversals(self):
-        return tuple(dict(self._liability_reversals[key])
+        return tuple(MappingProxyType(dict(self._liability_reversals[key]))
                      for key in sorted(self._liability_reversals))
 
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None,
