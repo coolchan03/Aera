@@ -350,6 +350,77 @@ class InventoryTests(unittest.TestCase):
             book.issue("issue-2", "item-1", "1", "expired-use", lot_id="LOT-A",
                        serial_ids=("SER-1",), occurred_on=date(2026, 12, 11))
 
+    def test_physical_count_records_variance_and_posts_a_source_linked_adjustment(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        book.receive("receipt-1", "item-1", "5", "4.00", "purchase-1")
+        book.start_count("count-1", "item-1", counted_on=date(2026, 12, 3))
+
+        count = book.complete_count("count-1", "4", source_id="physical-count-1",
+                                    counted_on=date(2026, 12, 3))
+
+        self.assertEqual(count["expected_quantity"], "5")
+        self.assertEqual(count["observed_quantity"], "4")
+        self.assertEqual(count["variance"], "-1")
+        self.assertEqual(count["status"], "completed")
+        self.assertEqual(count["adjustment_movement_ids"], ("count-1-issue",))
+        self.assertEqual(book.items[0]["quantity_on_hand"], "4")
+        adjustment = next(row for row in book.movements if row["movement_id"] == "count-1-issue")
+        self.assertEqual(adjustment["source_id"], "physical-count-1:issue")
+        with self.assertRaises(TypeError):
+            count["status"] = "open"
+
+    def test_physical_count_surplus_requires_cost_and_rejects_stale_count(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        book.start_count("count-1", "item-1", counted_on=date(2026, 12, 2))
+        with self.assertRaises(InventoryError):
+            book.complete_count("count-1", "1", source_id="count-source",
+                                counted_on=date(2026, 12, 2))
+
+        book.receive("receipt-1", "item-1", "1", "2.00", "purchase-1")
+        with self.assertRaises(InventoryError):
+            book.complete_count("count-1", "1", source_id="count-source",
+                                unit_cost="2.00", counted_on=date(2026, 12, 2))
+
+    def test_serial_physical_count_uses_observed_serials_for_both_variance_directions(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Laptop", serial_tracked=True)
+        book.receive("receipt-1", "item-1", "1", "400.00", "purchase-1",
+                     serial_ids=("SER-1",), occurred_on=date(2026, 12, 1))
+        book.start_count("count-1", "item-1", counted_on=date(2026, 12, 2))
+
+        count = book.complete_count("count-1", "1", source_id="physical-count-1",
+                                    unit_cost="450.00", observed_serial_ids=("SER-2",),
+                                    counted_on=date(2026, 12, 2))
+
+        self.assertEqual(count["variance"], "0")
+        self.assertEqual(count["adjustment_movement_ids"],
+                         ("count-1-issue", "count-1-receipt"))
+        self.assertEqual(book.serial_trace("item-1", "SER-1", as_of=date(2026, 12, 2))["status"],
+                         "issued")
+        self.assertEqual(book.serial_trace("item-1", "SER-2", as_of=date(2026, 12, 2))["status"],
+                         "on_hand")
+        self.assertEqual(book.valuation()["value"], "450.00")
+
+    def test_lot_physical_count_adjustment_keeps_expiry_and_lot_trace(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Medicine", lot_tracked=True)
+        book.receive("receipt-1", "item-1", "3", "8.00", "purchase-1",
+                     lot_id="LOT-A", expires_on=date(2026, 12, 20),
+                     occurred_on=date(2026, 12, 1))
+        book.start_count("count-1", "item-1", lot_id="LOT-A",
+                         counted_on=date(2026, 12, 2))
+
+        count = book.complete_count("count-1", "4", source_id="count-source",
+                                    unit_cost="9.00", counted_on=date(2026, 12, 2))
+
+        self.assertEqual(count["variance"], "1")
+        trace = book.lot_trace("item-1", "LOT-A", as_of=date(2026, 12, 2))
+        self.assertEqual(trace["quantity_on_hand"], "4")
+        self.assertEqual(trace["expires_on"], "2026-12-20")
+        self.assertEqual(book.valuation()["value"], "33.00")
+
 
 
 if __name__ == "__main__":

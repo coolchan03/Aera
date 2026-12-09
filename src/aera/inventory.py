@@ -61,6 +61,8 @@ class InventoryBook:
         self._lot_tracked = {}
         self._serial_tracked = {}
         self._serial_registry = {}
+        self._counts = {}
+        self._count_sources = set()
         self._lot_quantities = {}
         self._lot_expirations = {}
         self._last_movement_date = {}
@@ -83,6 +85,10 @@ class InventoryBook:
     def movements(self):
         return tuple(MappingProxyType(dict(self._movements[key]))
                      for key in sorted(self._movements))
+
+    @property
+    def counts(self):
+        return tuple(_freeze(self._counts[key]) for key in sorted(self._counts))
 
     def add_item(self, item_id, name, *, sales_price="0", lot_tracked=False,
                  serial_tracked=False):
@@ -583,6 +589,130 @@ class InventoryBook:
             "movement_ids": tuple(entry["movement_id"] for entry in movements),
             "source_ids": tuple(entry["source_id"] for entry in movements),
         })
+
+    def start_count(self, count_id, item_id, *, counted_on, lot_id=None):
+        """Open an inventory count against a dated, immutable quantity snapshot."""
+        key = _identifier(count_id, "Count ID")
+        item_key = _identifier(item_id, "Item ID")
+        day = _calendar_date(counted_on, "Count date")
+        if item_key not in self._items:
+            raise InventoryError("Item was not found.")
+        lot_key = _identifier(lot_id, "Lot ID") if lot_id is not None else None
+        if self._lot_tracked[item_key] != (lot_key is not None):
+            raise InventoryError("Lot-tracked counts require exactly one lot ID.")
+        if key in self._counts:
+            raise InventoryError("Count ID already exists.")
+        if any(row["item_id"] == item_key and row.get("occurred_on")
+               and date.fromisoformat(row["occurred_on"]) > day
+               for row in self._movements.values()):
+            raise InventoryError("Count date precedes an existing inventory movement.")
+        lot_identity = (item_key, lot_key) if lot_key is not None else None
+        if lot_key is not None and lot_identity not in self._lot_expirations:
+            raise InventoryError("Counted inventory lot was not received for this item.")
+        serials = tuple(sorted(serial for (tracked_item, serial), state in self._serial_registry.items()
+                               if tracked_item == item_key and state["status"] == "on_hand"
+                               and (lot_key is None or state["lot_id"] == lot_key)))
+        expected = (Decimal(len(serials)) if self._serial_tracked[item_key] else
+                    self._lot_quantities[lot_identity] if lot_identity is not None else
+                    self._on_hand[item_key])
+        self._counts[key] = {
+            "count_id": key, "item_id": item_key, "lot_id": lot_key,
+            "counted_on": day.isoformat(), "status": "open",
+            "expected_quantity": format(expected, "f"),
+            "expected_serial_ids": serials if self._serial_tracked[item_key] else (),
+            "snapshot_movement_ids": tuple(sorted(
+                movement_id for movement_id, row in self._movements.items()
+                if row["item_id"] == item_key)),
+        }
+        return _freeze(self._counts[key])
+
+    def complete_count(self, count_id, observed_quantity, *, source_id, counted_on,
+                       unit_cost=None, observed_serial_ids=None):
+        """Finalize a count, post any variance as source-linked inventory movements."""
+        key = _identifier(count_id, "Count ID")
+        source_key = _identifier(source_id, "Count source ID")
+        day = _calendar_date(counted_on, "Count date")
+        record = self._counts.get(key)
+        if record is None or record["status"] != "open":
+            raise InventoryError("An open inventory count is required.")
+        if record["counted_on"] != day.isoformat():
+            raise InventoryError("Count completion date must match its opening date.")
+        item_key, lot_key = record["item_id"], record["lot_id"]
+        if any(row["item_id"] == item_key
+               and movement_id not in record["snapshot_movement_ids"]
+               for movement_id, row in self._movements.items()):
+            raise InventoryError("Inventory changed after the count opened; start a new count.")
+        if source_key in self._count_sources or source_key in self._sources:
+            raise InventoryError("Count source ID already exists.")
+        observed = _decimal(observed_quantity, "Observed quantity")
+        serial_tracked = self._serial_tracked[item_key]
+        if serial_tracked:
+            if not isinstance(observed_serial_ids, (tuple, list)):
+                raise InventoryError("Serial-tracked counts require the observed serial IDs.")
+            observed_serials = tuple(_identifier(serial, "Serial ID") for serial in observed_serial_ids)
+            if len(set(observed_serials)) != len(observed_serials) or observed != Decimal(len(observed_serials)):
+                raise InventoryError("Observed serial IDs must be unique and match the observed whole-unit quantity.")
+        else:
+            if observed_serial_ids is not None:
+                raise InventoryError("Observed serial IDs require a serial-tracked item.")
+            observed_serials = ()
+        expected = Decimal(record["expected_quantity"])
+        variance = observed - expected
+        cost = _decimal(unit_cost, "Count adjustment unit cost", positive=True) if unit_cost is not None else None
+        if serial_tracked:
+            current_serials = set(record["expected_serial_ids"])
+            observed_set = set(observed_serials)
+            issued_serials = tuple(sorted(current_serials - observed_set))
+            received_serials = tuple(sorted(observed_set - current_serials))
+            if received_serials and cost is None:
+                raise InventoryError("A positive serial variance requires a unit cost.")
+            if not received_serials and cost is not None:
+                raise InventoryError("Unit cost applies only when a count adds serial inventory.")
+        else:
+            issued_serials = received_serials = ()
+            if variance > 0 and cost is None:
+                raise InventoryError("A positive count variance requires a unit cost.")
+        if variance < 0 and not serial_tracked and cost is not None:
+            raise InventoryError("Unit cost applies only when a count adds inventory.")
+        movement_ids = []
+        if serial_tracked:
+            movements = []
+            if issued_serials:
+                movements.append({
+                    "kind": "issue", "movement_id": f"{key}-issue", "item_id": item_key,
+                    "quantity": str(len(issued_serials)), "source_id": f"{source_key}:issue",
+                    "lot_id": lot_key, "occurred_on": day, "serial_ids": issued_serials,
+                })
+            if received_serials:
+                movements.append({
+                    "kind": "receipt", "movement_id": f"{key}-receipt", "item_id": item_key,
+                    "quantity": str(len(received_serials)), "unit_cost": format(cost, "f"),
+                    "source_id": f"{source_key}:receipt", "lot_id": lot_key,
+                    "expires_on": (self._lot_expirations[(item_key, lot_key)]
+                                   if lot_key is not None else None),
+                    "occurred_on": day, "serial_ids": received_serials,
+                })
+            for movement in self.record_batch(movements) if movements else ():
+                movement_ids.append(movement["movement_id"])
+        elif variance:
+            if variance > 0:
+                movement = self.receive(
+                    f"{key}-receipt", item_key, format(variance, "f"), format(cost, "f"),
+                    f"{source_key}:receipt", lot_id=lot_key,
+                    expires_on=(self._lot_expirations[(item_key, lot_key)]
+                                if lot_key is not None else None), occurred_on=day)
+            else:
+                movement = self.issue(
+                    f"{key}-issue", item_key, format(abs(variance), "f"),
+                    f"{source_key}:issue", lot_id=lot_key, occurred_on=day)
+            movement_ids.append(movement["movement_id"])
+        record.update({
+            "status": "completed", "observed_quantity": format(observed, "f"),
+            "variance": format(variance, "f"), "observed_serial_ids": observed_serials,
+            "source_id": source_key, "adjustment_movement_ids": tuple(movement_ids),
+        })
+        self._count_sources.add(source_key)
+        return _freeze(record)
 
     def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None,
               job_id=None, lot_id=None, expires_on=None, occurred_on=None, serial_ids=None):

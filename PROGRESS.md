@@ -1649,3 +1649,9 @@ Verification: inventory and bank scheduler focus passed (23 tests); full suite p
 Added opt-in serial tracking alongside lot tracking. Serialized movements require a dated whole-unit quantity with one unique serial per unit; serials cannot be received twice or issued unless currently on hand. As-of serial traces retain receipt/issue movement and source lineage and link serials to lot expiry when both modes are enabled. Valuation and job cost consume the exact serial-specific receipt cost; batch rollback restores the serial registry. This remains a partial **INV-003** slice: cycle/physical counts, durable persistence, and native inventory/COGS posting remain open.
 
 Verification: inventory suite passes (23 tests); full discovery passes (706 tests, 1 native GnuCash integration check skipped); `compileall` and `git diff --check` pass. The skipped native check remains an external toolchain gate documented above.
+
+## 2026-12-09 dated physical inventory counts
+
+Added count sessions that capture a dated expected quantity and movement snapshot, reject counts made stale by later inventory movements, and retain immutable count history. Completion records the observed quantity and variance, then posts any adjustment through source-linked receipt/issue movements; surplus requires a unit cost. Serial counts compare observed serial identities, and lot counts preserve lot expiry and lot-specific valuation. This advances **INV-003** partially; warehouse-wide scheduling, review/approval workflow, durable persistence and native inventory posting remain open.
+
+Verification: inventory suite passes (27 tests); full discovery passes (710 tests, 1 native GnuCash integration check skipped); `compileall` and `git diff --check` pass. Native persistence and posting acceptance remain open.
