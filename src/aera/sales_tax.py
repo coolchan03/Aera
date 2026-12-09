@@ -1,5 +1,5 @@
 """Explicit effective-dated sales-tax rules and exact calculations."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -87,6 +87,29 @@ class TaxCalendarClosure:
 
 
 @dataclass(frozen=True)
+class SalesTaxCode:
+    code_id: str
+    jurisdiction: str
+    tax_type: str
+    taxable: bool
+    effective_on: date
+    source_id: str
+    exemption_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class TaxExemptionCertificate:
+    certificate_id: str
+    customer_id: str
+    jurisdiction: str
+    valid_from: date
+    valid_to: date
+    tax_code_ids: tuple
+    reason: str
+    source_id: str
+
+
+@dataclass(frozen=True)
 class TaxResult:
     taxable_amount: str
     tax: str
@@ -96,6 +119,11 @@ class TaxResult:
     tax_type: str = "sales"
     source_id: str | None = None
     calculated_on: date | None = None
+    tax_code_id: str | None = None
+    tax_code_source_id: str | None = None
+    exemption_certificate_id: str | None = None
+    exemption_source_id: str | None = None
+    customer_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -126,6 +154,12 @@ class TaxActivity:
     rule_id: str
     rule_source_id: str | None
     source_id: str
+    tax_code_id: str | None = None
+    tax_code_source_id: str | None = None
+    exemption_certificate_id: str | None = None
+    exemption_source_id: str | None = None
+    exemption_customer_id: str | None = None
+    customer_id: str | None = None
 
 
 class SalesTaxBook:
@@ -141,6 +175,8 @@ class SalesTaxBook:
         self._filing_receipt_sources = {}
         self._filing_rules = {}
         self._calendar_closures = {}
+        self._tax_codes = {}
+        self._tax_certificates = {}
 
     @property
     def filings(self):
@@ -171,11 +207,122 @@ class SalesTaxBook:
         return tuple(self._activities[key] for key in sorted(self._activities))
 
     @property
+    def tax_codes(self):
+        return tuple(code for key in sorted(self._tax_codes)
+                     for code in self._tax_codes[key])
+
+    @property
+    def exemption_certificates(self):
+        return tuple(self._tax_certificates[key]
+                     for key in sorted(self._tax_certificates))
+
+    @property
     def filing_receipts(self):
         return tuple(self._filing_receipt_sources[key]["record"]
                      for key in sorted(self._filing_receipt_sources))
 
-    def record_activity(self, activity_id, period, result, source_id, *, marketplace=False):
+    def add_tax_code(self, code_id, jurisdiction, tax_type, *, taxable,
+                     effective_on, source_id, exemption_reason=None):
+        """Register dated, sourced taxability treatment for a sales/use code."""
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (code_id, jurisdiction, tax_type, source_id)):
+            raise TaxRuleError("Tax code, jurisdiction, tax type, and source ID are required.")
+        if tax_type.strip() not in {"sales", "use"}:
+            raise TaxRuleError("Tax code type must be sales or use.")
+        if type(taxable) is not bool or type(effective_on) is not date:
+            raise TaxRuleError("Tax code taxability and effective date must be explicit.")
+        if taxable and exemption_reason is not None:
+            raise TaxRuleError("Taxable codes cannot carry an exemption reason.")
+        if not taxable and (not isinstance(exemption_reason, str) or not exemption_reason.strip()):
+            raise TaxRuleError("Non-taxable codes require a sourced treatment reason.")
+        code_key, jurisdiction_key = code_id.strip(), jurisdiction.strip()
+        codes = self._tax_codes.get(code_key, ())
+        if any(code.effective_on == effective_on for code in codes):
+            raise TaxRuleError("Tax code already has a version for this effective date.")
+        if codes and any((code.jurisdiction, code.tax_type) != (jurisdiction_key, tax_type.strip())
+                         for code in codes):
+            raise TaxRuleError("A tax code cannot change jurisdiction or tax type across versions.")
+        source_key = source_id.strip()
+        if source_key in self._sources:
+            raise TaxRuleError("Tax source ID was already recorded.")
+        code = SalesTaxCode(code_key, jurisdiction_key, tax_type.strip(), taxable,
+                            effective_on, source_key,
+                            exemption_reason.strip() if exemption_reason else None)
+        self._tax_codes.setdefault(code_key, []).append(code)
+        self._tax_codes[code_key].sort(key=lambda item: item.effective_on)
+        self._sources.add(source_key)
+        return code
+
+    def add_exemption_certificate(self, certificate_id, customer_id, jurisdiction,
+                                  valid_from, valid_to, *, tax_code_ids, reason, source_id):
+        values = (certificate_id, customer_id, jurisdiction, reason, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise TaxRuleError("Certificate, customer, jurisdiction, reason, and source IDs are required.")
+        if type(valid_from) is not date or type(valid_to) is not date or valid_from > valid_to:
+            raise TaxRuleError("Exemption certificate validity dates are invalid.")
+        if not isinstance(tax_code_ids, (tuple, list, set, frozenset)) or not tax_code_ids:
+            raise TaxRuleError("Exemption certificate must name at least one tax code.")
+        if any(not isinstance(value, str) or not value.strip() for value in tax_code_ids):
+            raise TaxRuleError("Certificate tax code IDs must be unique nonempty strings.")
+        code_ids = tuple(sorted({value.strip() for value in tax_code_ids}))
+        if len(code_ids) != len(tax_code_ids):
+            raise TaxRuleError("Certificate tax code IDs must be unique nonempty strings.")
+        jurisdiction_key = jurisdiction.strip()
+        for code_id in code_ids:
+            codes = self._tax_codes.get(code_id, ())
+            if not any(code.jurisdiction == jurisdiction_key and code.tax_type == "sales"
+                       for code in codes):
+                raise TaxRuleError("Certificate references an unknown sales tax code or jurisdiction.")
+        key, source_key = certificate_id.strip(), source_id.strip()
+        if key in self._tax_certificates:
+            raise TaxRuleError("Exemption certificate ID already exists.")
+        if source_key in self._sources:
+            raise TaxRuleError("Tax source ID was already recorded.")
+        certificate = TaxExemptionCertificate(
+            key, customer_id.strip(), jurisdiction_key, valid_from, valid_to,
+            code_ids, reason.strip(), source_key)
+        self._tax_certificates[key] = certificate
+        self._sources.add(source_key)
+        return certificate
+
+    def calculate_with_code(self, code_id, taxable_amount, on_date, *,
+                            customer_id=None, exemption_certificate_id=None,
+                            require_nexus=False):
+        if not isinstance(code_id, str) or not code_id.strip() or type(on_date) is not date:
+            raise TaxRuleError("Tax code and calculation date are required.")
+        codes = [code for code in self._tax_codes.get(code_id.strip(), ())
+                 if code.effective_on <= on_date]
+        if not codes:
+            raise TaxRuleError("No effective sales/use tax code is available.")
+        code = codes[-1]
+        certificate = None
+        if exemption_certificate_id is not None:
+            if not isinstance(exemption_certificate_id, str) or not exemption_certificate_id.strip():
+                raise TaxRuleError("Exemption certificate ID must be nonempty when supplied.")
+            certificate = self._tax_certificates.get(exemption_certificate_id.strip())
+            customer_key = customer_id.strip() if isinstance(customer_id, str) else ""
+            if (not code.taxable or certificate is None or not customer_key or
+                    certificate.customer_id != customer_key or
+                    certificate.jurisdiction != code.jurisdiction or
+                    code.code_id not in certificate.tax_code_ids or
+                    not certificate.valid_from <= on_date <= certificate.valid_to):
+                raise TaxRuleError("Exemption certificate does not cover this customer, code, jurisdiction, and date.")
+        elif customer_id is not None and (not isinstance(customer_id, str) or not customer_id.strip()):
+            raise TaxRuleError("Customer ID must be nonempty when supplied.")
+        reason = certificate.reason if certificate is not None else code.exemption_reason
+        result = self.calculate(code.jurisdiction, taxable_amount, on_date,
+                                exemption_reason=reason, require_nexus=require_nexus,
+                                tax_type=code.tax_type)
+        if result.source_id is None:
+            raise TaxRuleError("Tax-code calculations require a sourced effective rate rule.")
+        return replace(result, tax_code_id=code.code_id,
+                       tax_code_source_id=code.source_id,
+                       exemption_certificate_id=(certificate.certificate_id if certificate else None),
+                       exemption_source_id=(certificate.source_id if certificate else None),
+                       customer_id=(customer_id.strip() if isinstance(customer_id, str) else None))
+
+    def record_activity(self, activity_id, period, result, source_id, *, marketplace=False,
+                        customer_id=None):
         values = (activity_id, period, source_id)
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise TaxRuleError("Tax activity, period, and source IDs are required.")
@@ -183,6 +330,14 @@ class SalesTaxBook:
             raise TaxRuleError("Marketplace status must be an explicit boolean.")
         if not isinstance(result, TaxResult):
             raise TaxRuleError("Activity must reference a calculated sales-tax result.")
+        if customer_id is not None and (not isinstance(customer_id, str) or not customer_id.strip()):
+            raise TaxRuleError("Activity customer ID must be nonempty when supplied.")
+        if result.customer_id is not None and (
+                not isinstance(result.customer_id, str) or not result.customer_id.strip()):
+            raise TaxRuleError("Calculated customer ID must be nonempty when supplied.")
+        normalized_customer = customer_id.strip() if isinstance(customer_id, str) else None
+        if result.customer_id is not None and normalized_customer != result.customer_id:
+            raise TaxRuleError("Recorded customer does not match the customer used for tax calculation.")
         key = activity_id.strip()
         source_key = source_id.strip()
         if key in self._activities:
@@ -224,6 +379,46 @@ class SalesTaxBook:
         if result.exemption_reason is not None and (
                 not isinstance(result.exemption_reason, str) or not result.exemption_reason.strip()):
             raise TaxRuleError("Tax exemption reason must be nonempty when supplied.")
+        certificate = None
+        if result.tax_code_id is not None or result.tax_code_source_id is not None:
+            if (not isinstance(result.tax_code_id, str) or not result.tax_code_id.strip() or
+                    not isinstance(result.tax_code_source_id, str) or
+                    not result.tax_code_source_id.strip()):
+                raise TaxRuleError("Tax code identity and source must be nonempty strings.")
+            code_rows = self._tax_codes.get(result.tax_code_id, ())
+            effective_codes = [code for code in code_rows if code.effective_on <= result.calculated_on]
+            if not effective_codes:
+                raise TaxRuleError("Tax activity references no effective tax code.")
+            code = effective_codes[-1]
+            if (result.tax_code_source_id != code.source_id or code.jurisdiction != jurisdiction or
+                    code.tax_type != result.tax_type):
+                raise TaxRuleError("Tax activity does not match its effective tax code evidence.")
+            if code.taxable:
+                if result.exemption_certificate_id is None:
+                    if result.exemption_reason is not None or result.exemption_source_id is not None:
+                        raise TaxRuleError("A taxable code requires a valid certificate for an exemption.")
+                else:
+                    if (not isinstance(result.exemption_certificate_id, str) or
+                            not result.exemption_certificate_id.strip() or
+                            not isinstance(result.exemption_source_id, str) or
+                            not result.exemption_source_id.strip()):
+                        raise TaxRuleError("Exemption certificate identity and source are required.")
+                    certificate = self._tax_certificates.get(result.exemption_certificate_id)
+                    customer_key = customer_id.strip() if isinstance(customer_id, str) else ""
+                    if (certificate is None or certificate.jurisdiction != jurisdiction or
+                            code.code_id not in certificate.tax_code_ids or
+                            not certificate.valid_from <= result.calculated_on <= certificate.valid_to or
+                            result.exemption_source_id != certificate.source_id or
+                            result.exemption_reason != certificate.reason or
+                            not customer_key or customer_key != certificate.customer_id or
+                            result.customer_id != customer_key):
+                        raise TaxRuleError("Tax exemption does not match its customer certificate evidence.")
+            elif (result.exemption_certificate_id is not None or
+                  result.exemption_reason != code.exemption_reason or
+                  result.exemption_source_id is not None):
+                raise TaxRuleError("Tax result does not match its non-taxable code treatment.")
+        elif (result.exemption_certificate_id is not None or result.exemption_source_id is not None):
+            raise TaxRuleError("An exemption certificate requires a registered tax code.")
         expected_tax = (Decimal("0") if result.exemption_reason else
                         taxable * Decimal(rules[-1].rate_percent) / Decimal("100"))
         expected_tax = expected_tax.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -233,7 +428,10 @@ class SalesTaxBook:
             key, jurisdiction, period.strip(), result.tax_type,
             format(taxable, "f"), format(tax_amount, "f"),
             result.exemption_reason, marketplace, result.rule_id,
-            result.source_id, source_key)
+            result.source_id, source_key, result.tax_code_id, result.tax_code_source_id,
+            result.exemption_certificate_id, result.exemption_source_id,
+            certificate.customer_id if certificate is not None else None,
+            normalized_customer)
         self._activities[key] = activity
         self._activity_sources.add(source_key)
         self._sources.add(source_key)
@@ -267,7 +465,9 @@ class SalesTaxBook:
         formatted.update({"jurisdiction": jurisdiction_key, "period": period_key,
                           "activity_count": len(rows),
                           "source_ids": tuple(sorted({source for row in rows
-                                                      for source in (row.source_id, row.rule_source_id)
+                                                      for source in (row.source_id, row.rule_source_id,
+                                                                     row.tax_code_source_id,
+                                                                     row.exemption_source_id)
                                                       if source is not None})),
                           "activity_ids": tuple(sorted(row.activity_id for row in rows))})
         return MappingProxyType(formatted)
@@ -295,7 +495,13 @@ class SalesTaxBook:
                  "taxable_amount": row.taxable_amount, "tax": row.tax,
                  "exemption_reason": row.exemption_reason,
                  "marketplace": row.marketplace, "rule_id": row.rule_id,
-                 "rule_source_id": row.rule_source_id, "source_id": row.source_id}
+                 "rule_source_id": row.rule_source_id, "source_id": row.source_id,
+                 "tax_code_id": row.tax_code_id,
+                 "tax_code_source_id": row.tax_code_source_id,
+                 "exemption_certificate_id": row.exemption_certificate_id,
+                 "exemption_source_id": row.exemption_source_id,
+                 "exemption_customer_id": row.exemption_customer_id,
+                 "customer_id": row.customer_id}
                 for row in sorted(rows, key=lambda item: item.activity_id)
             ],
         }

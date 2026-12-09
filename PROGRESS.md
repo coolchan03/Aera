@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 sourced sales-tax codes and customer exemptions
+
+Added versioned, effective-dated sales/use tax codes with required source evidence and taxability treatment, plus customer exemption certificates scoped to jurisdiction, tax codes, and validity dates. `calculate_with_code` resolves the active code and certificate; activity recording rejects mismatched customer/certificate/rule evidence. Code and certificate IDs and sources flow into summaries and filing packages, and code-based calculations require a sourced rate rule. The sales-tax suite passes **31 tests**; full discovery passes **767 tests with one native GnuCash acceptance test skipped**. Tax code assignment to inventory/invoices, jurisdiction-specific return maps, persistence, ledger tie-out, and e-filing remain open; M17 is not accepted.
+
 ## 2026-12-09 evidence-backed payroll filing and withholding reports
 
 `PayrollFilingBook` now requires a matching sourced statutory coverage record effective throughout the full filing period before marking a return prepared. Added a state/local withholding workpaper that reconciles reported jurisdiction amounts to payroll withholding totals, validates period-wide effective-rule provenance and payroll source references, and hashes its export. It reports withholding already computed by payroll and does not apply generic flat rates to state tax. The payroll suite passes **60 tests**; full regression passes **763 tests with one native GnuCash acceptance test skipped**. Official state return line calculations, filings/remittances and broader jurisdiction coverage remain open.

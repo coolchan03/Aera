@@ -8,6 +8,82 @@ from aera.sales_tax import SalesTaxBook, TaxRuleError
 
 
 class SalesTaxTests(unittest.TestCase):
+    def test_effective_tax_codes_and_customer_exemption_certificates_keep_source_lineage(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                          effective_on=date(2026, 1, 1), source_id="tax-code-source")
+        book.add_exemption_certificate(
+            "resale-cert-1", "customer-1", "TX", date(2026, 1, 1), date(2026, 12, 31),
+            tax_code_ids=("standard-goods",), reason="resale certificate",
+            source_id="certificate-source")
+
+        taxable = book.calculate_with_code("standard-goods", "100.00", date(2026, 6, 1))
+        exempt = book.calculate_with_code(
+            "standard-goods", "200.00", date(2026, 6, 1), customer_id="customer-1",
+            exemption_certificate_id="resale-cert-1")
+        self.assertEqual(taxable.tax, "8.25")
+        self.assertEqual(taxable.tax_code_source_id, "tax-code-source")
+        self.assertEqual(exempt.tax, "0.00")
+        self.assertEqual(exempt.exemption_source_id, "certificate-source")
+        book.record_activity("sale-taxable", "2026-06", taxable, "invoice-taxable")
+        with self.assertRaises(TaxRuleError):
+            book.record_activity("sale-wrong-customer", "2026-06", exempt,
+                                 "invoice-wrong-customer", customer_id="customer-2")
+        book.record_activity("sale-exempt", "2026-06", exempt, "invoice-exempt",
+                             customer_id="customer-1")
+        summary = book.filing_summary("TX", "2026-06")
+        self.assertEqual(summary["sales_tax_due"], "8.25")
+        self.assertIn("tax-code-source", summary["source_ids"])
+        self.assertIn("certificate-source", summary["source_ids"])
+        package = json.loads(book.filing_package("TX", "2026-06")["content"])
+        exempt_row = next(row for row in package["activities"]
+                          if row["activity_id"] == "sale-exempt")
+        self.assertEqual(exempt_row["exemption_source_id"], "certificate-source")
+        self.assertEqual(exempt_row["customer_id"], "customer-1")
+
+    def test_tax_code_and_customer_certificate_reject_scope_and_effectivity_mismatches(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                          effective_on=date(2026, 3, 1), source_id="tax-code-source")
+        book.add_exemption_certificate(
+            "resale-cert-1", "customer-1", "TX", date(2026, 3, 1), date(2026, 9, 30),
+            tax_code_ids=("standard-goods",), reason="resale certificate",
+            source_id="certificate-source")
+        with self.assertRaises(TaxRuleError):
+            book.calculate_with_code("standard-goods", "20.00", date(2026, 2, 1))
+        for customer, day, code in (
+                ("customer-2", date(2026, 6, 1), "standard-goods"),
+                ("customer-1", date(2026, 10, 1), "standard-goods"),
+                ("customer-1", date(2026, 6, 1), "missing-code")):
+            with self.subTest(customer=customer, day=day, code=code), self.assertRaises(TaxRuleError):
+                book.calculate_with_code(code, "20.00", day, customer_id=customer,
+                                         exemption_certificate_id="resale-cert-1")
+
+    def test_non_taxable_code_requires_and_retains_its_sourced_reason(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        book.add_tax_code("non-taxable-service", "TX", "sales", taxable=False,
+                          effective_on=date(2026, 1, 1), source_id="code-source",
+                          exemption_reason="service excluded by sourced jurisdiction rule")
+        result = book.calculate_with_code("non-taxable-service", "100.00", date(2026, 6, 1))
+        self.assertEqual(result.tax, "0.00")
+        self.assertEqual(result.exemption_reason,
+                         "service excluded by sourced jurisdiction rule")
+        book.record_activity("service-sale", "2026-06", result, "invoice-source")
+        report = book.filing_summary("TX", "2026-06")
+        self.assertEqual(report["exempt_sales"], "100.00")
+        self.assertIn("code-source", report["source_ids"])
+
+    def test_tax_code_calculation_requires_sourced_effective_rate_rule(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1))
+        book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                          effective_on=date(2026, 1, 1), source_id="code-source")
+        with self.assertRaises(TaxRuleError):
+            book.calculate_with_code("standard-goods", "100.00", date(2026, 6, 1))
+
     def test_sourced_filing_calendar_calculates_monthly_due_dates_and_package_provenance(self):
         book = SalesTaxBook()
         book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")

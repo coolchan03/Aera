@@ -8,7 +8,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 - Complete the unchanged native GnuCash build, upstream tests, and real create/post/save/reopen round-trip evidence. A scratch diagnostic build compiled the native engine, XML/SQL backends, and Python bindings after local build-file workarounds, but full Scheme generation still fails when MSYS Guile loads the UCRT-built GnuCash Guile DLL. The Python binding suite ran 87 tests with 85 passing and two environment/platform errors. See `evidence/gnucash/native-build-diagnostic-20261209.json`; no native posting acceptance is established.
 - Consolidate and review the surviving feature branches/worktrees without committing migration-caused mass deletions.
 - Finish the production desktop UI redesign described in design-system/aera/REDESIGN_SPEC.md; the specification is not an implementation.
-- Finish banking/import/reconciliation, AR/AP, payroll, sales tax, reporting, loans, assets, mileage, backups, recovery, permissions, and multiuser controls.
+- Finish banking/import/reconciliation, AR/AP, payroll, sales tax (item/customer tax-code assignment, durable records, jurisdiction-specific return maps, ledger tie-out and e-filing), reporting, loans, assets, mileage, backups, recovery, permissions, and multiuser controls.
 - Finish and jointly verify the versioned Aera–Taxora exchange and adjustment contracts.
 - Complete the remaining security review for encrypted company-file key recovery, attachment/temp-file protection, encrypted backups, and authorization; opt-in authenticated company-file encryption is now implemented and tested.
 - Resolve distribution licensing and packaging for GnuCash and every bundled dependency.
