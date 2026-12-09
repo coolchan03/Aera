@@ -169,6 +169,8 @@ class CompanyService:
         snapshot = self._store(path, encryption_password).read()
         if checked["company_id"] != snapshot.metadata["company_id"]:
             raise TaxoraContractError("Adjustment company does not match the company file.")
+        if checked["scope"] != "financial_book":
+            raise TaxoraContractError("Tax-only adjustments cannot enter the ledger posting path.")
         # Let the common posting boundary resolve an identical retry before
         # rejecting a stale generation. A hash mismatch against the current
         # generation is never an eligible retry and must fail closed here.

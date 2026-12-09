@@ -223,6 +223,25 @@ class CompanyTaxoraTests(unittest.TestCase):
             with self.assertRaises(TaxoraContractError):
                 service.post_taxora_adjustment(path, proposal, actor="reviewer", approved=True)
 
+    def test_direct_taxora_post_rejects_tax_only_proposal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            store = service.create(path, name="Synthetic")
+            snapshot = store.read()
+            company = snapshot.metadata["company_id"]
+            proposal = {"proposal_id": str(uuid4()), "company_id": company,
+                        "source_package_id": str(uuid4()), "source_book_sha256": snapshot.payload_hash,
+                        "scope": "tax_only", "tax_year": 2026, "reason": "Tax-only",
+                        "source_company_generation": snapshot.generation,
+                        "journal": {"command_id": str(uuid4()), "company_id": company,
+                                    "posted_on": "2026-12-01", "currency": "USD",
+                                    "description": "Tax-only", "kind": "journal",
+                                    "splits": [{"account_id": "a" * 32, "value": "1.00", "memo": ""},
+                                               {"account_id": "b" * 32, "value": "-1.00", "memo": ""}]}}
+            with self.assertRaises(TaxoraContractError):
+                service.post_taxora_adjustment(path, proposal, actor="reviewer", approved=True)
+
     def test_company_rename_updates_metadata_and_audit(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "company.aera"
