@@ -196,9 +196,10 @@ production workflow and applicable acceptance gate are verified and recorded.
   in-kind donations, acknowledgments, functional expenses and year-end
   donor/giving statements. Partial gifts, restricted cash-fund workpapers,
   acknowledgments, donor statements, and functional expense evidence:
-  `PROGRESS.md`, 2026-12-09 nonprofit gifts and fund workpapers; grants,
-  in-kind asset accounting, and ledger posting remain open; pledge tracking is
-  implemented only through sourced gift receipts.
+  `PROGRESS.md`, 2026-12-09 nonprofit gifts and fund workpapers; grants are
+  tracked through basic sourced award/expense summaries, and pledges only
+  through sourced gift receipts. Grant compliance, in-kind asset accounting,
+  and ledger posting remain open.
 - [ ] **JOB-006** HOA owner balances, assessments and reserves; governmental
   fund accounting and government-wide reconciliation; document supported
   accounting policies for each.

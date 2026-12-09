@@ -35,6 +35,7 @@ class FundAccountingBook:
         self._gifts = {}
         self._pledges = {}
         self._pledge_receipts = {}
+        self._grants = {}
         self._expenses = {}
         self._sources = set()
         self._acknowledgements = set()
@@ -94,6 +95,26 @@ class FundAccountingBook:
                                  "amount": _format(value), "remaining": _format(value),
                                  "promised_on": promised_on.isoformat(), "due_on": due_on.isoformat(),
                                  "source_id": source})
+
+    def record_grant(self, grant_id, fund_id, grantor, amount, period_start, period_end, source_id):
+        values = (grant_id, fund_id, grantor, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise NonprofitError("Grant, fund, grantor, and source IDs are required.")
+        key, fund_key, grantor_name, source = (value.strip() for value in values)
+        if key in self._grants or fund_key not in self._funds or source in self._sources:
+            raise NonprofitError("Grant, fund, or source identity is invalid or already recorded.")
+        if (type(period_start) is not date or type(period_end) is not date or
+                period_start > period_end):
+            raise NonprofitError("Grant award period is invalid.")
+        value = _amount(amount, "Grant award", positive=True)
+        grant = {"grant_id": key, "fund_id": fund_key, "grantor": grantor_name,
+                 "amount": value, "period_start": period_start, "period_end": period_end,
+                 "source_id": source}
+        self._grants[key] = grant
+        self._sources.add(source)
+        return MappingProxyType({"grant_id": key, "fund_id": fund_key, "grantor": grantor_name,
+                                 "amount": _format(value), "period_start": period_start.isoformat(),
+                                 "period_end": period_end.isoformat(), "source_id": source})
 
     def pledge_balance(self, pledge_id):
         key = pledge_id.strip() if isinstance(pledge_id, str) else pledge_id
@@ -159,7 +180,8 @@ class FundAccountingBook:
         self._acknowledgements.add(ack_id)
         return self._gift_view(gift)
 
-    def record_expense(self, expense_id, fund_id, amount, incurred_on, source_id, *, function, purpose):
+    def record_expense(self, expense_id, fund_id, amount, incurred_on, source_id, *,
+                       function, purpose, grant_id=None):
         values = (expense_id, fund_id, source_id, function, purpose)
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise NonprofitError("Expense, fund, source, function, and purpose are required.")
@@ -173,18 +195,33 @@ class FundAccountingBook:
         restriction = fund["restriction_purpose"]
         if restriction is not None and purpose_key != restriction:
             raise NonprofitError("Expense purpose does not satisfy this fund's restriction.")
+        grant_key = grant_id.strip() if isinstance(grant_id, str) else grant_id
+        grant = None
+        if grant_id is not None:
+            if not isinstance(grant_key, str) or grant_key not in self._grants:
+                raise NonprofitError("Known grant ID is required.")
+            grant = self._grants[grant_key]
+            if grant["fund_id"] != fund_key or not grant["period_start"] <= incurred_on <= grant["period_end"]:
+                raise NonprofitError("Grant expense must match the fund and award period.")
+            spent = sum((item["amount"] for item in self._expenses.values()
+                         if item["grant_id"] == grant_key), Decimal("0"))
+            if spent + value > grant["amount"]:
+                raise NonprofitError("Grant expenses cannot exceed the award balance.")
         balance = self.fund_balance(fund_key, as_of=incurred_on)
         if value > Decimal(balance):
             raise NonprofitError("Expense cannot exceed available cash gifts in the fund.")
         expense = {"expense_id": key, "fund_id": fund_key, "amount": value,
                    "incurred_on": incurred_on, "source_id": source,
-                   "function": function_key, "purpose": purpose_key}
+                   "function": function_key, "purpose": purpose_key, "grant_id": grant_key}
         self._expenses[key] = expense
         self._sources.add(source)
-        return MappingProxyType({"expense_id": key, "fund_id": fund_key,
-                                 "amount": _format(value), "source_id": source,
-                                 "function": function_key, "purpose": purpose_key,
-                                 "fund_balance": self.fund_balance(fund_key)})
+        result = {"expense_id": key, "fund_id": fund_key,
+                  "amount": _format(value), "source_id": source,
+                  "function": function_key, "purpose": purpose_key,
+                  "grant_id": grant_key, "fund_balance": self.fund_balance(fund_key)}
+        if grant is not None:
+            result["grant_balance"] = _format(grant["amount"] - spent - value)
+        return MappingProxyType(result)
 
     def fund_balance(self, fund_id, *, as_of=None):
         key = fund_id.strip() if isinstance(fund_id, str) else fund_id
@@ -248,6 +285,28 @@ class FundAccountingBook:
                 {key: _format(value) for key, value in values.items()})
                 for fund_id, values in sorted(by_fund.items())}),
             "source_ids": tuple(sorted(sources)),
+        })
+
+    def grant_summary(self, grant_id, *, as_of):
+        key = grant_id.strip() if isinstance(grant_id, str) else grant_id
+        if not isinstance(key, str) or key not in self._grants:
+            raise NonprofitError("Known grant ID is required.")
+        if type(as_of) is not date:
+            raise NonprofitError("Grant summary date must be a calendar date.")
+        grant = self._grants[key]
+        expenses = tuple(expense for expense in self._expenses.values()
+                         if expense["grant_id"] == key and expense["incurred_on"] <= as_of)
+        spent = sum((expense["amount"] for expense in expenses), Decimal("0"))
+        return MappingProxyType({
+            "grant_id": key,
+            "fund_id": grant["fund_id"],
+            "grantor": grant["grantor"],
+            "award": _format(grant["amount"]),
+            "spent": _format(spent),
+            "remaining": _format(grant["amount"] - spent),
+            "as_of": as_of.isoformat(),
+            "grant_source_id": grant["source_id"],
+            "expense_source_ids": tuple(sorted(expense["source_id"] for expense in expenses)),
         })
 
     @staticmethod

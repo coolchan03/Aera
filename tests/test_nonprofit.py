@@ -89,3 +89,28 @@ class NonprofitTests(unittest.TestCase):
         with self.assertRaises(NonprofitError):
             book.apply_pledge_receipt("pledge-1", "gift-over", "101.00", date(2026, 2, 2),
                                       "receipt-over")
+    def test_grant_award_tracks_eligible_expenses_and_enforces_its_limit(self):
+        book = FundAccountingBook()
+        book.define_fund("program", "Program fund", "community meals", "fund-source")
+        book.record_gift("gift-1", "donor-1", "program", "500.00", date(2026, 1, 1), "gift-source")
+        book.record_grant("grant-1", "program", "County meals grant", "300.00",
+                          date(2026, 1, 1), date(2026, 12, 31), "grant-source")
+        book.record_expense("expense-1", "program", "200.00", date(2026, 2, 1), "expense-source",
+                            function="program", purpose="community meals", grant_id="grant-1")
+        summary = book.grant_summary("grant-1", as_of=date(2026, 2, 28))
+        self.assertEqual(summary["spent"], "200.00")
+        self.assertEqual(summary["remaining"], "100.00")
+        self.assertEqual(summary["expense_source_ids"], ("expense-source",))
+        with self.assertRaises(NonprofitError):
+            book.record_expense("expense-over", "program", "101.00", date(2026, 2, 2), "expense-over-source",
+                                function="program", purpose="community meals", grant_id="grant-1")
+
+    def test_grant_expense_must_match_fund_and_award_period(self):
+        book = FundAccountingBook()
+        book.define_fund("program", "Program fund", None, "fund-source")
+        book.record_gift("gift-1", "donor-1", "program", "500.00", date(2026, 1, 1), "gift-source")
+        book.record_grant("grant-1", "program", "County grant", "300.00",
+                          date(2026, 2, 1), date(2026, 12, 31), "grant-source")
+        with self.assertRaises(NonprofitError):
+            book.record_expense("expense-1", "program", "50.00", date(2026, 1, 31), "expense-source",
+                                function="program", purpose="community meals", grant_id="grant-1")
