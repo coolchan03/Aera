@@ -1631,3 +1631,9 @@ Verification: focused permission/MCP/CLI tests passed (16); full suite passed (6
 ## 2026-12-09 OpenClaw stdio setup guide
 
 Added a concrete OpenClaw Gateway registration command and `doctor --probe` step for Aera's local stdio MCP server, and linked the current OpenClaw MCP connection guide. Updated INT-006 to distinguish this setup documentation from the still-unavailable native runtime and unfinished Ollama/Project Atlas integrations. No OpenClaw configuration was written on the user's machine; the native probe remains blocked by the missing GnuCash binding.
+
+## 2026-12-09 scheduled bank-feed retry backoff
+
+Changed failed scheduled feed runs from immediate reattempts to exponential retry starting at one minute, capped by the schedule interval. Retry state and next attempt are visible in schedule/run records; success resets the failure count, consent revocation still disables the schedule, and provider exception text remains redacted. Scheduling is still in-memory and requires a supervised host worker.
+
+Verification: all 4 scheduler tests passed, including two consecutive failures, increasing retry delays, no early retry, eventual success and reset; full suite passed (698 tests, 1 native integration skipped); `git diff --check` passed.

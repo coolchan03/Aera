@@ -124,7 +124,7 @@ class BankFeedScheduler:
                   "consent_id": consent_key, "credential_ref": credential_ref.strip(),
                   "interval_seconds": interval_seconds, "next_run_at": next_run,
                   "enabled": True, "status": "scheduled", "last_sync_id": None,
-                  "last_error_type": None}
+                  "last_error_type": None, "failure_count": 0}
         self._schedules[key] = record
         return next(item for item in self.schedules if item["schedule_id"] == key)
 
@@ -167,10 +167,17 @@ class BankFeedScheduler:
                                transaction_count=len(sync.transactions))
                     schedule.update(status="succeeded", next_run_at=timestamp +
                                     timedelta(seconds=schedule["interval_seconds"]),
-                                    last_sync_id=sync.sync_id, last_error_type=None)
+                                    last_sync_id=sync.sync_id, last_error_type=None,
+                                    failure_count=0)
                 except Exception as error:
-                    run.update(status="failed", error_type=type(error).__name__)
-                    schedule.update(status="failed", last_error_type=type(error).__name__)
+                    failure_count = schedule["failure_count"] + 1
+                    retry_seconds = min(
+                        schedule["interval_seconds"],
+                        60 * (2 ** min(failure_count - 1, 20)))
+                    retry_at = timestamp + timedelta(seconds=retry_seconds)
+                    run.update(status="failed", error_type=type(error).__name__, retry_at=retry_at)
+                    schedule.update(status="failed", last_error_type=type(error).__name__,
+                                    failure_count=failure_count, next_run_at=retry_at)
             frozen = MappingProxyType(run)
             self._history.append(frozen)
             outcomes.append(frozen)

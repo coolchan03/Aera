@@ -9,12 +9,12 @@ class Adapter:
 
     def __init__(self):
         self.calls = 0
-        self.fail_once = False
+        self.failures_remaining = 0
 
     def fetch(self, *, account_id, credential):
         self.calls += 1
-        if self.fail_once:
-            self.fail_once = False
+        if self.failures_remaining:
+            self.failures_remaining -= 1
             raise RuntimeError("transport rejected secret-token")
         return {"sync_id": f"sync-{self.calls}",
                 "transactions": ({"id": f"tx-{self.calls}", "amount": "4.20"},)}
@@ -47,17 +47,24 @@ class BankFeedSchedulerTests(unittest.TestCase):
         self.assertEqual(self.scheduler.schedules[0]["next_run_at"], self.now + timedelta(seconds=3600))
         self.assertEqual(self.scheduler.run_due(now=self.now + timedelta(minutes=30)), ())
 
-    def test_failed_run_is_redacted_and_remains_due_for_retry(self):
-        self.adapter.fail_once = True
+    def test_failed_runs_use_bounded_exponential_retry_without_secret_leaks(self):
+        self.adapter.failures_remaining = 2
         self.scheduler.create_schedule("daily-1", provider="simplefin", account_id="bank-1",
                                        consent_id="consent-1", credential_ref="vault:bank-1",
                                        interval_seconds=300, next_run_at=self.now)
         failed = self.scheduler.run_due(now=self.now)
         self.assertEqual(failed[0]["status"], "failed")
         self.assertNotIn("secret-token", repr(failed))
-        self.assertEqual(self.scheduler.schedules[0]["next_run_at"], self.now)
-        retried = self.scheduler.run_due(now=self.now + timedelta(seconds=1))
-        self.assertEqual(retried[0]["status"], "succeeded")
+        self.assertEqual(failed[0]["retry_at"], self.now + timedelta(seconds=60))
+        self.assertEqual(self.scheduler.schedules[0]["next_run_at"], failed[0]["retry_at"])
+        self.assertEqual(self.scheduler.run_due(now=self.now + timedelta(seconds=59)), ())
+        retried = self.scheduler.run_due(now=self.now + timedelta(seconds=60))
+        self.assertEqual(retried[0]["status"], "failed")
+        self.assertEqual(retried[0]["retry_at"], self.now + timedelta(seconds=180))
+        self.assertEqual(self.scheduler.run_due(now=self.now + timedelta(seconds=179)), ())
+        succeeded = self.scheduler.run_due(now=self.now + timedelta(seconds=180))
+        self.assertEqual(succeeded[0]["status"], "succeeded")
+        self.assertEqual(self.scheduler.schedules[0]["failure_count"], 0)
 
     def test_revoked_consent_blocks_due_run_and_authorization_precedes_secret_resolution(self):
         from aera.permissions import Role, UserPermissions, PermissionDenied
