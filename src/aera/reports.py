@@ -56,6 +56,13 @@ class SourcePosting:
     dimensions: dict = field(default_factory=dict)
 
     def __post_init__(self):
+        account_type = self.account_type.strip().upper() if isinstance(self.account_type, str) else self.account_type
+        basis = self.basis.strip().lower() if isinstance(self.basis, str) else self.basis
+        cash_flow_class = (self.cash_flow_class.strip().lower()
+                           if isinstance(self.cash_flow_class, str) else self.cash_flow_class)
+        object.__setattr__(self, "account_type", account_type)
+        object.__setattr__(self, "basis", basis)
+        object.__setattr__(self, "cash_flow_class", cash_flow_class)
         if not isinstance(self.account_id, str) or not self.account_id.strip():
             raise ReportError("Account ID is required.")
         if not isinstance(self.source_id, str) or not self.source_id.strip():

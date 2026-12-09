@@ -182,6 +182,13 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             SourcePosting("cash", "UNKNOWN", "1.00", date(2026, 1, 1), "source-2", "cash")
 
+    def test_source_posting_enums_are_canonicalized(self):
+        posting = SourcePosting("cash", " asset ", "1.00", date(2026, 1, 1),
+                                "source-1", " CASH ", " OPERATING ")
+        self.assertEqual(posting.account_type, "ASSET")
+        self.assertEqual(posting.basis, "cash")
+        self.assertEqual(posting.cash_flow_class, "operating")
+
     def test_duplicate_source_postings_are_rejected(self):
         rows = (SourcePosting("cash", "ASSET", "1.00", date(2026, 1, 1), "source-1", "cash"),
                 SourcePosting("cash", "ASSET", "2.00", date(2026, 1, 2), "source-1", "cash"))
