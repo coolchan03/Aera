@@ -1,7 +1,12 @@
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from aera.cli import parser
+from aera.cli import main, parser
+from aera.company import CompanyService
+from aera.engine import NativeResult
+from aera.models import AccountView, BookView
 
 
 class CliConfigTests(unittest.TestCase):
@@ -10,6 +15,42 @@ class CliConfigTests(unittest.TestCase):
         expected = (Path(__file__).resolve().parents[1] / ".runtime" / "native-clean" /
                     "toolchains" / "msys64" / "ucrt64" / "bin" / "python.exe")
         self.assertEqual(Path(args.gnucash_python), expected)
+
+    def test_local_mcp_command_binds_viewer_to_selected_company(self):
+        class Engine:
+            def create(self, profile, _template):
+                book = BookView(profile.company_id, "USD", 100, ())
+                return NativeResult(b"TEST-ONLY", book, details={"accounts": [], "transactions": []})
+
+            def inspect(self, payload, metadata):
+                book = BookView(metadata["company_id"], "USD", 100, ())
+                return NativeResult(payload, book, details={"accounts": [], "transactions": []})
+
+        with TemporaryDirectory() as folder:
+            company = Path(folder) / "Company.aera"
+            engine = Engine()
+            CompanyService(engine).create(company, name="MCP Test Company")
+            captured = {}
+
+            class Server:
+                def run(self, transport):
+                    captured["transport"] = transport
+
+            def create_server(**kwargs):
+                captured.update(kwargs)
+                return Server()
+
+            with patch("aera.cli._engine", return_value=engine), \
+                    patch("aera.cli.create_aera_mcp_server", side_effect=create_server), \
+                    patch("aera.cli.getpass.getuser", return_value="local-user"):
+                status = main(["mcp-serve", str(company)])
+
+            self.assertEqual(status, 0)
+            self.assertEqual(captured["transport"], "stdio")
+            self.assertEqual(captured["permissions"].user_id, "local-user")
+            self.assertEqual(captured["permissions"].role.value, "viewer")
+            self.assertEqual(captured["permissions"].company_ids,
+                             (CompanyService(engine).inspect(company)[0].metadata["company_id"],))
 
 
 if __name__ == "__main__":

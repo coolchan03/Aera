@@ -1615,3 +1615,9 @@ Verification: 8 focused native-report/MCP tests passed; full discovery suite pas
 ## 2026-12-09 native acceptance probe and toolchain blocker
 
 Ran an isolated synthetic company-create/native-inspect probe through the migrated checkout-relative interpreter. Creation stopped before any company file was published because the required GnuCash Python binding is unavailable. The generated wrapper package imports `gnucash_core_c`, but the compiled extension is absent from the build tree. The existing configure record identifies the upstream CMake failure: Guile prefix discovery failed and its regex handling then emitted a CMake argument error. Re-running `guile.exe --version` with the build runner's isolated UCRT64 and MSYS paths exited `-1073740791` without output. The native source hash remains pinned and verified; no source files were patched and no acceptance status was advanced. Native build, upstream tests, install, bindings, and real create/post/save/reopen remain open.
+
+## 2026-12-09 local read-only MCP CLI
+
+Added `aera mcp-serve <company>` as a local stdio MCP entry point. It binds a viewer identity to the current local user and selected company, uses environment-based company password input for encrypted files, and never posts or changes permissions. Documented host setup boundaries and kept Ollama invocation, OpenClaw/Project Atlas configuration, durable identities and remote authentication open. Updated INT-006's partial implementation note; it remains unaccepted because the native binding is unavailable and end-to-end user workflow evidence is outstanding.
+
+Verification: focused CLI/MCP/native-report tests passed (10); full suite passed (697 tests, 1 native integration skipped); command dispatch was verified with a mock MCP server and the bound viewer/company identity was asserted; `git diff --check` passed. The actual stdio client handshake and native data access were not verified in this environment.

@@ -2,6 +2,7 @@
 import argparse
 from dataclasses import asdict
 from datetime import date
+import getpass
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,8 @@ from .templates import TEMPLATES
 from .validation import ValidationError
 from .imports import ImportInbox
 from .backup_security import BackupRotator, backup_context, decrypt_backup
+from .agent_tools import create_aera_mcp_server
+from .permissions import Role, UserPermissions
 
 def _reject_nonfinite(value):
     raise ValueError("Nonfinite JSON values are unsupported.")
@@ -110,6 +113,10 @@ def parser():
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
     info.add_argument("--encryption-password")
+    mcp_serve = actions.add_parser("mcp-serve", help="Serve one company to local MCP clients with viewer access.")
+    mcp_serve.add_argument("path")
+    mcp_serve.add_argument("--password-env", default="AERA_ENCRYPTION_PASSWORD",
+                           help="Environment variable containing the company password.")
     import_preview = actions.add_parser("import-preview", help="Parse an import source into review-only rows.")
     import_preview.add_argument("source")
     import_preview.add_argument("--format", choices=("auto", "csv", "clipboard", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf"), required=True)
@@ -236,6 +243,22 @@ def main(argv=None):
                       "closed_through": snapshot.closed_through.isoformat() if snapshot.closed_through else None}
             if args.native:
                 result["native"] = _engine(args).inspect(snapshot.native_payload, snapshot.metadata).details
+        elif args.action == "mcp-serve":
+            if not isinstance(args.password_env, str) or not re.fullmatch(
+                    r"[A-Za-z_][A-Za-z0-9_]*", args.password_env):
+                raise ValueError("Password environment variable name is invalid.")
+            password = os.environ.get(args.password_env)
+            if password == "":
+                raise ValueError("Password environment variable is set but empty.")
+            path = company_path(args.path)
+            snapshot = CompanyStore(path, password).read()
+            permissions = UserPermissions(
+                getpass.getuser(), Role.VIEWER, (snapshot.metadata["company_id"],))
+            server = create_aera_mcp_server(
+                company_service=CompanyService(_engine(args)), company_path=path,
+                permissions=permissions, encryption_password=password)
+            server.run("stdio")
+            return 0
         elif args.action == "import-preview":
             content = Path(args.source).read_bytes()
             inbox = ImportInbox()

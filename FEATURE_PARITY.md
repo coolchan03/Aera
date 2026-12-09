@@ -298,9 +298,12 @@ production workflow and applicable acceptance gate are verified and recorded.
   permission-scoped tools, user-owned credentials, safe fallback and fully
   usable no-AI workflows. AI may prepare sourced proposals, but sensitive
   accounting or filing actions require explicit human approval. Partial local
-  MCP report/proposal boundary evidence: `PROGRESS.md`, 2026-12-09 local MCP
-  agent boundary; model invocation, host configuration, durable identity, and
-  production provider wiring remain open.
+  Partial local stdio MCP CLI with OS-user attribution, one-company scope and
+  viewer-only permissions, plus accrual report and human-reviewed proposal
+  boundary code: `PROGRESS.md`, 2026-12-09 MCP server wiring. Native operation
+  still depends on the unavailable GnuCash binding; Ollama invocation, OpenClaw
+  and Atlas host setup, durable identities, and authenticated remote service
+  remain open.
 - [ ] **INT-007** Schedule/recurring automation, notifications, email delivery,
   PDF generation, saved templates, support diagnostics and external app
   interoperability.
