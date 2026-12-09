@@ -4,11 +4,56 @@ from datetime import date
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
                           StatutoryCoverageBook, PayrollTaxRuleBook,
-                          issue_payroll_checks, prepare_form_941_2026)
+                          issue_payroll_checks, prepare_form_941_2026,
+                          prepare_form_940_2026)
 from aera.checks import CheckBook
 
 
 class PayrollTests(unittest.TestCase):
+    def test_2026_form_940_draft_applies_employee_wage_bases_and_reconciles_quarter_liability(self):
+        summary = {"period_start": "2026-01-01", "period_end": "2026-12-31",
+                   "source_coverage_complete": True, "breakdown_complete": True,
+                   "liabilities_reconciled": True, "gross_wages": "100000.00",
+                   "source_ids": ("annual-payroll",)}
+        draft = prepare_form_940_2026(
+            summary, employee_wages={
+                "employee-1": {"payments": "80000.00", "exempt_payments": "0.00",
+                               "source_ids": ("wages-1",)},
+                "employee-2": {"payments": "20000.00", "exempt_payments": "0.00",
+                               "source_ids": ("wages-2",)},
+            }, line9_adjustment="0.00", line10_adjustment="700.00",
+            line11_credit_reduction="10.00", deposits="300.00",
+            adjustment_source_ids={"line9": ("suta-state-tax-source",),
+                                   "line10": ("suta-worksheet-source",),
+                                   "line11": ("schedule-a-source",)},
+            quarterly_liabilities=("200.00", "250.00", "250.00", "94.00"))
+        self.assertEqual(draft["lines"]["3"], "100000.00")
+        self.assertEqual(draft["lines"]["5"], "86000.00")
+        self.assertEqual(draft["lines"]["7"], "14000.00")
+        self.assertEqual(draft["lines"]["8"], "84.00")
+        self.assertEqual(draft["lines"]["12"], "794.00")
+        self.assertEqual(draft["lines"]["14"], "494.00")
+        self.assertTrue(draft["quarterly_liability_reconciled"])
+        self.assertFalse(draft["complete_form"])
+        self.assertEqual(len(draft["sha256"]), 64)
+
+    def test_form_940_rejects_mismatched_annual_payroll_and_unreconciled_schedule(self):
+        summary = {"period_start": "2026-01-01", "period_end": "2026-12-31",
+                   "source_coverage_complete": True, "breakdown_complete": True,
+                   "liabilities_reconciled": True, "gross_wages": "100000.00",
+                   "source_ids": ("annual-payroll",)}
+        wage_records = {"employee-1": {"payments": "100000.00", "exempt_payments": "0.00",
+                                       "source_ids": ("wage-source",)}}
+        args = dict(employee_wages=wage_records, line9_adjustment="0.00",
+                    line10_adjustment="600.00", line11_credit_reduction="0.00",
+                    deposits="0.00", adjustment_source_ids={
+                        key: (key + "-source",) for key in ("line9", "line10", "line11")})
+        with self.assertRaises(PayrollError):
+            prepare_form_940_2026({**summary, "gross_wages": "101.00"}, **args)
+        with self.assertRaises(PayrollError):
+            prepare_form_940_2026(summary, **{**args, "quarterly_liabilities": (
+                "1.00", "1.00", "1.00", "1.00")})
+
     def test_2026_form_941_draft_calculates_supported_tax_lines_and_marks_missing_parts(self):
         summary = {
             "period_start": "2026-10-01", "period_end": "2026-12-31",

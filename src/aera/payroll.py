@@ -293,6 +293,123 @@ def prepare_form_941_2026(period_summary, *, employee_count, social_security_wag
     return MappingProxyType(payload)
 
 
+def prepare_form_940_2026(annual_summary, *, employee_wages, line9_adjustment,
+                          line10_adjustment, line11_credit_reduction, deposits,
+                          adjustment_source_ids, quarterly_liabilities=None):
+    """Prepare a source-linked 2026 Form 940 FUTA workpaper draft.
+
+    Computes per-employee $7,000 wage-base treatment and the 0.6% base tax.
+    Schedule A/state credit calculations remain explicit source-backed inputs;
+    this method does not infer state coverage, rates, or credit eligibility.
+    """
+    if not isinstance(annual_summary, Mapping):
+        raise PayrollError("A reconciled annual payroll summary is required.")
+    try:
+        period = (date.fromisoformat(annual_summary["period_start"]),
+                  date.fromisoformat(annual_summary["period_end"]))
+    except (KeyError, TypeError, ValueError) as error:
+        raise PayrollError("Annual payroll summary must have ISO period boundaries.") from error
+    if period != (date(2026, 1, 1), date(2026, 12, 31)):
+        raise PayrollError("Form 940 draft requires the exact 2026 calendar year.")
+    if any(annual_summary.get(key) is not True for key in
+           ("source_coverage_complete", "breakdown_complete", "liabilities_reconciled")):
+        raise PayrollError("Annual payroll source and liability reconciliations must be complete.")
+
+    def cents_amount(value, label):
+        amount = _money(value, label)
+        if amount.quantize(Decimal("0.01")) != amount:
+            raise PayrollError(f"{label} must use cent precision.")
+        return amount
+
+    if not isinstance(employee_wages, Mapping) or not employee_wages:
+        raise PayrollError("Employee-level annual FUTA wage records are required.")
+    normalized = []
+    for employee_id, record in employee_wages.items():
+        if not isinstance(employee_id, str) or not employee_id.strip() or not isinstance(record, Mapping) or set(record) != {
+                "payments", "exempt_payments", "source_ids"}:
+            raise PayrollError("Each FUTA employee record requires payments, exempt payments, and sources.")
+        payments = cents_amount(record["payments"], "Employee payments")
+        exempt = cents_amount(record["exempt_payments"], "FUTA-exempt employee payments")
+        sources = record["source_ids"]
+        if exempt > payments or not isinstance(sources, (tuple, list)) or not sources or any(
+                not isinstance(source, str) or not source.strip() for source in sources):
+            raise PayrollError("Employee FUTA wages or evidence are invalid.")
+        normalized.append({"employee_id": employee_id.strip(), "payments": payments,
+                           "exempt": exempt, "source_ids": tuple(sorted({item.strip() for item in sources}))})
+    if len({item["employee_id"] for item in normalized}) != len(normalized):
+        raise PayrollError("Employee wage record IDs collide after normalization.")
+    normalized.sort(key=lambda item: item["employee_id"])
+    total_payments = sum((item["payments"] for item in normalized), Decimal("0"))
+    total_exempt = sum((item["exempt"] for item in normalized), Decimal("0"))
+    expected_gross = cents_amount(annual_summary.get("gross_wages"), "Annual gross wages")
+    if total_payments != expected_gross:
+        raise PayrollError("Employee FUTA payment records do not reconcile to annual payroll gross.")
+    excess_payments = sum((max(Decimal("0"), item["payments"] - item["exempt"] - Decimal("7000"))
+                           for item in normalized), Decimal("0"))
+    subtotal = total_exempt + excess_payments
+    taxable_wages = total_payments - subtotal
+    if taxable_wages < 0:
+        raise PayrollError("FUTA taxable wages cannot be negative.")
+    line8 = (taxable_wages * Decimal("0.006")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line9 = cents_amount(line9_adjustment, "Form 940 line 9 adjustment")
+    line10 = cents_amount(line10_adjustment, "Form 940 line 10 adjustment")
+    line11 = cents_amount(line11_credit_reduction, "Form 940 line 11 credit reduction")
+    if line9 and (line10 or line11):
+        raise PayrollError("When Form 940 line 9 applies, lines 10 and 11 must be zero.")
+    if not isinstance(adjustment_source_ids, Mapping) or set(adjustment_source_ids) != {"line9", "line10", "line11"}:
+        raise PayrollError("Each state unemployment adjustment requires explicit source evidence.")
+    adjustment_sources = {}
+    for line, sources in adjustment_source_ids.items():
+        if not isinstance(sources, (tuple, list)) or not sources or any(
+                not isinstance(source, str) or not source.strip() for source in sources):
+            raise PayrollError(f"Form 940 line {line} requires source IDs, including support for zero.")
+        adjustment_sources[line] = tuple(sorted({source.strip() for source in sources}))
+    line12 = line8 + line9 + line10 + line11
+    if line12 < 0:
+        raise PayrollError("Total FUTA tax after adjustments cannot be negative.")
+    paid = cents_amount(deposits, "FUTA tax deposits")
+    line14, line15 = max(Decimal("0"), line12 - paid), max(Decimal("0"), paid - line12)
+    quarter_lines = None
+    if line12 > Decimal("500"):
+        if not isinstance(quarterly_liabilities, (tuple, list)) or len(quarterly_liabilities) != 4:
+            raise PayrollError("Form 940 Part 5 requires four quarterly liabilities when annual tax exceeds $500.")
+        quarter_values = tuple(cents_amount(value, "Quarterly FUTA liability") for value in quarterly_liabilities)
+        if sum(quarter_values, Decimal("0")) != line12:
+            raise PayrollError("Quarterly FUTA liabilities must sum exactly to annual Form 940 line 12.")
+        quarter_lines = tuple(_format_money(value) for value in quarter_values)
+    elif quarterly_liabilities is not None:
+        raise PayrollError("Form 940 Part 5 is not completed when annual tax is $500 or less.")
+    summary_sources = annual_summary.get("source_ids", ())
+    if not isinstance(summary_sources, (tuple, list)) or any(
+            not isinstance(source, str) or not source.strip() for source in summary_sources):
+        raise PayrollError("Annual payroll source IDs are invalid.")
+    all_sources = {source.strip() for source in summary_sources}
+    all_sources.update(source for item in normalized for source in item["source_ids"])
+    all_sources.update(source for values in adjustment_sources.values() for source in values)
+    lines = {"3": _format_money(total_payments), "4": _format_money(total_exempt),
+             "5": _format_money(excess_payments), "6": _format_money(subtotal),
+             "7": _format_money(taxable_wages), "8": _format_money(line8),
+             "9": _format_money(line9), "10": _format_money(line10),
+             "11": _format_money(line11), "12": _format_money(line12),
+             "13": _format_money(paid), "14": _format_money(line14),
+             "15a": _format_money(line15)}
+    payload = {"form": "940", "revision": "2026", "tax_year": 2026,
+               "lines": lines, "quarterly_liabilities": quarter_lines,
+               "quarterly_liability_reconciled": line12 <= Decimal("500") or quarter_lines is not None,
+               "adjustment_source_ids": adjustment_sources,
+               "source_ids": tuple(sorted(all_sources)), "complete_form": False,
+               "remaining_required_review": (
+                   "Employer identity, EIN and return type", "State allocations and Schedule A",
+                   "FUTA wage exemptions and predecessor/successor treatment",
+                   "State-credit eligibility and credit-reduction calculations",
+                   "Deposit timing and filing/payment receipts", "Parts 1, 6 and 7; declaration and signature")}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    payload["lines"] = MappingProxyType(lines)
+    payload["adjustment_source_ids"] = MappingProxyType(adjustment_sources)
+    return MappingProxyType(payload)
+
+
 def _line_items(values, label):
     normalized = {}
     for name, value in values.items():

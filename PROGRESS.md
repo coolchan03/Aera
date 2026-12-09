@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 2026 Form 940 FUTA draft workpaper
+
+Added a source-hashed 2026 Form 940 workpaper that totals employee payments/exemptions, calculates each employee's amount above the $7,000 annual FUTA wage base, taxable FUTA wages, 0.6% baseline tax, balance due and overpayment, and reconciles Part 5 quarterly liabilities when line 12 exceeds $500. State-credit adjustments and Schedule A reductions require separate cited source IDs and explicit reviewed amounts; the draft does not claim state coverage or complete filing. Sources: [IRS Instructions for Form 940 (2026)](https://www.irs.gov/instructions/i940), including 2026 wage-base/rate and California credit-reduction notices. Focused payroll verification passes **51 tests**; full suite verification is pending.
+
 ## 2026-12-09 2026 Form 941 Part 1 draft workpaper
 
 Added a source-hashed Form 941 Part 1 draft builder for exact 2026 calendar quarters. It requires reconciled approved payroll summaries, separate federal withholding, independently sourced Social Security/Medicare taxable wage bases, and explicit deposit totals; it calculates the form's 5a–5d taxes, totals/adjustments, credit, balance due and overpayment using the March 2026 form rates. Regression tests cover the arithmetic, period boundaries, source requirements and incomplete-reconciliation rejection. It deliberately returns `complete_form=false`: deposit schedule/Schedule B, EIN/entity details, other employer answers and signed attestation remain outstanding. Sources: [IRS 2026 Form 941](https://www.irs.gov/pub/irs-pdf/f941.pdf) and [Instructions for Form 941 (03/2026)](https://www.irs.gov/instructions/i941). Focused payroll verification passes **49 tests**; full suite verification is pending.
