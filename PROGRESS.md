@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 reviewed sales-tax filing packages
+
+Sales-tax periods can now produce deterministic JSON filing packages with activity-level amounts and source/rule lineage plus a SHA-256 digest. The book accepts explicit user-approved external submission and payment receipts only against the current package, prevents duplicate receipt identity, requires submission before payment, and caps cumulative payments at the calculated package liability. Focused sales-tax verification passes **21 tests**; this remains a source-backed schedule/export and receipt register, not jurisdiction-complete official return calculation or e-filing. The full suite is being rerun before commit.
+
 ## 2026-12-09 provider-neutral invoice payment-link boundary
 
 Added token-scoped USD invoice checkout links for injected Stripe, PayPal, or Square adapters, with HTTPS checkout validation, SHA-256 token storage, adapter-verified webhook events, event identity replay protection, expiry and amount limits, and idempotent AR settlement receipts. Focused verification passes **3 tests**; full discovery passes **644 tests with one native GnuCash acceptance check skipped**. This is the Aera-side adapter contract only: provider SDK setup, real provider signature implementations, durable/server-side link storage, payment journal posting, and reconciliation of processor fees remain open.

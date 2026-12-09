@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import hashlib
+import json
 import re
 from types import MappingProxyType
 
@@ -86,6 +88,8 @@ class SalesTaxBook:
         self._filing_history = {}
         self._activities = {}
         self._activity_sources = set()
+        self._filing_receipts = {}
+        self._filing_receipt_sources = {}
 
     @property
     def filings(self):
@@ -104,6 +108,11 @@ class SalesTaxBook:
     @property
     def activities(self):
         return tuple(self._activities[key] for key in sorted(self._activities))
+
+    @property
+    def filing_receipts(self):
+        return tuple(self._filing_receipt_sources[key]["record"]
+                     for key in sorted(self._filing_receipt_sources))
 
     def record_activity(self, activity_id, period, result, source_id, *, marketplace=False):
         values = (activity_id, period, source_id)
@@ -201,6 +210,96 @@ class SalesTaxBook:
                                                       if source is not None})),
                           "activity_ids": tuple(sorted(row.activity_id for row in rows))})
         return MappingProxyType(formatted)
+
+    def filing_package(self, jurisdiction, period):
+        """Build deterministic review/export content with activity-level lineage.
+
+        The package is a jurisdiction schedule, not a claim that Aera knows
+        every official return line or filing rule for that jurisdiction.
+        """
+        summary = self.filing_summary(jurisdiction, period)
+        rows = [row for row in self._activities.values()
+                if row.jurisdiction == summary["jurisdiction"] and row.period == summary["period"]]
+        payload = {
+            "schema": "aera.sales-tax-filing.v1",
+            "jurisdiction": summary["jurisdiction"], "period": summary["period"],
+            "summary": {key: value for key, value in summary.items()},
+            "activities": [
+                {"activity_id": row.activity_id, "tax_type": row.tax_type,
+                 "taxable_amount": row.taxable_amount, "tax": row.tax,
+                 "exemption_reason": row.exemption_reason,
+                 "marketplace": row.marketplace, "rule_id": row.rule_id,
+                 "rule_source_id": row.rule_source_id, "source_id": row.source_id}
+                for row in sorted(rows, key=lambda item: item.activity_id)
+            ],
+        }
+        content = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":"))
+        digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        return MappingProxyType({"jurisdiction": summary["jurisdiction"],
+                                 "period": summary["period"], "sha256": digest,
+                                 "content": content})
+
+    def record_filing_receipt(self, package, *, action, receipt_id, actor,
+                              occurred_on, approved, amount=None,
+                              external_reference=None):
+        """Retain user-approved evidence of external submission or tax payment."""
+        if approved is not True:
+            raise TaxRuleError("Recording a filing receipt requires explicit user approval.")
+        if not isinstance(package, MappingProxyType) or set(package) != {
+                "jurisdiction", "period", "sha256", "content"}:
+            raise TaxRuleError("A generated Aera filing package is required.")
+        current = self.filing_package(package["jurisdiction"], package["period"])
+        if dict(current) != dict(package):
+            raise TaxRuleError("Filing package is stale; regenerate and review it.")
+        if not isinstance(receipt_id, str) or not receipt_id.strip() or not isinstance(actor, str) or not actor.strip():
+            raise TaxRuleError("Receipt ID and approving user are required.")
+        if not isinstance(occurred_on, date):
+            raise TaxRuleError("Receipt date is required.")
+        if action not in {"submitted", "payment"}:
+            raise TaxRuleError("Filing receipt action must be submitted or payment.")
+        if external_reference is not None and (not isinstance(external_reference, str) or
+                                               not external_reference.strip()):
+            raise TaxRuleError("External receipt reference must be nonempty when supplied.")
+        receipt_key = receipt_id.strip()
+        prior = self._filing_receipt_sources.get(receipt_key)
+        record = {"receipt_id": receipt_key, "action": action,
+                  "jurisdiction": package["jurisdiction"], "period": package["period"],
+                  "package_sha256": package["sha256"], "actor": actor.strip(),
+                  "occurred_on": occurred_on.isoformat(),
+                  "external_reference": external_reference.strip() if external_reference else None}
+        if action == "submitted":
+            if amount is not None:
+                raise TaxRuleError("Submission receipts do not accept a payment amount.")
+            prior_submission = next((item for item in self._filing_receipts.get(package["sha256"], ())
+                                     if item["action"] == "submitted"), None)
+            if prior_submission is not None and prior_submission["receipt_id"] != receipt_key:
+                raise TaxRuleError("This filing package already has a submission receipt.")
+            record["status"] = "submitted"
+            record["amount"] = None
+        else:
+            if package["sha256"] not in self._filing_receipts:
+                raise TaxRuleError("A submission receipt is required before recording payment.")
+            paid = _decimal(amount, "Tax payment")
+            if paid == 0 or paid.quantize(Decimal("0.01")) != paid:
+                raise TaxRuleError("Tax payment must be positive and use cent precision.")
+            liability = Decimal(self.filing_summary(package["jurisdiction"], package["period"])["total_tax_due"])
+            prior_paid = sum((Decimal(item["amount"]) for item in self._filing_receipts[package["sha256"]]
+                              if item["action"] == "payment" and item["receipt_id"] != receipt_key), Decimal("0"))
+            if prior_paid + paid > liability:
+                raise TaxRuleError("Recorded tax payments cannot exceed the package liability.")
+            record["amount"] = format(paid, ".2f")
+            record["status"] = "paid" if prior_paid + paid == liability else "partially_paid"
+        receipt_digest = hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True,
+                                                   separators=(",", ":")).encode("utf-8")).hexdigest()
+        if prior is not None:
+            if prior["digest"] != receipt_digest:
+                raise TaxRuleError("Filing receipt ID was reused with changed details.")
+            return prior["record"]
+        frozen = MappingProxyType(record)
+        self._filing_receipt_sources[receipt_key] = {"digest": receipt_digest, "record": frozen}
+        self._filing_receipts.setdefault(package["sha256"], []).append(frozen)
+        return frozen
 
     def add_nexus(self, jurisdiction, effective_on, source_id):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(effective_on, date):

@@ -1,4 +1,5 @@
 import unittest
+import json
 from dataclasses import replace
 from datetime import date
 from types import MappingProxyType
@@ -7,6 +8,60 @@ from aera.sales_tax import SalesTaxBook, TaxRuleError
 
 
 class SalesTaxTests(unittest.TestCase):
+    def test_filing_package_is_source_hashed_reviewable_and_records_approved_receipts(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rule-source")
+        result = book.calculate("TX", "100.00", date(2026, 12, 2))
+        book.record_activity("sale-1", "2026-12", result, "invoice-1")
+        package = book.filing_package("TX", "2026-12")
+        decoded = json.loads(package["content"])
+        self.assertEqual(decoded["summary"]["total_tax_due"], "8.25")
+        self.assertEqual(decoded["activities"][0]["source_id"], "invoice-1")
+        self.assertEqual(len(package["sha256"]), 64)
+        self.assertEqual(book.filing_package("TX", "2026-12"), package)
+        with self.assertRaises(TaxRuleError):
+            book.record_filing_receipt(package, action="submitted", receipt_id="receipt-1",
+                                       actor="user", occurred_on=date(2027, 1, 1), approved=False)
+        submitted = book.record_filing_receipt(
+            package, action="submitted", receipt_id="receipt-1", actor="user",
+            occurred_on=date(2027, 1, 1), approved=True, external_reference="state-ack-1")
+        paid = book.record_filing_receipt(
+            package, action="payment", receipt_id="payment-1", actor="user",
+            occurred_on=date(2027, 1, 2), approved=True, amount="8.25",
+            external_reference="bank-confirmation-1")
+        self.assertEqual(submitted["status"], "submitted")
+        self.assertEqual(paid["status"], "paid")
+        self.assertIs(book.record_filing_receipt(
+            package, action="payment", receipt_id="payment-1", actor="user",
+            occurred_on=date(2027, 1, 2), approved=True, amount="8.25",
+            external_reference="bank-confirmation-1"), paid)
+        self.assertIs(book.record_filing_receipt(
+            package, action="submitted", receipt_id="receipt-1", actor="user",
+            occurred_on=date(2027, 1, 1), approved=True,
+            external_reference="state-ack-1"), submitted)
+        self.assertEqual(len(book.filing_receipts), 2)
+
+    def test_filing_receipts_reject_stale_package_duplicate_identity_and_unsubmitted_payment(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rule-source")
+        book.record_activity("sale-1", "2026-12", book.calculate("TX", "100.00", date(2026, 12, 2)), "invoice-1")
+        package = book.filing_package("TX", "2026-12")
+        with self.assertRaises(TaxRuleError):
+            book.record_filing_receipt(package, action="payment", receipt_id="p1", actor="user",
+                                       occurred_on=date(2027, 1, 1), approved=True, amount="1.00")
+        book.record_filing_receipt(package, action="submitted", receipt_id="s1", actor="user",
+                                   occurred_on=date(2027, 1, 1), approved=True)
+        with self.assertRaises(TaxRuleError):
+            book.record_filing_receipt(package, action="payment", receipt_id="p2", actor="user",
+                                       occurred_on=date(2027, 1, 2), approved=True, amount="8.26")
+        with self.assertRaises(TaxRuleError):
+            book.record_filing_receipt(package, action="payment", receipt_id="s1", actor="user",
+                                       occurred_on=date(2027, 1, 2), approved=True, amount="1.00")
+        book.record_activity("sale-2", "2026-12", book.calculate("TX", "1.00", date(2026, 12, 3)), "invoice-2")
+        with self.assertRaises(TaxRuleError):
+            book.record_filing_receipt(package, action="submitted", receipt_id="s2", actor="user",
+                                       occurred_on=date(2027, 1, 3), approved=True)
+
     def test_source_linked_period_summary_separates_marketplace_sales_and_use_tax(self):
         book = SalesTaxBook()
         book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1), "rule-source")
