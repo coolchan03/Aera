@@ -320,14 +320,15 @@ class ArApBook:
                         source for _, source, _ in self._payments}:
                     raise ValueError
                 if document.lines:
-                    if (document.kind not in {"invoice", "bill"} or
+                    if (document.kind not in {"invoice", "bill", "purchase_order"} or
                             sum((Decimal(line["subtotal"]) for line in document.lines), Decimal("0")) !=
                             Decimal(document.subtotal) or
                             sum((Decimal(line["tax"]) for line in document.lines), Decimal("0")) !=
                             Decimal(document.tax_amount) or
                             Decimal(document.original_amount) != Decimal(document.subtotal) +
                             (Decimal(document.tax_amount) if document.kind == "invoice" else Decimal("0")) or
-                            (document.kind == "bill" and Decimal(document.tax_amount) != 0)):
+                            (document.kind in {"bill", "purchase_order"} and
+                             Decimal(document.tax_amount) != 0)):
                         raise ValueError
             for key, value in self._reversals.items():
                 if (value.get("source_id") != key or value.get("reversal_source_id") not in self._source_ids or
@@ -435,6 +436,12 @@ class ArApBook:
             bill_id, vendor_id, lines, source_id=source_id, due_date=due_date,
             project_id=project_id, cost_code=cost_code))
 
+    def create_itemized_purchase_order(self, purchase_order_id, vendor_id, lines, *, source_id,
+                                       due_date=None, project_id=None, cost_code=None):
+        return self._atomic(lambda: self.add_itemized_purchase_order(
+            purchase_order_id, vendor_id, lines, source_id=source_id, due_date=due_date,
+            project_id=project_id, cost_code=cost_code))
+
     def convert_to_posting_document(self, source_document_id, target_document_id, *,
                                     source_id, due_date=None):
         source_key = (source_document_id.strip() if isinstance(source_document_id, str)
@@ -458,6 +465,19 @@ class ArApBook:
                 source_id=source_id,
                 project_id=source.project_id if target_kind == "bill" else None,
                 cost_code=source.cost_code if target_kind == "bill" else None)
+            if source.kind == "purchase_order":
+                target.subtotal = source.subtotal
+                converted_lines = []
+                for line in source.lines:
+                    line_source = f"{source_id.strip()}:line:{line['line_number']}"
+                    if line_source in self._source_ids:
+                        raise DocumentError("Converted purchase-order line source ID was already used.")
+                    copied = dict(line)
+                    copied["purchase_order_line_source_id"] = line["source_id"]
+                    copied["source_id"] = line_source
+                    converted_lines.append(_freeze(copied))
+                    self._source_ids.add(line_source)
+                target.lines = tuple(converted_lines)
             self._conversions[source_key] = {
                 "source_document_id": source_key, "source_kind": source.kind,
                 "target_document_id": target.document_id, "target_kind": target.kind,
@@ -981,6 +1001,52 @@ class ArApBook:
             self._source_ids.discard(bill_source)
             self._source_ids.difference_update(sources)
             raise
+
+    def add_itemized_purchase_order(self, purchase_order_id, vendor_id, lines, *, source_id,
+                                    due_date=None, project_id=None, cost_code=None):
+        """Create a nonposting PO with sourced item, quantity and agreed-cost lines."""
+        if not isinstance(lines, (tuple, list)) or not lines:
+            raise DocumentError("An itemized purchase order requires at least one line.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise DocumentError("Purchase-order source ID is required.")
+        po_key = purchase_order_id.strip() if isinstance(purchase_order_id, str) else ""
+        vendor_key = vendor_id.strip() if isinstance(vendor_id, str) else ""
+        po_source = source_id.strip()
+        if not po_key or not vendor_key:
+            raise DocumentError("Purchase-order and vendor IDs are required.")
+        if po_key in self._documents or po_source in self._source_ids:
+            raise DocumentError("Purchase-order ID or source ID was already used.")
+        allowed = {"item_id", "description", "quantity", "unit_price", "source_id"}
+        normalized, sources, total = [], set(), Decimal("0")
+        for index, values in enumerate(lines, start=1):
+            if not isinstance(values, Mapping) or set(values) != allowed:
+                raise DocumentError("Purchase-order line fields are invalid or incomplete.")
+            item_id = values["item_id"].strip() if isinstance(values["item_id"], str) else ""
+            description = values["description"].strip() if isinstance(values["description"], str) else ""
+            line_source = values["source_id"].strip() if isinstance(values["source_id"], str) else ""
+            if not item_id or not description or not line_source:
+                raise DocumentError("Purchase-order item, description and line source are required.")
+            if line_source in sources or line_source in self._source_ids or line_source == po_source:
+                raise DocumentError("Purchase-order line source IDs must be unique and unused.")
+            quantity = _amount(values["quantity"], "Purchase-order quantity")
+            unit_cost = _amount(values["unit_price"], "Purchase-order unit cost")
+            subtotal = (quantity * unit_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if subtotal <= 0:
+                raise DocumentError("Purchase-order line total must be greater than zero.")
+            total += subtotal
+            sources.add(line_source)
+            normalized.append(MappingProxyType({
+                "line_number": index, "item_id": item_id, "description": description,
+                "quantity": _format(quantity), "unit_price": _format(unit_cost),
+                "subtotal": format(subtotal, ".2f"), "tax": "0.00", "source_id": line_source,
+            }))
+        document = self.add_document("purchase_order", po_key, vendor_key, format(total, ".2f"),
+                                     due_date=due_date, source_id=po_source,
+                                     project_id=project_id, cost_code=cost_code)
+        document.subtotal = format(total, ".2f")
+        document.lines = tuple(normalized)
+        self._source_ids.update(sources)
+        return document
 
     def posting_command(self, invoice_id, *, command_id, company_id, posted_on,
                         currency, receivables_account_id, revenue_account_ids,

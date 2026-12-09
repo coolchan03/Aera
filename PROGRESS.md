@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 itemized purchase orders
+
+Added source-linked purchase-order line items with ordered quantity and agreed unit cost. Approved PO-to-bill conversion now carries item lines and dimensions into the bill, assigns fresh line source IDs for the converted document, and retains each originating PO line source ID. Durable reopen and atomic invalid-line tests pass; all line totals reconcile to the PO amount. Full suite passes **802 tests with one native GnuCash acceptance test skipped**. Partial item receipts, received-quantity limits, inventory movements and receipt-to-ledger posting remain open.
+
 ## 2026-12-09 durable inventory snapshots
 
 Added optional `SQLiteInventoryStore` persistence with content-hash verification and optimistic revision checks. Inventory catalogs, receipts and issues, lot/serial movement lineage, physical-count state, vendors, reorder policies, categories and price rules/quotes survive reopening; FIFO valuation and job-cost summaries rebuild from ordered movement history. Restart, catalog replay and stale-writer tests pass. Full suite passes **800 tests with one native GnuCash acceptance test skipped**. Inventory remains separate from AP and the company ledger; purchase-order receipt matching, accounting postings and native post/reopen acceptance remain open.

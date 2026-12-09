@@ -44,6 +44,44 @@ class ArApTests(unittest.TestCase):
             self.assertEqual(reopened.conversion_snapshot("PO-CONVERT")["target_document_id"],
                              "BILL-FROM-PO")
 
+    def test_itemized_purchase_order_lines_survive_restart_and_convert_to_itemized_bill(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            po = book.create_itemized_purchase_order(
+                "PO-ITEMS", "vendor-1", [
+                    {"item_id": "widget", "description": "Widget", "quantity": "4",
+                     "unit_price": "2.50", "source_id": "po-line-1"},
+                    {"item_id": "bolt", "description": "Bolt", "quantity": "10",
+                     "unit_price": "0.25", "source_id": "po-line-2"},
+                ], source_id="po-items-source", project_id="job-1", cost_code="materials")
+            book.request_document_approval(po.document_id, "buyer-1")
+            book.approve_document(po.document_id, "manager-1")
+
+            reopened = ArApBook.open(store)
+            bill = reopened.convert_to_posting_document(
+                "PO-ITEMS", "BILL-ITEMS", source_id="bill-items-source")
+
+            self.assertEqual(bill.original_amount, "12.50")
+            self.assertEqual(tuple((line["item_id"], line["quantity"],
+                                    line["purchase_order_line_source_id"])
+                                   for line in bill.lines),
+                             (("widget", "4", "po-line-1"), ("bolt", "10", "po-line-2")))
+            self.assertEqual(ArApBook.open(store).document_snapshot("BILL-ITEMS").lines,
+                             bill.lines)
+
+    def test_itemized_purchase_order_rejects_bad_line_without_leaving_partial_document(self):
+        book = ArApBook()
+        with self.assertRaises(DocumentError):
+            book.create_itemized_purchase_order(
+                "PO-BAD", "vendor-1", [
+                    {"item_id": "widget", "description": "Widget", "quantity": "2",
+                     "unit_price": "3.00", "source_id": "po-good-line"},
+                    {"item_id": "bolt", "description": "Bolt", "quantity": "0",
+                     "unit_price": "1.00", "source_id": "po-bad-line"},
+                ], source_id="po-bad-source")
+        self.assertEqual(book.documents(kind="purchase_order"), ())
+
     def test_sqlite_ar_ap_store_round_trips_invoice_settlement_and_review_lineage(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
