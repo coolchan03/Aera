@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 sourced unemployment period report
+
+Added a source-hashed unemployment-contribution workpaper by jurisdiction and period. It requires an effective `unemployment` rule with source evidence, calculates contribution from explicitly supplied taxable wage bases, and verifies each amount agrees with both payroll-calculated and recorded liabilities. It rejects unsupported rules and incomplete payroll coverage. This is filing assistance, not state-specific wage-cap/exemption or experience-rate determination, official return preparation, e-filing, or payment. Focused payroll verification passes **53 tests**; full suite verification is pending.
+
 ## 2026-12-09 2026 Form 940 FUTA draft workpaper
 
 Added a source-hashed 2026 Form 940 workpaper that totals employee payments/exemptions, calculates each employee's amount above the $7,000 annual FUTA wage base, taxable FUTA wages, 0.6% baseline tax, balance due and overpayment, and reconciles Part 5 quarterly liabilities when line 12 exceeds $500. State-credit adjustments and Schedule A reductions require separate cited source IDs and explicit reviewed amounts; the draft does not claim state coverage or complete filing. Sources: [IRS Instructions for Form 940 (2026)](https://www.irs.gov/instructions/i940), including 2026 wage-base/rate and California credit-reduction notices. Focused payroll verification passes **51 tests**; full suite verification is pending.

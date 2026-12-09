@@ -1196,3 +1196,84 @@ def issue_payroll_checks(run_book, check_book, checks):
     except CheckError as error:
         raise PayrollError(str(error)) from error
     return issued, tuple(recorded_payments)
+
+
+def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictions):
+    """Build a sourced jurisdiction report reconciled to payroll liabilities.
+
+    This is an exportable filing workpaper; state-specific forms, experience
+    rating, taxable wage caps and submission remain governed by each agency.
+    """
+    if not isinstance(period_summary, Mapping) or not isinstance(tax_rules, PayrollTaxRuleBook):
+        raise PayrollError("A payroll summary and sourced payroll tax rules are required.")
+    try:
+        period_start = date.fromisoformat(period_summary["period_start"])
+        period_end = date.fromisoformat(period_summary["period_end"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise PayrollError("Payroll summary must have ISO period boundaries.") from error
+    if period_start > period_end:
+        raise PayrollError("Unemployment report period is invalid.")
+    if any(period_summary.get(key) is not True for key in
+           ("source_coverage_complete", "breakdown_complete", "liabilities_reconciled")):
+        raise PayrollError("Approved payroll runs and recorded liabilities must reconcile.")
+    if not isinstance(jurisdictions, (tuple, list)) or not jurisdictions:
+        raise PayrollError("At least one jurisdiction wage record is required.")
+    calculated = period_summary.get("calculated_employer_liabilities")
+    recorded = period_summary.get("recorded_liabilities")
+    if not isinstance(calculated, Mapping) or not isinstance(recorded, Mapping):
+        raise PayrollError("Payroll summary must include calculated and recorded liabilities.")
+    rows, seen_jurisdictions, seen_labels = [], set(), set()
+    for values in jurisdictions:
+        if not isinstance(values, Mapping) or set(values) != {
+                "jurisdiction", "liability_label", "taxable_wages", "source_ids"}:
+            raise PayrollError("Each jurisdiction row requires jurisdiction, liability label, taxable wages, and sources.")
+        jurisdiction = values["jurisdiction"].strip() if isinstance(values["jurisdiction"], str) else ""
+        label = values["liability_label"].strip() if isinstance(values["liability_label"], str) else ""
+        if not jurisdiction or not label or jurisdiction in seen_jurisdictions or label in seen_labels:
+            raise PayrollError("Unemployment jurisdiction and liability labels must be unique.")
+        seen_jurisdictions.add(jurisdiction)
+        seen_labels.add(label)
+        sources = values["source_ids"]
+        if not isinstance(sources, (tuple, list)) or not sources or any(
+                not isinstance(source, str) or not source.strip() for source in sources):
+            raise PayrollError("Jurisdiction taxable wages require source IDs.")
+        base = _money(values["taxable_wages"], "Jurisdiction taxable wages")
+        if base.quantize(Decimal("0.01")) != base:
+            raise PayrollError("Jurisdiction taxable wages must use cent precision.")
+        try:
+            result = tax_rules.calculate(kind="unemployment", jurisdiction=jurisdiction,
+                                         base=format(base, ".2f"), on=period_end)
+        except PayrollError as error:
+            raise PayrollError(f"No effective sourced unemployment rule for {jurisdiction}.") from error
+        if label not in calculated or label not in recorded:
+            raise PayrollError(f"Payroll summary is missing unemployment liability {label}.")
+        expected = _money(result.amount, f"Calculated unemployment contribution {jurisdiction}")
+        if (_money(calculated[label], f"Calculated payroll liability {label}") != expected or
+                _money(recorded[label], f"Recorded payroll liability {label}") != expected):
+            raise PayrollError(f"Unemployment contribution does not reconcile for {jurisdiction}.")
+        rows.append({"jurisdiction": jurisdiction, "liability_label": label,
+                     "taxable_wages": _format_money(base), "rate_percent": result.rate_percent,
+                     "contribution": _format_money(expected), "rule_version": result.version,
+                     "rule_source_id": result.source_id,
+                     "source_ids": tuple(sorted({source.strip() for source in sources}))})
+    summary_sources = period_summary.get("source_ids", ())
+    if not isinstance(summary_sources, (tuple, list)) or any(
+            not isinstance(source, str) or not source.strip() for source in summary_sources):
+        raise PayrollError("Payroll summary source IDs are invalid.")
+    total = sum((Decimal(row["contribution"]) for row in rows), Decimal("0"))
+    all_sources = {source.strip() for source in summary_sources}
+    all_sources.update(source for row in rows
+                       for source in (*row["source_ids"], row["rule_source_id"])
+                       if source is not None)
+    report_rows = tuple(MappingProxyType(row) for row in sorted(rows, key=lambda row: row["jurisdiction"]))
+    payload = {"form_family": "unemployment_contribution_workpaper.v1",
+               "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
+               "jurisdictions": report_rows, "total_contribution": _format_money(total),
+               "status": "reconciled_draft", "source_ids": tuple(sorted(all_sources)),
+               "remaining_required_review": ("State-specific taxable wage caps and exclusions",
+                                              "Experience-rate and local agency adjustments",
+                                              "Official return lines, filing, and payment receipt")}
+    canonical = json.dumps({**payload, "jurisdictions": [dict(row) for row in report_rows]},
+                           sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return MappingProxyType(payload)
