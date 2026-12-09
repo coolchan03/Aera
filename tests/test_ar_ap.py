@@ -9,6 +9,7 @@ from uuid import uuid4
 from aera.ar_ap import ArApBook, DocumentError, SQLiteArApStore
 from aera.models import AccountView, BookView
 from aera.sales_tax import SalesTaxBook, TaxRuleError
+from aera.inventory import InventoryBook
 from aera.validation import validate_posting
 
 
@@ -218,6 +219,40 @@ class ArApTests(unittest.TestCase):
                          ("certificate-source", "code-source", "item-tax-source",
                           "line-source-1", "line-source-2", "rate-source"))
         self.assertEqual(tax_book.filing_summary("TX", "2026-06")["total_tax_due"], "1.65")
+
+    def test_taxed_invoice_can_require_inventory_catalog_tax_assignment_match(self):
+        tax_book = SalesTaxBook()
+        tax_book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        tax_book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                              effective_on=date(2026, 1, 1), source_id="code-source")
+        tax_book.assign_item_tax_code("item-1", "standard-goods", date(2026, 1, 1),
+                                      source_id="item-tax-source")
+        inventory = InventoryBook()
+        inventory.add_item("item-1", "Widget")
+        inventory.assign_tax_code("item-1", "wrong-code", date(2026, 1, 1),
+                                  source_id="catalog-assignment")
+        ar = ArApBook()
+        lines = (dict(item_id="item-1", description="Widget", quantity="1",
+                      unit_price="10.00", source_id="line-source"),)
+
+        with self.assertRaisesRegex(DocumentError, "catalog tax assignment"):
+            ar.add_taxed_invoice("INV-CATALOG-TAX", "customer-1", date(2026, 6, 10),
+                                 "2026-06", tax_book, lines, source_id="invoice-source",
+                                 inventory_book=inventory)
+        with self.assertRaises(DocumentError):
+            ar.document_snapshot("INV-CATALOG-TAX")
+        self.assertEqual(tax_book.activities, ())
+
+        matching_inventory = InventoryBook()
+        matching_inventory.add_item("item-1", "Widget")
+        matching_inventory.assign_tax_code("item-1", "standard-goods", date(2026, 1, 1),
+                                           source_id="item-tax-source")
+        matched_invoice = ar.add_taxed_invoice(
+            "INV-CATALOG-TAX-MATCH", "customer-1", date(2026, 6, 10), "2026-06",
+            tax_book, lines, source_id="invoice-source-match",
+            inventory_book=matching_inventory)
+        self.assertEqual(matched_invoice.lines[0]["tax_code_id"], "standard-goods")
+        self.assertEqual(len(tax_book.activities), 1)
 
     def test_taxed_invoice_rolls_back_document_and_tax_rows_if_batch_recording_fails(self):
         tax_book = SalesTaxBook()

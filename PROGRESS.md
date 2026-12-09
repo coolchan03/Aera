@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 inventory catalog sales-tax assignments
+
+Inventory items now retain sourced, effective-dated tax-code assignments in the integrity-checked SQLite catalog, with active-date lookup and duplicate-source/date rejection. Taxed invoices can opt into a consistency check that requires each catalog assignment to match the effective assignment and source in the sales-tax book before creating invoice or filing activity. Focused inventory and AR/AP suites pass **90 tests**; full regression passes **814 tests with one native GnuCash acceptance test skipped**. The cross-book check is optional pending normal workflow integration; tax-code/jurisdiction validation from authoritative setup, jurisdiction return maps, tax persistence, native ledger tie-out and e-filing remain open.
+
 ## 2026-12-09 durable AP approval reminder queue
 
 Added an in-app reminder queue for submitted or pending approval requests for bills and POs. Due dates follow a configurable day interval; reminder cycles have deterministic IDs, recipient lists follow the configured approvers, and recording a presented reminder retains its actor/date/source and prevents early or conflicting repeats. Reminder state survives AR/AP SQLite reopen, and the `CompanyService` reminder endpoints enforce company-scoped payables permissions. Full regression passes **812 tests with one native GnuCash acceptance test skipped**. Automated scheduling and outbound notification delivery are not implemented; the queue is ready for later UI integration.

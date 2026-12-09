@@ -958,12 +958,16 @@ class ArApBook:
         return document
 
     def add_taxed_invoice(self, invoice_id, customer_id, on_date, period,
-                          sales_tax_book, lines, *, source_id, due_date=None):
-        """Create an invoice with item-assigned sales tax and matching activity rows."""
+                          sales_tax_book, lines, *, source_id, due_date=None,
+                          inventory_book=None):
+        """Create a taxed invoice; optionally require catalog tax assignments to agree."""
         from .sales_tax import SalesTaxBook
+        from .inventory import InventoryBook
 
         if not isinstance(sales_tax_book, SalesTaxBook):
             raise DocumentError("A sourced sales-tax book is required.")
+        if inventory_book is not None and not isinstance(inventory_book, InventoryBook):
+            raise DocumentError("Inventory catalog must use InventoryBook.")
         if type(on_date) is not date or not isinstance(period, str) or not period.strip():
             raise DocumentError("Invoice tax date and filing period are required.")
         if not isinstance(lines, (tuple, list)) or not lines:
@@ -1003,6 +1007,16 @@ class ArApBook:
             tax_result = sales_tax_book.calculate_item_tax(
                 item_id, format(line_subtotal, ".2f"), on_date, customer_id=customer_key,
                 exemption_certificate_id=values.get("exemption_certificate_id"))
+            if inventory_book is not None:
+                try:
+                    catalog_assignment = inventory_book.tax_code_assignment(item_id, on_date)
+                except ValueError as error:
+                    raise DocumentError("Invoice item was not found in the inventory tax catalog.") from error
+                if (catalog_assignment is None or
+                        catalog_assignment["code_id"] != tax_result.tax_code_id or
+                        catalog_assignment["source_id"] != tax_result.assignment_source_id):
+                    raise DocumentError(
+                        "Inventory catalog tax assignment does not match the effective sales-tax assignment.")
             marketplace = values.get("marketplace", False)
             if type(marketplace) is not bool:
                 raise DocumentError("Invoice marketplace status must be an explicit boolean.")

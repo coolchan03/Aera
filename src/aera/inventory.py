@@ -154,6 +154,7 @@ class InventoryBook:
         self._categories = {}
         self._category_parents = {}
         self._item_categories = {}
+        self._item_tax_assignments = {}
         self._sales_prices = {}
         self._price_rules = {}
         self._price_quotes = {}
@@ -179,6 +180,7 @@ class InventoryBook:
             "categories": {key: {"name": self._categories[key], "parent": self._category_parents[key]}
                            for key in sorted(self._categories)},
             "item_categories": {key: sorted(value) for key, value in sorted(self._item_categories.items())},
+            "item_tax_assignments": _jsonable(self._item_tax_assignments),
             "price_rules": _jsonable(self._price_rules), "price_quotes": _jsonable(self._price_quotes),
             "item_vendors": _jsonable(self._item_vendors),
             "reorder_policies": _jsonable(self._reorder_policies),
@@ -186,9 +188,11 @@ class InventoryBook:
 
     def _restore(self, payload):
         try:
-            if not isinstance(payload, dict) or set(payload) != {
+            required_fields = {
                     "items", "movements", "counts", "categories", "item_categories",
-                    "price_rules", "price_quotes", "item_vendors", "reorder_policies", "counts_sources"}:
+                    "price_rules", "price_quotes", "item_vendors", "reorder_policies", "counts_sources"}
+            if (not isinstance(payload, dict) or set(payload) not in
+                    (required_fields, required_fields | {"item_tax_assignments"})):
                 raise ValueError
             for key, item in payload["items"].items():
                 if not isinstance(item["name"], str) or type(item["lot_tracked"]) is not bool or type(item["serial_tracked"]) is not bool:
@@ -250,6 +254,26 @@ class InventoryBook:
             self._categories = {key: value["name"] for key, value in payload["categories"].items()}
             self._category_parents = {key: value["parent"] for key, value in payload["categories"].items()}
             self._item_categories = {key: set(value) for key, value in payload["item_categories"].items()}
+            self._item_tax_assignments = {}
+            assignment_sources = set()
+            for item_id, assignments in payload.get("item_tax_assignments", {}).items():
+                if item_id not in self._items or not isinstance(assignments, list):
+                    raise ValueError
+                restored_assignments = []
+                for assignment in assignments:
+                    if (not isinstance(assignment, dict) or
+                            set(assignment) != {"code_id", "effective_on", "source_id"}):
+                        raise ValueError
+                    code_id = _identifier(assignment["code_id"], "Tax code ID")
+                    source_id = _identifier(assignment["source_id"], "Tax assignment source ID")
+                    effective_on = date.fromisoformat(assignment["effective_on"])
+                    if source_id in assignment_sources or (restored_assignments and
+                            effective_on <= date.fromisoformat(restored_assignments[-1]["effective_on"])):
+                        raise ValueError
+                    assignment_sources.add(source_id)
+                    restored_assignments.append({"code_id": code_id,
+                        "effective_on": effective_on.isoformat(), "source_id": source_id})
+                self._item_tax_assignments[item_id] = restored_assignments
             self._price_rules = {}
             for key, rule in payload["price_rules"].items():
                 restored = dict(rule)
@@ -336,6 +360,35 @@ class InventoryBook:
             raise InventoryError("Item was not found.")
         return MappingProxyType({"item_id": key, "lot_tracked": self._lot_tracked[key],
                                  "serial_tracked": self._serial_tracked[key]})
+
+    def assign_tax_code(self, item_id, code_id, effective_on, *, source_id):
+        """Retain a sourced, effective-dated tax-code assignment on a catalog item."""
+        item_key = _identifier(item_id, "Item ID")
+        code_key = _identifier(code_id, "Tax code ID")
+        source_key = _identifier(source_id, "Tax assignment source ID")
+        day = _calendar_date(effective_on, "Tax assignment date")
+        if item_key not in self._items:
+            raise InventoryError("Tax assignment item was not found in the inventory catalog.")
+        if any(source_key == row["source_id"] for rows in self._item_tax_assignments.values()
+               for row in rows):
+            raise InventoryError("Tax assignment source ID was already recorded.")
+        assignments = self._item_tax_assignments.get(item_key, [])
+        if any(date.fromisoformat(row["effective_on"]) == day for row in assignments):
+            raise InventoryError("Item already has a tax-code assignment for this effective date.")
+        record = {"code_id": code_key, "effective_on": day.isoformat(), "source_id": source_key}
+        self._item_tax_assignments.setdefault(item_key, []).append(record)
+        self._item_tax_assignments[item_key].sort(key=lambda row: row["effective_on"])
+        return MappingProxyType(dict(record))
+
+    def tax_code_assignment(self, item_id, on_date):
+        """Return the active catalog tax assignment, or None before its first date."""
+        item_key = _identifier(item_id, "Item ID")
+        day = _calendar_date(on_date, "Tax lookup date")
+        if item_key not in self._items:
+            raise InventoryError("Tax assignment item was not found in the inventory catalog.")
+        active = [row for row in self._item_tax_assignments.get(item_key, [])
+                  if date.fromisoformat(row["effective_on"]) <= day]
+        return MappingProxyType(dict(active[-1])) if active else None
 
     def add_category(self, category_id, name, *, parent_id=None):
         key = _identifier(category_id, "Category ID")
@@ -1071,7 +1124,7 @@ def _persist_mutation(method):
     return wrapped
 
 
-for _method_name in ("add_item", "add_category", "assign_category", "add_price_rule",
+for _method_name in ("add_item", "add_category", "assign_category", "assign_tax_code", "add_price_rule",
                      "quote_price", "set_item_vendor", "set_reorder_policy", "receive",
                      "issue", "record_batch", "start_count", "complete_count"):
     setattr(InventoryBook, _method_name,

@@ -59,6 +59,26 @@ class InventoryTests(unittest.TestCase):
             self.assertEqual(reopened.quote_price("quote-2", "item-1", "2",
                                                    date(2026, 12, 8))["unit_price"], "9.0000")
 
+    def test_item_tax_assignments_are_effective_dated_durable_and_sourced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteInventoryStore(f"{directory}/inventory.sqlite")
+            book = InventoryBook(store=store, create=True)
+            book.add_item("item-1", "Widget")
+            book.assign_tax_code("item-1", "goods-standard", date(2026, 1, 1),
+                                 source_id="assignment-1")
+            book.assign_tax_code("item-1", "goods-reduced", date(2026, 7, 1),
+                                 source_id="assignment-2")
+            reopened = InventoryBook(store=store)
+
+            self.assertIsNone(reopened.tax_code_assignment("item-1", date(2025, 12, 31)))
+            self.assertEqual(reopened.tax_code_assignment("item-1", date(2026, 6, 30))["code_id"],
+                             "goods-standard")
+            self.assertEqual(reopened.tax_code_assignment("item-1", date(2026, 7, 1))["source_id"],
+                             "assignment-2")
+            with self.assertRaises(InventoryError):
+                reopened.assign_tax_code("item-1", "goods-standard", date(2026, 7, 1),
+                                         source_id="assignment-3")
+
     def test_vendor_options_and_reorder_suggestion_include_source_terms(self):
         book = InventoryBook()
         book.add_item("item-1", "Bolt")

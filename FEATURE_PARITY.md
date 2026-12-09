@@ -243,11 +243,13 @@ production workflow and applicable acceptance gate are verified and recorded.
   reconciliation. Help prepare filing packages and support opt-in e-file/e-pay
   integrations where available; retain user approval and filing receipts, and
   offer usable export/checklist support when electronic filing is unavailable.
-  Partial source-backed reports, package export/receipts and configured
-  effective-dated due-date calendars and source-backed closure-date rollover
-  are recorded in `PROGRESS.md`; supported
-  tax codes/exemptions, official filing integrations, complete jurisdiction
-  holiday calendars and ledger tie-out remain open.
+  Partial source-backed reports, package export/receipts, configured
+  effective-dated due-date calendars, source-backed closure-date rollover,
+  sourced item-to-code assignments in the durable inventory catalog, and an
+  optional invoice consistency check are recorded in `PROGRESS.md`; automatic
+  catalog workflow integration, supported tax codes/exemptions, official
+  filing integrations, complete jurisdiction holiday calendars and ledger
+  tie-out remain open.
 
 ### Reports, dashboards, budgets and forecasts — M10–M12, M19, M21
 
