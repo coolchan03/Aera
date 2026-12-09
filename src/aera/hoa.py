@@ -104,6 +104,30 @@ class HoaBook:
         self._payments.append(payment)
         return MappingProxyType(dict(payment))
 
+    def record_payment_batch(self, payments):
+        """Record multiple assessment payments atomically."""
+        if not isinstance(payments, (tuple, list)) or not payments:
+            raise HoaError("A nonempty payment batch is required.")
+        allowed = {"assessment_id", "amount", "source_id"}
+        original_assessments = {key: dict(value) for key, value in self._assessments.items()}
+        original_payments = list(self._payments)
+        original_payment_sources = set(self._payment_sources)
+        original_sources = set(self._sources)
+        try:
+            recorded = []
+            for values in payments:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise HoaError("HOA payment batch fields are invalid.")
+                recorded.append(self.record_payment(values["assessment_id"], values["amount"],
+                                                    values["source_id"]))
+        except Exception:
+            self._assessments = original_assessments
+            self._payments = original_payments
+            self._payment_sources = original_payment_sources
+            self._sources = original_sources
+            raise
+        return tuple(recorded)
+
     def transfer_to_reserve(self, transfer_id, amount, source_id):
         if not isinstance(transfer_id, str) or not transfer_id.strip() or not isinstance(source_id, str) or not source_id.strip():
             raise HoaError("Reserve transfer and source IDs are required.")

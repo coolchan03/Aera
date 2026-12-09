@@ -61,6 +61,29 @@ class HoaTests(unittest.TestCase):
         with self.assertRaises(HoaError):
             book.reverse_payment("payment-source", "second-reversal")
 
+    def test_payment_batch_is_atomic(self):
+        book = HoaBook()
+        book.add_owner("owner-1", "Unit 1")
+        book.assess("assessment-1", "owner-1", "10.00", "assessment-source")
+        with self.assertRaises(HoaError):
+            book.record_payment_batch((
+                {"assessment_id": "assessment-1", "amount": "5.00", "source_id": "payment-1"},
+                {"assessment_id": "assessment-1", "amount": "6.00", "source_id": "payment-2"},
+            ))
+        self.assertEqual(book.assessments[0]["balance"], "10.00")
+        self.assertEqual(book.payments, ())
+
+    def test_payment_batch_returns_recorded_payments(self):
+        book = HoaBook()
+        book.add_owner("owner-1", "Unit 1")
+        book.assess("assessment-1", "owner-1", "10.00", "assessment-source")
+        payments = book.record_payment_batch((
+            {"assessment_id": "assessment-1", "amount": "3.00", "source_id": "payment-1"},
+            {"assessment_id": "assessment-1", "amount": "2.00", "source_id": "payment-2"},
+        ))
+        self.assertEqual(tuple(payment["amount"] for payment in payments), ("3.00", "2.00"))
+        self.assertEqual(book.assessments[0]["balance"], "5.00")
+
 
 if __name__ == "__main__":
     unittest.main()
