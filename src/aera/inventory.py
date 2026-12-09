@@ -61,6 +61,37 @@ class InventoryBook:
     def issue(self, movement_id, item_id, quantity, source_id, *, job_id=None):
         return self._move(movement_id, item_id, quantity, source_id, "issue", job_id=job_id)
 
+    def record_batch(self, movements):
+        """Record receipts and issues atomically as one reviewed batch."""
+        if not isinstance(movements, (tuple, list)) or not movements:
+            raise InventoryError("A nonempty inventory movement batch is required.")
+        allowed = {"kind", "movement_id", "item_id", "quantity", "unit_cost", "source_id", "job_id"}
+        original_on_hand = dict(self._on_hand)
+        original_movements = dict(self._movements)
+        original_sources = set(self._sources)
+        try:
+            records = []
+            for values in movements:
+                if not isinstance(values, dict) or set(values) - allowed:
+                    raise InventoryError("Inventory batch movement fields are invalid.")
+                kind = values.get("kind")
+                if kind == "receipt":
+                    records.append(self.receive(values.get("movement_id"), values.get("item_id"),
+                                                values.get("quantity"), values.get("unit_cost"),
+                                                values.get("source_id"), job_id=values.get("job_id")))
+                elif kind == "issue":
+                    records.append(self.issue(values.get("movement_id"), values.get("item_id"),
+                                              values.get("quantity"), values.get("source_id"),
+                                              job_id=values.get("job_id")))
+                else:
+                    raise InventoryError("Inventory movement kind is unsupported.")
+        except Exception:
+            self._on_hand = original_on_hand
+            self._movements = original_movements
+            self._sources = original_sources
+            raise
+        return tuple(records)
+
     def valuation(self):
         """Return the FIFO on-hand valuation and its source movement evidence."""
         layers = {item_id: [] for item_id in self._items}

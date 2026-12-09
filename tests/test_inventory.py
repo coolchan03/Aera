@@ -76,6 +76,31 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaises(InventoryError):
             book.receive("move-2", "item-1", "1", "5.00", "purchase-2", job_id=" ")
 
+    def test_movement_batch_is_atomic(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        with self.assertRaises(InventoryError):
+            book.record_batch((
+                {"kind": "receipt", "movement_id": "move-1", "item_id": "item-1",
+                 "quantity": "2", "unit_cost": "5.00", "source_id": "purchase-1"},
+                {"kind": "issue", "movement_id": "move-2", "item_id": "item-1",
+                 "quantity": "3", "source_id": "issue-1"},
+            ))
+        self.assertEqual(book.items[0]["quantity_on_hand"], "0")
+        self.assertEqual(book.movements, ())
+
+    def test_movement_batch_supports_receipts_and_issues(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        records = book.record_batch((
+            {"kind": "receipt", "movement_id": "move-1", "item_id": "item-1",
+             "quantity": "10", "unit_cost": "5.00", "source_id": "purchase-1"},
+            {"kind": "issue", "movement_id": "move-2", "item_id": "item-1",
+             "quantity": "3", "source_id": "issue-1", "job_id": "job-1"},
+        ))
+        self.assertEqual(tuple(record["movement_id"] for record in records), ("move-1", "move-2"))
+        self.assertEqual(book.items[0]["quantity_on_hand"], "7")
+
 
 if __name__ == "__main__":
     unittest.main()
