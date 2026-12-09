@@ -52,7 +52,8 @@ def _engine(args):
 def parser():
     command = argparse.ArgumentParser(
         prog="aera", description="Aera foundation: plaintext synthetic companies; native GnuCash required for ledger work.")
-    default_runtime = r"P:\AeraToolchains\msys64\ucrt64\bin\python.exe"
+    default_runtime = (Path(__file__).resolve().parents[2] / ".runtime" / "native-clean" /
+                       "toolchains" / "msys64" / "ucrt64" / "bin" / "python.exe")
     command.add_argument("--gnucash-python", default=os.environ.get("AERA_GNUCASH_PYTHON", default_runtime))
     command.add_argument("--stage-root", default=str(Path(__file__).resolve().parents[2] / ".runtime" / "native"))
     command.add_argument("--module-path", action="append",

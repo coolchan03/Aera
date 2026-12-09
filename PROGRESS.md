@@ -1599,3 +1599,9 @@ Build environment: P: is exFAT. [MSYS2 installation guidance](https://www.msys2.
 Remaining blockers: complete verified native extraction/build/tests; real native create/post/save/reopen; crash/power-loss recovery; company encryption and backups; authenticated permissions and safe multi-user service; desktop/online/mobile UI and the remaining product milestones. P: I/O latency remains variable and its cause is not established. No filesystem repair/remount, C: toolchain install or deletion of required recovery files was performed.
 
 Exact changed files: src/aera/storage.py; src/aera/cli.py; tests/test_draft_recovery.py; tests/test_storage.py; COMPANY_WORKFLOW.md; docs/plans/draft-recovery-20261201.md; evidence/gnucash/continuation-20261201.json; evidence/draft-recovery-verification.json; PROGRESS.md.
+
+## 2026-12-09 migrated native-interpreter default
+
+Changed the CLI's default GnuCash Python path from a hard-coded P: location to the checkout-relative `.runtime/native-clean/toolchains/msys64/ucrt64/bin/python.exe` location used by the migrated D: checkout. The existing `AERA_GNUCASH_PYTHON` override remains available. Added a regression test for the checkout-relative default.
+
+Verification: the regression test passed; the selected interpreter reported Python 3.14.10; the full suite passed (691 tests, 1 native integration skipped); `git diff --check` passed. This resolves runtime-path discovery for this checkout only; native GnuCash build, bindings and real-ledger acceptance remain open.
