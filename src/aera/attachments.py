@@ -92,6 +92,29 @@ class AttachmentBook:
         self._hashes.add(hash_key)
         return item
 
+    def add_batch(self, attachments, *, permissions=None, company_id=None):
+        """Add multiple attachments atomically within one company scope."""
+        if not isinstance(attachments, (tuple, list)) or not attachments:
+            raise AttachmentError("A nonempty attachment batch is required.")
+        allowed = {"kind", "name", "content", "transaction_id"}
+        original_items = dict(self._items)
+        original_hashes = set(self._hashes)
+        original_content = dict(self._content)
+        try:
+            added = []
+            for values in attachments:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise AttachmentError("Attachment batch fields are invalid.")
+                added.append(self.add(values["kind"], values["name"], values["content"],
+                                      values["transaction_id"], permissions=permissions,
+                                      company_id=company_id))
+        except Exception:
+            self._items = original_items
+            self._hashes = original_hashes
+            self._content = original_content
+            raise
+        return tuple(added)
+
     def content(self, attachment_id, *, permissions=None, company_id=None):
         company_id = self._company_key(company_id)
         if permissions is not None:

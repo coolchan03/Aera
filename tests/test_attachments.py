@@ -133,6 +133,21 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(AttachmentError):
             AttachmentBook().list(company_id=" ")
 
+    def test_attachment_batch_is_atomic(self):
+        book = AttachmentBook()
+        with self.assertRaises(AttachmentError):
+            book.add_batch((
+                {"kind": "receipt", "name": "one.pdf", "content": b"one", "transaction_id": "txn-1"},
+                {"kind": "receipt", "name": "duplicate.pdf", "content": b"one", "transaction_id": "txn-2"},
+            ))
+        self.assertEqual(book.attachments, ())
+
+    def test_attachment_batch_returns_recorded_items(self):
+        book = AttachmentBook()
+        items = book.add_batch((
+            {"kind": "receipt", "name": "one.pdf", "content": b"one", "transaction_id": "txn-1"},))
+        self.assertEqual(items[0].transaction_id, "txn-1")
+
 
 if __name__ == "__main__":
     unittest.main()
