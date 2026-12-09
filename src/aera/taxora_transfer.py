@@ -109,7 +109,7 @@ def validate_transfer_package(package):
         raise TransferError("Transfer sections are incomplete.")
     for name in _SECTIONS:
         result["sections"][name] = _section(sections[name], name)
-    _validate_period_records(result["sections"], start, end)
+    _validate_period_records(result["sections"], start, end, package["tax_year"])
     result["transfer_sha256"] = transfer_hash(result)
     return result
 
@@ -255,7 +255,7 @@ def _iso_date(value, label):
         raise TransferError(f"{label} is invalid.") from error
 
 
-def _validate_period_records(sections, start, end):
+def _validate_period_records(sections, start, end, tax_year):
     date_fields = {"fixed_assets": ("placed_in_service_date",),
                    "mileage": ("date",)}
     for section, fields in date_fields.items():
@@ -309,7 +309,7 @@ def build_transfer(*, package_id, company_id, tax_year, currency, accounting_bas
     for name in _SECTIONS:
         normalized[name] = _section(supplied[name], name) if name in supplied else {
             "status": "unavailable", "records": None, "reason": "Not provided by Aera yet."}
-    _validate_period_records(normalized, period[0], period[1])
+    _validate_period_records(normalized, period[0], period[1], tax_year)
     package = {
         "schema_version": "aera-taxora/1.0-draft", "package_id": package_id,
         "company_id": company_id, "taxora_client_id": taxora_client_id,
