@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 provider-neutral invoice payment-link boundary
+
+Added token-scoped USD invoice checkout links for injected Stripe, PayPal, or Square adapters, with HTTPS checkout validation, SHA-256 token storage, adapter-verified webhook events, event identity replay protection, expiry and amount limits, and idempotent AR settlement receipts. Focused verification passes **3 tests**; full discovery passes **644 tests with one native GnuCash acceptance check skipped**. This is the Aera-side adapter contract only: provider SDK setup, real provider signature implementations, durable/server-side link storage, payment journal posting, and reconciliation of processor fees remain open.
+
 ## 2026-12-09 posted-import ledger reversals
 
 Posted import batches can now reverse every accepted row through balanced opposite-signed journal commands, each validated and published through the company posting service with native receipts. A batch is only marked reversed after all row reversals succeed; partial reversal receipts survive failures, the same reversal ID resumes idempotently, and a different reversal cannot overlap an in-progress one. Focused import verification passes **40 tests**; full discovery verification passes **641 tests with one native GnuCash acceptance check skipped**. Persistent reversal state and recovery after process restart remain open.
