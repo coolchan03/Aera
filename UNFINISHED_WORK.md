@@ -5,7 +5,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 ## Highest-priority unfinished work
 
 - No milestone in MILESTONES.md is fully accepted.
-- Complete the unchanged native GnuCash build, upstream tests, Python bindings, and real create/post/save/reopen round-trip evidence.
+- Complete the unchanged native GnuCash build, upstream tests, Python bindings, and real create/post/save/reopen round-trip evidence. The current D: toolchain configured the GnuCash 5.17 build, but compilation stopped at linking because generated linker search paths contain spaces; no native posting acceptance is established.
 - Consolidate and review the surviving feature branches/worktrees without committing migration-caused mass deletions.
 - Finish the production desktop UI redesign described in design-system/aera/REDESIGN_SPEC.md; the specification is not an implementation.
 - Finish banking/import/reconciliation, AR/AP, payroll, sales tax, reporting, loans, assets, mileage, backups, recovery, permissions, and multiuser controls.
@@ -17,6 +17,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 ## Known limits and cautions
 
 - Current validated slices and synthetic tests do not establish a complete accounting application.
+- Bank-feed comparisons now identify previously posted rows and tied statements affected by changed/deleted source activity; approved correction/reversal and durable discrepancy workflows remain open.
 - Pure validation or SQLite tests do not satisfy the native GnuCash acceptance gate.
 - Web and Android parity remain future work.
 - Do not use client data, credentials, or proprietary reference workbooks in tests or commits.

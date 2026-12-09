@@ -578,8 +578,32 @@ class BankFeedBook:
                   "deleted": tuple(sorted(set(old) - set(current))),
                   "changed": tuple(sorted(key for key in set(current) & set(old)
                                           if current[key] != old[key]))}
+        affected_ids = set(result["deleted"]) | set(result["changed"])
+        posted_ids = []
+        for transaction_id in sorted(affected_ids):
+            transaction = old[transaction_id]
+            source_hash = content_hash(_plain(transaction))
+            decisions = self._classification_decisions.get(
+                (prior.provider, prior.account_id, transaction_id, source_hash), ())
+            if any(item["record"].get("posting_status") == "posted" for item in decisions):
+                posted_ids.append(transaction_id)
+        stale_statements = tuple(
+            statement for statement in self._statements
+            if statement.get("provider") == prior.provider
+            and statement.get("account_id") == prior.account_id
+            and statement.get("sync_id") == prior.sync_id
+            and statement.get("tied") is True
+            and any(result.values())
+        )
+        reconciled = tuple(sorted(
+            statement["statement_source_id"] for statement in stale_statements
+            if isinstance(statement.get("statement_source_id"), str)
+        ))
         history = {"provider": prior.provider, "account_id": prior.account_id,
-                   "previous_sync_id": prior.sync_id, **result}
+                   "previous_sync_id": prior.sync_id, **result,
+                   "posted_transaction_ids": tuple(posted_ids),
+                   "reconciled_statement_ids": reconciled,
+                   "reconciled_statement_count": len(stale_statements)}
         frozen_result = MappingProxyType(result)
         self._comparisons.append(MappingProxyType(history))
         self._comparison_results[comparison_key] = frozen_result

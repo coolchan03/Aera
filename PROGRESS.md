@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 posted and reconciled bank-feed discrepancy links
+
+Bank-feed comparison history now links changed/deleted rows to any already-posted transaction and identifies tied statements that relied on the superseded sync, including statements without an external source ID. This makes corrections after posting or reconciliation visible without changing the existing comparison response or mutating the ledger automatically. Focused bank-feed verification passes **35 tests**; full discovery verification passes **718 tests with one native GnuCash acceptance check skipped**. Discrepancy resolution, approved ledger reversals/replacements, and durable feed/reconciliation storage remain open (**BANK-003/BANK-004**).
+
 ## 2026-12-09 local MCP agent boundary
 
 Added a local Aera MCP server using the official Python SDK (`mcp>=2,<3`). It binds to one configured company and `UserPermissions` identity, exposes company overview and fresh source-backed report reads, and can validate balanced journal proposals against the current native view and period lock. The only proposal result is a source-hash/generation-stamped `requires_human_approval` object; the server exposes no posting, filing, or payment tool. Three focused in-memory MCP tests pass; full suite passes **690 tests with one native GnuCash acceptance check skipped**. This is a partial **INT-006** tool boundary: Ollama model invocation, OpenClaw/Atlas host configuration, authenticated persistent user loading, remote-server authorization, and production GnuCash/report-provider wiring remain open. The official SDK's stable 2.0 release supports the 2026-07-28 MCP protocol and earlier client revisions: [SDK release](https://github.com/modelcontextprotocol/python-sdk/releases).

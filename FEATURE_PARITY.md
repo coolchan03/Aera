@@ -143,7 +143,10 @@ production workflow and applicable acceptance gate are verified and recorded.
   supervised server worker remain open.
 - [ ] **BANK-003** Bank and credit-card registers, transfers, deposits,
   cleared/uncleared matching, complete statement checks and permanent
-  reconciliation reports/history.
+  reconciliation reports/history. Bank-feed comparisons now retain references
+  to tied statements and already-posted rows affected by later changed/deleted
+  source activity; see `PROGRESS.md`, 2026-12-09. Approved discrepancy
+  resolution, durable history and complete ledger reconciliation remain open.
 - [ ] **BANK-004** Match bank rows to customer receipts, bills, checks, fees,
   refunds, deposits, transfers and payment-provider settlements without losing
   source links.

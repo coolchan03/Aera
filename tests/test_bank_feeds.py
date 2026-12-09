@@ -304,6 +304,75 @@ class BankFeedTests(unittest.TestCase):
         self.assertEqual(result, {"added": ("add",), "deleted": ("delete",), "changed": ("keep",)})
         self.assertEqual(book.discrepancy_history[0]["deleted"], ("delete",))
 
+    def test_sync_changes_identify_posted_rows_and_stale_reconciliation(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=({"id": "posted", "amount": "-4.00",
+                                                   "date": "2026-12-07"},
+                                                   {"id": "deleted", "amount": "-2.00",
+                                                    "date": "2026-12-07"}))
+        book.review_transaction(provider="synthetic", account_id="bank-1", sync_id="sync-1",
+                                transaction_id="posted", vendor_id="vendor-1",
+                                category_id="supplies", ledger_account_id="expense-1",
+                                reviewer_id="user-1", review_id="review-1")
+        command = book.posting_command(
+            provider="synthetic", account_id="bank-1", sync_id="sync-1",
+            transaction_id="posted", company_id="12345678-1234-4234-8234-123456789abc",
+            currency="USD", bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+        source_hash = book.review_queue(provider="synthetic", account_id="bank-1",
+                                        sync_id="sync-1")[1]["source_hash"]
+        receipt = Receipt(command.command_id, 1, "a" * 64,
+                          "87654321-4321-4321-8321-123456789abc")
+        book.mark_posted(
+            provider="synthetic", account_id="bank-1", sync_id="sync-1",
+            transaction_id="posted", source_hash=source_hash, review_id="review-1",
+            receipt=receipt, company_id="12345678-1234-4234-8234-123456789abc",
+            currency="USD", bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+        book.reconcile_statement(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                                 sync_id="sync-1", beginning_balance="10.00", ending_balance="4.00",
+                                 statement_source_id="statement-1")
+
+        book.compare(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                     previous_sync_id="sync-1",
+                     transactions=({"id": "posted", "amount": "-5.00",
+                                    "date": "2026-12-07"},))
+
+        discrepancy = book.discrepancy_history[-1]
+        self.assertEqual(discrepancy["posted_transaction_ids"], ("posted",))
+        self.assertEqual(discrepancy["reconciled_statement_ids"], ("statement-1",))
+        self.assertEqual(discrepancy["reconciled_statement_count"], 1)
+
+    def test_changed_sync_counts_reconciled_statement_without_source_id(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=({"id": "tx-1", "amount": "-4.00"},))
+        book.reconcile_statement(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                                 sync_id="sync-1", beginning_balance="10.00", ending_balance="6.00")
+
+        book.compare(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                     previous_sync_id="sync-1", transactions=())
+
+        discrepancy = book.discrepancy_history[-1]
+        self.assertEqual(discrepancy["reconciled_statement_count"], 1)
+        self.assertEqual(discrepancy["reconciled_statement_ids"], ())
+
+    def test_identical_sync_comparison_does_not_mark_statement_stale(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        transactions = ({"id": "tx-1", "amount": "-4.00"},)
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=transactions)
+        book.reconcile_statement(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                                 sync_id="sync-1", beginning_balance="10.00", ending_balance="6.00",
+                                 statement_source_id="statement-1")
+
+        book.compare(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                     previous_sync_id="sync-1", transactions=transactions)
+
+        self.assertEqual(book.discrepancy_history[-1]["reconciled_statement_ids"], ())
+
     def test_identical_comparison_retry_does_not_duplicate_history(self):
         book = BankFeedBook()
         book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
