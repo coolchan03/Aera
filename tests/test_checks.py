@@ -62,6 +62,24 @@ class CheckTests(unittest.TestCase):
         reprint = book2.reprint("1002", "actor-2", "printer jam", source_id="reprint-evidence")
         self.assertEqual(reprint["source_id"], "reprint-evidence")
 
+    def test_issue_batch_is_atomic(self):
+        book = CheckBook()
+        with self.assertRaises(CheckError):
+            book.issue_batch((
+                {"number": "1001", "payee_id": "vendor-1", "amount": "10.00",
+                 "source_id": "invoice-1", "actor_id": "actor-1"},
+                {"number": "1001", "payee_id": "vendor-2", "amount": "20.00",
+                 "source_id": "invoice-2", "actor_id": "actor-1"},
+            ))
+        self.assertEqual(book.checks(), ())
+
+    def test_issue_batch_returns_recorded_checks(self):
+        book = CheckBook()
+        checks = book.issue_batch((
+            {"number": "1001", "payee_id": "vendor-1", "amount": "10.00",
+             "source_id": "invoice-1", "actor_id": "actor-1"},))
+        self.assertEqual(checks[0]["number"], "1001")
+
 
 if __name__ == "__main__":
     unittest.main()

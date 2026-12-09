@@ -45,6 +45,30 @@ class CheckBook:
         self._sources.add(source)
         return MappingProxyType(dict(record))
 
+    def issue_batch(self, checks):
+        """Issue multiple checks atomically as one check run."""
+        if not isinstance(checks, (tuple, list)) or not checks:
+            raise CheckError("A nonempty check batch is required.")
+        allowed = {"number", "payee_id", "amount", "source_id", "actor_id"}
+        original_checks = dict(self._checks)
+        original_reprints = dict(self._reprints)
+        original_history = {key: list(value) for key, value in self._status_history.items()}
+        original_sources = set(self._sources)
+        try:
+            issued = []
+            for values in checks:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise CheckError("Check batch fields are invalid.")
+                issued.append(self.issue(values["number"], values["payee_id"], values["amount"],
+                                         values["source_id"], values["actor_id"]))
+        except Exception:
+            self._checks = original_checks
+            self._reprints = original_reprints
+            self._status_history = original_history
+            self._sources = original_sources
+            raise
+        return tuple(issued)
+
     @staticmethod
     def _number(value):
         if not isinstance(value, str) or not value.strip():
