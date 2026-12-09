@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 declared searchable-PDF import dependency
+
+Declared `pypdf>=5.7` as a runtime dependency because the PDF inbox already uses `PdfReader` and `extract_text` but clean installations previously had no guarantee that the parser was available. Project metadata parses and includes the dependency; the focused PDF page-retention fixture passes, and full discovery passes **756 tests with one native GnuCash acceptance check skipped**. Scanned-page OCR, PDF robustness limits and full M06 acceptance remain open.
+
 ## 2026-12-09 nearby-date transaction conflict review
 
 Import matching now surfaces equal-amount ledger entries posted within three calendar days as possible date-shift conflicts, while preserving same-day exact-match behavior. A nearby candidate is always `manual_review` and requires an explicit candidate selection, even when it is the only candidate. Matching tests pass **18 tests**, import tests pass **58 tests**, and full discovery passes **756 tests with one native GnuCash acceptance check skipped**. Payee-aware and broader duplicate/conflict evidence remains open; M06 is not accepted.
