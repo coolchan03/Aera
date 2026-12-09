@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 from types import MappingProxyType
 from aera.permissions import PermissionDenied, Role, UserPermissions
 from io import BytesIO
@@ -8,9 +9,132 @@ from aera.imports import ImportBatch, ImportDecision, ImportInbox, ImportRow, Im
 from aera.report_exports import export_pdf
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
+from types import SimpleNamespace
+from uuid import NAMESPACE_URL, uuid5, uuid4
+
+from aera.models import PostingCommand, SplitInput
+from aera.storage import Receipt
+from aera.models import AccountView, BookView
+from aera.validation import validate_posting
 
 
 class ImportInboxTests(unittest.TestCase):
+    def test_reviewed_import_rows_post_through_company_boundary_with_retry_identity(self):
+        company_id = "12345678-1234-4234-8234-123456789abc"
+        cash_id = "11111111-1111-4111-8111-111111111111"
+        expense_id = "22222222-2222-4222-8222-222222222222"
+
+        class FakeCompanyService:
+            def __init__(self):
+                self.generation = 0
+                self.receipts = {}
+
+            def inspect(self, path, **kwargs):
+                return SimpleNamespace(generation=self.generation,
+                                       metadata={"company_id": company_id}), None
+
+            def validate(self, path, command, **kwargs):
+                book = BookView(company_id, "USD", 100, (
+                    AccountView(cash_id, company_id, "USD", 100, "ASSET"),
+                    AccountView(expense_id, company_id, "USD", 100, "EXPENSE")))
+                return validate_posting(command, book)
+
+            def post(self, path, command, *, expected_generation, actor, approved, **kwargs):
+                if command.command_id in self.receipts:
+                    return self.receipts[command.command_id]
+                if expected_generation != self.generation or approved is not True:
+                    raise ValueError("stale or unapproved")
+                self.generation += 1
+                receipt = Receipt(command.command_id, self.generation, "a" * 64, str(uuid4()))
+                self.receipts[command.command_id] = receipt
+                return receipt
+
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,-4.25\n2026-12-02,-5.75\n")
+        for row in batch.rows:
+            inbox.review_row(batch.source.content_hash, row.row_hash, ImportDecision.ACCEPT, "reviewer")
+        service = FakeCompanyService()
+
+        def build_command(row, command_id):
+            amount = row.values["amount"]
+            return PostingCommand(command_id, company_id, row.values["date"], "USD",
+                                  "Imported bank transaction",
+                                  (SplitInput(cash_id, amount), SplitInput(expense_id,
+                                   format(-Decimal(amount), "f"))))
+
+        first = inbox.post_approved(batch.source.content_hash, service, "company.aera",
+                                    command_builder=build_command, actor="poster")
+        retry = inbox.post_approved(batch.source.content_hash, service, "company.aera",
+                                    command_builder=build_command, actor="poster")
+        self.assertEqual(len(first), 2)
+        self.assertIs(first[0], retry[0])
+        self.assertEqual(service.generation, 2)
+        self.assertEqual(len(inbox.posting_receipts), 2)
+
+    def test_import_batch_requires_every_row_reviewed_before_any_post(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,-4.25\n2026-12-02,-5.75\n")
+        inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
+                         ImportDecision.ACCEPT, "reviewer")
+        with self.assertRaises(ValueError):
+            inbox.post_approved(batch.source.content_hash, object(), "company.aera",
+                                command_builder=lambda row, command_id: None, actor="poster")
+
+    def test_import_posting_can_resume_after_partial_commit_without_duplicate_rows(self):
+        company_id = "12345678-1234-4234-8234-123456789abc"
+        cash_id = "11111111-1111-4111-8111-111111111111"
+        expense_id = "22222222-2222-4222-8222-222222222222"
+
+        class FailSecondPostOnce:
+            def __init__(self):
+                self.generation = 0
+                self.receipts = {}
+                self.fail = True
+                self.calls = 0
+
+            def inspect(self, path, **kwargs):
+                return SimpleNamespace(generation=self.generation,
+                                       metadata={"company_id": company_id}), None
+
+            def validate(self, path, command, **kwargs):
+                book = BookView(company_id, "USD", 100, (
+                    AccountView(cash_id, company_id, "USD", 100, "ASSET"),
+                    AccountView(expense_id, company_id, "USD", 100, "EXPENSE")))
+                return validate_posting(command, book)
+
+            def post(self, path, command, *, expected_generation, actor, approved, **kwargs):
+                if command.command_id in self.receipts:
+                    return self.receipts[command.command_id]
+                self.calls += 1
+                if self.calls == 2 and self.fail:
+                    self.fail = False
+                    raise RuntimeError("temporary native failure")
+                self.generation += 1
+                receipt = Receipt(command.command_id, self.generation, "b" * 64, str(uuid4()))
+                self.receipts[command.command_id] = receipt
+                return receipt
+
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,-4.25\n2026-12-02,-5.75\n")
+        for row in batch.rows:
+            inbox.review_row(batch.source.content_hash, row.row_hash, ImportDecision.ACCEPT, "reviewer")
+        service = FailSecondPostOnce()
+
+        def build_command(row, command_id):
+            amount = Decimal(row.values["amount"])
+            return PostingCommand(command_id, company_id, row.values["date"], "USD", "Imported",
+                                  (SplitInput(cash_id, format(amount, "f")),
+                                   SplitInput(expense_id, format(-amount, "f"))))
+
+        with self.assertRaises(RuntimeError):
+            inbox.post_approved(batch.source.content_hash, service, "company.aera",
+                                command_builder=build_command, actor="poster")
+        self.assertEqual(len(inbox.posting_receipts), 1)
+        receipts = inbox.post_approved(batch.source.content_hash, service, "company.aera",
+                                       command_builder=build_command, actor="poster")
+        self.assertEqual(len(receipts), 2)
+        self.assertEqual(service.generation, 2)
+
     def test_direct_import_records_freeze_nested_state(self):
         values = {"amount": "4.25", "metadata": {"tags": ["original"]}}
         row = ImportRow(2, values, "a" * 64)

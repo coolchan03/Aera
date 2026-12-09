@@ -10,8 +10,11 @@ from zipfile import BadZipFile, ZipFile
 from io import BytesIO
 from types import MappingProxyType
 from collections.abc import Mapping
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .provenance import Availability, SourceRecord, content_hash
+from .models import PostingCommand
+from .storage import Receipt
 from datetime import datetime, timezone
 
 
@@ -82,6 +85,7 @@ class ImportInbox:
         self._mappings = {}
         self._reversals = []
         self._reversed_sources = set()
+        self._posting_receipts = {}
 
     def _existing_source_status(self, source):
         if source.content_hash in self._source_hashes:
@@ -152,6 +156,77 @@ class ImportInbox:
             raise ValueError("Every import row must be reviewed before approval export.")
         return tuple(row for row in batch.rows
                      if decisions[row.row_hash].action == ImportDecision.ACCEPT)
+
+    @property
+    def posting_receipts(self):
+        return tuple(MappingProxyType({"source_hash": source_hash, "row_hash": row_hash,
+                                       "receipt": receipt})
+                     for (source_hash, row_hash), receipt in sorted(self._posting_receipts.items()))
+
+    def post_approved(self, source_hash, company_service, company_path, *, command_builder,
+                      actor, encryption_password=None, permissions=None, company_id=None):
+        """Post fully reviewed rows through the ordinary company journal boundary.
+
+        Rows are posted individually. If a later row fails, successful earlier
+        receipts are retained and can be retried idempotently with the same IDs.
+        """
+        if not callable(command_builder):
+            raise ValueError("An import-to-journal command builder is required.")
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("A journal posting actor is required.")
+        if permissions is not None:
+            if not isinstance(company_id, str) or not company_id.strip():
+                raise ValueError("Company scope is required for permissioned import posting.")
+            permissions.authorize("review_import", company_id=company_id)
+        rows = self.approved_rows(source_hash, permissions=permissions, company_id=company_id)
+        inspect = getattr(company_service, "inspect", None)
+        validate = getattr(company_service, "validate", None)
+        post = getattr(company_service, "post", None)
+        if not all(callable(method) for method in (inspect, validate, post)):
+            raise ValueError("A company service with inspect, validate, and post is required.")
+        snapshot, _native = inspect(company_path, encryption_password=encryption_password,
+                                    permissions=permissions)
+        ledger_company_id = snapshot.metadata.get("company_id")
+        if not isinstance(ledger_company_id, str) or not ledger_company_id.strip():
+            raise ValueError("Company service returned no company identity.")
+        if company_id is not None and company_id.strip() != ledger_company_id:
+            raise ValueError("Permission company scope does not match the posting company.")
+        prepared = []
+        seen_commands = set()
+        for row in rows:
+            command_id = str(uuid5(NAMESPACE_URL,
+                                   f"aera-import-posting:{source_hash}:{row.row_hash}:{ledger_company_id}"))
+            command = command_builder(row, command_id)
+            if (not isinstance(command, PostingCommand) or command.command_id != command_id or
+                    command.company_id != ledger_company_id):
+                raise ValueError("Import builder must return a source-stable command for this company.")
+            if command_id in seen_commands:
+                raise ValueError("Import rows must map to unique journal command IDs.")
+            seen_commands.add(command_id)
+            validate(company_path, command, encryption_password=encryption_password,
+                     permissions=permissions)
+            prepared.append((row, command))
+        receipts = []
+        for row, command in prepared:
+            current, _native = inspect(company_path, encryption_password=encryption_password,
+                                       permissions=permissions)
+            if current.metadata.get("company_id") != ledger_company_id:
+                raise ValueError("Company identity changed during import posting.")
+            receipt = post(company_path, command, expected_generation=current.generation,
+                           actor=actor.strip(), approved=True,
+                           encryption_password=encryption_password, permissions=permissions)
+            if (not isinstance(receipt, Receipt) or receipt.command_id != command.command_id or
+                    type(receipt.generation) is not int or receipt.generation < 1 or
+                    not re.fullmatch(r"[0-9a-f]{64}", receipt.payload_hash)):
+                raise ValueError("Company service returned no matching native posting receipt.")
+            try:
+                if UUID(receipt.native_transaction_id).int == 0:
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError) as error:
+                raise ValueError("Native posting receipt has an invalid transaction identity.") from error
+            self._posting_receipts[(source_hash, row.row_hash)] = receipt
+            receipts.append(receipt)
+        return tuple(receipts)
 
     def approved_export(self, source_hash, *, permissions=None, company_id=None):
         """Return a deterministic, provenance-preserving posting handoff."""

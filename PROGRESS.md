@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 reviewed import posting
+
+Fully reviewed import batches can now build source-stable journal commands per accepted row, prevalidate every command, and publish each through the ordinary company posting service with current generation and normal authorization. Successful rows retain native receipts; if a later row fails, retry reuses the same command identities and prior receipts so earlier postings are not duplicated. Focused import verification passes **40 tests**; full discovery verification passes **641 tests with one native GnuCash acceptance check skipped**. Import reversal-to-ledger workflow, persistent inbox storage, and format-specific field/account mapping remain open.
+
 ## 2026-12-09 payroll period and statutory summary
 
 Payroll calculation results now carry pay date, earning/deduction breakdowns, and calculated employer liabilities into immutable payroll runs. A period summary aggregates approved runs and recorded payments/liabilities, compares calculated to recorded liabilities numerically by run and type, retains source IDs, and reports incomplete data for undated legacy runs, unapproved runs, missing breakdowns, or pending corrections. Approved corrections replace their reversed originals in totals and retain reversal evidence so a period is not double-counted. This is source-backed filing support, not completed 940/941 or state return preparation; authoritative form rules, quarter-specific line calculations, e-file and remittance remain open. Focused payroll verification passes **47 tests**; full discovery verification passes **638 tests with one native GnuCash acceptance check skipped**.
