@@ -337,6 +337,10 @@ class CompanyStore:
             _write_private(staged, raw)
             candidate = cls(staged)
             restored = candidate.read()
+            if (encryption_password is None and
+                    restored.metadata.get("security") == "encrypted-development"):
+                raise CompanyEncryptionError(
+                    "This backup requires an encryption password for restore.")
             if scoped_company is not None and restored.metadata.get("company_id") != scoped_company:
                 raise CompanyFormatError("Backup company does not match the requested company.")
             with candidate._write() as connection:

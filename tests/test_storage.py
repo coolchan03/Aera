@@ -117,6 +117,17 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(CompanyEncryptionError):
             CompanyStore(restored).read()
 
+    def test_encrypted_policy_backup_cannot_be_restored_as_plaintext(self):
+        source = Path(self.tmp.name) / "encrypted-policy-source.aera"
+        restored = Path(self.tmp.name) / "unsafe-restore.aera"
+        metadata = dict(META, security="encrypted-development")
+        CompanyStore.create(source, metadata, b"opaque native fixture v1",
+                            encryption_password="company password")
+        envelope = CompanyStore(source, "company password").create_backup("backup password")
+        with self.assertRaises(CompanyEncryptionError):
+            CompanyStore.restore_backup(restored, envelope, "backup password")
+        self.assertFalse(restored.exists())
+
     def test_atomic_publication_is_durable_and_idempotent(self):
         first = self.publish()
         self.assertEqual(first.generation, 1)
