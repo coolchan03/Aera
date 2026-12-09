@@ -140,8 +140,9 @@ production workflow and applicable acceptance gate are verified and recorded.
   credential handling, server-scheduled repeat-sync idempotency,
   changed/deleted/late activity detection and review queues. The scheduler has
   optional SQLite persistence for cadence and run history and uses bounded
-  exponential retry; durable feed records, single-worker supervision and full
-  restart/retry idempotency remain open. See `PROGRESS.md`, 2026-12-09.
+  exponential retry; renewable owner-token leases now protect long provider
+  syncs, while durable feed records, service supervision and full restart/retry
+  idempotency remain open. See `PROGRESS.md`, 2026-12-09.
 - [ ] **BANK-003** Bank and credit-card registers, transfers, deposits,
   cleared/uncleared matching, complete statement checks and permanent
   reconciliation reports/history. Bank-feed comparisons now retain references

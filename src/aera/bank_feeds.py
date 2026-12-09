@@ -7,6 +7,8 @@ from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 import sqlite3
+import threading
+import time
 from types import MappingProxyType
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from .models import PostingCommand, SplitInput
@@ -367,6 +369,31 @@ class SQLiteBankFeedScheduleStore:
         except (sqlite3.Error, json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
             raise BankFeedError("Bank-feed schedule could not be claimed safely.") from error
 
+    def renew_claim(self, schedule_id, claim_token, timestamp, *, lease_seconds=900):
+        """Extend a live worker lease without allowing an expired claim to revive."""
+        if (not isinstance(schedule_id, str) or not schedule_id.strip()
+                or not isinstance(claim_token, str) or not claim_token.strip()
+                or not isinstance(timestamp, datetime) or timestamp.tzinfo is None
+                or timestamp.utcoffset() is None or type(lease_seconds) is not int
+                or lease_seconds < 60):
+            raise BankFeedError("Schedule lease renewal requires an identity, aware time and valid duration.")
+        now = timestamp.astimezone(timezone.utc)
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    result = connection.execute(
+                        "UPDATE schedule_claims SET lease_until = ? "
+                        "WHERE schedule_id = ? AND owner_token = ? AND lease_until > ?",
+                        ((now + timedelta(seconds=lease_seconds)).isoformat(),
+                         schedule_id.strip(), claim_token.strip(), now.isoformat()))
+                    if result.rowcount != 1:
+                        raise BankFeedError("Schedule lease expired or belongs to another worker.")
+        except BankFeedError:
+            raise
+        except sqlite3.Error as error:
+            raise BankFeedError("Bank-feed schedule lease could not be renewed.") from error
+
     def record_run(self, schedule, run, *, claim_token):
         if not isinstance(claim_token, str) or not claim_token:
             raise BankFeedError("A valid bank-feed schedule claim is required to record a run.")
@@ -497,6 +524,7 @@ class BankFeedScheduler:
                 claim_token = self._schedule_store.claim_due(schedule_id, timestamp)
                 if claim_token is None:
                     continue
+            lease_stop, lease_thread = None, None
             run = {"schedule_id": schedule_id, "provider": schedule["provider"],
                    "account_id": schedule["account_id"], "attempted_at": timestamp}
             active = self._book._consents.get((schedule["provider"], schedule["account_id"]))
@@ -504,6 +532,23 @@ class BankFeedScheduler:
                 run.update(status="consent_revoked")
                 schedule.update(status="consent_revoked", enabled=False)
             else:
+                if claim_token is not None:
+                    lease_stop = threading.Event()
+                    started = time.monotonic()
+
+                    def renew_lease():
+                        while not lease_stop.wait(300):
+                            elapsed = max(0, int(time.monotonic() - started))
+                            try:
+                                self._schedule_store.renew_claim(
+                                    schedule_id, claim_token,
+                                    timestamp + timedelta(seconds=elapsed))
+                            except BankFeedError:
+                                return
+
+                    lease_thread = threading.Thread(
+                        target=renew_lease, name=f"aera-feed-lease-{schedule_id}", daemon=True)
+                    lease_thread.start()
                 try:
                     credential = self._credential_resolver(schedule["credential_ref"])
                     if not isinstance(credential, str) or not credential.strip():
@@ -527,6 +572,11 @@ class BankFeedScheduler:
                     run.update(status="failed", error_type=type(error).__name__, retry_at=retry_at)
                     schedule.update(status="failed", last_error_type=type(error).__name__,
                                     failure_count=failure_count, next_run_at=retry_at)
+                finally:
+                    if lease_stop is not None:
+                        lease_stop.set()
+                    if lease_thread is not None:
+                        lease_thread.join()
             frozen = MappingProxyType(run)
             if self._schedule_store is not None:
                 self._schedule_store.record_run(schedule, run, claim_token=claim_token)

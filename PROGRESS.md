@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 renewable bank-feed worker leases
+
+The SQLite bank-feed scheduler now renews a live worker claim every five minutes while a provider sync runs; renewal is fenced by worker token and refuses expired or replaced claims. This prevents normal long syncs from becoming claimable by a second worker during execution, while abandoned workers remain recoverable after lease expiry. Scheduler-focused tests pass **11 tests**; full regression passes **816 tests with one native GnuCash acceptance test skipped**. Persistent service supervision, provider-specific recovery, and end-to-end server operation remain open.
+
 ## 2026-12-09 inventory catalog sales-tax assignments
 
 Inventory items now retain sourced, effective-dated tax-code assignments in the integrity-checked SQLite catalog, with active-date lookup and duplicate-source/date rejection. `SalesTaxBook.assign_item_tax_code` can validate and save the same assignment into an `InventoryBook`; taxed invoices can require the catalog entry to match before creating invoice or filing activity. Focused inventory, sales-tax and AR/AP suites pass **124 tests**; full regression passes **815 tests with one native GnuCash acceptance test skipped**. Invoice enforcement remains opt-in pending workflow adoption; tax-code/jurisdiction validation from authoritative setup, jurisdiction return maps, tax persistence, native ledger tie-out and e-filing remain open.

@@ -172,6 +172,29 @@ class BankFeedSchedulerTests(unittest.TestCase):
             self.assertIsNotNone(recovered)
             self.assertNotEqual(recovered, first)
 
+    def test_live_schedule_claim_can_be_renewed_and_expired_claim_cannot_be_revived(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bank-feed-schedules.sqlite"
+            store = SQLiteBankFeedScheduleStore(path)
+            scheduler = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token", schedule_store=store)
+            scheduler.create_schedule("renew-1", provider="simplefin", account_id="bank-1",
+                                      consent_id="consent-1", credential_ref="vault:bank-1",
+                                      interval_seconds=3600, next_run_at=self.now)
+            token = store.claim_due("renew-1", self.now, lease_seconds=900)
+
+            store.renew_claim("renew-1", token, self.now + timedelta(seconds=800),
+                              lease_seconds=1200)
+            self.assertIsNone(store.claim_due(
+                "renew-1", self.now + timedelta(seconds=1000), lease_seconds=900))
+            with self.assertRaises(BankFeedError):
+                store.renew_claim("renew-1", "another-worker", self.now + timedelta(seconds=1001))
+            replacement = store.claim_due(
+                "renew-1", self.now + timedelta(seconds=2000), lease_seconds=900)
+            self.assertIsNotNone(replacement)
+            with self.assertRaises(BankFeedError):
+                store.renew_claim("renew-1", token, self.now + timedelta(seconds=2001))
+
     def test_schedule_cancellation_survives_restart(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "bank-feed-schedules.sqlite"
