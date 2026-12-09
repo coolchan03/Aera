@@ -20,6 +20,16 @@ class PermissionTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             accountant.authorize("view_bank_feed")
 
+    def test_company_owned_feed_and_attachment_actions_require_scope(self):
+        accountant = UserPermissions("alice", Role.ACCOUNTANT)
+        for action in ("manage_bank_feed",):
+            with self.subTest(action=action), self.assertRaises(PermissionDenied):
+                accountant.authorize(action)
+        scoped = UserPermissions("alice", Role.ACCOUNTANT, ("company-1",))
+        for action in ("manage_bank_feed",):
+            with self.subTest(action=action):
+                self.assertTrue(scoped.authorize(action, company_id="company-1"))
+
     def test_restore_requires_admin(self):
         with self.assertRaises(PermissionDenied):
             UserPermissions("alice", Role.ACCOUNTANT).authorize("restore_backup")

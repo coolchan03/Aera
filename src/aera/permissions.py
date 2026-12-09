@@ -36,6 +36,7 @@ _ACTIONS = {
 # non-admin must be explicitly bound to a company before they can perform one.
 # Read-only access remains compatible with unbound in-memory books.
 _COMPANY_SCOPED_ACTIONS = {
+    "manage_bank_feed",
     "review_import",
     "view_bank_feed",
     "post_journal",
