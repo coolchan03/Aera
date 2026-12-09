@@ -25,10 +25,16 @@ class AgentToolTests(unittest.TestCase):
             ))
 
         def create(self, profile, _template):
-            return NativeResult(b"TEST-ONLY", self._book(profile.company_id))
+            return NativeResult(b"TEST-ONLY", self._book(profile.company_id), details={
+                "accounts": [{"id": "a" * 32, "type": "BANK"},
+                             {"id": "b" * 32, "type": "INCOME"}],
+                "transactions": []})
 
         def inspect(self, payload, metadata):
-            return NativeResult(payload, self._book(metadata["company_id"]))
+            return NativeResult(payload, self._book(metadata["company_id"]), details={
+                "accounts": [{"id": "a" * 32, "type": "BANK"},
+                             {"id": "b" * 32, "type": "INCOME"}],
+                "transactions": []})
 
     def setUp(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
@@ -100,6 +106,22 @@ class AgentToolTests(unittest.TestCase):
                     "command": {}, "reason": "Test"})
                 self.assertTrue(result.is_error)
                 self.assertIn("cannot perform manage_drafts", result.content[0].text)
+
+        asyncio.run(exercise())
+
+    def test_default_native_report_provider_serves_accrual_reports(self):
+        server = create_aera_mcp_server(
+            company_service=self.service, company_path=self.path,
+            permissions=UserPermissions("agent-user", Role.VIEWER, (self.company_id,)))
+
+        async def exercise():
+            async with Client(server) as client:
+                result = await client.call_tool("get_financial_report", {
+                    "report_type": "trial_balance", "period_start": "2026-01-01",
+                    "period_end": "2026-01-31", "basis": "accrual"})
+                data = self.tool_data(result)
+                self.assertEqual(data["report_type"], "trial_balance")
+                self.assertEqual(data["book_hash"], self.service.inspect(self.path)[0].payload_hash)
 
         asyncio.run(exercise())
 

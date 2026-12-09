@@ -7,6 +7,7 @@ from mcp.server import MCPServer
 
 from .company import command_from_dict
 from .permissions import UserPermissions
+from .native_reports import build_native_report
 from .reports import ReportEngine, ReportSnapshot
 from .validation import validate_posting
 
@@ -50,7 +51,7 @@ def _parse_date(value, label):
 
 
 def create_aera_mcp_server(*, company_service, company_path, permissions,
-                           report_provider, encryption_password=None):
+                           report_provider=None, encryption_password=None):
     """Build a local MCP server bound to one authorized company/user context.
 
     The server exposes scoped reads and validates proposed journals. It has no
@@ -64,6 +65,8 @@ def create_aera_mcp_server(*, company_service, company_path, permissions,
         raise ValueError("A company file path is required.")
     if not isinstance(permissions, UserPermissions):
         raise ValueError("An explicit bound user permission record is required.")
+    if report_provider is None:
+        report_provider = build_native_report
     if not callable(report_provider):
         raise ValueError("A source-backed report provider is required.")
 

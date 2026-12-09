@@ -1605,3 +1605,9 @@ Exact changed files: src/aera/storage.py; src/aera/cli.py; tests/test_draft_reco
 Changed the CLI's default GnuCash Python path from a hard-coded P: location to the checkout-relative `.runtime/native-clean/toolchains/msys64/ucrt64/bin/python.exe` location used by the migrated D: checkout. The existing `AERA_GNUCASH_PYTHON` override remains available. Added a regression test for the checkout-relative default.
 
 Verification: the regression test passed; the selected interpreter reported Python 3.14.10; the full suite passed (691 tests, 1 native integration skipped); `git diff --check` passed. This resolves runtime-path discovery for this checkout only; native GnuCash build, bindings and real-ledger acceptance remain open.
+
+## 2026-12-09 native-backed accrual report bridge
+
+Added a report provider that builds Aera report snapshots from verified native transaction/split details, retains transaction and split provenance, maps ordinary native account types, excludes the structural ROOT account, and enforces the book's decimal currency precision. The MCP server now uses this provider by default while still allowing explicit provider injection. Cash and tax bases fail explicitly because settlement and tax-adjustment lineage is not yet available; this slice does not wire MCP transport into the desktop/CLI or satisfy the native GnuCash acceptance gate.
+
+Verification: 8 focused native-report/MCP tests passed; full discovery suite passed (696 tests, 1 native integration skipped); native runtime interpreter launch, compile checks and `git diff --check` passed. Synthetic native-engine doubles verify report math and tool wiring; real GnuCash report output remains unverified until the native build/bindings gate is recovered.
