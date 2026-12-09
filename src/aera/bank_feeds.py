@@ -61,6 +61,7 @@ class BankFeedBook:
         self._syncs = {}
         self._consents = {}
         self._comparisons = []
+        self._comparison_results = {}
         self._statements = []
         self._statement_sources = set()
         self._consent_history = []
@@ -215,7 +216,13 @@ class BankFeedBook:
         if prior is None:
             raise BankFeedError("Previous sync was not found.")
         current = {}
-        for transaction in self._transactions(transactions, "comparison"):
+        normalized = self._transactions(transactions, "comparison")
+        comparison_hash = content_hash(normalized)
+        comparison_key = (key, comparison_hash)
+        prior_result = self._comparison_results.get(comparison_key)
+        if prior_result is not None:
+            return prior_result
+        for transaction in normalized:
             current[transaction["id"]] = transaction
         old = {transaction["id"].strip(): transaction for transaction in prior.transactions}
         result = {"added": tuple(sorted(set(current) - set(old))),
@@ -224,8 +231,10 @@ class BankFeedBook:
                                           if current[key] != old[key]))}
         history = {"provider": prior.provider, "account_id": prior.account_id,
                    "previous_sync_id": prior.sync_id, **result}
+        frozen_result = MappingProxyType(result)
         self._comparisons.append(MappingProxyType(history))
-        return MappingProxyType(result)
+        self._comparison_results[comparison_key] = frozen_result
+        return frozen_result
 
     def reconcile_statement(self, *, provider, account_id, consent_id, sync_id,
                             beginning_balance, ending_balance, statement_source_id=None,
