@@ -1621,3 +1621,9 @@ Ran an isolated synthetic company-create/native-inspect probe through the migrat
 Added `aera mcp-serve <company>` as a local stdio MCP entry point. It binds a viewer identity to the current local user and selected company, uses environment-based company password input for encrypted files, and never posts or changes permissions. Documented host setup boundaries and kept Ollama invocation, OpenClaw/Project Atlas configuration, durable identities and remote authentication open. Updated INT-006's partial implementation note; it remains unaccepted because the native binding is unavailable and end-to-end user workflow evidence is outstanding.
 
 Verification: focused CLI/MCP/native-report tests passed (10); full suite passed (697 tests, 1 native integration skipped); command dispatch was verified with a mock MCP server and the bound viewer/company identity was asserted; `git diff --check` passed. The actual stdio client handshake and native data access were not verified in this environment.
+
+## 2026-12-09 viewer proposal validation permission
+
+Added a distinct company-scoped `prepare_proposals` permission for non-mutating journal validation and switched the MCP proposal tool to use it. Viewer agents can now prepare validated proposals without gaining journal-posting authority; the output remains human-approval-gated and does not mutate company generation. This corrects the previous mismatch between the local MCP command's viewer role and its documented proposal tool.
+
+Verification: focused permission/MCP/CLI tests passed (16); full suite passed (698 tests, 1 native integration skipped); `git diff --check` passed.

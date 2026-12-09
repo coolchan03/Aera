@@ -30,6 +30,9 @@ _ACTIONS = {
     "manage_permissions": {Role.ADMIN},
     "manage_company": {Role.ACCOUNTANT, Role.ADMIN},
     "manage_drafts": {Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
+    # Preparing a proposal is read-only validation; publishing still requires
+    # the separate post_journal permission and human approval workflow.
+    "prepare_proposals": {Role.VIEWER, Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
 }
 
 # These operations change or approve company-owned accounting state.  A
@@ -45,6 +48,7 @@ _COMPANY_SCOPED_ACTIONS = {
     "create_backup",
     "manage_company",
     "manage_drafts",
+    "prepare_proposals",
 }
 
 

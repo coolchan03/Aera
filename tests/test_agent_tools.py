@@ -92,7 +92,7 @@ class AgentToolTests(unittest.TestCase):
 
         asyncio.run(exercise())
 
-    def test_viewer_cannot_prepare_a_journal_proposal(self):
+    def test_viewer_can_prepare_a_nonmutating_proposal_without_post_permission(self):
         permissions = UserPermissions("read-only-agent", Role.VIEWER, (self.company_id,))
         server = create_aera_mcp_server(
             company_service=self.service, company_path=self.path, permissions=permissions,
@@ -103,9 +103,15 @@ class AgentToolTests(unittest.TestCase):
         async def exercise():
             async with Client(server) as client:
                 result = await client.call_tool("validate_journal_proposal", {
-                    "command": {}, "reason": "Test"})
-                self.assertTrue(result.is_error)
-                self.assertIn("cannot perform manage_drafts", result.content[0].text)
+                    "command": {"command_id": "33333333-3333-4333-8333-333333333333",
+                                "company_id": self.company_id,
+                                "posted_on": "2026-01-15", "currency": "USD",
+                                "description": "AI prepared draft",
+                                "splits": [{"account_id": "a" * 32, "value": "10.00"},
+                                           {"account_id": "b" * 32, "value": "-10.00"}]},
+                    "reason": "Review categorized source"})
+                self.assertEqual(self.tool_data(result)["status"], "requires_human_approval")
+                self.assertEqual(self.service.inspect(self.path)[0].generation, 0)
 
         asyncio.run(exercise())
 

@@ -140,7 +140,7 @@ def create_aera_mcp_server(*, company_service, company_path, permissions,
             raise ValueError("A proposal reason is required.")
         snapshot, native = load_company()
         company_id = snapshot.metadata["company_id"]
-        permissions.authorize("manage_drafts", company_id=company_id)
+        permissions.authorize("prepare_proposals", company_id=company_id)
         parsed = command_from_dict(command)
         if parsed.company_id != company_id:
             raise ValueError("Journal proposal company does not match the configured company.")

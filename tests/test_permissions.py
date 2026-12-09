@@ -11,6 +11,14 @@ class PermissionTests(unittest.TestCase):
         with self.assertRaises(PermissionDenied):
             viewer.authorize("post_journal")
 
+    def test_viewer_can_prepare_company_scoped_nonmutating_proposals(self):
+        viewer = UserPermissions("agent", Role.VIEWER, ("company-1",))
+        self.assertTrue(viewer.authorize("prepare_proposals", company_id="company-1"))
+        with self.assertRaises(PermissionDenied):
+            viewer.authorize("prepare_proposals")
+        with self.assertRaises(PermissionDenied):
+            viewer.authorize("prepare_proposals", company_id="company-2")
+
     def test_non_admin_sensitive_actions_require_company_scope(self):
         accountant = UserPermissions("alice", Role.ACCOUNTANT)
         with self.assertRaises(PermissionDenied):
