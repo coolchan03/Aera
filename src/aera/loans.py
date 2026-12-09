@@ -251,6 +251,26 @@ class LoanSchedule:
             self._source_ids.add(source_key)
         return record
 
+    def apply_payment_batch(self, payments):
+        """Apply a nonempty batch of payments atomically in supplied order."""
+        if not isinstance(payments, (list, tuple)) or not payments:
+            raise LoanError("Payment batch must be a nonempty list or tuple.")
+        allowed = {"payment_date", "amount", "payment_id", "extra_principal",
+                   "fee", "escrow", "source_id"}
+        if any(not isinstance(item, dict) or set(item) - allowed or
+               not {"payment_date", "amount", "payment_id"}.issubset(item)
+               for item in payments):
+            raise LoanError("Each payment batch item must contain valid payment fields.")
+        snapshot = (self._principal, list(self._payments), set(self._payment_sources),
+                    set(self._source_ids))
+        try:
+            records = tuple(self.apply_payment(**item) for item in payments)
+        except Exception:
+            (self._principal, self._payments, self._payment_sources,
+             self._source_ids) = snapshot
+            raise
+        return records
+
     def reverse_payment(self, payment_id, reversal_id, source_id):
         if not isinstance(payment_id, str) or not payment_id.strip():
             raise LoanError("Payment ID is required.")

@@ -6,6 +6,31 @@ from aera.loans import LoanSchedule, LoanError
 
 
 class LoanTests(unittest.TestCase):
+    def test_payment_batch_is_atomic_and_returns_applied_records(self):
+        loan = LoanSchedule("loan-batch", "200.00", "0.00", 12)
+        payments = loan.apply_payment_batch([
+            {"payment_date": date(2026, 12, 1), "amount": "50.00",
+             "payment_id": "batch-1", "source_id": "source-1"},
+            {"payment_date": date(2026, 12, 2), "amount": "50.00",
+             "payment_id": "batch-2", "source_id": "source-2"},
+        ])
+        self.assertEqual(len(payments), 2)
+        self.assertEqual(loan.principal, "100.00")
+        self.assertEqual(loan.payments, payments)
+
+        fresh = LoanSchedule("loan-batch", "100.00", "0.00", 12)
+        with self.assertRaises(LoanError):
+            fresh.apply_payment_batch([
+                {"payment_date": date(2026, 12, 1), "amount": "50.00",
+                 "payment_id": "batch-1", "source_id": "source-1"},
+                {"payment_date": date(2026, 12, 2), "amount": "60.00",
+                 "payment_id": "batch-2", "source_id": "source-2"},
+            ])
+        self.assertEqual(fresh.principal, "100.00")
+        self.assertEqual(fresh.payments, ())
+        with self.assertRaises(LoanError):
+            fresh.apply_payment_batch([])
+
     def test_suggested_allocation_is_non_mutating(self):
         loan = LoanSchedule("loan-1", "1000.00", "012.00", 12)
         suggestion = loan.suggest_allocation(date(2026, 12, 1), "100.00")
