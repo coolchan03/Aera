@@ -46,6 +46,27 @@ class MatchReviewBook:
         self._reviews[key] = record
         return deepcopy(record)
 
+    def review_batch(self, reviews):
+        """Record multiple match reviews atomically."""
+        if not isinstance(reviews, (tuple, list)) or not reviews:
+            raise MatchError("A nonempty match review batch is required.")
+        allowed = {"review_id", "import_row", "records", "actor", "selected_id"}
+        original_reviews = deepcopy(self._reviews)
+        original_selected = dict(self._selected)
+        try:
+            recorded = []
+            for values in reviews:
+                if not isinstance(values, dict) or set(values) - allowed:
+                    raise MatchError("Match review batch fields are invalid.")
+                recorded.append(self.review(values.get("review_id"), values.get("import_row"),
+                                           values.get("records"), values.get("actor"),
+                                           selected_id=values.get("selected_id")))
+        except Exception:
+            self._reviews = original_reviews
+            self._selected = original_selected
+            raise
+        return tuple(recorded)
+
 
 def _amount(value):
     if not isinstance(value, str):

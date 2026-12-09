@@ -83,6 +83,28 @@ class MatchingTests(unittest.TestCase):
         with self.assertRaises(MatchError):
             book.review("review-2", row, records, "reviewer", selected_id="txn-1")
 
+    def test_review_batch_is_atomic(self):
+        book = MatchReviewBook()
+        row = {"date": "2026-12-01", "amount": "25.00"}
+        records = (({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"}),)
+        with self.assertRaises(MatchError):
+            book.review_batch((
+                {"review_id": "review-1", "import_row": row, "records": records,
+                 "actor": "reviewer", "selected_id": "txn-1"},
+                {"review_id": "review-2", "import_row": row, "records": records,
+                 "actor": "reviewer", "selected_id": "txn-1"},
+            ))
+        self.assertEqual(book.reviews, ())
+
+    def test_review_batch_returns_recorded_reviews(self):
+        book = MatchReviewBook()
+        row = {"date": "2026-12-01", "amount": "25.00"}
+        records = (({"id": "txn-1", "date": date(2026, 12, 1), "amount": "25.00"}),)
+        reviews = book.review_batch((
+            {"review_id": "review-1", "import_row": row, "records": records,
+             "actor": "reviewer", "selected_id": "txn-1"},))
+        self.assertEqual(reviews[0]["review_id"], "review-1")
+
 
 if __name__ == "__main__":
     unittest.main()
