@@ -276,6 +276,10 @@ class CompanyService:
                   approved=False, encryption_password=None, permissions=None):
         """Post a vendor bill's expense and payable through the common boundary."""
         from .ar_ap import ArApBook
+        if permissions is None:
+            raise PermissionError("Vendor bill posting requires company-scoped role permissions.")
+        if not isinstance(actor, str) or permissions.user_id != actor.strip():
+            raise PermissionError("Vendor bill actor must match the authorized company user.")
         if not isinstance(ar_book, ArApBook):
             raise ValueError("Vendor bill posting requires an AR/AP book.")
         ar_book.require_document_approved(bill_id, "bill")
@@ -315,6 +319,63 @@ class CompanyService:
             f"bill:{bill_id}", command, receipt, request_hash=validated.request_hash,
             event_type="bill", document_id=bill_id)
         return receipt
+
+    def configure_ap_approval_policy(self, path, ar_book, kind, *, approver_ids, source_id,
+                                     required_approvals=1, permissions, permission_book,
+                                     encryption_password=None):
+        from .ar_ap import ArApBook
+        from .permissions import PermissionBook
+        if not isinstance(ar_book, ArApBook) or not isinstance(permission_book, PermissionBook):
+            raise ValueError("AR/AP and permission books are required.")
+        snapshot = self._store(path, encryption_password).read()
+        if permissions is None:
+            raise PermissionError("Configuring payables approval requires company-scoped permissions.")
+        permissions.authorize("manage_payables", company_id=snapshot.metadata["company_id"])
+        if not isinstance(approver_ids, (tuple, list, set, frozenset)):
+            raise ValueError("Configured AP approvers must be a sequence of authorized users.")
+        normalized = tuple(approver_ids)
+        for user_id in normalized:
+            permission_book.authorize_user(
+                user_id, "approve_payables", company_id=snapshot.metadata["company_id"])
+        return ar_book.configure_document_approval(
+            kind, approver_ids=normalized, source_id=source_id,
+            required_approvals=required_approvals, configured_by=permissions.user_id)
+
+    def request_ap_approval(self, path, ar_book, document_id, *, permissions, source_id=None,
+                            encryption_password=None):
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("An AR/AP book is required.")
+        snapshot = self._store(path, encryption_password).read()
+        if permissions is None:
+            raise PermissionError("Submitting a payables document requires company-scoped permissions.")
+        permissions.authorize("manage_payables", company_id=snapshot.metadata["company_id"])
+        return ar_book.request_document_approval(
+            document_id, permissions.user_id, source_id=source_id)
+
+    def approve_ap_document(self, path, ar_book, document_id, *, permissions, source_id=None,
+                            encryption_password=None):
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("An AR/AP book is required.")
+        snapshot = self._store(path, encryption_password).read()
+        if permissions is None:
+            raise PermissionError("Approving payables requires company-scoped permissions.")
+        permissions.authorize("approve_payables", company_id=snapshot.metadata["company_id"])
+        return ar_book.approve_document(
+            document_id, permissions.user_id, source_id=source_id)
+
+    def reject_ap_document(self, path, ar_book, document_id, *, permissions, source_id=None,
+                           encryption_password=None):
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("An AR/AP book is required.")
+        snapshot = self._store(path, encryption_password).read()
+        if permissions is None:
+            raise PermissionError("Rejecting payables requires company-scoped permissions.")
+        permissions.authorize("approve_payables", company_id=snapshot.metadata["company_id"])
+        return ar_book.reject_document(
+            document_id, permissions.user_id, source_id=source_id)
 
     def post_vendor_payment(self, path, ar_book, bill_id, settlement_source_id, *,
                             command_id, posted_on, bank_account_id, payables_account_id,

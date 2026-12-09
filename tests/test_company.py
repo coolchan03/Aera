@@ -271,6 +271,9 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.path = Path(self.folder.name) / "BillWorkflow.aera"
         self.service = CompanyService(BillEngine())
         self.store = self.service.create(self.path, name="Synthetic bill workflow")
+        from aera.permissions import Role, UserPermissions
+        permissions = UserPermissions("synthetic-test", Role.ACCOUNTANT,
+                                      (self.store.read().metadata["company_id"],))
         ar_folder = TemporaryDirectory()
         self.addCleanup(ar_folder.cleanup)
         ar_store = SQLiteArApStore(f"{ar_folder.name}/ar.sqlite")
@@ -281,16 +284,58 @@ class CompanyWorkflowTests(unittest.TestCase):
             self.service.post_bill(
                 self.path, ar, "BILL-COMPANY", command_id=str(uuid4()), posted_on="2026-11-30",
                 payables_account_id="b" * 32, expense_account_id="a" * 32,
-                expected_generation=0, actor="synthetic-test", approved=True)
+                expected_generation=0, actor="synthetic-test", approved=True,
+                permissions=permissions)
         self.assertEqual(self.store.read().generation, 0)
         ar.request_document_approval("BILL-COMPANY", "bookkeeper")
         ar.approve_document("BILL-COMPANY", "controller")
         receipt = self.service.post_bill(
             self.path, ar, "BILL-COMPANY", command_id=str(uuid4()), posted_on="2026-11-30",
             payables_account_id="b" * 32, expense_account_id="a" * 32,
-            expected_generation=0, actor="synthetic-test", approved=True)
+            expected_generation=0, actor="synthetic-test", approved=True,
+            permissions=permissions)
         self.assertEqual(receipt.generation, 1)
         self.assertEqual(ArApBook.open(ar_store).ledger_receipts[0]["event_id"], "bill:BILL-COMPANY")
+
+    def test_payables_approval_actions_enforce_company_roles_and_retain_policy_actor(self):
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        from aera.permissions import PermissionBook, PermissionDenied, Role, UserPermissions
+        company_id = self.initial.metadata["company_id"]
+        directory = PermissionBook()
+        root = UserPermissions("root", Role.ADMIN)
+        directory.add(root, "buyer", Role.BOOKKEEPER, (company_id,))
+        directory.add(root, "reviewer", Role.ACCOUNTANT, (company_id,))
+        directory.add(root, "outsider", Role.ACCOUNTANT, ("different-company",))
+        ar_store = SQLiteArApStore(f"{self.folder.name}/ap-roles.sqlite")
+        ar = ArApBook(store=ar_store, create=True)
+        ar.create_document("bill", "BILL-ROLE", "vendor-1", "25.00")
+        policy = self.service.configure_ap_approval_policy(
+            self.path, ar, "bill", approver_ids=("reviewer",), source_id="role-policy",
+            permissions=root, permission_book=directory)
+
+        self.assertEqual(policy["configured_by"], "root")
+        with self.assertRaises(PermissionDenied):
+            self.service.request_ap_approval(
+                self.path, ar, "BILL-ROLE",
+                permissions=UserPermissions("viewer", Role.VIEWER, (company_id,)))
+        self.service.request_ap_approval(
+            self.path, ar, "BILL-ROLE", permissions=directory.get("buyer"),
+            source_id="submit-event")
+        with self.assertRaises(PermissionDenied):
+            self.service.approve_ap_document(
+                self.path, ar, "BILL-ROLE", permissions=directory.get("buyer"))
+        with self.assertRaises(PermissionDenied):
+            self.service.approve_ap_document(
+                self.path, ar, "BILL-ROLE", permissions=directory.get("outsider"))
+        approval = self.service.approve_ap_document(
+            self.path, ar, "BILL-ROLE", permissions=directory.get("reviewer"),
+            source_id="review-event")
+
+        self.assertEqual(approval["status"], "approved")
+        self.assertEqual(approval["history"][-1]["actor"], "reviewer")
+        reopened = ArApBook.open(ar_store)
+        self.assertEqual(reopened._approval_policies["bill"]["versions"][0]["configured_by"], "root")
+        self.assertEqual(reopened.document_approval("BILL-ROLE")["status"], "approved")
 
     def test_itemized_bill_routes_each_expense_line_to_mapped_native_account(self):
         from tempfile import TemporaryDirectory
@@ -307,6 +352,9 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.path = Path(self.folder.name) / "ItemizedBillWorkflow.aera"
         self.service = CompanyService(ItemizedBillEngine())
         self.store = self.service.create(self.path, name="Synthetic itemized bill")
+        from aera.permissions import Role, UserPermissions
+        permissions = UserPermissions("synthetic-test", Role.ACCOUNTANT,
+                                      (self.store.read().metadata["company_id"],))
         ar_folder = TemporaryDirectory()
         self.addCleanup(ar_folder.cleanup)
         ar = ArApBook(store=SQLiteArApStore(f"{ar_folder.name}/ar.sqlite"), create=True)
@@ -323,7 +371,8 @@ class CompanyWorkflowTests(unittest.TestCase):
             self.path, ar, "BILL-ITEMIZED", command_id=str(uuid4()), posted_on="2026-11-30",
             payables_account_id="c" * 32,
             expense_account_ids={"materials": "a" * 32, "shipping": "b" * 32},
-            expected_generation=0, actor="synthetic-test", approved=True)
+            expected_generation=0, actor="synthetic-test", approved=True,
+            permissions=permissions)
         self.assertEqual(receipt.generation, 1)
 
     def test_vendor_payment_routes_through_common_posting_boundary(self):

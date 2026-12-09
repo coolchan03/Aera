@@ -354,7 +354,10 @@ class ArApBook:
                     required = version["required_approvals"]
                     if (len(approvers) != len(set(approvers)) or
                             type(required) is not int or required < 1 or
-                            (approvers and required > len(approvers))):
+                            (approvers and required > len(approvers)) or
+                            ("configured_by" in version and
+                             (not isinstance(version["configured_by"], str) or
+                              not version["configured_by"].strip()))):
                         raise ValueError
             for key, approval in self._document_approvals.items():
                 document = self._documents[key]
@@ -669,7 +672,7 @@ class ArApBook:
                         document.tax_amount, document.lines, document.tax_source_ids)
 
     def configure_document_approval(self, kind, *, approver_ids, source_id,
-                                    required_approvals=1):
+                                    required_approvals=1, configured_by=None):
         kind_key = kind.strip() if isinstance(kind, str) else kind
         if kind_key not in {"bill", "purchase_order"}:
             raise DocumentError("Approval policies apply to bills and purchase orders.")
@@ -689,6 +692,10 @@ class ArApBook:
             raise DocumentError("Approval policy source ID was already applied.")
         version = {"approver_ids": list(normalized), "required_approvals": required_approvals,
                    "source_id": source_key}
+        if configured_by is not None:
+            if not isinstance(configured_by, str) or not configured_by.strip():
+                raise DocumentError("Approval policy administrator ID is invalid.")
+            version["configured_by"] = configured_by.strip()
         def operation():
             policy = self._approval_policies.setdefault(kind_key, {"kind": kind_key, "versions": []})
             policy["versions"].append(version)

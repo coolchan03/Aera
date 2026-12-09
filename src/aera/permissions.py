@@ -29,6 +29,8 @@ _ACTIONS = {
     "restore_backup": {Role.ADMIN},
     "manage_permissions": {Role.ADMIN},
     "manage_company": {Role.ACCOUNTANT, Role.ADMIN},
+    "manage_payables": {Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
+    "approve_payables": {Role.ACCOUNTANT, Role.ADMIN},
     "manage_drafts": {Role.BOOKKEEPER, Role.ACCOUNTANT, Role.ADMIN},
     # Preparing a proposal is read-only validation; publishing still requires
     # the separate post_journal permission and human approval workflow.
@@ -47,6 +49,8 @@ _COMPANY_SCOPED_ACTIONS = {
     "approve_taxora",
     "create_backup",
     "manage_company",
+    "manage_payables",
+    "approve_payables",
     "manage_drafts",
     "prepare_proposals",
 }

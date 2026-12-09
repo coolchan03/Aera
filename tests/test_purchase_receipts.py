@@ -170,7 +170,10 @@ class PurchaseReceiptTests(unittest.TestCase):
         engine = LedgerEngine()
         company = CompanyService(engine)
         company_path = Path(self.directory.name) / "ledger.aera"
-        company.create(company_path, name="Synthetic receipt ledger")
+        company_store = company.create(company_path, name="Synthetic receipt ledger")
+        from aera.permissions import Role, UserPermissions
+        permissions = UserPermissions("synthetic-reviewer", Role.ACCOUNTANT,
+                                      (company_store.read().metadata["company_id"],))
         bill = self.service.create_bill_from_receipts(
             self.ar, ["receipt-ledger"], "BILL-RECEIVED", source_id="bill-received-source")
         self.ar.request_document_approval(bill.document_id, "buyer")
@@ -181,7 +184,8 @@ class PurchaseReceiptTests(unittest.TestCase):
                 posted_on="2026-12-09", payables_account_id="c" * 32,
                 goods_received_account_id="b" * 32,
                 purchase_receipt_store=self.receipt_store,
-                expected_generation=0, actor="synthetic-reviewer", approved=True)
+                expected_generation=0, actor="synthetic-reviewer", approved=True,
+                permissions=permissions)
         with patch.object(self.receipt_store, "attach_ledger_receipt",
                           side_effect=OSError("simulated post-commit crash")):
             with self.assertRaises(OSError):
@@ -189,18 +193,21 @@ class PurchaseReceiptTests(unittest.TestCase):
                     company, company_path, "receipt-ledger",
                     inventory_asset_account_id="a" * 32,
                     goods_received_account_id="b" * 32,
-                    expected_generation=0, actor="synthetic-reviewer", approved=True)
+                    expected_generation=0, actor="synthetic-reviewer", approved=True,
+                    permissions=permissions)
         receipt_evidence = self.service.post_inventory_receipt(
             company, company_path, "receipt-ledger",
             inventory_asset_account_id="a" * 32,
             goods_received_account_id="b" * 32,
-            expected_generation=0, actor="synthetic-reviewer", approved=True)
+            expected_generation=0, actor="synthetic-reviewer", approved=True,
+            permissions=permissions)
         bill_receipt = company.post_bill(
             company_path, self.ar, bill.document_id, command_id=str(uuid4()),
             posted_on="2026-12-09", payables_account_id="c" * 32,
             goods_received_account_id="b" * 32,
             purchase_receipt_store=self.receipt_store,
-            expected_generation=1, actor="synthetic-reviewer", approved=True)
+            expected_generation=1, actor="synthetic-reviewer", approved=True,
+            permissions=permissions)
 
         self.assertEqual(receipt_evidence["ledger_posting"]["generation"], 1)
         self.assertEqual(bill_receipt.generation, 2)

@@ -476,6 +476,9 @@ class PurchaseReceiptService:
 
         if not isinstance(company_service, CompanyService):
             raise PurchaseReceiptError("Aera CompanyService is required for inventory ledger posting.")
+        if (permissions is None or not isinstance(actor, str) or
+                permissions.user_id != actor.strip()):
+            raise PermissionError("Inventory posting requires an authenticated company-scoped role.")
         receipt_key = receipt_id.strip() if isinstance(receipt_id, str) else ""
         if not receipt_key:
             raise PurchaseReceiptError("Receipt ID is required.")

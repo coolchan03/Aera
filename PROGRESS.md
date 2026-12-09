@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 company-scoped AP approval roles
+
+Connected payables approval administration, submission, approval and rejection to company-scoped `UserPermissions` through `CompanyService`. Bookkeepers can submit/manage AP records; only accountants and admins can approve, with company scope checked against the selected company. Configured approvers are resolved through `PermissionBook`, approval-policy revisions retain the configuring user, and bill posting requires role permissions whose user matches the posting actor. Durable policy and approval history reopen correctly. Full regression passes **811 tests with one native GnuCash acceptance test skipped**. Reminder delivery and native ledger acceptance remain open.
+
 ## 2026-12-09 inventory receipt and bill ledger journals
 
 Added approved inventory receipt posting through `CompanyService`: a deterministic command debits inventory and credits goods-received clearing, with its native receipt retained in the durable receipt coordinator. Receipt-linked bills must verify against completed receipt-to-bill allocations; their posting debits clearing and credits payables, avoiding a second inventory expense. Retry after a simulated company post but before coordinator receipt persistence returns the original ledger command without a duplicate post. Synthetic ledger-chain and focused receipt/AP/company suites pass; full regression passes **810 tests with one native GnuCash acceptance test skipped**. These workflow doubles verify command construction and coordination, not real GnuCash transaction persistence/reopen; native accounting acceptance, tax, variances, returns and wider inventory accounting remain open.
