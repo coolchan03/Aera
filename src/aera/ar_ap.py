@@ -1,8 +1,9 @@
 """Operational AR/AP documents and settlement lineage, without ledger posting."""
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from types import MappingProxyType
+from .provenance import content_hash
 
 
 class DocumentError(ValueError):
@@ -69,6 +70,7 @@ class ArApBook:
         self._review_notes = {}
         self._reversals = {}
         self._source_ids = set()
+        self._payment_allocations = {}
 
     @property
     def settlements(self):
@@ -306,6 +308,85 @@ class ArApBook:
             self._source_ids = original_sources
             raise
         return tuple(results)
+
+    def apply_customer_payment(self, payment_id, customer_id, amount, allocations, *, fee="0.00"):
+        """Allocate one received customer payment across invoices atomically.
+
+        Processor fees are distributed proportionally to applied invoice
+        amounts; leftover cents go to the largest fractional remainder, with
+        invoice ID as a deterministic tie-breaker.
+        """
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (payment_id, customer_id)):
+            raise DocumentError("Payment and customer IDs are required.")
+        payment_key, customer_key = payment_id.strip(), customer_id.strip()
+        total = _amount(amount, "Payment amount")
+        fee_value = _fee(fee)
+        if fee_value.quantize(Decimal("0.01")) != fee_value or fee_value > total:
+            raise DocumentError("Payment fee must use cent precision and not exceed the payment.")
+        if not isinstance(allocations, (tuple, list)) or not allocations:
+            raise DocumentError("A nonempty invoice allocation list is required.")
+        normalized = []
+        seen_documents = set()
+        for item in allocations:
+            if not isinstance(item, dict) or set(item) != {"document_id", "amount"}:
+                raise DocumentError("Each invoice allocation requires document_id and amount.")
+            document_id = item["document_id"].strip() if isinstance(item["document_id"], str) else ""
+            if not document_id or document_id in seen_documents:
+                raise DocumentError("Invoice allocation IDs must be nonempty and unique.")
+            seen_documents.add(document_id)
+            allocation_amount = _amount(item["amount"], "Invoice allocation")
+            try:
+                document = self.document_snapshot(document_id)
+            except DocumentError:
+                raise
+            if (document.kind != "invoice" or document.counterparty_id != customer_key or
+                    not document.posting_required):
+                raise DocumentError("Every allocation must target an open invoice for the specified customer.")
+            normalized.append((document_id, allocation_amount))
+        if sum((item[1] for item in normalized), Decimal("0")) != total:
+            raise DocumentError("Invoice allocations must equal the received payment amount exactly.")
+        normalized.sort(key=lambda item: item[0])
+        payload = {"customer_id": customer_key, "amount": _format(total),
+                   "fee": _format(fee_value),
+                   "allocations": [{"document_id": doc_id, "amount": _format(part)}
+                                   for doc_id, part in normalized]}
+        digest = content_hash(payload)
+        prior = self._payment_allocations.get(payment_key)
+        if prior is not None:
+            if prior["digest"] != digest:
+                raise DocumentError("Payment ID was reused with changed allocation details.")
+            return prior["receipt"]
+        if payment_key in self._source_ids:
+            raise DocumentError("Payment ID was already used by another source record.")
+        fee_cents = int((fee_value * 100).to_integral_value())
+        shares = []
+        for document_id, part in normalized:
+            exact_cents = fee_value * part / total * 100
+            cents = int(exact_cents.to_integral_value(rounding=ROUND_DOWN))
+            shares.append({"document_id": document_id, "amount": part,
+                           "fee_cents": cents, "remainder": exact_cents - cents})
+        unassigned = fee_cents - sum(item["fee_cents"] for item in shares)
+        for item in sorted(shares, key=lambda value: (-value["remainder"], value["document_id"]))[:unassigned]:
+            item["fee_cents"] += 1
+        settlements = []
+        for item in shares:
+            settlements.append({"document_id": item["document_id"],
+                                "amount": _format(item["amount"]),
+                                "source_id": f"customer-payment:{payment_key}:{item['document_id']}",
+                                "fee": format(Decimal(item["fee_cents"]) / 100, ".2f"),
+                                "type": "payment"})
+        try:
+            self.apply_settlements(settlements)
+        except DocumentError:
+            raise
+        receipt = MappingProxyType({"payment_id": payment_key, "customer_id": customer_key,
+                                    "amount": format(total, ".2f"), "fee": format(fee_value, ".2f"),
+                                    "unapplied": "0.00",
+                                    "allocations": tuple(MappingProxyType(dict(item)) for item in settlements)})
+        self._payment_allocations[payment_key] = {"digest": digest, "receipt": receipt}
+        self._source_ids.add(payment_key)
+        return receipt
 
     def reverse_settlement(self, source_id, reversal_source_id):
         if not isinstance(source_id, str) or not source_id.strip():

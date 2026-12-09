@@ -7,6 +7,40 @@ from aera.ar_ap import ArApBook, DocumentError
 
 
 class ArApTests(unittest.TestCase):
+    def test_one_customer_payment_allocates_across_invoices_with_exact_fee_and_retry_lineage(self):
+        book = ArApBook()
+        first = book.add_document("invoice", "INV-A", "customer-1", "50.00")
+        second = book.add_document("invoice", "INV-B", "customer-1", "60.00")
+        result = book.apply_customer_payment(
+            "payment-1", "customer-1", "100.00",
+            ({"document_id": "INV-A", "amount": "40.00"},
+             {"document_id": "INV-B", "amount": "60.00"}), fee="1.00")
+        self.assertEqual((first.balance, second.balance), ("10.00", "0.00"))
+        self.assertEqual(tuple(item["fee"] for item in book.settlements), ("0.40", "0.60"))
+        self.assertEqual(result["payment_id"], "payment-1")
+        self.assertEqual(result["amount"], "100.00")
+        self.assertEqual(result["unapplied"], "0.00")
+        self.assertIs(book.apply_customer_payment(
+            "payment-1", "customer-1", "100.00",
+            ({"document_id": "INV-A", "amount": "40.00"},
+             {"document_id": "INV-B", "amount": "60.00"}), fee="1.00"), result)
+        self.assertEqual(len(book.settlements), 2)
+
+    def test_customer_payment_allocation_rejects_mixed_customers_and_rolls_back_invalid_rows(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-A", "customer-1", "50.00")
+        book.add_document("invoice", "INV-B", "customer-2", "50.00")
+        with self.assertRaises(DocumentError):
+            book.apply_customer_payment("payment-1", "customer-1", "10.00",
+                                        ({"document_id": "INV-A", "amount": "5.00"},
+                                         {"document_id": "INV-B", "amount": "5.00"}))
+        with self.assertRaises(DocumentError):
+            book.apply_customer_payment("payment-1", "customer-1", "10.00",
+                                        ({"document_id": "INV-A", "amount": "5.00"},
+                                         {"document_id": "MISSING", "amount": "5.00"}))
+        self.assertEqual(book.document_snapshot("INV-A").balance, "50.00")
+        self.assertEqual(book.settlements, ())
+
     def test_aging_groups_open_documents_by_due_date_and_preserves_lineage(self):
         book = ArApBook()
         book.add_document("invoice", "INV-CURRENT", "customer-1", "100.00", due_date=date(2026, 12, 7))

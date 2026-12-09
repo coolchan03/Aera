@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 cross-invoice customer payment allocation
+
+Added an atomic customer-receipt workflow that allocates one exact payment across multiple invoices for the same customer and distributes a processor fee proportionally to invoice amounts, assigning residual cents deterministically by fractional remainder and invoice ID. The parent payment ID and per-invoice source IDs support exact retries; changed reuse, mixed customers, over-balance allocations and incomplete totals are rejected without partial settlement. Focused AR/AP verification passes **31 tests**; full discovery verification is pending.
+
 ## 2026-12-09 scheduled consent-scoped bank sync runner
 
 Added a due-run scheduler for SimpleFIN/Plaid-style feed adapters. Schedules require active account consent, an external credential reference and a bounded interval; run-time credentials are resolved only when due, never retained in schedule or run history, and consent revocation disables future syncs. Successful runs use the existing idempotent bank-sync path; failures are redacted and remain retryable. Focused scheduler/bank tests pass **36 tests**. The host server/OS still must invoke `run_due`; durable distributed scheduling/locking, production secret-store integration and native provider adapters remain open. Full suite verification is pending.
