@@ -376,7 +376,7 @@
     {
       "id": "M11",
       "title": "Universal report designer",
-      "acceptance": "Individual annual columns (including 2022-2025), month/quarter/custom periods; filters/grouping by customer/vendor/project/location/department/class/fund; safe custom formulas, ratios/comparisons; reusable templates and stable saved definitions.",
+      "acceptance": "Individual annual columns (including 2022-2025), month/quarter/custom periods; filters/grouping by customer/vendor/project/location/department/class/fund; safe custom formulas, ratios/comparisons; reusable templates and stable saved definitions; management-accounting allocation of overhead by configured labor-hour, item/unit, revenue and project drivers with reconciliation to source pools.",
       "checks": [
         {
           "id": "M11.01",
@@ -401,13 +401,19 @@
           "workflow": "Save and reopen report definitions, layouts and templates with identical results",
           "status": "open",
           "evidence": []
+        },
+        {
+          "id": "M11.05",
+          "workflow": "Allocate reviewed overhead pools by versioned drivers and reconcile allocated costs per hour, item, job and customer back to source totals",
+          "status": "open",
+          "evidence": []
         }
       ]
     },
     {
       "id": "M12",
       "title": "Financial packages and planning",
-      "acceptance": "Professional PDF/XLSX/CSV/HTML exports reconcile to the same source snapshot, basis, report definition and exact report contributions. Fixtures verify values/labels/totals in every format, CSV quoting/Unicode and escaped source text in HTML; saved report snapshots retain reproducible definitions and provenance. Cover pages, report notes/footnotes and full packages; budget/forecast versions; customer profitability/revenue and vendor spending forecasts; external industry benchmarks show source, date, unit and comparability limits.",
+      "acceptance": "Professional PDF/XLSX/CSV/HTML exports reconcile to the same source snapshot, basis, report definition and exact report contributions. Fixtures verify values/labels/totals in every format, CSV quoting/Unicode and escaped source text in HTML; saved report snapshots retain reproducible definitions and provenance. Cover pages, report notes/footnotes and full packages; budget/forecast versions; user-defined profit, minimum cash/bank-balance and ROI goals with source-linked actual-versus-target progress; customer profitability/revenue and vendor spending forecasts; external industry benchmarks show source, date, unit and comparability limits.",
       "checks": [
         {
           "id": "M12.01",
@@ -436,6 +442,12 @@
         {
           "id": "M12.05",
           "workflow": "Inspect source, date, unit and comparability for each benchmark",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M12.06",
+          "workflow": "Set profitability, minimum cash/bank-balance and ROI goals and verify source-linked progress against actuals and forecasts",
           "status": "open",
           "evidence": []
         }

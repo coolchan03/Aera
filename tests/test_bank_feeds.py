@@ -6,6 +6,101 @@ from aera.permissions import PermissionDenied, Role, UserPermissions
 
 
 class BankFeedTests(unittest.TestCase):
+    def test_synced_transaction_waits_for_vendor_category_review_and_preserves_bank_source(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+        source = {"id": "tx-1", "amount": "-42.50", "date": "2026-12-07",
+                  "payee": "Office Supply Co", "memo": "Paper and toner",
+                  "metadata": {"bank_category": "supplies"}}
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=(source,))
+
+        pending = book.review_queue(provider="simplefin", account_id="bank-1", sync_id="sync-1")
+        self.assertEqual(pending[0]["status"], "needs_review")
+        self.assertEqual(pending[0]["source_transaction"]["payee"], "Office Supply Co")
+        self.assertIsNone(pending[0]["vendor_id"])
+        reviewed = book.review_transaction(
+            provider="simplefin", account_id="bank-1",
+            sync_id="sync-1", transaction_id="tx-1", vendor_id="vendor-1",
+            category_id="office-supplies", ledger_account_id="expense-1", reviewer_id="user-1",
+            review_id="review-1")
+
+        self.assertEqual(reviewed["status"], "reviewed")
+        self.assertEqual(reviewed["source_transaction"]["amount"], "-42.5")
+        self.assertEqual(reviewed["category_id"], "office-supplies")
+        self.assertEqual(reviewed["ledger_account_id"], "expense-1")
+        self.assertEqual(reviewed["posting_status"], "not_posted")
+        self.assertEqual(book.review_queue(provider="simplefin", account_id="bank-1",
+                                           sync_id="sync-1")[0], reviewed)
+        retried = book.review_transaction(
+            provider="simplefin", account_id="bank-1",
+            sync_id="sync-1", transaction_id="tx-1", vendor_id="vendor-1",
+            category_id="office-supplies", ledger_account_id="expense-1", reviewer_id="user-1",
+            review_id="review-1")
+        self.assertIs(retried, reviewed)
+        self.assertEqual(len(book.classification_history), 1)
+        with self.assertRaises(BankFeedError):
+            book.review_transaction(
+                provider="simplefin", account_id="bank-1",
+                sync_id="sync-1", transaction_id="tx-1", vendor_id="vendor-1",
+                category_id="travel", ledger_account_id="expense-1", reviewer_id="user-1",
+                review_id="review-1")
+        corrected = book.review_transaction(
+            provider="simplefin", account_id="bank-1",
+            sync_id="sync-1", transaction_id="tx-1", vendor_id="vendor-1",
+            category_id="office-supplies", ledger_account_id="expense-1", reviewer_id="user-2",
+            review_id="review-2")
+        self.assertEqual(corrected["reviewer_id"], "user-2")
+        self.assertEqual(len(book.classification_history), 2)
+
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-2", transactions=(source,))
+        repeated_row = book.review_queue(provider="simplefin", account_id="bank-1", sync_id="sync-2")[0]
+        self.assertEqual(repeated_row["status"], "reviewed")
+        self.assertEqual(repeated_row["sync_id"], "sync-2")
+        self.assertEqual(repeated_row["classification_sync_id"], "sync-1")
+
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-3", transactions=({**source, "memo": "Corrected memo"},))
+        changed_source = book.review_queue(provider="simplefin", account_id="bank-1", sync_id="sync-3")
+        self.assertEqual(changed_source[0]["status"], "needs_review")
+        self.assertEqual(changed_source[0]["source_transaction"]["memo"], "Corrected memo")
+
+    def test_bank_row_review_enforces_company_scope_and_reviewer_role(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=({"id": "tx-1", "amount": "-4.00"},))
+        viewer = UserPermissions("viewer-1", Role.VIEWER, ("company-1",))
+        self.assertEqual(len(book.review_queue(provider="simplefin", account_id="bank-1",
+                                               sync_id="sync-1", permissions=viewer,
+                                               company_id="company-1")), 1)
+        with self.assertRaises(PermissionDenied):
+            book.review_transaction(
+                provider="simplefin", account_id="bank-1",
+                sync_id="sync-1", transaction_id="tx-1", vendor_id="vendor-1",
+                category_id="supplies", ledger_account_id="expense-1", reviewer_id="viewer-1",
+                review_id="review-1", permissions=viewer, company_id="company-1")
+        accountant = UserPermissions("acct-1", Role.ACCOUNTANT, ("company-1",))
+        reviewed = book.review_transaction(
+            provider="simplefin", account_id="bank-1",
+            sync_id="sync-1", transaction_id="tx-1", vendor_id="vendor-1",
+            category_id="supplies", ledger_account_id="expense-1", reviewer_id="acct-1",
+            review_id="review-1", permissions=accountant, company_id="company-1")
+        self.assertEqual(reviewed["status"], "reviewed")
+
+    def test_saved_bank_rows_remain_reviewable_after_feed_consent_is_revoked(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=({"id": "tx-1", "amount": "-12.00"},))
+        book.revoke_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+        reviewed = book.review_transaction(
+            provider="simplefin", account_id="bank-1", sync_id="sync-1", transaction_id="tx-1",
+            vendor_id="vendor-1", category_id="meals", ledger_account_id="expense-1",
+            reviewer_id="user-1", review_id="review-1")
+        self.assertEqual(reviewed["status"], "reviewed")
+
     def test_evidence_outputs_are_immutable(self):
         book = BankFeedBook()
         book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")

@@ -1,4 +1,5 @@
 """Consent-scoped, review-only bank-feed synchronization records."""
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import hashlib
@@ -47,6 +48,14 @@ def _freeze(value):
     return value
 
 
+def _plain(value):
+    if isinstance(value, Mapping):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value
+
+
 @dataclass(frozen=True)
 class FeedSync:
     provider: str
@@ -66,6 +75,8 @@ class BankFeedBook:
         self._statement_results = {}
         self._statement_sources = set()
         self._consent_history = []
+        self._classification_decisions = {}
+        self._classification_history = []
 
     @property
     def discrepancy_history(self):
@@ -82,6 +93,10 @@ class BankFeedBook:
     @property
     def consent_history(self):
         return tuple(self._consent_history)
+
+    @property
+    def classification_history(self):
+        return tuple(self._classification_history)
 
     @staticmethod
     def _consent_fingerprint(consent_id):
@@ -182,6 +197,86 @@ class BankFeedBook:
         record = FeedSync(key[0], key[1], key[2], digest, frozen)
         self._syncs[key] = record
         return record
+
+    def review_queue(self, *, provider, account_id, sync_id, permissions=None, company_id=None):
+        """List immutable bank rows with user classification kept separate from bank data."""
+        if permissions is not None:
+            permissions.authorize("view_bank_feed", company_id=company_id)
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (provider, account_id, sync_id)):
+            raise BankFeedError("Provider, account, and sync IDs are required.")
+        key = (provider.strip(), account_id.strip(), sync_id.strip())
+        sync = self._syncs.get(key)
+        if sync is None:
+            raise BankFeedError("Sync was not found.")
+        rows = []
+        for transaction in sync.transactions:
+            transaction_id = transaction["id"]
+            source_digest = content_hash(_plain(transaction))
+            source_key = (sync.provider, sync.account_id, transaction_id, source_digest)
+            decisions = self._classification_decisions.get(source_key, ())
+            if decisions:
+                latest = decisions[-1]["record"]
+                if latest["sync_id"] == sync.sync_id:
+                    rows.append(latest)
+                else:
+                    reused = _plain(latest)
+                    reused["classification_sync_id"] = latest["sync_id"]
+                    reused["sync_id"] = sync.sync_id
+                    rows.append(_freeze(reused))
+            else:
+                rows.append(_freeze({
+                    "provider": sync.provider, "account_id": sync.account_id,
+                    "sync_id": sync.sync_id, "transaction_id": transaction_id,
+                    "source_hash": source_digest, "source_transaction": transaction,
+                    "status": "needs_review", "vendor_id": None,
+                    "category_id": None, "ledger_account_id": None,
+                    "reviewer_id": None, "review_id": None,
+                }))
+        return tuple(sorted(rows, key=lambda row: row["transaction_id"]))
+
+    def review_transaction(self, *, provider, account_id, sync_id,
+                           transaction_id, vendor_id, category_id, ledger_account_id,
+                           reviewer_id, review_id, permissions=None, company_id=None):
+        """Record an attributed classification decision without posting a journal."""
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
+        required = (provider, account_id, sync_id, transaction_id, vendor_id,
+                    category_id, ledger_account_id, reviewer_id, review_id)
+        if any(not isinstance(value, str) or not value.strip() for value in required):
+            raise BankFeedError("Feed identity, vendor, category, ledger account, reviewer and review IDs are required.")
+        provider_key, account_key, sync_key = provider.strip(), account_id.strip(), sync_id.strip()
+        sync = self._syncs.get((provider_key, account_key, sync_key))
+        if sync is None:
+            raise BankFeedError("Sync was not found.")
+        transaction_key = transaction_id.strip()
+        transaction = next((row for row in sync.transactions if row["id"] == transaction_key), None)
+        if transaction is None:
+            raise BankFeedError("Transaction was not found in the selected sync.")
+        source_digest = content_hash(_plain(transaction))
+        source_key = (provider_key, account_key, transaction_key, source_digest)
+        decision = {
+            "provider": provider_key, "account_id": account_key,
+            "sync_id": sync_key, "transaction_id": transaction_key,
+            "source_hash": source_digest, "source_transaction": transaction,
+            "status": "reviewed", "vendor_id": vendor_id.strip(),
+            "category_id": category_id.strip(),
+            "ledger_account_id": ledger_account_id.strip(),
+            "reviewer_id": reviewer_id.strip(), "review_id": review_id.strip(),
+            "posting_status": "not_posted",
+        }
+        digest = content_hash(_plain(decision))
+        prior = self._classification_decisions.get(source_key, ())
+        prior_review = next((row for row in prior if row["review_id"] == review_id.strip()), None)
+        if prior_review is not None:
+            if prior_review["decision_hash"] != digest:
+                raise BankFeedError("Review ID was reused with changed classification details.")
+            return prior_review["record"]
+        frozen = _freeze(decision)
+        record = {"review_id": review_id.strip(), "decision_hash": digest, "record": frozen}
+        self._classification_decisions.setdefault(source_key, []).append(record)
+        self._classification_history.append(frozen)
+        return frozen
 
     def sync_adapter(self, adapter, *, account_id, consent_id, credential,
                      permissions=None, company_id=None):

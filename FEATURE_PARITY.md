@@ -240,6 +240,15 @@ production workflow and applicable acceptance gate are verified and recorded.
   forecasts, customer/vendor analytics and source-dated industry benchmarks.
 - [ ] **RPT-007** Dashboards, analytics KPIs, graphs, drill-through, report
   scheduling/sharing and print-ready analytics packages.
+- [ ] **RPT-008** User-set financial and operating targets, including net
+  profit/profitability, minimum cash/bank balance and return on investment;
+  define entity, period, baseline, target and calculation, monitor actuals
+  against goals, and retain the source-linked progress history and forecasts.
+- [ ] **RPT-009** Management-accounting allocation runs for direct and shared
+  costs: configurable overhead pools, allocation drivers/rates (including
+  labor hours, units/items, revenue and project usage), cost and profitability
+  per hour/item/job/customer, reconciliation of allocated totals to source
+  pools, versioned assumptions and reviewable reversible adjustments.
 
 ### Assets, loans, vehicles and schedules — M09, M13–M15, M20
 

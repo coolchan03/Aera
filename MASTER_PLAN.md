@@ -71,7 +71,7 @@ True cash, accrual and tax-basis reporting are separate policies. Cash recogniti
 
 The universal report designer needs individual annual columns such as 2022, 2023 and later years, month/quarter/custom periods, comparisons, ratios and safe formulas. Support custom rows/columns/filters and grouping by customer, vendor, project, location, department, class, fund and custom dimensions. Retain reusable templates, saved definitions and report snapshots.
 
-Export professional PDF, XLSX, CSV and HTML reports and financial packages, including cover pages, notes/footnotes and consistent presentation. Reconcile exported values to report contributions. Provide versioned budgets and forecasts, customer profitability/revenue and vendor spending analysis, and industry benchmarks with sources, dates, units and comparability limits.
+Export professional PDF, XLSX, CSV and HTML reports and financial packages, including cover pages, notes/footnotes and consistent presentation. Reconcile exported values to report contributions. Provide versioned budgets and forecasts, customer profitability/revenue and vendor spending analysis, and industry benchmarks with sources, dates, units and comparability limits. Let users define profit/profitability, minimum bank-balance and ROI goals with entity/period/baseline/target settings and source-linked progress. Provide management-accounting overhead allocation pools with versioned drivers such as labor hours, items/units, revenue and project use; report cost and profitability per hour, item, job and customer, and reconcile every allocation to its approved source pool with a reviewable reversal path.
 
 M10-M12 govern this area. M12 explicitly requires all four export formats and reproducible saved-snapshot evidence.
 
