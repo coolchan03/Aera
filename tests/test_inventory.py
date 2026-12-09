@@ -279,6 +279,77 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaises(InventoryError):
             book.lot_trace("item-1", "LOT-A", as_of=date(2026, 12, 3))
 
+    def test_serial_tracking_preserves_each_unit_status_and_source_lineage(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Laptop", serial_tracked=True)
+        book.receive("receipt-1", "item-1", "2", "500.00", "purchase-1",
+                     serial_ids=("SER-1", "SER-2"), occurred_on=date(2026, 12, 1))
+        book.issue("issue-1", "item-1", "1", "job-use-1", serial_ids=("SER-2",),
+                   occurred_on=date(2026, 12, 2), job_id="job-1")
+
+        self.assertEqual(book.serial_trace("item-1", "SER-1", as_of=date(2026, 12, 2))["status"],
+                         "on_hand")
+        trace = book.serial_trace("item-1", "SER-2", as_of=date(2026, 12, 2))
+        self.assertEqual(trace["status"], "issued")
+        self.assertEqual(trace["source_ids"], ("purchase-1", "job-use-1"))
+        self.assertEqual(book.valuation()["value"], "500.00")
+        self.assertEqual(book.job_summary("job-1")["issued_cost"], "500.00")
+        with self.assertRaises(InventoryError):
+            book.issue("issue-2", "item-1", "1", "job-use-2", serial_ids=("SER-2",),
+                       occurred_on=date(2026, 12, 3))
+
+    def test_serialized_receipts_and_issues_require_one_unique_serial_per_unit(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Laptop", serial_tracked=True)
+        with self.assertRaises(InventoryError):
+            book.receive("receipt-1", "item-1", "2", "500.00", "purchase-1",
+                         serial_ids=("SER-1",), occurred_on=date(2026, 12, 1))
+        book.receive("receipt-1", "item-1", "1", "500.00", "purchase-1",
+                     serial_ids=("SER-1",), occurred_on=date(2026, 12, 1))
+        with self.assertRaises(InventoryError):
+            book.receive("receipt-2", "item-1", "1", "500.00", "purchase-2",
+                         serial_ids=("SER-1",), occurred_on=date(2026, 12, 2))
+        with self.assertRaises(InventoryError):
+            book.issue("issue-1", "item-1", "1", "issue-source", occurred_on=date(2026, 12, 2))
+
+    def test_serial_movement_batch_rolls_back_serial_registry(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Laptop", serial_tracked=True)
+        with self.assertRaises(InventoryError):
+            book.record_batch((
+                {"kind": "receipt", "movement_id": "receipt-1", "item_id": "item-1",
+                 "quantity": "1", "unit_cost": "500.00", "source_id": "purchase-1",
+                 "serial_ids": ("SER-1",), "occurred_on": date(2026, 12, 1)},
+                {"kind": "issue", "movement_id": "issue-1", "item_id": "item-1",
+                 "quantity": "1", "source_id": "issue-source", "serial_ids": ("MISSING",),
+                 "occurred_on": date(2026, 12, 2)},
+            ))
+        self.assertEqual(book.items[0]["quantity_on_hand"], "0")
+        self.assertEqual(book.movements, ())
+        with self.assertRaises(InventoryError):
+            book.serial_trace("item-1", "SER-1", as_of=date(2026, 12, 3))
+
+    def test_serial_and_lot_tracking_keep_lot_expiry_and_serial_cost_linked(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Laptop", lot_tracked=True, serial_tracked=True)
+        book.receive("receipt-1", "item-1", "1", "450.00", "purchase-1",
+                     lot_id="LOT-A", expires_on=date(2026, 12, 10),
+                     serial_ids=("SER-1",), occurred_on=date(2026, 12, 1))
+        book.receive("receipt-2", "item-1", "1", "550.00", "purchase-2",
+                     lot_id="LOT-B", serial_ids=("SER-2",),
+                     occurred_on=date(2026, 12, 2))
+        book.issue("issue-1", "item-1", "1", "job-use-1", lot_id="LOT-B",
+                   serial_ids=("SER-2",), occurred_on=date(2026, 12, 3), job_id="job-1")
+
+        self.assertEqual(book.valuation()["value"], "450.00")
+        self.assertEqual(book.job_summary("job-1")["issued_cost"], "550.00")
+        trace = book.serial_trace("item-1", "SER-1", as_of=date(2026, 12, 11))
+        self.assertEqual(trace["lot_id"], "LOT-A")
+        self.assertEqual(trace["expires_on"], "2026-12-10")
+        with self.assertRaises(InventoryError):
+            book.issue("issue-2", "item-1", "1", "expired-use", lot_id="LOT-A",
+                       serial_ids=("SER-1",), occurred_on=date(2026, 12, 11))
+
 
 
 if __name__ == "__main__":

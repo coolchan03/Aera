@@ -1643,3 +1643,9 @@ Verification: all 4 scheduler tests passed, including two consecutive failures, 
 Added an opt-in lot-tracked inventory item mode. Receipts retain lot, expiry and movement-date evidence; issues must select a received, unexpired lot and cannot exceed that lot's available quantity. Lot-specific issues consume the matching FIFO cost layers. `lot_trace` returns an as-of quantity, expiry status, movement IDs and source IDs for recall research. Batch rollback restores lot balances and traceability state. This is a workpaper slice; serial tracking, cycle/physical counts, durable persistence and native inventory/COGS posting remain open.
 
 Verification: inventory and bank scheduler focus passed (23 tests); full suite passed (702 tests, 1 native integration skipped); compileall and `git diff --check` passed.
+
+## 2026-12-09 inventory serial tracking
+
+Added opt-in serial tracking alongside lot tracking. Serialized movements require a dated whole-unit quantity with one unique serial per unit; serials cannot be received twice or issued unless currently on hand. As-of serial traces retain receipt/issue movement and source lineage and link serials to lot expiry when both modes are enabled. Valuation and job cost consume the exact serial-specific receipt cost; batch rollback restores the serial registry. This remains a partial **INV-003** slice: cycle/physical counts, durable persistence, and native inventory/COGS posting remain open.
+
+Verification: inventory suite passes (23 tests); full discovery passes (706 tests, 1 native GnuCash integration check skipped); `compileall` and `git diff --check` pass. The skipped native check remains an external toolchain gate documented above.
