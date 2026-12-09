@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 posted-import ledger reversals
+
+Posted import batches can now reverse every accepted row through balanced opposite-signed journal commands, each validated and published through the company posting service with native receipts. A batch is only marked reversed after all row reversals succeed; partial reversal receipts survive failures, the same reversal ID resumes idempotently, and a different reversal cannot overlap an in-progress one. Focused import verification passes **40 tests**; full discovery verification passes **641 tests with one native GnuCash acceptance check skipped**. Persistent reversal state and recovery after process restart remain open.
+
 ## 2026-12-09 reviewed import posting
 
 Fully reviewed import batches can now build source-stable journal commands per accepted row, prevalidate every command, and publish each through the ordinary company posting service with current generation and normal authorization. Successful rows retain native receipts; if a later row fails, retry reuses the same command identities and prior receipts so earlier postings are not duplicated. Focused import verification passes **40 tests**; full discovery verification passes **641 tests with one native GnuCash acceptance check skipped**. Import reversal-to-ledger workflow, persistent inbox storage, and format-specific field/account mapping remain open.

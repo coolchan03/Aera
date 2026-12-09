@@ -1,5 +1,6 @@
 """Review-only import inbox; approved rows must later use the posting boundary."""
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from enum import Enum
 import csv
 from html import unescape
@@ -13,9 +14,9 @@ from collections.abc import Mapping
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .provenance import Availability, SourceRecord, content_hash
-from .models import PostingCommand
+from .models import PostingCommand, SplitInput
 from .storage import Receipt
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 
 def _freeze_value(value):
@@ -86,6 +87,9 @@ class ImportInbox:
         self._reversals = []
         self._reversed_sources = set()
         self._posting_receipts = {}
+        self._posting_commands = {}
+        self._reversal_posting_receipts = {}
+        self._reversal_row_hashes = {}
 
     def _existing_source_status(self, source):
         if source.content_hash in self._source_hashes:
@@ -163,6 +167,18 @@ class ImportInbox:
                                        "receipt": receipt})
                      for (source_hash, row_hash), receipt in sorted(self._posting_receipts.items()))
 
+    @property
+    def reversal_receipts(self):
+        return tuple(MappingProxyType({"source_hash": source_hash, "reversal_id": reversal_id,
+                                       "row_hash": row_hash, "receipt": receipt})
+                     for (source_hash, reversal_id, row_hash), receipt
+                     in sorted(self._reversal_posting_receipts.items()))
+
+    @staticmethod
+    def _import_posting_command_id(source_hash, row_hash, company_id):
+        return str(uuid5(NAMESPACE_URL,
+                         f"aera-import-posting:{source_hash}:{row_hash}:{company_id}"))
+
     def post_approved(self, source_hash, company_service, company_path, *, command_builder,
                       actor, encryption_password=None, permissions=None, company_id=None):
         """Post fully reviewed rows through the ordinary company journal boundary.
@@ -194,12 +210,14 @@ class ImportInbox:
         prepared = []
         seen_commands = set()
         for row in rows:
-            command_id = str(uuid5(NAMESPACE_URL,
-                                   f"aera-import-posting:{source_hash}:{row.row_hash}:{ledger_company_id}"))
+            command_id = self._import_posting_command_id(source_hash, row.row_hash, ledger_company_id)
             command = command_builder(row, command_id)
             if (not isinstance(command, PostingCommand) or command.command_id != command_id or
                     command.company_id != ledger_company_id):
                 raise ValueError("Import builder must return a source-stable command for this company.")
+            prior_command = self._posting_commands.get((source_hash, row.row_hash))
+            if prior_command is not None and prior_command != command:
+                raise ValueError("A retried import row changed its previously validated journal command.")
             if command_id in seen_commands:
                 raise ValueError("Import rows must map to unique journal command IDs.")
             seen_commands.add(command_id)
@@ -225,7 +243,122 @@ class ImportInbox:
             except (ValueError, TypeError, AttributeError) as error:
                 raise ValueError("Native posting receipt has an invalid transaction identity.") from error
             self._posting_receipts[(source_hash, row.row_hash)] = receipt
+            self._posting_commands[(source_hash, row.row_hash)] = command
             receipts.append(receipt)
+        return tuple(receipts)
+
+    def reverse_posted_batch(self, source_hash, reversal_id, company_service, company_path, *,
+                             reversal_date, actor, encryption_password=None,
+                             permissions=None, company_id=None):
+        """Reverse every posted row through balanced, native journal commands."""
+        if not isinstance(reversal_id, str) or not reversal_id.strip():
+            raise ValueError("A reversal ID is required.")
+        reversal_key = reversal_id.strip()
+        if type(reversal_date) is not date or not isinstance(actor, str) or not actor.strip():
+            raise ValueError("A calendar reversal date and posting actor are required.")
+        if permissions is not None:
+            if not isinstance(company_id, str) or not company_id.strip():
+                raise ValueError("Company scope is required for permissioned import reversal.")
+            permissions.authorize("review_import", company_id=company_id)
+        batch = next((item for item in self._batches
+                      if item.source.content_hash == source_hash), None)
+        if batch is None or batch.status is not ImportStatus.REVIEW:
+            raise ValueError("A reviewable import batch is required for reversal.")
+        decisions = {decision.row_hash: decision for decision in self._decisions
+                     if decision.source_hash == source_hash}
+        if len(decisions) != len(batch.rows):
+            raise ValueError("Every import row must be reviewed before reversal.")
+        rows = tuple(row for row in batch.rows
+                     if decisions[row.row_hash].action is ImportDecision.ACCEPT)
+        if not rows:
+            raise ValueError("The import batch contains no accepted rows to reverse.")
+        existing = next((item for item in self._reversals
+                         if item["source_hash"] == source_hash), None)
+        if existing is not None:
+            if existing.get("reversal_id") != reversal_key:
+                raise ValueError("The import batch already has a different reversal.")
+            if self._reversal_row_hashes.get((source_hash, reversal_key)) != tuple(row.row_hash for row in rows):
+                raise ValueError("The accepted rows changed after the completed reversal.")
+            return tuple(self._reversal_posting_receipts[(source_hash, reversal_key, row.row_hash)]
+                         for row in rows)
+        if source_hash in self._reversed_sources:
+            raise ValueError("The import batch was already reversed outside the ledger workflow.")
+        if any(item.get("reversal_id") == reversal_key for item in self._reversals):
+            raise ValueError("Reversal ID was already used by another import batch.")
+        active_partial_reversals = {
+            prior_reversal for prior_source, prior_reversal in self._reversal_row_hashes
+            if prior_source == source_hash and prior_reversal != reversal_key and
+            any(key[0] == prior_source and key[1] == prior_reversal
+                for key in self._reversal_posting_receipts)
+        }
+        if active_partial_reversals:
+            raise ValueError("Resume the in-progress reversal before starting another reversal.")
+        originals = []
+        for row in rows:
+            key = (source_hash, row.row_hash)
+            original_command = self._posting_commands.get(key)
+            original_receipt = self._posting_receipts.get(key)
+            if original_command is None or original_receipt is None:
+                raise ValueError("Every accepted import row must be posted before its batch can be reversed.")
+            originals.append((row, original_command, original_receipt))
+
+        inspect = getattr(company_service, "inspect", None)
+        validate = getattr(company_service, "validate", None)
+        post = getattr(company_service, "post", None)
+        if not all(callable(method) for method in (inspect, validate, post)):
+            raise ValueError("A company service with inspect, validate, and post is required.")
+        snapshot, _native = inspect(company_path, encryption_password=encryption_password,
+                                    permissions=permissions)
+        ledger_company_id = snapshot.metadata.get("company_id")
+        if not isinstance(ledger_company_id, str) or not ledger_company_id.strip():
+            raise ValueError("Company service returned no company identity.")
+        if company_id is not None and company_id.strip() != ledger_company_id:
+            raise ValueError("Permission company scope does not match the posting company.")
+        prepared = []
+        row_set_key = (source_hash, reversal_key)
+        current_row_hashes = tuple(row.row_hash for row in rows)
+        prior_row_hashes = self._reversal_row_hashes.get(row_set_key)
+        if prior_row_hashes is not None and prior_row_hashes != current_row_hashes:
+            raise ValueError("The accepted rows changed during an incomplete reversal retry.")
+        self._reversal_row_hashes[row_set_key] = current_row_hashes
+        for row, original, original_receipt in originals:
+            if original.company_id != ledger_company_id:
+                raise ValueError("Original import posting belongs to a different company.")
+            identity = f"aera-import-reversal:{source_hash}:{reversal_key}:{row.row_hash}:{ledger_company_id}"
+            command_id = str(uuid5(NAMESPACE_URL, identity))
+            splits = tuple(SplitInput(split.account_id, format(-Decimal(split.value), "f"),
+                                      f"Reversal {reversal_key} of {original.command_id}; "
+                                      f"row {row.row_hash}; {split.memo}"[:2000])
+                           for split in original.splits)
+            command = PostingCommand(command_id, ledger_company_id, reversal_date.isoformat(),
+                                     original.currency, f"Import reversal {reversal_key}", splits)
+            validate(company_path, command, encryption_password=encryption_password,
+                     permissions=permissions)
+            prepared.append((row, command))
+        receipts = []
+        for row, command in prepared:
+            current, _native = inspect(company_path, encryption_password=encryption_password,
+                                       permissions=permissions)
+            if current.metadata.get("company_id") != ledger_company_id:
+                raise ValueError("Company identity changed during import reversal.")
+            receipt = post(company_path, command, expected_generation=current.generation,
+                           actor=actor.strip(), approved=True,
+                           encryption_password=encryption_password, permissions=permissions)
+            if (not isinstance(receipt, Receipt) or receipt.command_id != command.command_id or
+                    type(receipt.generation) is not int or receipt.generation < 1 or
+                    not re.fullmatch(r"[0-9a-f]{64}", receipt.payload_hash)):
+                raise ValueError("Company service returned no matching native reversal receipt.")
+            try:
+                if UUID(receipt.native_transaction_id).int == 0:
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError) as error:
+                raise ValueError("Native reversal receipt has an invalid transaction identity.") from error
+            self._reversal_posting_receipts[(source_hash, reversal_key, row.row_hash)] = receipt
+            receipts.append(receipt)
+        self._reversals.append({"source_hash": source_hash, "actor": actor.strip(),
+                                "reversal_id": reversal_key,
+                                "sequence": len(self._reversals) + 1})
+        self._reversed_sources.add(source_hash)
         return tuple(receipts)
 
     def approved_export(self, source_hash, *, permissions=None, company_id=None):
@@ -363,6 +496,8 @@ class ImportInbox:
             raise ValueError("The requested import batch was not found.")
         if source_hash in self._reversed_sources:
             raise ValueError("The requested import batch was already reversed.")
+        if any(key[0] == source_hash for key in self._reversal_posting_receipts):
+            raise ValueError("A ledger reversal is in progress; resume it through the posting service.")
         reversal = {"source_hash": source_hash, "actor": actor.strip(),
                     "sequence": len(self._reversals) + 1}
         self._reversals.append(reversal)

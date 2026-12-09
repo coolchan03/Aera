@@ -28,6 +28,9 @@ class ImportInboxTests(unittest.TestCase):
             def __init__(self):
                 self.generation = 0
                 self.receipts = {}
+                self.commands = {}
+                self.fail_reversal = False
+                self.reversal_calls = 0
 
             def inspect(self, path, **kwargs):
                 return SimpleNamespace(generation=self.generation,
@@ -42,11 +45,17 @@ class ImportInboxTests(unittest.TestCase):
             def post(self, path, command, *, expected_generation, actor, approved, **kwargs):
                 if command.command_id in self.receipts:
                     return self.receipts[command.command_id]
+                if command.description.startswith("Import reversal"):
+                    self.reversal_calls += 1
+                    if self.fail_reversal and self.reversal_calls == 2:
+                        self.fail_reversal = False
+                        raise RuntimeError("temporary reversal failure")
                 if expected_generation != self.generation or approved is not True:
                     raise ValueError("stale or unapproved")
                 self.generation += 1
                 receipt = Receipt(command.command_id, self.generation, "a" * 64, str(uuid4()))
                 self.receipts[command.command_id] = receipt
+                self.commands[command.command_id] = command
                 return receipt
 
         inbox = ImportInbox()
@@ -70,6 +79,36 @@ class ImportInboxTests(unittest.TestCase):
         self.assertIs(first[0], retry[0])
         self.assertEqual(service.generation, 2)
         self.assertEqual(len(inbox.posting_receipts), 2)
+        service.fail_reversal = True
+        with self.assertRaises(RuntimeError):
+            inbox.reverse_posted_batch(
+                batch.source.content_hash, "reversal-1", service, "company.aera",
+                reversal_date=date(2026, 12, 31), actor="poster")
+        self.assertEqual(len(inbox.reversal_receipts), 1)
+        with self.assertRaises(ValueError):
+            inbox.reverse_posted_batch(
+                batch.source.content_hash, "reversal-2", service, "company.aera",
+                reversal_date=date(2026, 12, 31), actor="poster")
+        reversal_receipts = inbox.reverse_posted_batch(
+            batch.source.content_hash, "reversal-1", service, "company.aera",
+            reversal_date=date(2026, 12, 31), actor="poster")
+        self.assertEqual(len(reversal_receipts), 2)
+        self.assertEqual(service.generation, 4)
+        self.assertEqual(len(inbox.reversal_receipts), 2)
+        for original_receipt, reversal_receipt in zip(first, reversal_receipts):
+            original_command = service.commands[original_receipt.command_id]
+            reversal_command = service.commands[reversal_receipt.command_id]
+            self.assertEqual(tuple(split.account_id for split in original_command.splits),
+                             tuple(split.account_id for split in reversal_command.splits))
+            self.assertEqual(tuple(Decimal(split.value) for split in original_command.splits),
+                             tuple(-Decimal(split.value) for split in reversal_command.splits))
+        self.assertEqual(inbox.reverse_posted_batch(
+            batch.source.content_hash, "reversal-1", service, "company.aera",
+            reversal_date=date(2026, 12, 31), actor="poster"),
+            reversal_receipts)
+        with self.assertRaises(ValueError):
+            inbox.post_approved(batch.source.content_hash, service, "company.aera",
+                                command_builder=build_command, actor="poster")
 
     def test_import_batch_requires_every_row_reviewed_before_any_post(self):
         inbox = ImportInbox()
