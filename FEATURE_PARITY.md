@@ -239,6 +239,9 @@ production workflow and applicable acceptance gate are verified and recorded.
   reconciliation. Help prepare filing packages and support opt-in e-file/e-pay
   integrations where available; retain user approval and filing receipts, and
   offer usable export/checklist support when electronic filing is unavailable.
+  Partial source-backed reports, package export/receipts and configured
+  effective-dated due-date calendars are recorded in `PROGRESS.md`; supported
+  tax codes/exemptions, official filing integrations, holidays and ledger tie-out remain open.
 
 ### Reports, dashboards, budgets and forecasts — M10–M12, M19, M21
 

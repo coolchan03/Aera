@@ -1657,3 +1657,9 @@ Added count sessions that capture a dated expected quantity and movement snapsho
 Verification: inventory suite passes (27 tests); full discovery passes (710 tests, 1 native GnuCash integration check skipped); `compileall` and `git diff --check` pass. Native persistence and posting acceptance remain open.
 
 Follow-up review prevents overlapping open count sessions from sharing an unchanged snapshot. Verification after this guard: inventory suite passes (28 tests); full discovery passes (711 tests, 1 native GnuCash integration check skipped); `compileall` and `git diff --check` pass.
+
+## 2026-12-09 sourced sales-tax filing calendars
+
+Added optional effective-dated filing deadline rules by jurisdiction for monthly, quarterly and annual periods. Each calendar rule requires a unique source ID and explicitly defines month offset, due day or month-end, and whether weekend deadlines roll forward; no state or national defaults are presumed. Filing reports/packages include the applicable deadline and source, and recorded filings retain the verified due date; mismatched or unsourced dates fail closed. Weekend handling does not include holidays. Official e-file/e-pay integrations, tax-code/customer exemption coverage, durable persistence and native ledger tie-out remain open (**TAX-001**, **M17.03–M17.05** partial).
+
+Verification: sales-tax suite passes (25 tests); full discovery passes (715 tests, 1 native GnuCash integration check skipped); `compileall` and `git diff --check` pass.

@@ -1,6 +1,7 @@
 """Explicit effective-dated sales-tax rules and exact calculations."""
 from dataclasses import dataclass
-from datetime import date
+from calendar import monthrange
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import json
@@ -24,6 +25,33 @@ def _decimal(value, label):
     return result
 
 
+def _period_details(period):
+    if not isinstance(period, str):
+        raise TaxRuleError("Filing period must use YYYY-MM, YYYY-Qn, or YYYY format.")
+    value = period.strip()
+    if match := re.fullmatch(r"(\d{4})-(\d{2})", value):
+        year, month = int(match.group(1)), int(match.group(2))
+        try:
+            return "monthly", date(year, month, 1), date(year, month, monthrange(year, month)[1])
+        except ValueError as error:
+            raise TaxRuleError("Filing period month is invalid.") from error
+    if match := re.fullmatch(r"(\d{4})-Q([1-4])", value):
+        year, quarter = int(match.group(1)), int(match.group(2))
+        start_month = (quarter - 1) * 3 + 1
+        month = quarter * 3
+        try:
+            return "quarterly", date(year, start_month, 1), date(year, month, monthrange(year, month)[1])
+        except ValueError as error:
+            raise TaxRuleError("Filing period year is invalid.") from error
+    if match := re.fullmatch(r"(\d{4})", value):
+        try:
+            year = int(match.group(1))
+            return "annual", date(year, 1, 1), date(year, 12, 31)
+        except ValueError as error:
+            raise TaxRuleError("Filing period year is invalid.") from error
+    raise TaxRuleError("Filing period must use YYYY-MM, YYYY-Qn, or YYYY format.")
+
+
 @dataclass(frozen=True)
 class TaxRule:
     jurisdiction: str
@@ -37,6 +65,17 @@ class TaxRule:
 class TaxNexus:
     jurisdiction: str
     effective_on: date
+    source_id: str
+
+
+@dataclass(frozen=True)
+class TaxFilingRule:
+    jurisdiction: str
+    frequency: str
+    effective_on: date
+    due_month_offset: int
+    due_day: int | None
+    roll_weekends: bool
     source_id: str
 
 
@@ -62,6 +101,8 @@ class TaxFiling:
     source_id: str
     status: str
     corrects_source_id: str | None = None
+    due_on: date | None = None
+    due_source_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -90,6 +131,7 @@ class SalesTaxBook:
         self._activity_sources = set()
         self._filing_receipts = {}
         self._filing_receipt_sources = {}
+        self._filing_rules = {}
 
     @property
     def filings(self):
@@ -104,6 +146,11 @@ class SalesTaxBook:
     def nexus(self):
         return tuple(record for jurisdiction in sorted(self._nexus)
                      for record in self._nexus[jurisdiction])
+
+    @property
+    def filing_rules(self):
+        return tuple(rule for jurisdiction in sorted(self._filing_rules)
+                     for rule in self._filing_rules[jurisdiction])
 
     @property
     def activities(self):
@@ -218,11 +265,14 @@ class SalesTaxBook:
         every official return line or filing rule for that jurisdiction.
         """
         summary = self.filing_summary(jurisdiction, period)
+        due_on, due_source_id = self._filing_deadline(summary["jurisdiction"], period)
         rows = [row for row in self._activities.values()
                 if row.jurisdiction == summary["jurisdiction"] and row.period == summary["period"]]
         payload = {
             "schema": "aera.sales-tax-filing.v1",
             "jurisdiction": summary["jurisdiction"], "period": summary["period"],
+            "due_on": due_on.isoformat() if due_on else None,
+            "filing_rule_source_id": due_source_id,
             "summary": {key: value for key, value in summary.items()},
             "activities": [
                 {"activity_id": row.activity_id, "tax_type": row.tax_type,
@@ -318,6 +368,68 @@ class SalesTaxBook:
         self._sources.add(source_key)
         return nexus
 
+    def add_filing_rule(self, jurisdiction, frequency, effective_on, *,
+                        due_month_offset, due_day, roll_weekends, source_id):
+        """Register a sourced deadline rule; no jurisdiction calendar is assumed."""
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip():
+            raise TaxRuleError("Filing-rule jurisdiction is required.")
+        if not isinstance(frequency, str) or frequency not in {"monthly", "quarterly", "annual"}:
+            raise TaxRuleError("Filing frequency must be monthly, quarterly, or annual.")
+        if type(effective_on) is not date:
+            raise TaxRuleError("Filing-rule effective date is required.")
+        if (isinstance(due_month_offset, bool) or not isinstance(due_month_offset, int)
+                or not 0 <= due_month_offset <= 12):
+            raise TaxRuleError("Due-month offset must be an integer from zero through twelve.")
+        if due_day is not None and (isinstance(due_day, bool) or not isinstance(due_day, int)
+                                    or not 1 <= due_day <= 31):
+            raise TaxRuleError("Due day must be a calendar day from 1 through 31 or month end.")
+        if type(roll_weekends) is not bool:
+            raise TaxRuleError("Weekend adjustment must be an explicit boolean.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise TaxRuleError("Filing-rule source ID is required.")
+        jurisdiction_key, source_key = jurisdiction.strip(), source_id.strip()
+        rules = self._filing_rules.get(jurisdiction_key, ())
+        if any(rule.effective_on == effective_on for rule in rules):
+            raise TaxRuleError("A filing rule already exists for this jurisdiction and effective date.")
+        if source_key in self._sources:
+            raise TaxRuleError("Tax source ID was already recorded.")
+        rule = TaxFilingRule(jurisdiction_key, frequency, effective_on,
+                             due_month_offset, due_day, roll_weekends, source_key)
+        self._filing_rules.setdefault(jurisdiction_key, []).append(rule)
+        self._filing_rules[jurisdiction_key].sort(key=lambda item: item.effective_on)
+        self._sources.add(source_key)
+        return rule
+
+    def filing_due_date(self, jurisdiction, period):
+        due_on, _ = self._filing_deadline(jurisdiction, period)
+        if due_on is None:
+            raise TaxRuleError("No sourced filing calendar is configured for this period.")
+        return due_on
+
+    def _filing_deadline(self, jurisdiction, period):
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip():
+            raise TaxRuleError("Filing jurisdiction is required.")
+        frequency, period_start, period_end = _period_details(period)
+        rules = [rule for rule in self._filing_rules.get(jurisdiction.strip(), ())
+                 if rule.effective_on <= period_start]
+        if not rules:
+            return None, None
+        rule = rules[-1]
+        if rule.frequency != frequency:
+            raise TaxRuleError("Filing period frequency does not match the sourced filing calendar.")
+        month_index = period_end.year * 12 + period_end.month - 1 + rule.due_month_offset
+        year, month_zero = divmod(month_index, 12)
+        month = month_zero + 1
+        due_day = min(rule.due_day or monthrange(year, month)[1], monthrange(year, month)[1])
+        try:
+            due_on = date(year, month, due_day)
+        except ValueError as error:
+            raise TaxRuleError("Filing deadline is outside the supported calendar range.") from error
+        if rule.roll_weekends:
+            while due_on.weekday() >= 5:
+                due_on += timedelta(days=1)
+        return due_on, rule.source_id
+
     def add_rule(self, jurisdiction, rule_id, rate_percent, effective_on, source_id=None):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(rule_id, str) or not rule_id.strip():
             raise TaxRuleError("Jurisdiction and rule ID are required.")
@@ -371,7 +483,8 @@ class SalesTaxBook:
                          rule.jurisdiction, rule.rule_id, exemption_reason.strip() if exemption_reason else None,
                          tax_type, rule.source_id, on_date)
 
-    def record_filing(self, jurisdiction, period, liability, payment, filed_on, source_id):
+    def record_filing(self, jurisdiction, period, liability, payment, filed_on, source_id,
+                      *, due_on=None):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():
             raise TaxRuleError("Jurisdiction and filing period are required.")
         if not isinstance(filed_on, date) or not isinstance(source_id, str) or not source_id.strip():
@@ -381,13 +494,21 @@ class SalesTaxBook:
         if payment_value > liability_value:
             raise TaxRuleError("Payment cannot exceed filed liability.")
         key = (jurisdiction.strip(), period.strip())
+        expected_due, due_source = self._filing_deadline(*key)
+        if due_on is not None and type(due_on) is not date:
+            raise TaxRuleError("Filing due date must be a calendar date.")
+        if (due_on is not None and expected_due is None) or (
+                due_on is not None and due_on != expected_due):
+            raise TaxRuleError("Filing due date does not match its sourced calendar rule.")
+        due_on = expected_due
         if key in self._filings:
             raise TaxRuleError("A filing already exists for this jurisdiction and period.")
         source_key = source_id.strip()
         if source_key in self._sources:
             raise TaxRuleError("Tax source ID was already recorded.")
         filing = TaxFiling(key[0], key[1], format(liability_value, "f"), format(payment_value, "f"),
-                            filed_on, source_key, "paid" if payment_value == liability_value else "filed")
+                            filed_on, source_key, "paid" if payment_value == liability_value else "filed",
+                            due_on=due_on, due_source_id=due_source)
         self._filings[key] = filing
         self._filing_history[key] = (filing,)
         self._sources.add(source_key)
@@ -397,18 +518,20 @@ class SalesTaxBook:
         """Record multiple tax filings atomically."""
         if not isinstance(filings, (tuple, list)) or not filings:
             raise TaxRuleError("A nonempty filing batch is required.")
-        allowed = {"jurisdiction", "period", "liability", "payment", "filed_on", "source_id"}
+        required = {"jurisdiction", "period", "liability", "payment", "filed_on", "source_id"}
+        allowed = required | {"due_on"}
         original_filings = dict(self._filings)
         original_history = dict(self._filing_history)
         original_sources = set(self._sources)
         try:
             recorded = []
             for values in filings:
-                if not isinstance(values, dict) or set(values) != allowed:
+                if not isinstance(values, dict) or not required <= set(values) or set(values) - allowed:
                     raise TaxRuleError("Filing batch fields are invalid.")
                 recorded.append(self.record_filing(values["jurisdiction"], values["period"],
                                                    values["liability"], values["payment"],
-                                                   values["filed_on"], values["source_id"]))
+                                                   values["filed_on"], values["source_id"],
+                                                   due_on=values.get("due_on")))
         except Exception:
             self._filings = original_filings
             self._filing_history = original_history
@@ -424,7 +547,7 @@ class SalesTaxBook:
         return tuple(self._filing_history[key])
 
     def amend_filing(self, jurisdiction, period, liability, payment, filed_on, source_id,
-                     *, corrects_source_id):
+                     *, corrects_source_id, due_on=None):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():
             raise TaxRuleError("Jurisdiction and filing period are required.")
         key = (jurisdiction.strip(), period.strip())
@@ -442,13 +565,20 @@ class SalesTaxBook:
         payment_value = _decimal(payment, "Payment")
         if payment_value > liability_value:
             raise TaxRuleError("Payment cannot exceed filed liability.")
+        expected_due, due_source = self._filing_deadline(*key)
+        if due_on is not None and type(due_on) is not date:
+            raise TaxRuleError("Filing due date must be a calendar date.")
+        if (due_on is not None and expected_due is None) or (
+                due_on is not None and due_on != expected_due):
+            raise TaxRuleError("Filing due date does not match its sourced calendar rule.")
+        due_on = expected_due
         source_key = source_id.strip()
         if source_key in self._sources:
             raise TaxRuleError("Tax source ID was already recorded.")
         amended = TaxFiling(key[0], key[1], format(liability_value, "f"),
                             format(payment_value, "f"), filed_on, source_key,
                             "paid" if payment_value == liability_value else "filed",
-                            original.source_id)
+                            original.source_id, due_on, due_source)
         self._filings[key] = amended
         self._filing_history[key] = self._filing_history[key] + (amended,)
         self._sources.add(source_key)

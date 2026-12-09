@@ -8,6 +8,57 @@ from aera.sales_tax import SalesTaxBook, TaxRuleError
 
 
 class SalesTaxTests(unittest.TestCase):
+    def test_sourced_filing_calendar_calculates_monthly_due_dates_and_package_provenance(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        book.add_filing_rule("TX", "monthly", date(2026, 1, 1), due_month_offset=1,
+                             due_day=20, roll_weekends=True, source_id="calendar-source")
+        book.record_activity("sale-1", "2026-08", book.calculate(
+            "TX", "100.00", date(2026, 8, 5)), "invoice-1")
+
+        package = book.filing_package("TX", "2026-08")
+        content = json.loads(package["content"])
+        self.assertEqual(book.filing_due_date("TX", "2026-08"), date(2026, 9, 21))
+        self.assertEqual(content["due_on"], "2026-09-21")
+        self.assertEqual(content["filing_rule_source_id"], "calendar-source")
+
+    def test_sourced_quarterly_filing_calendar_respects_effective_rule_and_end_of_month(self):
+        book = SalesTaxBook()
+        book.add_filing_rule("CA", "quarterly", date(2026, 1, 1), due_month_offset=1,
+                             due_day=None, roll_weekends=False, source_id="calendar-v1")
+        book.add_filing_rule("CA", "quarterly", date(2026, 4, 1), due_month_offset=2,
+                             due_day=15, roll_weekends=False, source_id="calendar-v2")
+
+        self.assertEqual(book.filing_due_date("CA", "2026-Q1"), date(2026, 4, 30))
+        self.assertEqual(book.filing_due_date("CA", "2026-Q2"), date(2026, 8, 15))
+
+    def test_filing_rejects_inconsistent_configured_due_date(self):
+        book = SalesTaxBook()
+        book.add_filing_rule("TX", "monthly", date(2026, 1, 1), due_month_offset=1,
+                             due_day=20, roll_weekends=False, source_id="calendar-source")
+        with self.assertRaises(TaxRuleError):
+            book.record_filing("TX", "2026-01", "10.00", "0.00", date(2026, 2, 20),
+                               "return-1", due_on=date(2026, 2, 19))
+        filing = book.record_filing("TX", "2026-01", "10.00", "0.00", date(2026, 2, 20),
+                                    "return-1")
+        self.assertEqual(filing.due_on, date(2026, 2, 20))
+        self.assertEqual(filing.due_source_id, "calendar-source")
+
+    def test_filing_rule_rejects_unsupported_periods_invalid_rollover_and_duplicate_sources(self):
+        book = SalesTaxBook()
+        book.add_filing_rule("TX", "monthly", date(2026, 1, 1), due_month_offset=1,
+                             due_day=20, roll_weekends=False, source_id="calendar-source")
+        with self.assertRaises(TaxRuleError):
+            book.filing_due_date("TX", "2026-Q1")
+        with self.assertRaises(TaxRuleError):
+            book.add_filing_rule("CA", "monthly", date(2026, 1, 1), due_month_offset=1,
+                                 due_day=20, roll_weekends=False, source_id="calendar-source")
+        with self.assertRaises(TaxRuleError):
+            book.add_filing_rule("TX", "monthly", date(2026, 1, 1), due_month_offset=1,
+                                 due_day=20, roll_weekends=False, source_id="duplicate-date")
+        with self.assertRaises(TaxRuleError):
+            book.filing_due_date("TX", "2026-13")
+
     def test_filing_package_is_source_hashed_reviewable_and_records_approved_receipts(self):
         book = SalesTaxBook()
         book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rule-source")
