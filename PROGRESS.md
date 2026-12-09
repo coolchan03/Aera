@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 approved PO receipts into durable inventory
+
+Added a separate `SQLitePurchaseReceiptStore` and `PurchaseReceiptService` that requires durable AR/AP and inventory books plus an approved, itemized PO. Receipt intents are hash-verified and reserve quantities transactionally before stock changes; partial receipts use the PO's agreed unit costs, preserve PO/job/lot/serial lineage, and cannot exceed ordered quantities. Replaying a completed receipt is idempotent. A simulated interruption after the inventory commit but before receipt finalization recovered on retry without duplicate stock. Focused receipt, inventory and AR/AP suites pass **92 tests**; full regression passes **807 tests with one native GnuCash acceptance test skipped**. The coordinator is a third SQLite store, not a cross-database atomic transaction; pending intents require retry, and matching received quantities to vendor bills, inventory asset/COGS ledger journals, tax treatment and native post/reopen evidence remain open.
+
 ## 2026-12-09 itemized purchase orders
 
 Added source-linked purchase-order line items with ordered quantity and agreed unit cost. Approved PO-to-bill conversion now carries item lines and dimensions into the bill, assigns fresh line source IDs for the converted document, and retains each originating PO line source ID. Durable reopen and atomic invalid-line tests pass; all line totals reconcile to the PO amount. Full suite passes **802 tests with one native GnuCash acceptance test skipped**. Partial item receipts, received-quantity limits, inventory movements and receipt-to-ledger posting remain open.

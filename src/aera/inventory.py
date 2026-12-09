@@ -330,6 +330,13 @@ class InventoryBook:
         self._sales_prices[key] = price
         return MappingProxyType({"item_id": key, "name": self._items[key]})
 
+    def item_tracking(self, item_id):
+        key = _identifier(item_id, "Item ID")
+        if key not in self._items:
+            raise InventoryError("Item was not found.")
+        return MappingProxyType({"item_id": key, "lot_tracked": self._lot_tracked[key],
+                                 "serial_tracked": self._serial_tracked[key]})
+
     def add_category(self, category_id, name, *, parent_id=None):
         key = _identifier(category_id, "Category ID")
         if not isinstance(name, str) or not name.strip():
@@ -587,6 +594,24 @@ class InventoryBook:
 
     def receive(self, movement_id, item_id, quantity, unit_cost, source_id, *, job_id=None,
                 lot_id=None, expires_on=None, occurred_on=None, serial_ids=None):
+        prior = self._movements.get(movement_id.strip()) if isinstance(movement_id, str) else None
+        if prior is not None:
+            try:
+                amount = format(_decimal(quantity, "Quantity", positive=True), "f")
+                cost = format(_decimal(unit_cost, "Unit cost", positive=True), "f")
+                lot = _identifier(lot_id, "Lot ID") if lot_id is not None else None
+                expiration = _calendar_date(expires_on, "Expiration date").isoformat() if expires_on is not None else None
+                day = _calendar_date(occurred_on, "Movement date").isoformat() if occurred_on is not None else None
+                serials = tuple(_identifier(value, "Serial ID") for value in serial_ids) if serial_ids is not None else ()
+                candidate = (item_id.strip(), "receipt", amount, cost, source_id.strip(),
+                             job_id.strip() if job_id is not None else None, lot, expiration, day, serials)
+                existing = (prior["item_id"], prior["kind"], prior["quantity"], prior["unit_cost"],
+                            prior["source_id"], prior["job_id"], prior["lot_id"], prior["expires_on"],
+                            prior["occurred_on"], tuple(prior["serial_ids"]))
+                if candidate == existing:
+                    return MappingProxyType(dict(prior))
+            except (InventoryError, AttributeError):
+                pass
         return self._move(movement_id, item_id, quantity, source_id, "receipt",
                           unit_cost=unit_cost, job_id=job_id, lot_id=lot_id,
                           expires_on=expires_on, occurred_on=occurred_on,
