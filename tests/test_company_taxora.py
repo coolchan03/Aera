@@ -205,6 +205,24 @@ class CompanyTaxoraTests(unittest.TestCase):
             with self.assertRaises(RevisionConflict):
                 service.post_taxora_adjustment(path, proposal, actor="reviewer", approved=True)
 
+    def test_direct_taxora_post_rejects_other_company_proposal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "company.aera"
+            service = CompanyService(Engine())
+            store = service.create(path, name="Synthetic")
+            snapshot = store.read()
+            proposal = {"proposal_id": str(uuid4()), "company_id": str(uuid4()),
+                        "source_package_id": str(uuid4()), "source_book_sha256": snapshot.payload_hash,
+                        "scope": "financial_book", "tax_year": 2026, "reason": "Synthetic",
+                        "source_company_generation": snapshot.generation,
+                        "journal": {"command_id": str(uuid4()), "company_id": str(uuid4()),
+                                    "posted_on": "2026-12-01", "currency": "USD",
+                                    "description": "Synthetic", "kind": "journal",
+                                    "splits": [{"account_id": "a" * 32, "value": "1.00", "memo": ""},
+                                               {"account_id": "b" * 32, "value": "-1.00", "memo": ""}]}}
+            with self.assertRaises(TaxoraContractError):
+                service.post_taxora_adjustment(path, proposal, actor="reviewer", approved=True)
+
     def test_company_rename_updates_metadata_and_audit(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "company.aera"
