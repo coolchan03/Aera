@@ -101,6 +101,12 @@ class ReportSnapshot:
     grouped_columns: dict = field(default_factory=dict)
 
     def __post_init__(self):
+        if self.basis not in {"cash", "accrual", "tax"}:
+            raise ReportError("Reporting basis is unsupported.")
+        if type(self.generation) is not int or self.generation < 0:
+            raise ReportError("Generation must be nonnegative.")
+        if not isinstance(self.book_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", self.book_hash):
+            raise ReportError("Book hash must be lowercase SHA-256.")
         for field_name in ("trial_balance", "income_summary", "cash_flow_summary",
                            "balance_sheet", "annual_columns", "monthly_columns",
                            "quarterly_columns", "grouped_columns"):

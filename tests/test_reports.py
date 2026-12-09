@@ -175,6 +175,10 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             report.general_ledger[0]["source_id"] = "tampered"
 
+    def test_direct_report_snapshot_rejects_invalid_identity(self):
+        with self.assertRaises(ReportError):
+            ReportSnapshot("unknown", 1, "not-a-hash", {}, {}, {}, {}, (), {}, {}, {})
+
     def test_source_posting_identifiers_are_normalized(self):
         posting = SourcePosting(" cash ", "ASSET", "1.00", date(2026, 1, 1), " source-1 ", "cash")
         self.assertEqual(posting.account_id, "cash")
