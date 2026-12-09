@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable inventory snapshots
+
+Added optional `SQLiteInventoryStore` persistence with content-hash verification and optimistic revision checks. Inventory catalogs, receipts and issues, lot/serial movement lineage, physical-count state, vendors, reorder policies, categories and price rules/quotes survive reopening; FIFO valuation and job-cost summaries rebuild from ordered movement history. Restart, catalog replay and stale-writer tests pass. Full suite passes **800 tests with one native GnuCash acceptance test skipped**. Inventory remains separate from AP and the company ledger; purchase-order receipt matching, accounting postings and native post/reopen acceptance remain open.
+
 ## 2026-12-09 vendor bill and purchase-order approvals
 
 Added durable, sourced approval policies for bills and purchase orders, with configurable authorized reviewers and approval counts. Document submitters cannot approve or reject their own records; duplicate reviews are prevented, partial approvals remain pending, and rejected documents can be resubmitted without erasing prior history. `CompanyService` refuses to post an unapproved bill, and PO-to-bill conversion requires the PO approval. Full discovery passes **797 tests with one native GnuCash acceptance test skipped**. Approval reminders, role-based company permission integration, and release acceptance remain open.

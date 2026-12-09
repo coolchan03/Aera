@@ -1,11 +1,64 @@
 import unittest
+import tempfile
 from datetime import date
 from types import MappingProxyType
 
-from aera.inventory import InventoryBook, InventoryError
+from aera.inventory import InventoryBook, InventoryError, SQLiteInventoryStore
 
 
 class InventoryTests(unittest.TestCase):
+    def test_sqlite_inventory_receipts_issues_and_lot_lineage_survive_reopen(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteInventoryStore(f"{directory}/inventory.sqlite")
+            book = InventoryBook(store=store, create=True)
+            book.add_item("item-1", "Widget", lot_tracked=True)
+            book.receive("receipt-1", "item-1", "5", "4.25", "purchase-1",
+                         lot_id="LOT-1", occurred_on=date(2026, 12, 1))
+            book.issue("issue-1", "item-1", "2", "job-use-1", lot_id="LOT-1",
+                       occurred_on=date(2026, 12, 2), job_id="job-1")
+
+            reopened = InventoryBook(store=store)
+
+            self.assertEqual(reopened.items[0]["quantity_on_hand"], "3")
+            self.assertEqual(reopened.valuation()["value"], "12.75")
+            self.assertEqual(reopened.lot_trace("item-1", "LOT-1",
+                                                 as_of=date(2026, 12, 2))["quantity_on_hand"], "3")
+            self.assertEqual(reopened.job_summary("job-1")["issued_cost"], "8.50")
+
+    def test_sqlite_inventory_store_rejects_stale_writer_without_losing_newer_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteInventoryStore(f"{directory}/inventory.sqlite")
+            first = InventoryBook(store=store, create=True)
+            first.add_item("item-1", "Widget")
+            stale = InventoryBook(store=store)
+            first.receive("receipt-1", "item-1", "2", "3.00", "purchase-1")
+
+            with self.assertRaises(InventoryError):
+                stale.add_item("item-2", "Other")
+
+            reopened = InventoryBook(store=store)
+            self.assertEqual(tuple(item["item_id"] for item in reopened.items), ("item-1",))
+            with self.assertRaises(InventoryError):
+                stale.add_item("item-3", "Blocked")
+
+    def test_sqlite_inventory_catalog_rules_and_quotes_survive_reopen(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteInventoryStore(f"{directory}/inventory.sqlite")
+            book = InventoryBook(store=store, create=True)
+            book.add_category("hardware", "Hardware")
+            book.add_item("item-1", "Widget", sales_price="10.00")
+            book.assign_category("item-1", "hardware")
+            book.add_price_rule("sale", "Sale", category_ids=("hardware",),
+                                effective_from=date(2026, 1, 1), value="-10")
+            expected = book.quote_price("quote-1", "item-1", "2", date(2026, 12, 8))
+
+            reopened = InventoryBook(store=store)
+
+            self.assertEqual(reopened.quote_price("quote-1", "item-1", "2",
+                                                   date(2026, 12, 8)), expected)
+            self.assertEqual(reopened.quote_price("quote-2", "item-1", "2",
+                                                   date(2026, 12, 8))["unit_price"], "9.0000")
+
     def test_vendor_options_and_reorder_suggestion_include_source_terms(self):
         book = InventoryBook()
         book.add_item("item-1", "Bolt")

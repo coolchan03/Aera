@@ -2,10 +2,76 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from types import MappingProxyType
+from contextlib import closing
+import json
+import sqlite3
+from functools import wraps
+from collections.abc import Mapping
+from .provenance import content_hash
 
 
 class InventoryError(ValueError):
     pass
+
+
+class SQLiteInventoryStore:
+    """Integrity-checked inventory snapshots with optimistic revisions."""
+
+    def __init__(self, path):
+        try:
+            self._path = str(path)
+            if not self._path.strip():
+                raise ValueError
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS inventory_state ("
+                        "book_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+                        "payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
+        except (OSError, sqlite3.Error, TypeError, ValueError) as error:
+            raise InventoryError("Durable inventory storage could not be opened.") from error
+
+    def load(self, book_id):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                row = connection.execute(
+                    "SELECT revision,payload_hash,payload FROM inventory_state WHERE book_id=?",
+                    (book_id,)).fetchone()
+            if row is None:
+                return None
+            revision, digest, payload = row
+            value = json.loads(payload)
+            if content_hash(value) != digest:
+                raise InventoryError("Durable inventory snapshot failed its integrity check.")
+            return revision, value
+        except InventoryError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise InventoryError("Durable inventory snapshot could not be read.") from error
+
+    def save(self, book_id, expected_revision, value):
+        try:
+            payload = json.dumps(value, ensure_ascii=False, allow_nan=False,
+                                 sort_keys=True, separators=(",", ":"))
+            digest = content_hash(value)
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT revision FROM inventory_state WHERE book_id=?", (book_id,)).fetchone()
+                    current = row[0] if row else 0
+                    if current != expected_revision:
+                        raise InventoryError("Inventory changed since it was loaded; reload before saving.")
+                    connection.execute(
+                        "INSERT INTO inventory_state VALUES(?,?,?,?) "
+                        "ON CONFLICT(book_id) DO UPDATE SET revision=excluded.revision, "
+                        "payload_hash=excluded.payload_hash,payload=excluded.payload",
+                        (book_id, current + 1, digest, payload))
+            return current + 1
+        except InventoryError:
+            raise
+        except (sqlite3.Error, TypeError, ValueError) as error:
+            raise InventoryError("Durable inventory snapshot could not be saved.") from error
 
 
 def _decimal(value, label, positive=False):
@@ -33,11 +99,23 @@ def _signed_decimal(value, label):
 
 
 def _freeze(value):
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         return MappingProxyType({key: _freeze(item) for key, item in value.items()})
     if isinstance(value, list):
         return tuple(_freeze(item) for item in value)
     return value
+
+
+def _jsonable(value):
+    if isinstance(value, (date, Decimal)):
+        return value.isoformat() if isinstance(value, date) else format(value, "f")
+    if isinstance(value, Mapping):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list, set, frozenset)):
+        return [_jsonable(item) for item in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    raise InventoryError("Inventory snapshot contains an unsupported value.")
 
 
 def _identifier(value, label):
@@ -53,7 +131,14 @@ def _calendar_date(value, label):
 
 
 class InventoryBook:
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLiteInventoryStore):
+            raise InventoryError("Inventory storage must use SQLiteInventoryStore.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise InventoryError("Inventory book identity is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
+        self._stale = False
+        self._mutation_depth = 0
         self._items = {}
         self._movements = {}
         self._sources = set()
@@ -74,6 +159,142 @@ class InventoryBook:
         self._price_quotes = {}
         self._item_vendors = {}
         self._reorder_policies = {}
+        if store is not None:
+            saved = store.load(self._book_id)
+            if saved is None and not create:
+                raise InventoryError("Durable inventory book was not found.")
+            if saved is not None:
+                self._revision, payload = saved
+                self._restore(payload)
+
+    def _payload(self):
+        return {
+            "items": {key: {"name": self._items[key], "on_hand": format(self._on_hand[key], "f"),
+                            "lot_tracked": self._lot_tracked[key],
+                            "serial_tracked": self._serial_tracked[key],
+                            "sales_price": format(self._sales_prices[key], "f")}
+                      for key in sorted(self._items)},
+            "movements": [dict(row) for row in self._movements.values()],
+            "counts": {key: _jsonable(self._counts[key]) for key in sorted(self._counts)},
+            "categories": {key: {"name": self._categories[key], "parent": self._category_parents[key]}
+                           for key in sorted(self._categories)},
+            "item_categories": {key: sorted(value) for key, value in sorted(self._item_categories.items())},
+            "price_rules": _jsonable(self._price_rules), "price_quotes": _jsonable(self._price_quotes),
+            "item_vendors": _jsonable(self._item_vendors),
+            "reorder_policies": _jsonable(self._reorder_policies),
+            "counts_sources": sorted(self._count_sources)}
+
+    def _restore(self, payload):
+        try:
+            if not isinstance(payload, dict) or set(payload) != {
+                    "items", "movements", "counts", "categories", "item_categories",
+                    "price_rules", "price_quotes", "item_vendors", "reorder_policies", "counts_sources"}:
+                raise ValueError
+            for key, item in payload["items"].items():
+                if not isinstance(item["name"], str) or type(item["lot_tracked"]) is not bool or type(item["serial_tracked"]) is not bool:
+                    raise ValueError
+                self._items[key] = item["name"]
+                self._on_hand[key] = _decimal(item["on_hand"], "On-hand quantity")
+                self._lot_tracked[key], self._serial_tracked[key] = item["lot_tracked"], item["serial_tracked"]
+                self._sales_prices[key] = _decimal(item["sales_price"], "Sales price")
+            for row in payload["movements"]:
+                if not isinstance(row, dict) or row.get("movement_id") in self._movements:
+                    raise ValueError
+                restored = dict(row)
+                restored["serial_ids"] = tuple(restored["serial_ids"])
+                self._movements[restored["movement_id"]] = restored
+                self._sources.add(restored["source_id"])
+                item_id = restored["item_id"]
+                if item_id not in self._items:
+                    raise ValueError
+                when = date.fromisoformat(restored["occurred_on"]) if restored["occurred_on"] else None
+                if restored["kind"] == "receipt":
+                    amount, cost = Decimal(restored["quantity"]), Decimal(restored["unit_cost"])
+                    if restored["lot_id"] is not None:
+                        identity = (item_id, restored["lot_id"])
+                        expiration = date.fromisoformat(restored["expires_on"]) if restored["expires_on"] else None
+                        if identity in self._lot_expirations and self._lot_expirations[identity] != expiration:
+                            raise ValueError
+                        self._lot_expirations[identity] = expiration
+                        self._lot_quantities[identity] = self._lot_quantities.get(identity, Decimal("0")) + amount
+                    for serial in restored["serial_ids"]:
+                        identity = (item_id, serial)
+                        if identity in self._serial_registry:
+                            raise ValueError
+                        self._serial_registry[identity] = {"status": "on_hand", "lot_id": restored["lot_id"],
+                            "expires_on": restored["expires_on"]}
+                elif restored["kind"] == "issue":
+                    amount = Decimal(restored["quantity"])
+                    if restored["lot_id"] is not None:
+                        identity = (item_id, restored["lot_id"])
+                        self._lot_quantities[identity] -= amount
+                    for serial in restored["serial_ids"]:
+                        identity = (item_id, serial)
+                        if identity not in self._serial_registry or self._serial_registry[identity]["status"] != "on_hand":
+                            raise ValueError
+                        self._serial_registry[identity]["status"] = "issued"
+                else:
+                    raise ValueError
+                if when is not None and (item_id not in self._last_movement_date or when > self._last_movement_date[item_id]):
+                    self._last_movement_date[item_id] = when
+            if any(self._on_hand[key] != sum((Decimal(row["quantity"]) * (1 if row["kind"] == "receipt" else -1)
+                                               for row in self._movements.values() if row["item_id"] == key), Decimal("0"))
+                   for key in self._items):
+                raise ValueError
+            self._counts = payload["counts"]
+            for record in self._counts.values():
+                for field in ("counted_on", "completed_on"):
+                    if record.get(field) is not None:
+                        record[field] = date.fromisoformat(record[field])
+            self._count_sources = set(payload["counts_sources"])
+            self._categories = {key: value["name"] for key, value in payload["categories"].items()}
+            self._category_parents = {key: value["parent"] for key, value in payload["categories"].items()}
+            self._item_categories = {key: set(value) for key, value in payload["item_categories"].items()}
+            self._price_rules = {}
+            for key, rule in payload["price_rules"].items():
+                restored = dict(rule)
+                restored["effective_from"] = date.fromisoformat(rule["effective_from"])
+                restored["effective_to"] = date.fromisoformat(rule["effective_to"]) if rule["effective_to"] else None
+                for field in ("min_quantity", "max_quantity"):
+                    restored[field] = Decimal(rule[field]) if rule[field] is not None else None
+                restored["value"] = Decimal(rule["value"])
+                restored["category_ids"] = tuple(rule["category_ids"])
+                restored["item_ids"] = tuple(rule["item_ids"])
+                restored["conditions"] = {name: tuple(values) for name, values in rule["conditions"].items()}
+                self._price_rules[key] = restored
+            self._price_quotes = {}
+            for key, quote in payload["price_quotes"].items():
+                fingerprint = quote["_fingerprint"]
+                self._price_quotes[key] = {"_fingerprint": (
+                    fingerprint[0], Decimal(fingerprint[1]), date.fromisoformat(fingerprint[2]),
+                    Decimal(fingerprint[3]) if fingerprint[3] is not None else None,
+                    fingerprint[4], tuple(tuple(pair) for pair in fingerprint[5])),
+                    "record": _freeze(quote["record"])}
+            self._item_vendors = {}
+            for item_id, suppliers in payload["item_vendors"].items():
+                self._item_vendors[item_id] = {}
+                for vendor_id, supplier in suppliers.items():
+                    restored = dict(supplier)
+                    restored["unit_cost"] = Decimal(restored["unit_cost"])
+                    restored["minimum_order_quantity"] = (Decimal(restored["minimum_order_quantity"])
+                        if restored["minimum_order_quantity"] is not None else None)
+                    self._item_vendors[item_id][vendor_id] = restored
+            self._reorder_policies = {key: {field: Decimal(value) for field, value in policy.items()}
+                                      for key, policy in payload["reorder_policies"].items()}
+        except (KeyError, TypeError, ValueError, InvalidOperation) as error:
+            raise InventoryError("Durable inventory snapshot is malformed.") from error
+
+    def _save(self):
+        if self._store is None:
+            return
+        if self._stale:
+            raise InventoryError("Inventory book is stale; reopen it before writing.")
+        try:
+            self._revision = self._store.save(self._book_id, self._revision, self._payload())
+        except InventoryError:
+            self._stale = True
+            raise
+
 
     @property
     def items(self):
@@ -808,3 +1029,25 @@ class InventoryBook:
         self._movements[movement_key] = record
         self._sources.add(source_key)
         return MappingProxyType(dict(record))
+
+
+def _persist_mutation(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        outer = self._mutation_depth == 0
+        self._mutation_depth += 1
+        try:
+            result = method(self, *args, **kwargs)
+            if outer:
+                self._save()
+            return result
+        finally:
+            self._mutation_depth -= 1
+    return wrapped
+
+
+for _method_name in ("add_item", "add_category", "assign_category", "add_price_rule",
+                     "quote_price", "set_item_vendor", "set_reorder_policy", "receive",
+                     "issue", "record_batch", "start_count", "complete_count"):
+    setattr(InventoryBook, _method_name,
+            _persist_mutation(getattr(InventoryBook, _method_name)))
