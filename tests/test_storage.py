@@ -85,6 +85,17 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(CompanyStore(encrypted_path, "correct horse").read().metadata["name"],
                          "Encrypted")
 
+    def test_encrypted_company_key_rotation_is_atomic_and_requires_old_key(self):
+        encrypted_path = Path(self.tmp.name) / "rotate-encrypted.aera"
+        store = CompanyStore.create(encrypted_path, META, b"opaque native fixture v1",
+                                    encryption_password="old password")
+        before = CompanyStore(encrypted_path, "old password").read().native_payload
+        store.rotate_encryption_key("new password")
+        self.assertEqual(store.read().native_payload, before)
+        with self.assertRaises(CompanyEncryptionError):
+            CompanyStore(encrypted_path, "old password").read()
+        self.assertEqual(CompanyStore(encrypted_path, "new password").read().native_payload, before)
+
     def test_company_store_rotates_backup_key_without_changing_company_payload(self):
         envelope = self.store.create_backup("old-password", b"company-1")
         rotated = CompanyStore.rotate_backup(envelope, "old-password", "new-password", b"company-1")

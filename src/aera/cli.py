@@ -98,6 +98,10 @@ def parser():
     backup_latest.add_argument("directory")
     backup_latest.add_argument("password")
     backup_latest.add_argument("keep", type=int)
+    encrypt_rotate = actions.add_parser("encrypt-rotate", help="Rotate an encrypted company-file password atomically.")
+    encrypt_rotate.add_argument("path")
+    encrypt_rotate.add_argument("old_password")
+    encrypt_rotate.add_argument("new_password")
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
@@ -204,6 +208,12 @@ def main(argv=None):
             CompanyStore.restore_backup(target, verified[0].read_bytes(), args.password)
             snapshot = CompanyStore(target).read()
             result = {"path": str(target), "company_id": snapshot.metadata["company_id"],
+                      "generation": snapshot.generation}
+        elif args.action == "encrypt-rotate":
+            store = CompanyStore(company_path(args.path), args.old_password)
+            store.rotate_encryption_key(args.new_password)
+            snapshot = store.read()
+            result = {"path": str(store.path), "company_id": snapshot.metadata["company_id"],
                       "generation": snapshot.generation}
         elif args.action == "create":
             store = CompanyService(_engine(args)).create(

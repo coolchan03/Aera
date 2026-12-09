@@ -243,6 +243,27 @@ class CompanyStore:
                 permissions.authorize("view", company_id=scoped_company or snapshot.metadata["company_id"])
             return snapshot
 
+    def rotate_encryption_key(self, new_password):
+        """Re-encrypt an encrypted company file without changing its SQLite bytes."""
+        if self.encryption_password is None:
+            raise CompanyEncryptionError("The current encryption password is required.")
+        _company_password(new_password)
+        if not self.path.is_file() or not self.path.read_bytes().startswith(b"AERA-COMPANY-1\0"):
+            raise CompanyEncryptionError("Only encrypted company files can rotate an encryption key.")
+        try:
+            plaintext = decrypt_company_file(self.path.read_bytes(), self.encryption_password)
+        except Exception as error:
+            raise CompanyEncryptionError("Company file authentication failed.") from error
+        replacement = self.path.with_name("." + self.path.name + "." + uuid4().hex + ".rotate")
+        try:
+            _write_private(replacement, encrypt_company_file(plaintext, new_password))
+            os.replace(replacement, self.path)
+        finally:
+            if replacement.exists():
+                replacement.unlink()
+        self.encryption_password = new_password
+        return self
+
     def create_backup(self, password, context=None, *, permissions=None, company_id=None,
                       record_audit=True):
         """Return an authenticated encrypted copy of the complete envelope."""
