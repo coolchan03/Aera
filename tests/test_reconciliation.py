@@ -126,6 +126,25 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(book.finish(compact).status, "reconciled")
         self.assertEqual(book.matches(compact)[0]["transaction_id"], "txn-1")
 
+    def test_match_batch_is_atomic(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        with self.assertRaises(ReconciliationError):
+            book.match_batch(statement.statement_id, (
+                {"transaction_id": "txn-1", "amount": "10", "source_id": "row-1"},
+                {"transaction_id": "txn-2", "amount": "1", "source_id": "row-1"},
+            ))
+        self.assertEqual(book.matches(statement.statement_id), ())
+
+    def test_match_batch_returns_defensive_rows(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "10")
+        rows = book.match_batch(statement.statement_id, (
+            {"transaction_id": "txn-1", "amount": "10", "source_id": "row-1"},))
+        self.assertEqual(rows[0]["transaction_id"], "txn-1")
+        with self.assertRaises(TypeError):
+            rows[0]["amount"] = "tampered"
+
 
 if __name__ == "__main__":
     unittest.main()

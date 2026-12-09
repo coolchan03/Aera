@@ -112,6 +112,27 @@ class ReconciliationBook:
         self._matches[statement_id].append((transaction_key, value, source_id.strip()))
         self._sources.add(source_id.strip())
 
+    def match_batch(self, statement_id, matches):
+        """Match multiple bank rows atomically within one statement."""
+        if not isinstance(matches, (tuple, list)) or not matches:
+            raise ReconciliationError("A nonempty match batch is required.")
+        allowed = {"transaction_id", "amount", "source_id"}
+        key = self._statement_key(statement_id)
+        if key not in self._statements:
+            raise ReconciliationError("Statement was not found.")
+        original_matches = list(self._matches[key])
+        original_sources = set(self._sources)
+        try:
+            for values in matches:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise ReconciliationError("Match batch fields are invalid.")
+                self.match(key, values["transaction_id"], values["amount"], values["source_id"])
+        except Exception:
+            self._matches[key] = original_matches
+            self._sources = original_sources
+            raise
+        return self.matches(key)[-len(matches):]
+
     def finish(self, statement_id, expected_source_ids=None):
         statement_id = self._statement_key(statement_id)
         statement = self._statements.get(statement_id)
