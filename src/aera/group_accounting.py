@@ -58,7 +58,7 @@ class GroupAccountingBook:
 
     @property
     def elimination_history(self):
-        return tuple(self._eliminations)
+        return tuple(MappingProxyType(dict(item)) for item in self._eliminations)
 
     @staticmethod
     def _entry_key(entry_id):

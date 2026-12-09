@@ -81,6 +81,16 @@ class GroupAccountingTests(unittest.TestCase):
         with self.assertRaises(GroupAccountingError):
             book.record("ic-2", "entity-b", "entity-a", "100.00", "USD", date(2026, 12, 2), "source-a")
 
+    def test_elimination_history_is_immutable(self):
+        book = GroupAccountingBook()
+        book.consolidate(
+            {"entity-a": {"cash": "100.00"}},
+            ({"account": "cash", "amount": "10.00", "source_id": "elim-1", "approved": True},))
+        history = book.elimination_history
+        with self.assertRaises(TypeError):
+            history[0]["amount"] = "999.00"
+        self.assertEqual(book.elimination_history[0]["amount"], "10.00")
+
 
 if __name__ == "__main__":
     unittest.main()
