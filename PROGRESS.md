@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 evidence-backed payroll filing and withholding reports
+
+`PayrollFilingBook` now requires a matching sourced statutory coverage record effective throughout the full filing period before marking a return prepared. Added a state/local withholding workpaper that reconciles reported jurisdiction amounts to payroll withholding totals, validates period-wide effective-rule provenance and payroll source references, and hashes its export. It reports withholding already computed by payroll and does not apply generic flat rates to state tax. The payroll suite passes **60 tests**; full regression passes **763 tests with one native GnuCash acceptance test skipped**. Official state return line calculations, filings/remittances and broader jurisdiction coverage remain open.
+
 ## 2026-12-09 fail-closed statutory filing coverage
 
 Closed a fail-open path in `PayrollFilingBook`: a filing can be marked prepared only when a `StatutoryCoverageBook` contains the matching sourced form, jurisdiction, and version on both the first and last day of the return period. A coverage revision effective inside the filing window now requires separate handling; caller-supplied rule labels alone cannot imply support. Unavailable filings still require an explicit reason. Payroll tests pass **57 tests**; full discovery passes **760 tests with one native GnuCash acceptance test skipped**. Form-level statutory coverage remains incomplete and M17 stays open.

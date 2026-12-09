@@ -1434,3 +1434,99 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
                            sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return MappingProxyType(payload)
+
+
+def prepare_withholding_period_report(period_summary, tax_rules, *, jurisdictions):
+    """Build a jurisdictional withholding workpaper from reconciled payroll totals.
+
+    Withholding is reported from recorded payroll, not recomputed from the
+    rule book's flat-rate helper; progressive and agency-specific methods need
+    authoritative calculations outside this generic reporting boundary.
+    """
+    if not isinstance(period_summary, Mapping) or not isinstance(tax_rules, PayrollTaxRuleBook):
+        raise PayrollError("A payroll summary and sourced payroll tax rules are required.")
+    try:
+        period_start = date.fromisoformat(period_summary["period_start"])
+        period_end = date.fromisoformat(period_summary["period_end"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise PayrollError("Payroll summary must have ISO period boundaries.") from error
+    if period_start > period_end:
+        raise PayrollError("Withholding report period is invalid.")
+    if any(period_summary.get(key) is not True for key in
+           ("source_coverage_complete", "breakdown_complete", "liabilities_reconciled")):
+        raise PayrollError("Approved payroll runs and withholding breakdowns must reconcile.")
+    if not isinstance(jurisdictions, (tuple, list)) or not jurisdictions:
+        raise PayrollError("At least one jurisdiction withholding record is required.")
+    payroll_withholdings = period_summary.get("employee_withholdings")
+    if not isinstance(payroll_withholdings, Mapping):
+        raise PayrollError("Payroll summary must include employee withholding totals.")
+    gross = _money(period_summary.get("gross_wages"), "Payroll gross wages")
+    summary_sources = period_summary.get("source_ids", ())
+    if not isinstance(summary_sources, (tuple, list)) or not summary_sources or any(
+            not isinstance(source, str) or not source.strip() for source in summary_sources):
+        raise PayrollError("Payroll summary requires source IDs.")
+    source_set = {source.strip() for source in summary_sources}
+
+    def active_rule(jurisdiction, when):
+        candidates = [rule for rule in tax_rules.rules
+                     if rule.kind == "withholding" and rule.jurisdiction == jurisdiction
+                     and rule.effective_on <= when]
+        if not candidates:
+            raise PayrollError(f"No effective sourced withholding rule for {jurisdiction}.")
+        return max(candidates, key=lambda rule: (rule.effective_on, rule.version))
+
+    rows, seen_jurisdictions, seen_labels, all_sources = [], set(), set(), set(source_set)
+    total = Decimal("0")
+    for values in jurisdictions:
+        if not isinstance(values, Mapping) or set(values) != {
+                "jurisdiction", "withholding_label", "taxable_wages", "withheld_amount", "source_ids"}:
+            raise PayrollError("Each jurisdiction row requires a label, taxable wages, withheld amount, and sources.")
+        jurisdiction = values["jurisdiction"].strip() if isinstance(values["jurisdiction"], str) else ""
+        label = values["withholding_label"].strip() if isinstance(values["withholding_label"], str) else ""
+        if not jurisdiction or not label or jurisdiction in seen_jurisdictions or label in seen_labels:
+            raise PayrollError("Withholding jurisdictions and payroll labels must be unique.")
+        seen_jurisdictions.add(jurisdiction)
+        seen_labels.add(label)
+        sources = values["source_ids"]
+        if not isinstance(sources, (tuple, list)) or not sources or any(
+                not isinstance(source, str) or not source.strip() for source in sources):
+            raise PayrollError("Jurisdiction withholding requires nonempty source IDs.")
+        source_ids = tuple(sorted({source.strip() for source in sources}))
+        if not set(source_ids).issubset(source_set):
+            raise PayrollError("Jurisdiction withholding sources must belong to the payroll summary.")
+        base = _money(values["taxable_wages"], "Jurisdiction taxable wages")
+        withheld = _money(values["withheld_amount"], "Jurisdiction withholding")
+        if base.quantize(Decimal("0.01")) != base or withheld.quantize(Decimal("0.01")) != withheld:
+            raise PayrollError("Jurisdiction wages and withholding must use cent precision.")
+        if base > gross:
+            raise PayrollError("Jurisdiction taxable wages cannot exceed total payroll gross wages.")
+        if label not in payroll_withholdings:
+            raise PayrollError(f"Payroll summary is missing withholding category {label}.")
+        recorded = _money(payroll_withholdings[label], f"Payroll withholding {label}")
+        if recorded != withheld:
+            raise PayrollError(f"Jurisdiction withholding does not reconcile for {jurisdiction}.")
+        start_rule, end_rule = active_rule(jurisdiction, period_start), active_rule(jurisdiction, period_end)
+        if start_rule != end_rule:
+            raise PayrollError(f"Withholding rule changed during the {jurisdiction} reporting period.")
+        if start_rule.source_id not in source_set:
+            raise PayrollError(f"Payroll summary is missing the withholding rule source for {jurisdiction}.")
+        total += withheld
+        all_sources.update(source_ids)
+        all_sources.add(start_rule.source_id)
+        rows.append({"jurisdiction": jurisdiction, "withholding_label": label,
+                     "taxable_wages": _format_money(base), "withheld_amount": _format_money(withheld),
+                     "rule_version": start_rule.version, "rule_source_id": start_rule.source_id,
+                     "source_ids": source_ids})
+    report_rows = tuple(MappingProxyType(row) for row in sorted(rows, key=lambda row: row["jurisdiction"]))
+    payload = {"form_family": "payroll_withholding_workpaper.v1",
+               "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
+               "jurisdictions": report_rows, "total_withheld": _format_money(total),
+               "status": "reconciled_draft", "source_ids": tuple(sorted(all_sources)),
+               "remaining_required_review": (
+                   "State and local taxable-wage definitions and adjustments",
+                   "Official jurisdiction return lines and agency-specific calculations",
+                   "Filing, remittance, and agency receipt")}
+    canonical = json.dumps({**payload, "jurisdictions": [dict(row) for row in report_rows]},
+                           sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return MappingProxyType(payload)

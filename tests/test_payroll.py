@@ -6,11 +6,85 @@ from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           StatutoryCoverageBook, PayrollTaxRuleBook,
                           issue_payroll_checks, prepare_form_941_2026,
                           prepare_form_940_2026, prepare_form_944_2026,
-                          prepare_unemployment_period_report)
+                          prepare_unemployment_period_report,
+                          prepare_withholding_period_report)
 from aera.checks import CheckBook
 
 
 class PayrollTests(unittest.TestCase):
+    def test_withholding_report_reconciles_jurisdiction_amounts_and_sources(self):
+        rules = PayrollTaxRuleBook()
+        rules.register(kind="withholding", jurisdiction="US-CA", version="2026",
+                       rate_percent="0", effective_on=date(2026, 1, 1),
+                       source_id="ca-procedure")
+        summary = {
+            "period_start": "2026-10-01", "period_end": "2026-12-31",
+            "source_coverage_complete": True, "breakdown_complete": True,
+            "liabilities_reconciled": True, "gross_wages": "12000.00",
+            "employee_withholdings": {"state_ca": "510.00"},
+            "source_ids": ("payroll-run-1", "ca-procedure", "ca-withholding-ledger"),
+        }
+        report = prepare_withholding_period_report(
+            summary, rules, jurisdictions=({
+                "jurisdiction": "US-CA", "withholding_label": "state_ca",
+                "taxable_wages": "10000.00", "withheld_amount": "510.00",
+                "source_ids": ("payroll-run-1", "ca-withholding-ledger"),
+            },))
+        self.assertEqual(report["jurisdictions"][0]["taxable_wages"], "10000.00")
+        self.assertEqual(report["jurisdictions"][0]["withheld_amount"], "510.00")
+        self.assertEqual(report["total_withheld"], "510.00")
+        self.assertEqual(report["status"], "reconciled_draft")
+        self.assertEqual(report["source_ids"], (
+            "ca-procedure", "ca-withholding-ledger", "payroll-run-1"))
+        self.assertEqual(len(report["sha256"]), 64)
+
+    def test_withholding_report_rejects_missing_rules_unreconciled_inputs_and_unlinked_sources(self):
+        rules = PayrollTaxRuleBook()
+        rules.register(kind="withholding", jurisdiction="US-CA", version="2026",
+                       rate_percent="0", effective_on=date(2026, 1, 1),
+                       source_id="ca-procedure")
+        summary = {
+            "period_start": "2026-10-01", "period_end": "2026-12-31",
+            "source_coverage_complete": True, "breakdown_complete": True,
+            "liabilities_reconciled": True, "gross_wages": "12000.00",
+            "employee_withholdings": {"state_ca": "510.00"},
+            "source_ids": ("payroll-run-1", "ca-procedure", "ca-withholding-ledger"),
+        }
+        ca = {"jurisdiction": "US-CA", "withholding_label": "state_ca",
+              "taxable_wages": "10000.00", "withheld_amount": "510.00",
+              "source_ids": ("payroll-run-1", "ca-withholding-ledger")}
+        with self.assertRaises(PayrollError):
+            prepare_withholding_period_report(summary, PayrollTaxRuleBook(), jurisdictions=(ca,))
+        with self.assertRaises(PayrollError):
+            prepare_withholding_period_report(
+                {**summary, "employee_withholdings": {"state_ca": "500.00"}},
+                rules, jurisdictions=(ca,))
+        with self.assertRaises(PayrollError):
+            prepare_withholding_period_report(
+                {**summary, "source_coverage_complete": False}, rules, jurisdictions=(ca,))
+        with self.assertRaises(PayrollError):
+            prepare_withholding_period_report(
+                summary, rules, jurisdictions=({**ca, "source_ids": ("unrelated",)},))
+
+    def test_withholding_report_rejects_rule_revision_inside_period(self):
+        rules = PayrollTaxRuleBook()
+        rules.register(kind="withholding", jurisdiction="US-CA", version="2026-v1",
+                       rate_percent="0", effective_on=date(2026, 1, 1), source_id="ca-v1")
+        rules.register(kind="withholding", jurisdiction="US-CA", version="2026-v2",
+                       rate_percent="0", effective_on=date(2026, 12, 1), source_id="ca-v2")
+        summary = {
+            "period_start": "2026-10-01", "period_end": "2026-12-31",
+            "source_coverage_complete": True, "breakdown_complete": True,
+            "liabilities_reconciled": True, "gross_wages": "1000.00",
+            "employee_withholdings": {"state_ca": "10.00"},
+            "source_ids": ("payroll-run", "ca-v1", "ca-v2"),
+        }
+        row = {"jurisdiction": "US-CA", "withholding_label": "state_ca",
+               "taxable_wages": "1000.00", "withheld_amount": "10.00",
+               "source_ids": ("payroll-run",)}
+        with self.assertRaises(PayrollError):
+            prepare_withholding_period_report(summary, rules, jurisdictions=(row,))
+
     def test_unemployment_report_reconciles_sourced_jurisdiction_rates_to_payroll_liabilities(self):
         rules = PayrollTaxRuleBook()
         rules.register(kind="unemployment", jurisdiction="US-CA", version="2026",
