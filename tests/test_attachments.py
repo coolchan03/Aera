@@ -18,6 +18,14 @@ class AttachmentTests(unittest.TestCase):
         with self.assertRaises(AttachmentError):
             book.add("bill", "two.pdf", b"same", "txn-2")
 
+    def test_identical_content_is_independent_between_companies(self):
+        book = AttachmentBook()
+        first = book.add("receipt", "one.pdf", b"same", "txn-1", company_id="company-1")
+        second = book.add("receipt", "two.pdf", b"same", "txn-2", company_id="company-2")
+        self.assertNotEqual(first.attachment_id, second.attachment_id)
+        with self.assertRaises(AttachmentError):
+            book.add("receipt", "duplicate.pdf", b"same", "txn-3", company_id="company-1")
+
     def test_transaction_listing_is_scoped_and_read_authorized(self):
         book = AttachmentBook()
         first = book.add("receipt", "one.pdf", b"one", "txn-1")

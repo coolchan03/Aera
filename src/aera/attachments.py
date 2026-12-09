@@ -81,14 +81,15 @@ class AttachmentBook:
         if not isinstance(transaction_id, str) or not transaction_id.strip():
             raise AttachmentError("Transaction ID is required.")
         digest = hashlib.sha256(content).hexdigest()
-        if digest in self._hashes:
-            raise AttachmentError("Attachment content was already recorded.")
         bound_company = company_id.strip() if company_id is not None else None
+        hash_key = (bound_company, digest)
+        if hash_key in self._hashes:
+            raise AttachmentError("Attachment content was already recorded.")
         item = Attachment(str(uuid4()), kind.strip(), name.strip(), digest, transaction_id.strip(),
                           bound_company)
         self._items[item.attachment_id] = item
         self._content[item.attachment_id] = bytes(content)
-        self._hashes.add(digest)
+        self._hashes.add(hash_key)
         return item
 
     def content(self, attachment_id, *, permissions=None, company_id=None):
