@@ -115,6 +115,24 @@ class SalesTaxTests(unittest.TestCase):
         self.assertEqual(book.filings, (amended,))
         self.assertEqual(book.filing_history("TX", "2026-Q4"), (original, amended))
 
+    def test_filing_batch_is_atomic(self):
+        book = SalesTaxBook()
+        with self.assertRaises(TaxRuleError):
+            book.record_filing_batch((
+                {"jurisdiction": "TX", "period": "2026-Q4", "liability": "100.00",
+                 "payment": "100.00", "filed_on": date(2027, 1, 31), "source_id": "return-1"},
+                {"jurisdiction": "CA", "period": "2026-Q4", "liability": "bad",
+                 "payment": "0.00", "filed_on": date(2027, 1, 31), "source_id": "return-2"},
+            ))
+        self.assertEqual(book.filings, ())
+
+    def test_filing_batch_returns_recorded_filings(self):
+        book = SalesTaxBook()
+        filings = book.record_filing_batch((
+            {"jurisdiction": "TX", "period": "2026-Q4", "liability": "100.00",
+             "payment": "100.00", "filed_on": date(2027, 1, 31), "source_id": "return-1"},))
+        self.assertEqual(filings[0].status, "paid")
+
 
 if __name__ == "__main__":
     unittest.main()

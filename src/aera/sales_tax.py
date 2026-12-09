@@ -173,6 +173,29 @@ class SalesTaxBook:
         self._sources.add(source_key)
         return filing
 
+    def record_filing_batch(self, filings):
+        """Record multiple tax filings atomically."""
+        if not isinstance(filings, (tuple, list)) or not filings:
+            raise TaxRuleError("A nonempty filing batch is required.")
+        allowed = {"jurisdiction", "period", "liability", "payment", "filed_on", "source_id"}
+        original_filings = dict(self._filings)
+        original_history = dict(self._filing_history)
+        original_sources = set(self._sources)
+        try:
+            recorded = []
+            for values in filings:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise TaxRuleError("Filing batch fields are invalid.")
+                recorded.append(self.record_filing(values["jurisdiction"], values["period"],
+                                                   values["liability"], values["payment"],
+                                                   values["filed_on"], values["source_id"]))
+        except Exception:
+            self._filings = original_filings
+            self._filing_history = original_history
+            self._sources = original_sources
+            raise
+        return tuple(recorded)
+
     def filing_history(self, jurisdiction, period):
         key = (jurisdiction.strip() if isinstance(jurisdiction, str) else jurisdiction,
                period.strip() if isinstance(period, str) else period)
