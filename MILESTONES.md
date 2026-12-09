@@ -1,5 +1,5 @@
 # Aera milestone acceptance requirements
-Every gate requires production behavior, retained test evidence, exact changed files, documented blockers and a verified commit. A source download or mock UI does not complete a product gate. No milestone is currently fully accepted.
+Every gate requires production behavior, retained test evidence, exact changed files, documented blockers and a verified commit. A source download or mock UI does not complete a product gate. No milestone is currently fully accepted. [`FEATURE_PARITY.md`](FEATURE_PARITY.md) is the source-to-feature crosswalk for the pinned SlowBooks foundation and QuickBooks Desktop Enterprise Diamond scope; [`FEATURE_ACCEPTANCE.json`](FEATURE_ACCEPTANCE.json) is the 102-check implementation and evidence register. All items remain open until verified.
 
 | Gate | Scope | Observable acceptance |
 |---|---|---|

@@ -6,7 +6,7 @@ Unified import inbox CSV XLSX QIF OFX QFX QBO IIF PDF clipboard, saved mappings,
 
 Aera is a professional accounting application intended as a QuickBooks alternative. Deliver Aera Desktop on Windows first, then Aera Online for the web and Aera Mobile for Android, all using the same authoritative accounting service and ledger. Preserve the GnuCash accounting foundation where practical; evaluate other projects as isolated references rather than combining competing ledgers.
 
-The original requirement outline above is retained verbatim. This expanded plan organizes that outline and the governing development rules. A listed requirement is not a claim that the feature is implemented. [MILESTONES.md](MILESTONES.md) defines acceptance, and [PROGRESS.md](PROGRESS.md) records verified work and remaining blockers.
+The original requirement outline above is retained verbatim. This expanded plan organizes that outline and the governing development rules. A listed requirement is not a claim that the feature is implemented. [FEATURE_PARITY.md](FEATURE_PARITY.md) is the running source-to-feature checklist for SlowBooks Pro 2026 and QuickBooks Desktop Enterprise Diamond; [FEATURE_ACCEPTANCE.json](FEATURE_ACCEPTANCE.json) contains implementation checks; [MILESTONES.md](MILESTONES.md) defines acceptance, and [PROGRESS.md](PROGRESS.md) records verified work and remaining blockers.
 
 The immediate objective is a reliable native foundation with strict transaction validation and simple company management:
 

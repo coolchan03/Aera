@@ -1,0 +1,792 @@
+{
+  "version": 1,
+  "source_documents": [
+    "MASTER_PLAN.md",
+    "MILESTONES.md",
+    "INTEGRATION_SPEC.md",
+    "FEATURE_PARITY.md"
+  ],
+  "status_policy": "Open includes unverified existing implementations. Accept only with production workflow, independent expected results where applicable, passing regressions, limitations and a verified commit.",
+  "gates": [
+    {
+      "id": "M00",
+      "title": "Repository and native baseline",
+      "acceptance": "Local/remote verified; exact source/archival hashes and license notices retained; reproducible unchanged GnuCash build; native binding capability and existing upstream tests recorded.",
+      "checks": [
+        {
+          "id": "M00.01",
+          "workflow": "Inventory branches and preserve dirty worktrees",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M00.02",
+          "workflow": "Verify upstream release identity, archive digest and license notices",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M00.03",
+          "workflow": "Build unchanged SlowBooks and run upstream regressions",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M00.04",
+          "workflow": "Launch the unchanged desktop application with isolated synthetic data",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M00.05",
+          "workflow": "Recover GnuCash build and bindings evidence under its original revision",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M01",
+      "title": "Strict native journals",
+      "acceptance": "Exact valid posting saves and reopens in a second isolated native process before publication, matching the supported pre-save logical snapshot. Initial fixtures require CURRENCY/USD, commodity fraction 100 and effective account SCU 100 including structural ROOT; mismatched transaction/account units, existing imbalance and orphan splits are rejected. Invalid balance/precision/date/account/company/period inputs leave authoritative bytes unchanged; no silent repair accounts/splits; all producers share the same boundary. Multicurrency/lots require separate explicit fixtures.",
+      "checks": [
+        {
+          "id": "M01.01",
+          "workflow": "Post a balanced receipt and verify exact splits and balances after fresh-process reopen",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M01.02",
+          "workflow": "Reject invalid dates, periods, precision, references and unbalanced entries without mutation",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M01.03",
+          "workflow": "Reject mismatched units, imbalance and orphan splits before publication",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M01.04",
+          "workflow": "Exercise each posting producer through the common journal boundary",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M01.05",
+          "workflow": "Verify explicitly supported multicurrency and lot operations with separate fixtures",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M02",
+      "title": "Simplified companies",
+      "acceptance": "Create/select/open/rename multiple companies; business/HOA/nonprofit/government starter charts; stable identity; no overwrite; validated fiscal settings; one closed/exported .aera file with unknown-version rejection and migration tests. Templates alone do not claim industry compliance.",
+      "checks": [
+        {
+          "id": "M02.01",
+          "workflow": "Create companies for each starter chart without invented opening balances",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M02.02",
+          "workflow": "Select, open and rename two companies and retain their separate IDs",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M02.03",
+          "workflow": "Reject duplicate destinations, invalid fiscal settings and unknown versions",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M02.04",
+          "workflow": "Migrate and reopen a single exported company with the same accounting state",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M03",
+      "title": "Autosave and recovery",
+      "acceptance": "Incomplete drafts survive crash/restart without changing balances; stale edits conflict; posting consumes the exact draft revision atomically with engine/audit/receipt; power-loss/failure injection yields old or new whole state; recovery files retained while needed.",
+      "checks": [
+        {
+          "id": "M03.01",
+          "workflow": "Recover an incomplete draft after forced exit with unchanged balances",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M03.02",
+          "workflow": "Reject stale edits and resurrection of a consumed draft",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M03.03",
+          "workflow": "Commit exact draft revision, journal, audit and receipt together",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M03.04",
+          "workflow": "Interrupt publication and verify complete recovery to the old or new revision",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M04",
+      "title": "Security and backup",
+      "acceptance": "Default encrypted professional workflow, optional application/company passwords, roles and scoped authorization; encryption includes staging/attachments/backups; wrong key/tamper/rotation/recovery tested; external backup schedules/rotation and live restore verified; no plaintext fallback.",
+      "checks": [
+        {
+          "id": "M04.01",
+          "workflow": "Verify professional file, staging, attachments and backup encryption",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M04.02",
+          "workflow": "Exercise application and company authentication, wrong key, tampering, key rotation and recovery",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M04.03",
+          "workflow": "Reject unauthorized actions through the service",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M04.04",
+          "workflow": "Rotate scheduled external backups and restore a live company in isolation",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M05",
+      "title": "Professional desktop UI",
+      "acceptance": "UI UX Pro Max design system applied; original assets; one navigation bar; accessible compact tables, configurable columns, keyboard entry/shortcuts, light/dark/accent settings and saved workspaces verified in real flows.",
+      "checks": [
+        {
+          "id": "M05.01",
+          "workflow": "Navigate real company workflows using one keyboard-accessible navigation system",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M05.02",
+          "workflow": "Edit and persist register columns, workspace, theme and accent",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M05.03",
+          "workflow": "Inspect compact tables, focus, labels and contrast against the reviewed design system",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M06",
+      "title": "Import inbox",
+      "acceptance": "CSV, Excel, OFX, QFX, QBO, QIF, IIF, PDF and clipboard fixtures; automatic recognition with confidence/manual review; saved templates; source row/page/hash retention; duplicate/conflicting matches and incomplete statements flagged; posting is reviewed and batch reversal traceable.",
+      "checks": [
+        {
+          "id": "M06.01",
+          "workflow": "Import each supported format with preserved source hash and row or page",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M06.02",
+          "workflow": "Recognize layouts, correct uncertain mappings and reuse the saved mapping",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M06.03",
+          "workflow": "Flag duplicate and conflicting candidates and missing statement activity",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M06.04",
+          "workflow": "Review, post and reverse a batch with traceable source links",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M07",
+      "title": "Bank feeds and reconciliation",
+      "acceptance": "SimpleFIN and optional Plaid adapters use consent/token isolation; repeat sync idempotent; permanent reconciliation history/reports; changed/deleted/late transactions produce discrepancies; beginning/ending balances tie to statements.",
+      "checks": [
+        {
+          "id": "M07.01",
+          "workflow": "Authorize SimpleFIN and optional Plaid separately and isolate tokens",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M07.02",
+          "workflow": "Repeat a synthetic feed sync without duplicate transactions",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M07.03",
+          "workflow": "Close a statement and reproduce its historical reconciliation report",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M07.04",
+          "workflow": "Detect later additions, deletions and changes against reconciled balances",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M08",
+      "title": "AR/AP and matching",
+      "acceptance": "Customer/vendor centers; invoices/bills/credits/refunds; partial/multiple payments, deposits and merchant fees reconcile with native business relationships; estimates and purchase orders remain nonposting; credit/collection workflows and W-9/1099 eligibility tracked.",
+      "checks": [
+        {
+          "id": "M08.01",
+          "workflow": "Create customers, vendors, invoices and bills and reconcile open balances",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M08.02",
+          "workflow": "Apply partial and multiple payments, credits, refunds, deposits and merchant fees with settlement lineage",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M08.03",
+          "workflow": "Verify estimates and purchase orders leave journals unchanged",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M08.04",
+          "workflow": "Verify customer collections, credit and vendor W-9 and 1099 eligibility records",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M09",
+      "title": "Accountant controls and schedules",
+      "acceptance": "Batch entry/reclassification, adjusting entries, review workpapers/notes and close checklist; every mutation enforces locks; approved reversal/replacement preserves history; reconciliation consequences explicit; historical classification/dimension changes versioned. Prepaid/accrual fixtures tie opening balances, additions, scheduled releases and reversals to approved native entries and closing balances; verify dates, period boundaries, changed schedules and duplicate-run rejection.",
+      "checks": [
+        {
+          "id": "M09.01",
+          "workflow": "Batch enter and reclassify with explicit approval and period locks",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M09.02",
+          "workflow": "Reverse and replace an entry and disclose consequences for reconciliation",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M09.03",
+          "workflow": "Recover close checklists, workpapers, notes and historical dimension assignments",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M09.04",
+          "workflow": "Reconcile prepaid and accrual schedules across period boundaries, revisions and duplicate runs",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M10",
+      "title": "Core reports and basis",
+      "acceptance": "P&L, balance sheet, trial balance, general ledger and cash flow reconcile to native postings; summary/detail drilldown reaches exact source splits; true cash/accrual fixtures cover cross-year partial settlements, credits, prepayments, inventory and fees; cleared flags do not alter recognition.",
+      "checks": [
+        {
+          "id": "M10.01",
+          "workflow": "Reconcile each core statement to the same committed ledger",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M10.02",
+          "workflow": "Drill a summary total through detailed splits to source evidence",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M10.03",
+          "workflow": "Verify cash and accrual across cross-year partial settlements, credits, prepayments, inventory and fees",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M10.04",
+          "workflow": "Toggle cleared status and preserve recognition",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M10.05",
+          "workflow": "Reconcile tax basis through separate overlays",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M11",
+      "title": "Universal report designer",
+      "acceptance": "Individual annual columns (including 2022-2025), month/quarter/custom periods; filters/grouping by customer/vendor/project/location/department/class/fund; safe custom formulas, ratios/comparisons; reusable templates and stable saved definitions.",
+      "checks": [
+        {
+          "id": "M11.01",
+          "workflow": "Render annual 2022–2025, monthly, quarterly and arbitrary comparative periods",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M11.02",
+          "workflow": "Filter and group by each standard and custom split dimension",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M11.03",
+          "workflow": "Evaluate ratios and safe formulas and reject invalid formulas",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M11.04",
+          "workflow": "Save and reopen report definitions, layouts and templates with identical results",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M12",
+      "title": "Financial packages and planning",
+      "acceptance": "Professional PDF/XLSX/CSV/HTML exports reconcile to the same source snapshot, basis, report definition and exact report contributions. Fixtures verify values/labels/totals in every format, CSV quoting/Unicode and escaped source text in HTML; saved report snapshots retain reproducible definitions and provenance. Cover pages, report notes/footnotes and full packages; budget/forecast versions; customer profitability/revenue and vendor spending forecasts; external industry benchmarks show source, date, unit and comparability limits.",
+      "checks": [
+        {
+          "id": "M12.01",
+          "workflow": "Reconcile each PDF, XLSX, CSV and HTML export to the saved snapshot",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M12.02",
+          "workflow": "Verify CSV Unicode and quoting and HTML escaping",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M12.03",
+          "workflow": "Reproduce a package with cover, notes and statement footnotes",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M12.04",
+          "workflow": "Compare versioned budgets and forecasts including customer profitability and vendor spending",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M12.05",
+          "workflow": "Inspect source, date, unit and comparability for each benchmark",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M13",
+      "title": "Loan manager",
+      "acceptance": "Beginning/original principal, fixed/variable rates, simple/compound interest, frequencies, fees, escrow and extra principal; schedules tie to statements; manual/suggested/automatic import splitting across principal, interest and fees; principal is never silently expensed; revised assumptions retained.",
+      "checks": [
+        {
+          "id": "M13.01",
+          "workflow": "Reconcile simple and compound schedules with fixed and variable rates",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M13.02",
+          "workflow": "Apply fees, escrow and extra principal to the correct schedule periods",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M13.03",
+          "workflow": "Verify manual, suggested and approved automatic splits against a lender statement",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M13.04",
+          "workflow": "Preserve revised terms and historical schedules",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M14",
+      "title": "Assets, depreciation and leases",
+      "acceptance": "Acquisition/placed-in-service dates, depreciable flag/reason, cost/improvements/business-use/disposal; book depreciation reconciles to native entries; tax basis/depreciation separate by year/jurisdiction; annual tax-ready reports retain source evidence. Declared lease-policy fixtures cover commencement, payment schedules, modifications and termination, with amounts/dates reconciled to source terms and approved native entries; unsupported treatments remain explicit.",
+      "checks": [
+        {
+          "id": "M14.01",
+          "workflow": "Track acquisition, service, improvements, business use and disposal independently",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M14.02",
+          "workflow": "Enforce depreciable classification with reason and reconcile book depreciation to journals",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M14.03",
+          "workflow": "Trace year-specific federal and state tax schedules separately from book entries",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M14.04",
+          "workflow": "Reconcile lease commencement, payments, modifications and termination to declared terms",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M15",
+      "title": "Vehicles and mileage",
+      "acceptance": "Vehicle/odometer/trip date/purpose records; business/personal/commuting/other classification; actual expenses and business-use calculations reconcile; annual reports retain evidence; mileage and actual-expense deductions cannot silently double count.",
+      "checks": [
+        {
+          "id": "M15.01",
+          "workflow": "Record dated vehicle trips, odometers, units, purpose and all four categories",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M15.02",
+          "workflow": "Verify annual business use against independently totaled distances",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M15.03",
+          "workflow": "Reconcile actual expenses to sources and flag duplicate deduction evidence",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M16",
+      "title": "Payroll operations",
+      "acceptance": "Employees, earnings/deductions, overtime/benefits, historical effective rules, approvals, payroll checks/direct-deposit integration, liabilities and payments; reversals/corrections tested; every payroll journal validates and reconciles.",
+      "checks": [
+        {
+          "id": "M16.01",
+          "workflow": "Create employee records and apply effective-dated pay, overtime, benefits and deductions",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M16.02",
+          "workflow": "Review and approve payroll, checks and direct-deposit instructions",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M16.03",
+          "workflow": "Reconcile journals, liabilities and payments",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M16.04",
+          "workflow": "Correct a paid run without losing the original audit trail",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M17",
+      "title": "Statutory forms and taxes",
+      "acceptance": "Verified jurisdiction/version matrix for W-2/W-3/W-4/W-9/1099/1096/940/941/944 and corrections; state withholding/unemployment wage/contribution, sales/use/local taxes, exemptions/rates/payments/filing history; authoritative synthetic examples and form validation; no nationwide claim before complete verification.",
+      "checks": [
+        {
+          "id": "M17.01",
+          "workflow": "Validate each required federal form and correction against a dated authoritative fixture",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M17.02",
+          "workflow": "Verify withholding and unemployment wage and contribution reports by jurisdiction and period",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M17.03",
+          "workflow": "Reconcile sales and use taxes, local rates, exemptions, nexus, returns and payments",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M17.04",
+          "workflow": "Preserve historical rules and filing records and reject unsupported coverage",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M18",
+      "title": "Checks and source records",
+      "acceptance": "Check/voucher/payroll check designer, printing/alignment, numbering/reprint history and positive-pay controls; multiple receipt/check-image/bill attachments per transaction; content hashes, access rules and backup/export behavior tested.",
+      "checks": [
+        {
+          "id": "M18.01",
+          "workflow": "Design, align and print checks, vouchers and payroll checks",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M18.02",
+          "workflow": "Preserve numbering and reprint history and reconcile positive pay",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M18.03",
+          "workflow": "Attach several receipt, bill and check images with stable hashes",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M18.04",
+          "workflow": "Enforce access and verify source links after backup, restore and export",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M19",
+      "title": "Industry/fund and group accounting",
+      "acceptance": "Nonprofit restriction/fund and donor reporting; HOA assessments/reserves/owner balances; governmental fund/modified-accrual and government-wide reconciliation as scoped; ordinary business/inventory/job-costing fixtures; unsupported treatments clearly excluded. Intercompany fixtures retain linked entity/source IDs and reconcile reciprocal amounts and timing under the declared currency policy. Consolidation ties constituent books and approved elimination/reversal entries to the consolidated result, preserves provenance and detects unmatched balances without silently altering entity books.",
+      "checks": [
+        {
+          "id": "M19.01",
+          "workflow": "Reconcile inventory and job costs to ordinary business books",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M19.02",
+          "workflow": "Reconcile HOA assessments, reserves and owner balances",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M19.03",
+          "workflow": "Reconcile nonprofit restrictions, funds and donor reports",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M19.04",
+          "workflow": "Reconcile governmental funds and government-wide results for declared treatments",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M19.05",
+          "workflow": "Match reciprocal intercompany balances with identity, timing and currency",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M19.06",
+          "workflow": "Consolidate and reverse approved eliminations without altering constituent books",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M20",
+      "title": "Taxora round trip",
+      "acceptance": "Versioned IDs/year/basis/currency/source hashes; adjusted TB/mappings/transactions/assets/placed-in-service/depreciation/mileage/payroll/ownership/support transferred; stale export detected; approved returned AJEs use common posting/idempotency; tax-only overlays remain outside financial book.",
+      "checks": [
+        {
+          "id": "M20.01",
+          "workflow": "Validate exact IDs, version, period, basis, currency and committed source hash",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M20.02",
+          "workflow": "Tie adjusted trial balance, transactions, mappings and split provenance to the source",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M20.03",
+          "workflow": "Transfer assets, depreciation, payroll, ownership, vehicles, expenses and authorized evidence",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M20.04",
+          "workflow": "Reject stale, mixed-company, unapproved and closed-period proposals",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M20.05",
+          "workflow": "Verify retry, changed-content collision and persisted local approval",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M20.06",
+          "workflow": "Apply financial adjustments through the ledger and keep tax-only overlays separate",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M21",
+      "title": "Optional AI and automation",
+      "acceptance": "Ollama/OpenClaw optional native setup; OCR/extraction/category/review/research/JE/report/forecast proposals retain source/confidence; deterministic checks reject fabrication; permission-scoped MCP and human approval for sensitive mutations; offline/no-AI accounting remains complete.",
+      "checks": [
+        {
+          "id": "M21.01",
+          "workflow": "Complete core workflows with AI and network disabled",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M21.02",
+          "workflow": "Trace OCR, categorization, review, research, journal, report and forecast proposals to evidence",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M21.03",
+          "workflow": "Reject fabricated or invalid output deterministically",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M21.04",
+          "workflow": "Restrict OpenClaw MCP permissions and require human authorization for sensitive actions",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M22",
+      "title": "Online/mobile and multiuser",
+      "acceptance": "Same authoritative service and ledger contract; authentication/roles/single writer/revision/idempotency enforced server-side; offline edits are drafts until accepted; conflicts preserved; web/Android parity and recovery tested.",
+      "checks": [
+        {
+          "id": "M22.01",
+          "workflow": "Exercise the same ledger commands from web and Android",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M22.02",
+          "workflow": "Enforce roles and serialize conflicting writes at the service",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M22.03",
+          "workflow": "Preserve offline draft conflicts and verify replay idempotency and recovery",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "M23",
+      "title": "Release and operations",
+      "acceptance": "Reproducible signed distributions, migration/rollback, installer/uninstaller, accessibility/performance/storage stress, safe upgrade/backup restore, dependency/license inventory and support diagnostics; professional release only after required financial/security gates pass.",
+      "checks": [
+        {
+          "id": "M23.01",
+          "workflow": "Build reproducible signed Windows distributions and verify installer and uninstaller",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M23.02",
+          "workflow": "Upgrade, roll back and restore a synthetic company",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M23.03",
+          "workflow": "Exercise accessibility, performance and storage stress with retained results",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M23.04",
+          "workflow": "Audit source, notices, dependency pins and redacted diagnostics",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M23.05",
+          "workflow": "Verify financial and security release gates before professional release",
+          "status": "open",
+          "evidence": []
+        }
+      ]
+    }
+  ]
+}
