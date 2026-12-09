@@ -195,7 +195,9 @@ class ImportInbox:
         if content.startswith(b"%PDF-"):
             return {"format": "pdf", "confidence": "signature", "score": 0.99,
                     "reason": "pdf_signature"}
-        if content.lstrip().startswith(b"<OFX"):
+        normalized_content = content.lstrip().upper()
+        if (normalized_content.startswith(b"<OFX") or
+                normalized_content.startswith(b"OFXHEADER:")):
             return {"format": "ofx", "confidence": "signature", "score": 0.99,
                     "reason": "ofx_signature"}
         raise ValueError("Import format could not be recognized.")

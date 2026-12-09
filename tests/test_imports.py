@@ -325,6 +325,12 @@ VERSION:102
         with self.assertRaises(ValueError):
             inbox.recognize_format("unknown.bin", b"data")
 
+    def test_format_recognition_detects_legacy_ofx_header(self):
+        details = ImportInbox().recognize_format_details(
+            "bank.data", b"OFXHEADER:100\nDATA:OFXSGML\n<OFX>")
+        self.assertEqual(details["format"], "ofx")
+        self.assertEqual(details["reason"], "ofx_signature")
+
     def test_import_content_routes_recognized_files_into_review(self):
         inbox = ImportInbox()
         batch = inbox.import_content("bank.csv", b"date,amount\n2026-12-01,-4.25\n")
