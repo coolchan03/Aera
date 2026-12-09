@@ -371,12 +371,13 @@ class ArApBook:
                 not isinstance(request_hash, str) or len(request_hash) != 64 or
                 type(receipt.generation) is not int or receipt.generation < 1 or
                 command.command_id != receipt.command_id or
-                not isinstance(event_type, str) or event_type not in {"invoice", "customer_payment"}):
+                not isinstance(event_type, str) or event_type not in {"invoice", "bill", "customer_payment"}):
             raise DocumentError("A matching, successful ledger posting receipt is required.")
         event_key = event_id.strip()
-        if event_type == "invoice":
-            if document_id not in self._documents or self._documents[document_id].kind != "invoice":
-                raise DocumentError("Ledger invoice receipt must reference a saved invoice.")
+        if event_type in {"invoice", "bill"}:
+            expected_kind = event_type
+            if document_id not in self._documents or self._documents[document_id].kind != expected_kind:
+                raise DocumentError(f"Ledger {event_type} receipt must reference a saved {event_type}.")
         elif payment_id not in self._payment_allocations:
             raise DocumentError("Ledger payment receipt must reference a saved customer payment.")
         record = {"event_id": event_key, "event_type": event_type,
@@ -697,6 +698,33 @@ class ArApBook:
                                      f"Customer payment {payment_key} processor fee"))
         return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
                               currency.strip(), f"Customer payment {payment_key}", tuple(splits))
+
+    def bill_posting_command(self, bill_id, *, command_id, company_id, posted_on,
+                             currency, payables_account_id, expense_account_id):
+        """Build the balanced expense/payable journal for a saved vendor bill."""
+        key = bill_id.strip() if isinstance(bill_id, str) else ""
+        document = self._documents.get(key)
+        if document is None or document.kind != "bill" or not document.posting_required:
+            raise DocumentError("A saved posting-required vendor bill is required.")
+        if any(not isinstance(value, str) or not value.strip() for value in
+               (command_id, company_id, posted_on, currency, payables_account_id,
+                expense_account_id)):
+            raise DocumentError("Command, company, date, currency, payable, and expense accounts are required.")
+        try:
+            if date.fromisoformat(posted_on).isoformat() != posted_on:
+                raise ValueError
+        except ValueError as error:
+            raise DocumentError("Posting date must use canonical YYYY-MM-DD format.") from error
+        payable, expense = payables_account_id.strip(), expense_account_id.strip()
+        if payable == expense:
+            raise DocumentError("Payable and expense accounts must be distinct.")
+        return PostingCommand(
+            command_id.strip(), company_id.strip(), posted_on.strip(), currency.strip(),
+            f"Vendor bill {document.document_id}",
+            (SplitInput(expense, document.original_amount,
+                        f"Vendor bill {document.document_id} expense"),
+             SplitInput(payable, format(-Decimal(document.original_amount), ".2f"),
+                        f"Vendor bill {document.document_id} payable")))
 
     def add_documents(self, documents):
         if not isinstance(documents, (tuple, list)) or not documents:

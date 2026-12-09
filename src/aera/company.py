@@ -250,6 +250,30 @@ class CompanyService:
             payment_id=payment_id)
         return receipt
 
+    def post_bill(self, path, ar_book, bill_id, *, command_id, posted_on,
+                  payables_account_id, expense_account_id, expected_generation, actor,
+                  approved=False, encryption_password=None, permissions=None):
+        """Post a vendor bill's expense and payable through the common boundary."""
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("Vendor bill posting requires an AR/AP book.")
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
+        command = ar_book.bill_posting_command(
+            bill_id, command_id=command_id, company_id=snapshot.metadata["company_id"],
+            posted_on=posted_on, currency=snapshot.metadata["currency"],
+            payables_account_id=payables_account_id,
+            expense_account_id=expense_account_id)
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        ar_book.record_ledger_receipt(
+            f"bill:{bill_id}", command, receipt, request_hash=validated.request_hash,
+            event_type="bill", document_id=bill_id)
+        return receipt
+
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None, encryption_password=None, permissions=None):
         _post_authority(approved, actor, expected_generation)

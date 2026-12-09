@@ -257,6 +257,32 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(receipt.generation, 1)
         self.assertEqual(ar.ledger_receipts[0]["event_id"], "customer-payment:payment-cash")
 
+    def test_vendor_bill_routes_through_common_posting_boundary_and_persists_receipt(self):
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        class BillEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "EXPENSE"),
+                    AccountView("b" * 32, identity, "USD", 100, "LIABILITY"),
+                ))
+        self.path = Path(self.folder.name) / "BillWorkflow.aera"
+        self.service = CompanyService(BillEngine())
+        self.store = self.service.create(self.path, name="Synthetic bill workflow")
+        ar_folder = TemporaryDirectory()
+        self.addCleanup(ar_folder.cleanup)
+        ar_store = SQLiteArApStore(f"{ar_folder.name}/ar.sqlite")
+        ar = ArApBook(store=ar_store, create=True)
+        ar.create_document("bill", "BILL-COMPANY", "vendor-1", "75.00")
+        receipt = self.service.post_bill(
+            self.path, ar, "BILL-COMPANY", command_id=str(uuid4()), posted_on="2026-11-30",
+            payables_account_id="b" * 32, expense_account_id="a" * 32,
+            expected_generation=0, actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 1)
+        self.assertEqual(ArApBook.open(ar_store).ledger_receipts[0]["event_id"], "bill:BILL-COMPANY")
+
     def test_retry_survives_stale_generation_and_period_close(self):
         receipt = self.post()
         self.store.close_period(date(2026, 11, 30), actor="closer", expected_generation=1)

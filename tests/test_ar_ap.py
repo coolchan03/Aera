@@ -237,6 +237,17 @@ class ArApTests(unittest.TestCase):
         self.assertEqual([(item.account_id, item.value) for item in command.splits], [
             (bank, "38.75"), (receivables, "-40.00"), (fees, "1.25")])
 
+    def test_vendor_bill_posting_command_debits_expense_and_credits_payables(self):
+        book = ArApBook()
+        book.add_document("bill", "BILL-JOURNAL", "vendor-1", "125.50")
+        expense, payable = str(uuid4()), str(uuid4())
+        command = book.bill_posting_command(
+            "BILL-JOURNAL", command_id=str(uuid4()), company_id=str(uuid4()),
+            posted_on="2026-12-01", currency="USD", payables_account_id=payable,
+            expense_account_id=expense)
+        self.assertEqual([(item.account_id, item.value) for item in command.splits], [
+            (expense, "125.50"), (payable, "-125.50")])
+
     def test_customer_payment_posting_requires_fee_account_when_fee_is_nonzero(self):
         book = ArApBook()
         book.add_document("invoice", "INV-PAYMENT-FEE", "customer-1", "100.00")
