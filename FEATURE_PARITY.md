@@ -185,6 +185,9 @@ production workflow and applicable acceptance gate are verified and recorded.
   2026-12-09 job cost workpaper; full contractor workflow remains open.
 - [ ] **JOB-003** Employee/subcontractor time, burdened labor, field tickets,
   material/delivery records, trade packages and subcontractor compliance.
+  Partial reviewed time-entry workpaper evidence: `PROGRESS.md`, 2026-12-09
+  reviewed job time-entry workpaper; payroll synchronization and field workflows
+  remain open.
 - [ ] **JOB-004** Industry editions/workflows for contractors, manufacturing,
   wholesale/distribution, nonprofits, professional services, retail and
   accounting professionals, with explicit contractor job-costing and nonprofit
