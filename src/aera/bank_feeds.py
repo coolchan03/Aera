@@ -72,6 +72,71 @@ class FeedSync:
     transactions: tuple
 
 
+class SQLiteBankFeedSyncStore:
+    """Persist immutable provider sync batches without storing bank credentials."""
+
+    def __init__(self, path):
+        try:
+            self._path = str(path)
+            if not self._path.strip():
+                raise ValueError
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS feed_syncs ("
+                        "provider TEXT NOT NULL, account_id TEXT NOT NULL, sync_id TEXT NOT NULL, "
+                        "transaction_hash TEXT NOT NULL, payload TEXT NOT NULL, "
+                        "PRIMARY KEY (provider, account_id, sync_id))"
+                    )
+        except (OSError, sqlite3.Error, TypeError, ValueError) as error:
+            raise BankFeedError("Durable bank-feed transaction storage could not be opened.") from error
+
+    @staticmethod
+    def _payload(transactions):
+        return json.dumps(_plain(transactions), ensure_ascii=False, allow_nan=False,
+                          sort_keys=True, separators=(",", ":"))
+
+    def load(self):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                rows = connection.execute(
+                    "SELECT provider, account_id, sync_id, transaction_hash, payload "
+                    "FROM feed_syncs ORDER BY provider, account_id, sync_id").fetchall()
+            records = []
+            for provider, account_id, sync_id, digest, payload in rows:
+                transactions = json.loads(payload)
+                if content_hash(transactions) != digest:
+                    raise BankFeedError("Durable bank-feed transaction content failed its integrity check.")
+                records.append(FeedSync(provider, account_id, sync_id, digest,
+                                        tuple(_freeze(item) for item in transactions)))
+            return tuple(records)
+        except BankFeedError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise BankFeedError("Durable bank-feed transaction records could not be read.") from error
+
+    def save(self, record):
+        payload = self._payload(record.transactions)
+        key = (record.provider, record.account_id, record.sync_id)
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    existing = connection.execute(
+                        "SELECT transaction_hash, payload FROM feed_syncs "
+                        "WHERE provider = ? AND account_id = ? AND sync_id = ?", key).fetchone()
+                    if existing is None:
+                        connection.execute(
+                            "INSERT INTO feed_syncs(provider, account_id, sync_id, transaction_hash, payload) "
+                            "VALUES (?, ?, ?, ?, ?)", (*key, record.transaction_hash, payload))
+                    elif existing != (record.transaction_hash, payload):
+                        raise BankFeedError("Sync ID was reused with changed transaction content.")
+        except BankFeedError:
+            raise
+        except sqlite3.Error as error:
+            raise BankFeedError("Bank-feed transaction batch could not be saved.") from error
+
+
 class SQLiteBankFeedScheduleStore:
     """Durably retain server sync schedules without persisting consent values."""
 
@@ -302,7 +367,10 @@ class BankFeedScheduler:
 
 
 class BankFeedBook:
-    def __init__(self):
+    def __init__(self, *, sync_store=None):
+        if sync_store is not None and not isinstance(sync_store, SQLiteBankFeedSyncStore):
+            raise BankFeedError("Sync storage must use SQLiteBankFeedSyncStore.")
+        self._sync_store = sync_store
         self._syncs = {}
         self._consents = {}
         self._comparisons = []
@@ -313,6 +381,17 @@ class BankFeedBook:
         self._consent_history = []
         self._classification_decisions = {}
         self._classification_history = []
+        if sync_store is not None:
+            for record in sync_store.load():
+                if not all(isinstance(value, str) and value.strip()
+                           for value in (record.provider, record.account_id, record.sync_id)):
+                    raise BankFeedError("Durable bank-feed sync identity is invalid.")
+                normalized = self._transactions(_plain(record.transactions), "stored sync")
+                if content_hash(normalized) != record.transaction_hash:
+                    raise BankFeedError("Durable bank-feed transaction content failed its integrity check.")
+                key = (record.provider, record.account_id, record.sync_id)
+                self._syncs[key] = FeedSync(*key, record.transaction_hash,
+                                            tuple(_freeze(item) for item in normalized))
 
     @property
     def discrepancy_history(self):
@@ -431,6 +510,8 @@ class BankFeedBook:
             return prior
         frozen = tuple(_freeze(transaction) for transaction in normalized)
         record = FeedSync(key[0], key[1], key[2], digest, frozen)
+        if self._sync_store is not None:
+            self._sync_store.save(record)
         self._syncs[key] = record
         return record
 

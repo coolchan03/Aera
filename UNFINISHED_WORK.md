@@ -5,7 +5,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 ## Highest-priority unfinished work
 
 - No milestone in MILESTONES.md is fully accepted.
-- Complete the unchanged native GnuCash build, upstream tests, Python bindings, and real create/post/save/reopen round-trip evidence. The current D: toolchain configured the GnuCash 5.17 build, but compilation stopped at linking because generated linker search paths contain spaces; no native posting acceptance is established.
+- Complete the unchanged native GnuCash build, upstream tests, and real create/post/save/reopen round-trip evidence. A scratch diagnostic build compiled the native engine, XML/SQL backends, and Python bindings after local build-file workarounds, but full Scheme generation still fails when MSYS Guile loads the UCRT-built GnuCash Guile DLL. The Python binding suite ran 87 tests with 85 passing and two environment/platform errors. See `evidence/gnucash/native-build-diagnostic-20261209.json`; no native posting acceptance is established.
 - Consolidate and review the surviving feature branches/worktrees without committing migration-caused mass deletions.
 - Finish the production desktop UI redesign described in design-system/aera/REDESIGN_SPEC.md; the specification is not an implementation.
 - Finish banking/import/reconciliation, AR/AP, payroll, sales tax, reporting, loans, assets, mileage, backups, recovery, permissions, and multiuser controls.
@@ -18,7 +18,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 
 - Current validated slices and synthetic tests do not establish a complete accounting application.
 - Bank-feed comparisons now identify previously posted rows and tied statements affected by changed/deleted source activity; approved correction/reversal and durable discrepancy workflows remain open.
-- The bank-feed scheduler can persist schedules and run history in SQLite without storing consent IDs; synced transactions remain in memory, and worker supervision, multi-process claiming and end-to-end restart idempotency remain open.
+- Bank-feed sync batches now have optional SQLite persistence with content-hash verification and restart-safe duplicate detection; classifications and reconciliation/discrepancy histories remain in memory. The scheduler can persist schedules and run history without storing consent IDs, but worker supervision, multi-process claiming and end-to-end server recovery remain open.
 - Pure validation or SQLite tests do not satisfy the native GnuCash acceptance gate.
 - Web and Android parity remain future work.
 - Do not use client data, credentials, or proprietary reference workbooks in tests or commits.

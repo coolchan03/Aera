@@ -1,4 +1,12 @@
 # Progress
+## 2026-12-09 durable bank-feed batches
+
+Added optional `SQLiteBankFeedSyncStore` persistence for immutable provider sync batches. A restarted `BankFeedBook` reloads verified transactions and continues to expose them in the review queue; repeating the same provider/account/sync ID and content is idempotent, while changed content under that ID is rejected. Stored payload hashes are checked at load, and bank credentials or consent values are never written by this store. The focused bank-feed suite passes **36 tests** and full discovery passes **725 tests with one native GnuCash acceptance check skipped**. This advances **M07.02** but does not complete it: active consent remains an external service responsibility, classifications and reconciliation/discrepancy histories are not durable here, and server worker claiming/recovery still need acceptance.
+
+## 2026-12-09 native GnuCash diagnostic build
+
+GnuCash 5.17 configuration generated successfully. In a scratch build, the native engine, XML/SQL backends, and Python binding DLLs compiled and linked after quoting the generated spaced linker path, downgrading two GCC 16 warning classes for this diagnostic build, and correcting generated Guile path handling. Full build remains blocked because MSYS Guile could not load the UCRT-built `libgnucash-guile.dll`. The upstream Python binding suite ran 87 tests with 85 passing; a new-file session failed to discover its XML backend and a year-one timezone conversion failed on Windows. The suite required scratch `.pyd` aliases and a Windows-correct `PYTHONPATH`; this is diagnostic evidence only, not the unchanged build or Aera native posting acceptance. See `evidence/gnucash/native-build-diagnostic-20261209.json`.
+
 ## 2026-12-09 durable bank-feed schedule ledger
 
 Added an optional SQLite store for bank-sync schedules and run history. Schedules, next-run cadence, bounded retry state, cancellation, and outcomes survive scheduler reconstruction; only a consent fingerprint is persisted, and missing/revoked consent prevents credential resolution. Eight focused scheduler tests pass; full discovery verification passes **724 tests with one native GnuCash acceptance check skipped**. This does not persist synced feed rows or provider cursors and does not provide a supervised or multi-process worker/claim lock, so server bank-feed acceptance remains open (**BANK-002**).

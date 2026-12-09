@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-09",
+  "upstream": "GnuCash 5.17",
+  "configuration_generated": true,
+  "diagnostic_build_directory": "D:\\AI Projects\\_Scratch\\Aera-Codex\\guile-configure-probe-20261209-01\\build",
+  "build_scope_completed": [
+    "native GnuCash engine DLL",
+    "native XML and SQL backend DLLs",
+    "GnuCash Python binding DLLs"
+  ],
+  "build_scope_not_completed": [
+    "complete GnuCash build",
+    "complete upstream test suite",
+    "Aera native create/post/save/reopen round trip"
+  ],
+  "temporary_build_adjustments": [
+    "quoted generated linker search paths containing spaces",
+    "downgraded GCC 16 array-bounds and stringop-truncation diagnostics from errors for this diagnostic build",
+    "translated generated Guile command paths for the MSYS runtime",
+    "copied generated Python extension DLLs to Pyd names in the scratch build tree for test loading"
+  ],
+  "blocking_results": [
+    "Scheme generation could not load the UCRT-built libgnucash-guile DLL from the MSYS Guile process; the file exists and its UCRT dependencies resolve, but the cross-runtime load failure remains unexplained.",
+    "The upstream Python binding suite ran 87 tests: 85 passed; test_session_with_new_file failed with ERR_BACKEND_NO_HANDLER because backend modules were not discovered, and test_date failed converting year-one date data to UTC on Windows.",
+    "The generated CTest PYTHONPATH used colon separators, which Windows Python did not split; the Python suite was rerun with a Windows semicolon-separated path and scratch-only extension aliases."
+  ],
+  "acceptance": "open; diagnostic build evidence is not the unchanged upstream build or a native ledger round trip"
+}

@@ -1,8 +1,11 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from uuid import UUID
 
-from aera.bank_feeds import BankFeedBook, BankFeedError, SimpleFinAdapter, PlaidAdapter
+from aera.bank_feeds import (BankFeedBook, BankFeedError, SimpleFinAdapter, PlaidAdapter,
+                             SQLiteBankFeedSyncStore)
 from aera.models import AccountView, BookView
 from aera.permissions import PermissionDenied, Role, UserPermissions
 from aera.storage import Receipt
@@ -10,6 +13,33 @@ from aera.validation import validate_posting
 
 
 class BankFeedTests(unittest.TestCase):
+    def test_sync_batches_survive_restart_and_retries_remain_idempotent(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "feed.sqlite"
+            first = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            first.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+            source = ({"id": "tx-1", "amount": "-18.40", "payee": "Stationery"},)
+            initial = first.sync(provider="simplefin", account_id="bank-1",
+                                 consent_id="consent-1", sync_id="sync-1",
+                                 transactions=source)
+
+            restarted = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            restarted.grant_consent(provider="simplefin", account_id="bank-1",
+                                    consent_id="consent-1")
+            retry = restarted.sync(provider="simplefin", account_id="bank-1",
+                                   consent_id="consent-1", sync_id="sync-1",
+                                   transactions=source)
+
+            self.assertEqual(retry, initial)
+            self.assertEqual(len(restarted.syncs), 1)
+            self.assertEqual(restarted.review_queue(provider="simplefin", account_id="bank-1",
+                                                    sync_id="sync-1")[0]["source_transaction"]["payee"],
+                             "Stationery")
+            with self.assertRaises(BankFeedError):
+                restarted.sync(provider="simplefin", account_id="bank-1",
+                               consent_id="consent-1", sync_id="sync-1",
+                               transactions=({"id": "tx-1", "amount": "-20.00"},))
+
     def test_reviewed_bank_row_builds_stable_journal_and_marks_only_verified_posting(self):
         book = BankFeedBook()
         book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
