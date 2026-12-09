@@ -1,8 +1,9 @@
 """Source-backed customer profitability and vendor spending planning."""
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from types import MappingProxyType
+from .reports import ReportSnapshot
 
 
 class PlanningError(ValueError):
@@ -23,6 +24,18 @@ def _money(value, label):
 
 def _format(value):
     return format(value, "f")
+
+
+def _signed_money(value, label):
+    if not isinstance(value, str):
+        raise PlanningError(f"{label} must be an exact decimal string.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise PlanningError(f"{label} is invalid.") from error
+    if not amount.is_finite():
+        raise PlanningError(f"{label} must be finite.")
+    return amount
 
 
 def _freeze(value):
@@ -54,6 +67,210 @@ class IndustryBenchmark:
     comparability_limits: str
 
 
+@dataclass(frozen=True)
+class FinancialGoal:
+    goal_id: str
+    name: str
+    metric: str
+    target: str
+    unit: str
+    period_start: date
+    period_end: date
+    account_ids: tuple
+    revision: int
+
+
+@dataclass(frozen=True)
+class AccountBalanceObservation:
+    """A dated, externally reconciled balance for a cash or investment account."""
+    account_id: str
+    amount: str
+    as_of: date
+    source_id: str
+
+    def __post_init__(self):
+        if not isinstance(self.account_id, str) or not self.account_id.strip():
+            raise PlanningError("Observed account ID is required.")
+        if not isinstance(self.source_id, str) or not self.source_id.strip():
+            raise PlanningError("Balance source ID is required.")
+        if type(self.as_of) is not date:
+            raise PlanningError("Balance observation date must be a calendar date.")
+        value = _signed_money(self.amount, "Observed account balance")
+        object.__setattr__(self, "account_id", self.account_id.strip())
+        object.__setattr__(self, "source_id", self.source_id.strip())
+        object.__setattr__(self, "amount", _format(value))
+
+
+@dataclass(frozen=True)
+class OverheadPool:
+    pool_id: str
+    name: str
+    amount: str
+    source_id: str
+
+
+@dataclass(frozen=True)
+class AllocationDriverVersion:
+    pool_id: str
+    version: int
+    driver: str
+    weights: object
+    source_id: str
+
+
+@dataclass(frozen=True)
+class AllocationRun:
+    run_id: str
+    pool_id: str
+    period_start: date
+    period_end: date
+    driver_version: int
+    driver: str
+    pool_amount: str
+    allocated_total: str
+    allocations: object
+    target_units: object
+    source_ids: tuple
+    reverses_run_id: str | None = None
+
+
+class OverheadAllocationBook:
+    """Versioned, source-backed allocation of reviewed overhead pools."""
+
+    _DRIVERS = {"labor_hours", "units", "revenue", "project_usage"}
+
+    def __init__(self):
+        self._pools = {}
+        self._pool_sources = set()
+        self._drivers = {}
+        self._driver_sources = set()
+        self._runs = {}
+        self._run_sources = set()
+
+    def define_pool(self, pool_id, name, amount, source_id):
+        values = (pool_id, name, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise PlanningError("Pool ID, name, and reviewed source ID are required.")
+        key, source = pool_id.strip(), source_id.strip()
+        if key in self._pools or source in self._pool_sources:
+            raise PlanningError("Overhead pool or source ID already exists.")
+        value = _money(amount, "Overhead pool amount")
+        if value == 0:
+            raise PlanningError("Overhead pool amount must be greater than zero.")
+        pool = OverheadPool(key, name.strip(), _format(value), source)
+        self._pools[key] = pool
+        self._pool_sources.add(source)
+        return pool
+
+    def define_driver(self, pool_id, driver, weights, source_id):
+        key = self._pool_key(pool_id)
+        driver_key = driver.strip().lower() if isinstance(driver, str) else driver
+        if driver_key not in self._DRIVERS:
+            raise PlanningError("Allocation driver must be labor_hours, units, revenue, or project_usage.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise PlanningError("Reviewed driver source ID is required.")
+        if source_id.strip() in self._driver_sources or source_id.strip() in self._pool_sources:
+            raise PlanningError("Allocation evidence source ID was already recorded.")
+        if not isinstance(weights, dict) or not weights:
+            raise PlanningError("Allocation weights must be a nonempty target mapping.")
+        normalized = {}
+        for target, raw_weight in weights.items():
+            if not isinstance(target, str) or not target.strip() or target.strip() in normalized:
+                raise PlanningError("Allocation target IDs must be unique nonempty strings.")
+            weight = _money(raw_weight, "Allocation driver weight")
+            if weight <= 0:
+                raise PlanningError("Allocation driver weights must be greater than zero.")
+            normalized[target.strip()] = _format(weight)
+        version = len(self._drivers.get(key, ())) + 1
+        record = AllocationDriverVersion(key, version, driver_key,
+                                          MappingProxyType(dict(sorted(normalized.items()))),
+                                          source_id.strip())
+        self._drivers.setdefault(key, []).append(record)
+        self._driver_sources.add(record.source_id)
+        return record
+
+    @property
+    def allocations(self):
+        return tuple(self._runs[key] for key in sorted(self._runs))
+
+    def allocate(self, pool_id, *, period_start, period_end, run_id, targets):
+        key = self._pool_key(pool_id)
+        if type(period_start) is not date or type(period_end) is not date or period_start > period_end:
+            raise PlanningError("Allocation period must be a valid inclusive calendar-date range.")
+        if not isinstance(run_id, str) or not run_id.strip() or run_id.strip() in self._runs:
+            raise PlanningError("Allocation run ID is invalid or already used.")
+        versions = self._drivers.get(key)
+        if not versions:
+            raise PlanningError("An approved allocation driver is required before a run.")
+        driver = versions[-1]
+        if not isinstance(targets, dict) or set(targets) != set(driver.weights) or any(
+                not isinstance(unit, str) or not unit.strip() for unit in targets.values()):
+            raise PlanningError("Every driver target must have exactly one nonempty output unit.")
+        pool = self._pools[key]
+        amount = Decimal(pool.amount)
+        weights = {target: Decimal(value) for target, value in driver.weights.items()}
+        total_weight = sum(weights.values(), Decimal("0"))
+        raw = {target: amount * weight / total_weight for target, weight in weights.items()}
+        rounded = {target: value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                   for target, value in raw.items()}
+        remainder = amount - sum(rounded.values(), Decimal("0"))
+        if remainder:
+            recipient = sorted(raw, key=lambda target: (-(raw[target] - rounded[target]), target))[0]
+            rounded[recipient] += remainder
+        if sum(rounded.values(), Decimal("0")) != amount:
+            raise PlanningError("Allocation rounding did not reconcile to the source pool.")
+        record = AllocationRun(run_id.strip(), key, period_start, period_end, driver.version,
+                               driver.driver, pool.amount, _format(amount),
+                               MappingProxyType({target: _format(value) for target, value in sorted(rounded.items())}),
+                               MappingProxyType({target: targets[target].strip() for target in sorted(targets)}),
+                               tuple(sorted((pool.source_id, driver.source_id))))
+        self._runs[record.run_id] = record
+        return self._run_result(record)
+
+    def reverse(self, run_id, reversal_id, source_id):
+        if not isinstance(run_id, str) or run_id.strip() not in self._runs:
+            raise PlanningError("Allocation run to reverse was not found.")
+        original = self._runs[run_id.strip()]
+        if original.reverses_run_id is not None:
+            raise PlanningError("A reversal run cannot itself be reversed by this workflow.")
+        if any(record.reverses_run_id == original.run_id for record in self._runs.values()):
+            raise PlanningError("Allocation run already has a reversal.")
+        if not isinstance(reversal_id, str) or not reversal_id.strip() or reversal_id.strip() in self._runs:
+            raise PlanningError("Reversal ID is invalid or already used.")
+        if (not isinstance(source_id, str) or not source_id.strip() or
+                source_id.strip() in self._run_sources or
+                source_id.strip() in self._pool_sources or
+                source_id.strip() in self._driver_sources or
+                source_id.strip() in original.source_ids):
+            raise PlanningError("A unique reviewed reversal source is required.")
+        negated = MappingProxyType({target: _format(-Decimal(amount))
+                                    for target, amount in original.allocations.items()})
+        record = AllocationRun(reversal_id.strip(), original.pool_id, original.period_start,
+                               original.period_end, original.driver_version, original.driver,
+                               _format(-Decimal(original.pool_amount)),
+                               _format(-Decimal(original.allocated_total)), negated,
+                               original.target_units, tuple(sorted((*original.source_ids, source_id.strip()))),
+                               original.run_id)
+        self._runs[record.run_id] = record
+        self._run_sources.add(source_id.strip())
+        return self._run_result(record)
+
+    @staticmethod
+    def _run_result(record):
+        return _freeze({"run_id": record.run_id, "pool_id": record.pool_id,
+                        "period_start": record.period_start.isoformat(),
+                        "period_end": record.period_end.isoformat(),
+                        "driver_version": record.driver_version, "driver": record.driver,
+                        "pool_amount": record.pool_amount, "allocated_total": record.allocated_total,
+                        "allocations": dict(record.allocations), "target_units": dict(record.target_units),
+                        "source_ids": record.source_ids, "reverses_run_id": record.reverses_run_id})
+
+    def _pool_key(self, pool_id):
+        if not isinstance(pool_id, str) or pool_id.strip() not in self._pools:
+            raise PlanningError("Overhead pool was not found.")
+        return pool_id.strip()
+
+
 class PlanningBook:
     """Retain source-backed planning entries and derive deterministic summaries."""
 
@@ -62,6 +279,8 @@ class PlanningBook:
         self._sources = set()
         self._benchmarks = {}
         self._benchmark_sources = set()
+        self._goal_versions = {}
+        self._goal_evaluations = {}
 
     def add(self, entry_id, entity_id, kind, amount, occurred_on, source_id):
         values = (entry_id, entity_id, source_id)
@@ -136,6 +355,135 @@ class PlanningBook:
         self._benchmarks[benchmark.benchmark_id] = benchmark
         self._benchmark_sources.add(source_key)
         return benchmark
+
+    def define_goal(self, goal_id, name, metric, target, period_start, period_end, *, account_ids=()):
+        values = (goal_id, name, metric)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise PlanningError("Goal ID, name and metric are required.")
+        metric_key = metric.strip()
+        if metric_key not in {"net_profit", "cash_balance", "roi"}:
+            raise PlanningError("Financial goal metric is unsupported.")
+        if type(period_start) is not date or type(period_end) is not date or period_start > period_end:
+            raise PlanningError("Goal period must be a valid inclusive calendar-date range.")
+        if not isinstance(account_ids, (tuple, list, set, frozenset)) or any(
+                not isinstance(account_id, str) or not account_id.strip() for account_id in account_ids):
+            raise PlanningError("Goal account IDs must be nonempty strings.")
+        accounts = tuple(sorted({account_id.strip() for account_id in account_ids}))
+        if metric_key == "cash_balance" and not accounts:
+            raise PlanningError("Cash-balance goals require at least one bank asset account.")
+        if metric_key == "roi" and not accounts:
+            raise PlanningError("ROI goals require selected invested-capital accounts.")
+        if metric_key == "net_profit" and accounts:
+            raise PlanningError("Net-profit goals do not accept account filters.")
+        amount = _signed_money(target, "Goal target")
+        if metric_key == "cash_balance" and amount < 0:
+            raise PlanningError("A minimum cash-balance target cannot be negative.")
+        key = goal_id.strip()
+        if key in self._goal_versions:
+            raise PlanningError("Goal ID already exists.")
+        goal = FinancialGoal(key, name.strip(), metric_key, _format(amount),
+                             "percent" if metric_key == "roi" else "currency",
+                             period_start, period_end, accounts, 1)
+        self._goal_versions[key] = [goal]
+        return goal
+
+    def revise_goal(self, goal_id, *, target, name=None):
+        if not isinstance(goal_id, str) or not goal_id.strip():
+            raise PlanningError("Goal ID is required.")
+        key = goal_id.strip()
+        versions = self._goal_versions.get(key)
+        if not versions:
+            raise PlanningError("Goal was not found.")
+        prior = versions[-1]
+        amount = _signed_money(target, "Goal target")
+        if prior.metric == "cash_balance" and amount < 0:
+            raise PlanningError("A minimum cash-balance target cannot be negative.")
+        if name is not None and (not isinstance(name, str) or not name.strip()):
+            raise PlanningError("Goal name must be nonempty when supplied.")
+        revised = FinancialGoal(prior.goal_id, name.strip() if name is not None else prior.name,
+                                prior.metric, _format(amount), prior.unit, prior.period_start,
+                                prior.period_end, prior.account_ids, prior.revision + 1)
+        versions.append(revised)
+        return revised
+
+    @property
+    def goals(self):
+        return tuple(versions[-1] for _, versions in sorted(self._goal_versions.items()))
+
+    @property
+    def goal_history(self):
+        return tuple(goal for versions in self._goal_versions.values() for goal in versions)
+
+    def evaluate_goal(self, goal_id, report, *, account_balances=()):
+        if not isinstance(goal_id, str) or not goal_id.strip():
+            raise PlanningError("Goal ID is required.")
+        if not isinstance(report, ReportSnapshot):
+            raise PlanningError("A source-backed report snapshot is required.")
+        versions = self._goal_versions.get(goal_id.strip())
+        if not versions:
+            raise PlanningError("Goal was not found.")
+        goal = versions[-1]
+        if (report.period_start, report.period_end) != (goal.period_start, goal.period_end):
+            raise PlanningError("Report snapshot period does not match the goal period.")
+        if not isinstance(account_balances, (tuple, list)) or any(
+                not isinstance(item, AccountBalanceObservation) for item in account_balances):
+            raise PlanningError("Cash goals require dated source-backed account balance observations.")
+        balances = tuple(account_balances)
+        if goal.metric in {"cash_balance", "roi"}:
+            observed_accounts = [item.account_id for item in balances]
+            observed_sources = [item.source_id for item in balances]
+            if len(set(observed_accounts)) != len(observed_accounts) or len(set(observed_sources)) != len(observed_sources):
+                raise PlanningError("Balance observations must have unique account and source IDs.")
+            if set(observed_accounts) != set(goal.account_ids):
+                raise PlanningError("Goal requires exactly one balance observation for every selected account.")
+            if any(item.as_of != goal.period_end for item in balances):
+                raise PlanningError("Balance observations must match the goal period end.")
+        elif balances:
+            raise PlanningError("Account balance observations apply only to cash-balance goals.")
+        cache_key = (goal.goal_id, goal.revision, report.generation, report.book_hash,
+                     report.basis, report.period_start, report.period_end,
+                     tuple(sorted((item.account_id, item.amount, item.as_of, item.source_id)
+                                  for item in balances)))
+        cached = self._goal_evaluations.get(cache_key)
+        if cached is not None:
+            return cached
+
+        profit_rows = [row for row in report.general_ledger
+                       if row["account_type"] in {"INCOME", "EXPENSE"}]
+        net_profit = -sum((Decimal(row["amount"]) for row in profit_rows), Decimal("0"))
+        source_rows = list(profit_rows)
+        if goal.metric == "net_profit":
+            actual = net_profit
+        elif goal.metric == "cash_balance":
+            actual = sum((Decimal(item.amount) for item in balances), Decimal("0"))
+            source_ids = tuple(sorted(item.source_id for item in balances))
+        else:
+            investment = sum((abs(Decimal(item.amount)) for item in balances), Decimal("0"))
+            if investment == 0:
+                raise PlanningError("ROI cannot be calculated with zero invested capital.")
+            actual = (net_profit / investment * Decimal("100")).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP)
+            source_ids = tuple(sorted({row["source_id"] for row in profit_rows} |
+                                      {item.source_id for item in balances}))
+
+        target = Decimal(goal.target)
+        progress = ((actual / target * Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    if target > 0 else None)
+        if goal.metric == "net_profit":
+            source_ids = tuple(sorted({row["source_id"] for row in source_rows}))
+        result = _freeze({
+            "goal_id": goal.goal_id, "goal_revision": goal.revision, "name": goal.name,
+            "metric": goal.metric, "unit": goal.unit, "target": goal.target,
+            "actual": _format(actual), "variance": _format(actual - target),
+            "gap_to_target": _format(max(target - actual, Decimal("0"))),
+            "progress_percent": _format(progress) if progress is not None else None,
+            "target_met": actual >= target, "period_start": goal.period_start.isoformat(),
+            "period_end": goal.period_end.isoformat(), "basis": report.basis,
+            "generation": report.generation, "book_hash": report.book_hash,
+            "source_ids": source_ids,
+        })
+        self._goal_evaluations[cache_key] = result
+        return result
 
     def benchmarks(self, *, metric=None):
         if metric is not None and (not isinstance(metric, str) or not metric.strip()):

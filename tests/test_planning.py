@@ -2,10 +2,129 @@ import unittest
 from datetime import date
 from types import MappingProxyType
 
-from aera.planning import PlanningBook, PlanningError
+from aera.planning import AccountBalanceObservation, PlanningBook, PlanningError
+from aera.reports import ReportEngine, SourcePosting
 
 
 class PlanningTests(unittest.TestCase):
+    def test_overhead_allocation_uses_versioned_drivers_and_reconciles_exactly(self):
+        from aera.planning import OverheadAllocationBook
+        book = OverheadAllocationBook()
+        book.define_pool("rent", "Facility rent", "100.00", "rent-bill")
+        plan = book.define_driver("rent", "labor_hours", {"job-a": "1", "job-b": "2"},
+                                  "hours-review-1")
+        result = book.allocate("rent", period_start=date(2026, 1, 1), period_end=date(2026, 1, 31),
+                               run_id="run-1", targets={"job-a": "hour", "job-b": "hour"})
+        self.assertEqual(plan.version, 1)
+        self.assertEqual(result["allocations"]["job-a"], "33.33")
+        self.assertEqual(result["allocations"]["job-b"], "66.67")
+        self.assertEqual(result["allocated_total"], result["pool_amount"])
+        self.assertEqual(result["source_ids"], ("hours-review-1", "rent-bill"))
+        self.assertEqual(result["target_units"]["job-a"], "hour")
+        revised = book.define_driver("rent", "labor_hours", {"job-a": "3", "job-b": "1"},
+                                     "hours-review-2")
+        self.assertEqual(revised.version, 2)
+        second = book.allocate("rent", period_start=date(2026, 1, 1),
+                                period_end=date(2026, 1, 31), run_id="run-2",
+                                targets={"job-a": "hour", "job-b": "hour"})
+        self.assertEqual(second["allocations"], {"job-a": "75.00", "job-b": "25.00"})
+        with self.assertRaises(PlanningError):
+            book.reverse("run-1", "reverse-1", "hours-review-1")
+        reversal = book.reverse("run-1", "reverse-1", "reversal-review-1")
+        self.assertEqual(reversal["reverses_run_id"], "run-1")
+        self.assertEqual(reversal["allocated_total"], "-100.00")
+        with self.assertRaises(PlanningError):
+            book.reverse("run-1", "reverse-again", "reversal-review-2")
+
+    def test_overhead_allocation_rejects_incomplete_and_invalid_inputs(self):
+        from aera.planning import OverheadAllocationBook
+        book = OverheadAllocationBook()
+        book.define_pool("utilities", "Utilities", "10.00", "utility-bill")
+        book.define_driver("utilities", "units", {"product-a": "1"}, "units-review")
+        with self.assertRaises(PlanningError):
+            book.allocate("utilities", period_start=date(2026, 2, 1), period_end=date(2026, 1, 1),
+                          run_id="invalid", targets={"product-a": "item"})
+        with self.assertRaises(PlanningError):
+            book.define_driver("utilities", "items", {"product-a": "1"}, "another-review")
+        with self.assertRaises(PlanningError):
+            book.allocate("utilities", period_start=date(2026, 1, 1), period_end=date(2026, 1, 31),
+                          run_id="missing-target", targets={"product-b": "item"})
+
+    def test_financial_goals_measure_profit_cash_and_roi_from_report_sources(self):
+        report = ReportEngine().build((
+            SourcePosting("cash", "ASSET", "200.00", date(2026, 1, 1), "opening-cash", "accrual"),
+            SourcePosting("capital", "EQUITY", "-200.00", date(2026, 1, 1), "opening-capital", "accrual"),
+            SourcePosting("sales", "INCOME", "-100.00", date(2026, 1, 2), "sale-1", "accrual"),
+            SourcePosting("supplies", "EXPENSE", "40.00", date(2026, 1, 3), "bill-1", "accrual"),
+        ), basis="accrual", generation=3, book_hash="a" * 64,
+            period_start=date(2026, 1, 1), period_end=date(2026, 1, 31))
+        book = PlanningBook()
+        book.define_goal("profit-q1", "Profit target", "net_profit", "50.00",
+                         date(2026, 1, 1), date(2026, 1, 31))
+        book.define_goal("cash-floor", "Cash floor", "cash_balance", "180.00",
+                         date(2026, 1, 1), date(2026, 1, 31), account_ids=("cash",))
+        book.define_goal("roi-target", "ROI target", "roi", "25.00",
+                         date(2026, 1, 1), date(2026, 1, 31), account_ids=("capital",))
+
+        profit = book.evaluate_goal("profit-q1", report)
+        cash = book.evaluate_goal("cash-floor", report, account_balances=(
+            AccountBalanceObservation("cash", "205.00", date(2026, 1, 31), "statement-1"),))
+        roi = book.evaluate_goal("roi-target", report, account_balances=(
+            AccountBalanceObservation("capital", "-200.00", date(2026, 1, 31), "capital-statement"),))
+
+        self.assertEqual(profit["actual"], "60.00")
+        self.assertEqual(profit["progress_percent"], "120.00")
+        self.assertTrue(profit["target_met"])
+        self.assertEqual(cash["actual"], "205.00")
+        self.assertEqual(cash["source_ids"], ("statement-1",))
+        self.assertEqual(roi["actual"], "30.00")
+        self.assertEqual(roi["unit"], "percent")
+        self.assertEqual(roi["source_ids"], ("bill-1", "capital-statement", "sale-1"))
+        self.assertIsInstance(roi, MappingProxyType)
+        self.assertIs(book.evaluate_goal("roi-target", report, account_balances=(
+            AccountBalanceObservation("capital", "-200.00", date(2026, 1, 31), "capital-statement"),)), roi)
+
+    def test_cash_goal_requires_one_period_end_observation_per_account(self):
+        report = ReportEngine().build((
+            SourcePosting("sales", "INCOME", "-10", date(2026, 1, 2), "sale", "accrual"),
+        ), basis="accrual", generation=1, book_hash="b" * 64,
+            period_start=date(2026, 1, 1), period_end=date(2026, 1, 31))
+        book = PlanningBook()
+        book.define_goal("cash", "Cash", "cash_balance", "100", date(2026, 1, 1),
+                         date(2026, 1, 31), account_ids=("checking", "savings"))
+        checking = AccountBalanceObservation("checking", "75", date(2026, 1, 31), "stmt-checking")
+        with self.assertRaises(PlanningError):
+            book.evaluate_goal("cash", report)
+        with self.assertRaises(PlanningError):
+            book.evaluate_goal("cash", report, account_balances=(checking,))
+        wrong_date = AccountBalanceObservation("savings", "50", date(2026, 1, 30), "stmt-savings")
+        with self.assertRaises(PlanningError):
+            book.evaluate_goal("cash", report, account_balances=(checking, wrong_date))
+        savings = AccountBalanceObservation("savings", "50", date(2026, 1, 31), "stmt-savings")
+        result = book.evaluate_goal("cash", report, account_balances=(checking, savings))
+        self.assertEqual(result["actual"], "125")
+        self.assertEqual(result["source_ids"], ("stmt-checking", "stmt-savings"))
+        self.assertTrue(result["target_met"])
+        changed = AccountBalanceObservation("savings", "20", date(2026, 1, 31), "stmt-savings-new")
+        self.assertIsNot(book.evaluate_goal("cash", report, account_balances=(checking, changed)), result)
+
+    def test_goal_revisions_are_versioned_and_zero_investment_roi_fails(self):
+        report = ReportEngine().build((
+            SourcePosting("sales", "INCOME", "-10", date(2026, 1, 2), "sale", "accrual"),
+            SourcePosting("capital", "EQUITY", "0", date(2026, 1, 2), "investment", "accrual"),
+        ), basis="accrual", generation=1, book_hash="c" * 64,
+            period_start=date(2026, 1, 1), period_end=date(2026, 1, 31))
+        book = PlanningBook()
+        book.define_goal("roi", "ROI", "roi", "20", date(2026, 1, 1), date(2026, 1, 31),
+                         account_ids=("capital",))
+        with self.assertRaises(PlanningError):
+            book.evaluate_goal("roi", report, account_balances=(
+                AccountBalanceObservation("capital", "0", date(2026, 1, 31), "capital-zero"),))
+        revised = book.revise_goal("roi", target="30", name="Revised ROI")
+        self.assertEqual(revised.revision, 2)
+        self.assertEqual(len(book.goal_history), 2)
+        self.assertEqual(book.goals[0], revised)
+
     def test_customer_profitability_is_source_backed_and_exact(self):
         book = PlanningBook()
         book.add("r1", "customer-1", "customer_revenue", "125.50", date(2026, 1, 1), "source-1")
