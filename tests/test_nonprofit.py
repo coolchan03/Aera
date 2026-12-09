@@ -114,3 +114,18 @@ class NonprofitTests(unittest.TestCase):
         with self.assertRaises(NonprofitError):
             book.record_expense("expense-1", "program", "50.00", date(2026, 1, 31), "expense-source",
                                 function="program", purpose="community meals", grant_id="grant-1")
+    def test_in_kind_asset_use_tracks_functional_cost_without_increasing_cash(self):
+        book = FundAccountingBook()
+        book.define_fund("general", "General fund", None, "fund-source")
+        book.record_gift("gift-kind", "donor-1", "general", "200.00", date(2026, 2, 1),
+                         "inkind-source", kind="in_kind")
+        self.assertEqual(book.fund_balance("general"), "0")
+        self.assertEqual(book.record_in_kind_use("use-1", "gift-kind", "75.00", date(2026, 2, 5),
+                                                 "use-source", function="program", purpose="community meals"),
+                         "125.00")
+        summary = book.functional_expense_summary(date(2026, 2, 1), date(2026, 2, 28))
+        self.assertEqual(summary["by_function"]["program"], "75.00")
+        self.assertEqual(summary["source_ids"], ("use-source",))
+        with self.assertRaises(NonprofitError):
+            book.record_in_kind_use("use-over", "gift-kind", "126.00", date(2026, 2, 6),
+                                    "use-over-source", function="program", purpose="community meals")

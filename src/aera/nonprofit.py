@@ -37,6 +37,7 @@ class FundAccountingBook:
         self._pledge_receipts = {}
         self._grants = {}
         self._expenses = {}
+        self._in_kind_uses = {}
         self._sources = set()
         self._acknowledgements = set()
 
@@ -223,6 +224,33 @@ class FundAccountingBook:
             result["grant_balance"] = _format(grant["amount"] - spent - value)
         return MappingProxyType(result)
 
+    def record_in_kind_use(self, use_id, gift_id, amount, used_on, source_id, *, function, purpose):
+        values = (use_id, gift_id, source_id, function, purpose)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise NonprofitError("In-kind use, gift, source, function, and purpose are required.")
+        key, gift_key, source, function_key, purpose_key = (value.strip() for value in values)
+        if key in self._in_kind_uses or source in self._sources or gift_key not in self._gifts:
+            raise NonprofitError("In-kind use, source, or gift identity is invalid or already recorded.")
+        if type(used_on) is not date or function_key not in self._FUNCTIONS:
+            raise NonprofitError("In-kind use date or functional category is unsupported.")
+        gift = self._gifts[gift_key]
+        if gift["kind"] != "in_kind" or used_on < gift["received_on"]:
+            raise NonprofitError("Use must reference an available in-kind gift and cannot predate it.")
+        restriction = self._funds[gift["fund_id"]]["restriction_purpose"]
+        if restriction is not None and purpose_key != restriction:
+            raise NonprofitError("Use purpose does not satisfy this fund's restriction.")
+        value = _amount(amount, "In-kind use amount", positive=True)
+        used_total = sum((item["amount"] for item in self._in_kind_uses.values()
+                          if item["gift_id"] == gift_key), Decimal("0"))
+        if used_total + value > gift["amount"]:
+            raise NonprofitError("In-kind use cannot exceed the remaining gift value.")
+        use = {"use_id": key, "gift_id": gift_key, "fund_id": gift["fund_id"],
+               "amount": value, "used_on": used_on, "source_id": source,
+               "function": function_key, "purpose": purpose_key}
+        self._in_kind_uses[key] = use
+        self._sources.add(source)
+        return _format(gift["amount"] - used_total - value)
+
     def fund_balance(self, fund_id, *, as_of=None):
         key = fund_id.strip() if isinstance(fund_id, str) else fund_id
         if not isinstance(key, str) or key not in self._funds:
@@ -277,6 +305,14 @@ class FundAccountingBook:
             fund = by_fund.setdefault(expense["fund_id"], {key: Decimal("0") for key in totals})
             fund[function] += expense["amount"]
             sources.append(expense["source_id"])
+        for use in self._in_kind_uses.values():
+            if not period_start <= use["used_on"] <= period_end:
+                continue
+            function = use["function"]
+            totals[function] += use["amount"]
+            fund = by_fund.setdefault(use["fund_id"], {key: Decimal("0") for key in totals})
+            fund[function] += use["amount"]
+            sources.append(use["source_id"])
         return MappingProxyType({
             "period_start": period_start.isoformat(),
             "period_end": period_end.isoformat(),
