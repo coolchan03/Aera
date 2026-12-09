@@ -339,7 +339,8 @@ class SalesTaxBook:
                        exemption_source_id=(certificate.source_id if certificate else None),
                        customer_id=(customer_id.strip() if isinstance(customer_id, str) else None))
 
-    def assign_item_tax_code(self, item_id, code_id, effective_on, *, source_id):
+    def assign_item_tax_code(self, item_id, code_id, effective_on, *, source_id,
+                             inventory_book=None):
         values = (item_id, code_id, source_id)
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise TaxRuleError("Item, tax code, and assignment source IDs are required.")
@@ -355,6 +356,15 @@ class SalesTaxBook:
             raise TaxRuleError("Item already has a tax-code assignment for this effective date.")
         if source_key in self._sources:
             raise TaxRuleError("Tax source ID was already recorded.")
+        if inventory_book is not None:
+            from .inventory import InventoryBook
+            if not isinstance(inventory_book, InventoryBook):
+                raise TaxRuleError("Inventory catalog must use InventoryBook.")
+            try:
+                inventory_book.assign_tax_code(item_key, code_key, effective_on,
+                                               source_id=source_key)
+            except ValueError as error:
+                raise TaxRuleError("Inventory item tax assignment could not be retained.") from error
         assignment = ItemTaxCodeAssignment(item_key, code_key, effective_on, source_key)
         self._item_tax_assignments.setdefault(item_key, []).append(assignment)
         self._item_tax_assignments[item_key].sort(key=lambda item: item.effective_on)

@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-09 inventory catalog sales-tax assignments
 
-Inventory items now retain sourced, effective-dated tax-code assignments in the integrity-checked SQLite catalog, with active-date lookup and duplicate-source/date rejection. Taxed invoices can opt into a consistency check that requires each catalog assignment to match the effective assignment and source in the sales-tax book before creating invoice or filing activity. Focused inventory and AR/AP suites pass **90 tests**; full regression passes **814 tests with one native GnuCash acceptance test skipped**. The cross-book check is optional pending normal workflow integration; tax-code/jurisdiction validation from authoritative setup, jurisdiction return maps, tax persistence, native ledger tie-out and e-filing remain open.
+Inventory items now retain sourced, effective-dated tax-code assignments in the integrity-checked SQLite catalog, with active-date lookup and duplicate-source/date rejection. `SalesTaxBook.assign_item_tax_code` can validate and save the same assignment into an `InventoryBook`; taxed invoices can require the catalog entry to match before creating invoice or filing activity. Focused inventory, sales-tax and AR/AP suites pass **124 tests**; full regression passes **815 tests with one native GnuCash acceptance test skipped**. Invoice enforcement remains opt-in pending workflow adoption; tax-code/jurisdiction validation from authoritative setup, jurisdiction return maps, tax persistence, native ledger tie-out and e-filing remain open.
 
 ## 2026-12-09 durable AP approval reminder queue
 

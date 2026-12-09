@@ -245,14 +245,19 @@ class ArApTests(unittest.TestCase):
 
         matching_inventory = InventoryBook()
         matching_inventory.add_item("item-1", "Widget")
-        matching_inventory.assign_tax_code("item-1", "standard-goods", date(2026, 1, 1),
-                                           source_id="item-tax-source")
+        matching_tax_book = SalesTaxBook()
+        matching_tax_book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source-2")
+        matching_tax_book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                                       effective_on=date(2026, 1, 1), source_id="code-source-2")
+        matching_tax_book.assign_item_tax_code(
+            "item-1", "standard-goods", date(2026, 1, 1),
+            source_id="item-tax-source-2", inventory_book=matching_inventory)
         matched_invoice = ar.add_taxed_invoice(
             "INV-CATALOG-TAX-MATCH", "customer-1", date(2026, 6, 10), "2026-06",
-            tax_book, lines, source_id="invoice-source-match",
+            matching_tax_book, lines, source_id="invoice-source-match",
             inventory_book=matching_inventory)
         self.assertEqual(matched_invoice.lines[0]["tax_code_id"], "standard-goods")
-        self.assertEqual(len(tax_book.activities), 1)
+        self.assertEqual(len(matching_tax_book.activities), 1)
 
     def test_taxed_invoice_rolls_back_document_and_tax_rows_if_batch_recording_fails(self):
         tax_book = SalesTaxBook()

@@ -128,6 +128,33 @@ class SalesTaxTests(unittest.TestCase):
             book.assign_item_tax_code("item-1", "standard-goods", date(2026, 3, 1),
                                       source_id="duplicate-assignment")
 
+    def test_item_tax_assignment_updates_durable_inventory_catalog_only_after_tax_validation(self):
+        import tempfile
+        from aera.inventory import InventoryBook, SQLiteInventoryStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            inventory = InventoryBook(
+                store=SQLiteInventoryStore(f"{directory}/inventory.sqlite"), create=True)
+            inventory.add_item("item-1", "Widget")
+            book = SalesTaxBook()
+            book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+            book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                              effective_on=date(2026, 1, 1), source_id="code-source")
+
+            with self.assertRaises(TaxRuleError):
+                book.assign_item_tax_code("item-1", "missing-code", date(2026, 2, 1),
+                                          source_id="assignment-source",
+                                          inventory_book=inventory)
+            self.assertIsNone(inventory.tax_code_assignment("item-1", date(2026, 2, 1)))
+
+            book.assign_item_tax_code("item-1", "standard-goods", date(2026, 2, 1),
+                                      source_id="assignment-source", inventory_book=inventory)
+            reopened = InventoryBook(store=SQLiteInventoryStore(f"{directory}/inventory.sqlite"))
+            self.assertEqual(reopened.tax_code_assignment("item-1", date(2026, 2, 1))["code_id"],
+                             "standard-goods")
+            self.assertEqual(book.calculate_item_tax(
+                "item-1", "100.00", date(2026, 2, 1)).tax_code_id, "standard-goods")
+
     def test_sourced_filing_calendar_calculates_monthly_due_dates_and_package_provenance(self):
         book = SalesTaxBook()
         book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
