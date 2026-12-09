@@ -70,6 +70,7 @@ def parser():
     create.add_argument("--encryption-password", help="Encrypt the company file with this password.")
     listing = actions.add_parser("list", help="List .aera company metadata in a directory.")
     listing.add_argument("directory")
+    listing.add_argument("--encryption-password")
     backup_create = actions.add_parser("backup-create", help="Create an encrypted company backup.")
     backup_create.add_argument("path")
     backup_create.add_argument("backup_path")
@@ -167,7 +168,7 @@ def main(argv=None):
         if args.action == "templates":
             result = {name: [asdict(a) for a in accounts] for name, accounts in TEMPLATES.items()}
         elif args.action == "list":
-            result = list_companies(args.directory)
+            result = list_companies(args.directory, encryption_password=args.encryption_password)
         elif args.action == "backup-create":
             source = CompanyStore(company_path(args.path))
             envelope = source.create_backup(args.password, record_audit=False)

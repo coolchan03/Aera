@@ -1,7 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from aera.company import CompanyService, validate_profile, company_path
+from aera.company import CompanyService, list_companies, validate_profile, company_path
 from aera.engine import GnuCashEngine, NativeRuntimeUnavailable
 from aera.templates import TEMPLATES
 
@@ -63,6 +63,17 @@ class CompanyTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 CompanyService(NeverCalledEngine()).create(target, name="Synthetic")
             self.assertEqual(target.read_bytes(), b"existing synthetic content")
+
+    def test_company_listing_can_read_encrypted_files_with_password(self):
+        root = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="company-listing-", dir=root) as folder:
+            target = Path(folder) / "Encrypted.aera"
+            CompanyStore.create(target, {"company_id": "11111111-1111-4111-8111-111111111111",
+                                         "name": "Encrypted"}, b"native",
+                                encryption_password="company password")
+            self.assertIn("error", list_companies(folder)[0])
+            listed = list_companies(folder, encryption_password="company password")
+            self.assertEqual(listed[0]["metadata"]["name"], "Encrypted")
 
 
 from contextlib import redirect_stderr, redirect_stdout

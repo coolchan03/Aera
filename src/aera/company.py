@@ -235,7 +235,7 @@ class CompanyService:
                              draft_id=draft_id, draft_revision=draft_revision,
                              permissions=permissions, company_id=snapshot.metadata["company_id"])
 
-def list_companies(directory):
+def list_companies(directory, *, encryption_password=None):
     folder = Path(directory)
     if not folder.is_dir():
         raise FileNotFoundError(folder)
@@ -243,7 +243,7 @@ def list_companies(directory):
     for path in sorted(folder.iterdir(), key=lambda p: p.name.casefold()):
         if path.is_file() and path.suffix.lower() == ".aera":
             try:
-                snapshot = CompanyStore(company_path(path)).read()
+                snapshot = CompanyStore(company_path(path), encryption_password).read()
                 companies.append({"path": str(path.absolute()), "metadata": snapshot.metadata,
                                   "generation": snapshot.generation,
                                   "closed_through": snapshot.closed_through.isoformat()
