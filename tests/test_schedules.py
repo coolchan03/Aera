@@ -120,6 +120,29 @@ class ScheduleTests(unittest.TestCase):
                             kind="reversal", amount="5.00", source_id="reverse-1",
                             reverses_entry_id="release-1")
 
+    def test_entry_batch_is_atomic(self):
+        schedule = PrepaidSchedule("prepaid-1", "10.00")
+        with self.assertRaises(ScheduleError):
+            schedule.record_batch((
+                {"entry_id": "release-1", "entry_date": date(2026, 1, 1),
+                 "kind": "release", "amount": "5.00", "source_id": "source-1"},
+                {"entry_id": "release-2", "entry_date": date(2026, 1, 2),
+                 "kind": "release", "amount": "6.00", "source_id": "source-2"},
+            ))
+        self.assertEqual(schedule.balance, "10.00")
+        self.assertEqual(schedule.entries, ())
+
+    def test_entry_batch_returns_recorded_entries(self):
+        schedule = PrepaidSchedule("prepaid-1", "10.00")
+        entries = schedule.record_batch((
+            {"entry_id": "add-1", "entry_date": date(2026, 1, 1),
+             "kind": "addition", "amount": "5.00", "source_id": "source-1"},
+            {"entry_id": "release-1", "entry_date": date(2026, 1, 2),
+             "kind": "release", "amount": "3.00", "source_id": "source-2"},
+        ))
+        self.assertEqual(tuple(entry.entry_id for entry in entries), ("add-1", "release-1"))
+        self.assertEqual(schedule.balance, "12.00")
+
 
 if __name__ == "__main__":
     unittest.main()

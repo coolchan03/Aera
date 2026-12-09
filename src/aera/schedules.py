@@ -106,6 +106,32 @@ class PrepaidSchedule:
                                           "amount": entry.amount, "source_id": entry.source_id})
         return entry
 
+    def record_batch(self, entries):
+        """Record multiple schedule entries atomically as one reviewed batch."""
+        if not isinstance(entries, (tuple, list)) or not entries:
+            raise ScheduleError("A nonempty schedule entry batch is required.")
+        allowed = {"entry_id", "entry_date", "kind", "amount", "source_id", "run_id",
+                   "reverses_entry_id"}
+        original_balance = self._balance
+        original_entries = dict(self._entries)
+        original_sources = set(self._sources)
+        original_runs = set(self._release_runs)
+        original_history = list(self._release_history)
+        try:
+            recorded = []
+            for values in entries:
+                if not isinstance(values, dict) or set(values) - allowed:
+                    raise ScheduleError("Schedule batch entry fields are invalid.")
+                recorded.append(self.record(**values))
+        except Exception:
+            self._balance = original_balance
+            self._entries = original_entries
+            self._sources = original_sources
+            self._release_runs = original_runs
+            self._release_history = original_history
+            raise
+        return tuple(recorded)
+
     def balance_as_of(self, as_of):
         if not isinstance(as_of, date):
             raise ScheduleError("Balance date is required.")
