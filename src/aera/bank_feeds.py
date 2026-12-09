@@ -191,15 +191,20 @@ class BankFeedBook:
             raise BankFeedError("A feed adapter must declare a provider.")
         if permissions is not None:
             permissions.authorize("manage_bank_feed", company_id=company_id)
+        if not isinstance(account_id, str) or not account_id.strip():
+            raise BankFeedError("A provider account ID is required.")
+        provider_key, account_key = provider.strip(), account_id.strip()
+        if self._consents.get((provider_key, account_key)) != self._consent(consent_id):
+            raise BankFeedError("A matching feed consent is required.")
         if not isinstance(credential, str) or not credential.strip():
             raise BankFeedError("An adapter credential is required.")
         fetch = getattr(adapter, "fetch", None)
         if not callable(fetch):
             raise BankFeedError("A feed adapter must provide fetch().")
-        result = fetch(account_id=account_id, credential=credential)
+        result = fetch(account_id=account_key, credential=credential)
         if not isinstance(result, dict) or set(result) != {"sync_id", "transactions"}:
             raise BankFeedError("An adapter must return sync_id and transactions.")
-        return self.sync(provider=provider, account_id=account_id, consent_id=consent_id,
+        return self.sync(provider=provider_key, account_id=account_key, consent_id=consent_id,
                          sync_id=result["sync_id"], transactions=result["transactions"],
                          permissions=permissions, company_id=company_id)
 

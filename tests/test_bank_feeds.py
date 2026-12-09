@@ -77,6 +77,22 @@ class BankFeedTests(unittest.TestCase):
                               company_id="company-1")
         self.assertFalse(adapter.called)
 
+    def test_adapter_sync_requires_consent_before_fetching(self):
+        class Adapter:
+            provider = "simplefin"
+            called = False
+
+            def fetch(self, *, account_id, credential):
+                self.called = True
+                return {"sync_id": "sync-1", "transactions": ()}
+
+        adapter = Adapter()
+        book = BankFeedBook()
+        with self.assertRaises(BankFeedError):
+            book.sync_adapter(adapter, account_id="bank-1", consent_id="missing",
+                              credential="secret-token")
+        self.assertFalse(adapter.called)
+
     def test_identical_sync_retry_is_idempotent(self):
         book = BankFeedBook()
         transactions = ({"id": "txn-1", "amount": "10.00"},)
