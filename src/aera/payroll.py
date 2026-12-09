@@ -772,3 +772,51 @@ class PayrollCalculator:
                              MappingProxyType({k: _format(v) for k, v in deduction_values.items()}),
                              MappingProxyType({k: _format(v) for k, v in liability_values.items()}),
                              _format(gross_value - total_deductions), rule_id.strip())
+
+
+def issue_payroll_checks(run_book, check_book, checks):
+    """Issue approved payroll checks and record their payments as one operation.
+
+    Each input contains only run/check identity and actor fields; payee and amount
+    are derived from the approved payroll run so they cannot be overridden here.
+    """
+    from .checks import CheckBook, CheckError
+
+    if not isinstance(run_book, PayrollRunBook) or not isinstance(check_book, CheckBook):
+        raise PayrollError("Payroll and check books are required.")
+    if not isinstance(checks, (tuple, list)) or not checks:
+        raise PayrollError("A nonempty payroll check batch is required.")
+    allowed = {"run_id", "number", "source_id", "actor_id"}
+    prepared = []
+    payments = []
+    seen_runs = set()
+    existing_payments = {payment.run_id for payment in run_book.payments}
+    for item in checks:
+        if not isinstance(item, dict) or set(item) != allowed:
+            raise PayrollError("Payroll check fields are invalid.")
+        run_id, number, source_id, actor_id = (item[key] for key in
+                                                ("run_id", "number", "source_id", "actor_id"))
+        if any(not isinstance(value, str) or not value.strip()
+               for value in (run_id, number, source_id, actor_id)):
+            raise PayrollError("Payroll run, check number, source, and actor are required.")
+        run = run_book.get(run_id)
+        if run.status != "approved":
+            raise PayrollError("Only approved payroll runs can issue checks.")
+        if run.run_id in seen_runs or run.run_id in existing_payments:
+            raise PayrollError("Each unpaid payroll run may appear once in a check batch.")
+        seen_runs.add(run.run_id)
+        prepared.append({"number": number.strip(), "payee_id": run.employee_id,
+                         "amount": run.net, "source_id": source_id.strip(),
+                         "actor_id": actor_id.strip()})
+        payments.append({"run_id": run.run_id, "amount": run.net,
+                         "source_id": source_id.strip()})
+    recorded_payments = []
+
+    def record_linked_payments(_issued_checks):
+        recorded_payments.extend(run_book.record_payment_batch(payments))
+
+    try:
+        issued = check_book.issue_batch(prepared, on_issued=record_linked_payments)
+    except CheckError as error:
+        raise PayrollError(str(error)) from error
+    return issued, tuple(recorded_payments)

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 payroll check issue and payment linkage
+
+Approved payroll runs can now be paid through a check batch that derives employee payee and exact net amount from each run, then records the corresponding payroll payment with the same source evidence. Check issuance and payroll payment recording are coordinated as one in-memory operation; if payment recording fails partway, both batch books roll back. This adds backend check-register linkage, not physical check layout/printing or native ledger journal posting. Focused payroll/check verification passes **51 tests**; full discovery verification passes **629 tests with one native GnuCash acceptance check skipped**. The preserved GnuCash toolchain evidence file remains untouched and uncommitted.
+
 ## 2026-12-09 financial goals and overhead allocation
 
 Added versioned user-defined net-profit, minimum cash-balance, and ROI goals with source-linked evaluations. Cash goals require one dated external balance observation per configured account on the goal period end; report-period ledger movements are not misrepresented as closing bank balances. Added reviewed overhead pools and versioned labor-hour, unit, revenue, or project-usage allocation drivers; deterministic cent rounding reconciles each allocation exactly to its source pool, and reviewed reversals are one-time and source-linked. These are planning/management-accounting records and do not yet post journal adjustments or integrate with project/time/inventory source workflows. Focused planning verification passes **9 tests**; full discovery verification passes **627 tests with one native GnuCash acceptance gate skipped**. The generated `evidence/gnucash/toolchain-bootstrap.json` remains preserved and uncommitted.

@@ -45,10 +45,12 @@ class CheckBook:
         self._sources.add(source)
         return MappingProxyType(dict(record))
 
-    def issue_batch(self, checks):
-        """Issue multiple checks atomically as one check run."""
+    def issue_batch(self, checks, *, on_issued=None):
+        """Issue a check batch, optionally committing a linked record atomically."""
         if not isinstance(checks, (tuple, list)) or not checks:
             raise CheckError("A nonempty check batch is required.")
+        if on_issued is not None and not callable(on_issued):
+            raise CheckError("Check batch commit callback must be callable.")
         allowed = {"number", "payee_id", "amount", "source_id", "actor_id"}
         original_checks = dict(self._checks)
         original_reprints = dict(self._reprints)
@@ -61,6 +63,8 @@ class CheckBook:
                     raise CheckError("Check batch fields are invalid.")
                 issued.append(self.issue(values["number"], values["payee_id"], values["amount"],
                                          values["source_id"], values["actor_id"]))
+            if on_issued is not None:
+                on_issued(tuple(issued))
         except Exception:
             self._checks = original_checks
             self._reprints = original_reprints

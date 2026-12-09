@@ -3,10 +3,45 @@ from datetime import date
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
-                          StatutoryCoverageBook, PayrollTaxRuleBook)
+                          StatutoryCoverageBook, PayrollTaxRuleBook,
+                          issue_payroll_checks)
+from aera.checks import CheckBook
 
 
 class PayrollTests(unittest.TestCase):
+    def test_payroll_check_issue_and_payment_are_one_reviewed_operation(self):
+        runs, checks = PayrollRunBook(), CheckBook()
+        runs.record("run-1", "employee-1", "100.00", "80.00", "rule-1")
+        runs.approve("run-1", "payroll-approver")
+        issued, payments = issue_payroll_checks(runs, checks, ({
+            "run_id": "run-1", "number": "1001", "source_id": "check-source-1",
+            "actor_id": "payroll-approver"},))
+        self.assertEqual(issued[0]["payee_id"], "employee-1")
+        self.assertEqual(issued[0]["amount"], "80.00")
+        self.assertEqual(payments[0].amount, "80.00")
+        self.assertEqual(runs.payments, payments)
+        self.assertEqual(checks.checks()[0]["number"], "1001")
+        with self.assertRaises(PayrollError):
+            issue_payroll_checks(runs, checks, ({
+                "run_id": "run-1", "number": "1002", "source_id": "check-source-2",
+                "actor_id": "payroll-approver"},))
+
+    def test_payroll_check_batch_failure_leaves_checks_and_payments_unchanged(self):
+        runs, checks = PayrollRunBook(), CheckBook()
+        runs.record("run-1", "employee-1", "100.00", "80.00", "rule-1")
+        runs.approve("run-1", "approver")
+        runs.record("run-2", "employee-2", "90.00", "70.00", "rule-1",
+                    source_id="check-source-2")
+        runs.approve("run-2", "approver")
+        with self.assertRaises(PayrollError):
+            issue_payroll_checks(runs, checks, (
+                {"run_id": "run-1", "number": "1001", "source_id": "check-source-1",
+                 "actor_id": "approver"},
+                {"run_id": "run-2", "number": "1002", "source_id": "check-source-2",
+                 "actor_id": "approver"},))
+        self.assertEqual(checks.checks(), ())
+        self.assertEqual(runs.payments, ())
+
     def test_correction_requires_reversing_original_payments_and_liabilities(self):
         book = PayrollRunBook()
         book.record("run-old", "employee-1", "100.00", "80.00", "rule-old")
