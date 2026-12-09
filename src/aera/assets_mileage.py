@@ -95,7 +95,7 @@ class AssetRegister:
 
     @property
     def depreciation_history(self):
-        return tuple(dict(record) for record in self._depreciation_history)
+        return tuple(MappingProxyType(dict(record)) for record in self._depreciation_history)
 
     def _sources(self, values):
         if not isinstance(values, (tuple, list)):
@@ -232,7 +232,8 @@ class AssetRegister:
 
     @property
     def disposals(self):
-        return tuple(dict(self._disposals[key]) for key in sorted(self._disposals))
+        return tuple(MappingProxyType(dict(self._disposals[key]))
+                     for key in sorted(self._disposals))
 
 
 @dataclass(frozen=True)

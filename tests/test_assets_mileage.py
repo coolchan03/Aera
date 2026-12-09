@@ -301,6 +301,23 @@ class AssetMileageTests(unittest.TestCase):
                 classification_reason=None, cost="100.00", business_use_percent="100",
                 source_record_ids=("invoice-1",))
 
+    def test_asset_histories_are_immutable(self):
+        register = AssetRegister()
+        asset = register.add_asset(
+            asset_id=str(uuid4()), acquisition_date=date(2026, 1, 1),
+            placed_in_service_date=date(2026, 1, 1), depreciable=True,
+            classification_reason=None, cost="1200.00", business_use_percent="100",
+            source_record_ids=())
+        register.book_depreciation(asset.asset_id, date(2026, 1, 31), 12, "0.00")
+        register.dispose(asset.asset_id, date(2026, 12, 31), "1300.00", "600.00",
+                         source_record_ids=("disposal-source",))
+        with self.assertRaises(TypeError):
+            register.depreciation_history[0]["depreciation"] = "tampered"
+        with self.assertRaises(TypeError):
+            register.disposals[0]["gain_or_loss"] = "tampered"
+        self.assertEqual(register.depreciation_history[0]["depreciation"], "100.00")
+        self.assertEqual(register.disposals[0]["gain_or_loss"], "700.00")
+
 
 if __name__ == "__main__":
     unittest.main()
