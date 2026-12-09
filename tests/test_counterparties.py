@@ -66,6 +66,25 @@ class CounterpartyTests(unittest.TestCase):
         with self.assertRaises(CounterpartyError):
             book.amend_w9("vendor-1", "w9-source-2", "2026-05-31")
 
+    def test_w9_batch_is_atomic(self):
+        book = CounterpartyBook()
+        book.add("vendor-1", "Vendor One", "vendor")
+        book.add("vendor-2", "Vendor Two", "vendor")
+        with self.assertRaises(CounterpartyError):
+            book.record_w9_batch((
+                {"counterparty_id": "vendor-1", "source_id": "w9-source-1", "received_on": "2026-01-01"},
+                {"counterparty_id": "vendor-1", "source_id": "w9-source-2", "received_on": "2026-02-01"},
+            ))
+        self.assertFalse(book.is_1099_eligible("vendor-1"))
+        self.assertEqual(book.w9_history("vendor-1"), ())
+
+    def test_w9_batch_returns_recorded_evidence(self):
+        book = CounterpartyBook()
+        book.add("vendor-1", "Vendor One", "vendor")
+        records = book.record_w9_batch((
+            {"counterparty_id": "vendor-1", "source_id": "w9-source-1", "received_on": "2026-01-01"},))
+        self.assertEqual(records[0].w9_source_id, "w9-source-1")
+
 
 if __name__ == "__main__":
     unittest.main()

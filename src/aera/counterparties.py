@@ -60,6 +60,28 @@ class CounterpartyBook:
         self._w9_history[counterparty_key] = self._w9_history[counterparty_key] + (updated,)
         return updated
 
+    def record_w9_batch(self, records):
+        """Record multiple initial vendor W-9 records atomically."""
+        if not isinstance(records, (tuple, list)) or not records:
+            raise CounterpartyError("A nonempty W-9 batch is required.")
+        allowed = {"counterparty_id", "source_id", "received_on"}
+        original_records = dict(self._records)
+        original_sources = set(self._w9_sources)
+        original_history = dict(self._w9_history)
+        try:
+            recorded = []
+            for values in records:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise CounterpartyError("W-9 batch fields are invalid.")
+                recorded.append(self.record_w9(values["counterparty_id"], values["source_id"],
+                                               values["received_on"]))
+        except Exception:
+            self._records = original_records
+            self._w9_sources = original_sources
+            self._w9_history = original_history
+            raise
+        return tuple(recorded)
+
     def amend_w9(self, counterparty_id, source_id, received_on):
         counterparty_key = counterparty_id.strip() if isinstance(counterparty_id, str) else counterparty_id
         record = self._records.get(counterparty_key)
