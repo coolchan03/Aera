@@ -256,8 +256,6 @@ class BankFeedBook:
             if not isinstance(statement_source_id, str) or not statement_source_id.strip():
                 raise BankFeedError("Statement source ID must be a nonempty string.")
             source = statement_source_id.strip()
-            if source in self._statement_sources:
-                raise BankFeedError("Statement source ID has already been used.")
         if not isinstance(beginning_balance, str) or not isinstance(ending_balance, str):
             raise BankFeedError("Statement balances must be decimal strings.")
         try:
@@ -272,6 +270,8 @@ class BankFeedBook:
         prior_result = self._statement_results.get(statement_key)
         if prior_result is not None:
             return prior_result
+        if source is not None and source in self._statement_sources:
+            raise BankFeedError("Statement source ID has already been used.")
         total = start
         try:
             for transaction in sync.transactions:

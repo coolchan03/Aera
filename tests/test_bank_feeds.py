@@ -216,6 +216,8 @@ class BankFeedTests(unittest.TestCase):
         book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
         book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
                   sync_id="sync-1", transactions=())
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-2", transactions=())
         book.reconcile_statement(provider="synthetic", account_id="bank-1",
                                  consent_id="consent-1", sync_id="sync-1",
                                  beginning_balance="10", ending_balance="10",
@@ -223,7 +225,7 @@ class BankFeedTests(unittest.TestCase):
         self.assertEqual(book.statement_history[0]["statement_source_id"], "statement-1")
         with self.assertRaises(BankFeedError):
             book.reconcile_statement(provider="synthetic", account_id="bank-1",
-                                     consent_id="consent-1", sync_id="sync-1",
+                                     consent_id="consent-1", sync_id="sync-2",
                                      beginning_balance="10", ending_balance="10",
                                      statement_source_id=" statement-1 ")
 
@@ -237,6 +239,19 @@ class BankFeedTests(unittest.TestCase):
         first = book.reconcile_statement(**args)
         second = book.reconcile_statement(**{**args, "beginning_balance": "10.0",
                                              "ending_balance": "10.0"})
+        self.assertEqual(first, second)
+        self.assertEqual(len(book.statement_history), 1)
+
+    def test_statement_reconciliation_retry_is_idempotent_with_source_id(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="synthetic", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=())
+        args = dict(provider="synthetic", account_id="bank-1", consent_id="consent-1",
+                    sync_id="sync-1", beginning_balance="10", ending_balance="10",
+                    statement_source_id="statement-1")
+        first = book.reconcile_statement(**args)
+        second = book.reconcile_statement(**args)
         self.assertEqual(first, second)
         self.assertEqual(len(book.statement_history), 1)
 
