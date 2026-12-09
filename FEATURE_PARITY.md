@@ -297,7 +297,10 @@ production workflow and applicable acceptance gate are verified and recorded.
   documented adapter for the user's Project Atlas where its interface allows;
   permission-scoped tools, user-owned credentials, safe fallback and fully
   usable no-AI workflows. AI may prepare sourced proposals, but sensitive
-  accounting or filing actions require explicit human approval.
+  accounting or filing actions require explicit human approval. Partial local
+  MCP report/proposal boundary evidence: `PROGRESS.md`, 2026-12-09 local MCP
+  agent boundary; model invocation, host configuration, durable identity, and
+  production provider wiring remain open.
 - [ ] **INT-007** Schedule/recurring automation, notifications, email delivery,
   PDF generation, saved templates, support diagnostics and external app
   interoperability.

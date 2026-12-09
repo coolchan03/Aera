@@ -1,0 +1,122 @@
+import asyncio
+import json
+from datetime import date
+from pathlib import Path
+import tempfile
+import unittest
+
+from mcp import Client
+
+from aera.agent_tools import create_aera_mcp_server
+from aera.company import CompanyService
+from aera.engine import NativeResult
+from aera.models import AccountView, BookView
+from aera.permissions import Role, UserPermissions
+from aera.reports import ReportEngine
+
+
+class AgentToolTests(unittest.TestCase):
+    class Engine:
+        @staticmethod
+        def _book(company_id):
+            return BookView(company_id, "USD", 100, (
+                AccountView("a" * 32, company_id, "USD", 100, "ASSET"),
+                AccountView("b" * 32, company_id, "USD", 100, "INCOME"),
+            ))
+
+        def create(self, profile, _template):
+            return NativeResult(b"TEST-ONLY", self._book(profile.company_id))
+
+        def inspect(self, payload, metadata):
+            return NativeResult(payload, self._book(metadata["company_id"]))
+
+    def setUp(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        runtime.mkdir(exist_ok=True)
+        self.folder = tempfile.TemporaryDirectory(prefix="agent-tools-", dir=runtime)
+        self.path = Path(self.folder.name) / "Agent.aera"
+        self.service = CompanyService(self.Engine())
+        self.service.create(self.path, name="Agent Test Company")
+        snapshot, _ = self.service.inspect(self.path)
+        self.company_id = snapshot.metadata["company_id"]
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    @staticmethod
+    def tool_data(result):
+        if result.structured_content is not None:
+            return result.structured_content
+        return json.loads(result.content[0].text)
+
+    def test_mcp_server_exposes_scoped_reads_and_only_validated_proposals(self):
+        permissions = UserPermissions("agent-user", Role.BOOKKEEPER, (self.company_id,))
+
+        def report_provider(snapshot, native, _kind, start, end, basis):
+            return ReportEngine().build((), basis=basis, generation=snapshot.generation,
+                                        book_hash=snapshot.payload_hash,
+                                        period_start=start, period_end=end)
+
+        server = create_aera_mcp_server(
+            company_service=self.service, company_path=self.path, permissions=permissions,
+            report_provider=report_provider)
+
+        async def exercise():
+            async with Client(server, raise_exceptions=True) as client:
+                tools = await client.list_tools()
+                names = {tool.name for tool in tools.tools}
+                self.assertEqual(names, {"get_company_overview", "get_financial_report",
+                                         "validate_journal_proposal"})
+                overview = await client.call_tool("get_company_overview", {})
+                self.assertEqual(self.tool_data(overview)["company_id"], self.company_id)
+                report = await client.call_tool("get_financial_report", {
+                    "report_type": "trial_balance", "period_start": "2026-01-01",
+                    "period_end": "2026-01-31", "basis": "accrual"})
+                self.assertEqual(self.tool_data(report)["book_hash"], self.service.inspect(self.path)[0].payload_hash)
+                proposal = await client.call_tool("validate_journal_proposal", {
+                    "command": {"command_id": "33333333-3333-4333-8333-333333333333",
+                                "company_id": self.company_id,
+                                "posted_on": "2026-01-15", "currency": "USD",
+                                "description": "AI prepared draft",
+                                "splits": [{"account_id": "a" * 32, "value": "10.00"},
+                                           {"account_id": "b" * 32, "value": "-10.00"}]},
+                    "reason": "Categorize reviewed source transaction"})
+                self.assertEqual(self.tool_data(proposal)["status"], "requires_human_approval")
+                self.assertEqual(self.service.inspect(self.path)[0].generation, 0)
+
+        asyncio.run(exercise())
+
+    def test_viewer_cannot_prepare_a_journal_proposal(self):
+        permissions = UserPermissions("read-only-agent", Role.VIEWER, (self.company_id,))
+        server = create_aera_mcp_server(
+            company_service=self.service, company_path=self.path, permissions=permissions,
+            report_provider=lambda *_args: ReportEngine().build(
+                (), basis="accrual", generation=0, book_hash=self.service.inspect(self.path)[0].payload_hash,
+                period_start=date(2026, 1, 1), period_end=date(2026, 1, 31)))
+
+        async def exercise():
+            async with Client(server) as client:
+                result = await client.call_tool("validate_journal_proposal", {
+                    "command": {}, "reason": "Test"})
+                self.assertTrue(result.is_error)
+                self.assertIn("cannot perform manage_drafts", result.content[0].text)
+
+        asyncio.run(exercise())
+
+    def test_stale_report_snapshot_is_not_exposed_to_the_agent(self):
+        permissions = UserPermissions("agent-user", Role.VIEWER, (self.company_id,))
+        server = create_aera_mcp_server(
+            company_service=self.service, company_path=self.path, permissions=permissions,
+            report_provider=lambda _snapshot, _native, _kind, start, end, basis:
+                ReportEngine().build((), basis=basis, generation=0, book_hash="f" * 64,
+                                     period_start=start, period_end=end))
+
+        async def exercise():
+            async with Client(server) as client:
+                result = await client.call_tool("get_financial_report", {
+                    "report_type": "trial_balance", "period_start": "2026-01-01",
+                    "period_end": "2026-01-31", "basis": "accrual"})
+                self.assertTrue(result.is_error)
+                self.assertIn("stale", result.content[0].text)
+
+        asyncio.run(exercise())

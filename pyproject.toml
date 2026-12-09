@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "cryptography>=41",
+    "mcp>=2.0,<3",
 ]
 
 [project.scripts]

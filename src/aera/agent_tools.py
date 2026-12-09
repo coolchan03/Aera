@@ -1,0 +1,154 @@
+"""Permission-scoped MCP tools for reports and human-reviewed journal proposals."""
+from collections.abc import Mapping
+from dataclasses import asdict, is_dataclass
+from datetime import date
+
+from mcp.server import MCPServer
+
+from .company import command_from_dict
+from .permissions import UserPermissions
+from .reports import ReportEngine, ReportSnapshot
+from .validation import validate_posting
+
+
+_REPORTS = {
+    "trial_balance": "trial_balance",
+    "income_summary": "income_summary",
+    "cash_flow_summary": "cash_flow_summary",
+    "balance_sheet": "balance_sheet",
+    "general_ledger": "general_ledger",
+    "annual_columns": "annual_columns",
+    "monthly_columns": "monthly_columns",
+    "quarterly_columns": "quarterly_columns",
+}
+
+
+def _jsonable(value):
+    if is_dataclass(value):
+        return _jsonable(asdict(value))
+    if isinstance(value, Mapping):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, date):
+        return value.isoformat()
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    raise TypeError("MCP results must contain JSON-compatible report values.")
+
+
+def _parse_date(value, label):
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must use YYYY-MM-DD.")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError(f"{label} must use YYYY-MM-DD.") from error
+    if parsed.isoformat() != value:
+        raise ValueError(f"{label} must use YYYY-MM-DD.")
+    return parsed
+
+
+def create_aera_mcp_server(*, company_service, company_path, permissions,
+                           report_provider, encryption_password=None):
+    """Build a local MCP server bound to one authorized company/user context.
+
+    The server exposes scoped reads and validates proposed journals. It has no
+    tool for publishing, filing, paying, or otherwise mutating financial state.
+    The report provider must return a fresh ReportSnapshot from the given native
+    company view and requested period.
+    """
+    if not callable(getattr(company_service, "inspect", None)):
+        raise ValueError("A company service is required.")
+    if not isinstance(company_path, (str, bytes)) and not hasattr(company_path, "__fspath__"):
+        raise ValueError("A company file path is required.")
+    if not isinstance(permissions, UserPermissions):
+        raise ValueError("An explicit bound user permission record is required.")
+    if not callable(report_provider):
+        raise ValueError("A source-backed report provider is required.")
+
+    server = MCPServer(
+        "Aera",
+        instructions=("Read company data only within the configured user and company scope. "
+                      "Journal proposals are validation-only; a human must review and post them in Aera."),
+    )
+
+    def load_company():
+        snapshot, native = company_service.inspect(
+            company_path, encryption_password=encryption_password, permissions=permissions)
+        permissions.authorize("view", company_id=snapshot.metadata["company_id"])
+        return snapshot, native
+
+    @server.tool()
+    def get_company_overview() -> dict:
+        """Read the configured company's identity, currency, and account types."""
+        snapshot, native = load_company()
+        metadata = snapshot.metadata
+        return {
+            "company_id": metadata["company_id"],
+            "name": metadata.get("name", ""),
+            "template": metadata.get("template", ""),
+            "currency": metadata.get("currency", ""),
+            "fiscal_year_start_month": metadata.get("fiscal_year_start_month"),
+            "generation": snapshot.generation,
+            "book_hash": snapshot.payload_hash,
+            "accounts": [{"account_id": account.account_id,
+                          "account_type": account.account_type,
+                          "placeholder": account.placeholder,
+                          "inactive": account.inactive}
+                         for account in native.book.accounts],
+        }
+
+    @server.tool()
+    def get_financial_report(report_type: str, period_start: str, period_end: str,
+                             basis: str) -> dict:
+        """Read a fresh source-backed Aera report for an explicit period and basis."""
+        if report_type not in _REPORTS:
+            raise ValueError("Unsupported report type.")
+        start = _parse_date(period_start, "Period start")
+        end = _parse_date(period_end, "Period end")
+        if start > end:
+            raise ValueError("Report period is invalid.")
+        if basis not in {"cash", "accrual", "tax"}:
+            raise ValueError("Unsupported reporting basis.")
+        snapshot, native = load_company()
+        report = report_provider(snapshot, native, report_type, start, end, basis)
+        if not isinstance(report, ReportSnapshot):
+            raise ValueError("Report provider must return a source-backed report snapshot.")
+        ReportEngine.validate_freshness(report, generation=snapshot.generation,
+                                        book_hash=snapshot.payload_hash)
+        if (report.basis != basis or report.period_start != start or report.period_end != end):
+            raise ValueError("Report snapshot must match the requested basis and period.")
+        return {
+            "report_type": report_type,
+            "basis": report.basis,
+            "period_start": start.isoformat(),
+            "period_end": end.isoformat(),
+            "generation": report.generation,
+            "book_hash": report.book_hash,
+            "data": _jsonable(getattr(report, _REPORTS[report_type])),
+            "source_ids": sorted({row["source_id"] for row in report.general_ledger}),
+        }
+
+    @server.tool()
+    def validate_journal_proposal(command: dict, reason: str) -> dict:
+        """Validate a journal proposal without saving or posting it."""
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("A proposal reason is required.")
+        snapshot, native = load_company()
+        company_id = snapshot.metadata["company_id"]
+        permissions.authorize("manage_drafts", company_id=company_id)
+        parsed = command_from_dict(command)
+        if parsed.company_id != company_id:
+            raise ValueError("Journal proposal company does not match the configured company.")
+        validated = validate_posting(parsed, native.book, snapshot.closed_through)
+        return {
+            "status": "requires_human_approval",
+            "reason": reason.strip(),
+            "company_id": company_id,
+            "source_generation": snapshot.generation,
+            "source_book_hash": snapshot.payload_hash,
+            "validated_journal": _jsonable(validated.as_dict()),
+        }
+
+    return server
