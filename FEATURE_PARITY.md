@@ -194,7 +194,10 @@ production workflow and applicable acceptance gate are verified and recorded.
   fund/donor workflows rather than a starter chart alone.
 - [ ] **JOB-005** Nonprofit donors, restricted funds, grants, pledges, gifts,
   in-kind donations, acknowledgments, functional expenses and year-end
-  donor/giving statements.
+  donor/giving statements. Partial gifts, restricted cash-fund workpapers,
+  acknowledgments, donor statements, and functional expense evidence:
+  `PROGRESS.md`, 2026-12-09 nonprofit gifts and fund workpapers; grants,
+  pledges, in-kind asset accounting, and ledger posting remain open.
 - [ ] **JOB-006** HOA owner balances, assessments and reserves; governmental
   fund accounting and government-wide reconciliation; document supported
   accounting policies for each.

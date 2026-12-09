@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 nonprofit gifts and fund workpapers
+
+Added restricted/unrestricted fund records, cash and in-kind gift entries, dated donor acknowledgments, fund-purpose and as-of cash-balance controls on expenses, donor year-end statements, and functional expense summaries by fund and function. Gift, expense, fund, and acknowledgment identities retain source evidence; future gifts cannot authorize earlier spending. Four focused tests pass; full suite passes **682 tests with one native GnuCash acceptance check skipped**. This is a partial **JOB-005** backend workpaper, not a complete nonprofit ledger workflow: pledges, grants, in-kind asset accounting/disposition, donor-tax receipt rules, functional-expense ledger mapping, and durable posting remain open.
+
 ## 2026-12-09 reviewed job time-entry workpaper
 
 Added a review-gated time-entry book for employee/subcontractor job hours, billable status, cost code, and source ID. Job-period summaries separate approved and pending hours, expose pending source evidence, and calculate a loaded labor-cost estimate only from approved time; approval records reviewer and date and is idempotent for the same approval. Two focused tests pass; full suite passes **678 tests with one native GnuCash acceptance check skipped**. This is a **JOB-003/PAY-006** backend workpaper slice, not a payroll or ledger actual: employee onboarding, time-clock/mobile evidence, overtime rules, payroll synchronization, and approved posting remain open.

@@ -1,0 +1,65 @@
+import unittest
+from datetime import date
+
+from aera.nonprofit import FundAccountingBook, NonprofitError
+
+
+class NonprofitTests(unittest.TestCase):
+    def test_restricted_gifts_require_matching_purpose_and_cannot_be_overspent(self):
+        book = FundAccountingBook()
+        book.define_fund("scholarship", "Scholarship fund", "student scholarships", "fund-policy-1")
+        book.record_gift("gift-1", "donor-1", "scholarship", "500.00", date(2026, 1, 2),
+                         "gift-source-1")
+        with self.assertRaises(NonprofitError):
+            book.record_expense("expense-wrong", "scholarship", "100.00", date(2026, 1, 3),
+                                "expense-source-wrong", function="program", purpose="building repairs")
+        with self.assertRaises(NonprofitError):
+            book.record_expense("expense-over", "scholarship", "501.00", date(2026, 1, 3),
+                                "expense-source-over", function="program",
+                                purpose="student scholarships")
+        expense = book.record_expense("expense-1", "scholarship", "200.00", date(2026, 1, 3),
+                                      "expense-source-1", function="program",
+                                      purpose="student scholarships")
+        self.assertEqual(expense["fund_balance"], "300.00")
+
+    def test_donor_statement_separates_cash_and_in_kind_and_retains_acknowledgments(self):
+        book = FundAccountingBook()
+        book.define_fund("general", "General fund", None, "fund-policy-1")
+        book.record_gift("gift-cash", "donor-1", "general", "250.00", date(2026, 3, 1),
+                         "cash-source", kind="cash")
+        book.record_gift("gift-kind", "donor-1", "general", "75.00", date(2026, 4, 1),
+                         "inkind-source", kind="in_kind")
+        book.acknowledge_gift("gift-cash", "ack-1", date(2026, 3, 2))
+
+        statement = book.donor_statement("donor-1", date(2026, 1, 1), date(2026, 12, 31))
+
+        self.assertEqual(statement["cash_total"], "250.00")
+        self.assertEqual(statement["in_kind_total"], "75.00")
+        self.assertEqual(statement["gift_total"], "325.00")
+        self.assertEqual(statement["unacknowledged_gift_ids"], ("gift-kind",))
+        self.assertEqual(statement["source_ids"], ("cash-source", "inkind-source"))
+
+    def test_future_gifts_cannot_fund_an_earlier_expense(self):
+        book = FundAccountingBook()
+        book.define_fund("general", "General fund", None, "fund-policy-1")
+        book.record_gift("gift-1", "donor-1", "general", "100.00", date(2026, 2, 2),
+                         "gift-source-1")
+        with self.assertRaises(NonprofitError):
+            book.record_expense("expense-1", "general", "50.00", date(2026, 2, 1),
+                                "expense-source-1", function="program", purpose="community meals")
+    def test_functional_expense_summary_groups_by_function_and_fund(self):
+        book = FundAccountingBook()
+        book.define_fund("general", "General fund", None, "fund-policy-1")
+        book.record_gift("gift-1", "donor-1", "general", "500.00", date(2026, 1, 1),
+                         "gift-source-1")
+        book.record_expense("expense-program", "general", "80.00", date(2026, 1, 5),
+                            "expense-program-source", function="program", purpose="community meals")
+        book.record_expense("expense-admin", "general", "20.00", date(2026, 1, 6),
+                            "expense-admin-source", function="administration", purpose="accounting")
+
+        report = book.functional_expense_summary(date(2026, 1, 1), date(2026, 1, 31))
+
+        self.assertEqual(report["by_function"], {
+            "administration": "20.00", "fundraising": "0", "program": "80.00"})
+        self.assertEqual(report["by_fund"]["general"]["program"], "80.00")
+        self.assertEqual(report["source_ids"], ("expense-admin-source", "expense-program-source"))
