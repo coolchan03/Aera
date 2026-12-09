@@ -131,14 +131,126 @@ class SQLiteImportMappingStore:
             raise ValueError("Import mapping could not be saved.") from error
 
 
+class SQLiteImportBatchStore:
+    """Persist imported rows and review decisions with canonical payload hashes."""
+
+    def __init__(self, path):
+        self._path = str(path)
+        if not self._path.strip():
+            raise ValueError("A durable import-batch path is required.")
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("CREATE TABLE IF NOT EXISTS import_batches "
+                                       "(source_hash TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
+                    connection.execute("CREATE TABLE IF NOT EXISTS import_decisions "
+                                       "(source_hash TEXT NOT NULL, row_hash TEXT NOT NULL, payload_hash TEXT NOT NULL, "
+                                       "payload TEXT NOT NULL, PRIMARY KEY(source_hash, row_hash))")
+        except (OSError, sqlite3.Error) as error:
+            raise ValueError("Durable import-batch storage could not be opened.") from error
+
+    @staticmethod
+    def _batch_payload(batch):
+        return {"source": {"source_id": batch.source.source_id, "source_type": batch.source.source_type,
+                           "content_hash": batch.source.content_hash,
+                           "captured_at": batch.source.captured_at.isoformat(),
+                           "availability": batch.source.availability.value, "reason": batch.source.reason},
+                "status": batch.status.value, "original_source_hash": batch.original_source_hash,
+                "rows": [{"row_number": row.row_number, "values": dict(row.values),
+                          "row_hash": row.row_hash} for row in batch.rows]}
+
+    def load(self):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                batches = connection.execute("SELECT source_hash, payload_hash, payload FROM import_batches ORDER BY rowid").fetchall()
+                decisions = connection.execute("SELECT source_hash, row_hash, payload_hash, payload FROM import_decisions ORDER BY rowid").fetchall()
+            restored = []
+            for source_hash, digest, payload in batches:
+                raw = json.loads(payload)
+                if content_hash(raw) != digest or raw["source"]["content_hash"] != source_hash:
+                    raise ValueError("Durable import batch failed its integrity check.")
+                source_data = raw["source"]
+                source = SourceRecord(source_data["source_id"], source_data["source_type"],
+                                      source_data["content_hash"], datetime.fromisoformat(source_data["captured_at"]),
+                                      Availability(source_data["availability"]), source_data["reason"])
+                rows = tuple(ImportRow(item["row_number"], item["values"], item["row_hash"])
+                             for item in raw["rows"])
+                if any(row.row_hash != _row_hash(row.row_number, row.values) for row in rows):
+                    raise ValueError("Durable import row failed its integrity check.")
+                restored.append(ImportBatch(source, rows, ImportStatus(raw["status"]),
+                                            raw["original_source_hash"]))
+            restored_decisions = []
+            for source_hash, row_hash, digest, payload in decisions:
+                raw = json.loads(payload)
+                if content_hash(raw) != digest or raw["source_hash"] != source_hash or raw["row_hash"] != row_hash:
+                    raise ValueError("Durable import decision failed its integrity check.")
+                restored_decisions.append(RowDecision(source_hash, row_hash,
+                                                       ImportDecision(raw["action"]), raw["actor"]))
+            valid_rows = {(batch.source.content_hash, row.row_hash)
+                          for batch in restored for row in batch.rows}
+            if any((decision.source_hash, decision.row_hash) not in valid_rows
+                   for decision in restored_decisions):
+                raise ValueError("Durable import decision references an unknown row.")
+            return restored, restored_decisions
+        except ValueError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, KeyError, TypeError) as error:
+            raise ValueError("Durable import batches could not be read.") from error
+
+    def save_batch(self, batch):
+        raw = self._batch_payload(batch)
+        payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("INSERT INTO import_batches VALUES (?, ?, ?)",
+                                       (batch.source.content_hash, content_hash(raw), payload))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Import batch already exists in durable storage.") from error
+        except sqlite3.Error as error:
+            raise ValueError("Import batch could not be saved.") from error
+
+    def replace_batch(self, batch):
+        raw = self._batch_payload(batch)
+        payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    cursor = connection.execute("UPDATE import_batches SET payload_hash = ?, payload = ? WHERE source_hash = ?",
+                                                (content_hash(raw), payload, batch.source.content_hash))
+                    if cursor.rowcount != 1:
+                        raise ValueError("Import batch was not found in durable storage.")
+        except ValueError:
+            raise
+        except sqlite3.Error as error:
+            raise ValueError("Import batch could not be updated.") from error
+
+    def save_decision(self, decision):
+        raw = {"source_hash": decision.source_hash, "row_hash": decision.row_hash,
+               "action": decision.action.value, "actor": decision.actor}
+        payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("INSERT INTO import_decisions VALUES (?, ?, ?, ?)",
+                                       (decision.source_hash, decision.row_hash, content_hash(raw), payload))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Import row decision already exists in durable storage.") from error
+        except sqlite3.Error as error:
+            raise ValueError("Import row decision could not be saved.") from error
+
+
 class ImportInbox:
-    def __init__(self, *, mapping_store=None):
+    def __init__(self, *, mapping_store=None, batch_store=None):
         if mapping_store is not None and not isinstance(mapping_store, SQLiteImportMappingStore):
             raise ValueError("Mapping storage must use SQLiteImportMappingStore.")
+        if batch_store is not None and not isinstance(batch_store, SQLiteImportBatchStore):
+            raise ValueError("Batch storage must use SQLiteImportBatchStore.")
         self._mapping_store = mapping_store
-        self._batches = []
-        self._source_hashes = set()
-        self._decisions = []
+        self._batch_store = batch_store
+        self._batches, self._decisions = batch_store.load() if batch_store else ([], [])
+        self._source_hashes = {batch.source.content_hash for batch in self._batches
+                               if batch.status is ImportStatus.REVIEW}
         self._mappings = mapping_store.load() if mapping_store is not None else {}
         self._match_reviews = {}
         self._selected_match_ids = {}
@@ -157,6 +269,23 @@ class ImportInbox:
                for batch in self._batches):
             return ImportStatus.CONFLICT
         return None
+
+    def _append_batch(self, batch):
+        if self._batch_store is not None and batch.status is ImportStatus.REVIEW:
+            self._batch_store.save_batch(batch)
+        if batch.status is ImportStatus.REVIEW:
+            self._source_hashes.add(batch.source.content_hash)
+        self._batches.append(batch)
+        return batch
+
+    def _replace_last_batch(self, batch):
+        if not self._batches:
+            raise ValueError("There is no import batch to update.")
+        if (self._batch_store is not None and self._batches[-1].status is ImportStatus.REVIEW
+                and batch.status is ImportStatus.REVIEW):
+            self._batch_store.replace_batch(batch)
+        self._batches[-1] = batch
+        return batch
 
     @property
     def batches(self):
@@ -193,6 +322,8 @@ class ImportInbox:
                for decision in self._decisions):
             raise ValueError("The requested import row already has a review decision.")
         decision = RowDecision(source_hash, row_hash, action, actor.strip())
+        if self._batch_store is not None:
+            self._batch_store.save_decision(decision)
         self._decisions.append(decision)
         return decision
 
@@ -554,8 +685,7 @@ class ImportInbox:
         mapped_batch = ImportBatch(
             mapped_source, mapped_rows, ImportStatus.REVIEW,
             batch.original_source_hash or batch.source.content_hash)
-        self._source_hashes.add(mapped_hash)
-        self._batches.append(mapped_batch)
+        self._append_batch(mapped_batch)
         return mapped_batch
 
     def check_statement_completeness(self, source_hash, *, beginning_balance, ending_balance):
@@ -699,7 +829,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._batches.append(batch)
+            self._append_batch(batch)
             return batch
         reader = csv.DictReader(io.StringIO(text, newline=""))
         if not reader.fieldnames or any(not field for field in reader.fieldnames):
@@ -711,8 +841,7 @@ class ImportInbox:
             values = MappingProxyType(dict(row))
             rows.append(ImportRow(number, values, _row_hash(number, values)))
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._source_hashes.add(source_digest)
-        self._batches.append(batch)
+        self._append_batch(batch)
         return batch
 
     def import_clipboard(self, source_name: str, text: str) -> ImportBatch:
@@ -720,7 +849,7 @@ class ImportInbox:
         batch = self.import_csv(source_name, text)
         source = replace(batch.source, source_type="clipboard")
         clipboard_batch = replace(batch, source=source)
-        self._batches[-1] = clipboard_batch
+        self._replace_last_batch(clipboard_batch)
         return clipboard_batch
 
     def import_qif(self, source_name: str, text: str) -> ImportBatch:
@@ -732,7 +861,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._batches.append(batch)
+            self._append_batch(batch)
             return batch
         rows = []
         current = {}
@@ -758,8 +887,7 @@ class ImportInbox:
         if current:
             raise ValueError("QIF transaction is missing its terminator.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._source_hashes.add(source_digest)
-        self._batches.append(batch)
+        self._append_batch(batch)
         return batch
 
     def import_ofx(self, source_name: str, text: str) -> ImportBatch:
@@ -771,7 +899,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._batches.append(batch)
+            self._append_batch(batch)
             return batch
         rows = []
 
@@ -803,8 +931,7 @@ class ImportInbox:
         if not rows:
             raise ValueError("OFX contains no bank transactions.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._source_hashes.add(source_digest)
-        self._batches.append(batch)
+        self._append_batch(batch)
         return batch
 
     def import_iif(self, source_name: str, text: str) -> ImportBatch:
@@ -816,7 +943,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._batches.append(batch)
+            self._append_batch(batch)
             return batch
         lines = list(csv.reader(io.StringIO(text, newline=""), delimiter="\t"))
         rows = []
@@ -843,22 +970,21 @@ class ImportInbox:
         if not rows:
             raise ValueError("IIF contains no transactions.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._source_hashes.add(source_digest)
-        self._batches.append(batch)
+        self._append_batch(batch)
         return batch
 
     def import_qbo(self, source_name: str, text: str) -> ImportBatch:
         batch = self.import_ofx(source_name, text)
         qbo_source = replace(batch.source, source_type="qbo")
         qbo_batch = replace(batch, source=qbo_source)
-        self._batches[-1] = qbo_batch
+        self._replace_last_batch(qbo_batch)
         return qbo_batch
 
     def import_qfx(self, source_name: str, text: str) -> ImportBatch:
         batch = self.import_ofx(source_name, text)
         qfx_source = replace(batch.source, source_type="qfx")
         qfx_batch = replace(batch, source=qfx_source)
-        self._batches[-1] = qfx_batch
+        self._replace_last_batch(qfx_batch)
         return qfx_batch
 
     def import_xlsx(self, source_name: str, content: bytes) -> ImportBatch:
@@ -870,7 +996,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._batches.append(batch)
+            self._append_batch(batch)
             return batch
         try:
             with ZipFile(BytesIO(content)) as archive:
@@ -930,8 +1056,7 @@ class ImportInbox:
             mapped = MappingProxyType(dict(zip(headers, values)))
             import_rows.append(ImportRow(number, mapped, _row_hash(number, mapped)))
         batch = ImportBatch(source, tuple(import_rows), ImportStatus.REVIEW)
-        self._source_hashes.add(source_digest)
-        self._batches.append(batch)
+        self._append_batch(batch)
         return batch
 
     def import_pdf(self, source_name: str, content: bytes) -> ImportBatch:
@@ -943,7 +1068,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._batches.append(batch)
+            self._append_batch(batch)
             return batch
         try:
             from pypdf import PdfReader
@@ -961,6 +1086,5 @@ class ImportInbox:
         if not rows:
             raise ValueError("PDF contains no extractable text.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._source_hashes.add(source_digest)
-        self._batches.append(batch)
+        self._append_batch(batch)
         return batch

@@ -8,7 +8,7 @@ from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from aera.imports import (ImportBatch, ImportDecision, ImportInbox, ImportRow, ImportStatus,
-                          SQLiteImportMappingStore)
+                          SQLiteImportBatchStore, SQLiteImportMappingStore)
 from aera.report_exports import export_pdf
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
@@ -97,6 +97,35 @@ class ImportInboxTests(unittest.TestCase):
 
             self.assertEqual(mapped.rows[0].values, {"date": "2026-12-08", "amount": "-7.25"})
             self.assertEqual(mapped.original_source_hash, source.source.content_hash)
+
+    def test_import_batch_and_review_decisions_survive_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "import-batches.sqlite"
+            first = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            batch = first.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+            first.review_row(batch.source.content_hash, batch.rows[0].row_hash,
+                             ImportDecision.ACCEPT, "reviewer")
+
+            restarted = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+
+            self.assertEqual(restarted.batches[0].rows[0].values,
+                             {"date": "2026-12-08", "amount": "-7.25"})
+            self.assertEqual(restarted.review_summary(batch.source.content_hash)["accepted"], 1)
+            self.assertEqual(restarted.approved_rows(batch.source.content_hash)[0].row_hash,
+                             batch.rows[0].row_hash)
+            duplicate = restarted.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+            self.assertEqual(duplicate.status, ImportStatus.DUPLICATE)
+
+    def test_durable_duplicate_qbo_import_keeps_original_source_type(self):
+        content = "<OFX><BANKMSGSRSV1><STMTTRN><FITID>id1</FITID><DTPOSTED>20261208</DTPOSTED><TRNAMT>-7.25</TRNAMT></STMTTRN></BANKMSGSRSV1></OFX>"
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "import-batches.sqlite"
+            inbox = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            inbox.import_qbo("bank.qbo", content)
+            restarted = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            duplicate = restarted.import_qbo("bank.qbo", content)
+            self.assertEqual(restarted.batches[0].source.source_type, "qbo")
+            self.assertEqual(duplicate.status, ImportStatus.DUPLICATE)
 
     def test_reviewed_import_rows_post_through_company_boundary_with_retry_identity(self):
         company_id = "12345678-1234-4234-8234-123456789abc"

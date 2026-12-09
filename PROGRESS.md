@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable import batches and row decisions
+
+Added optional SQLite persistence for imported rows and accept/reject decisions across the supported inbox formats. Reload verifies canonical batch and row hashes, decision hashes and row references; repeated source imports remain detectable as duplicates, and QBO/clipboard source labels survive restart. The focused import suite passes **47 tests** and full discovery passes **742 tests with one native GnuCash acceptance check skipped**. Match selections, batch reversals/posting receipts and multi-process import coordination are not yet durable; M06 remains open.
+
 ## 2026-12-09 durable import match review
 
 The import inbox now exposes saved column mappings after restart and records human ledger-match decisions against source and row hashes. Ambiguous candidates require an explicit selection, a ledger transaction cannot be selected by two reviewed import rows, and retries under the same review ID must reproduce the original decision. Focused import tests pass **45 tests**; full discovery passes **740 tests with one native GnuCash acceptance check skipped**; compile and whitespace checks pass. Candidate-selection history itself is still in-memory; durable review decisions and batches remain open under M06.
