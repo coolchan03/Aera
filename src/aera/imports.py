@@ -267,7 +267,7 @@ class ImportInbox:
 
     @property
     def reversals(self):
-        return tuple(dict(reversal) for reversal in self._reversals)
+        return tuple(MappingProxyType(dict(reversal)) for reversal in self._reversals)
 
     def import_csv(self, source_name: str, text: str) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip():

@@ -168,6 +168,14 @@ class ImportInboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inbox.approved_export(batch.source.content_hash)
 
+    def test_reversal_history_is_immutable(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("history.csv", "amount\n1\n")
+        inbox.reverse_batch(batch.source.content_hash, "actor-1")
+        with self.assertRaises(TypeError):
+            inbox.reversals[0]["actor"] = "tampered"
+        self.assertEqual(inbox.reversals[0]["actor"], "actor-1")
+
     def test_import_review_honors_company_scope(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,-4.25\n")
