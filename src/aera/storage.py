@@ -11,7 +11,8 @@ import re
 import sqlite3
 from uuid import UUID, uuid4
 
-from .backup_security import backup_context, decrypt_backup, encrypt_backup, rotate_backup_key
+from .backup_security import (backup_context, decrypt_backup, encrypt_backup,
+                              rotate_backup_key, encrypt_company_file, decrypt_company_file)
 from .backup_security import _write_private
 
 APPLICATION_ID = 0x41455241
@@ -28,6 +29,9 @@ class IdempotencyConflict(ValueError):
     pass
 
 class PeriodLocked(ValueError):
+    pass
+
+class CompanyEncryptionError(ValueError):
     pass
 
 @dataclass(frozen=True)
@@ -80,6 +84,10 @@ def _backup_password(value):
     if not isinstance(value, str) or len(value) < 8 or not value.strip():
         raise ValueError("Company backup passwords must contain at least 8 non-whitespace characters.")
 
+def _company_password(value):
+    if not isinstance(value, str) or len(value) < 8 or not value.strip():
+        raise CompanyEncryptionError("Company encryption passwords must contain at least 8 non-whitespace characters.")
+
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -93,14 +101,17 @@ def _new_file(staged, destination):
         staged.unlink()
 
 class CompanyStore:
-    def __init__(self, path):
+    def __init__(self, path, encryption_password=None):
         self.path = Path(path).absolute()
         if self.path.suffix.lower() != ".aera":
             raise ValueError("Company files must use the .aera extension.")
+        if encryption_password is not None:
+            _company_password(encryption_password)
+        self.encryption_password = encryption_password
 
     @classmethod
-    def create(cls, path, metadata, native_payload):
-        store = cls(path)
+    def create(cls, path, metadata, native_payload, *, encryption_password=None):
+        store = cls(path, encryption_password)
         if store.path.exists():
             raise FileExistsError(store.path)
         if not store.path.parent.is_dir():
@@ -151,7 +162,13 @@ class CompanyStore:
             connection.commit()
             connection.close()
             connection = None
-            _new_file(staged, store.path)
+            if encryption_password is None:
+                _new_file(staged, store.path)
+            else:
+                encrypted = encrypt_company_file(staged.read_bytes(), encryption_password)
+                encrypted_staged = staged.with_name(staged.name + ".encrypted")
+                _write_private(encrypted_staged, encrypted)
+                _new_file(encrypted_staged, store.path)
         finally:
             if connection is not None:
                 connection.close()
@@ -160,10 +177,25 @@ class CompanyStore:
         return store
 
     @contextmanager
-    def _connection(self):
+    def _connection(self, *, write=False):
         if not self.path.is_file():
             raise FileNotFoundError(self.path)
-        uri = self.path.resolve().as_uri() + "?mode=rw"
+        temporary = None
+        source = self.path
+        raw = self.path.read_bytes()
+        if raw.startswith(b"AERA-COMPANY-1\0"):
+            if self.encryption_password is None:
+                raise CompanyEncryptionError("An encryption password is required to open this company file.")
+            try:
+                plaintext = decrypt_company_file(raw, self.encryption_password)
+            except Exception as error:
+                raise CompanyEncryptionError("Company file authentication failed.") from error
+            temporary = self.path.with_name("." + self.path.name + "." + uuid4().hex + ".open")
+            _write_private(temporary, plaintext)
+            source = temporary
+        elif self.encryption_password is not None:
+            raise CompanyEncryptionError("The supplied encryption password requires an encrypted company file.")
+        uri = source.resolve().as_uri() + "?mode=rw"
         connection = sqlite3.connect(uri, uri=True, timeout=10, isolation_level=None)
         try:
             connection.row_factory = sqlite3.Row
@@ -173,8 +205,15 @@ class CompanyStore:
             connection.execute("PRAGMA synchronous=FULL")
             connection.execute("PRAGMA foreign_keys=ON")
             yield connection
+            if temporary is not None and write:
+                encrypted = encrypt_company_file(connection.serialize(), self.encryption_password)
+                replacement = self.path.with_name("." + self.path.name + "." + uuid4().hex + ".replace")
+                _write_private(replacement, encrypted)
+                os.replace(replacement, self.path)
         finally:
             connection.close()
+            if temporary is not None and temporary.exists():
+                temporary.unlink()
 
     @staticmethod
     def _snapshot(connection):
@@ -318,7 +357,9 @@ class CompanyStore:
 
     @contextmanager
     def _write(self):
-        with self._connection() as connection:
+        connection_context = (self._connection(write=True) if self.encryption_password is not None
+                              else self._connection())
+        with connection_context as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
                 yield connection

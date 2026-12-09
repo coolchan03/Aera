@@ -77,8 +77,12 @@ class CompanyService:
     def __init__(self, engine):
         self.engine = engine
 
+    @staticmethod
+    def _store(path, encryption_password=None):
+        return CompanyStore(company_path(path), encryption_password)
+
     def create(self, path, *, name, template="business", currency="USD",
-               fiscal_year_start_month=1):
+               fiscal_year_start_month=1, encryption_password=None):
         path = company_path(path)
         if path.exists():
             raise FileExistsError(path)
@@ -89,16 +93,19 @@ class CompanyService:
         if native.book.company_id != profile.company_id or native.book.currency != profile.currency:
             raise ValueError("Native company identity does not match the requested profile.")
         metadata = asdict(profile)
-        metadata.update({"security": "plaintext-development",
+        metadata.update({"security": "encrypted-development" if encryption_password is not None
+                         else "plaintext-development",
                          "native_engine": native.details.get("runtime", {"name": "GnuCash"})})
-        return CompanyStore.create(path, metadata, native.native_payload)
+        return CompanyStore.create(path, metadata, native.native_payload,
+                                   encryption_password=encryption_password)
 
-    def inspect(self, path, *, permissions=None):
-        snapshot = CompanyStore(company_path(path)).read(permissions=permissions)
+    def inspect(self, path, *, encryption_password=None, permissions=None):
+        snapshot = self._store(path, encryption_password).read(permissions=permissions)
         return snapshot, self.engine.inspect(snapshot.native_payload, snapshot.metadata)
 
-    def rename(self, path, name, *, actor, expected_generation, permissions=None):
-        store = CompanyStore(company_path(path))
+    def rename(self, path, name, *, actor, expected_generation, encryption_password=None,
+               permissions=None):
+        store = self._store(path, encryption_password)
         snapshot = store.read()
         if permissions is not None:
             permissions.authorize("manage_company", company_id=snapshot.metadata["company_id"])
@@ -107,14 +114,16 @@ class CompanyService:
         return store.rename(name.strip(), actor=actor, expected_generation=expected_generation,
                             permissions=permissions, company_id=snapshot.metadata["company_id"])
 
-    def validate(self, path, command, *, permissions=None):
-        snapshot, native = self.inspect(path, permissions=permissions)
+    def validate(self, path, command, *, encryption_password=None, permissions=None):
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
         return validate_posting(command, native.book, snapshot.closed_through)
 
     def export_taxora(self, path, *, package_id, tax_year, period, generated_at,
                       accounting_basis="accrual", taxora_client_id=None, sections=None,
-                      permissions=None):
-        snapshot, native = self.inspect(path, permissions=permissions)
+                      encryption_password=None, permissions=None):
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
         engine = snapshot.metadata.get("native_engine", {})
         engine_version = engine.get("version", "unknown") if isinstance(engine, dict) else str(engine)
         return build_transfer(
@@ -127,9 +136,10 @@ class CompanyService:
             sections=sections,
         )
 
-    def validate_taxora_export(self, path, package, *, permissions=None):
+    def validate_taxora_export(self, path, package, *, encryption_password=None, permissions=None):
         """Validate a Taxora envelope against the current authorized snapshot."""
-        snapshot, _ = self.inspect(path, permissions=permissions)
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
         checked = validate_transfer_freshness(
             package, company_generation=snapshot.generation,
             book_payload=snapshot.native_payload)
@@ -137,9 +147,11 @@ class CompanyService:
             raise ValueError("Transfer package company does not match the company file.")
         return checked
 
-    def prepare_taxora_adjustment(self, path, proposal, *, permissions=None):
+    def prepare_taxora_adjustment(self, path, proposal, *, encryption_password=None,
+                                  permissions=None):
         checked = validate_adjustment_proposal(proposal)
-        snapshot, native = self.inspect(path, permissions=permissions)
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
         if checked["company_id"] != snapshot.metadata["company_id"]:
             raise TaxoraContractError("Adjustment company does not match the company file.")
         if checked["source_company_generation"] != snapshot.generation:
@@ -151,9 +163,10 @@ class CompanyService:
         command = command_from_dict(checked["journal"])
         return validate_posting(command, native.book, snapshot.closed_through)
 
-    def post_taxora_adjustment(self, path, proposal, *, actor, approved=False, permissions=None):
+    def post_taxora_adjustment(self, path, proposal, *, actor, approved=False,
+                               encryption_password=None, permissions=None):
         checked = validate_adjustment_proposal(proposal)
-        snapshot = CompanyStore(company_path(path)).read()
+        snapshot = self._store(path, encryption_password).read()
         # Let the common posting boundary resolve an identical retry before
         # rejecting a stale generation. A hash mismatch against the current
         # generation is never an eligible retry and must fail closed here.
@@ -163,23 +176,27 @@ class CompanyService:
         command = command_from_dict(checked["journal"])
         return self.post(path, command,
                          expected_generation=checked["source_company_generation"],
-                         actor=actor, approved=approved, permissions=permissions)
+                         actor=actor, approved=approved, encryption_password=encryption_password,
+                         permissions=permissions)
 
     def post_batch(self, path, batch, *, batch_id, command_id, posted_on, description,
-                   expected_generation, actor, approved=False, permissions=None):
+                   expected_generation, actor, approved=False, encryption_password=None,
+                   permissions=None):
         """Route an approved review batch through the ordinary posting boundary."""
-        snapshot, _ = self.inspect(path, permissions=permissions)
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
         command = batch.as_posting_command(
             batch_id, command_id=command_id, company_id=snapshot.metadata["company_id"],
             posted_on=posted_on, currency=snapshot.metadata["currency"],
             description=description)
         return self.post(path, command, expected_generation=expected_generation,
-                         actor=actor, approved=approved, permissions=permissions)
+                         actor=actor, approved=approved, encryption_password=encryption_password,
+                         permissions=permissions)
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
-             draft_id=None, draft_revision=None, permissions=None):
+             draft_id=None, draft_revision=None, encryption_password=None, permissions=None):
         _post_authority(approved, actor, expected_generation)
-        store = CompanyStore(company_path(path))
+        store = self._store(path, encryption_password)
         snapshot = store.read()
         if permissions is not None:
             permissions.authorize("post_journal", company_id=snapshot.metadata["company_id"])

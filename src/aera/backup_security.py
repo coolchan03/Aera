@@ -15,6 +15,7 @@ class BackupError(ValueError):
 
 
 _MAGIC = b"AERA-BACKUP-1\0"
+_FILE_MAGIC = b"AERA-COMPANY-1\0"
 _SALT_SIZE = 16
 _NONCE_SIZE = 12
 _KEY_SIZE = 32
@@ -89,6 +90,42 @@ def rotate_backup_key(envelope, old_password, new_password, context=b""):
     """Authenticate an existing backup and re-encrypt it under a new password."""
     payload = decrypt_backup(envelope, old_password, context)
     return encrypt_backup(payload, new_password, context)
+
+
+def encrypt_company_file(payload, password, context=b""):
+    """Encrypt a company SQLite envelope with authenticated encryption."""
+    if not isinstance(payload, bytes) or not payload:
+        raise BackupError("A nonempty company payload is required.")
+    if not isinstance(context, bytes) or len(context) > 255:
+        raise BackupError("Company file context is invalid.")
+    salt, nonce = secrets.token_bytes(_SALT_SIZE), secrets.token_bytes(_NONCE_SIZE)
+    associated = _FILE_MAGIC + context
+    ciphertext = AESGCM(_key(password, salt)).encrypt(nonce, payload, associated)
+    return (_FILE_MAGIC + struct.pack("!B", len(context)) + context + salt + nonce + ciphertext)
+
+
+def decrypt_company_file(envelope, password, context=b""):
+    """Authenticate and decrypt a company SQLite envelope."""
+    if not isinstance(envelope, bytes) or not envelope.startswith(_FILE_MAGIC):
+        raise BackupError("Company file envelope is invalid.")
+    if not isinstance(context, bytes) or len(context) > 255:
+        raise BackupError("Company file context is invalid.")
+    header = len(_FILE_MAGIC)
+    if len(envelope) < header + 1:
+        raise BackupError("Company file envelope is truncated.")
+    context_size = envelope[header]
+    start, end = header + 1, header + 1 + context_size
+    if len(envelope) < end + _SALT_SIZE + _NONCE_SIZE + 16:
+        raise BackupError("Company file envelope is truncated.")
+    if envelope[start:end] != context:
+        raise BackupError("Company file context does not match.")
+    salt = envelope[end:end + _SALT_SIZE]
+    nonce = envelope[end + _SALT_SIZE:end + _SALT_SIZE + _NONCE_SIZE]
+    ciphertext = envelope[end + _SALT_SIZE + _NONCE_SIZE:]
+    try:
+        return AESGCM(_key(password, salt)).decrypt(nonce, ciphertext, _FILE_MAGIC + context)
+    except Exception as error:
+        raise BackupError("Company file authentication failed.") from error
 
 
 def _write_private(path, payload):

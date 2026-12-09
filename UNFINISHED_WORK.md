@@ -10,7 +10,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 - Finish the production desktop UI redesign described in design-system/aera/REDESIGN_SPEC.md; the specification is not an implementation.
 - Finish banking/import/reconciliation, AR/AP, payroll, sales tax, reporting, loans, assets, mileage, backups, recovery, permissions, and multiuser controls.
 - Finish and jointly verify the versioned Aera–Taxora exchange and adjustment contracts.
-- Complete security review for opt-in company encryption, attachment/temp-file protection, key recovery, encrypted backups, and authorization.
+- Complete the remaining security review for encrypted company-file key recovery, attachment/temp-file protection, encrypted backups, and authorization; opt-in authenticated company-file encryption is now implemented and tested.
 - Resolve distribution licensing and packaging for GnuCash and every bundled dependency.
 - Add release-grade accessibility, performance, migration/rollback, installer, signed-build, and restore testing.
 

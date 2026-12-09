@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from datetime import date
 from aera.storage import (CompanyStore, RevisionConflict, IdempotencyConflict,
-                          CompanyFormatError, PeriodLocked)
+                          CompanyFormatError, CompanyEncryptionError, PeriodLocked)
 from aera.permissions import PermissionDenied, Role, UserPermissions
 from test_validation import COMPANY, COMMAND
 
@@ -67,6 +67,23 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             CompanyStore.create(self.path, META, b"replacement")
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_opt_in_company_encryption_hides_sqlite_and_round_trips_writes(self):
+        encrypted_path = Path(self.tmp.name) / "encrypted.aera"
+        store = CompanyStore.create(encrypted_path, META, b"opaque native fixture v1",
+                                    encryption_password="correct horse")
+        raw = encrypted_path.read_bytes()
+        self.assertTrue(raw.startswith(b"AERA-COMPANY-1\0"))
+        self.assertNotIn(b"company_state", raw)
+        with self.assertRaises(CompanyEncryptionError):
+            CompanyStore(encrypted_path).read()
+        with self.assertRaises(CompanyEncryptionError):
+            CompanyStore(encrypted_path, "wrong horse").read()
+        reopened = CompanyStore(encrypted_path, "correct horse")
+        self.assertEqual(reopened.read().native_payload, b"opaque native fixture v1")
+        self.assertEqual(reopened.rename("Encrypted", actor="tester", expected_generation=0), 1)
+        self.assertEqual(CompanyStore(encrypted_path, "correct horse").read().metadata["name"],
+                         "Encrypted")
 
     def test_company_store_rotates_backup_key_without_changing_company_payload(self):
         envelope = self.store.create_backup("old-password", b"company-1")

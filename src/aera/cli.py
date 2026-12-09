@@ -67,6 +67,7 @@ def parser():
     create.add_argument("--template", choices=tuple(TEMPLATES), default="business")
     create.add_argument("--currency", default="USD")
     create.add_argument("--fiscal-start-month", type=int, default=1)
+    create.add_argument("--encryption-password", help="Encrypt the company file with this password.")
     listing = actions.add_parser("list", help="List .aera company metadata in a directory.")
     listing.add_argument("directory")
     backup_create = actions.add_parser("backup-create", help="Create an encrypted company backup.")
@@ -100,6 +101,7 @@ def parser():
     info = actions.add_parser("info", help="Read a company manifest and optionally native accounts.")
     info.add_argument("path")
     info.add_argument("--native", action="store_true")
+    info.add_argument("--encryption-password")
     import_preview = actions.add_parser("import-preview", help="Parse an import source into review-only rows.")
     import_preview.add_argument("source")
     import_preview.add_argument("--format", choices=("auto", "csv", "clipboard", "xlsx", "qif", "ofx", "qfx", "qbo", "iif", "pdf"), required=True)
@@ -108,6 +110,7 @@ def parser():
     rename.add_argument("name")
     rename.add_argument("--expected-generation", type=int, required=True)
     rename.add_argument("--actor", required=True)
+    rename.add_argument("--encryption-password")
     taxora = actions.add_parser("taxora-export", help="Export the current company snapshot to Taxora draft v1 JSON.")
     taxora.add_argument("path")
     taxora.add_argument("--package-id", required=True)
@@ -116,10 +119,12 @@ def parser():
     taxora.add_argument("--period-end", required=True)
     taxora.add_argument("--generated-at", required=True)
     taxora.add_argument("--accounting-basis", choices=("cash", "accrual", "tax"), default="accrual")
+    taxora.add_argument("--encryption-password")
     for action in ("validate", "post"):
         posting = actions.add_parser(action, help="Validate or approve one ordinary same-currency journal.")
         posting.add_argument("path")
         posting.add_argument("posting_json")
+        posting.add_argument("--encryption-password")
         if action == "post":
             posting.add_argument("--expected-generation", type=int, required=True)
             posting.add_argument("--actor", required=True)
@@ -131,19 +136,23 @@ def parser():
     draft_save.add_argument("draft_id")
     draft_save.add_argument("draft_json")
     draft_save.add_argument("--expected-revision", type=int, required=True)
+    draft_save.add_argument("--encryption-password")
     draft_list = actions.add_parser("draft-list", help="Find saved drafts to resume after restarting.")
     draft_list.add_argument("path")
     draft_list.add_argument("--limit", type=int, default=100, help="Maximum drafts to return (1-1000; default 100).")
     draft_list.add_argument("--offset", type=int, default=0, help="Drafts to skip in the current ordering (default 0).")
+    draft_list.add_argument("--encryption-password")
     draft_show = actions.add_parser("draft-show", help="Read an autosaved draft.")
     draft_show.add_argument("path")
     draft_show.add_argument("draft_id")
+    draft_show.add_argument("--encryption-password")
     close = actions.add_parser("close-period", help="Close posting dates through an inclusive date.")
     close.add_argument("path")
     close.add_argument("closed_through")
     close.add_argument("--expected-generation", type=int, required=True)
     close.add_argument("--actor", required=True)
     close.add_argument("--approve", action="store_true")
+    close.add_argument("--encryption-password")
     return command
 
 def main(argv=None):
@@ -199,12 +208,13 @@ def main(argv=None):
         elif args.action == "create":
             store = CompanyService(_engine(args)).create(
                 args.path, name=args.name, template=args.template, currency=args.currency,
-                fiscal_year_start_month=args.fiscal_start_month)
+                fiscal_year_start_month=args.fiscal_start_month,
+                encryption_password=args.encryption_password)
             snapshot = store.read()
             result = {"path": str(store.path), "metadata": snapshot.metadata,
                       "generation": snapshot.generation, "payload_hash": snapshot.payload_hash}
         elif args.action == "info":
-            snapshot = CompanyStore(company_path(args.path)).read()
+            snapshot = CompanyStore(company_path(args.path), args.encryption_password).read()
             result = {"metadata": snapshot.metadata, "generation": snapshot.generation,
                       "payload_hash": snapshot.payload_hash,
                       "closed_through": snapshot.closed_through.isoformat() if snapshot.closed_through else None}
@@ -228,31 +238,35 @@ def main(argv=None):
             result = CompanyService(_engine(args)).export_taxora(
                 args.path, package_id=args.package_id, tax_year=args.tax_year,
                 period=(date.fromisoformat(args.period_start), date.fromisoformat(args.period_end)),
-                generated_at=args.generated_at, accounting_basis=args.accounting_basis)
+                generated_at=args.generated_at, accounting_basis=args.accounting_basis,
+                encryption_password=args.encryption_password)
         elif args.action == "rename":
             generation = CompanyService(_engine(args)).rename(
                 args.path, args.name, actor=args.actor,
-                expected_generation=args.expected_generation)
+                expected_generation=args.expected_generation,
+                encryption_password=args.encryption_password)
             result = {"generation": generation, "name": args.name.strip()}
         elif args.action in ("validate", "post"):
             posting = command_from_dict(_json_file(args.posting_json))
             service = CompanyService(_engine(args))
             if args.action == "validate":
-                checked = service.validate(args.path, posting)
+                checked = service.validate(args.path, posting,
+                                           encryption_password=args.encryption_password)
                 result = {**checked.as_dict(), "request_hash": checked.request_hash}
             else:
                 receipt = service.post(args.path, posting, expected_generation=args.expected_generation,
                                        actor=args.actor, approved=args.approve,
-                                       draft_id=args.draft_id, draft_revision=args.draft_revision)
+                                       draft_id=args.draft_id, draft_revision=args.draft_revision,
+                                       encryption_password=args.encryption_password)
                 result = asdict(receipt)
         elif args.action == "draft-save":
-            revision = CompanyStore(company_path(args.path)).save_draft(
+            revision = CompanyStore(company_path(args.path), args.encryption_password).save_draft(
                 args.draft_id, _json_file(args.draft_json), args.expected_revision)
             result = {"draft_id": args.draft_id, "revision": revision}
         elif args.action == "draft-list":
-            result = CompanyStore(company_path(args.path)).list_drafts(limit=args.limit, offset=args.offset)
+            result = CompanyStore(company_path(args.path), args.encryption_password).list_drafts(limit=args.limit, offset=args.offset)
         elif args.action == "draft-show":
-            result = CompanyStore(company_path(args.path)).get_draft(args.draft_id)
+            result = CompanyStore(company_path(args.path), args.encryption_password).get_draft(args.draft_id)
             if result is None:
                 raise ValueError("Draft was not found.")
         elif args.action == "close-period":
@@ -260,7 +274,7 @@ def main(argv=None):
                 raise PermissionError("Closing a period requires explicit approval.")
             if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", args.closed_through):
                 raise ValueError("Use a YYYY-MM-DD close date.")
-            generation = CompanyStore(company_path(args.path)).close_period(
+            generation = CompanyStore(company_path(args.path), args.encryption_password).close_period(
                 date.fromisoformat(args.closed_through), actor=args.actor,
                 expected_generation=args.expected_generation)
             result = {"generation": generation, "closed_through": args.closed_through}
