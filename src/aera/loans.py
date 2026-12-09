@@ -87,7 +87,7 @@ class LoanSchedule:
     def projected_schedule(self, payment_amount, start_date, periods):
         """Return a non-mutating amortization projection using retained rates."""
         payment = _decimal(payment_amount, "Projected payment")
-        if payment <= 0 or not isinstance(start_date, date) or type(periods) is not int or periods < 1:
+        if payment <= 0 or type(start_date) is not date or type(periods) is not int or periods < 1:
             raise LoanError("Projected payment, start date, and periods are invalid.")
         balance = self._principal
         result = []
@@ -121,7 +121,7 @@ class LoanSchedule:
         return date(year, month, min(value.day, calendar.monthrange(year, month)[1]))
 
     def set_rate(self, effective_on, annual_rate_percent, source_id):
-        if not isinstance(effective_on, date) or not isinstance(source_id, str) or not source_id.strip():
+        if type(effective_on) is not date or not isinstance(source_id, str) or not source_id.strip():
             raise LoanError("Rate effective date and source ID are required.")
         rate = _decimal(annual_rate_percent, "Annual rate")
         if any(record["effective_on"] == effective_on for record in self._rate_history):
@@ -159,7 +159,7 @@ class LoanSchedule:
 
     def suggest_allocation(self, payment_date, amount, *, fee="0", escrow="0"):
         """Return a non-mutating automatic allocation for review."""
-        if not isinstance(payment_date, date):
+        if type(payment_date) is not date:
             raise LoanError("Payment date is required.")
         payment = _decimal(amount, "Payment")
         if payment <= 0:
@@ -180,7 +180,7 @@ class LoanSchedule:
                                 principal, fee="0", escrow="0", source_id=None,
                                 approved_by=None):
         """Apply a manually reviewed allocation after explicit approval."""
-        if not isinstance(payment_date, date) or not isinstance(payment_id, str) or not payment_id.strip():
+        if type(payment_date) is not date or not isinstance(payment_id, str) or not payment_id.strip():
             raise LoanError("Payment date and ID are required.")
         if not isinstance(approved_by, str) or not approved_by.strip():
             raise LoanError("Manual loan allocations require approval.")
@@ -217,7 +217,7 @@ class LoanSchedule:
 
     def apply_payment(self, payment_date, amount, payment_id, *, extra_principal="0",
                       fee="0", escrow="0", source_id=None):
-        if not isinstance(payment_date, date) or not isinstance(payment_id, str) or not payment_id.strip():
+        if type(payment_date) is not date or not isinstance(payment_id, str) or not payment_id.strip():
             raise LoanError("Payment date and ID are required.")
         payment = _decimal(amount, "Payment")
         if payment <= 0:

@@ -1,5 +1,5 @@
 import unittest
-from datetime import date
+from datetime import date, datetime
 from types import MappingProxyType
 
 from aera.loans import LoanSchedule, LoanError
@@ -82,6 +82,14 @@ class LoanTests(unittest.TestCase):
         self.assertIsInstance(loan.payments, tuple)
         with self.assertRaises(AttributeError):
             loan.payments.append(payment)
+
+    def test_later_payment_interest_uses_reduced_outstanding_principal(self):
+        loan = LoanSchedule("loan-1", "1000.00", "12.00", 12)
+        loan.apply_payment(date(2026, 12, 1), "100.00", "payment-1")
+        suggestion = loan.suggest_allocation(date(2027, 1, 1), "100.00")
+        self.assertEqual(suggestion["interest"], "9.10")
+        payment = loan.apply_payment(date(2027, 1, 1), "100.00", "payment-2")
+        self.assertEqual(payment.interest, "9.10")
 
     def test_payment_can_retain_unique_source_evidence(self):
         loan = LoanSchedule("loan-1", "1000.00", "0.00", 12)
@@ -166,6 +174,15 @@ class LoanTests(unittest.TestCase):
         loan.set_rate(date(2026, 12, 1), "24.00", "rate-1")
         with self.assertRaises(LoanError):
             loan.set_rate(date(2026, 12, 1), "30.00", "rate-2")
+
+    def test_rate_dates_require_calendar_dates_not_datetimes(self):
+        loan = LoanSchedule("loan-1", "100.00", "12.00", 12)
+        with self.assertRaises(LoanError):
+            loan.set_rate(datetime(2026, 12, 1, 12), "24.00", "rate-1")
+        with self.assertRaises(LoanError):
+            loan.suggest_allocation(datetime(2026, 12, 1, 12), "10.00")
+        with self.assertRaises(LoanError):
+            loan.projected_schedule("10.00", datetime(2026, 12, 1, 12), 1)
 
     def test_duplicate_rate_source_is_rejected(self):
         loan = LoanSchedule("loan-1", "100.00", "12.00", 12)
