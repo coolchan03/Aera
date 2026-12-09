@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 reviewed bank-feed journal posting boundary
+
+Reviewed bank feed rows can now produce a stable, balanced `PostingCommand` that maps the provider account explicitly to a local asset account and retains source, vendor, and category evidence in the journal memo. The command must still pass Aera's ordinary posting validation/publication path; the feed is marked posted only from a matching native `Receipt`, and identical receipt retries are idempotent. Reclassification or changed bank-row reposting is blocked after posting until a journal reversal path is available. Focused bank-feed verification passes **32 tests**; full discovery verification passes **631 tests with one native GnuCash acceptance check skipped**. The preserved GnuCash toolchain evidence file remains untouched and uncommitted.
+
 ## 2026-12-09 payroll check issue and payment linkage
 
 Approved payroll runs can now be paid through a check batch that derives employee payee and exact net amount from each run, then records the corresponding payroll payment with the same source evidence. Check issuance and payroll payment recording are coordinated as one in-memory operation; if payment recording fails partway, both batch books roll back. This adds backend check-register linkage, not physical check layout/printing or native ledger journal posting. Focused payroll/check verification passes **51 tests**; full discovery verification passes **629 tests with one native GnuCash acceptance check skipped**. The preserved GnuCash toolchain evidence file remains untouched and uncommitted.

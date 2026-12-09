@@ -1,11 +1,83 @@
 import unittest
 from types import MappingProxyType
+from uuid import UUID
 
 from aera.bank_feeds import BankFeedBook, BankFeedError, SimpleFinAdapter, PlaidAdapter
+from aera.models import AccountView, BookView
 from aera.permissions import PermissionDenied, Role, UserPermissions
+from aera.storage import Receipt
+from aera.validation import validate_posting
 
 
 class BankFeedTests(unittest.TestCase):
+    def test_reviewed_bank_row_builds_stable_journal_and_marks_only_verified_posting(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=({"id": "tx-1", "amount": "-42.50",
+                  "date": "2026-12-07", "payee": "Office Supply Co"},))
+        book.review_transaction(provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                                transaction_id="tx-1", vendor_id="vendor-1",
+                                category_id="supplies", ledger_account_id="22222222-2222-4222-8222-222222222222",
+                                reviewer_id="user-1", review_id="review-1")
+        command = book.posting_command(provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                                       transaction_id="tx-1", company_id="12345678-1234-4234-8234-123456789abc",
+                                       currency="USD", bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+        retry = book.posting_command(provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                                     transaction_id="tx-1", company_id="12345678-1234-4234-8234-123456789abc",
+                                     currency="USD", bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+        self.assertEqual(command.command_id, retry.command_id)
+        self.assertTrue(UUID(command.command_id).int)
+        validated = validate_posting(command, BookView(
+            "12345678-1234-4234-8234-123456789abc", "USD", 100, (
+                AccountView("11111111-1111-4111-8111-111111111111", "12345678-1234-4234-8234-123456789abc",
+                            "USD", 100, "ASSET"),
+                AccountView("22222222-2222-4222-8222-222222222222", "12345678-1234-4234-8234-123456789abc",
+                            "USD", 100, "EXPENSE"))))
+        self.assertEqual(sum(split.value_minor for split in validated.splits), 0)
+        self.assertEqual(tuple((split.account_id, split.value) for split in command.splits),
+                         (("11111111-1111-4111-8111-111111111111", "-42.5"),
+                          ("22222222-2222-4222-8222-222222222222", "42.5")))
+        receipt = Receipt(command.command_id, 1, "a" * 64,
+                          "87654321-4321-4321-8321-123456789abc")
+        with self.assertRaises(BankFeedError):
+            book.mark_posted(provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                             transaction_id="tx-1", source_hash="bad", review_id="review-1",
+                             receipt=receipt,
+                             company_id="12345678-1234-4234-8234-123456789abc", currency="USD",
+                             bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+        posted = book.mark_posted(provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                                  transaction_id="tx-1", source_hash=book.review_queue(
+                                      provider="simplefin", account_id="bank-1", sync_id="sync-1")[0]["source_hash"],
+                                  review_id="review-1", receipt=receipt,
+                                  company_id="12345678-1234-4234-8234-123456789abc", currency="USD",
+                                  bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+        self.assertEqual(posted["posting_status"], "posted")
+        self.assertEqual(posted["posting_receipt_id"], command.command_id)
+        self.assertEqual(book.review_queue(provider="simplefin", account_id="bank-1",
+                                           sync_id="sync-1")[0]["posting_status"], "posted")
+        self.assertIs(book.mark_posted(provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                                       transaction_id="tx-1", source_hash=posted["source_hash"],
+                                       review_id="review-1", receipt=receipt,
+                                       company_id="12345678-1234-4234-8234-123456789abc", currency="USD",
+                                       bank_ledger_account_id="11111111-1111-4111-8111-111111111111"), posted)
+        with self.assertRaises(BankFeedError):
+            book.review_transaction(provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                                    transaction_id="tx-1", vendor_id="vendor-1",
+                                    category_id="supplies", ledger_account_id="22222222-2222-4222-8222-222222222222",
+                                    reviewer_id="user-2", review_id="review-2")
+
+    def test_bank_feed_posting_command_requires_review_and_valid_source_date(self):
+        book = BankFeedBook()
+        book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="sync-1", transactions=({"id": "tx-1", "amount": "1.00",
+                  "date": "not-a-date"},))
+        with self.assertRaises(BankFeedError):
+            book.posting_command(provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                                 transaction_id="tx-1", company_id="12345678-1234-4234-8234-123456789abc",
+                                 currency="USD", bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+
     def test_synced_transaction_waits_for_vendor_category_review_and_preserves_bank_source(self):
         book = BankFeedBook()
         book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")

@@ -1,10 +1,14 @@
 """Consent-scoped, review-only bank-feed synchronization records."""
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal, InvalidOperation
 import hashlib
 from types import MappingProxyType
+from uuid import NAMESPACE_URL, UUID, uuid5
+from .models import PostingCommand, SplitInput
 from .provenance import content_hash
+from .storage import Receipt
 
 
 class BankFeedError(ValueError):
@@ -267,6 +271,13 @@ class BankFeedBook:
         }
         digest = content_hash(_plain(decision))
         prior = self._classification_decisions.get(source_key, ())
+        prior_posting = any(
+            old_provider == provider_key and old_account == account_key and old_transaction == transaction_key
+            and any(item["record"].get("posting_status") == "posted" for item in records)
+            for (old_provider, old_account, old_transaction, _old_digest), records
+            in self._classification_decisions.items())
+        if prior_posting:
+            raise BankFeedError("A posted bank transaction requires a journal reversal before reclassification.")
         prior_review = next((row for row in prior if row["review_id"] == review_id.strip()), None)
         if prior_review is not None:
             if prior_review["decision_hash"] != digest:
@@ -275,6 +286,128 @@ class BankFeedBook:
         frozen = _freeze(decision)
         record = {"review_id": review_id.strip(), "decision_hash": digest, "record": frozen}
         self._classification_decisions.setdefault(source_key, []).append(record)
+        self._classification_history.append(frozen)
+        return frozen
+
+    @staticmethod
+    def _posting_command_id(*, provider, account_id, transaction_id, source_hash,
+                            review_id, bank_ledger_account_id, company_id, currency):
+        identity = "|".join((provider, account_id, transaction_id, source_hash, review_id,
+                             bank_ledger_account_id, company_id, currency))
+        return str(uuid5(NAMESPACE_URL, "aera-bank-feed-posting:" + identity))
+
+    def posting_command(self, *, provider, account_id, sync_id, transaction_id,
+                        company_id, currency, bank_ledger_account_id,
+                        permissions=None):
+        """Build a deterministic journal command from a reviewed bank row.
+
+        `bank_ledger_account_id` is an explicit local account mapping; provider
+        account IDs are never assumed to be local ledger identities.
+        """
+        required = (provider, account_id, sync_id, transaction_id,
+                    company_id, currency, bank_ledger_account_id)
+        if any(not isinstance(value, str) or not value.strip() for value in required):
+            raise BankFeedError("Bank row, company, currency, and local ledger account IDs are required.")
+        row = next((item for item in self.review_queue(provider=provider, account_id=account_id,
+                                                       sync_id=sync_id, permissions=permissions,
+                                                       company_id=company_id)
+                    if item["transaction_id"] == transaction_id.strip()), None)
+        if row is None or row["status"] != "reviewed":
+            raise BankFeedError("Only a reviewed bank transaction can be prepared for posting.")
+        source = row["source_transaction"]
+        raw_date = source.get("date")
+        if not isinstance(raw_date, str) or len(raw_date) != 10:
+            raise BankFeedError("Bank transaction must have an ISO calendar date before posting.")
+        try:
+            posted_on = date.fromisoformat(raw_date)
+        except ValueError as error:
+            raise BankFeedError("Bank transaction date is invalid.") from error
+        if posted_on.isoformat() != raw_date:
+            raise BankFeedError("Bank transaction date must use YYYY-MM-DD format.")
+        amount_text = source.get("amount")
+        try:
+            amount = Decimal(amount_text)
+        except (InvalidOperation, TypeError) as error:
+            raise BankFeedError("Bank transaction amount is invalid.") from error
+        if not amount.is_finite() or amount == 0:
+            raise BankFeedError("Zero or non-finite bank transactions cannot be posted.")
+        amount_string = format(amount, "f")
+        counter_amount = format(-amount, "f")
+        command_id = self._posting_command_id(
+            provider=row["provider"], account_id=row["account_id"],
+            transaction_id=row["transaction_id"], source_hash=row["source_hash"],
+            review_id=row["review_id"], bank_ledger_account_id=bank_ledger_account_id.strip(),
+            company_id=company_id.strip(), currency=currency.strip().upper())
+        payee = source.get("payee")
+        description = (payee.strip() if isinstance(payee, str) and payee.strip()
+                       else "Bank feed transaction")
+        memo = (f"Bank feed {row['provider']} transaction {row['transaction_id']}; "
+                f"vendor {row['vendor_id']}; category {row['category_id']}; "
+                f"source {row['source_hash']}")
+        return PostingCommand(
+            command_id, company_id.strip(), posted_on.isoformat(), currency.strip().upper(),
+            description,
+            (SplitInput(bank_ledger_account_id.strip(), amount_string, memo),
+             SplitInput(row["ledger_account_id"], counter_amount, memo)))
+
+    def mark_posted(self, *, provider, account_id, sync_id, transaction_id, source_hash,
+                    review_id, receipt, company_id, currency, bank_ledger_account_id,
+                    permissions=None):
+        """Record the native receipt after successful journal publication."""
+        if permissions is not None:
+            permissions.authorize("post_journal", company_id=company_id)
+        values = (provider, account_id, sync_id, transaction_id, source_hash, review_id,
+                  company_id, currency, bank_ledger_account_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise BankFeedError("Posting receipt, reviewed source, and account mapping are required.")
+        if not isinstance(receipt, Receipt) or type(receipt.generation) is not int or receipt.generation < 1:
+            raise BankFeedError("A successful native posting receipt is required.")
+        if not isinstance(receipt.payload_hash, str) or len(receipt.payload_hash) != 64 or any(
+                character not in "0123456789abcdef" for character in receipt.payload_hash):
+            raise BankFeedError("Native posting receipt payload hash is invalid.")
+        try:
+            if UUID(receipt.native_transaction_id).int == 0:
+                raise ValueError
+        except (ValueError, TypeError, AttributeError) as error:
+            raise BankFeedError("Native posting transaction ID must be a nonzero UUID.") from error
+        provider_key, account_key = provider.strip(), account_id.strip()
+        transaction_key, digest = transaction_id.strip(), source_hash.strip()
+        sync = self._syncs.get((provider_key, account_key, sync_id.strip()))
+        if sync is None:
+            raise BankFeedError("Sync was not found.")
+        source_row = next((item for item in sync.transactions if item["id"] == transaction_key), None)
+        if source_row is None or content_hash(_plain(source_row)) != digest:
+            raise BankFeedError("Posting receipt does not match the current bank source row.")
+        key = (provider_key, account_key, transaction_key, digest)
+        decisions = self._classification_decisions.get(key)
+        decision = next((item for item in decisions or () if item["review_id"] == review_id.strip()), None)
+        if decision is None:
+            raise BankFeedError("Reviewed bank classification was not found.")
+        record = decision["record"]
+        expected = self._posting_command_id(
+            provider=provider_key, account_id=account_key, transaction_id=transaction_key,
+            source_hash=digest, review_id=review_id.strip(),
+            bank_ledger_account_id=bank_ledger_account_id.strip(),
+            company_id=company_id.strip(), currency=currency.strip().upper())
+        if receipt.command_id != expected:
+            raise BankFeedError("Native posting receipt command does not match the reviewed row.")
+        if record["posting_status"] == "posted":
+            if (record.get("posting_command_id"), record.get("posting_receipt_id"),
+                    record.get("native_transaction_id")) == (
+                    expected, receipt.command_id, receipt.native_transaction_id):
+                return record
+            raise BankFeedError("Bank transaction already has a different posting receipt.")
+        updated = _plain(record)
+        updated.update(posting_status="posted", posting_command_id=expected,
+                       posting_receipt_id=receipt.command_id,
+                       native_transaction_id=receipt.native_transaction_id,
+                       posting_generation=receipt.generation,
+                       posting_payload_hash=receipt.payload_hash)
+        frozen = _freeze(updated)
+        replacement = {**decision, "record": frozen}
+        revised = list(decisions)
+        revised[revised.index(decision)] = replacement
+        self._classification_decisions[key] = revised
         self._classification_history.append(frozen)
         return frozen
 
