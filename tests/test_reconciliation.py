@@ -37,6 +37,12 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaises(ReconciliationError):
             book.match(statement.statement_id, "txn-2", "10", "bank-row-1")
 
+    def test_statement_balances_are_canonicalized(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), " 100.500 ", "125.5000")
+        self.assertEqual(statement.beginning, "100.500")
+        self.assertEqual(statement.expected_end, "125.5000")
+
     def test_duplicate_account_statement_date_is_rejected(self):
         book = ReconciliationBook()
         book.start(" bank-1 ", date(2026, 12, 1), "0", "10")

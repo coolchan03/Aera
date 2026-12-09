@@ -79,14 +79,15 @@ class ReconciliationBook:
         if any(item.account_id == account_key and item.statement_date == statement_date
                for item in self._statements.values()):
             raise ReconciliationError("A statement already exists for this account and date.")
-        _money(beginning)
-        _money(expected_end)
+        beginning_value = _money(beginning)
+        expected_value = _money(expected_end)
         source_key = source_id.strip() if isinstance(source_id, str) else source_id
         if source_id is not None and (not isinstance(source_id, str) or not source_key):
             raise ReconciliationError("Statement source ID must be nonempty when supplied.")
         if source_key is not None and source_key in self._sources:
             raise ReconciliationError("Statement source ID was already recorded.")
-        statement = Statement(str(uuid4()), account_key, statement_date, beginning, expected_end,
+        statement = Statement(str(uuid4()), account_key, statement_date, _fmt(beginning_value),
+                              _fmt(expected_value),
                               source_key)
         self._statements[statement.statement_id] = statement
         self._matches[statement.statement_id] = []
