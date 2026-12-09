@@ -113,9 +113,30 @@ class JobCostBook:
         if (order.kind != "purchase_order" or not order.project_id or not order.cost_code or
                 not order.source_id):
             raise JobCostingError("Purchase order must have source, job, and cost-code assignments.")
-        return self.record_commitment(order.document_id, order.project_id, order.cost_code,
-                                      order.original_amount, order.source_id,
-                                      committed_on=committed_on)
+        result = self.record_commitment(order.document_id, order.project_id, order.cost_code,
+                                        order.original_amount, order.source_id,
+                                        committed_on=committed_on)
+        self._commitments[order.document_id]["vendor_id"] = order.counterparty_id
+        return result
+
+    def record_bill_against_purchase_order(self, ar_ap_book, bill_id, purchase_order_id, *, billed_on):
+        if not callable(getattr(ar_ap_book, "document_snapshot", None)):
+            raise JobCostingError("A/R and A/P document book is required.")
+        try:
+            bill = ar_ap_book.document_snapshot(bill_id)
+            order = ar_ap_book.document_snapshot(purchase_order_id)
+        except DocumentError as error:
+            raise JobCostingError("Bill or purchase-order document could not be loaded.") from error
+        if bill.kind != "bill" or order.kind != "purchase_order":
+            raise JobCostingError("Vendor bill and purchase order documents are required.")
+        commitment = self._commitments.get(order.document_id)
+        if commitment is None:
+            raise JobCostingError("Purchase order must be recorded as a job commitment first.")
+        if (bill.project_id != commitment["job_id"] or bill.cost_code != commitment["cost_code"] or
+                bill.counterparty_id != commitment.get("vendor_id") or not bill.source_id):
+            raise JobCostingError("Bill vendor, job, and cost code must match the purchase order.")
+        return self.apply_commitment(order.document_id, bill.original_amount, bill.source_id,
+                                     billed_on=billed_on)
 
     def apply_commitment(self, commitment_id, amount, source_id, *, billed_on):
         key = commitment_id.strip() if isinstance(commitment_id, str) else commitment_id

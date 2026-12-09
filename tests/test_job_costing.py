@@ -162,3 +162,38 @@ class JobCostingTests(unittest.TestCase):
         book.define_job("job-1", "customer-1", "1000", "600", "estimate-1")
         with self.assertRaises(JobCostingError):
             book.record_purchase_order(ap, "PO-1", committed_on=date(2026, 2, 1))
+    def test_vendor_bill_document_partially_reduces_linked_purchase_order_commitment(self):
+        from aera.ar_ap import ArApBook
+
+        ap = ArApBook()
+        ap.add_document("purchase_order", "PO-1", "vendor-1", "250.00",
+                        source_id="po-source-1", project_id="job-1", cost_code="materials")
+        ap.add_document("bill", "BILL-1", "vendor-1", "100.00",
+                        source_id="bill-source-1", project_id="job-1", cost_code="materials")
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1000", "600", "estimate-1")
+        book.record_purchase_order(ap, "PO-1", committed_on=date(2026, 2, 1))
+        self.assertEqual(book.record_bill_against_purchase_order(
+            ap, "BILL-1", "PO-1", billed_on=date(2026, 2, 4)), "150.00")
+        self.assertEqual(book.record_bill_against_purchase_order(
+            ap, "BILL-1", "PO-1", billed_on=date(2026, 2, 4)), "150.00")
+
+        summary = book.summarize("job-1", (), basis="accrual", period_start=date(2026, 2, 1),
+                                 period_end=date(2026, 2, 28))
+        self.assertEqual(summary["open_commitment_total"], "150.00")
+        self.assertEqual(summary["commitment_source_ids"], ("bill-source-1", "po-source-1"))
+
+    def test_bill_cannot_reduce_commitment_for_a_different_job_or_cost_code(self):
+        from aera.ar_ap import ArApBook
+
+        ap = ArApBook()
+        ap.add_document("purchase_order", "PO-1", "vendor-1", "250.00",
+                        source_id="po-source-1", project_id="job-1", cost_code="materials")
+        ap.add_document("bill", "BILL-1", "vendor-1", "100.00",
+                        source_id="bill-source-1", project_id="job-1", cost_code="labor")
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1000", "600", "estimate-1")
+        book.record_purchase_order(ap, "PO-1", committed_on=date(2026, 2, 1))
+        with self.assertRaises(JobCostingError):
+            book.record_bill_against_purchase_order(ap, "BILL-1", "PO-1",
+                                                    billed_on=date(2026, 2, 4))
