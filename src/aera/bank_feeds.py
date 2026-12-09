@@ -8,7 +8,7 @@ import hashlib
 import json
 import sqlite3
 from types import MappingProxyType
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from .models import PostingCommand, SplitInput
 from .provenance import content_hash
 from .storage import Receipt
@@ -275,6 +275,10 @@ class SQLiteBankFeedScheduleStore:
                         "schedule_id TEXT NOT NULL, attempted_at TEXT NOT NULL, payload TEXT NOT NULL, "
                         "PRIMARY KEY (schedule_id, attempted_at))"
                     )
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS schedule_claims ("
+                        "schedule_id TEXT PRIMARY KEY, owner_token TEXT NOT NULL, lease_until TEXT NOT NULL)"
+                    )
         except (OSError, sqlite3.Error, TypeError, ValueError) as error:
             raise BankFeedError("Durable bank-feed schedule storage could not be opened.") from error
 
@@ -329,7 +333,43 @@ class SQLiteBankFeedScheduleStore:
         except sqlite3.Error as error:
             raise BankFeedError("Bank-feed schedule update failed.") from error
 
-    def record_run(self, schedule, run):
+    def claim_due(self, schedule_id, timestamp, *, lease_seconds=900):
+        if (not isinstance(schedule_id, str) or not schedule_id.strip()
+                or not isinstance(timestamp, datetime) or timestamp.tzinfo is None
+                or type(lease_seconds) is not int or lease_seconds < 60):
+            raise BankFeedError("A due schedule ID, aware time, and valid claim lease are required.")
+        now = timestamp.astimezone(timezone.utc)
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute("SELECT payload FROM schedules WHERE schedule_id = ?",
+                                             (schedule_id.strip(),)).fetchone()
+                    if row is None:
+                        return None
+                    schedule = json.loads(row[0])
+                    if (not schedule.get("enabled")
+                            or datetime.fromisoformat(schedule["next_run_at"]).astimezone(timezone.utc) > now):
+                        return None
+                    claim = connection.execute(
+                        "SELECT lease_until FROM schedule_claims WHERE schedule_id = ?",
+                        (schedule_id.strip(),)).fetchone()
+                    if claim is not None and datetime.fromisoformat(claim[0]) > now:
+                        return None
+                    token = uuid4().hex
+                    lease_until = (now + timedelta(seconds=lease_seconds)).isoformat()
+                    connection.execute(
+                        "INSERT INTO schedule_claims(schedule_id, owner_token, lease_until) VALUES (?, ?, ?) "
+                        "ON CONFLICT(schedule_id) DO UPDATE SET owner_token = excluded.owner_token, "
+                        "lease_until = excluded.lease_until",
+                        (schedule_id.strip(), token, lease_until))
+                    return token
+        except (sqlite3.Error, json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+            raise BankFeedError("Bank-feed schedule could not be claimed safely.") from error
+
+    def record_run(self, schedule, run, *, claim_token):
+        if not isinstance(claim_token, str) or not claim_token:
+            raise BankFeedError("A valid bank-feed schedule claim is required to record a run.")
         schedule_payload = self._encode(self._schedule_payload(schedule))
         run_payload = self._encode(run)
         attempt_key = run["attempted_at"].isoformat()
@@ -342,6 +382,11 @@ class SQLiteBankFeedScheduleStore:
                         (schedule_payload, schedule["schedule_id"]))
                     if result.rowcount != 1:
                         raise BankFeedError("Bank-feed schedule was not found in durable storage.")
+                    claim = connection.execute(
+                        "DELETE FROM schedule_claims WHERE schedule_id = ? AND owner_token = ?",
+                        (schedule["schedule_id"], claim_token))
+                    if claim.rowcount != 1:
+                        raise BankFeedError("Bank-feed schedule claim expired or was replaced before completion.")
                     connection.execute(
                         "INSERT INTO run_history(schedule_id, attempted_at, payload) VALUES (?, ?, ?)",
                         (schedule["schedule_id"], attempt_key, run_payload))
@@ -447,6 +492,11 @@ class BankFeedScheduler:
             schedule = self._schedules[schedule_id]
             if not schedule["enabled"] or schedule["next_run_at"] > timestamp:
                 continue
+            claim_token = None
+            if self._schedule_store is not None:
+                claim_token = self._schedule_store.claim_due(schedule_id, timestamp)
+                if claim_token is None:
+                    continue
             run = {"schedule_id": schedule_id, "provider": schedule["provider"],
                    "account_id": schedule["account_id"], "attempted_at": timestamp}
             active = self._book._consents.get((schedule["provider"], schedule["account_id"]))
@@ -479,7 +529,7 @@ class BankFeedScheduler:
                                     failure_count=failure_count, next_run_at=retry_at)
             frozen = MappingProxyType(run)
             if self._schedule_store is not None:
-                self._schedule_store.record_run(schedule, run)
+                self._schedule_store.record_run(schedule, run, claim_token=claim_token)
             self._history.append(frozen)
             outcomes.append(frozen)
         return tuple(outcomes)

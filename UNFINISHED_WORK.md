@@ -18,7 +18,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 
 - Current validated slices and synthetic tests do not establish a complete accounting application.
 - Bank-feed comparisons now identify previously posted rows and tied statements affected by changed/deleted source activity; approved correction/reversal and durable discrepancy workflows remain open.
-- Bank-feed sync batches, review decisions, native posting receipts, statement reconciliations and source-change discrepancy histories now have optional SQLite persistence with content-hash verification and restart-safe duplicate detection. Active consent remains managed by the service; worker supervision, multi-process claiming and end-to-end server recovery remain open.
+- Bank-feed sync batches, review decisions, native posting receipts, statement reconciliations and source-change discrepancy histories now have optional SQLite persistence with content-hash verification and restart-safe duplicate detection. Due schedules use atomic cross-process SQLite claims with expiring leases; lease renewal, worker supervision and end-to-end server/provider recovery remain open.
 - Pure validation or SQLite tests do not satisfy the native GnuCash acceptance gate.
 - Web and Android parity remain future work.
 - Do not use client data, credentials, or proprietary reference workbooks in tests or commits.

@@ -126,6 +126,52 @@ class BankFeedSchedulerTests(unittest.TestCase):
             self.assertNotIn(b"consent-1", stored_bytes)
             self.assertNotIn(b"secret-token", stored_bytes)
 
+    def test_two_workers_cannot_claim_the_same_due_schedule(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bank-feed-schedules.sqlite"
+            store = SQLiteBankFeedScheduleStore(path)
+            competing = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token",
+                                          schedule_store=SQLiteBankFeedScheduleStore(path))
+            nested_results = []
+
+            def resolve_after_competing_worker(reference):
+                nested_results.extend(competing.run_due(now=self.now))
+                return "secret-token"
+
+            first = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                      resolve_after_competing_worker, schedule_store=store)
+            first.create_schedule("shared-1", provider="simplefin", account_id="bank-1",
+                                  consent_id="consent-1", credential_ref="vault:bank-1",
+                                  interval_seconds=3600, next_run_at=self.now)
+            competing = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token",
+                                          schedule_store=SQLiteBankFeedScheduleStore(path))
+
+            result = first.run_due(now=self.now)
+
+            self.assertEqual(len(result), 1)
+            self.assertEqual(nested_results, [])
+            self.assertEqual(self.adapter.calls, 1)
+
+    def test_abandoned_schedule_claim_can_be_recovered_after_lease_expiry(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bank-feed-schedules.sqlite"
+            store = SQLiteBankFeedScheduleStore(path)
+            self.scheduler = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                               lambda reference: "secret-token", schedule_store=store)
+            self.scheduler.create_schedule("lease-1", provider="simplefin", account_id="bank-1",
+                                           consent_id="consent-1", credential_ref="vault:bank-1",
+                                           interval_seconds=3600, next_run_at=self.now)
+
+            first = store.claim_due("lease-1", self.now)
+
+            self.assertIsNotNone(first)
+            self.assertIsNone(store.claim_due("lease-1", self.now + timedelta(seconds=899)))
+            recovered = store.claim_due("lease-1", self.now + timedelta(seconds=900))
+            self.assertIsNotNone(recovered)
+            self.assertNotEqual(recovered, first)
+
     def test_schedule_cancellation_survives_restart(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "bank-feed-schedules.sqlite"
