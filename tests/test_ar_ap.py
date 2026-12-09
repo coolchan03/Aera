@@ -2,9 +2,12 @@ import unittest
 from types import MappingProxyType
 from datetime import date
 from decimal import Decimal
+from uuid import uuid4
 
 from aera.ar_ap import ArApBook, DocumentError
+from aera.models import AccountView, BookView
 from aera.sales_tax import SalesTaxBook, TaxRuleError
+from aera.validation import validate_posting
 
 
 class ArApTests(unittest.TestCase):
@@ -61,6 +64,43 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             ar.document_snapshot("INV-ROLLBACK")
         self.assertEqual(len(tax_book.activities), 1)
+
+    def test_taxed_invoice_builds_balanced_native_receivable_revenue_and_tax_journal(self):
+        tax_book = SalesTaxBook()
+        tax_book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        tax_book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                              effective_on=date(2026, 1, 1), source_id="code-source")
+        tax_book.assign_item_tax_code("item-1", "standard-goods", date(2026, 1, 1),
+                                      source_id="item-tax-source")
+        ar = ArApBook()
+        ar.add_taxed_invoice(
+            "INV-JOURNAL", "customer-1", date(2026, 6, 10), "2026-06", tax_book,
+            (dict(item_id="item-1", description="Taxable item", quantity="2",
+                  unit_price="10.00", source_id="line-source"),),
+            source_id="invoice-source")
+        company_id, ar_id, revenue_id, tax_id = (str(uuid4()) for _ in range(4))
+        command = ar.posting_command(
+            "INV-JOURNAL", command_id=str(uuid4()), company_id=company_id,
+            posted_on="2026-06-10", currency="USD", receivables_account_id=ar_id,
+            revenue_account_ids={"item-1": revenue_id}, tax_payable_account_id=tax_id)
+        book = BookView(company_id, "USD", 100, (
+            AccountView(ar_id, company_id, "USD", 100, "ASSET"),
+            AccountView(revenue_id, company_id, "USD", 100, "INCOME"),
+            AccountView(tax_id, company_id, "USD", 100, "LIABILITY"),
+        ))
+        validated = validate_posting(command, book)
+        self.assertEqual(sum(split.value_minor for split in validated.splits), 0)
+        self.assertEqual([(split.account_id, split.value_minor) for split in validated.splits], [
+            (ar_id, 2165), (revenue_id, -2000), (tax_id, -165)])
+
+    def test_taxed_invoice_journal_rejects_missing_item_revenue_account_mapping(self):
+        ar = ArApBook()
+        ar.add_document("invoice", "INV-UNTAXED", "customer-1", "10.00")
+        with self.assertRaises(DocumentError):
+            ar.posting_command(
+                "INV-UNTAXED", command_id=str(uuid4()), company_id=str(uuid4()),
+                posted_on="2026-06-10", currency="USD", receivables_account_id=str(uuid4()),
+                revenue_account_ids={})
 
     def test_one_customer_payment_allocates_across_invoices_with_exact_fee_and_retry_lineage(self):
         book = ArApBook()

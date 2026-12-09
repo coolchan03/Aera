@@ -3,7 +3,9 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from types import MappingProxyType
+from collections.abc import Mapping
 from .provenance import content_hash
+from .models import PostingCommand, SplitInput
 
 
 class DocumentError(ValueError):
@@ -263,6 +265,73 @@ class ArApBook:
             self._source_ids.discard(source_key)
             raise DocumentError("Invoice and tax activities could not be recorded atomically.") from error
         return document
+
+    def posting_command(self, invoice_id, *, command_id, company_id, posted_on,
+                        currency, receivables_account_id, revenue_account_ids,
+                        tax_payable_account_id=None):
+        """Build the balanced native journal for an invoice's AR, revenue, and tax."""
+        if not isinstance(invoice_id, str) or not invoice_id.strip():
+            raise DocumentError("Invoice ID is required.")
+        document = self._documents.get(invoice_id.strip())
+        if document is None or document.kind != "invoice":
+            raise DocumentError("A saved invoice is required for journal preparation.")
+        if not document.lines:
+            raise DocumentError("Invoice journal preparation requires sourced item lines.")
+        if any(not isinstance(value, str) or not value.strip()
+               for value in (command_id, company_id, posted_on, currency, receivables_account_id)):
+            raise DocumentError("Command, company, date, currency, and receivables account are required.")
+        try:
+            if date.fromisoformat(posted_on).isoformat() != posted_on:
+                raise ValueError
+        except ValueError as error:
+            raise DocumentError("Posting date must use canonical YYYY-MM-DD format.") from error
+        if not isinstance(revenue_account_ids, Mapping):
+            raise DocumentError("Every invoice item requires a revenue account mapping.")
+        normalized_accounts = {}
+        for item_id, account_id in revenue_account_ids.items():
+            if (not isinstance(item_id, str) or not item_id.strip() or
+                    not isinstance(account_id, str) or not account_id.strip() or
+                    item_id.strip() in normalized_accounts):
+                raise DocumentError("Item revenue account mappings must have unique nonempty IDs.")
+            normalized_accounts[item_id.strip()] = account_id.strip()
+        item_ids = {line["item_id"] for line in document.lines}
+        if set(normalized_accounts) != item_ids:
+            raise DocumentError("Revenue account mappings must exactly cover the invoice items.")
+        receivable_account = receivables_account_id.strip()
+        if tax_payable_account_id is not None and (
+                not isinstance(tax_payable_account_id, str) or
+                not tax_payable_account_id.strip()):
+            raise DocumentError("Tax-payable account must be nonempty when supplied.")
+        tax_account = tax_payable_account_id.strip() if tax_payable_account_id is not None else None
+        tax_total = Decimal(document.tax_amount)
+        if tax_total > 0 and (not tax_account or not tax_account.strip()):
+            raise DocumentError("A tax-payable account is required for a taxed invoice.")
+        revenue_totals = {}
+        revenue_items = {}
+        for line in document.lines:
+            account_id = normalized_accounts[line["item_id"]]
+            revenue_totals[account_id] = revenue_totals.get(account_id, Decimal("0")) + Decimal(line["subtotal"])
+            revenue_items.setdefault(account_id, []).append(line["item_id"])
+        accounts = set(revenue_totals)
+        if receivable_account in accounts or (tax_total > 0 and tax_account in accounts) or (
+                tax_total > 0 and tax_account == receivable_account):
+            raise DocumentError("Receivable, revenue, and tax-payable accounts must be distinct.")
+        splits = [SplitInput(receivable_account, document.original_amount,
+                             f"Invoice {document.document_id} receivable")]
+        for account_id in sorted(revenue_totals):
+            amount = revenue_totals[account_id]
+            if amount == 0:
+                continue
+            items = ", ".join(sorted(set(revenue_items[account_id])))
+            splits.append(SplitInput(account_id, format(-amount, ".2f"),
+                                     f"Invoice {document.document_id} revenue; items {items}"))
+        if tax_total > 0:
+            splits.append(SplitInput(tax_account, format(-tax_total, ".2f"),
+                                     f"Invoice {document.document_id} sales-tax liability"))
+        if len(splits) < 2 or sum((Decimal(split.value) for split in splits), Decimal("0")) != 0:
+            raise DocumentError("Invoice journal splits do not balance exactly.")
+        return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
+                              currency.strip(), f"Invoice {document.document_id}", tuple(splits))
 
     def add_documents(self, documents):
         if not isinstance(documents, (tuple, list)) or not documents:

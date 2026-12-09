@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 taxed-invoice journal preparation
+
+Added `ArApBook.posting_command` to build an exactly balanced receivable, item-revenue, and sales-tax-liability journal from a saved sourced invoice. It requires exact item-to-revenue account mappings, distinct accounts, canonical posting dates, and a tax-payable account when tax is due; the command passes the shared posting validator. AR/AP tests pass **37 tests** and full discovery passes **773 tests with one native GnuCash acceptance test skipped**. This prepares a validated command; committing it to the native ledger and proving save/reopen remain open.
+
 ## 2026-12-09 item-taxed AR invoices
 
 Added `ArApBook.add_taxed_invoice` to create invoices from item lines using the effective item-to-tax-code assignment, sourced rate, and optional customer exemption certificate. Invoice subtotal, per-line tax, and gross due are retained on the document, and corresponding tax activities are recorded as an atomic batch; failures roll back both the invoice and any partial tax rows. AR/AP and sales-tax suites pass **68 tests**; full regression passes **771 tests with one native GnuCash acceptance test skipped**. This does not yet post the invoice and tax liability to the native ledger or connect tax-code assignment to the inventory catalog.
