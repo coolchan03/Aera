@@ -509,29 +509,59 @@ class PayrollTests(unittest.TestCase):
                 period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
                 rule_id="2026-Q4", supported=True, coverage_book=StatutoryCoverageBook())
 
+    def test_supported_filing_cannot_skip_the_evidenced_coverage_book(self):
+        with self.assertRaises(PayrollError):
+            PayrollFilingBook().prepare(
+                filing_id="filing-unsupported-claim", form="941", jurisdiction="US-Federal",
+                period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                rule_id="2026-Q4", supported=True)
+
+    def test_supported_filing_rejects_coverage_that_changes_inside_the_period(self):
+        coverage = StatutoryCoverageBook()
+        coverage.register(form="941", jurisdiction="US-Federal", version="2026-Q4-v1",
+                          effective_on=date(2026, 10, 1), source_id="coverage-v1")
+        coverage.register(form="941", jurisdiction="US-Federal", version="2026-Q4-v2",
+                          effective_on=date(2026, 12, 1), source_id="coverage-v2")
+        with self.assertRaises(PayrollError):
+            PayrollFilingBook().prepare(
+                filing_id="filing-midperiod-change", form="941", jurisdiction="US-Federal",
+                period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                rule_id="2026-Q4-v1", supported=True, coverage_book=coverage)
+
     def test_payroll_filings_can_retain_unique_source_evidence(self):
         book = PayrollFilingBook()
+        coverage = StatutoryCoverageBook()
+        coverage.register(form="941", jurisdiction="US-Federal", version="2026-Q4",
+                          effective_on=date(2026, 10, 1), source_id="coverage-941")
+        coverage.register(form="944", jurisdiction="US-Federal", version="2026",
+                          effective_on=date(2026, 1, 1), source_id="coverage-944")
         filing = book.prepare(
             filing_id="filing-1", form="941", jurisdiction="US-Federal",
             period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
-            rule_id="rule-1", supported=True, source_id="filing-source-1")
+            rule_id="2026-Q4", supported=True, source_id="filing-source-1",
+            coverage_book=coverage)
         self.assertEqual(filing.source_id, "filing-source-1")
         with self.assertRaises(PayrollError):
             book.prepare(
                 filing_id="filing-2", form="944", jurisdiction="US-Federal",
                 period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
-                rule_id="rule-1", supported=True, source_id="filing-source-1")
+                rule_id="2026", supported=True, source_id="filing-source-1",
+                coverage_book=coverage)
 
     def test_payroll_filing_correction_preserves_original_record(self):
         book = PayrollFilingBook()
+        coverage = StatutoryCoverageBook()
+        coverage.register(form="941", jurisdiction="US-Federal", version="2026-Q4",
+                          effective_on=date(2026, 10, 1), source_id="coverage-941")
         original = book.prepare(
             filing_id="filing-1", form="941", jurisdiction="US-Federal",
             period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
-            rule_id="rule-1", supported=True)
+            rule_id="2026-Q4", supported=True, coverage_book=coverage)
         correction = book.prepare(
             filing_id="filing-2", form="941", jurisdiction="US-Federal",
             period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
-            rule_id="rule-2", supported=True, corrects_filing_id="filing-1")
+            rule_id="2026-Q4", supported=True, corrects_filing_id="filing-1",
+            coverage_book=coverage)
         self.assertEqual(correction.corrects_filing_id, original.filing_id)
         self.assertEqual(tuple(item.filing_id for item in book.filings),
                          ("filing-1", "filing-2"))
@@ -635,13 +665,16 @@ class PayrollTests(unittest.TestCase):
 
     def test_filing_identity_cannot_be_prepared_twice_under_new_id(self):
         book = PayrollFilingBook()
+        coverage = StatutoryCoverageBook()
+        coverage.register(form="941", jurisdiction="US-Federal", version="2026-Q4",
+                          effective_on=date(2026, 10, 1), source_id="coverage-941")
         book.prepare(filing_id="filing-1", form="941", jurisdiction="US-Federal",
                      period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
-                     rule_id="rule-1", supported=True)
+                     rule_id="2026-Q4", supported=True, coverage_book=coverage)
         with self.assertRaises(PayrollError):
             book.prepare(filing_id="filing-2", form="941", jurisdiction="US-Federal",
                          period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
-                         rule_id="rule-2", supported=True)
+                         rule_id="2026-Q4", supported=True, coverage_book=coverage)
 
     def test_employee_directory_retains_status_and_source_evidence(self):
         book = EmployeeBook()

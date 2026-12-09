@@ -836,12 +836,17 @@ class PayrollFilingBook:
         if supported:
             if not isinstance(rule_id, str) or not rule_id.strip():
                 raise PayrollError("Supported filings require an effective rule ID.")
-            if coverage_book is not None:
-                coverage = coverage_book.resolve(form=form.strip(), jurisdiction=jurisdiction.strip(),
-                                                 on=period_start)
-                if rule_id.strip() != coverage.version:
-                    raise PayrollError("Filing rule ID does not match evidenced statutory coverage.")
-                coverage_source = coverage.source_id
+            if not isinstance(coverage_book, StatutoryCoverageBook):
+                raise PayrollError("Supported filings require an evidence-backed statutory coverage book.")
+            coverage = coverage_book.resolve(form=form.strip(), jurisdiction=jurisdiction.strip(),
+                                              on=period_start)
+            ending_coverage = coverage_book.resolve(form=form.strip(), jurisdiction=jurisdiction.strip(),
+                                                    on=period_end)
+            if coverage != ending_coverage:
+                raise PayrollError("A statutory coverage change inside the filing period requires separate handling.")
+            if rule_id.strip() != coverage.version:
+                raise PayrollError("Filing rule ID does not match evidenced statutory coverage.")
+            coverage_source = coverage.source_id
             status, filing_reason = "prepared", None
             effective_rule = rule_id.strip()
         else:

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 fail-closed statutory filing coverage
+
+Closed a fail-open path in `PayrollFilingBook`: a filing can be marked prepared only when a `StatutoryCoverageBook` contains the matching sourced form, jurisdiction, and version on both the first and last day of the return period. A coverage revision effective inside the filing window now requires separate handling; caller-supplied rule labels alone cannot imply support. Unavailable filings still require an explicit reason. Payroll tests pass **57 tests**; full discovery passes **760 tests with one native GnuCash acceptance test skipped**. Form-level statutory coverage remains incomplete and M17 stays open.
+
 ## 2026-12-09 declared searchable-PDF import dependency
 
 Declared `pypdf>=5.7` as a runtime dependency because the PDF inbox already uses `PdfReader` and `extract_text` but clean installations previously had no guarantee that the parser was available. Project metadata parses and includes the dependency; the focused PDF page-retention fixture passes, and full discovery passes **756 tests with one native GnuCash acceptance check skipped**. Scanned-page OCR, PDF robustness limits and full M06 acceptance remain open.
