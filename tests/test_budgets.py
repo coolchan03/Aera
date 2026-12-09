@@ -89,6 +89,28 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaises(BudgetError):
             book.variance("2026", {"sales": "110", " sales ": "120"})
 
+    def test_budget_batch_is_atomic(self):
+        book = BudgetBook()
+        with self.assertRaises(BudgetError):
+            book.save_batch((
+                {"budget_id": "2026", "period_start": date(2026, 1, 1),
+                 "period_end": date(2026, 12, 31), "amounts": {"sales": "100"},
+                 "source_id": "source-1"},
+                {"budget_id": "2027", "period_start": date(2027, 1, 1),
+                 "period_end": date(2027, 12, 31), "amounts": {"sales": "bad"},
+                 "source_id": "source-2"},
+            ))
+        with self.assertRaises(BudgetError):
+            book.latest("2026")
+
+    def test_budget_batch_returns_saved_versions(self):
+        book = BudgetBook()
+        versions = book.save_batch((
+            {"budget_id": "2026", "period_start": date(2026, 1, 1),
+             "period_end": date(2026, 12, 31), "amounts": {"sales": "100"},
+             "source_id": "source-1"},))
+        self.assertEqual(versions[0].version, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

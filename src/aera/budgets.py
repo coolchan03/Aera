@@ -87,6 +87,27 @@ class BudgetBook:
         self._sources.add(source)
         return record
 
+    def save_batch(self, budgets):
+        """Save multiple budget versions atomically."""
+        if not isinstance(budgets, (tuple, list)) or not budgets:
+            raise BudgetError("A nonempty budget batch is required.")
+        allowed = {"budget_id", "period_start", "period_end", "amounts", "source_id"}
+        original_versions = {key: list(value) for key, value in self._versions.items()}
+        original_sources = set(self._sources)
+        try:
+            saved = []
+            for values in budgets:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise BudgetError("Budget batch fields are invalid.")
+                saved.append(self.save(values["budget_id"], values["period_start"],
+                                       values["period_end"], values["amounts"],
+                                       values["source_id"]))
+        except Exception:
+            self._versions = original_versions
+            self._sources = original_sources
+            raise
+        return tuple(saved)
+
     def latest(self, budget_id):
         versions = self._versions.get(self._budget_key(budget_id))
         if not versions:
