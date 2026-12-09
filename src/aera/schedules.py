@@ -49,7 +49,7 @@ class PrepaidSchedule:
 
     @property
     def entries(self):
-        return tuple(self._entries.values())
+        return tuple(self._entries[key] for key in sorted(self._entries))
 
     @property
     def release_history(self):

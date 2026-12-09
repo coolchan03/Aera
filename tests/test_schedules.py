@@ -36,6 +36,15 @@ class ScheduleTests(unittest.TestCase):
             amount="1.00", source_id="release")
         self.assertEqual(entry.kind, "release")
 
+    def test_entries_are_exposed_in_deterministic_id_order(self):
+        schedule = PrepaidSchedule("prepaid-1", "10.00")
+        schedule.record(entry_id="z-entry", entry_date=date(2026, 1, 1),
+                        kind="addition", amount="1.00", source_id="source-z")
+        schedule.record(entry_id="a-entry", entry_date=date(2026, 1, 2),
+                        kind="addition", amount="1.00", source_id="source-a")
+        self.assertEqual(tuple(entry.entry_id for entry in schedule.entries),
+                         ("a-entry", "z-entry"))
+
     def test_source_ids_are_unique_across_schedule_entries(self):
         schedule = PrepaidSchedule("prepaid-1", "10.00")
         schedule.record(entry_id="add-1", entry_date=date(2026, 1, 1),
