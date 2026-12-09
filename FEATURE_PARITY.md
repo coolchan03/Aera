@@ -301,9 +301,10 @@ production workflow and applicable acceptance gate are verified and recorded.
   Partial local stdio MCP CLI with OS-user attribution, one-company scope and
   viewer-only permissions, plus accrual report and human-reviewed proposal
   boundary code: `PROGRESS.md`, 2026-12-09 MCP server wiring. Native operation
-  still depends on the unavailable GnuCash binding; Ollama invocation, OpenClaw
-  and Atlas host setup, durable identities, and authenticated remote service
-  remain open.
+  still depends on the unavailable GnuCash binding; OpenClaw registration
+  instructions are in `docs/AI_INTEGRATION.md`. Ollama invocation, Project
+  Atlas adapter, durable identities, and authenticated remote service remain
+  open.
 - [ ] **INT-007** Schedule/recurring automation, notifications, email delivery,
   PDF generation, saved templates, support diagnostics and external app
   interoperability.

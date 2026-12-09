@@ -1627,3 +1627,7 @@ Verification: focused CLI/MCP/native-report tests passed (10); full suite passed
 Added a distinct company-scoped `prepare_proposals` permission for non-mutating journal validation and switched the MCP proposal tool to use it. Viewer agents can now prepare validated proposals without gaining journal-posting authority; the output remains human-approval-gated and does not mutate company generation. This corrects the previous mismatch between the local MCP command's viewer role and its documented proposal tool.
 
 Verification: focused permission/MCP/CLI tests passed (16); full suite passed (698 tests, 1 native integration skipped); `git diff --check` passed.
+
+## 2026-12-09 OpenClaw stdio setup guide
+
+Added a concrete OpenClaw Gateway registration command and `doctor --probe` step for Aera's local stdio MCP server, and linked the current OpenClaw MCP connection guide. Updated INT-006 to distinguish this setup documentation from the still-unavailable native runtime and unfinished Ollama/Project Atlas integrations. No OpenClaw configuration was written on the user's machine; the native probe remains blocked by the missing GnuCash binding.

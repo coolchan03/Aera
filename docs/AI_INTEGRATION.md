@@ -27,3 +27,22 @@ remain separate work. Native company access depends on the supported GnuCash
 build and Python bindings being installed; the current checkout does not yet
 have the compiled binding extension, so native-backed tools cannot run until
 that build blocker is resolved.
+
+## OpenClaw
+
+With the Aera editable install available on the OpenClaw Gateway host, register
+the local command and probe it:
+
+```sh
+openclaw mcp add aera \
+  --command aera \
+  --arg mcp-serve \
+  --arg "D:\Accounting\Example.aera"
+openclaw mcp doctor aera --probe
+```
+
+If the Gateway cannot resolve `aera`, use the full path to the Aera console
+script for `--command`. For encrypted files, make
+`AERA_ENCRYPTION_PASSWORD` available to the Gateway process before probing.
+OpenClaw's current stdio server registration and `doctor --probe` behavior is
+documented in its [MCP connection guide](https://docs.openclaw.ai/tools/mcp).
