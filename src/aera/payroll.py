@@ -155,6 +155,10 @@ def _format(number):
     return format(number, "f")
 
 
+def _format_money(number):
+    return format(number.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), ".2f")
+
+
 def _line_items(values, label):
     normalized = {}
     for name, value in values.items():
@@ -266,6 +270,10 @@ class PayrollRun:
     status: str = "draft"
     approved_by: str | None = None
     tax_source_ids: tuple = ()
+    pay_date: date | None = None
+    earnings: MappingProxyType = MappingProxyType({})
+    deductions: MappingProxyType = MappingProxyType({})
+    employer_liabilities: MappingProxyType = MappingProxyType({})
 
 
 @dataclass(frozen=True)
@@ -484,7 +492,8 @@ class PayrollRunBook:
                      for key in sorted(self._liability_reversals))
 
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None,
-               source_id=None, tax_source_ids=()):
+               source_id=None, tax_source_ids=(), *, pay_date=None, earnings=None,
+               deductions=None, employer_liabilities=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
             raise PayrollError("Payroll run identifiers and rule ID are required.")
         run_key, employee_key, rule_key = run_id.strip(), employee_id.strip(), rule_id.strip()
@@ -499,10 +508,26 @@ class PayrollRunBook:
                 not isinstance(value, str) or not value.strip() for value in tax_source_ids):
             raise PayrollError("Payroll tax source IDs must be nonempty strings.")
         tax_sources = tuple(dict.fromkeys(value.strip() for value in tax_source_ids))
+        if pay_date is not None and type(pay_date) is not date:
+            raise PayrollError("Payroll run pay date must be a calendar date.")
+        breakdowns = []
+        for values, label in ((earnings, "Earning"), (deductions, "Deduction"),
+                              (employer_liabilities, "Employer liability")):
+            if values is None:
+                breakdowns.append(None)
+            elif not isinstance(values, dict):
+                raise PayrollError(f"{label} breakdown must be a mapping.")
+            else:
+                breakdowns.append(_line_items(values, label))
         gross_value = _money(gross, "Gross pay")
         net_value = _money(net, "Net pay")
         if net_value > gross_value:
             raise PayrollError("Net pay cannot exceed gross pay.")
+        earnings_values, deduction_values, liability_values = breakdowns
+        if earnings_values is not None and earnings_values and sum(earnings_values.values(), Decimal("0")) != gross_value:
+            raise PayrollError("Payroll run earning breakdown must equal gross pay.")
+        if deduction_values is not None and sum(deduction_values.values(), Decimal("0")) != gross_value - net_value:
+            raise PayrollError("Payroll run deductions must reconcile gross to net pay.")
         if run_key in self._runs:
             raise PayrollError("Payroll run ID already exists.")
         if source_key is not None and source_key in self._source_ids:
@@ -522,8 +547,11 @@ class PayrollRunBook:
                                       key not in self._liability_reversals]
             if unreversed_liabilities:
                 raise PayrollError("Reverse original payroll liabilities before recording a correction.")
-        run = PayrollRun(run_key, employee_key, _format(gross_value), _format(net_value), rule_key, correction_key, source_key,
-                         "draft", None, tax_sources)
+        run = PayrollRun(run_key, employee_key, _format(gross_value), _format(net_value), rule_key,
+                         correction_key, source_key, "draft", None, tax_sources, pay_date,
+                         MappingProxyType({key: _format(value) for key, value in (earnings_values or {}).items()}),
+                         MappingProxyType({key: _format(value) for key, value in (deduction_values or {}).items()}),
+                         MappingProxyType({key: _format(value) for key, value in (liability_values or {}).items()}))
         self._runs[run.run_id] = run
         self._history[run.run_id] = (run,)
         if source_key is not None:
@@ -551,7 +579,8 @@ class PayrollRunBook:
             raise PayrollError("Payroll run is already approved.")
         approved = PayrollRun(run.run_id, run.employee_id, run.gross, run.net,
                               run.rule_id, run.corrects_run_id, run.source_id,
-                              "approved", approver_id.strip(), run.tax_source_ids)
+                              "approved", approver_id.strip(), run.tax_source_ids,
+                              run.pay_date, run.earnings, run.deductions, run.employer_liabilities)
         self._runs[run.run_id] = approved
         self._history[run.run_id] = self._history[run.run_id] + (approved,)
         return approved
@@ -665,6 +694,84 @@ class PayrollRunBook:
         self._source_ids.add(source_key)
         return dict(reversal)
 
+    def statutory_summary(self, period_start, period_end):
+        """Aggregate approved, dated payroll runs and reconcile liability records."""
+        if (type(period_start) is not date or type(period_end) is not date or
+                period_start > period_end):
+            raise PayrollError("Payroll summary period must be a valid inclusive calendar-date range.")
+        undated = tuple(sorted(run.run_id for run in self._runs.values() if run.pay_date is None))
+        superseded = {run.corrects_run_id for run in self._runs.values()
+                      if run.corrects_run_id is not None}
+        unapproved = tuple(sorted(run.run_id for run in self._runs.values()
+                                  if run.status != "approved" and run.pay_date is not None
+                                  and period_start <= run.pay_date <= period_end))
+        pending_corrections = tuple(sorted(run.run_id for run in self._runs.values()
+                                           if run.corrects_run_id is not None and run.status != "approved"
+                                           and (self._runs[run.corrects_run_id].pay_date is None or
+                                                period_start <= self._runs[run.corrects_run_id].pay_date <= period_end)))
+        selected = [run for run in self._runs.values()
+                    if run.status == "approved" and run.pay_date is not None
+                    and period_start <= run.pay_date <= period_end
+                    and run.run_id not in superseded]
+        selected_ids = {run.run_id for run in selected}
+        earnings, deductions, calculated_liabilities = {}, {}, {}
+        expected_by_run = {}
+        sources = set()
+        gross, net = Decimal("0"), Decimal("0")
+        for run in selected:
+            gross += Decimal(run.gross)
+            net += Decimal(run.net)
+            for values, target in ((run.earnings, earnings), (run.deductions, deductions),
+                                   (run.employer_liabilities, calculated_liabilities)):
+                for label, amount in values.items():
+                    target[label] = target.get(label, Decimal("0")) + Decimal(amount)
+            expected_by_run[run.run_id] = {kind: Decimal(amount)
+                                           for kind, amount in run.employer_liabilities.items()}
+            if run.source_id:
+                sources.add(run.source_id)
+            sources.update(run.tax_source_ids)
+            if run.corrects_run_id is not None:
+                original = self._runs[run.corrects_run_id]
+                if original.source_id:
+                    sources.add(original.source_id)
+                payment_reversal = self._payment_reversals.get(original.run_id)
+                if payment_reversal is not None:
+                    sources.add(payment_reversal["source_id"])
+                sources.update(reversal["source_id"] for key, reversal in self._liability_reversals.items()
+                               if key[0] == original.run_id)
+        for payment in self._payments.values():
+            if payment.run_id in selected_ids:
+                sources.add(payment.source_id)
+        recorded_liabilities, actual_by_run = {}, {run_id: {} for run_id in selected_ids}
+        for (run_id, kind), liability in self._liabilities.items():
+            if run_id not in selected_ids:
+                continue
+            recorded_liabilities[kind] = recorded_liabilities.get(kind, Decimal("0")) + Decimal(liability.amount)
+            actual_by_run[run_id][kind] = Decimal(liability.amount)
+            sources.add(liability.source_id)
+        reconciled = all(expected_by_run[run_id] == actual_by_run[run_id]
+                         for run_id in selected_ids)
+        breakdown_complete = bool(selected) and all(
+            sum((Decimal(value) for value in run.earnings.values()), Decimal("0")) == Decimal(run.gross)
+            and sum((Decimal(value) for value in run.deductions.values()), Decimal("0")) ==
+            Decimal(run.gross) - Decimal(run.net) for run in selected)
+        return MappingProxyType({
+            "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
+            "run_count": len(selected), "employee_count": len({run.employee_id for run in selected}),
+            "undated_run_ids": undated, "unapproved_run_ids": unapproved,
+            "pending_correction_ids": pending_corrections,
+            "source_coverage_complete": not undated and not unapproved and not pending_corrections,
+            "breakdown_complete": breakdown_complete,
+            "gross_wages": _format_money(gross), "net_pay": _format_money(net),
+            "earnings": MappingProxyType({key: _format_money(value) for key, value in sorted(earnings.items())}),
+            "employee_withholdings": MappingProxyType({key: _format_money(value) for key, value in sorted(deductions.items())}),
+            "calculated_employer_liabilities": MappingProxyType({
+                key: _format_money(value) for key, value in sorted(calculated_liabilities.items())}),
+            "recorded_liabilities": MappingProxyType({
+                key: _format_money(value) for key, value in sorted(recorded_liabilities.items())}),
+            "liabilities_reconciled": reconciled, "source_ids": tuple(sorted(sources)),
+        })
+
     def reverse_liability(self, run_id, kind, reversal_id, source_id):
         run_key = run_id.strip() if isinstance(run_id, str) else run_id
         kind_key = kind.strip() if isinstance(kind, str) else kind
@@ -694,14 +801,29 @@ class PayrollRunBook:
         original = self.get(run_id)
         return tuple(run for run in self.runs if run.corrects_run_id == original.run_id)
 
-    def correct(self, original_run_id, run_id, gross, net, rule_id, *, tax_source_ids=None):
+    def correct(self, original_run_id, run_id, gross, net, rule_id, *, tax_source_ids=None,
+                pay_date=None, earnings=None, deductions=None, employer_liabilities=None):
         original = self.get(original_run_id)
         if tax_source_ids is None:
             if rule_id.strip() != original.rule_id:
                 raise PayrollError("A changed payroll rule requires new tax source IDs.")
             tax_source_ids = original.tax_source_ids
+        pay_date = original.pay_date if pay_date is None else pay_date
+        amount_changed = (_money(gross, "Gross pay") != Decimal(original.gross) or
+                          _money(net, "Net pay") != Decimal(original.net))
+        has_breakdown = bool(original.earnings or original.deductions or original.employer_liabilities)
+        if amount_changed and has_breakdown and any(value is None for value in
+                (earnings, deductions, employer_liabilities)):
+            raise PayrollError("Changed payroll corrections require fresh earning, deduction, and liability breakdowns.")
+        if not amount_changed:
+            earnings = dict(original.earnings) if earnings is None else earnings
+            deductions = dict(original.deductions) if deductions is None else deductions
+            employer_liabilities = (dict(original.employer_liabilities)
+                                    if employer_liabilities is None else employer_liabilities)
         return self.record(run_id, original.employee_id, gross, net, rule_id,
-                           original_run_id, tax_source_ids=tax_source_ids)
+                           original_run_id, tax_source_ids=tax_source_ids, pay_date=pay_date,
+                           earnings=earnings, deductions=deductions,
+                           employer_liabilities=employer_liabilities)
 
 
 class PayrollCalculator:
@@ -713,7 +835,10 @@ class PayrollCalculator:
             raise PayrollError("A payroll run book and payroll result are required.")
         return run_book.record(run_id, result.employee_id, result.gross, result.net,
                                result.rule_id, source_id=source_id,
-                               tax_source_ids=tuple(result.tax_source_ids.values()))
+                               tax_source_ids=tuple(result.tax_source_ids.values()),
+                               pay_date=result.pay_date, earnings=dict(result.earnings),
+                               deductions=dict(result.deductions),
+                               employer_liabilities=dict(result.employer_liabilities))
 
     def calculate_with_tax_rules(self, *, employee_id, pay_date, gross, rule_id,
                                  tax_rules, withholding=(), employer=(), earnings=None):

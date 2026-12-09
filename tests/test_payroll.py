@@ -9,6 +9,89 @@ from aera.checks import CheckBook
 
 
 class PayrollTests(unittest.TestCase):
+    def test_payroll_period_summary_retains_period_wages_withholding_and_liability_sources(self):
+        calculator = PayrollCalculator()
+        run_book = calculator.runs()
+        result = calculator.calculate(
+            employee_id="employee-1", pay_date=date(2026, 12, 15), gross="1000.00",
+            earnings={"regular": "900.00", "overtime": "100.00"},
+            deductions={"federal": "75.00"},
+            employer_liabilities={"futa": "6.00"}, rule_id="rules-2026")
+        run = calculator.record_calculation(run_book, "run-1", result, source_id="payroll-source")
+        run_book.approve(run.run_id, "approver")
+        run_book.record_payment("run-1", "925.00", "payment-source")
+        run_book.record_liability("run-1", "futa", "6", "futa-liability-source")
+        summary = run_book.statutory_summary(date(2026, 10, 1), date(2026, 12, 31))
+        self.assertEqual(summary["gross_wages"], "1000.00")
+        self.assertEqual(summary["net_pay"], "925.00")
+        self.assertEqual(summary["earnings"], {"regular": "900.00", "overtime": "100.00"})
+        self.assertEqual(summary["employee_withholdings"], {"federal": "75.00"})
+        self.assertEqual(summary["calculated_employer_liabilities"], {"futa": "6.00"})
+        self.assertEqual(summary["recorded_liabilities"], {"futa": "6.00"})
+        self.assertTrue(summary["liabilities_reconciled"])
+        self.assertTrue(summary["breakdown_complete"])
+        self.assertTrue(summary["source_coverage_complete"])
+        self.assertEqual(summary["source_ids"], ("futa-liability-source", "payment-source",
+                                                   "payroll-source"))
+        self.assertEqual(run.pay_date, date(2026, 12, 15))
+
+    def test_payroll_period_summary_flags_undated_and_unrecorded_liabilities(self):
+        book = PayrollRunBook()
+        book.record("undated", "employee-1", "100.00", "80.00", "legacy-rule")
+        summary = book.statutory_summary(date(2026, 1, 1), date(2026, 1, 31))
+        self.assertEqual(summary["undated_run_ids"], ("undated",))
+        self.assertFalse(summary["source_coverage_complete"])
+        self.assertFalse(summary["breakdown_complete"])
+
+    def test_payroll_correction_preserves_date_and_breakdowns_when_unchanged(self):
+        calculator = PayrollCalculator()
+        book = calculator.runs()
+        result = calculator.calculate(employee_id="employee-1", pay_date=date(2026, 2, 15),
+                                      gross="100.00", earnings={"regular": "100.00"},
+                                      deductions={"federal": "20.00"},
+                                      employer_liabilities={}, rule_id="rule-1")
+        original = calculator.record_calculation(book, "run-1", result, source_id="payroll-source")
+        correction = book.correct(original.run_id, "run-2", original.gross, original.net, original.rule_id)
+        self.assertEqual(correction.pay_date, date(2026, 2, 15))
+        self.assertEqual(correction.earnings, original.earnings)
+        with self.assertRaises(PayrollError):
+            book.correct(original.run_id, "run-3", "110.00", "90.00", "rule-1")
+
+    def test_statutory_summary_uses_approved_correction_without_double_counting_original(self):
+        calculator = PayrollCalculator()
+        book = calculator.runs()
+        original_result = calculator.calculate(
+            employee_id="employee-1", pay_date=date(2026, 5, 15), gross="100.00",
+            earnings={"regular": "100.00"}, deductions={"federal": "20.00"},
+            employer_liabilities={"futa": "6.00"}, rule_id="rule-1")
+        original = calculator.record_calculation(book, "run-1", original_result,
+                                                  source_id="payroll-source-1")
+        book.approve(original.run_id, "approver")
+        book.record_payment("run-1", "80.00", "payment-1")
+        book.record_liability("run-1", "futa", "6.00", "liability-1")
+        book.reverse_payment("run-1", "payment-reversal", "payment-reversal-source")
+        book.reverse_liability("run-1", "futa", "liability-reversal", "liability-reversal-source")
+        with self.assertRaises(PayrollError):
+            book.correct("run-1", "run-2", "110.00", "90.00", "rule-1")
+        corrected = book.correct(
+            "run-1", "run-2", "110.00", "90.00", "rule-1",
+            earnings={"regular": "110.00"}, deductions={"federal": "20.00"},
+            employer_liabilities={"futa": "7.00"})
+        pending = book.statutory_summary(date(2026, 4, 1), date(2026, 6, 30))
+        self.assertFalse(pending["source_coverage_complete"])
+        self.assertEqual(pending["pending_correction_ids"], ("run-2",))
+        book.approve(corrected.run_id, "approver")
+        book.record_payment("run-2", "90.00", "payment-2")
+        book.record_liability("run-2", "futa", "7.00", "liability-2")
+        report = book.statutory_summary(date(2026, 4, 1), date(2026, 6, 30))
+        self.assertEqual(report["gross_wages"], "110.00")
+        self.assertEqual(report["net_pay"], "90.00")
+        self.assertEqual(report["run_count"], 1)
+        self.assertTrue(report["liabilities_reconciled"])
+        self.assertTrue(report["source_coverage_complete"])
+        self.assertIn("payment-reversal-source", report["source_ids"])
+        self.assertIn("liability-reversal-source", report["source_ids"])
+
     def test_payroll_check_issue_and_payment_are_one_reviewed_operation(self):
         runs, checks = PayrollRunBook(), CheckBook()
         runs.record("run-1", "employee-1", "100.00", "80.00", "rule-1")
