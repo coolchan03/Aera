@@ -94,6 +94,8 @@ class PrepaidSchedule:
         delta = value if kind_key == "addition" or kind_key == "reversal" else -value
         if self._balance + delta < 0:
             raise ScheduleError("Schedule release exceeds available balance.")
+        if self._balance_as_of(entry_date) + delta < 0:
+            raise ScheduleError("Schedule entry would make its effective-date balance negative.")
         self._balance += delta
         entry = ScheduleEntry(entry_key, entry_date, kind_key, format(value, "f"), source_key,
                               reversal_key)
@@ -135,6 +137,9 @@ class PrepaidSchedule:
     def balance_as_of(self, as_of):
         if not isinstance(as_of, date):
             raise ScheduleError("Balance date is required.")
+        return format(self._balance_as_of(as_of), "f")
+
+    def _balance_as_of(self, as_of):
         balance = self._opening_balance
         for entry in self._entries.values():
             if entry.entry_date > as_of:
@@ -143,4 +148,4 @@ class PrepaidSchedule:
             balance += value if entry.kind in {"addition", "reversal"} else -value
         if balance < 0:
             raise ScheduleError("Historical schedule balance cannot be negative.")
-        return format(balance, "f")
+        return balance

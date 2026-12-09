@@ -6,6 +6,19 @@ from aera.schedules import PrepaidSchedule, ScheduleError
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_release_cannot_make_historical_balance_negative_before_funding(self):
+        schedule = PrepaidSchedule("prepaid-dated")
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="release-before-add", entry_date=date(2026, 1, 1),
+                            kind="release", amount="20.00", source_id="release-source")
+        schedule.record(entry_id="funding", entry_date=date(2026, 2, 1), kind="addition",
+                        amount="30.00", source_id="funding-source")
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="backdated-release", entry_date=date(2026, 1, 15),
+                            kind="release", amount="20.00", source_id="release-source-2")
+        self.assertEqual(schedule.balance, "30.00")
+        self.assertEqual(schedule.balance_as_of(date(2026, 1, 31)), "0")
+
     def test_addition_release_and_reversal_retain_closing_balance(self):
         schedule = PrepaidSchedule("prepaid-1", "100.00")
         schedule.record(entry_id="add-1", entry_date=date(2026, 1, 1), kind="addition", amount="50.00", source_id="invoice")
