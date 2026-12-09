@@ -145,12 +145,16 @@ class BankFeedBook:
                 raise BankFeedError(f"Each transaction in {label} requires an exact decimal amount.") from error
             if not amount.is_finite():
                 raise BankFeedError(f"Each transaction in {label} requires a finite decimal amount.")
+            canonical_amount = format(amount.normalize(), "f")
+            if canonical_amount == "-0":
+                canonical_amount = "0"
             transaction_id = transaction["id"].strip()
             if transaction_id in seen_ids:
                 raise BankFeedError(f"A {label} contains duplicate transaction IDs.")
             seen_ids.add(transaction_id)
             normalized_transaction = dict(transaction)
             normalized_transaction["id"] = transaction_id
+            normalized_transaction["amount"] = canonical_amount
             normalized.append(normalized_transaction)
         return normalized
 
