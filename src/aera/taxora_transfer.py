@@ -134,6 +134,16 @@ def _section(value, name):
         if validator:
             for record in records:
                 validator(record)
+            if name == "trial_balance":
+                source_ids = [source for record in records
+                              for source in record["source_split_ids"]]
+                if len(source_ids) != len(set(source_ids)):
+                    raise TransferError("Trial balance split evidence cannot be reused across rows.")
+            if name == "mileage":
+                source_ids = [source for record in records
+                              for source in record.get("source_record_ids", [])]
+                if len(source_ids) != len(set(source_ids)):
+                    raise TransferError("Mileage source evidence cannot be reused across trips.")
             identity_field = {"trial_balance": "account_id", "fixed_assets": "asset_id",
                               "mileage": "trip_id"}.get(name)
             if identity_field:
@@ -180,6 +190,8 @@ def _validate_trial_balance(record):
     _decimal_string(record["net_debit_balance"], "Trial balance amount")
     if not isinstance(record["source_split_ids"], list):
         raise TransferError("Trial balance source split IDs must be a list.")
+    if len(record["source_split_ids"]) != len(set(record["source_split_ids"])):
+        raise TransferError("Trial balance source split IDs must be unique within a row.")
     for identity in record["source_split_ids"]:
         _native_guid(identity, "Source split ID")
 
@@ -222,6 +234,13 @@ def _validate_mileage(record):
             _decimal_string(record[field], "Mileage odometer", minimum=Decimal("0"))
     if not isinstance(record["business_purpose"], str):
         raise TransferError("Mileage business purpose must be text.")
+    if "source_record_ids" in record:
+        sources = record["source_record_ids"]
+        if not isinstance(sources, list) or any(not isinstance(item, str) or not item.strip()
+                                                 for item in sources):
+            raise TransferError("Mileage source record IDs must be nonempty strings.")
+        if len(sources) != len(set(sources)):
+            raise TransferError("Mileage source record IDs must be unique within a trip.")
 
 
 def _iso_date(value, label):

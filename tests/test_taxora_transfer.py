@@ -8,6 +8,29 @@ from aera.taxora_transfer import (TransferError, build_transfer, transfer_hash,
 
 
 class TaxoraTransferTests(unittest.TestCase):
+    def test_transfer_rejects_reused_trial_balance_and_mileage_sources(self):
+        base = dict(package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+                    currency="USD", accounting_basis="cash",
+                    period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=0,
+                    book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+                    aera_version="0.1", engine_version="5.17")
+        split_id = "b" * 32
+        rows = [{"account_id": identity * 32, "account_name": "Account",
+                 "net_debit_balance": "5", "source_split_ids": [split_id]}
+                for identity in ("a", "c")]
+        with self.assertRaises(TransferError):
+            build_transfer(**base, sections={"trial_balance": {"status": "available",
+                "records": rows}})
+
+        shared = "mileage-source"
+        trips = [{"trip_id": str(uuid4()), "vehicle_id": str(uuid4()),
+                  "date": f"2026-01-0{index}", "purpose_category": "business",
+                  "distance": "1", "distance_unit": "mile", "business_purpose": "Work",
+                  "source_record_ids": [shared]} for index in (1, 2)]
+        with self.assertRaises(TransferError):
+            build_transfer(**base, sections={"mileage": {"status": "available",
+                "records": trips}})
+
     def test_transfer_rejects_duplicate_typed_record_identities(self):
         base = dict(package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
                     currency="USD", accounting_basis="cash",
