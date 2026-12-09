@@ -273,6 +273,11 @@ class ArApBook:
             used.update(note["source_id"] for notes in self._review_notes.values()
                         for note in notes if note.get("source_id") is not None)
             used.update(self._payment_allocations)
+            line_sources = [line["source_id"] for document in self._documents.values()
+                            for line in document.lines]
+            used.update(line_sources)
+            if len(line_sources) != len(set(line_sources)):
+                raise ValueError
             if not used <= self._source_ids:
                 raise ValueError
             for document in self._documents.values():
@@ -300,13 +305,14 @@ class ArApBook:
                         source for _, source, _ in self._payments}:
                     raise ValueError
                 if document.lines:
-                    if (document.kind != "invoice" or
+                    if (document.kind not in {"invoice", "bill"} or
                             sum((Decimal(line["subtotal"]) for line in document.lines), Decimal("0")) !=
                             Decimal(document.subtotal) or
                             sum((Decimal(line["tax"]) for line in document.lines), Decimal("0")) !=
                             Decimal(document.tax_amount) or
-                            Decimal(document.original_amount) !=
-                            Decimal(document.subtotal) + Decimal(document.tax_amount)):
+                            Decimal(document.original_amount) != Decimal(document.subtotal) +
+                            (Decimal(document.tax_amount) if document.kind == "invoice" else Decimal("0")) or
+                            (document.kind == "bill" and Decimal(document.tax_amount) != 0)):
                         raise ValueError
             for key, value in self._reversals.items():
                 if (value.get("source_id") != key or value.get("reversal_source_id") not in self._source_ids or
@@ -369,6 +375,12 @@ class ArApBook:
     def create_document(self, kind, document_id, counterparty_id, amount, **options):
         return self._atomic(lambda: self.add_document(
             kind, document_id, counterparty_id, amount, **options))
+
+    def create_itemized_bill(self, bill_id, vendor_id, lines, *, source_id,
+                             due_date=None, project_id=None, cost_code=None):
+        return self._atomic(lambda: self.add_itemized_bill(
+            bill_id, vendor_id, lines, source_id=source_id, due_date=due_date,
+            project_id=project_id, cost_code=cost_code))
 
     def convert_to_posting_document(self, source_document_id, target_document_id, *,
                                     source_id, due_date=None):
@@ -715,6 +727,61 @@ class ArApBook:
             raise DocumentError("Invoice and tax activities could not be recorded atomically.") from error
         return document
 
+    def add_itemized_bill(self, bill_id, vendor_id, lines, *, source_id, due_date=None,
+                          project_id=None, cost_code=None):
+        """Create a sourced vendor bill from quantity and unit-cost lines."""
+        if not isinstance(lines, (tuple, list)) or not lines:
+            raise DocumentError("An itemized bill requires at least one line.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise DocumentError("Bill source ID is required.")
+        bill_key = bill_id.strip() if isinstance(bill_id, str) else ""
+        vendor_key = vendor_id.strip() if isinstance(vendor_id, str) else ""
+        if not bill_key or not vendor_key:
+            raise DocumentError("Bill and vendor IDs are required.")
+        if bill_key in self._documents:
+            raise DocumentError("Document ID already exists.")
+        bill_source = source_id.strip()
+        if bill_source in self._source_ids:
+            raise DocumentError("Bill source ID was already applied.")
+        allowed = {"item_id", "description", "quantity", "unit_price", "source_id"}
+        normalized, sources, total = [], set(), Decimal("0")
+        for index, values in enumerate(lines, start=1):
+            if (not isinstance(values, dict) or set(values) != allowed):
+                raise DocumentError("Bill line fields are invalid or incomplete.")
+            item_id = values["item_id"].strip() if isinstance(values["item_id"], str) else ""
+            description = values["description"].strip() if isinstance(values["description"], str) else ""
+            line_source = values["source_id"].strip() if isinstance(values["source_id"], str) else ""
+            if not item_id or not description or not line_source:
+                raise DocumentError("Bill item, description, and line source are required.")
+            if line_source in sources or line_source in self._source_ids or line_source == bill_source:
+                raise DocumentError("Bill line source IDs must be unique and unused.")
+            sources.add(line_source)
+            quantity = _amount(values["quantity"], "Bill line quantity")
+            unit_cost = _amount(values["unit_price"], "Bill unit cost")
+            line_total = (quantity * unit_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if line_total <= 0:
+                raise DocumentError("Bill line total must be greater than zero.")
+            total += line_total
+            normalized.append(MappingProxyType({
+                "line_number": index, "item_id": item_id, "description": description,
+                "quantity": _format(quantity), "unit_price": _format(unit_cost),
+                "subtotal": format(line_total, ".2f"), "tax": "0.00",
+                "source_id": line_source,
+            }))
+        try:
+            document = self.add_document(
+                "bill", bill_key, vendor_key, format(total, ".2f"), due_date=due_date,
+                source_id=bill_source, project_id=project_id, cost_code=cost_code)
+            document.subtotal = format(total, ".2f")
+            document.lines = tuple(normalized)
+            self._source_ids.update(sources)
+            return document
+        except Exception:
+            self._documents.pop(bill_key, None)
+            self._source_ids.discard(bill_source)
+            self._source_ids.difference_update(sources)
+            raise
+
     def posting_command(self, invoice_id, *, command_id, company_id, posted_on,
                         currency, receivables_account_id, revenue_account_ids,
                         tax_payable_account_id=None):
@@ -822,31 +889,57 @@ class ArApBook:
                               currency.strip(), f"Customer payment {payment_key}", tuple(splits))
 
     def bill_posting_command(self, bill_id, *, command_id, company_id, posted_on,
-                             currency, payables_account_id, expense_account_id):
+                             currency, payables_account_id, expense_account_id=None,
+                             expense_account_ids=None):
         """Build the balanced expense/payable journal for a saved vendor bill."""
         key = bill_id.strip() if isinstance(bill_id, str) else ""
         document = self._documents.get(key)
         if document is None or document.kind != "bill" or not document.posting_required:
             raise DocumentError("A saved posting-required vendor bill is required.")
-        if any(not isinstance(value, str) or not value.strip() for value in
-               (command_id, company_id, posted_on, currency, payables_account_id,
-                expense_account_id)):
-            raise DocumentError("Command, company, date, currency, payable, and expense accounts are required.")
+        required = (command_id, company_id, posted_on, currency, payables_account_id)
+        if any(not isinstance(value, str) or not value.strip() for value in required):
+            raise DocumentError("Command, company, date, currency, and payable account are required.")
         try:
             if date.fromisoformat(posted_on).isoformat() != posted_on:
                 raise ValueError
         except ValueError as error:
             raise DocumentError("Posting date must use canonical YYYY-MM-DD format.") from error
-        payable, expense = payables_account_id.strip(), expense_account_id.strip()
-        if payable == expense:
-            raise DocumentError("Payable and expense accounts must be distinct.")
-        return PostingCommand(
-            command_id.strip(), company_id.strip(), posted_on.strip(), currency.strip(),
-            f"Vendor bill {document.document_id}",
-            (SplitInput(expense, document.original_amount,
-                        f"Vendor bill {document.document_id} expense"),
-             SplitInput(payable, format(-Decimal(document.original_amount), ".2f"),
-                        f"Vendor bill {document.document_id} payable")))
+        payable = payables_account_id.strip()
+        if document.lines:
+            if expense_account_id is not None or not isinstance(expense_account_ids, Mapping):
+                raise DocumentError("An itemized bill requires item-to-expense account mappings.")
+            normalized = {}
+            for item_id, account_id in expense_account_ids.items():
+                if (not isinstance(item_id, str) or not item_id.strip() or
+                        not isinstance(account_id, str) or not account_id.strip() or
+                        item_id.strip() in normalized):
+                    raise DocumentError("Item expense mappings must have unique nonempty IDs.")
+                normalized[item_id.strip()] = account_id.strip()
+            item_ids = {line["item_id"] for line in document.lines}
+            if set(normalized) != item_ids:
+                raise DocumentError("Expense account mappings must exactly cover bill items.")
+            grouped = {}
+            for line in document.lines:
+                account_id = normalized[line["item_id"]]
+                grouped[account_id] = grouped.get(account_id, Decimal("0")) + Decimal(line["subtotal"])
+            if payable in grouped:
+                raise DocumentError("Payable and expense accounts must be distinct.")
+            splits = [SplitInput(account_id, format(amount, ".2f"),
+                                 f"Vendor bill {document.document_id} expense")
+                      for account_id, amount in sorted(grouped.items())]
+        else:
+            if (not isinstance(expense_account_id, str) or not expense_account_id.strip() or
+                    expense_account_ids is not None):
+                raise DocumentError("A single expense account is required for this bill.")
+            expense = expense_account_id.strip()
+            if payable == expense:
+                raise DocumentError("Payable and expense accounts must be distinct.")
+            splits = [SplitInput(expense, document.original_amount,
+                                 f"Vendor bill {document.document_id} expense")]
+        splits.append(SplitInput(payable, format(-Decimal(document.original_amount), ".2f"),
+                                 f"Vendor bill {document.document_id} payable"))
+        return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
+                              currency.strip(), f"Vendor bill {document.document_id}", tuple(splits))
 
     def vendor_payment_posting_command(self, bill_id, settlement_source_id, *, command_id,
                                        company_id, posted_on, currency, bank_account_id,

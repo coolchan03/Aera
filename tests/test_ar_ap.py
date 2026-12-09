@@ -297,6 +297,29 @@ class ArApTests(unittest.TestCase):
         self.assertEqual([(item.account_id, item.value) for item in command.splits], [
             (expense, "125.50"), (payable, "-125.50")])
 
+    def test_itemized_vendor_bill_preserves_sources_and_groups_expense_accounts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            bill = book.create_itemized_bill(
+                "BILL-LINES", "vendor-1",
+                ({"item_id": "materials", "description": "Lumber", "quantity": "2",
+                  "unit_price": "25.00", "source_id": "bill-line-1"},
+                 {"item_id": "shipping", "description": "Delivery", "quantity": "1",
+                  "unit_price": "10.00", "source_id": "bill-line-2"}),
+                source_id="bill-source")
+            reopened = ArApBook.open(store)
+            expense_a, expense_b, payable = (str(uuid4()) for _ in range(3))
+            command = reopened.bill_posting_command(
+                "BILL-LINES", command_id=str(uuid4()), company_id=str(uuid4()),
+                posted_on="2026-12-01", currency="USD", payables_account_id=payable,
+                expense_account_ids={"materials": expense_a, "shipping": expense_b})
+            self.assertEqual(bill.original_amount, "60.00")
+            self.assertEqual([(item.account_id, item.value) for item in command.splits], [
+                (expense_a, "50.00"), (expense_b, "10.00"), (payable, "-60.00")])
+            self.assertEqual(reopened.document_snapshot("BILL-LINES").lines[0]["source_id"],
+                             "bill-line-1")
+
     def test_vendor_payment_posting_command_reduces_payables_and_reconciles_bank_fee(self):
         book = ArApBook()
         book.add_document("bill", "BILL-PAYMENT", "vendor-1", "125.50")

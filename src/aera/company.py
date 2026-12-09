@@ -270,7 +270,8 @@ class CompanyService:
         return receipt
 
     def post_bill(self, path, ar_book, bill_id, *, command_id, posted_on,
-                  payables_account_id, expense_account_id, expected_generation, actor,
+                  payables_account_id, expense_account_id=None, expense_account_ids=None,
+                  expected_generation, actor,
                   approved=False, encryption_password=None, permissions=None):
         """Post a vendor bill's expense and payable through the common boundary."""
         from .ar_ap import ArApBook
@@ -282,7 +283,8 @@ class CompanyService:
             bill_id, command_id=command_id, company_id=snapshot.metadata["company_id"],
             posted_on=posted_on, currency=snapshot.metadata["currency"],
             payables_account_id=payables_account_id,
-            expense_account_id=expense_account_id)
+            expense_account_id=expense_account_id,
+            expense_account_ids=expense_account_ids)
         validated = self.validate(path, command, encryption_password=encryption_password,
                                   permissions=permissions)
         self._bind_ar_ap_posting(

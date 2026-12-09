@@ -283,6 +283,38 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(receipt.generation, 1)
         self.assertEqual(ArApBook.open(ar_store).ledger_receipts[0]["event_id"], "bill:BILL-COMPANY")
 
+    def test_itemized_bill_routes_each_expense_line_to_mapped_native_account(self):
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        class ItemizedBillEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "EXPENSE"),
+                    AccountView("b" * 32, identity, "USD", 100, "EXPENSE"),
+                    AccountView("c" * 32, identity, "USD", 100, "LIABILITY"),
+                ))
+        self.path = Path(self.folder.name) / "ItemizedBillWorkflow.aera"
+        self.service = CompanyService(ItemizedBillEngine())
+        self.store = self.service.create(self.path, name="Synthetic itemized bill")
+        ar_folder = TemporaryDirectory()
+        self.addCleanup(ar_folder.cleanup)
+        ar = ArApBook(store=SQLiteArApStore(f"{ar_folder.name}/ar.sqlite"), create=True)
+        ar.create_itemized_bill(
+            "BILL-ITEMIZED", "vendor-1",
+            ({"item_id": "materials", "description": "Materials", "quantity": "2",
+              "unit_price": "10.00", "source_id": "bill-materials"},
+             {"item_id": "shipping", "description": "Shipping", "quantity": "1",
+              "unit_price": "5.00", "source_id": "bill-shipping"}),
+            source_id="bill-itemized-source")
+        receipt = self.service.post_bill(
+            self.path, ar, "BILL-ITEMIZED", command_id=str(uuid4()), posted_on="2026-11-30",
+            payables_account_id="c" * 32,
+            expense_account_ids={"materials": "a" * 32, "shipping": "b" * 32},
+            expected_generation=0, actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 1)
+
     def test_vendor_payment_routes_through_common_posting_boundary(self):
         from tempfile import TemporaryDirectory
         from aera.ar_ap import ArApBook, SQLiteArApStore
