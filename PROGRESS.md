@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 reviewed operational overhead drivers
+
+Overhead allocation weights can now be derived from reviewed, dated source observations for labor hours, units, revenue, or project usage instead of requiring all driver totals to be typed directly. The version retains individual evidence source IDs, aggregates only observations inside the requested period, and restricts the allocation run to that evidence period; source references also flow into the deterministic journal memo. Focused planning verification passes **11 tests**; full suite verification is pending. Automatic capture from time tracking, inventory, sales, and job-cost systems remains open.
+
 ## 2026-12-09 sourced unemployment period report
 
 Added a source-hashed unemployment-contribution workpaper by jurisdiction and period. It requires an effective `unemployment` rule with source evidence, calculates contribution from explicitly supplied taxable wage bases, and verifies each amount agrees with both payroll-calculated and recorded liabilities. It rejects unsupported rules and incomplete payroll coverage. This is filing assistance, not state-specific wage-cap/exemption or experience-rate determination, official return preparation, e-filing, or payment. Focused payroll verification passes **53 tests**; full suite verification is pending.

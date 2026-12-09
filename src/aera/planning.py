@@ -119,6 +119,21 @@ class AllocationDriverVersion:
     driver: str
     weights: object
     source_id: str
+    period_start: date | None = None
+    period_end: date | None = None
+    evidence_source_ids: tuple = ()
+
+
+@dataclass(frozen=True)
+class AllocationDriverObservation:
+    observation_id: str
+    pool_id: str
+    driver: str
+    target_id: str
+    quantity: str
+    occurred_on: date
+    source_id: str
+    reviewed_by: str
 
 
 @dataclass(frozen=True)
@@ -147,6 +162,8 @@ class OverheadAllocationBook:
         self._pool_sources = set()
         self._drivers = {}
         self._driver_sources = set()
+        self._observations = {}
+        self._observation_sources = set()
         self._runs = {}
         self._run_sources = set()
 
@@ -165,15 +182,30 @@ class OverheadAllocationBook:
         self._pool_sources.add(source)
         return pool
 
-    def define_driver(self, pool_id, driver, weights, source_id):
+    def define_driver(self, pool_id, driver, weights, source_id, *,
+                      period_start=None, period_end=None, evidence_source_ids=()):
         key = self._pool_key(pool_id)
         driver_key = driver.strip().lower() if isinstance(driver, str) else driver
         if driver_key not in self._DRIVERS:
             raise PlanningError("Allocation driver must be labor_hours, units, revenue, or project_usage.")
         if not isinstance(source_id, str) or not source_id.strip():
             raise PlanningError("Reviewed driver source ID is required.")
-        if source_id.strip() in self._driver_sources or source_id.strip() in self._pool_sources:
+        if source_id.strip() in self._driver_sources or source_id.strip() in self._pool_sources or source_id.strip() in self._observation_sources:
             raise PlanningError("Allocation evidence source ID was already recorded.")
+        if (period_start is None) != (period_end is None) or (
+                period_start is not None and
+                (type(period_start) is not date or type(period_end) is not date or period_start > period_end)):
+            raise PlanningError("Driver evidence period must be a complete valid date range.")
+        if not isinstance(evidence_source_ids, (tuple, list)) or any(
+                not isinstance(item, str) or not item.strip() or
+                item.strip() not in self._observation_sources for item in evidence_source_ids):
+            raise PlanningError("Driver evidence must refer to recorded observation sources.")
+        evidence_rows = {row.source_id: row for row in self._observations.values()}
+        for evidence_source in evidence_source_ids:
+            observation = evidence_rows[evidence_source.strip()]
+            if (observation.pool_id != key or observation.driver != driver_key or
+                    period_start is None or not period_start <= observation.occurred_on <= period_end):
+                raise PlanningError("Driver source evidence does not match the pool, driver, and period.")
         if not isinstance(weights, dict) or not weights:
             raise PlanningError("Allocation weights must be a nonempty target mapping.")
         normalized = {}
@@ -187,10 +219,56 @@ class OverheadAllocationBook:
         version = len(self._drivers.get(key, ())) + 1
         record = AllocationDriverVersion(key, version, driver_key,
                                           MappingProxyType(dict(sorted(normalized.items()))),
-                                          source_id.strip())
+                                          source_id.strip(), period_start, period_end,
+                                          tuple(sorted({item.strip() for item in evidence_source_ids})))
         self._drivers.setdefault(key, []).append(record)
         self._driver_sources.add(record.source_id)
         return record
+
+    def record_driver_observation(self, *, observation_id, pool_id, driver, target_id,
+                                  quantity, occurred_on, source_id, reviewed_by):
+        key = self._pool_key(pool_id)
+        driver_key = driver.strip().lower() if isinstance(driver, str) else driver
+        values = (observation_id, target_id, source_id, reviewed_by)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise PlanningError("Observation, target, source and reviewer IDs are required.")
+        if driver_key not in self._DRIVERS or type(occurred_on) is not date:
+            raise PlanningError("Driver type and calendar activity date are required.")
+        observation_key, target_key = observation_id.strip(), target_id.strip()
+        source_key, reviewer = source_id.strip(), reviewed_by.strip()
+        if observation_key in self._observations:
+            raise PlanningError("Driver observation ID already exists.")
+        if source_key in (self._pool_sources | self._driver_sources | self._observation_sources):
+            raise PlanningError("Driver observation source ID was already recorded.")
+        amount = _money(quantity, "Driver observation quantity")
+        if amount <= 0:
+            raise PlanningError("Driver observation quantity must be greater than zero.")
+        observation = AllocationDriverObservation(observation_key, key, driver_key, target_key,
+                                                  _format(amount), occurred_on, source_key, reviewer)
+        self._observations[observation_key] = observation
+        self._observation_sources.add(source_key)
+        return observation
+
+    def define_driver_from_observations(self, pool_id, driver, *, period_start,
+                                        period_end, source_id):
+        key = self._pool_key(pool_id)
+        driver_key = driver.strip().lower() if isinstance(driver, str) else driver
+        if driver_key not in self._DRIVERS:
+            raise PlanningError("Unsupported allocation driver.")
+        if type(period_start) is not date or type(period_end) is not date or period_start > period_end:
+            raise PlanningError("Driver evidence period must be a valid inclusive date range.")
+        observations = [row for row in self._observations.values()
+                        if row.pool_id == key and row.driver == driver_key and
+                        period_start <= row.occurred_on <= period_end]
+        if not observations:
+            raise PlanningError("No reviewed driver evidence exists for this pool and period.")
+        weights = {}
+        for row in observations:
+            weights[row.target_id] = _format(Decimal(weights.get(row.target_id, "0")) +
+                                             Decimal(row.quantity))
+        return self.define_driver(key, driver_key, weights, source_id,
+                                  period_start=period_start, period_end=period_end,
+                                  evidence_source_ids=tuple(sorted(row.source_id for row in observations)))
 
     @property
     def allocations(self):
@@ -206,6 +284,9 @@ class OverheadAllocationBook:
         if not versions:
             raise PlanningError("An approved allocation driver is required before a run.")
         driver = versions[-1]
+        if driver.period_start is not None and (period_start, period_end) != (
+                driver.period_start, driver.period_end):
+            raise PlanningError("Allocation run period must match the reviewed driver evidence period.")
         if not isinstance(targets, dict) or set(targets) != set(driver.weights) or any(
                 not isinstance(unit, str) or not unit.strip() for unit in targets.values()):
             raise PlanningError("Every driver target must have exactly one nonempty output unit.")
@@ -226,7 +307,8 @@ class OverheadAllocationBook:
                                driver.driver, pool.amount, _format(amount),
                                MappingProxyType({target: _format(value) for target, value in sorted(rounded.items())}),
                                MappingProxyType({target: targets[target].strip() for target in sorted(targets)}),
-                               tuple(sorted((pool.source_id, driver.source_id))))
+                               tuple(sorted((pool.source_id, driver.source_id,
+                                             *driver.evidence_source_ids))))
         self._runs[record.run_id] = record
         return self._run_result(record)
 

@@ -2,13 +2,61 @@ import unittest
 from datetime import date
 from types import MappingProxyType
 
-from aera.planning import AccountBalanceObservation, PlanningBook, PlanningError
+from aera.planning import AccountBalanceObservation, OverheadAllocationBook, PlanningBook, PlanningError
 from aera.models import AccountView, BookView
 from aera.reports import ReportEngine, SourcePosting
 from aera.validation import validate_posting
 
 
 class PlanningTests(unittest.TestCase):
+    def test_overhead_driver_can_be_built_from_reviewed_period_work_records(self):
+        book = OverheadAllocationBook()
+        book.define_pool("rent", "Shop rent", "1200.00", "rent-invoice")
+        book.record_driver_observation(
+            observation_id="time-1", pool_id="rent", driver="labor_hours",
+            target_id="job-a", quantity="10.00", occurred_on=date(2026, 12, 2),
+            source_id="timesheet-a", reviewed_by="manager")
+        book.record_driver_observation(
+            observation_id="time-2", pool_id="rent", driver="labor_hours",
+            target_id="job-b", quantity="30.00", occurred_on=date(2026, 12, 3),
+            source_id="timesheet-b", reviewed_by="manager")
+        book.record_driver_observation(
+            observation_id="time-old", pool_id="rent", driver="labor_hours",
+            target_id="job-b", quantity="100.00", occurred_on=date(2026, 11, 30),
+            source_id="timesheet-old", reviewed_by="manager")
+        driver = book.define_driver_from_observations(
+            "rent", "labor_hours", period_start=date(2026, 12, 1),
+            period_end=date(2026, 12, 31), source_id="reviewed-timesheet-batch")
+        self.assertEqual(driver.weights, {"job-a": "10.00", "job-b": "30.00"})
+        run = book.allocate("rent", period_start=date(2026, 12, 1),
+                            period_end=date(2026, 12, 31), run_id="allocation-1",
+                            targets={"job-a": "hour", "job-b": "hour"})
+        self.assertEqual(run["allocations"], {"job-a": "300.00", "job-b": "900.00"})
+        self.assertIn("timesheet-a", run["source_ids"])
+        self.assertIn("timesheet-b", run["source_ids"])
+        self.assertNotIn("timesheet-old", run["source_ids"])
+
+    def test_overhead_observations_require_review_and_driver_period_match(self):
+        book = OverheadAllocationBook()
+        book.define_pool("rent", "Shop rent", "100.00", "rent-invoice")
+        with self.assertRaises(PlanningError):
+            book.record_driver_observation(
+                observation_id="time-1", pool_id="rent", driver="labor_hours",
+                target_id="job-a", quantity="1", occurred_on=date(2026, 12, 2),
+                source_id="timesheet-a", reviewed_by=" ")
+        book.record_driver_observation(
+            observation_id="time-1", pool_id="rent", driver="labor_hours",
+            target_id="job-a", quantity="1", occurred_on=date(2026, 12, 2),
+            source_id="timesheet-a", reviewed_by="manager")
+        book.define_driver_from_observations("rent", "labor_hours",
+                                             period_start=date(2026, 12, 1),
+                                             period_end=date(2026, 12, 31),
+                                             source_id="timesheet-batch")
+        with self.assertRaises(PlanningError):
+            book.allocate("rent", period_start=date(2026, 11, 1),
+                          period_end=date(2026, 11, 30), run_id="allocation-1",
+                          targets={"job-a": "hour"})
+
     def test_overhead_allocation_uses_versioned_drivers_and_reconciles_exactly(self):
         from aera.planning import OverheadAllocationBook
         book = OverheadAllocationBook()
