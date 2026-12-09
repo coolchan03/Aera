@@ -78,6 +78,40 @@ class PurchaseReceiptTests(unittest.TestCase):
         self.assertEqual(recovered["status"], "completed")
         self.assertEqual(InventoryBook(store=self.inventory_store).items[0]["quantity_on_hand"], "2")
 
+    def test_received_partial_quantities_create_linked_bills_and_cannot_be_billed_twice(self):
+        self.receive("receipt-1", "2")
+        self.receive("receipt-2", "1")
+
+        bill = self.service.create_bill_from_receipts(
+            self.ar, ["receipt-1"], "BILL-1", source_id="bill-source-1")
+        next_bill = self.service.create_bill_from_receipts(
+            self.ar, ["receipt-2"], "BILL-2", source_id="bill-source-2")
+
+        self.assertEqual((bill.original_amount, next_bill.original_amount), ("8.00", "4.00"))
+        self.assertEqual(bill.lines[0]["purchase_receipt_id"], "receipt-1")
+        self.assertEqual(bill.lines[0]["po_line_number"], 1)
+        with self.assertRaises(PurchaseReceiptError):
+            self.service.create_bill_from_receipts(
+                self.ar, ["receipt-1"], "BILL-DUP", source_id="bill-source-dup")
+
+    def test_multiple_receipts_can_be_billed_together_and_bill_creation_retry_recovers(self):
+        self.receive("receipt-1", "2")
+        self.receive("receipt-2", "1")
+        with patch.object(self.receipt_store, "complete_bill", side_effect=OSError("simulated crash")):
+            with self.assertRaises(OSError):
+                self.service.create_bill_from_receipts(
+                    self.ar, ["receipt-1", "receipt-2"], "BILL-COMBINED",
+                    source_id="bill-source-combined")
+
+        reopened = ArApBook.open(self.ar_store)
+        recovered = self.service.create_bill_from_receipts(
+            reopened, ["receipt-1", "receipt-2"], "BILL-COMBINED",
+            source_id="bill-source-combined")
+
+        self.assertEqual(recovered.original_amount, "12.00")
+        self.assertEqual(len(recovered.lines), 2)
+        self.assertEqual(len(reopened.documents(kind="bill")), 1)
+
     def test_receipt_requires_approval_and_durable_ar_and_inventory_books(self):
         unapproved = ArApBook(store=self.ar_store, create=True, book_id="other")
         unapproved.create_itemized_purchase_order(

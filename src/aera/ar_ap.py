@@ -963,16 +963,24 @@ class ArApBook:
         bill_source = source_id.strip()
         if bill_source in self._source_ids:
             raise DocumentError("Bill source ID was already applied.")
-        allowed = {"item_id", "description", "quantity", "unit_price", "source_id"}
+        allowed = {"item_id", "description", "quantity", "unit_price", "source_id",
+                   "purchase_receipt_id", "po_line_number"}
         normalized, sources, total = [], set(), Decimal("0")
         for index, values in enumerate(lines, start=1):
-            if (not isinstance(values, dict) or set(values) != allowed):
+            if (not isinstance(values, dict) or
+                    set(values) not in (allowed - {"purchase_receipt_id", "po_line_number"}, allowed)):
                 raise DocumentError("Bill line fields are invalid or incomplete.")
             item_id = values["item_id"].strip() if isinstance(values["item_id"], str) else ""
             description = values["description"].strip() if isinstance(values["description"], str) else ""
             line_source = values["source_id"].strip() if isinstance(values["source_id"], str) else ""
             if not item_id or not description or not line_source:
                 raise DocumentError("Bill item, description, and line source are required.")
+            receipt_id = values.get("purchase_receipt_id")
+            po_line_number = values.get("po_line_number")
+            if ((receipt_id is None) != (po_line_number is None) or
+                    (receipt_id is not None and (not isinstance(receipt_id, str) or not receipt_id.strip()
+                                                 or type(po_line_number) is not int or po_line_number < 1))):
+                raise DocumentError("Bill receipt lineage must include a receipt ID and PO line number.")
             if line_source in sources or line_source in self._source_ids or line_source == bill_source:
                 raise DocumentError("Bill line source IDs must be unique and unused.")
             sources.add(line_source)
@@ -982,12 +990,16 @@ class ArApBook:
             if line_total <= 0:
                 raise DocumentError("Bill line total must be greater than zero.")
             total += line_total
-            normalized.append(MappingProxyType({
+            normalized_line = {
                 "line_number": index, "item_id": item_id, "description": description,
                 "quantity": _format(quantity), "unit_price": _format(unit_cost),
                 "subtotal": format(line_total, ".2f"), "tax": "0.00",
                 "source_id": line_source,
-            }))
+            }
+            if receipt_id is not None:
+                normalized_line["purchase_receipt_id"] = receipt_id.strip()
+                normalized_line["po_line_number"] = po_line_number
+            normalized.append(MappingProxyType(normalized_line))
         try:
             document = self.add_document(
                 "bill", bill_key, vendor_key, format(total, ".2f"), due_date=due_date,

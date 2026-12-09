@@ -1,7 +1,7 @@
 """Durable, retry-safe coordination of approved PO receipts into inventory."""
 from contextlib import closing
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
 import sqlite3
 from types import MappingProxyType
@@ -42,6 +42,11 @@ class SQLitePurchaseReceiptStore:
                         "receipt_id TEXT PRIMARY KEY, po_id TEXT NOT NULL, intent_hash TEXT NOT NULL, "
                         "intent_payload TEXT NOT NULL, receipt_hash TEXT, receipt_payload TEXT, "
                         "status TEXT NOT NULL CHECK(status IN ('pending','completed')))")
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS purchase_bill_allocations ("
+                        "receipt_id TEXT PRIMARY KEY, bill_id TEXT NOT NULL, intent_hash TEXT NOT NULL, "
+                        "intent_payload TEXT NOT NULL, status TEXT NOT NULL "
+                        "CHECK(status IN ('pending','completed')))")
         except (OSError, sqlite3.Error, TypeError, ValueError) as error:
             raise PurchaseReceiptError("Durable purchase-receipt storage could not be opened.") from error
 
@@ -143,6 +148,61 @@ class SQLitePurchaseReceiptStore:
             raise
         except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
             raise PurchaseReceiptError("Purchase receipt could not be read.") from error
+
+    def reserve_bill(self, receipt_ids, bill_id, intent):
+        digest, payload = self._encode(intent)
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    rows = connection.execute(
+                        "SELECT receipt_id,bill_id,intent_hash,intent_payload,status "
+                        "FROM purchase_bill_allocations WHERE receipt_id IN (" +
+                        ",".join("?" for _ in receipt_ids) + ")", tuple(receipt_ids)).fetchall()
+                    if rows:
+                        if (len(rows) != len(receipt_ids) or any(
+                                row[1] != bill_id or row[2] != digest or
+                                content_hash(json.loads(row[3])) != row[2]
+                                for row in rows)):
+                            raise PurchaseReceiptError("A receipt is already allocated to another bill.")
+                        return rows[0][4]
+                    for receipt_id in receipt_ids:
+                        receipt = connection.execute(
+                            "SELECT status FROM purchase_receipts WHERE receipt_id=?", (receipt_id,)).fetchone()
+                        if receipt is None or receipt[0] != "completed":
+                            raise PurchaseReceiptError("Only completed PO receipts can be billed.")
+                    connection.executemany(
+                        "INSERT INTO purchase_bill_allocations VALUES(?,?,?,?, 'pending')",
+                        [(receipt_id, bill_id, digest, payload) for receipt_id in receipt_ids])
+            return "pending"
+        except PurchaseReceiptError:
+            raise
+        except (sqlite3.Error, sqlite3.IntegrityError, json.JSONDecodeError,
+                TypeError, ValueError) as error:
+            raise PurchaseReceiptError("Receipt-to-bill allocation could not be reserved.") from error
+
+    def complete_bill(self, receipt_ids, bill_id, intent):
+        digest, payload = self._encode(intent)
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    rows = connection.execute(
+                        "SELECT bill_id,intent_hash,intent_payload,status "
+                        "FROM purchase_bill_allocations WHERE receipt_id IN (" +
+                        ",".join("?" for _ in receipt_ids) + ")", tuple(receipt_ids)).fetchall()
+                    if (len(rows) != len(receipt_ids) or any(
+                            row[0] != bill_id or row[1] != digest or
+                            content_hash(json.loads(row[2])) != digest for row in rows)):
+                        raise PurchaseReceiptError("Bill completion does not match its receipt reservation.")
+                    connection.executemany(
+                        "UPDATE purchase_bill_allocations SET status='completed' WHERE receipt_id=?",
+                        [(receipt_id,) for receipt_id in receipt_ids])
+            return MappingProxyType(intent)
+        except PurchaseReceiptError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise PurchaseReceiptError("Receipt-to-bill allocation could not be finalized.") from error
 
 
 class PurchaseReceiptService:
@@ -246,3 +306,87 @@ class PurchaseReceiptService:
         record = {**intent, "status": "completed",
                   "inventory_movement_ids": [row["movement_id"] for row in results]}
         return MappingProxyType(self._store.complete(receipt_key, record))
+
+    def create_bill_from_receipts(self, ar_book, receipt_ids, bill_id, *, source_id,
+                                  due_date=None):
+        if not isinstance(ar_book, ArApBook) or ar_book._store is None:
+            raise PurchaseReceiptError("Receipt billing requires a durable AR/AP book.")
+        bill_key = bill_id.strip() if isinstance(bill_id, str) else ""
+        source_key = source_id.strip() if isinstance(source_id, str) else ""
+        if not bill_key or not source_key:
+            raise PurchaseReceiptError("Bill and source IDs are required.")
+        if due_date is not None and type(due_date) is not date:
+            raise PurchaseReceiptError("Bill due date must be a calendar date.")
+        if (not isinstance(receipt_ids, (tuple, list)) or not receipt_ids or
+                any(not isinstance(value, str) or not value.strip() for value in receipt_ids) or
+                len(set(receipt_ids)) != len(receipt_ids)):
+            raise PurchaseReceiptError("A unique list of completed receipt IDs is required.")
+        receipt_keys = [value.strip() for value in receipt_ids]
+        if len(set(receipt_keys)) != len(receipt_keys):
+            raise PurchaseReceiptError("Receipt IDs must be unique after normalization.")
+        receipts = []
+        po_id = None
+        for receipt_id in receipt_keys:
+            saved = self._store.get(receipt_id)
+            if saved is None or saved["status"] != "completed":
+                raise PurchaseReceiptError("Only completed PO receipts can be billed.")
+            receipt = saved["record"]
+            if po_id is None:
+                po_id = receipt["purchase_order_id"]
+            elif po_id != receipt["purchase_order_id"]:
+                raise PurchaseReceiptError("One bill cannot combine receipts from different purchase orders.")
+            receipts.append(receipt)
+        try:
+            po = ar_book.document_snapshot(po_id)
+        except DocumentError as error:
+            raise PurchaseReceiptError(str(error)) from error
+        po_lines = {line["line_number"]: line for line in po.lines}
+        bill_lines, receipt_line_refs = [], []
+        for receipt_id, receipt in zip(receipt_ids, receipts):
+            for received in receipt["lines"]:
+                po_line = po_lines.get(received["po_line_number"])
+                if po_line is None or po_line["item_id"] != received["item_id"]:
+                    raise PurchaseReceiptError("Receipt line no longer matches its purchase-order item.")
+                line_source = f"{source_key}:receipt:{receipt_id}:line:{received['po_line_number']}"
+                bill_lines.append({"item_id": received["item_id"],
+                                   "description": po_line["description"],
+                                   "quantity": received["quantity"],
+                                   "unit_price": received["unit_cost"],
+                                   "source_id": line_source,
+                                   "purchase_receipt_id": receipt_id,
+                                   "po_line_number": received["po_line_number"]})
+                receipt_line_refs.append({"receipt_id": receipt_id,
+                                          "po_line_number": received["po_line_number"],
+                                          "quantity": received["quantity"],
+                                          "unit_cost": received["unit_cost"]})
+        intent = {"purchase_order_id": po_id, "bill_id": bill_key,
+                  "source_id": source_key, "receipt_ids": receipt_keys,
+                  "lines": receipt_line_refs}
+        self._store.reserve_bill(receipt_keys, bill_key, intent)
+        existing = None
+        try:
+            existing = ar_book.document_snapshot(bill_key)
+        except DocumentError:
+            pass
+        if existing is not None:
+            expected = [(line["item_id"], line["quantity"], line["unit_price"], line["source_id"],
+                         line["purchase_receipt_id"], line["po_line_number"]) for line in bill_lines]
+            actual = [(line["item_id"], line["quantity"], line["unit_price"], line["source_id"],
+                       line.get("purchase_receipt_id"), line.get("po_line_number")) for line in existing.lines]
+            expected_total = sum(((Decimal(line["quantity"]) * Decimal(line["unit_price"])).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP) for line in bill_lines), Decimal("0"))
+            if (existing.kind != "bill" or existing.source_id != source_key or
+                    existing.counterparty_id != po.counterparty_id or
+                    existing.original_amount != format(expected_total, ".2f") or
+                    existing.project_id != po.project_id or existing.cost_code != po.cost_code or
+                    actual != expected):
+                raise PurchaseReceiptError("Bill ID already exists with different receipt contents.")
+        else:
+            try:
+                ar_book.create_itemized_bill(
+                    bill_key, po.counterparty_id, bill_lines, source_id=source_key,
+                    due_date=due_date, project_id=po.project_id, cost_code=po.cost_code)
+            except DocumentError as error:
+                raise PurchaseReceiptError(f"Vendor bill could not be created: {error}") from error
+        self._store.complete_bill(receipt_keys, bill_key, intent)
+        return ar_book.document_snapshot(bill_key)
