@@ -53,6 +53,7 @@ class ImportBatch:
     source: SourceRecord
     rows: tuple[ImportRow, ...]
     status: ImportStatus
+    original_source_hash: str | None = None
 
     def __post_init__(self):
         if not isinstance(self.rows, (tuple, list)):
@@ -179,7 +180,11 @@ class ImportInbox:
                 "row_hash": row.row_hash,
                 "reviewer": decision.actor,
             }))
-        return MappingProxyType({"source": batch.source.identity, "rows": tuple(rows)})
+        return MappingProxyType({
+            "source": batch.source.identity,
+            "original_source_hash": batch.original_source_hash or batch.source.content_hash,
+            "rows": tuple(rows),
+        })
 
     def recognize_format(self, source_name, content):
         return self.recognize_format_details(source_name, content)["format"]
@@ -267,7 +272,9 @@ class ImportInbox:
             source_id=f"{batch.source.source_id}:mapping:{mapping_key}",
             content_hash=mapped_hash,
         )
-        mapped_batch = ImportBatch(mapped_source, mapped_rows, ImportStatus.REVIEW)
+        mapped_batch = ImportBatch(
+            mapped_source, mapped_rows, ImportStatus.REVIEW,
+            batch.original_source_hash or batch.source.content_hash)
         self._source_hashes.add(mapped_hash)
         self._batches.append(mapped_batch)
         return mapped_batch

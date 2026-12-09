@@ -153,6 +153,19 @@ class ImportInboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inbox.save_mapping("ambiguous", {" amount ": "AMT", "amount": "DATE"})
 
+    def test_mapped_approval_export_retains_original_source_hash(self):
+        inbox = ImportInbox()
+        original = inbox.import_csv("bank.csv", "DATE,AMT\n2026-12-01,-4.25\n")
+        inbox.save_mapping("bank-basic", {"date": "DATE", "amount": "AMT"})
+        mapped = inbox.apply_mapping(original.source.content_hash, "bank-basic")
+        inbox.review_row(mapped.source.content_hash, mapped.rows[0].row_hash,
+                         ImportDecision.ACCEPT, "reviewer")
+
+        exported = inbox.approved_export(mapped.source.content_hash)
+
+        self.assertEqual(exported["original_source_hash"], original.source.content_hash)
+        self.assertEqual(exported["source"]["content_hash"], mapped.source.content_hash)
+
     def test_saved_mapping_does_not_merge_distinct_source_provenance(self):
         inbox = ImportInbox()
         first = inbox.import_csv("first.csv", "DATE,AMT,NOTE\n2026-12-01,4.25,one\n")
