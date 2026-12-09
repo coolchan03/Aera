@@ -103,6 +103,20 @@ class StorageTests(unittest.TestCase):
         CompanyStore.restore_backup(restored, rotated, "new-password", b"company-1")
         self.assertEqual(CompanyStore(restored).read().native_payload, b"opaque native fixture v1")
 
+    def test_backup_restore_can_preserve_encrypted_company_policy(self):
+        source = Path(self.tmp.name) / "encrypted-source.aera"
+        restored = Path(self.tmp.name) / "encrypted-restored.aera"
+        CompanyStore.create(source, META, b"opaque native fixture v1",
+                            encryption_password="company password")
+        envelope = CompanyStore(source, "company password").create_backup("backup password")
+        CompanyStore.restore_backup(restored, envelope, "backup password",
+                                    encryption_password="restored password")
+        self.assertTrue(restored.read_bytes().startswith(b"AERA-COMPANY-1\0"))
+        self.assertEqual(CompanyStore(restored, "restored password").read().native_payload,
+                         b"opaque native fixture v1")
+        with self.assertRaises(CompanyEncryptionError):
+            CompanyStore(restored).read()
+
     def test_atomic_publication_is_durable_and_idempotent(self):
         first = self.publish()
         self.assertEqual(first.generation, 1)

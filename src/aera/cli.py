@@ -78,6 +78,7 @@ def parser():
     backup_restore.add_argument("path")
     backup_restore.add_argument("backup_path")
     backup_restore.add_argument("password")
+    backup_restore.add_argument("--encryption-password")
     backup_rotate = actions.add_parser("backup-rotate", help="Rotate an encrypted backup key without exposing plaintext.")
     backup_rotate.add_argument("backup_path")
     backup_rotate.add_argument("rotated_path")
@@ -98,6 +99,7 @@ def parser():
     backup_latest.add_argument("directory")
     backup_latest.add_argument("password")
     backup_latest.add_argument("keep", type=int)
+    backup_latest.add_argument("--encryption-password")
     encrypt_rotate = actions.add_parser("encrypt-rotate", help="Rotate an encrypted company-file password atomically.")
     encrypt_rotate.add_argument("path")
     encrypt_rotate.add_argument("old_password")
@@ -174,8 +176,9 @@ def main(argv=None):
         elif args.action == "backup-restore":
             target = company_path(args.path)
             envelope = Path(args.backup_path).read_bytes()
-            CompanyStore.restore_backup(target, envelope, args.password)
-            snapshot = CompanyStore(target).read()
+            CompanyStore.restore_backup(target, envelope, args.password,
+                                        encryption_password=args.encryption_password)
+            snapshot = CompanyStore(target, args.encryption_password).read()
             result = {"path": str(target), "company_id": snapshot.metadata["company_id"],
                       "generation": snapshot.generation}
         elif args.action == "backup-rotate":
@@ -205,8 +208,9 @@ def main(argv=None):
             context = backup_context(candidates[0].read_bytes())
             verified = rotator.verify(args.password, context)
             target = company_path(args.path)
-            CompanyStore.restore_backup(target, verified[0].read_bytes(), args.password)
-            snapshot = CompanyStore(target).read()
+            CompanyStore.restore_backup(target, verified[0].read_bytes(), args.password,
+                                        encryption_password=args.encryption_password)
+            snapshot = CompanyStore(target, args.encryption_password).read()
             result = {"path": str(target), "company_id": snapshot.metadata["company_id"],
                       "generation": snapshot.generation}
         elif args.action == "encrypt-rotate":

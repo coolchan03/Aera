@@ -316,13 +316,16 @@ class CompanyStore:
         return rotate_backup_key(envelope, old_password, new_password, context)
 
     @classmethod
-    def restore_backup(cls, path, envelope, password, context=None, *, permissions=None, company_id=None):
+    def restore_backup(cls, path, envelope, password, context=None, *, permissions=None,
+                       company_id=None, encryption_password=None):
         """Restore a verified backup without overwriting an existing company."""
         scoped_company = _identity(company_id) if company_id is not None else None
         if context is None:
             context = scoped_company.encode("ascii") if scoped_company is not None else backup_context(envelope)
         if permissions is not None:
             permissions.authorize("restore_backup", company_id=scoped_company)
+        if encryption_password is not None:
+            _company_password(encryption_password)
         store = cls(path)
         if store.path.exists():
             raise FileExistsError(store.path)
@@ -344,11 +347,17 @@ class CompanyStore:
                     ("backup.restored", "backup-system", _now(), current.generation,
                      current.payload_hash, current.payload_hash,
                      _json({"source_envelope_sha256": hashlib.sha256(envelope).hexdigest()})))
-            _new_file(staged, store.path)
+            if encryption_password is None:
+                _new_file(staged, store.path)
+            else:
+                encrypted = encrypt_company_file(staged.read_bytes(), encryption_password)
+                encrypted_staged = staged.with_name(staged.name + ".encrypted")
+                _write_private(encrypted_staged, encrypted)
+                _new_file(encrypted_staged, store.path)
         finally:
             if staged.exists():
                 staged.unlink()
-        return store
+        return cls(store.path, encryption_password)
 
     def rename(self, name, *, actor, expected_generation, permissions=None, company_id=None):
         _revision(expected_generation)
