@@ -59,6 +59,26 @@ class ArApTests(unittest.TestCase):
             self.assertEqual(reopened.settlements[0]["fee"], "1.25")
             self.assertEqual(reopened.review_notes("INV-PERSIST")[0]["source_id"], "note-source")
 
+    def test_ledger_posting_intent_is_durable_and_rejects_command_replacement(self):
+        from aera.models import PostingCommand, SplitInput
+        book_id = str(uuid4())
+        command = PostingCommand(str(uuid4()), str(uuid4()), "2026-12-01", "USD", "Invoice",
+                                 (SplitInput("a" * 32, "10.00"),
+                                  SplitInput("b" * 32, "-10.00")))
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, book_id=book_id, create=True)
+            book.create_document("invoice", "INV-INTENT", "customer-1", "10.00")
+            book.begin_ledger_posting("invoice:INV-INTENT", command, "a" * 64,
+                                      event_type="invoice", document_id="INV-INTENT")
+            reopened = ArApBook.open(store, book_id)
+            self.assertEqual(reopened.ledger_posting_intents[0]["command_id"], command.command_id)
+            replacement = PostingCommand(str(uuid4()), command.company_id, command.posted_on,
+                                         command.currency, command.description, command.splits)
+            with self.assertRaises(DocumentError):
+                reopened.begin_ledger_posting("invoice:INV-INTENT", replacement, "b" * 64,
+                                              event_type="invoice", document_id="INV-INTENT")
+
     def test_sqlite_ar_ap_store_detects_corrupted_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
             path = f"{directory}/ar-ap.sqlite"

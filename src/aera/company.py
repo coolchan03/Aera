@@ -78,6 +78,17 @@ class CompanyService:
         self.engine = engine
 
     @staticmethod
+    def _bind_ar_ap_posting(ar_book, event_id, command, validated, *, event_type,
+                            expected_generation, actor, approved, permissions,
+                            document_id=None, payment_id=None):
+        _post_authority(approved, actor, expected_generation)
+        if permissions is not None:
+            permissions.authorize("post_journal", company_id=command.company_id)
+        ar_book.begin_ledger_posting(
+            event_id, command, validated.request_hash, event_type=event_type,
+            document_id=document_id, payment_id=payment_id)
+
+    @staticmethod
     def _store(path, encryption_password=None):
         return CompanyStore(company_path(path), encryption_password)
 
@@ -216,6 +227,10 @@ class CompanyService:
             tax_payable_account_id=tax_payable_account_id)
         validated = self.validate(path, command, encryption_password=encryption_password,
                                   permissions=permissions)
+        self._bind_ar_ap_posting(
+            ar_book, f"invoice:{invoice_id}", command, validated, event_type="invoice",
+            expected_generation=expected_generation, actor=actor, approved=approved,
+            permissions=permissions, document_id=invoice_id)
         receipt = self.post(path, command, expected_generation=expected_generation,
                             actor=actor, approved=approved,
                             encryption_password=encryption_password, permissions=permissions)
@@ -241,6 +256,10 @@ class CompanyService:
             fee_expense_account_id=fee_expense_account_id)
         validated = self.validate(path, command, encryption_password=encryption_password,
                                   permissions=permissions)
+        self._bind_ar_ap_posting(
+            ar_book, f"customer-payment:{payment_id}", command, validated,
+            event_type="customer_payment", expected_generation=expected_generation,
+            actor=actor, approved=approved, permissions=permissions, payment_id=payment_id)
         receipt = self.post(path, command, expected_generation=expected_generation,
                             actor=actor, approved=approved,
                             encryption_password=encryption_password, permissions=permissions)
@@ -266,6 +285,10 @@ class CompanyService:
             expense_account_id=expense_account_id)
         validated = self.validate(path, command, encryption_password=encryption_password,
                                   permissions=permissions)
+        self._bind_ar_ap_posting(
+            ar_book, f"bill:{bill_id}", command, validated, event_type="bill",
+            expected_generation=expected_generation, actor=actor, approved=approved,
+            permissions=permissions, document_id=bill_id)
         receipt = self.post(path, command, expected_generation=expected_generation,
                             actor=actor, approved=approved,
                             encryption_password=encryption_password, permissions=permissions)
@@ -292,6 +315,11 @@ class CompanyService:
             fee_expense_account_id=fee_expense_account_id)
         validated = self.validate(path, command, encryption_password=encryption_password,
                                   permissions=permissions)
+        self._bind_ar_ap_posting(
+            ar_book, f"vendor-payment:{settlement_source_id}", command, validated,
+            event_type="vendor_payment", expected_generation=expected_generation,
+            actor=actor, approved=approved, permissions=permissions,
+            payment_id=settlement_source_id)
         receipt = self.post(path, command, expected_generation=expected_generation,
                             actor=actor, approved=approved,
                             encryption_password=encryption_password, permissions=permissions)

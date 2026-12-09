@@ -167,6 +167,7 @@ class ArApBook:
         self._payment_allocations = {}
         self._ledger_receipts = {}
         self._conversions = {}
+        self._posting_intents = {}
         if store is not None:
             saved = store.load(self._book_id)
             if saved is None and not create:
@@ -196,6 +197,7 @@ class ArApBook:
                 "source_ids": sorted(self._source_ids),
                 "ledger_receipts": {key: dict(value) for key, value in self._ledger_receipts.items()},
                 "conversions": {key: dict(value) for key, value in self._conversions.items()},
+                "posting_intents": {key: dict(value) for key, value in self._posting_intents.items()},
                 "payment_allocations": {
                     key: {"digest": value["digest"], "receipt": _plain(value["receipt"])}
                     for key, value in self._payment_allocations.items()}}
@@ -203,7 +205,9 @@ class ArApBook:
     def _restore(self, payload):
         expected = {"documents", "payments", "fees", "settlement_types", "review_notes",
                     "reversals", "source_ids", "payment_allocations", "ledger_receipts"}
-        if not isinstance(payload, dict) or set(payload) not in (expected, expected | {"conversions"}):
+        if not isinstance(payload, dict) or set(payload) not in (
+                expected, expected | {"conversions"},
+                expected | {"conversions", "posting_intents"}):
             raise DocumentError("Durable AR/AP snapshot has an unsupported shape.")
         try:
             for value in payload["documents"]:
@@ -238,6 +242,8 @@ class ArApBook:
                                      for key, value in payload["ledger_receipts"].items()}
             self._conversions = {key: dict(value)
                                  for key, value in payload.get("conversions", {}).items()}
+            self._posting_intents = {key: dict(value)
+                                     for key, value in payload.get("posting_intents", {}).items()}
             self._payment_allocations = {
                 key: {"digest": value["digest"],
                       "receipt": _freeze(value["receipt"])}
@@ -249,8 +255,16 @@ class ArApBook:
                     set(self._review_notes) - set(self._documents) or
                     set(self._payment_allocations) - self._source_ids or
                     any(key != value.get("event_id") for key, value in self._ledger_receipts.items()) or
-                    any(key != value.get("source_document_id") for key, value in self._conversions.items())):
+                    any(key != value.get("source_document_id") for key, value in self._conversions.items()) or
+                    any(key != value.get("event_id") for key, value in self._posting_intents.items()) or
+                    set(self._ledger_receipts) - set(self._posting_intents)):
                 raise ValueError
+            for key, value in self._ledger_receipts.items():
+                intent = self._posting_intents[key]
+                if (value.get("command_id") != intent.get("command_id") or
+                        value.get("request_hash") != intent.get("request_hash") or
+                        value.get("event_type") != intent.get("event_type")):
+                    raise ValueError
             used = {document.source_id for document in self._documents.values()
                     if document.source_id is not None}
             used.update(source for _, source, _ in self._payments)
@@ -347,6 +361,7 @@ class ArApBook:
             self._payment_allocations = {}
             self._ledger_receipts = {}
             self._conversions = {}
+            self._posting_intents = {}
             self._revision = backup[1]
             self._restore(backup[0])
             raise
@@ -427,6 +442,10 @@ class ArApBook:
                     "invoice", "bill", "customer_payment", "vendor_payment"}):
             raise DocumentError("A matching, successful ledger posting receipt is required.")
         event_key = event_id.strip()
+        intent = self._posting_intents.get(event_key)
+        if intent is None or (intent["command_id"], intent["request_hash"]) != (
+                command.command_id, request_hash):
+            raise DocumentError("Native ledger receipt has no matching durable posting intent.")
         if event_type in {"invoice", "bill"}:
             expected_kind = event_type
             if document_id not in self._documents or self._documents[document_id].kind != expected_kind:
@@ -453,6 +472,47 @@ class ArApBook:
                 self._ledger_receipts = {}
             self._ledger_receipts[event_key] = record
             return MappingProxyType(dict(record))
+        return self._atomic(operation)
+
+    def begin_ledger_posting(self, event_id, command, request_hash, *, event_type,
+                             document_id=None, payment_id=None):
+        """Durably bind a business event to one journal before native mutation."""
+        if self._store is None:
+            raise DocumentError("Durable AR/AP storage is required for posting intents.")
+        if (not isinstance(event_id, str) or not event_id.strip() or
+                not isinstance(command, PostingCommand) or
+                not isinstance(request_hash, str) or len(request_hash) != 64 or
+                any(character not in "0123456789abcdef" for character in request_hash) or
+                event_type not in {"invoice", "bill", "customer_payment", "vendor_payment"}):
+            raise DocumentError("A valid business event and canonical posting request are required.")
+        event_key = event_id.strip()
+        if event_type in {"invoice", "bill"}:
+            document = self._documents.get(document_id)
+            if document is None or document.kind != event_type:
+                raise DocumentError(f"Posting intent must reference a saved {event_type}.")
+        elif event_type == "customer_payment" and payment_id not in self._payment_allocations:
+            raise DocumentError("Posting intent must reference a saved customer payment.")
+        elif event_type == "vendor_payment" and not any(
+                source == payment_id and self._settlement_types.get(source) in {"payment", "deposit"}
+                for _, source, _ in self._payments):
+            raise DocumentError("Posting intent must reference a saved vendor settlement.")
+        intent = {"event_id": event_key, "event_type": event_type,
+                  "document_id": document_id, "payment_id": payment_id,
+                  "command_id": command.command_id, "request_hash": request_hash,
+                  "company_id": command.company_id, "posted_on": command.posted_on}
+        receipt = self._ledger_receipts.get(event_key)
+        if receipt is not None:
+            if (receipt["command_id"], receipt["request_hash"]) != (command.command_id, request_hash):
+                raise DocumentError("Business event already has a different posted command.")
+            return MappingProxyType(dict(self._posting_intents[event_key]))
+        existing = self._posting_intents.get(event_key)
+        if existing is not None:
+            if existing != intent:
+                raise DocumentError("Business event is bound to a different posting command.")
+            return MappingProxyType(dict(existing))
+        def operation():
+            self._posting_intents[event_key] = intent
+            return MappingProxyType(dict(intent))
         return self._atomic(operation)
 
     @classmethod
@@ -486,6 +546,11 @@ class ArApBook:
     def ledger_receipts(self):
         return tuple(MappingProxyType(dict(self._ledger_receipts[key]))
                      for key in sorted(self._ledger_receipts))
+
+    @property
+    def ledger_posting_intents(self):
+        return tuple(MappingProxyType(dict(self._posting_intents[key]))
+                     for key in sorted(self._posting_intents))
 
     def documents(self, *, counterparty_id=None, kind=None):
         if counterparty_id is not None and (not isinstance(counterparty_id, str) or not counterparty_id.strip()):

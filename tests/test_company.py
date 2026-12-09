@@ -312,6 +312,56 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(receipt.generation, 1)
         self.assertEqual(ArApBook.open(ar_store).ledger_receipts[0]["event_type"], "vendor_payment")
 
+    def test_interrupted_ar_ap_receipt_save_recovers_same_company_command_without_double_post(self):
+        from datetime import date
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from aera.ar_ap import ArApBook, DocumentError, SQLiteArApStore
+        from aera.sales_tax import SalesTaxBook
+        class RecoveryEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "ASSET"),
+                    AccountView("b" * 32, identity, "USD", 100, "INCOME"),
+                ))
+        self.path = Path(self.folder.name) / "PostingRecovery.aera"
+        self.service = CompanyService(RecoveryEngine())
+        self.store = self.service.create(self.path, name="Synthetic posting recovery")
+        ar_folder = TemporaryDirectory()
+        self.addCleanup(ar_folder.cleanup)
+        ar_store = SQLiteArApStore(f"{ar_folder.name}/ar.sqlite")
+        ar = ArApBook(store=ar_store, create=True)
+        tax = SalesTaxBook()
+        tax.add_rule("TX", "rate", "0", date(2026, 1, 1), "recovery-rate")
+        tax.add_tax_code("recovery-code", "TX", "sales", taxable=True,
+                         effective_on=date(2026, 1, 1), source_id="recovery-code-source")
+        tax.assign_item_tax_code("item-1", "recovery-code", date(2026, 1, 1),
+                                 source_id="recovery-assignment-source")
+        ar.create_taxed_invoice("INV-RECOVER", "customer-1", date(2026, 11, 30),
+                                "2026-11", tax, ({"item_id": "item-1", "description": "Sale",
+                                                  "quantity": "1", "unit_price": "10.00",
+                                                  "source_id": "recovery-line"},),
+                                source_id="recovery-invoice")
+        command_id = str(uuid4())
+        args = dict(posted_on="2026-11-30", receivables_account_id="a" * 32,
+                    revenue_account_ids={"item-1": "b" * 32}, expected_generation=0,
+                    actor="synthetic-test", approved=True)
+        with patch.object(ar, "record_ledger_receipt", side_effect=OSError("simulated interruption")):
+            with self.assertRaises(OSError):
+                self.service.post_invoice(self.path, ar, "INV-RECOVER", command_id=command_id, **args)
+        self.assertEqual(self.store.read().generation, 1)
+        recovered = ArApBook.open(ar_store)
+        with self.assertRaises(DocumentError):
+            self.service.post_invoice(
+                self.path, recovered, "INV-RECOVER", command_id=str(uuid4()), **args)
+        self.assertEqual(self.store.read().generation, 1)
+        receipt = self.service.post_invoice(
+            self.path, recovered, "INV-RECOVER", command_id=command_id, **args)
+        self.assertEqual(receipt.generation, 1)
+        self.assertEqual(len(ArApBook.open(ar_store).ledger_receipts), 1)
+
     def test_retry_survives_stale_generation_and_period_close(self):
         receipt = self.post()
         self.store.close_period(date(2026, 11, 30), actor="closer", expected_generation=1)
