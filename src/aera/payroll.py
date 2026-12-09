@@ -570,6 +570,28 @@ class PayrollRunBook:
         self._source_ids.add(source_key)
         return payment
 
+    def record_payment_batch(self, payments):
+        """Record payments for multiple approved payroll runs atomically."""
+        if not isinstance(payments, (tuple, list)) or not payments:
+            raise PayrollError("A nonempty payroll payment batch is required.")
+        allowed = {"run_id", "amount", "source_id"}
+        original_payments = dict(self._payments)
+        original_payment_sources = set(self._payment_sources)
+        original_source_ids = set(self._source_ids)
+        try:
+            recorded = []
+            for values in payments:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise PayrollError("Payroll payment batch fields are invalid.")
+                recorded.append(self.record_payment(values["run_id"], values["amount"],
+                                                    values["source_id"]))
+        except Exception:
+            self._payments = original_payments
+            self._payment_sources = original_payment_sources
+            self._source_ids = original_source_ids
+            raise
+        return tuple(recorded)
+
     def record_liability(self, run_id, kind, amount, source_id):
         run_key = run_id.strip() if isinstance(run_id, str) else run_id
         run = self.get(run_key)
