@@ -36,6 +36,40 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(results[0]["candidate_ids"], ("posted-1", "posted-2"))
         self.assertEqual(results[0]["row_hash"], batch.rows[0].row_hash)
 
+    def test_import_match_review_is_idempotent_and_retains_row_provenance(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+        records = ({"id": "posted-1", "date": date(2026, 12, 8), "amount": "-7.25"},)
+
+        review = inbox.review_match(batch.source.content_hash, batch.rows[0].row_hash,
+                                    records, " reviewer ", review_id="match-1",
+                                    selected_id=" posted-1 ")
+
+        self.assertEqual(review["source_hash"], batch.source.content_hash)
+        self.assertEqual(review["row_hash"], batch.rows[0].row_hash)
+        self.assertEqual(review["selected_id"], "posted-1")
+        self.assertEqual(inbox.match_reviews, (review,))
+        self.assertEqual(inbox.review_match(batch.source.content_hash, batch.rows[0].row_hash,
+                                            records, "reviewer", review_id="match-1",
+                                            selected_id="posted-1"), review)
+
+    def test_import_match_review_rejects_ambiguous_or_competing_selection(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+        records = ({"id": "posted-1", "date": date(2026, 12, 8), "amount": "-7.25"},
+                   {"id": "posted-2", "date": date(2026, 12, 8), "amount": "-7.25"})
+
+        with self.assertRaises(ValueError):
+            inbox.review_match(batch.source.content_hash, batch.rows[0].row_hash,
+                               records, "reviewer", review_id="match-1")
+        inbox.review_match(batch.source.content_hash, batch.rows[0].row_hash,
+                           records, "reviewer", review_id="match-1", selected_id="posted-1")
+        second = inbox.import_csv("bank2.csv",
+                                  "date,amount\n2026-12-08,-7.25\n2026-12-09,-3.00\n")
+        with self.assertRaises(ValueError):
+            inbox.review_match(second.source.content_hash, second.rows[0].row_hash,
+                               records, "reviewer", review_id="match-2", selected_id="posted-1")
+
     def test_statement_completeness_check_flags_unexplained_balance_difference(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
@@ -56,6 +90,8 @@ class ImportInboxTests(unittest.TestCase):
             first.save_mapping("bank-basic", {"date": "DATE", "amount": "AMT"})
 
             restarted = ImportInbox(mapping_store=SQLiteImportMappingStore(path))
+            self.assertEqual(restarted.mappings[0]["name"], "bank-basic")
+            self.assertEqual(restarted.mappings[0]["fields"], {"amount": "AMT", "date": "DATE"})
             source = restarted.import_csv("bank.csv", "DATE,AMT\n2026-12-08,-7.25\n")
             mapped = restarted.apply_mapping(source.source.content_hash, "bank-basic")
 

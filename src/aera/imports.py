@@ -140,6 +140,8 @@ class ImportInbox:
         self._source_hashes = set()
         self._decisions = []
         self._mappings = mapping_store.load() if mapping_store is not None else {}
+        self._match_reviews = {}
+        self._selected_match_ids = {}
         self._reversals = []
         self._reversed_sources = set()
         self._posting_receipts = {}
@@ -161,8 +163,19 @@ class ImportInbox:
         return tuple(self._batches)
 
     @property
+    def mappings(self):
+        return tuple(MappingProxyType({"name": name,
+                                       "fields": MappingProxyType(dict(self._mappings[name]))})
+                     for name in sorted(self._mappings))
+
+    @property
     def decisions(self):
         return tuple(self._decisions)
+
+    @property
+    def match_reviews(self):
+        return tuple(MappingProxyType(dict(self._match_reviews[key]))
+                     for key in sorted(self._match_reviews))
 
     def review_row(self, source_hash: str, row_hash: str,
                    action: ImportDecision, actor: str, *, permissions=None, company_id=None) -> RowDecision:
@@ -610,6 +623,49 @@ class ImportInbox:
                 "candidate_ids": result["candidates"],
             }))
         return tuple(results)
+
+    def review_match(self, source_hash, row_hash, records, actor, *, review_id, selected_id=None,
+                     permissions=None, company_id=None):
+        """Record a human ledger-match decision tied to an imported row."""
+        if permissions is not None:
+            permissions.authorize("review_import", company_id=company_id)
+        batch = next((item for item in self._batches if item.source.content_hash == source_hash), None)
+        row = next((item for item in batch.rows if item.row_hash == row_hash), None) if batch else None
+        if batch is None or batch.status is not ImportStatus.REVIEW or row is None:
+            raise ValueError("A reviewable import row is required for match review.")
+        values = row.values
+        if not isinstance(values.get("date"), str) or not isinstance(values.get("amount"), str):
+            raise ValueError("Map the imported row to date and amount before match review.")
+        if not isinstance(review_id, str) or not review_id.strip():
+            raise ValueError("A match review ID is required.")
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("A match reviewer is required.")
+        try:
+            result = review_import_match({"date": values["date"], "amount": values["amount"]}, records)
+        except MatchError as error:
+            raise ValueError("Imported row or existing transaction data is invalid for matching.") from error
+        if len(result["candidates"]) > 1 and selected_id is None:
+            raise ValueError("Ambiguous matches require an explicit candidate selection.")
+        if selected_id is not None:
+            selected_id = selected_id.strip() if isinstance(selected_id, str) else selected_id
+            if selected_id not in result["candidates"]:
+                raise ValueError("Selected match is not a candidate.")
+        key = review_id.strip()
+        record = {"review_id": key, "source_hash": source_hash, "original_source_hash":
+                  batch.original_source_hash or source_hash, "row_hash": row.row_hash,
+                  "row_number": row.row_number, "actor": actor.strip(), "status": result["status"],
+                  "confidence": result["confidence"], "candidate_ids": result["candidates"],
+                  "selected_id": selected_id}
+        prior = self._match_reviews.get(key)
+        if prior is not None and prior != record:
+            raise ValueError("Match review ID was already recorded with different content.")
+        if selected_id is not None:
+            owner = self._selected_match_ids.get(selected_id)
+            if owner is not None and owner != key:
+                raise ValueError("Candidate is already selected by another match review.")
+            self._selected_match_ids[selected_id] = key
+        self._match_reviews[key] = record
+        return MappingProxyType(dict(record))
 
     def reverse_batch(self, source_hash, actor, *, permissions=None, company_id=None):
         if permissions is not None:
