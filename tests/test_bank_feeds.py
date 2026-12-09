@@ -40,6 +40,61 @@ class BankFeedTests(unittest.TestCase):
                                consent_id="consent-1", sync_id="sync-1",
                                transactions=({"id": "tx-1", "amount": "-20.00"},))
 
+    def test_classification_history_survives_restart_without_reopening_review(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "feed.sqlite"
+            first = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            first.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+            first.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                       sync_id="sync-1", transactions=({"id": "tx-1", "amount": "-18.40"},))
+            reviewed = first.review_transaction(
+                provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                transaction_id="tx-1", vendor_id="vendor-1", category_id="supplies",
+                ledger_account_id="expense-1", reviewer_id="reviewer-1", review_id="review-1")
+
+            restarted = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            queue = restarted.review_queue(provider="simplefin", account_id="bank-1", sync_id="sync-1")
+
+            self.assertEqual(queue, (reviewed,))
+            self.assertEqual(restarted.classification_history, (reviewed,))
+            with self.assertRaises(BankFeedError):
+                restarted.review_transaction(
+                    provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                    transaction_id="tx-1", vendor_id="vendor-1", category_id="travel",
+                    ledger_account_id="expense-1", reviewer_id="reviewer-2", review_id="review-1")
+
+    def test_posting_receipt_state_survives_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "feed.sqlite"
+            first = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            first.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+            first.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                       sync_id="sync-1", transactions=({"id": "tx-1", "amount": "-18.40",
+                                                         "date": "2026-12-09"},))
+            reviewed = first.review_transaction(
+                provider="simplefin", account_id="bank-1", sync_id="sync-1",
+                transaction_id="tx-1", vendor_id="vendor-1", category_id="supplies",
+                ledger_account_id="22222222-2222-4222-8222-222222222222",
+                reviewer_id="reviewer-1", review_id="review-1")
+            command = first.posting_command(
+                provider="simplefin", account_id="bank-1", sync_id="sync-1", transaction_id="tx-1",
+                company_id="12345678-1234-4234-8234-123456789abc", currency="USD",
+                bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+            posted = first.mark_posted(
+                provider="simplefin", account_id="bank-1", sync_id="sync-1", transaction_id="tx-1",
+                source_hash=reviewed["source_hash"], review_id="review-1",
+                receipt=Receipt(command.command_id, 1, "a" * 64,
+                                "87654321-4321-4321-8321-123456789abc"),
+                company_id="12345678-1234-4234-8234-123456789abc", currency="USD",
+                bank_ledger_account_id="11111111-1111-4111-8111-111111111111")
+
+            restarted = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            queue = restarted.review_queue(provider="simplefin", account_id="bank-1", sync_id="sync-1")
+
+            self.assertEqual(queue[0], posted)
+            self.assertEqual(queue[0]["posting_receipt_id"], command.command_id)
+            self.assertEqual(len(restarted.classification_history), 2)
+
     def test_reviewed_bank_row_builds_stable_journal_and_marks_only_verified_posting(self):
         book = BankFeedBook()
         book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")

@@ -88,6 +88,13 @@ class SQLiteBankFeedSyncStore:
                         "transaction_hash TEXT NOT NULL, payload TEXT NOT NULL, "
                         "PRIMARY KEY (provider, account_id, sync_id))"
                     )
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS classification_events ("
+                        "event_id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, "
+                        "account_id TEXT NOT NULL, transaction_id TEXT NOT NULL, source_hash TEXT NOT NULL, "
+                        "review_id TEXT NOT NULL, event_hash TEXT NOT NULL, payload TEXT NOT NULL, "
+                        "UNIQUE (provider, account_id, transaction_id, source_hash, review_id, event_hash))"
+                    )
         except (OSError, sqlite3.Error, TypeError, ValueError) as error:
             raise BankFeedError("Durable bank-feed transaction storage could not be opened.") from error
 
@@ -135,6 +142,52 @@ class SQLiteBankFeedSyncStore:
             raise
         except sqlite3.Error as error:
             raise BankFeedError("Bank-feed transaction batch could not be saved.") from error
+
+    def load_classifications(self):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                rows = connection.execute(
+                    "SELECT event_hash, payload FROM classification_events ORDER BY event_id").fetchall()
+            events = []
+            for digest, payload in rows:
+                record = json.loads(payload)
+                if content_hash(record) != digest:
+                    raise BankFeedError("Durable bank-feed review history failed its integrity check.")
+                events.append(record)
+            return tuple(events)
+        except BankFeedError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise BankFeedError("Durable bank-feed review history could not be read.") from error
+
+    def save_classification(self, record):
+        plain = _plain(record)
+        payload = json.dumps(plain, ensure_ascii=False, allow_nan=False,
+                             sort_keys=True, separators=(",", ":"))
+        digest = content_hash(plain)
+        decision = plain["record"]
+        key = (decision["provider"], decision["account_id"], decision["transaction_id"],
+               decision["source_hash"], plain["review_id"], digest)
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    prior = connection.execute(
+                        "SELECT payload FROM classification_events WHERE provider = ? AND account_id = ? "
+                        "AND transaction_id = ? AND source_hash = ? AND review_id = ? "
+                        "ORDER BY event_id DESC LIMIT 1", key[:5]).fetchone()
+                    if prior is not None:
+                        prior_event = json.loads(prior[0])
+                        if prior_event.get("decision_hash") != plain.get("decision_hash"):
+                            raise BankFeedError("Review ID was reused with changed classification details.")
+                    connection.execute(
+                        "INSERT OR IGNORE INTO classification_events "
+                        "(provider, account_id, transaction_id, source_hash, review_id, event_hash, payload) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)", (*key, payload))
+        except BankFeedError:
+            raise
+        except sqlite3.Error as error:
+            raise BankFeedError("Bank-feed review history could not be saved.") from error
 
 
 class SQLiteBankFeedScheduleStore:
@@ -392,6 +445,44 @@ class BankFeedBook:
                 key = (record.provider, record.account_id, record.sync_id)
                 self._syncs[key] = FeedSync(*key, record.transaction_hash,
                                             tuple(_freeze(item) for item in normalized))
+            for event in sync_store.load_classifications():
+                if (not isinstance(event, dict) or not isinstance(event.get("record"), dict)
+                        or not isinstance(event.get("decision_hash"), str)
+                        or not isinstance(event.get("review_id"), str)):
+                    raise BankFeedError("Durable bank-feed review event is invalid.")
+                decision = event["record"]
+                required = ("provider", "account_id", "sync_id", "transaction_id", "source_hash",
+                            "review_id", "status")
+                if (not isinstance(decision, dict)
+                        or any(not isinstance(decision.get(field), str) or not decision[field].strip()
+                               for field in required)
+                        or not isinstance(decision.get("source_transaction"), Mapping)
+                        or decision["status"] != "reviewed"
+                        or decision["review_id"] != event["review_id"]):
+                    raise BankFeedError("Durable bank-feed review record is invalid.")
+                identity = (decision["provider"], decision["account_id"], decision["sync_id"])
+                source_sync = self._syncs.get(identity)
+                source = next((row for row in source_sync.transactions
+                               if row["id"] == decision["transaction_id"]), None) if source_sync else None
+                reviewed_content = {key: value for key, value in decision.items()
+                                    if key != "decision_hash" and not key.startswith("posting_")
+                                    and key != "native_transaction_id"}
+                reviewed_content["posting_status"] = "not_posted"
+                if (source is None or content_hash(_plain(source)) != decision["source_hash"]
+                        or content_hash(_plain(decision["source_transaction"])) != decision["source_hash"]
+                        or content_hash(_plain(reviewed_content)) != event["decision_hash"]):
+                    raise BankFeedError("Durable bank-feed review record does not match its source.")
+                frozen = _freeze(decision)
+                source_key = (identity[0], identity[1], decision["transaction_id"], decision["source_hash"])
+                history = self._classification_decisions.setdefault(source_key, [])
+                existing = next((item for item in history if item["review_id"] == decision["review_id"]), None)
+                event = {"review_id": decision["review_id"],
+                         "decision_hash": event["decision_hash"], "record": frozen}
+                if existing is None:
+                    history.append(event)
+                else:
+                    history[history.index(existing)] = event
+                self._classification_history.append(frozen)
 
     @property
     def discrepancy_history(self):
@@ -598,6 +689,8 @@ class BankFeedBook:
             return prior_review["record"]
         frozen = _freeze(decision)
         record = {"review_id": review_id.strip(), "decision_hash": digest, "record": frozen}
+        if self._sync_store is not None:
+            self._sync_store.save_classification(record)
         self._classification_decisions.setdefault(source_key, []).append(record)
         self._classification_history.append(frozen)
         return frozen
@@ -717,6 +810,10 @@ class BankFeedBook:
                        posting_generation=receipt.generation,
                        posting_payload_hash=receipt.payload_hash)
         frozen = _freeze(updated)
+        if self._sync_store is not None:
+            self._sync_store.save_classification({"review_id": review_id.strip(),
+                                                  "decision_hash": decision["decision_hash"],
+                                                  "record": frozen})
         replacement = {**decision, "record": frozen}
         revised = list(decisions)
         revised[revised.index(decision)] = replacement
