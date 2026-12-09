@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 inventory category pricing slice
+
+Inventory items now support exact sales prices and category assignments, with effective-dated, item/category and quantity-scoped price rules, priority/exclusive selection, manual override attribution, and immutable idempotent quote evidence. This is an initial backend slice of **INV-006**, not acceptance of the full inventory feature: customer/class/vendor-specific conditions, sales-document integration, landed costs, alternate vendors, reorder forecasting, and the rest of the INV family remain open. Focused inventory verification passes **12 tests**; full discovery verification passes **616 tests with one existing native GnuCash acceptance check skipped**. The unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact remains unmodified and uncommitted.
+
 ## 2026-12-08 managed permission continuation
 
 Permission controls now include an admin-authorized user lifecycle with deterministic listing, immutable change history, and a last-administrator invariant. Full verification passes **494 tests with one explicitly skipped native GnuCash acceptance gate**; the configured Guile runtime still crashes during interpreter initialization. The branch retains the unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact uncommitted.

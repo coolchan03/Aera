@@ -1,10 +1,69 @@
 import unittest
+from datetime import date
 from types import MappingProxyType
 
 from aera.inventory import InventoryBook, InventoryError
 
 
 class InventoryTests(unittest.TestCase):
+    def test_category_price_rule_quotes_quantity_discount_with_evidence(self):
+        book = InventoryBook()
+        book.add_category("hardware", "Hardware")
+        book.add_item("item-1", "Widget", sales_price="10.00")
+        book.assign_category("item-1", "hardware")
+        book.add_price_rule(
+            "bulk-sale", "Bulk sale", category_ids=("hardware",),
+            effective_from=date(2026, 12, 1), effective_to=date(2026, 12, 31),
+            action="percent_adjustment", value="-10.00", min_quantity="10")
+
+        quote = book.quote_price("quote-1", "item-1", "12", date(2026, 12, 8))
+
+        self.assertEqual(quote["unit_price"], "9.0000")
+        self.assertEqual(quote["line_subtotal"], "108.00")
+        self.assertEqual(quote["applied_rule_ids"], ("bulk-sale",))
+        self.assertIsInstance(quote, MappingProxyType)
+        with self.assertRaises(TypeError):
+            quote["unit_price"] = "0"
+
+    def test_price_quotes_are_idempotent_and_reject_changed_inputs(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget", sales_price="10.00")
+        original = book.quote_price("quote-1", "item-1", "2", date(2026, 12, 8))
+        self.assertIs(book.quote_price("quote-1", "item-1", "2", date(2026, 12, 8)), original)
+        with self.assertRaises(InventoryError):
+            book.quote_price("quote-1", "item-1", "3", date(2026, 12, 8))
+
+    def test_exclusive_rule_and_manual_override_have_explicit_evidence(self):
+        book = InventoryBook()
+        book.add_category("hardware", "Hardware")
+        book.add_item("item-1", "Widget", sales_price="10.00")
+        book.assign_category("item-1", "hardware")
+        book.add_price_rule("rule-1", "Discount", category_ids=("hardware",),
+                            effective_from=date(2026, 1, 1), action="percent_adjustment", value="-10")
+        book.add_price_rule("rule-2", "Special", item_ids=("item-1",),
+                            effective_from=date(2026, 1, 1), action="fixed_price", value="8.25",
+                            priority=2, exclusive=True)
+        quote = book.quote_price("quote-1", "item-1", "2", date(2026, 12, 8))
+        self.assertEqual(quote["unit_price"], "8.2500")
+        self.assertEqual(quote["applied_rule_ids"], ("rule-2",))
+        override = book.quote_price("quote-2", "item-1", "2", date(2026, 12, 8),
+                                    manual_override="7.50", override_actor="user-1")
+        self.assertEqual(override["unit_price"], "7.5000")
+        self.assertEqual(override["applied_rule_ids"], ())
+        self.assertEqual(override["override_actor"], "user-1")
+
+    def test_price_rules_reject_invalid_dates_scopes_and_price_below_zero(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget", sales_price="1.00")
+        with self.assertRaises(InventoryError):
+            book.add_price_rule("bad-date", "Bad", item_ids=("item-1",),
+                                effective_from=date(2026, 12, 9), effective_to=date(2026, 12, 8),
+                                value="0")
+        book.add_price_rule("too-low", "Too low", item_ids=("item-1",),
+                            effective_from=date(2026, 1, 1), action="amount_adjustment", value="-2")
+        with self.assertRaises(InventoryError):
+            book.quote_price("quote-1", "item-1", "1", date(2026, 12, 8))
+
     def test_receipt_and_issue_retain_item_job_and_source_lineage(self):
         book = InventoryBook()
         book.add_item("item-1", "Widget")

@@ -1,5 +1,6 @@
 """Scoped source-backed inventory quantities, costs, and job links."""
-from decimal import Decimal, InvalidOperation
+from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from types import MappingProxyType
 
 
@@ -19,11 +20,35 @@ def _decimal(value, label, positive=False):
     return number
 
 
+def _signed_decimal(value, label):
+    if not isinstance(value, str):
+        raise InventoryError(f"{label} must be an exact decimal string.")
+    try:
+        number = Decimal(value)
+    except InvalidOperation as error:
+        raise InventoryError(f"{label} is invalid.") from error
+    if not number.is_finite():
+        raise InventoryError(f"{label} is invalid.")
+    return number
+
+
 def _freeze(value):
     if isinstance(value, dict):
         return MappingProxyType({key: _freeze(item) for key, item in value.items()})
     if isinstance(value, list):
         return tuple(_freeze(item) for item in value)
+    return value
+
+
+def _identifier(value, label):
+    if not isinstance(value, str) or not value.strip():
+        raise InventoryError(f"{label} is required.")
+    return value.strip()
+
+
+def _calendar_date(value, label):
+    if type(value) is not date:
+        raise InventoryError(f"{label} must be a calendar date.")
     return value
 
 
@@ -33,6 +58,11 @@ class InventoryBook:
         self._movements = {}
         self._sources = set()
         self._on_hand = {}
+        self._categories = {}
+        self._item_categories = {}
+        self._sales_prices = {}
+        self._price_rules = {}
+        self._price_quotes = {}
 
     @property
     def items(self):
@@ -45,15 +75,146 @@ class InventoryBook:
         return tuple(MappingProxyType(dict(self._movements[key]))
                      for key in sorted(self._movements))
 
-    def add_item(self, item_id, name):
+    def add_item(self, item_id, name, *, sales_price="0"):
         if not all(isinstance(value, str) and value.strip() for value in (item_id, name)):
             raise InventoryError("Item ID and name are required.")
         key = item_id.strip()
         if key in self._items:
             raise InventoryError("Item ID already exists.")
+        price = _decimal(sales_price, "Sales price")
         self._items[key] = name.strip()
         self._on_hand[key] = Decimal("0")
+        self._sales_prices[key] = price
         return MappingProxyType({"item_id": key, "name": self._items[key]})
+
+    def add_category(self, category_id, name):
+        key = _identifier(category_id, "Category ID")
+        if not isinstance(name, str) or not name.strip():
+            raise InventoryError("Category name is required.")
+        if key in self._categories:
+            raise InventoryError("Category ID already exists.")
+        self._categories[key] = name.strip()
+        return MappingProxyType({"category_id": key, "name": self._categories[key]})
+
+    def assign_category(self, item_id, category_id):
+        item_key = _identifier(item_id, "Item ID")
+        category_key = _identifier(category_id, "Category ID")
+        if item_key not in self._items or category_key not in self._categories:
+            raise InventoryError("Item or category was not found.")
+        self._item_categories.setdefault(item_key, set()).add(category_key)
+        return tuple(sorted(self._item_categories[item_key]))
+
+    def add_price_rule(self, rule_id, name, *, effective_from, effective_to=None,
+                       category_ids=(), item_ids=(), min_quantity=None, max_quantity=None,
+                       action="percent_adjustment", value, priority=0, exclusive=False):
+        key = _identifier(rule_id, "Price rule ID")
+        if not isinstance(name, str) or not name.strip():
+            raise InventoryError("Price rule name is required.")
+        start = _calendar_date(effective_from, "Rule start date")
+        end = _calendar_date(effective_to, "Rule end date") if effective_to is not None else None
+        if end is not None and end < start:
+            raise InventoryError("Rule end date cannot precede its start date.")
+        if not isinstance(category_ids, (tuple, list, set, frozenset)) or not isinstance(item_ids, (tuple, list, set, frozenset)):
+            raise InventoryError("Price rule item and category scopes must be collections.")
+        categories = tuple(sorted({_identifier(entry, "Category ID") for entry in category_ids}))
+        items = tuple(sorted({_identifier(entry, "Item ID") for entry in item_ids}))
+        if any(entry not in self._categories for entry in categories) or any(entry not in self._items for entry in items):
+            raise InventoryError("Price rule scope contains an unknown item or category.")
+        if not categories and not items:
+            raise InventoryError("A price rule must target at least one item or category.")
+        if min_quantity is not None:
+            min_quantity = _decimal(min_quantity, "Minimum quantity", positive=True)
+        if max_quantity is not None:
+            max_quantity = _decimal(max_quantity, "Maximum quantity", positive=True)
+        if min_quantity is not None and max_quantity is not None and max_quantity < min_quantity:
+            raise InventoryError("Maximum quantity cannot be less than minimum quantity.")
+        if action not in ("percent_adjustment", "fixed_price", "amount_adjustment"):
+            raise InventoryError("Price rule action is unsupported.")
+        amount = _signed_decimal(value, "Price rule value")
+        if action == "percent_adjustment" and not Decimal("-100") <= amount <= Decimal("100"):
+            raise InventoryError("A percentage adjustment cannot exceed 100%.")
+        if action == "fixed_price" and amount <= 0:
+            raise InventoryError("A fixed price must be greater than zero.")
+        if isinstance(priority, bool) or not isinstance(priority, int):
+            raise InventoryError("Price rule priority must be an integer.")
+        if not isinstance(exclusive, bool):
+            raise InventoryError("Exclusive must be a boolean.")
+        if key in self._price_rules:
+            raise InventoryError("Price rule ID already exists.")
+        self._price_rules[key] = {
+            "rule_id": key, "name": name.strip(), "effective_from": start,
+            "effective_to": end, "category_ids": categories, "item_ids": items,
+            "min_quantity": min_quantity, "max_quantity": max_quantity,
+            "action": action, "value": amount, "priority": priority,
+            "exclusive": exclusive,
+        }
+        return _freeze(self._price_rules[key])
+
+    def quote_price(self, quote_id, item_id, quantity, quote_date, *, manual_override=None,
+                    override_actor=None):
+        quote_key = _identifier(quote_id, "Quote ID")
+        item_key = _identifier(item_id, "Item ID")
+        if item_key not in self._items:
+            raise InventoryError("Item was not found.")
+        amount = _decimal(quantity, "Quote quantity", positive=True)
+        day = _calendar_date(quote_date, "Quote date")
+        override = _decimal(manual_override, "Manual price override") if manual_override is not None else None
+        actor = _identifier(override_actor, "Override actor") if override is not None else None
+        if override is None and override_actor is not None:
+            raise InventoryError("An override actor requires a manual price override.")
+        fingerprint = (item_key, amount, day, override, actor)
+        existing = self._price_quotes.get(quote_key)
+        if existing is not None:
+            if existing["_fingerprint"] != fingerprint:
+                raise InventoryError("Quote ID was already used with different price inputs.")
+            return existing["record"]
+
+        base_price = self._sales_prices[item_key]
+        applicable = []
+        for rule in self._price_rules.values():
+            if day < rule["effective_from"] or (rule["effective_to"] is not None and day > rule["effective_to"]):
+                continue
+            if rule["item_ids"] and item_key not in rule["item_ids"]:
+                continue
+            if rule["category_ids"] and not (set(rule["category_ids"]) & self._item_categories.get(item_key, set())):
+                continue
+            if rule["min_quantity"] is not None and amount < rule["min_quantity"]:
+                continue
+            if rule["max_quantity"] is not None and amount > rule["max_quantity"]:
+                continue
+            applicable.append(rule)
+        applicable.sort(key=lambda rule: (-rule["priority"], rule["rule_id"]))
+        exclusive = next((rule for rule in applicable if rule["exclusive"]), None)
+        if exclusive is not None:
+            applicable = [exclusive]
+
+        unit_price = base_price
+        applied_ids = []
+        if override is None:
+            for rule in applicable:
+                if rule["action"] == "fixed_price":
+                    unit_price = rule["value"]
+                elif rule["action"] == "amount_adjustment":
+                    unit_price += rule["value"]
+                else:
+                    unit_price *= Decimal("1") + rule["value"] / Decimal("100")
+                if unit_price < 0:
+                    raise InventoryError("Price rules cannot produce a negative unit price.")
+                applied_ids.append(rule["rule_id"])
+        else:
+            unit_price = override
+        unit_price = unit_price.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        subtotal = (unit_price * amount).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        record = _freeze({"quote_id": quote_key, "item_id": item_key,
+                          "item_name": self._items[item_key], "quantity": format(amount, "f"),
+                          "quote_date": day.isoformat(), "base_unit_price": format(base_price, ".4f"),
+                          "unit_price": format(unit_price, ".4f"),
+                          "line_subtotal": format(subtotal, ".2f"),
+                          "applied_rule_ids": tuple(applied_ids),
+                          "manual_override": override is not None,
+                          "override_actor": actor})
+        self._price_quotes[quote_key] = {"_fingerprint": fingerprint, "record": record}
+        return record
 
     def receive(self, movement_id, item_id, quantity, unit_cost, source_id, *, job_id=None):
         return self._move(movement_id, item_id, quantity, source_id, "receipt", unit_cost=unit_cost, job_id=job_id)
