@@ -515,6 +515,13 @@ class PayrollRunBook:
                 raise PayrollError("Payroll corrections must retain the original employee.")
             if any(item.corrects_run_id == correction_key for item in self._runs.values()):
                 raise PayrollError("A correction already exists for this payroll run.")
+            if correction_key in self._payments and correction_key not in self._payment_reversals:
+                raise PayrollError("Reverse the original payroll payment before recording a correction.")
+            unreversed_liabilities = [key for key in self._liabilities
+                                      if key[0] == correction_key and
+                                      key not in self._liability_reversals]
+            if unreversed_liabilities:
+                raise PayrollError("Reverse original payroll liabilities before recording a correction.")
         run = PayrollRun(run_key, employee_key, _format(gross_value), _format(net_value), rule_key, correction_key, source_key,
                          "draft", None, tax_sources)
         self._runs[run.run_id] = run

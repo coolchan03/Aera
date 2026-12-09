@@ -7,6 +7,22 @@ from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
 
 
 class PayrollTests(unittest.TestCase):
+    def test_correction_requires_reversing_original_payments_and_liabilities(self):
+        book = PayrollRunBook()
+        book.record("run-old", "employee-1", "100.00", "80.00", "rule-old")
+        book.approve("run-old", "approver")
+        book.record_payment("run-old", "80.00", "payment-source")
+        book.record_liability("run-old", "federal", "20.00", "liability-source")
+        with self.assertRaises(PayrollError):
+            book.correct("run-old", "run-new", "110.00", "85.00", "rule-old")
+        book.reverse_payment("run-old", "payment-reversal", "payment-reversal-source")
+        with self.assertRaises(PayrollError):
+            book.correct("run-old", "run-new", "110.00", "85.00", "rule-old")
+        book.reverse_liability("run-old", "federal", "liability-reversal",
+                               "liability-reversal-source")
+        corrected = book.correct("run-old", "run-new", "110.00", "85.00", "rule-old")
+        self.assertEqual(corrected.corrects_run_id, "run-old")
+
     def test_correction_requires_fresh_tax_sources_when_rule_changes(self):
         book = PayrollRunBook()
         book.record("run-old", "employee-1", "100.00", "80.00", "rule-old",
