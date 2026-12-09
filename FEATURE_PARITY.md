@@ -36,6 +36,7 @@ production workflow and applicable acceptance gate are verified and recorded.
 | SlowBooks online payments, communication/export, inventory, duplicate detection and security | AR-004–AR-005, AP-003, INV-001–INV-007, SB-003–SB-004, RPT-005, INT-004 | M04, M06–M08, M18–M19, M23 |
 | SlowBooks administration, document activity, UI, QuickBooks 2003/IIF, utilities and API | SB-001–SB-005, CORE-004, INT-001–INT-003, INT-007 | M00–M06, M18, M20, M22–M23 |
 | SlowBooks sub-customers, jobs, company-wide workflows and platform/install targets | AR-001, JOB-001–JOB-003, SB-001–SB-003, INT-001, INT-007 | M02–M05, M08–M09, M19, M22–M23 |
+| SlowBooks and QuickBooks tax reports, payroll filing and sales/use tax help | PAY-004–PAY-005, TAX-001 | M10, M17 |
 | QuickBooks Enterprise Advanced Inventory, fulfillment and pricing | INV-001–INV-007 | M06–M08, M19 |
 | QuickBooks Enterprise reporting, budgets, forecasting and intercompany | RPT-001–RPT-007, CORE-005 | M10–M12, M19 |
 | QuickBooks Enterprise job costing, permissions, approvals, payroll, payments, time and industry editions | JOB-001–JOB-006, SB-003, AP-002–AP-003, PAY-001–PAY-007, AR-004, INT-004 | M08–M09, M16–M19, M22 |
@@ -65,7 +66,8 @@ production workflow and applicable acceptance gate are verified and recorded.
 - [ ] **SB-001** Windows desktop application, local company files, launch,
   upgrade and recovery; remove SlowBooks product branding in the Aera product.
 - [ ] **SB-002** Local multi-user Server Edition, remote/team access, company
-  selection, service operations and clear local-versus-hosted deployment.
+  selection, always-on server operations, scheduled consent-scoped bank-feed
+  sync, service recovery and clear self-hosted-versus-hosted deployment.
 - [ ] **SB-003** Named users, role templates, custom roles, activity and
   record-level permissions, session lifecycle, audit attribution and
   company-scoped API tokens.
@@ -110,9 +112,11 @@ production workflow and applicable acceptance gate are verified and recorded.
 - [ ] **AR-003** Receive payments, allocate one payment across invoices,
   partial/multiple payments, customer credits/refunds, deposits, prepayments,
   merchant fees and payment reconciliation.
-- [ ] **AR-004** Online payment links and payment recording; provide Aera-owned
-  equivalents or supported integrations for card, ACH and customer prepayment
-  collection.
+- [ ] **AR-004** Provider-independent, token-scoped invoice payment links for
+  Stripe, PayPal and Square, with an Aera-owned route that does not require
+  Intuit Payments; verify signed provider events, prevent duplicate callbacks,
+  post receipts/fees to the correct invoice and accounts, and retain settlement
+  reconciliation evidence. Provide supported card, ACH and prepayment routes.
 - [ ] **AR-005** Invoice/statement emails, saved messages/templates, branded
   PDFs, print layouts, customer portal/payment page and delivery history.
 
@@ -133,8 +137,8 @@ production workflow and applicable acceptance gate are verified and recorded.
   imports; recognition, mappings, review, duplicate/conflict handling,
   evidence retention and reversible posting batches.
 - [ ] **BANK-002** Consent-scoped SimpleFIN/Plaid or equivalent feeds, secure
-  credential handling, repeat-sync idempotency, changed/deleted/late activity
-  detection and review queues.
+  credential handling, server-scheduled repeat-sync idempotency,
+  changed/deleted/late activity detection and review queues.
 - [ ] **BANK-003** Bank and credit-card registers, transfers, deposits,
   cleared/uncleared matching, complete statement checks and permanent
   reconciliation reports/history.
@@ -143,6 +147,11 @@ production workflow and applicable acceptance gate are verified and recorded.
   source links.
 - [ ] **BANK-005** Check printing, check numbering, alignment, reprints,
   vouchers, deposit slips and supported bank-file exports.
+- [ ] **BANK-006** Feed transactions retain the bank's original date, amount,
+  payee/memo and account/source identity. New or changed rows enter an
+  uncategorized review queue; users assign vendor and account/category, may
+  accept a source-backed suggestion, and approve posting. No guessed
+  classification is silently posted.
 
 ### Inventory, orders and fulfillment — M06, M08, M19
 
@@ -174,7 +183,8 @@ production workflow and applicable acceptance gate are verified and recorded.
   material/delivery records, trade packages and subcontractor compliance.
 - [ ] **JOB-004** Industry editions/workflows for contractors, manufacturing,
   wholesale/distribution, nonprofits, professional services, retail and
-  accounting professionals.
+  accounting professionals, with explicit contractor job-costing and nonprofit
+  fund/donor workflows rather than a starter chart alone.
 - [ ] **JOB-005** Nonprofit donors, restricted funds, grants, pledges, gifts,
   in-kind donations, acknowledgments, functional expenses and year-end
   donor/giving statements.
@@ -191,8 +201,8 @@ production workflow and applicable acceptance gate are verified and recorded.
 - [ ] **PAY-003** Employee self-service portal for pay stubs, tax forms, PTO
   and personal information, with scoped credentials and access history.
 - [ ] **PAY-004** Federal and supported state/local withholding rules,
-  effective-dated tax tables, unemployment wages/contributions, sales/use tax,
-  exemptions, returns, filing/payment history and corrections.
+  effective-dated tax tables, unemployment wages/contributions, payroll tax
+  filing/payment history and corrections.
 - [ ] **PAY-005** W-2/W-3/W-4/W-9, 1099/1096, 940/941/944 and state forms:
   verified form-year/jurisdiction matrix, validation fixtures and corrections.
 - [ ] **PAY-006** Diamond-level time tracking, mobile clock/approved location
@@ -200,6 +210,16 @@ production workflow and applicable acceptance gate are verified and recorded.
 - [ ] **PAY-007** Retirement/benefit integrations, enhanced and assisted
   payroll service alternatives, tax e-file/e-pay where jurisdictionally
   supported, and clear handling when a third-party service is unavailable.
+
+### Sales/use tax reporting and filing — M10, M17
+
+- [ ] **TAX-001** Sales/use tax setup and reporting by jurisdiction and filing
+  period: nexus, effective-dated rates, tax codes, taxable/exempt sales,
+  customer exemptions, marketplace treatment, collected/paid/liability totals,
+  return schedules, due dates, payment history, amendments and ledger
+  reconciliation. Help prepare filing packages and support opt-in e-file/e-pay
+  integrations where available; retain user approval and filing receipts, and
+  offer usable export/checklist support when electronic filing is unavailable.
 
 ### Reports, dashboards, budgets and forecasts — M10–M12, M19, M21
 
@@ -251,9 +271,11 @@ production workflow and applicable acceptance gate are verified and recorded.
 - [ ] **INT-005** Optional AI/OCR for receipts, bills and checks; proposed
   categories, journal entries, reports and forecasts retain sources/confidence
   and require human approval for financial mutations.
-- [ ] **INT-006** Optional local model and external AI-provider integrations,
+- [ ] **INT-006** Optional Ollama local models, OpenClaw/MCP agents and a
+  documented adapter for the user's Project Atlas where its interface allows;
   permission-scoped tools, user-owned credentials, safe fallback and fully
-  usable no-AI workflows.
+  usable no-AI workflows. AI may prepare sourced proposals, but sensitive
+  accounting or filing actions require explicit human approval.
 - [ ] **INT-007** Schedule/recurring automation, notifications, email delivery,
   PDF generation, saved templates, support diagnostics and external app
   interoperability.

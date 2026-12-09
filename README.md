@@ -41,7 +41,7 @@ The foundation stores an opaque native XML snapshot plus application metadata, d
 
 The full desktop interface, production encryption, backup/restore and crash acceptance, multiuser service, imports/bank feeds, AR/AP, cash/accrual/tax-basis reports, payroll and statutory forms, assets/mileage, inventory/industry modules, Taxora exchange, AI automation and web/Android clients remain planned or unaccepted. Starter charts do not establish industry compliance; draft Taxora schemas do not establish interoperability; no nationwide tax or filing coverage is claimed.
 
-The full product feature crosswalk is tracked in [FEATURE_PARITY.md](FEATURE_PARITY.md), with 102 gate-level implementation checks in [FEATURE_ACCEPTANCE.json](FEATURE_ACCEPTANCE.json). Every item remains open until its production workflow and linked acceptance evidence are verified.
+The full product feature crosswalk is tracked in [FEATURE_PARITY.md](FEATURE_PARITY.md), with 107 gate-level implementation checks in [FEATURE_ACCEPTANCE.json](FEATURE_ACCEPTANCE.json). Every item remains open until its production workflow and linked acceptance evidence are verified.
 
 The governing documents are:
 

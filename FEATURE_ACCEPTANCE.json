@@ -234,7 +234,7 @@
     {
       "id": "M07",
       "title": "Bank feeds and reconciliation",
-      "acceptance": "SimpleFIN and optional Plaid adapters use consent/token isolation; repeat sync idempotent; permanent reconciliation history/reports; changed/deleted/late transactions produce discrepancies; beginning/ending balances tie to statements.",
+      "acceptance": "SimpleFIN and optional Plaid adapters use consent/token isolation; server-scheduled repeat sync is idempotent; imported rows preserve bank date/amount/payee/memo and account/source identity in an uncategorized vendor/account review queue; changes to reconciled activity produce discrepancies; permanent reports tie to statement balances.",
       "checks": [
         {
           "id": "M07.01",
@@ -259,13 +259,19 @@
           "workflow": "Detect later additions, deletions and changes against reconciled balances",
           "status": "open",
           "evidence": []
+        },
+        {
+          "id": "M07.05",
+          "workflow": "Review bank-feed transactions, assign vendor and account/category, and approve posting without silently accepting guesses",
+          "status": "open",
+          "evidence": []
         }
       ]
     },
     {
       "id": "M08",
       "title": "AR/AP and matching",
-      "acceptance": "Customer/vendor centers; invoices/bills/credits/refunds; partial/multiple payments, deposits and merchant fees reconcile with native business relationships; estimates and purchase orders remain nonposting; credit/collection workflows and W-9/1099 eligibility tracked.",
+      "acceptance": "Customer/vendor centers; invoices/bills/credits/refunds; partial/multiple payments, deposits and merchant fees reconcile with native business relationships; estimates and purchase orders remain nonposting; credit/collection workflows and W-9/1099 eligibility tracked. Provider-independent token-scoped Stripe, PayPal and Square invoice links do not require Intuit Payments; signed provider events post invoice receipts/fees idempotently and retain settlement evidence.",
       "checks": [
         {
           "id": "M08.01",
@@ -288,6 +294,12 @@
         {
           "id": "M08.04",
           "workflow": "Verify customer collections, credit and vendor W-9 and 1099 eligibility records",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M08.05",
+          "workflow": "Collect an invoice through Stripe, PayPal and Square links and reconcile verified callbacks without Intuit Payments or duplicate ledger postings",
           "status": "open",
           "evidence": []
         }
@@ -550,7 +562,7 @@
     {
       "id": "M17",
       "title": "Statutory forms and taxes",
-      "acceptance": "Verified jurisdiction/version matrix for W-2/W-3/W-4/W-9/1099/1096/940/941/944 and corrections; state withholding/unemployment wage/contribution, sales/use/local taxes, exemptions/rates/payments/filing history; authoritative synthetic examples and form validation; no nationwide claim before complete verification.",
+      "acceptance": "Verified jurisdiction/version matrix for W-2/W-3/W-4/W-9/1099/1096/940/941/944 and corrections; state withholding/unemployment wage/contribution; sales/use tax rates, codes, nexus, exemptions, taxable sales and liability reports by jurisdiction/period, returns, due dates, payments, amendments and ledger tie-out; assisted filing packages and supported opt-in e-file/e-pay require user approval and retain receipts; authoritative fixtures and no nationwide claim before complete verification.",
       "checks": [
         {
           "id": "M17.01",
@@ -573,6 +585,12 @@
         {
           "id": "M17.04",
           "workflow": "Preserve historical rules and filing records and reject unsupported coverage",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M17.05",
+          "workflow": "Generate and reconcile sales-tax reports and filing packages by jurisdiction and period, retain user-approved submission/payment receipts, and support export when e-filing is unavailable",
           "status": "open",
           "evidence": []
         }
@@ -698,7 +716,7 @@
     {
       "id": "M21",
       "title": "Optional AI and automation",
-      "acceptance": "Ollama/OpenClaw optional native setup; OCR/extraction/category/review/research/JE/report/forecast proposals retain source/confidence; deterministic checks reject fabrication; permission-scoped MCP and human approval for sensitive mutations; offline/no-AI accounting remains complete.",
+      "acceptance": "Ollama/OpenClaw optional native setup and a documented adapter for the user's Project Atlas where its interface permits; OCR/extraction/category/review/research/JE/report/forecast proposals retain source/confidence; deterministic checks reject fabrication; permission-scoped tools and human approval for accounting or filing actions; offline/no-AI accounting remains complete.",
       "checks": [
         {
           "id": "M21.01",
@@ -723,13 +741,19 @@
           "workflow": "Restrict OpenClaw MCP permissions and require human authorization for sensitive actions",
           "status": "open",
           "evidence": []
+        },
+        {
+          "id": "M21.05",
+          "workflow": "Connect supported Ollama, OpenClaw/MCP and Project Atlas interfaces with scoped credentials and safe no-AI fallback",
+          "status": "open",
+          "evidence": []
         }
       ]
     },
     {
       "id": "M22",
       "title": "Online/mobile and multiuser",
-      "acceptance": "Same authoritative service and ledger contract; authentication/roles/single writer/revision/idempotency enforced server-side; offline edits are drafts until accepted; conflicts preserved; web/Android parity and recovery tested.",
+      "acceptance": "Same authoritative service and ledger contract; authentication/roles/single writer/revision/idempotency enforced server-side; server jobs and scheduled bank sync recover safely; offline edits are drafts until accepted; conflicts preserved; web/Android parity tested.",
       "checks": [
         {
           "id": "M22.01",
@@ -746,6 +770,12 @@
         {
           "id": "M22.03",
           "workflow": "Preserve offline draft conflicts and verify replay idempotency and recovery",
+          "status": "open",
+          "evidence": []
+        },
+        {
+          "id": "M22.04",
+          "workflow": "Run consented bank-feed synchronization on the server and recover safely after service or network interruption",
           "status": "open",
           "evidence": []
         }

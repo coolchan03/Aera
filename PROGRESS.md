@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 expanded product-scope confirmation
+
+The user reaffirmed that the tracked target includes the server edition and scheduled bank sync with uncategorized vendor/category review; Android; contractor and nonprofit workflows; payroll checks, federal forms and unemployment filing support; provider-independent Stripe/PayPal/Square invoice links that post payments back to the ledger; Ollama/OpenClaw and a Project Atlas adapter where supported; and sales-tax reports and filing assistance. `FEATURE_PARITY.md`, `MASTER_PLAN.md`, `MILESTONES.md`, and `FEATURE_ACCEPTANCE.json` now state these explicitly. The evidence register has 107 open workflow checks; this is requirement tracking, not implementation evidence. No additional feature is claimed complete by this scope update.
+
 ## 2026-12-08 vendor sourcing and reorder suggestions
 
 Inventory items can retain alternate vendor SKUs, exact purchase costs, preferred status, minimum order quantities, and lead times. A reorder policy can produce immutable purchase suggestions from on-hand plus supplied on-order counts, including preferred-source estimate and MOQ handling. Suggestions fail closed when below-point stock has no preferred vendor. This advances **INV-006**; purchase-order workflow, live commitments, demand forecasting, and landed-cost allocation remain open. Focused inventory verification passes **15 tests**; full discovery verification passes **619 tests with one existing native GnuCash acceptance check skipped**. The unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact remains unmodified and uncommitted.

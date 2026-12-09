@@ -51,13 +51,13 @@ Transactions may have multiple receipt, check-image and bill attachments. Keep s
 
 Provide one review inbox for CSV, XLSX, QIF, OFX, QFX, QBO, IIF, PDF and clipboard data. Support saved mappings and reusable import templates, automatic recognition with confidence and manual correction, OCR/extraction of receipts/checks/bills, categorized review, duplicate detection and statement-completeness checks.
 
-Support SimpleFIN and optional Plaid bank connections with consent and isolated credentials. Repeated feeds and imports must be idempotent. Retain source evidence and distinguish duplicates, changed records and competing matches.
+Support SimpleFIN and optional Plaid bank connections with consent and isolated credentials. The always-on Server Edition can schedule repeat sync and recover interrupted jobs safely. Preserve the bank-provided date, amount, payee/memo and account/source identity; put new or changed activity in a review queue with vendor and account/category left for user confirmation. Suggestions may speed classification, but no uncertain or AI-generated category is silently posted. Repeated feeds and imports must be idempotent. Retain source evidence and distinguish duplicates, changed records and competing matches.
 
 Match bank activity to invoices, bills, payments, fees, refunds, deposits and clearing activity. Review and approve batches through the common posting boundary; support traceable reversal and correction. Reconciliation must retain beginning/ending balance evidence and history, and detect late, changed or removed activity. These are M06-M08 requirements.
 
 ## Sales, purchases and operational accounting
 
-Provide customer and vendor tracking, customer credit management, AR/AP, invoices, bills, credits, collections and payment histories. Track vendor W-9 records and 1099 eligibility with their supporting information. Support partial and multiple payments, merchant fees, deposits, refunds and clearing without losing settlement lineage. Estimates and purchase orders remain nonposting until an appropriate accounting event is approved.
+Provide customer and vendor tracking, customer credit management, AR/AP, invoices, bills, credits, collections and payment histories. Track vendor W-9 records and 1099 eligibility with their supporting information. Support partial and multiple payments, merchant fees, deposits, refunds and clearing without losing settlement lineage. Generate token-scoped invoice payment links for Stripe, PayPal and Square without requiring Intuit Payments; validate provider callbacks, post receipts and fees to the proper invoice/ledger accounts idempotently, and reconcile provider settlements. Estimates and purchase orders remain nonposting until an appropriate accounting event is approved.
 
 Plan inventory and job costing, fixed assets, leases, prepaid and accrual schedules, and intercompany/consolidation workflows. Customer/vendor/project/location analysis and forecasting must trace to the underlying accounting records. Industry modules need explicit rules and fixtures: HOA assessments/reserves/owner balances; nonprofit funds/restrictions/donor reporting; and scoped governmental fund and government-wide treatments.
 
@@ -91,7 +91,7 @@ Track vehicles and trips with stable IDs, odometers, dates, purpose, distance/un
 
 Plan employee records, earnings, withholding, deductions, overtime/benefits, payroll checks, direct-deposit integrations, liabilities, approvals, payments and corrections. Payroll journals use the same validated posting boundary.
 
-Required statutory scope includes federal/state/local payroll; W-2, W-3, W-4, W-9, 1099, 1096, 940, 941 and 944 records/forms and corrections; state unemployment wage/contribution reporting; and sales/use tax rates, exemptions, nexus, returns and payments. Historical effective rules, jurisdictions, periods and filing histories must be explicit.
+Required statutory scope includes federal/state/local payroll; W-2, W-3, W-4, W-9, 1099, 1096, 940, 941 and 944 records/forms and corrections; state unemployment wage/contribution reporting; and sales/use tax rates, exemptions, nexus, returns and payments. Provide sales-tax liability reports by jurisdiction and period, reconcile them to sales and ledger balances, prepare return schedules/filing packages, and support user-approved e-file/e-pay where providers and jurisdictions permit, retaining confirmations and amendments. When electronic filing is unavailable, provide exportable schedules and a filing checklist. Historical effective rules, jurisdictions, periods and filing histories must be explicit.
 
 A requirement list is not coverage evidence. Maintain a verified jurisdiction/form/version matrix and authoritative fixtures before enabling or advertising a supported treatment. Do not claim nationwide tax coverage or current filing support from source acquisition, templates or draft schemas. M16-M17 remain acceptance gates.
 
@@ -105,7 +105,7 @@ Returned accounting AJEs are proposals. Check the company and source snapshot, s
 
 ## Optional AI and automation
 
-Accounting must remain usable without AI. Offer local-first Ollama integration and permission-scoped OpenClaw/MCP tools for OCR/extraction, categorization, review, research, journal proposals, reports and forecasts.
+Accounting must remain usable without AI. Offer local-first Ollama integration, permission-scoped OpenClaw/MCP tools, and a documented adapter for the user's Project Atlas if its supported interface permits, for OCR/extraction, categorization, review, research, journal proposals, reports and forecasts.
 
 Keep source evidence and confidence with proposals. Deterministic checks must reject invented balances, unsupported rules, invalid mappings and invalid postings. Sensitive actions require human approval; no AI output may silently post, pay, file, change permissions or bypass the shared accounting service. M21 governs these capabilities.
 
