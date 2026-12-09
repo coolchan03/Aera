@@ -42,6 +42,11 @@ class BudgetVersion:
     amounts: dict
     source_id: str
 
+    def __post_init__(self):
+        if not isinstance(self.amounts, dict) and not isinstance(self.amounts, MappingProxyType):
+            raise BudgetError("Budget amounts must be an account mapping.")
+        object.__setattr__(self, "amounts", MappingProxyType(dict(self.amounts)))
+
 
 class BudgetBook:
     def __init__(self):
