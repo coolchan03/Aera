@@ -73,7 +73,7 @@ class ReconciliationBook:
         return tuple(self._history)
 
     def start(self, account_id, statement_date, beginning, expected_end, source_id=None):
-        if not isinstance(account_id, str) or not account_id.strip() or not isinstance(statement_date, date):
+        if not isinstance(account_id, str) or not account_id.strip() or type(statement_date) is not date:
             raise ReconciliationError("Account and statement date are required.")
         account_key = account_id.strip()
         if any(item.account_id == account_key and item.statement_date == statement_date
@@ -157,6 +157,8 @@ class ReconciliationBook:
         statement_id = self._statement_key(statement_id)
         if statement_id not in self._statements:
             raise ReconciliationError("Statement was not found.")
+        if not isinstance(expected_source_ids, (tuple, list)):
+            raise ReconciliationError("Expected source IDs must be a list or tuple.")
         missing = self._missing_sources(statement_id, expected_source_ids)
         matched = {source_id for _, _, source_id in self._matches[statement_id]}
         expected = tuple(dict.fromkeys(source_id.strip() for source_id in expected_source_ids))

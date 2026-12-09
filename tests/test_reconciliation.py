@@ -1,5 +1,5 @@
 import unittest
-from datetime import date
+from datetime import date, datetime
 from types import MappingProxyType
 
 from aera.reconciliation import ReconciliationBook, ReconciliationError
@@ -11,6 +11,17 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaises(ReconciliationError):
             book.match("00000000-0000-0000-0000-000000000000",
                        "txn-1", "1.00", "bank-row-1")
+
+    def test_statement_dates_require_calendar_dates(self):
+        book = ReconciliationBook()
+        with self.assertRaises(ReconciliationError):
+            book.start("bank-1", datetime(2026, 12, 1, 12), "0", "0")
+
+    def test_completeness_requires_an_explicit_source_collection(self):
+        book = ReconciliationBook()
+        statement = book.start("bank-1", date(2026, 12, 1), "0", "0")
+        with self.assertRaises(ReconciliationError):
+            book.check_completeness(statement.statement_id, None)
 
     def test_statement_reconciles_when_matched_activity_ties_out(self):
         book = ReconciliationBook()
