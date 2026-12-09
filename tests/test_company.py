@@ -152,6 +152,106 @@ class CompanyWorkflowTests(unittest.TestCase):
             actor="synthetic-test", approved=True)
         self.assertEqual(receipt.generation, 1)
 
+    def test_saved_invoice_routes_through_common_posting_boundary(self):
+        from datetime import date
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook
+        from aera.ar_ap import SQLiteArApStore
+        from aera.sales_tax import SalesTaxBook
+        class InvoiceEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "ASSET"),
+                    AccountView("b" * 32, identity, "USD", 100, "INCOME"),
+                    AccountView("c" * 32, identity, "USD", 100, "LIABILITY"),
+                ))
+        self.service = CompanyService(InvoiceEngine())
+        self.path = Path(self.folder.name) / "InvoiceWorkflow.aera"
+        self.store = self.service.create(self.path, name="Synthetic workflow only")
+        self.initial = self.store.read()
+        tax = SalesTaxBook()
+        tax.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        tax.add_tax_code("taxable", "TX", "sales", taxable=True,
+                         effective_on=date(2026, 1, 1), source_id="code-source")
+        tax.assign_item_tax_code("item-1", "taxable", date(2026, 1, 1),
+                                 source_id="assignment-source")
+        ar_folder = TemporaryDirectory()
+        self.addCleanup(ar_folder.cleanup)
+        ar = ArApBook(store=SQLiteArApStore(f"{ar_folder.name}/ar.sqlite"), create=True)
+        ar.create_taxed_invoice("INV-COMPANY", "customer-1", date(2026, 11, 30),
+                                "2026-11", tax, ({"item_id": "item-1", "description": "Sale",
+                                                  "quantity": "1", "unit_price": "20.00",
+                                                  "source_id": "line-source"},),
+                                source_id="invoice-source")
+        receipt = self.service.post_invoice(
+            self.path, ar, "INV-COMPANY", command_id=str(uuid4()), posted_on="2026-11-30",
+            receivables_account_id="a" * 32,
+            revenue_account_ids={"item-1": "b" * 32},
+            tax_payable_account_id="c" * 32, expected_generation=0,
+            actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 1)
+        self.assertEqual(self.store.read().generation, 1)
+        self.assertEqual(ar.ledger_receipts[0]["event_id"], "invoice:INV-COMPANY")
+        self.assertEqual(ArApBook.open(ar._store).ledger_receipts, ar.ledger_receipts)
+
+    def test_invoice_posting_requires_approval_and_leaves_company_and_ar_unmodified(self):
+        from datetime import date
+        from aera.ar_ap import ArApBook
+        from aera.sales_tax import SalesTaxBook
+        tax = SalesTaxBook()
+        tax.add_rule("TX", "rate", "0", date(2026, 1, 1), "approval-rate")
+        tax.add_tax_code("approval-code", "TX", "sales", taxable=True,
+                         effective_on=date(2026, 1, 1), source_id="approval-code-source")
+        tax.assign_item_tax_code("item-1", "approval-code", date(2026, 1, 1),
+                                 source_id="approval-assignment-source")
+        ar = ArApBook()
+        ar.add_taxed_invoice("INV-APPROVAL", "customer-1", date(2026, 11, 30),
+                             "2026-11", tax, ({"item_id": "item-1", "description": "Sale",
+                                               "quantity": "1", "unit_price": "20.00",
+                                               "source_id": "approval-line-source"},),
+                             source_id="invoice-source")
+        before = self.store.read()
+        with self.assertRaises(PermissionError):
+            self.service.post_invoice(
+                self.path, ar, "INV-APPROVAL", command_id=str(uuid4()), posted_on="2026-11-30",
+                receivables_account_id="a" * 32, revenue_account_ids={"item-1": "b" * 32},
+                expected_generation=0, actor="synthetic-test", approved=False)
+        self.assertEqual(self.store.read(), before)
+        self.assertEqual(ar.document_snapshot("INV-APPROVAL").balance, "20.00")
+
+    def test_customer_payment_routes_to_bank_receivables_and_fee_through_company_boundary(self):
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook
+        from aera.ar_ap import SQLiteArApStore
+        class PaymentEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "ASSET"),
+                    AccountView("b" * 32, identity, "USD", 100, "ASSET"),
+                    AccountView("c" * 32, identity, "USD", 100, "EXPENSE"),
+                ))
+        self.path = Path(self.folder.name) / "PaymentWorkflow.aera"
+        self.service = CompanyService(PaymentEngine())
+        self.store = self.service.create(self.path, name="Synthetic payment workflow")
+        ar_folder = TemporaryDirectory()
+        self.addCleanup(ar_folder.cleanup)
+        ar = ArApBook(store=SQLiteArApStore(f"{ar_folder.name}/ar.sqlite"), create=True)
+        ar.create_document("invoice", "INV-CASH-RECEIPT", "customer-1", "100.00")
+        ar.record_customer_payment(
+            "payment-cash", "customer-1", "40.00",
+            ({"document_id": "INV-CASH-RECEIPT", "amount": "40.00"},), fee="1.00")
+        receipt = self.service.post_customer_payment(
+            self.path, ar, "payment-cash", command_id=str(uuid4()), posted_on="2026-11-30",
+            bank_account_id="a" * 32, receivables_account_id="b" * 32,
+            fee_expense_account_id="c" * 32, expected_generation=0,
+            actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 1)
+        self.assertEqual(ar.ledger_receipts[0]["event_id"], "customer-payment:payment-cash")
+
     def test_retry_survives_stale_generation_and_period_close(self):
         receipt = self.post()
         self.store.close_period(date(2026, 11, 30), actor="closer", expected_generation=1)

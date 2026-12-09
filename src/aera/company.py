@@ -197,6 +197,59 @@ class CompanyService:
                          actor=actor, approved=approved, encryption_password=encryption_password,
                          permissions=permissions)
 
+    def post_invoice(self, path, ar_book, invoice_id, *, command_id, posted_on,
+                     receivables_account_id, revenue_account_ids,
+                     tax_payable_account_id=None, expected_generation, actor,
+                     approved=False, encryption_password=None, permissions=None):
+        """Post a saved invoice through the common company journal boundary."""
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("Invoice posting requires an AR/AP book.")
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
+        command = ar_book.posting_command(
+            invoice_id, command_id=command_id,
+            company_id=snapshot.metadata["company_id"], posted_on=posted_on,
+            currency=snapshot.metadata["currency"],
+            receivables_account_id=receivables_account_id,
+            revenue_account_ids=revenue_account_ids,
+            tax_payable_account_id=tax_payable_account_id)
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        ar_book.record_ledger_receipt(
+            f"invoice:{invoice_id}", command, receipt, request_hash=validated.request_hash,
+            event_type="invoice", document_id=invoice_id)
+        return receipt
+
+    def post_customer_payment(self, path, ar_book, payment_id, *, command_id, posted_on,
+                              bank_account_id, receivables_account_id,
+                              fee_expense_account_id=None, expected_generation, actor,
+                              approved=False, encryption_password=None, permissions=None):
+        """Post payment cash and receivable reduction through the shared boundary."""
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("Customer payment posting requires an AR/AP book.")
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
+        command = ar_book.payment_posting_command(
+            payment_id, command_id=command_id, company_id=snapshot.metadata["company_id"],
+            posted_on=posted_on, currency=snapshot.metadata["currency"],
+            bank_account_id=bank_account_id, receivables_account_id=receivables_account_id,
+            fee_expense_account_id=fee_expense_account_id)
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        ar_book.record_ledger_receipt(
+            f"customer-payment:{payment_id}", command, receipt,
+            request_hash=validated.request_hash, event_type="customer_payment",
+            payment_id=payment_id)
+        return receipt
+
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None, encryption_password=None, permissions=None):
         _post_authority(approved, actor, expected_generation)

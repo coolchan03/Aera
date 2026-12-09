@@ -165,6 +165,7 @@ class ArApBook:
         self._reversals = {}
         self._source_ids = set()
         self._payment_allocations = {}
+        self._ledger_receipts = {}
         if store is not None:
             saved = store.load(self._book_id)
             if saved is None and not create:
@@ -192,13 +193,14 @@ class ArApBook:
                                  for key, notes in self._review_notes.items()},
                 "reversals": {key: dict(value) for key, value in self._reversals.items()},
                 "source_ids": sorted(self._source_ids),
+                "ledger_receipts": {key: dict(value) for key, value in self._ledger_receipts.items()},
                 "payment_allocations": {
                     key: {"digest": value["digest"], "receipt": _plain(value["receipt"])}
                     for key, value in self._payment_allocations.items()}}
 
     def _restore(self, payload):
         expected = {"documents", "payments", "fees", "settlement_types", "review_notes",
-                    "reversals", "source_ids", "payment_allocations"}
+                    "reversals", "source_ids", "payment_allocations", "ledger_receipts"}
         if not isinstance(payload, dict) or set(payload) != expected:
             raise DocumentError("Durable AR/AP snapshot has an unsupported shape.")
         try:
@@ -230,6 +232,8 @@ class ArApBook:
                                   for key, notes in payload["review_notes"].items()}
             self._reversals = {key: dict(value) for key, value in payload["reversals"].items()}
             self._source_ids = set(payload["source_ids"])
+            self._ledger_receipts = {key: dict(value)
+                                     for key, value in payload["ledger_receipts"].items()}
             self._payment_allocations = {
                 key: {"digest": value["digest"],
                       "receipt": _freeze(value["receipt"])}
@@ -239,7 +243,8 @@ class ArApBook:
             if (set(self._fees) != {source for _, source, _ in self._payments} or
                     set(self._settlement_types) != set(self._fees) or
                     set(self._review_notes) - set(self._documents) or
-                    set(self._payment_allocations) - self._source_ids):
+                    set(self._payment_allocations) - self._source_ids or
+                    any(key != value.get("event_id") for key, value in self._ledger_receipts.items())):
                 raise ValueError
             used = {document.source_id for document in self._documents.values()
                     if document.source_id is not None}
@@ -323,6 +328,7 @@ class ArApBook:
             self._reversals = {}
             self._source_ids = set()
             self._payment_allocations = {}
+            self._ledger_receipts = {}
             self._revision = backup[1]
             self._restore(backup[0])
             raise
@@ -353,6 +359,43 @@ class ArApBook:
     def record_review_note(self, document_id, text, actor, source_id=None):
         return self._atomic(lambda: self.add_review_note(document_id, text, actor, source_id))
 
+    def record_ledger_receipt(self, event_id, command, receipt, *, request_hash,
+                              event_type, document_id=None, payment_id=None):
+        """Attach a verified company posting receipt to an AR/AP business event."""
+        from .storage import Receipt
+        if self._store is None:
+            raise DocumentError("Durable AR/AP storage is required for ledger receipts.")
+        if (not isinstance(event_id, str) or not event_id.strip() or
+                not isinstance(command, PostingCommand) or not isinstance(receipt, Receipt) or
+                not isinstance(request_hash, str) or len(request_hash) != 64 or
+                type(receipt.generation) is not int or receipt.generation < 1 or
+                command.command_id != receipt.command_id or
+                not isinstance(event_type, str) or event_type not in {"invoice", "customer_payment"}):
+            raise DocumentError("A matching, successful ledger posting receipt is required.")
+        event_key = event_id.strip()
+        if event_type == "invoice":
+            if document_id not in self._documents or self._documents[document_id].kind != "invoice":
+                raise DocumentError("Ledger invoice receipt must reference a saved invoice.")
+        elif payment_id not in self._payment_allocations:
+            raise DocumentError("Ledger payment receipt must reference a saved customer payment.")
+        record = {"event_id": event_key, "event_type": event_type,
+                  "document_id": document_id, "payment_id": payment_id,
+                  "command_id": receipt.command_id, "generation": receipt.generation,
+                  "payload_hash": receipt.payload_hash,
+                  "native_transaction_id": receipt.native_transaction_id,
+                  "request_hash": request_hash}
+        existing = getattr(self, "_ledger_receipts", {}).get(event_key)
+        if existing is not None:
+            if existing != record:
+                raise DocumentError("AR/AP ledger event already has a different posting receipt.")
+            return MappingProxyType(dict(existing))
+        def operation():
+            if not hasattr(self, "_ledger_receipts"):
+                self._ledger_receipts = {}
+            self._ledger_receipts[event_key] = record
+            return MappingProxyType(dict(record))
+        return self._atomic(operation)
+
     @classmethod
     def open(cls, store, book_id="default", *, create=False):
         return cls(store=store, book_id=book_id, create=create)
@@ -379,6 +422,11 @@ class ArApBook:
     @property
     def reversals(self):
         return tuple(MappingProxyType(dict(self._reversals[key])) for key in sorted(self._reversals))
+
+    @property
+    def ledger_receipts(self):
+        return tuple(MappingProxyType(dict(self._ledger_receipts[key]))
+                     for key in sorted(self._ledger_receipts))
 
     def documents(self, *, counterparty_id=None, kind=None):
         if counterparty_id is not None and (not isinstance(counterparty_id, str) or not counterparty_id.strip()):
@@ -609,6 +657,45 @@ class ArApBook:
             raise DocumentError("Invoice journal splits do not balance exactly.")
         return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
                               currency.strip(), f"Invoice {document.document_id}", tuple(splits))
+
+    def payment_posting_command(self, payment_id, *, command_id, company_id, posted_on,
+                                currency, bank_account_id, receivables_account_id,
+                                fee_expense_account_id=None):
+        """Build a balanced cash-receipt journal from a recorded customer payment."""
+        payment_key = payment_id.strip() if isinstance(payment_id, str) else ""
+        payment = self._payment_allocations.get(payment_key)
+        if payment is None:
+            raise DocumentError("A saved customer payment is required for journal preparation.")
+        if any(not isinstance(value, str) or not value.strip() for value in
+               (command_id, company_id, posted_on, currency, bank_account_id,
+                receivables_account_id)):
+            raise DocumentError("Command, company, date, currency, bank, and receivables account are required.")
+        try:
+            if date.fromisoformat(posted_on).isoformat() != posted_on:
+                raise ValueError
+        except ValueError as error:
+            raise DocumentError("Posting date must use canonical YYYY-MM-DD format.") from error
+        receipt = payment["receipt"]
+        amount, fee = Decimal(receipt["amount"]), Decimal(receipt["fee"])
+        bank_id, receivable_id = bank_account_id.strip(), receivables_account_id.strip()
+        if fee > 0 and (not isinstance(fee_expense_account_id, str) or
+                        not fee_expense_account_id.strip()):
+            raise DocumentError("A processor-fee expense account is required when fees were charged.")
+        fee_id = fee_expense_account_id.strip() if fee > 0 else None
+        accounts = {bank_id, receivable_id}
+        if fee_id is not None:
+            accounts.add(fee_id)
+        if len(accounts) != (3 if fee > 0 else 2):
+            raise DocumentError("Bank, receivables, and fee-expense accounts must be distinct.")
+        splits = [SplitInput(bank_id, format(amount - fee, ".2f"),
+                             f"Customer payment {payment_key} net deposit"),
+                  SplitInput(receivable_id, format(-amount, ".2f"),
+                             f"Customer payment {payment_key} receivables")]
+        if fee > 0:
+            splits.append(SplitInput(fee_id, format(fee, ".2f"),
+                                     f"Customer payment {payment_key} processor fee"))
+        return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
+                              currency.strip(), f"Customer payment {payment_key}", tuple(splits))
 
     def add_documents(self, documents):
         if not isinstance(documents, (tuple, list)) or not documents:

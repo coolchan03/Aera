@@ -212,6 +212,32 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(book.document_snapshot("INV-A").balance, "50.00")
         self.assertEqual(book.settlements, ())
 
+    def test_customer_payment_posting_command_reconciles_net_cash_receivable_and_fee(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-PAYMENT-JOURNAL", "customer-1", "100.00")
+        book.apply_customer_payment(
+            "payment-journal", "customer-1", "40.00",
+            ({"document_id": "INV-PAYMENT-JOURNAL", "amount": "40.00"},), fee="1.25")
+        bank, receivables, fees = (str(uuid4()) for _ in range(3))
+        command = book.payment_posting_command(
+            "payment-journal", command_id=str(uuid4()), company_id=str(uuid4()),
+            posted_on="2026-12-01", currency="USD", bank_account_id=bank,
+            receivables_account_id=receivables, fee_expense_account_id=fees)
+        self.assertEqual([(item.account_id, item.value) for item in command.splits], [
+            (bank, "38.75"), (receivables, "-40.00"), (fees, "1.25")])
+
+    def test_customer_payment_posting_requires_fee_account_when_fee_is_nonzero(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-PAYMENT-FEE", "customer-1", "100.00")
+        book.apply_customer_payment(
+            "payment-fee", "customer-1", "40.00",
+            ({"document_id": "INV-PAYMENT-FEE", "amount": "40.00"},), fee="1.00")
+        with self.assertRaises(DocumentError):
+            book.payment_posting_command(
+                "payment-fee", command_id=str(uuid4()), company_id=str(uuid4()),
+                posted_on="2026-12-01", currency="USD", bank_account_id=str(uuid4()),
+                receivables_account_id=str(uuid4()))
+
     def test_aging_groups_open_documents_by_due_date_and_preserves_lineage(self):
         book = ArApBook()
         book.add_document("invoice", "INV-CURRENT", "customer-1", "100.00", due_date=date(2026, 12, 7))
