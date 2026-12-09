@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-08 vendor sourcing and reorder suggestions
+
+Inventory items can retain alternate vendor SKUs, exact purchase costs, preferred status, minimum order quantities, and lead times. A reorder policy can produce immutable purchase suggestions from on-hand plus supplied on-order counts, including preferred-source estimate and MOQ handling. Suggestions fail closed when below-point stock has no preferred vendor. This advances **INV-006**; purchase-order workflow, live commitments, demand forecasting, and landed-cost allocation remain open. Focused inventory verification passes **15 tests**; full discovery verification passes **619 tests with one existing native GnuCash acceptance check skipped**. The unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact remains unmodified and uncommitted.
+
 ## 2026-12-08 nested inventory categories
 
 Inventory categories now support parent links, immutable category listings, and inherited parent-category pricing rules. Categories can only be created under an existing parent, so parent cycles cannot be introduced through this API. This advances **INV-002** and the pricing portion of **INV-006**; warehouse/bin balances, order quantities, transfers, and the remaining inventory acceptance scope are still open. Focused inventory verification passes **14 tests**; full discovery verification passes **618 tests with one existing native GnuCash acceptance check skipped**. The unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact remains unmodified and uncommitted.

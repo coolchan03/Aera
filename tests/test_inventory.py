@@ -6,6 +6,28 @@ from aera.inventory import InventoryBook, InventoryError
 
 
 class InventoryTests(unittest.TestCase):
+    def test_vendor_options_and_reorder_suggestion_include_source_terms(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Bolt")
+        book.receive("move-1", "item-1", "4", "1.00", "opening-stock")
+        book.set_item_vendor("item-1", "vendor-1", vendor_sku="BOLT-1", unit_cost="1.20",
+                             preferred=True, minimum_order_quantity="16", lead_time_days=4)
+        book.set_item_vendor("item-1", "vendor-2", vendor_sku="ALT-BOLT", unit_cost="1.35")
+        book.set_reorder_policy("item-1", reorder_point="8", target_quantity="20")
+
+        suggestions = book.reorder_suggestions({"item-1": "2"})
+
+        self.assertEqual(suggestions[0]["available_quantity"], "6")
+        self.assertEqual(suggestions[0]["suggested_quantity"], "16")
+        self.assertEqual(suggestions[0]["vendor_id"], "vendor-1")
+        self.assertEqual(suggestions[0]["vendor_sku"], "BOLT-1")
+        self.assertEqual(suggestions[0]["estimated_cost"], "19.20")
+        vendor_rows = book.item_vendors("item-1")
+        self.assertEqual(tuple(row["vendor_id"] for row in vendor_rows), ("vendor-1", "vendor-2"))
+        self.assertEqual(tuple(row["preferred"] for row in vendor_rows), (True, False))
+        with self.assertRaises(TypeError):
+            suggestions[0]["suggested_quantity"] = "0"
+
     def test_nested_category_inherits_parent_price_rule(self):
         book = InventoryBook()
         book.add_category("hardware", "Hardware")

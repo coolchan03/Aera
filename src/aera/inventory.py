@@ -64,6 +64,8 @@ class InventoryBook:
         self._sales_prices = {}
         self._price_rules = {}
         self._price_quotes = {}
+        self._item_vendors = {}
+        self._reorder_policies = {}
 
     @property
     def items(self):
@@ -255,6 +257,93 @@ class InventoryBook:
                           "override_actor": actor})
         self._price_quotes[quote_key] = {"_fingerprint": fingerprint, "record": record}
         return record
+
+    def set_item_vendor(self, item_id, vendor_id, *, vendor_sku=None, unit_cost,
+                        preferred=False, minimum_order_quantity=None, lead_time_days=0):
+        item_key = _identifier(item_id, "Item ID")
+        vendor_key = _identifier(vendor_id, "Vendor ID")
+        if item_key not in self._items:
+            raise InventoryError("Item was not found.")
+        if vendor_sku is not None and (not isinstance(vendor_sku, str) or not vendor_sku.strip()):
+            raise InventoryError("Vendor SKU must be nonempty when supplied.")
+        if not isinstance(preferred, bool):
+            raise InventoryError("Preferred vendor flag must be a boolean.")
+        if isinstance(lead_time_days, bool) or not isinstance(lead_time_days, int) or lead_time_days < 0:
+            raise InventoryError("Vendor lead time must be a nonnegative integer.")
+        cost = _decimal(unit_cost, "Vendor unit cost", positive=True)
+        minimum = (_decimal(minimum_order_quantity, "Minimum order quantity", positive=True)
+                   if minimum_order_quantity is not None else None)
+        suppliers = self._item_vendors.setdefault(item_key, {})
+        if preferred:
+            for supplier in suppliers.values():
+                supplier["preferred"] = False
+        supplier = {"item_id": item_key, "vendor_id": vendor_key,
+                    "vendor_sku": vendor_sku.strip() if vendor_sku is not None else None,
+                    "unit_cost": cost, "preferred": preferred,
+                    "minimum_order_quantity": minimum, "lead_time_days": lead_time_days}
+        suppliers[vendor_key] = supplier
+        return _freeze({**supplier, "unit_cost": format(cost, "f"),
+                        "minimum_order_quantity": format(minimum, "f") if minimum is not None else None})
+
+    def item_vendors(self, item_id):
+        item_key = _identifier(item_id, "Item ID")
+        if item_key not in self._items:
+            raise InventoryError("Item was not found.")
+        rows = self._item_vendors.get(item_key, {}).values()
+        return tuple(_freeze({**row, "unit_cost": format(row["unit_cost"], "f"),
+                              "minimum_order_quantity": (format(row["minimum_order_quantity"], "f")
+                                                         if row["minimum_order_quantity"] is not None else None)})
+                     for row in sorted(rows, key=lambda entry: entry["vendor_id"]))
+
+    def set_reorder_policy(self, item_id, *, reorder_point, target_quantity):
+        item_key = _identifier(item_id, "Item ID")
+        if item_key not in self._items:
+            raise InventoryError("Item was not found.")
+        point = _decimal(reorder_point, "Reorder point")
+        target = _decimal(target_quantity, "Target quantity", positive=True)
+        if target <= point:
+            raise InventoryError("Target quantity must exceed the reorder point.")
+        self._reorder_policies[item_key] = {"reorder_point": point, "target_quantity": target}
+        return MappingProxyType({"item_id": item_key, "reorder_point": format(point, "f"),
+                                 "target_quantity": format(target, "f")})
+
+    def reorder_suggestions(self, on_order=None):
+        if on_order is None:
+            on_order = {}
+        if not isinstance(on_order, dict):
+            raise InventoryError("On-order quantities must be supplied as an item mapping.")
+        normalized_on_order = {}
+        for item_id, quantity in on_order.items():
+            item_key = _identifier(item_id, "Item ID")
+            if item_key not in self._items:
+                raise InventoryError("On-order quantities contain an unknown item.")
+            normalized_on_order[item_key] = _decimal(quantity, "On-order quantity")
+        suggestions = []
+        for item_key, policy in sorted(self._reorder_policies.items()):
+            available = self._on_hand[item_key] + normalized_on_order.get(item_key, Decimal("0"))
+            if available >= policy["reorder_point"]:
+                continue
+            quantity = policy["target_quantity"] - available
+            suppliers = self._item_vendors.get(item_key, {})
+            preferred = next((row for row in suppliers.values() if row["preferred"]), None)
+            if preferred is None:
+                raise InventoryError(f"Item {item_key} is below its reorder point but has no preferred vendor.")
+            minimum = preferred["minimum_order_quantity"]
+            if minimum is not None:
+                quantity = max(quantity, minimum)
+            cost = (quantity * preferred["unit_cost"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            suggestions.append({"item_id": item_key, "item_name": self._items[item_key],
+                                "on_hand_quantity": format(self._on_hand[item_key], "f"),
+                                "on_order_quantity": format(normalized_on_order.get(item_key, Decimal("0")), "f"),
+                                "available_quantity": format(available, "f"),
+                                "reorder_point": format(policy["reorder_point"], "f"),
+                                "suggested_quantity": format(quantity, "f"),
+                                "vendor_id": preferred["vendor_id"],
+                                "vendor_sku": preferred["vendor_sku"],
+                                "unit_cost": format(preferred["unit_cost"], "f"),
+                                "lead_time_days": preferred["lead_time_days"],
+                                "estimated_cost": format(cost, ".2f")})
+        return tuple(_freeze(row) for row in suggestions)
 
     def receive(self, movement_id, item_id, quantity, unit_cost, source_id, *, job_id=None):
         return self._move(movement_id, item_id, quantity, source_id, "receipt", unit_cost=unit_cost, job_id=job_id)
