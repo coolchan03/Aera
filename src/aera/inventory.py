@@ -58,6 +58,10 @@ class InventoryBook:
         self._movements = {}
         self._sources = set()
         self._on_hand = {}
+        self._lot_tracked = {}
+        self._lot_quantities = {}
+        self._lot_expirations = {}
+        self._last_movement_date = {}
         self._categories = {}
         self._category_parents = {}
         self._item_categories = {}
@@ -78,15 +82,18 @@ class InventoryBook:
         return tuple(MappingProxyType(dict(self._movements[key]))
                      for key in sorted(self._movements))
 
-    def add_item(self, item_id, name, *, sales_price="0"):
+    def add_item(self, item_id, name, *, sales_price="0", lot_tracked=False):
         if not all(isinstance(value, str) and value.strip() for value in (item_id, name)):
             raise InventoryError("Item ID and name are required.")
+        if type(lot_tracked) is not bool:
+            raise InventoryError("Lot-tracked status must be an explicit boolean.")
         key = item_id.strip()
         if key in self._items:
             raise InventoryError("Item ID already exists.")
         price = _decimal(sales_price, "Sales price")
         self._items[key] = name.strip()
         self._on_hand[key] = Decimal("0")
+        self._lot_tracked[key] = lot_tracked
         self._sales_prices[key] = price
         return MappingProxyType({"item_id": key, "name": self._items[key]})
 
@@ -345,20 +352,29 @@ class InventoryBook:
                                 "estimated_cost": format(cost, ".2f")})
         return tuple(_freeze(row) for row in suggestions)
 
-    def receive(self, movement_id, item_id, quantity, unit_cost, source_id, *, job_id=None):
-        return self._move(movement_id, item_id, quantity, source_id, "receipt", unit_cost=unit_cost, job_id=job_id)
+    def receive(self, movement_id, item_id, quantity, unit_cost, source_id, *, job_id=None,
+                lot_id=None, expires_on=None, occurred_on=None):
+        return self._move(movement_id, item_id, quantity, source_id, "receipt",
+                          unit_cost=unit_cost, job_id=job_id, lot_id=lot_id,
+                          expires_on=expires_on, occurred_on=occurred_on)
 
-    def issue(self, movement_id, item_id, quantity, source_id, *, job_id=None):
-        return self._move(movement_id, item_id, quantity, source_id, "issue", job_id=job_id)
+    def issue(self, movement_id, item_id, quantity, source_id, *, job_id=None,
+              lot_id=None, occurred_on=None):
+        return self._move(movement_id, item_id, quantity, source_id, "issue",
+                          job_id=job_id, lot_id=lot_id, occurred_on=occurred_on)
 
     def record_batch(self, movements):
         """Record receipts and issues atomically as one reviewed batch."""
         if not isinstance(movements, (tuple, list)) or not movements:
             raise InventoryError("A nonempty inventory movement batch is required.")
-        allowed = {"kind", "movement_id", "item_id", "quantity", "unit_cost", "source_id", "job_id"}
+        allowed = {"kind", "movement_id", "item_id", "quantity", "unit_cost", "source_id",
+                   "job_id", "lot_id", "expires_on", "occurred_on"}
         original_on_hand = dict(self._on_hand)
         original_movements = dict(self._movements)
         original_sources = set(self._sources)
+        original_lot_quantities = dict(self._lot_quantities)
+        original_lot_expirations = dict(self._lot_expirations)
+        original_last_movement_date = dict(self._last_movement_date)
         try:
             records = []
             for values in movements:
@@ -368,17 +384,24 @@ class InventoryBook:
                 if kind == "receipt":
                     records.append(self.receive(values.get("movement_id"), values.get("item_id"),
                                                 values.get("quantity"), values.get("unit_cost"),
-                                                values.get("source_id"), job_id=values.get("job_id")))
+                                                values.get("source_id"), job_id=values.get("job_id"),
+                                                lot_id=values.get("lot_id"),
+                                                expires_on=values.get("expires_on"),
+                                                occurred_on=values.get("occurred_on")))
                 elif kind == "issue":
                     records.append(self.issue(values.get("movement_id"), values.get("item_id"),
                                               values.get("quantity"), values.get("source_id"),
-                                              job_id=values.get("job_id")))
+                                              job_id=values.get("job_id"), lot_id=values.get("lot_id"),
+                                              occurred_on=values.get("occurred_on")))
                 else:
                     raise InventoryError("Inventory movement kind is unsupported.")
         except Exception:
             self._on_hand = original_on_hand
             self._movements = original_movements
             self._sources = original_sources
+            self._lot_quantities = original_lot_quantities
+            self._lot_expirations = original_lot_expirations
+            self._last_movement_date = original_last_movement_date
             raise
         return tuple(records)
 
@@ -391,18 +414,20 @@ class InventoryBook:
             quantity = Decimal(row["quantity"])
             source_ids[item_id].append(row["source_id"])
             if row["kind"] == "receipt":
-                layers[item_id].append([quantity, Decimal(row["unit_cost"])])
+                layers[item_id].append([quantity, Decimal(row["unit_cost"]), row.get("lot_id")])
                 continue
             remaining = quantity
             while remaining:
-                if not layers[item_id]:
+                candidates = [layer for layer in layers[item_id]
+                              if row.get("lot_id") is None or layer[2] == row["lot_id"]]
+                if not candidates:
                     raise InventoryError("Inventory cost layers are unavailable.")
-                layer = layers[item_id][0]
+                layer = candidates[0]
                 consumed = min(remaining, layer[0])
                 layer[0] -= consumed
                 remaining -= consumed
                 if not layer[0]:
-                    layers[item_id].pop(0)
+                    layers[item_id].remove(layer)
         items = {}
         total_quantity = Decimal("0")
         total_value = Decimal("0")
@@ -434,22 +459,25 @@ class InventoryBook:
             item_layers = layers.setdefault(row["item_id"], [])
             quantity = Decimal(row["quantity"])
             if row["kind"] == "receipt":
-                item_layers.append([quantity, Decimal(row["unit_cost"])])
+                item_layers.append([quantity, Decimal(row["unit_cost"]), row.get("lot_id")])
                 continue
             remaining = quantity
             cost = Decimal("0")
             while remaining:
-                if not item_layers:
+                candidates = [layer for layer in item_layers
+                              if row.get("lot_id") is None or layer[2] == row["lot_id"]]
+                if not candidates:
                     raise InventoryError("Inventory cost layers are unavailable.")
-                layer_quantity, layer_cost = item_layers[0]
+                layer = candidates[0]
+                layer_quantity, layer_cost = layer[0], layer[1]
                 consumed = min(remaining, layer_quantity)
                 cost += consumed * layer_cost
                 layer_quantity -= consumed
                 remaining -= consumed
                 if layer_quantity:
-                    item_layers[0][0] = layer_quantity
+                    layer[0] = layer_quantity
                 else:
-                    item_layers.pop(0)
+                    item_layers.remove(layer)
             issued_cost_by_movement[row["movement_id"]] = cost
         by_item = {}
         for row in movements:
@@ -471,7 +499,41 @@ class InventoryBook:
                                              "issued_cost": format(values["issued_cost"], "f")}
                                   for item_id, values in sorted(by_item.items())}})
 
-    def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None, job_id=None):
+    def lot_trace(self, item_id, lot_id, *, as_of):
+        item_key = _identifier(item_id, "Item ID")
+        lot_key = _identifier(lot_id, "Lot ID")
+        day = _calendar_date(as_of, "Trace date")
+        if item_key not in self._items or not self._lot_tracked[item_key]:
+            raise InventoryError("A lot-tracked item is required.")
+        key = (item_key, lot_key)
+        if key not in self._lot_expirations:
+            raise InventoryError("Inventory lot was not found.")
+        movements = [row for row in self._movements.values()
+                     if row["item_id"] == item_key and row.get("lot_id") == lot_key
+                     and row.get("occurred_on") is not None
+                     and date.fromisoformat(row["occurred_on"]) <= day]
+        expires_on = self._lot_expirations[key]
+        received = sum((Decimal(row["quantity"]) for row in movements
+                        if row["kind"] == "receipt"), Decimal("0"))
+        issued = sum((Decimal(row["quantity"]) for row in movements
+                      if row["kind"] == "issue"), Decimal("0"))
+        quantity = received - issued
+        status = ("not_received" if received == 0 else
+                  "depleted" if quantity == 0 else
+                  "expired" if expires_on is not None and day > expires_on else "active")
+        return _freeze({
+            "item_id": item_key, "lot_id": lot_key,
+            "expires_on": expires_on.isoformat() if expires_on else None,
+            "as_of": day.isoformat(), "status": status,
+            "quantity_received": format(received, "f"),
+            "quantity_issued": format(issued, "f"),
+            "quantity_on_hand": format(quantity, "f"),
+            "movement_ids": tuple(row["movement_id"] for row in movements),
+            "source_ids": tuple(row["source_id"] for row in movements),
+        })
+
+    def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None,
+              job_id=None, lot_id=None, expires_on=None, occurred_on=None):
         values = (movement_id, item_id, source_id)
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise InventoryError("Movement, item, and source IDs are required.")
@@ -482,12 +544,47 @@ class InventoryBook:
         cost = _decimal(unit_cost, "Unit cost", positive=True) if kind == "receipt" else None
         if job_id is not None and (not isinstance(job_id, str) or not job_id.strip()):
             raise InventoryError("Job ID must be a nonempty string when supplied.")
+        tracked = self._lot_tracked[item_key]
+        lot_key = _identifier(lot_id, "Lot ID") if lot_id is not None else None
+        day = _calendar_date(occurred_on, "Movement date") if occurred_on is not None else None
+        expiration = _calendar_date(expires_on, "Expiration date") if expires_on is not None else None
+        if tracked and (lot_key is None or day is None):
+            raise InventoryError("Lot-tracked movements require a lot ID and movement date.")
+        if not tracked and (lot_key is not None or expiration is not None):
+            raise InventoryError("Lot details require a lot-tracked item.")
+        if kind == "issue" and expiration is not None:
+            raise InventoryError("Expiration date is set on a receipt, not an issue.")
+        lot_identity = (item_key, lot_key) if lot_key is not None else None
+        if tracked and self._last_movement_date.get(item_key) is not None and day < self._last_movement_date[item_key]:
+            raise InventoryError("Lot-tracked movement dates must be recorded in chronological order.")
+        if kind == "receipt" and tracked:
+            if expiration is not None and expiration < day:
+                raise InventoryError("A lot cannot be received after its expiration date.")
+            if lot_identity in self._lot_expirations and self._lot_expirations[lot_identity] != expiration:
+                raise InventoryError("A lot's expiration date cannot change between receipts.")
+        if kind == "issue" and tracked:
+            if lot_identity not in self._lot_expirations:
+                raise InventoryError("Issued lot was not received for this item.")
+            expiration = self._lot_expirations[lot_identity]
+            if expiration is not None and day > expiration:
+                raise InventoryError("Expired inventory lots cannot be issued.")
+            if amount > self._lot_quantities.get(lot_identity, Decimal("0")):
+                raise InventoryError("Issue exceeds quantity available in the selected lot.")
         if kind == "issue" and amount > self._on_hand[item_key]:
             raise InventoryError("Issue exceeds quantity on hand.")
+        if kind == "receipt" and tracked:
+            self._lot_expirations.setdefault(lot_identity, expiration)
+            self._lot_quantities[lot_identity] = self._lot_quantities.get(lot_identity, Decimal("0")) + amount
+        elif kind == "issue" and tracked:
+            self._lot_quantities[lot_identity] -= amount
+        if tracked:
+            self._last_movement_date[item_key] = day
         self._on_hand[item_key] += amount if kind == "receipt" else -amount
         record = {"movement_id": movement_key, "item_id": item_key, "kind": kind,
                   "quantity": format(amount, "f"), "quantity_on_hand": format(self._on_hand[item_key], "f"),
-                  "source_id": source_key, "job_id": job_id.strip() if job_id is not None else None}
+                  "source_id": source_key, "job_id": job_id.strip() if job_id is not None else None,
+                  "lot_id": lot_key, "expires_on": expiration.isoformat() if expiration else None,
+                  "occurred_on": day.isoformat() if day else None}
         if kind == "receipt":
             record["unit_cost"] = format(cost, "f")
         self._movements[movement_key] = record

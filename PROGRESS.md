@@ -1637,3 +1637,9 @@ Added a concrete OpenClaw Gateway registration command and `doctor --probe` step
 Changed failed scheduled feed runs from immediate reattempts to exponential retry starting at one minute, capped by the schedule interval. Retry state and next attempt are visible in schedule/run records; success resets the failure count, consent revocation still disables the schedule, and provider exception text remains redacted. Scheduling is still in-memory and requires a supervised host worker.
 
 Verification: all 4 scheduler tests passed, including two consecutive failures, increasing retry delays, no early retry, eventual success and reset; full suite passed (698 tests, 1 native integration skipped); `git diff --check` passed.
+
+## 2026-12-09 inventory lot and expiry tracking
+
+Added an opt-in lot-tracked inventory item mode. Receipts retain lot, expiry and movement-date evidence; issues must select a received, unexpired lot and cannot exceed that lot's available quantity. Lot-specific issues consume the matching FIFO cost layers. `lot_trace` returns an as-of quantity, expiry status, movement IDs and source IDs for recall research. Batch rollback restores lot balances and traceability state. This is a workpaper slice; serial tracking, cycle/physical counts, durable persistence and native inventory/COGS posting remain open.
+
+Verification: inventory and bank scheduler focus passed (23 tests); full suite passed (702 tests, 1 native integration skipped); compileall and `git diff --check` passed.

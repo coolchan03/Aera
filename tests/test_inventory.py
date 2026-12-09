@@ -214,6 +214,72 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(tuple(record["movement_id"] for record in records), ("move-1", "move-2"))
         self.assertEqual(book.items[0]["quantity_on_hand"], "7")
 
+    def test_lot_tracking_checks_expiration_and_returns_recall_lineage(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Vaccine", lot_tracked=True)
+        book.receive("receipt-1", "item-1", "3", "12.00", "purchase-lot-a",
+                     lot_id="LOT-A", expires_on=date(2026, 12, 10),
+                     occurred_on=date(2026, 12, 1))
+        issue = book.issue("issue-1", "item-1", "1", "job-use-1", lot_id="LOT-A",
+                           occurred_on=date(2026, 12, 10), job_id="job-1")
+        self.assertEqual(issue["lot_id"], "LOT-A")
+        with self.assertRaises(InventoryError):
+            book.issue("issue-expired", "item-1", "1", "job-use-2", lot_id="LOT-A",
+                       occurred_on=date(2026, 12, 11))
+        prior_trace = book.lot_trace("item-1", "LOT-A", as_of=date(2026, 12, 5))
+        self.assertEqual(prior_trace["quantity_on_hand"], "3")
+        self.assertEqual(prior_trace["source_ids"], ("purchase-lot-a",))
+        trace = book.lot_trace("item-1", "LOT-A", as_of=date(2026, 12, 11))
+        self.assertEqual(trace["quantity_on_hand"], "2")
+        self.assertEqual(trace["status"], "expired")
+        self.assertEqual(trace["source_ids"], ("purchase-lot-a", "job-use-1"))
+        self.assertEqual(trace["movement_ids"], ("receipt-1", "issue-1"))
+
+    def test_lot_selected_issues_use_the_matching_fifo_cost_layers(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget", lot_tracked=True)
+        book.receive("receipt-a", "item-1", "2", "5.00", "purchase-a", lot_id="A",
+                     occurred_on=date(2026, 12, 1))
+        book.receive("receipt-b", "item-1", "2", "7.00", "purchase-b", lot_id="B",
+                     occurred_on=date(2026, 12, 2))
+        book.issue("issue-b", "item-1", "1", "job-material-b", lot_id="B",
+                   occurred_on=date(2026, 12, 3), job_id="job-1")
+
+        valuation = book.valuation()
+        self.assertEqual(valuation["value"], "17.00")
+        self.assertEqual(book.job_summary("job-1")["issued_cost"], "7.00")
+
+    def test_lot_tracked_movements_require_valid_lot_identity_and_dates(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget", lot_tracked=True)
+        with self.assertRaises(InventoryError):
+            book.receive("receipt-1", "item-1", "2", "5.00", "purchase-1")
+        with self.assertRaises(InventoryError):
+            book.receive("receipt-1", "item-1", "2", "5.00", "purchase-1", lot_id="A")
+        book.receive("receipt-1", "item-1", "2", "5.00", "purchase-1", lot_id="A",
+                     occurred_on=date(2026, 12, 2))
+        with self.assertRaises(InventoryError):
+            book.receive("receipt-2", "item-1", "1", "6.00", "purchase-2", lot_id="A",
+                         expires_on=date(2026, 12, 1), occurred_on=date(2026, 12, 3))
+
+    def test_lot_movement_batch_rolls_back_quantity_and_traceability_atomically(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget", lot_tracked=True)
+        with self.assertRaises(InventoryError):
+            book.record_batch((
+                {"kind": "receipt", "movement_id": "receipt-1", "item_id": "item-1",
+                 "quantity": "2", "unit_cost": "5.00", "source_id": "purchase-1",
+                 "lot_id": "LOT-A", "occurred_on": date(2026, 12, 1)},
+                {"kind": "issue", "movement_id": "issue-1", "item_id": "item-1",
+                 "quantity": "1", "source_id": "issue-1", "lot_id": "MISSING",
+                 "occurred_on": date(2026, 12, 2)},
+            ))
+        self.assertEqual(book.items[0]["quantity_on_hand"], "0")
+        self.assertEqual(book.movements, ())
+        with self.assertRaises(InventoryError):
+            book.lot_trace("item-1", "LOT-A", as_of=date(2026, 12, 3))
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -162,7 +162,10 @@ production workflow and applicable acceptance gate are verified and recorded.
 - [ ] **INV-002** Multiple sites/warehouses, bins/pallet locations, transfers,
   multi-level categories, on-hand/on-order/available counts and stock history.
 - [ ] **INV-003** Serial and lot tracking, expiration dates, recall/traceability
-  queries, cycle counts, physical counts and inventory audit history.
+  queries, cycle counts, physical counts and inventory audit history. Partial
+  lot receipt/issue, expiry enforcement, lot-specific FIFO valuation and
+  as-of source traceability are covered in `PROGRESS.md`; serials, cycle counts,
+  physical counts and durable posting remain open.
 - [ ] **INV-004** Barcode scanning and mobile receiving, picking, packing,
   shipping and stock counts; printed labels and shipment tracking.
 - [ ] **INV-005** Sales-order fulfillment, linked purchase orders, split/partial
