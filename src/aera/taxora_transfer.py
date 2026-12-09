@@ -4,6 +4,7 @@ from datetime import date, datetime
 import hashlib
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
 
@@ -126,12 +127,103 @@ def _section(value, name):
     if status == "available":
         if not isinstance(value.get("records"), list):
             raise TransferError(f"Available section {name} requires records.")
-        return {"status": status, "records": deepcopy(value["records"])}
+        records = deepcopy(value["records"])
+        validator = {"trial_balance": _validate_trial_balance,
+                     "fixed_assets": _validate_fixed_asset,
+                     "mileage": _validate_mileage}.get(name)
+        if validator:
+            for record in records:
+                validator(record)
+        return {"status": status, "records": records}
     if status not in {"not_applicable", "unavailable"}:
         raise TransferError(f"Section {name} has unsupported status.")
     if value.get("records") is not None or not isinstance(value.get("reason"), str) or not value["reason"].strip():
         raise TransferError(f"Section {name} requires a reason and null records.")
     return {"status": status, "records": None, "reason": value["reason"].strip()}
+
+
+def _decimal_string(value, label, *, minimum=None, maximum=None):
+    if not isinstance(value, str) or not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", value):
+        raise TransferError(f"{label} must be an exact decimal string.")
+    try:
+        number = Decimal(value)
+    except InvalidOperation as error:
+        raise TransferError(f"{label} is invalid.") from error
+    if not number.is_finite() or (minimum is not None and number < minimum) or (
+            maximum is not None and number > maximum):
+        raise TransferError(f"{label} is out of range.")
+
+
+def _record(record, required, allowed, label):
+    if not isinstance(record, dict) or set(record) - allowed or not required.issubset(record):
+        raise TransferError(f"{label} record fields are invalid.")
+
+
+def _native_guid(value, label):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{32}", value):
+        raise TransferError(f"{label} must be a native GUID.")
+
+
+def _validate_trial_balance(record):
+    required = {"account_id", "account_name", "net_debit_balance", "source_split_ids"}
+    allowed = required | {"tax_mapping_id"}
+    _record(record, required, allowed, "Trial balance")
+    _native_guid(record["account_id"], "Account ID")
+    if not isinstance(record["account_name"], str) or not record["account_name"].strip():
+        raise TransferError("Account name is required.")
+    _decimal_string(record["net_debit_balance"], "Trial balance amount")
+    if not isinstance(record["source_split_ids"], list):
+        raise TransferError("Trial balance source split IDs must be a list.")
+    for identity in record["source_split_ids"]:
+        _native_guid(identity, "Source split ID")
+
+
+def _validate_fixed_asset(record):
+    required = {"asset_id", "acquisition_date", "placed_in_service_date", "depreciable",
+                "cost", "business_use_percent", "book_basis", "tax_basis"}
+    allowed = required | {"classification_reason", "improvements", "disposition", "source_record_ids"}
+    _record(record, required, allowed, "Fixed asset")
+    _uuid(record["asset_id"], "Asset ID")
+    _iso_date(record["acquisition_date"], "Asset acquisition date")
+    service_date = record["placed_in_service_date"]
+    if service_date is not None:
+        _iso_date(service_date, "Asset placed-in-service date")
+    if type(record["depreciable"]) is not bool:
+        raise TransferError("Asset depreciable flag must be boolean.")
+    _decimal_string(record["cost"], "Asset cost", minimum=Decimal("0"))
+    _decimal_string(record["business_use_percent"], "Business use percent",
+                    minimum=Decimal("0"), maximum=Decimal("100"))
+    _decimal_string(record["book_basis"], "Book basis", minimum=Decimal("0"))
+    if record["tax_basis"] is not None:
+        _decimal_string(record["tax_basis"], "Tax basis", minimum=Decimal("0"))
+
+
+def _validate_mileage(record):
+    required = {"trip_id", "vehicle_id", "date", "purpose_category", "distance",
+                "distance_unit", "business_purpose"}
+    allowed = required | {"odometer_start", "odometer_end", "source_record_ids"}
+    _record(record, required, allowed, "Mileage")
+    _uuid(record["trip_id"], "Trip ID")
+    _uuid(record["vehicle_id"], "Vehicle ID")
+    _iso_date(record["date"], "Mileage date")
+    if record["purpose_category"] not in {"business", "personal", "commuting", "other"}:
+        raise TransferError("Mileage purpose is invalid.")
+    if record["distance_unit"] not in {"mile", "kilometer"}:
+        raise TransferError("Mileage distance unit is invalid.")
+    _decimal_string(record["distance"], "Mileage distance", minimum=Decimal("0"))
+    for field in ("odometer_start", "odometer_end"):
+        if field in record:
+            _decimal_string(record[field], "Mileage odometer", minimum=Decimal("0"))
+    if not isinstance(record["business_purpose"], str):
+        raise TransferError("Mileage business purpose must be text.")
+
+
+def _iso_date(value, label):
+    try:
+        if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+            raise ValueError
+    except ValueError as error:
+        raise TransferError(f"{label} is invalid.") from error
 
 
 def build_transfer(*, package_id, company_id, tax_year, currency, accounting_basis,

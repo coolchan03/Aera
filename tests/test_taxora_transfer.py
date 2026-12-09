@@ -8,6 +8,29 @@ from aera.taxora_transfer import (TransferError, build_transfer, transfer_hash,
 
 
 class TaxoraTransferTests(unittest.TestCase):
+    def test_typed_sections_reject_float_amounts_invalid_ids_and_out_of_range_values(self):
+        base = dict(package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+                    currency="USD", accounting_basis="cash",
+                    period=(date(2026, 1, 1), date(2026, 12, 31)), company_generation=0,
+                    book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+                    aera_version="0.1", engine_version="5.17")
+        bad_records = [
+            ("trial_balance", {"account_id": "bad", "account_name": "Cash",
+                                "net_debit_balance": 1.25, "source_split_ids": []}),
+            ("fixed_assets", {"asset_id": str(uuid4()), "acquisition_date": "2026-01-01",
+                              "placed_in_service_date": "2026-01-01", "depreciable": True,
+                              "cost": "-1.00", "business_use_percent": "101",
+                              "book_basis": "-1", "tax_basis": None}),
+            ("mileage", {"trip_id": str(uuid4()), "vehicle_id": str(uuid4()),
+                          "date": "2026-01-01", "purpose_category": "business",
+                          "distance": "-1", "distance_unit": "mile",
+                          "business_purpose": "Travel"}),
+        ]
+        for section, record in bad_records:
+            with self.subTest(section=section), self.assertRaises(TransferError):
+                build_transfer(**base, sections={section: {"status": "available",
+                                                           "records": [record]}})
+
     def test_zero_transfer_identities_are_rejected(self):
         with self.assertRaises(TransferError):
             build_transfer(
