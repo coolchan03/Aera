@@ -6,6 +6,7 @@ import re
 from uuid import uuid4
 from uuid import UUID
 from types import MappingProxyType
+from collections.abc import Mapping
 
 
 class ReportDefinitionError(ValueError):
@@ -32,6 +33,12 @@ class ReportDefinition:
     filters: dict
     group_by: tuple = ()
 
+    def __post_init__(self):
+        if not isinstance(self.filters, Mapping):
+            raise ReportDefinitionError("Report filters must be an object.")
+        object.__setattr__(self, "filters", _freeze(deepcopy(dict(self.filters))))
+        object.__setattr__(self, "group_by", tuple(self.group_by))
+
 
 @dataclass(frozen=True)
 class ReportSnapshot:
@@ -43,6 +50,12 @@ class ReportSnapshot:
     period_end: date
     filters: dict
     group_by: tuple = ()
+
+    def __post_init__(self):
+        if not isinstance(self.filters, Mapping):
+            raise ReportDefinitionError("Report snapshot filters must be an object.")
+        object.__setattr__(self, "filters", _freeze(deepcopy(dict(self.filters))))
+        object.__setattr__(self, "group_by", tuple(self.group_by))
 
 
 class ReportDefinitionBook:

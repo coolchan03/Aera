@@ -1,7 +1,8 @@
 import unittest
 from datetime import date
 
-from aera.report_definitions import ReportDefinitionBook, ReportDefinitionError
+from aera.report_definitions import (ReportDefinition, ReportDefinitionBook,
+                                     ReportDefinitionError, ReportSnapshot)
 
 
 class ReportDefinitionTests(unittest.TestCase):
@@ -22,6 +23,20 @@ class ReportDefinitionTests(unittest.TestCase):
             definition.filters["department"] = "support"
         with self.assertRaises(TypeError):
             snapshot.filters["department"] = "support"
+
+    def test_direct_definition_and_snapshot_construction_freezes_filters(self):
+        definition_filters = {"department": {"value": "sales"}}
+        definition = ReportDefinition("definition", "sales", "accrual",
+                                      date(2026, 1, 1), date(2026, 12, 31), definition_filters)
+        snapshot_filters = {"department": {"value": "sales"}}
+        snapshot = ReportSnapshot("definition", 1, "a" * 64, "accrual",
+                                  date(2026, 1, 1), date(2026, 12, 31), snapshot_filters)
+        definition_filters["department"]["value"] = "support"
+        snapshot_filters["department"]["value"] = "support"
+        self.assertEqual(definition.filters["department"]["value"], "sales")
+        self.assertEqual(snapshot.filters["department"]["value"], "sales")
+        with self.assertRaises(TypeError):
+            snapshot.filters["department"]["value"] = "other"
 
     def test_repeating_same_source_snapshot_is_idempotent(self):
         book = ReportDefinitionBook()
