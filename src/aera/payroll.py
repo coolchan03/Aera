@@ -1,7 +1,10 @@
 """Deterministic payroll calculation records; statutory rules are explicit inputs."""
 from dataclasses import dataclass, replace
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import hashlib
+import json
 from types import MappingProxyType
 
 
@@ -157,6 +160,137 @@ def _format(number):
 
 def _format_money(number):
     return format(number.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), ".2f")
+
+
+def _signed_money(value, label):
+    if not isinstance(value, str):
+        raise PayrollError(f"{label} must be an exact decimal string.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise PayrollError(f"{label} is invalid.") from error
+    if not amount.is_finite() or amount.quantize(Decimal("0.01")) != amount:
+        raise PayrollError(f"{label} must be finite and use cent precision.")
+    return amount
+
+
+def prepare_form_941_2026(period_summary, *, employee_count, social_security_wages,
+                          social_security_tips, medicare_wages,
+                          additional_medicare_wages, taxable_wage_source_ids,
+                          deposits, section_3121q_tax="0.00",
+                          cents_adjustment="0.00", sick_pay_adjustment="0.00",
+                          tips_life_adjustment="0.00", research_credit="0.00"):
+    """Prepare a source-linked 2026 Form 941 Part 1 draft from reconciled payroll.
+
+    This generates an auditable line workpaper only. The employer's wage-base
+    exports and deposit schedule remain explicit inputs and a human must
+    complete entity, deposit-schedule, declaration, and signature sections.
+    """
+    quarter_bounds = {
+        (date(2026, 1, 1), date(2026, 3, 31)): 1,
+        (date(2026, 4, 1), date(2026, 6, 30)): 2,
+        (date(2026, 7, 1), date(2026, 9, 30)): 3,
+        (date(2026, 10, 1), date(2026, 12, 31)): 4,
+    }
+    if not isinstance(period_summary, Mapping):
+        raise PayrollError("A reconciled payroll period summary is required.")
+    try:
+        period = (date.fromisoformat(period_summary["period_start"]),
+                  date.fromisoformat(period_summary["period_end"]))
+    except (KeyError, TypeError, ValueError) as error:
+        raise PayrollError("Payroll summary must have ISO period boundaries.") from error
+    quarter = quarter_bounds.get(period)
+    if quarter is None:
+        raise PayrollError("This draft supports only exact 2026 calendar quarters.")
+    if any(period_summary.get(key) is not True for key in
+           ("source_coverage_complete", "breakdown_complete", "liabilities_reconciled")):
+        raise PayrollError("Payroll runs, earning breakdowns, and liabilities must reconcile before filing.")
+    if type(employee_count) is not int or employee_count < 0:
+        raise PayrollError("Quarter-specific employee count must be a nonnegative integer.")
+    summary_employee_count = period_summary.get("employee_count")
+    if type(summary_employee_count) is int and employee_count > summary_employee_count:
+        raise PayrollError("Form employee count cannot exceed the employees represented in the payroll summary.")
+    def cents_amount(value, label):
+        amount = _money(value, label)
+        if amount.quantize(Decimal("0.01")) != amount:
+            raise PayrollError(f"{label} must use cent precision.")
+        return amount
+
+    gross = cents_amount(period_summary.get("gross_wages"), "Payroll gross wages")
+    withholding = period_summary.get("employee_withholdings")
+    if not isinstance(withholding, Mapping) or "federal_income_tax" not in withholding:
+        raise PayrollError("A separate federal income-tax withholding total is required in the payroll summary.")
+    fit = cents_amount(withholding["federal_income_tax"], "Federal income-tax withholding")
+    bases = {
+        "social_security_wages": cents_amount(social_security_wages, "Social Security wages"),
+        "social_security_tips": cents_amount(social_security_tips, "Social Security tips"),
+        "medicare_wages": cents_amount(medicare_wages, "Medicare wages and tips"),
+        "additional_medicare_wages": cents_amount(additional_medicare_wages, "Additional Medicare wages"),
+    }
+    if (bases["social_security_wages"] + bases["social_security_tips"] > gross or
+            bases["medicare_wages"] > gross or
+            bases["additional_medicare_wages"] > bases["medicare_wages"]):
+        raise PayrollError("Taxable payroll wage bases exceed the reconciled gross or Medicare wages.")
+    required_bases = set(bases)
+    if not isinstance(taxable_wage_source_ids, Mapping) or set(taxable_wage_source_ids) != required_bases:
+        raise PayrollError("Each taxable wage base requires its own source IDs.")
+    wage_sources = {}
+    for name, values in taxable_wage_source_ids.items():
+        if not isinstance(values, (tuple, list)) or not values or any(
+                not isinstance(value, str) or not value.strip() for value in values):
+            raise PayrollError(f"Taxable wage base {name} requires nonempty source IDs.")
+        wage_sources[name] = tuple(sorted({value.strip() for value in values}))
+    section_3121q = cents_amount(section_3121q_tax, "Section 3121(q) tax")
+    cents = _signed_money(cents_adjustment, "Fractions-of-cents adjustment")
+    sick_pay = _signed_money(sick_pay_adjustment, "Sick-pay adjustment")
+    tips_life = _signed_money(tips_life_adjustment, "Tips and group-term-life adjustment")
+    credit = cents_amount(research_credit, "Research tax credit")
+    deposit_amount = cents_amount(deposits, "Quarter deposits")
+    line5a = (bases["social_security_wages"] * Decimal("0.124")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line5b = (bases["social_security_tips"] * Decimal("0.124")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line5c = (bases["medicare_wages"] * Decimal("0.029")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line5d = (bases["additional_medicare_wages"] * Decimal("0.009")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line5e = line5a + line5b + line5c + line5d
+    line6 = fit + line5e + section_3121q
+    line10 = line6 + cents + sick_pay + tips_life
+    if line10 < 0 or credit > line10:
+        raise PayrollError("Adjustments or credit produce an invalid negative Form 941 tax total.")
+    line12 = line10 - credit
+    line14 = max(Decimal("0"), line12 - deposit_amount)
+    line15 = max(Decimal("0"), deposit_amount - line12)
+    lines = {
+        "1": str(employee_count), "2": _format_money(gross), "3": _format_money(fit),
+        "5a_wages": _format_money(bases["social_security_wages"]), "5a_tax": _format_money(line5a),
+        "5b_tips": _format_money(bases["social_security_tips"]), "5b_tax": _format_money(line5b),
+        "5c_wages": _format_money(bases["medicare_wages"]), "5c_tax": _format_money(line5c),
+        "5d_wages": _format_money(bases["additional_medicare_wages"]), "5d_tax": _format_money(line5d),
+        "5e": _format_money(line5e), "5f": _format_money(section_3121q),
+        "6": _format_money(line6), "7": _format_money(cents), "8": _format_money(sick_pay),
+        "9": _format_money(tips_life), "10": _format_money(line10),
+        "11": _format_money(credit), "12": _format_money(line12),
+        "13": _format_money(deposit_amount), "14": _format_money(line14),
+        "15a": _format_money(line15),
+    }
+    summary_sources = period_summary.get("source_ids", ())
+    if not isinstance(summary_sources, (tuple, list)) or any(
+            not isinstance(value, str) or not value.strip() for value in summary_sources):
+        raise PayrollError("Payroll summary source IDs are invalid.")
+    source_ids = tuple(sorted({value.strip() for value in summary_sources} |
+                              {value for values in wage_sources.values() for value in values}))
+    payload = {"form": "941", "revision": "03/2026", "tax_year": 2026,
+               "quarter": quarter, "period_start": period[0].isoformat(),
+               "period_end": period[1].isoformat(), "lines": lines,
+               "taxable_wage_source_ids": wage_sources, "source_ids": source_ids,
+               "complete_form": False,
+               "remaining_required_review": (
+                   "Employer identity and EIN", "Part 2 deposit schedule",
+                   "Part 3 business questions", "Part 4 third-party designee",
+                   "Part 5 declaration and signature", "Reconcile source wage bases and tax deposits")}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    payload["lines"] = MappingProxyType(lines)
+    payload["taxable_wage_source_ids"] = MappingProxyType(wage_sources)
+    return MappingProxyType(payload)
 
 
 def _line_items(values, label):

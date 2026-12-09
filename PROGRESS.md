@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 2026 Form 941 Part 1 draft workpaper
+
+Added a source-hashed Form 941 Part 1 draft builder for exact 2026 calendar quarters. It requires reconciled approved payroll summaries, separate federal withholding, independently sourced Social Security/Medicare taxable wage bases, and explicit deposit totals; it calculates the form's 5a–5d taxes, totals/adjustments, credit, balance due and overpayment using the March 2026 form rates. Regression tests cover the arithmetic, period boundaries, source requirements and incomplete-reconciliation rejection. It deliberately returns `complete_form=false`: deposit schedule/Schedule B, EIN/entity details, other employer answers and signed attestation remain outstanding. Sources: [IRS 2026 Form 941](https://www.irs.gov/pub/irs-pdf/f941.pdf) and [Instructions for Form 941 (03/2026)](https://www.irs.gov/instructions/i941). Focused payroll verification passes **49 tests**; full suite verification is pending.
+
 ## 2026-12-09 cross-invoice customer payment allocation
 
 Added an atomic customer-receipt workflow that allocates one exact payment across multiple invoices for the same customer and distributes a processor fee proportionally to invoice amounts, assigning residual cents deterministically by fractional remainder and invoice ID. The parent payment ID and per-invoice source IDs support exact retries; changed reuse, mixed customers, over-balance allocations and incomplete totals are rejected without partial settlement. Focused AR/AP verification passes **31 tests**; full discovery verification is pending.

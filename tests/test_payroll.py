@@ -4,11 +4,64 @@ from datetime import date
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
                           StatutoryCoverageBook, PayrollTaxRuleBook,
-                          issue_payroll_checks)
+                          issue_payroll_checks, prepare_form_941_2026)
 from aera.checks import CheckBook
 
 
 class PayrollTests(unittest.TestCase):
+    def test_2026_form_941_draft_calculates_supported_tax_lines_and_marks_missing_parts(self):
+        summary = {
+            "period_start": "2026-10-01", "period_end": "2026-12-31",
+            "run_count": 3, "employee_count": 2,
+            "source_coverage_complete": True, "breakdown_complete": True,
+            "gross_wages": "20000.00", "employee_withholdings": {"federal_income_tax": "2500.00"},
+            "liabilities_reconciled": True, "source_ids": ("payroll-source", "liability-source"),
+        }
+        draft = prepare_form_941_2026(
+            summary, employee_count=2, social_security_wages="10000.00",
+            social_security_tips="1000.00", medicare_wages="12000.00",
+            additional_medicare_wages="500.00", section_3121q_tax="0.00",
+            cents_adjustment="0.01", sick_pay_adjustment="0.00",
+            tips_life_adjustment="0.00", research_credit="100.00",
+            deposits="3000.00", taxable_wage_source_ids={
+                "social_security_wages": ("ss-wages-source",),
+                "social_security_tips": ("ss-tips-source",),
+                "medicare_wages": ("medicare-source",),
+                "additional_medicare_wages": ("additional-medicare-source",),
+            })
+        self.assertEqual(draft["lines"]["5a_tax"], "1240.00")
+        self.assertEqual(draft["lines"]["5b_tax"], "124.00")
+        self.assertEqual(draft["lines"]["5c_tax"], "348.00")
+        self.assertEqual(draft["lines"]["5d_tax"], "4.50")
+        self.assertEqual(draft["lines"]["6"], "4216.50")
+        self.assertEqual(draft["lines"]["10"], "4216.51")
+        self.assertEqual(draft["lines"]["12"], "4116.51")
+        self.assertEqual(draft["lines"]["14"], "1116.51")
+        self.assertFalse(draft["complete_form"])
+        self.assertIn("Part 2 deposit schedule", draft["remaining_required_review"])
+        self.assertEqual(len(draft["sha256"]), 64)
+
+    def test_form_941_builder_rejects_wrong_quarter_missing_sources_and_bad_reconciliation(self):
+        summary = {
+            "period_start": "2026-07-02", "period_end": "2026-09-30",
+            "source_coverage_complete": True, "breakdown_complete": True,
+            "gross_wages": "100.00", "employee_withholdings": {"federal_income_tax": "0.00"},
+            "liabilities_reconciled": True, "source_ids": ("payroll-source",),
+        }
+        args = dict(employee_count=1, social_security_wages="100.00",
+                    social_security_tips="0.00", medicare_wages="100.00",
+                    additional_medicare_wages="0.00", deposits="20.00",
+                    taxable_wage_source_ids={key: (key + "-src",) for key in (
+                        "social_security_wages", "social_security_tips", "medicare_wages",
+                        "additional_medicare_wages")})
+        with self.assertRaises(PayrollError):
+            prepare_form_941_2026(summary, **args)
+        with self.assertRaises(PayrollError):
+            prepare_form_941_2026({**summary, "period_start": "2026-10-01", "period_end": "2026-12-31",
+                                   "liabilities_reconciled": False}, **args)
+        with self.assertRaises(PayrollError):
+            prepare_form_941_2026(summary, **{**args, "taxable_wage_source_ids": {}})
+
     def test_payroll_period_summary_retains_period_wages_withholding_and_liability_sources(self):
         calculator = PayrollCalculator()
         run_book = calculator.runs()
