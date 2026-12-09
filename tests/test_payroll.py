@@ -267,6 +267,26 @@ class PayrollTests(unittest.TestCase):
             {"run_id": "run-1", "amount": "70.00", "source_id": "payment-1"},))
         self.assertEqual(payments[0].source_id, "payment-1")
 
+    def test_payroll_liability_batch_is_atomic(self):
+        book = PayrollRunBook()
+        for run_id in ("run-1", "run-2"):
+            book.record(run_id, "employee-1", "100.00", "70.00", "rule-1")
+            book.approve(run_id, "approver")
+        with self.assertRaises(PayrollError):
+            book.record_liability_batch((
+                {"run_id": "run-1", "kind": "federal", "amount": "30.00", "source_id": "liability-1"},
+                {"run_id": "run-2", "kind": "federal", "amount": "30.00", "source_id": "liability-1"},
+            ))
+        self.assertEqual(book.liabilities, ())
+
+    def test_payroll_liability_batch_returns_recorded_liabilities(self):
+        book = PayrollRunBook()
+        book.record("run-1", "employee-1", "100.00", "70.00", "rule-1")
+        book.approve("run-1", "approver")
+        liabilities = book.record_liability_batch((
+            {"run_id": "run-1", "kind": "federal", "amount": "30.00", "source_id": "liability-1"},))
+        self.assertEqual(liabilities[0].kind, "federal")
+
     def test_filing_identity_cannot_be_prepared_twice_under_new_id(self):
         book = PayrollFilingBook()
         book.prepare(filing_id="filing-1", form="941", jurisdiction="US-Federal",

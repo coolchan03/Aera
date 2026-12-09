@@ -614,6 +614,28 @@ class PayrollRunBook:
         self._source_ids.add(source_key)
         return liability
 
+    def record_liability_batch(self, liabilities):
+        """Record liabilities for multiple approved payroll runs atomically."""
+        if not isinstance(liabilities, (tuple, list)) or not liabilities:
+            raise PayrollError("A nonempty payroll liability batch is required.")
+        allowed = {"run_id", "kind", "amount", "source_id"}
+        original_liabilities = dict(self._liabilities)
+        original_liability_sources = set(self._liability_sources)
+        original_source_ids = set(self._source_ids)
+        try:
+            recorded = []
+            for values in liabilities:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise PayrollError("Payroll liability batch fields are invalid.")
+                recorded.append(self.record_liability(values["run_id"], values["kind"],
+                                                      values["amount"], values["source_id"]))
+        except Exception:
+            self._liabilities = original_liabilities
+            self._liability_sources = original_liability_sources
+            self._source_ids = original_source_ids
+            raise
+        return tuple(recorded)
+
     def reverse_payment(self, run_id, reversal_id, source_id):
         run_key = run_id.strip() if isinstance(run_id, str) else run_id
         reversal_key = reversal_id.strip() if isinstance(reversal_id, str) else reversal_id
