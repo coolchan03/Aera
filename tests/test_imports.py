@@ -116,6 +116,22 @@ class ImportInboxTests(unittest.TestCase):
             duplicate = restarted.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
             self.assertEqual(duplicate.status, ImportStatus.DUPLICATE)
 
+    def test_two_import_inboxes_atomically_classify_duplicate_and_conflicting_sources(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "import-batches.sqlite"
+            first = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            second = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            third = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            original = first.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+
+            duplicate = second.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+            conflict = third.import_csv("bank.csv", "date,amount\n2026-12-09,-3.00\n")
+
+            self.assertEqual(original.status, ImportStatus.REVIEW)
+            self.assertEqual(duplicate.status, ImportStatus.DUPLICATE)
+            self.assertEqual(conflict.status, ImportStatus.CONFLICT)
+            self.assertEqual(len(ImportInbox(batch_store=SQLiteImportBatchStore(path)).batches), 1)
+
     def test_durable_duplicate_qbo_import_keeps_original_source_type(self):
         content = "<OFX><BANKMSGSRSV1><STMTTRN><FITID>id1</FITID><DTPOSTED>20261208</DTPOSTED><TRNAMT>-7.25</TRNAMT></STMTTRN></BANKMSGSRSV1></OFX>"
         with TemporaryDirectory() as directory:

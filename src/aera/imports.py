@@ -313,10 +313,18 @@ class SQLiteImportBatchStore:
         try:
             with closing(sqlite3.connect(self._path, timeout=10)) as connection:
                 with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    rows = connection.execute("SELECT source_hash, payload FROM import_batches").fetchall()
+                    for source_hash, stored_payload in rows:
+                        stored = json.loads(stored_payload)
+                        stored_source = stored["source"]
+                        if source_hash == batch.source.content_hash:
+                            return ImportStatus.DUPLICATE
+                        if stored_source["source_id"] == batch.source.source_id:
+                            return ImportStatus.CONFLICT
                     connection.execute("INSERT INTO import_batches VALUES (?, ?, ?)",
                                        (batch.source.content_hash, content_hash(raw), payload))
-        except sqlite3.IntegrityError as error:
-            raise ValueError("Import batch already exists in durable storage.") from error
+            return ImportStatus.REVIEW
         except sqlite3.Error as error:
             raise ValueError("Import batch could not be saved.") from error
 
@@ -476,7 +484,9 @@ class ImportInbox:
 
     def _append_batch(self, batch):
         if self._batch_store is not None and batch.status is ImportStatus.REVIEW:
-            self._batch_store.save_batch(batch)
+            status = self._batch_store.save_batch(batch)
+            if status is not ImportStatus.REVIEW:
+                batch = replace(batch, rows=(), status=status)
         if batch.status is ImportStatus.REVIEW:
             self._source_hashes.add(batch.source.content_hash)
         self._batches.append(batch)
@@ -907,8 +917,7 @@ class ImportInbox:
         mapped_batch = ImportBatch(
             mapped_source, mapped_rows, ImportStatus.REVIEW,
             batch.original_source_hash or batch.source.content_hash)
-        self._append_batch(mapped_batch)
-        return mapped_batch
+        return self._append_batch(mapped_batch)
 
     def check_statement_completeness(self, source_hash, *, beginning_balance, ending_balance):
         """Compare imported activity with user-supplied statement balances."""
@@ -1057,8 +1066,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._append_batch(batch)
-            return batch
+            return self._append_batch(batch)
         reader = csv.DictReader(io.StringIO(text, newline=""))
         if not reader.fieldnames or any(not field for field in reader.fieldnames):
             raise ValueError("CSV must contain a nonempty header row.")
@@ -1069,8 +1077,7 @@ class ImportInbox:
             values = MappingProxyType(dict(row))
             rows.append(ImportRow(number, values, _row_hash(number, values)))
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._append_batch(batch)
-        return batch
+        return self._append_batch(batch)
 
     def import_clipboard(self, source_name: str, text: str) -> ImportBatch:
         """Parse tabular clipboard text as CSV while retaining clipboard provenance."""
@@ -1089,8 +1096,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._append_batch(batch)
-            return batch
+            return self._append_batch(batch)
         rows = []
         current = {}
         start_line = 0
@@ -1115,8 +1121,7 @@ class ImportInbox:
         if current:
             raise ValueError("QIF transaction is missing its terminator.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._append_batch(batch)
-        return batch
+        return self._append_batch(batch)
 
     def import_ofx(self, source_name: str, text: str) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(text, str) or not text:
@@ -1127,8 +1132,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._append_batch(batch)
-            return batch
+            return self._append_batch(batch)
         rows = []
 
         def add_transaction(fields, number):
@@ -1159,8 +1163,7 @@ class ImportInbox:
         if not rows:
             raise ValueError("OFX contains no bank transactions.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._append_batch(batch)
-        return batch
+        return self._append_batch(batch)
 
     def import_iif(self, source_name: str, text: str) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(text, str) or not text:
@@ -1171,8 +1174,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._append_batch(batch)
-            return batch
+            return self._append_batch(batch)
         lines = list(csv.reader(io.StringIO(text, newline=""), delimiter="\t"))
         rows = []
         headers = None
@@ -1198,8 +1200,7 @@ class ImportInbox:
         if not rows:
             raise ValueError("IIF contains no transactions.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._append_batch(batch)
-        return batch
+        return self._append_batch(batch)
 
     def import_qbo(self, source_name: str, text: str) -> ImportBatch:
         batch = self.import_ofx(source_name, text)
@@ -1224,8 +1225,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._append_batch(batch)
-            return batch
+            return self._append_batch(batch)
         try:
             with ZipFile(BytesIO(content)) as archive:
                 sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
@@ -1284,8 +1284,7 @@ class ImportInbox:
             mapped = MappingProxyType(dict(zip(headers, values)))
             import_rows.append(ImportRow(number, mapped, _row_hash(number, mapped)))
         batch = ImportBatch(source, tuple(import_rows), ImportStatus.REVIEW)
-        self._append_batch(batch)
-        return batch
+        return self._append_batch(batch)
 
     def import_pdf(self, source_name: str, content: bytes) -> ImportBatch:
         if not isinstance(source_name, str) or not source_name.strip() or not isinstance(content, bytes) or not content:
@@ -1296,8 +1295,7 @@ class ImportInbox:
         status = self._existing_source_status(source)
         if status is not None:
             batch = ImportBatch(source, (), status)
-            self._append_batch(batch)
-            return batch
+            return self._append_batch(batch)
         try:
             from pypdf import PdfReader
             pages = PdfReader(BytesIO(content)).pages
@@ -1314,5 +1312,4 @@ class ImportInbox:
         if not rows:
             raise ValueError("PDF contains no extractable text.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
-        self._append_batch(batch)
-        return batch
+        return self._append_batch(batch)

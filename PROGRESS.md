@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 cross-instance import duplicate and conflict checks
+
+`SQLiteImportBatchStore` now classifies a stale inbox's attempted write inside a SQLite `BEGIN IMMEDIATE` transaction. Separate open inboxes importing the same source resolve to one review batch plus a duplicate result; changed content under the same source identity resolves to conflict, with neither duplicate nor conflict persisted as a second review batch. Focused import tests pass **50 tests** and full discovery passes **745 tests with one native GnuCash acceptance check skipped**. This is shared-store transaction protection, not the authenticated server and multiuser acceptance gate.
+
 ## 2026-12-09 durable import reversal recovery
 
 The optional import store now retains reversal identity, actor, date, accepted row hashes, and each native reversal receipt. If a multirow reversal stops after some postings, a restarted inbox restores the completed receipts, blocks a competing reversal, and resumes with the same stable journal command IDs; load checks that reversal rows were accepted and originally posted. The import suite passes **49 tests** and full discovery passes **744 tests with one native GnuCash acceptance check skipped**. This improves M06.04 recovery evidence but does not establish the full import gate or native-engine acceptance.
