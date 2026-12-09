@@ -1170,8 +1170,8 @@ class ImportInbox:
             result = review_import_match({"date": values["date"], "amount": values["amount"]}, records)
         except MatchError as error:
             raise ValueError("Imported row or existing transaction data is invalid for matching.") from error
-        if len(result["candidates"]) > 1 and selected_id is None:
-            raise ValueError("Ambiguous matches require an explicit candidate selection.")
+        if result["status"] == "manual_review" and selected_id is None:
+            raise ValueError("Possible or ambiguous matches require an explicit candidate selection.")
         if selected_id is not None:
             selected_id = selected_id.strip() if isinstance(selected_id, str) else selected_id
             if selected_id not in result["candidates"]:

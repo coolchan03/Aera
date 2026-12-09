@@ -36,6 +36,24 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(results[0]["candidate_ids"], ("posted-1", "posted-2"))
         self.assertEqual(results[0]["row_hash"], batch.rows[0].row_hash)
 
+    def test_import_inbox_flags_near_date_same_amount_as_manual_review(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+        ledger = ({"id": "posted-next-day", "date": date(2026, 12, 9),
+                   "amount": "-7.25"},)
+
+        candidate = inbox.match_candidates(batch.source.content_hash, ledger)[0]
+
+        self.assertEqual(candidate["status"], "manual_review")
+        self.assertEqual(candidate["candidate_ids"], ("posted-next-day",))
+        with self.assertRaises(ValueError):
+            inbox.review_match(batch.source.content_hash, batch.rows[0].row_hash,
+                               ledger, "reviewer", review_id="near-match")
+        selected = inbox.review_match(batch.source.content_hash, batch.rows[0].row_hash,
+                                      ledger, "reviewer", review_id="near-match",
+                                      selected_id="posted-next-day")
+        self.assertEqual(selected["selected_id"], "posted-next-day")
+
     def test_import_match_review_is_idempotent_and_retains_row_provenance(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")

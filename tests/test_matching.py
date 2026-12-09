@@ -18,6 +18,28 @@ class MatchingTests(unittest.TestCase):
              {"id": "txn-2", "date": date(2026, 12, 1), "amount": "25.00"},))
         self.assertEqual(candidates, ("txn-1", "txn-2"))
 
+    def test_same_amount_nearby_posting_date_is_flagged_as_manual_review_candidate(self):
+        row = {"date": "2026-12-01", "amount": "25.00"}
+        records = ({"id": "txn-posted-next-day", "date": date(2026, 12, 2),
+                    "amount": "25.00"},)
+        self.assertEqual(candidate_matches(row, records), ("txn-posted-next-day",))
+        result = review_match(row, records)
+        self.assertEqual(result["status"], "manual_review")
+        self.assertEqual(result["confidence"], "0.50")
+
+    def test_near_date_candidate_outside_default_tolerance_is_not_returned(self):
+        candidates = candidate_matches(
+            {"date": "2026-12-01", "amount": "25.00"},
+            ({"id": "txn-1", "date": date(2026, 12, 5), "amount": "25.00"},))
+        self.assertEqual(candidates, ())
+
+    def test_near_date_review_requires_explicit_candidate_selection(self):
+        book = MatchReviewBook()
+        with self.assertRaises(MatchError):
+            book.review("near-review", {"date": "2026-12-01", "amount": "25.00"},
+                        ({"id": "txn-1", "date": date(2026, 12, 2), "amount": "25.00"},),
+                        "reviewer")
+
     def test_invalid_import_row_fails_closed(self):
         with self.assertRaises(MatchError):
             candidate_matches({"date": "not-a-date", "amount": "25"}, ())

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 nearby-date transaction conflict review
+
+Import matching now surfaces equal-amount ledger entries posted within three calendar days as possible date-shift conflicts, while preserving same-day exact-match behavior. A nearby candidate is always `manual_review` and requires an explicit candidate selection, even when it is the only candidate. Matching tests pass **18 tests**, import tests pass **58 tests**, and full discovery passes **756 tests with one native GnuCash acceptance check skipped**. Payee-aware and broader duplicate/conflict evidence remains open; M06 is not accepted.
+
 ## 2026-12-09 content-based import recognition evidence
 
 Format recognition now inspects PDF/XLSX/OFX/QBO/QFX/QIF/IIF signatures and delimited text rather than trusting supported filename extensions alone. It returns a confidence score, reason and explicit manual-review flag; `import_content` retains that evidence on the batch, detects clipboard tabular input, and routes detected CSV delimiters (including semicolon) to the matching parser. The import suite passes **57 tests** and full discovery passes **752 tests with one native GnuCash acceptance check skipped**. Recognition remains heuristic and every batch remains review-only; full source-format acceptance and M06 remain open.
