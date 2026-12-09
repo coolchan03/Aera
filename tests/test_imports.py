@@ -22,6 +22,19 @@ from aera.validation import validate_posting
 
 
 class ImportInboxTests(unittest.TestCase):
+    def test_statement_completeness_check_flags_unexplained_balance_difference(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+
+        result = inbox.check_statement_completeness(
+            batch.source.content_hash, beginning_balance="100.00", ending_balance="90.00")
+
+        self.assertEqual(result["status"], "discrepancy")
+        self.assertEqual(result["expected_change"], "-10.00")
+        self.assertEqual(result["imported_change"], "-7.25")
+        self.assertEqual(result["difference"], "2.75")
+        self.assertEqual(result["row_hashes"], (batch.rows[0].row_hash,))
+
     def test_saved_column_mapping_survives_import_inbox_restart(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "import-mappings.sqlite"

@@ -1,6 +1,6 @@
 """Review-only import inbox; approved rows must later use the posting boundary."""
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from enum import Enum
 import csv
 from html import unescape
@@ -543,6 +543,46 @@ class ImportInbox:
         self._source_hashes.add(mapped_hash)
         self._batches.append(mapped_batch)
         return mapped_batch
+
+    def check_statement_completeness(self, source_hash, *, beginning_balance, ending_balance):
+        """Compare imported activity with user-supplied statement balances."""
+        batch = next((item for item in self._batches if item.source.content_hash == source_hash), None)
+        if batch is None or batch.status is not ImportStatus.REVIEW or not batch.rows:
+            raise ValueError("A nonempty reviewable import batch is required.")
+        if not isinstance(beginning_balance, str) or not isinstance(ending_balance, str):
+            raise ValueError("Statement balances must be exact decimal strings.")
+        try:
+            beginning = Decimal(beginning_balance)
+            ending = Decimal(ending_balance)
+        except InvalidOperation as error:
+            raise ValueError("Statement balances must be exact decimal strings.") from error
+        if not beginning.is_finite() or not ending.is_finite():
+            raise ValueError("Statement balances must be finite.")
+        imported = Decimal("0")
+        for row in batch.rows:
+            amount = row.values.get("amount")
+            if not isinstance(amount, str):
+                raise ValueError("Map every imported row to an exact amount before checking completeness.")
+            try:
+                value = Decimal(amount)
+            except InvalidOperation as error:
+                raise ValueError("Imported amount is invalid.") from error
+            if not value.is_finite():
+                raise ValueError("Imported amount must be finite.")
+            imported += value
+        expected = ending - beginning
+        difference = imported - expected
+        return MappingProxyType({
+            "source_hash": batch.source.content_hash,
+            "original_source_hash": batch.original_source_hash or batch.source.content_hash,
+            "beginning_balance": format(beginning, "f"),
+            "ending_balance": format(ending, "f"),
+            "expected_change": format(expected, "f"),
+            "imported_change": format(imported, "f"),
+            "difference": format(difference, "f"),
+            "status": "tied" if difference == 0 else "discrepancy",
+            "row_hashes": tuple(row.row_hash for row in batch.rows),
+        })
 
     def reverse_batch(self, source_hash, actor, *, permissions=None, company_id=None):
         if permissions is not None:

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 imported statement completeness check
+
+Added a review-only check that compares exact imported `amount` rows against user-supplied beginning and ending statement balances. It reports tied versus discrepant activity, the exact difference, source and row hashes, and requires a saved column mapping when the import uses another amount heading; it never auto-approves or posts rows. Focused import verification passes **42 tests** and full discovery passes **735 tests with one native GnuCash acceptance check skipped**. This advances **M06.03** partially; automatic transaction matching, duplicate/conflicting candidate workflow, and imported statement source capture remain open.
+
 ## 2026-12-09 durable import templates
 
 Added optional `SQLiteImportMappingStore` persistence for validated import-column templates. A restarted `ImportInbox` can reuse mappings with the existing row-number, source-hash and review-only provenance intact; changed or duplicate templates do not overwrite existing names. Focused import verification passes **41 tests**, full discovery passes **734 tests with one native GnuCash acceptance check skipped**, and compile/whitespace checks pass. This advances **M06.02** only; automatic recognition confidence, statement-completeness checks, match conflict review, and durable import batches/decisions remain open.
