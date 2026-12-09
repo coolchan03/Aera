@@ -17,6 +17,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 ## Known limits and cautions
 
 - Current validated slices and synthetic tests do not establish a complete accounting application.
+- Import mapping templates can now persist in SQLite; recognition tuning, statement completeness, duplicate/conflict workflow coverage, and durable import batches/review decisions remain open.
 - Invoice payment links and verified settlement/posting evidence can now use an optional SQLite store; real provider adapters/signatures and atomic publication into durable AR/company ledger state remain open.
 - Bank-feed comparisons now identify previously posted rows and tied statements affected by changed/deleted source activity; approved correction/reversal and durable discrepancy workflows remain open.
 - Bank-feed sync batches, review decisions, native posting receipts, statement reconciliations and source-change discrepancy histories now have optional SQLite persistence with content-hash verification and restart-safe duplicate detection. Due schedules use atomic cross-process SQLite claims with expiring leases; lease renewal, worker supervision and end-to-end server/provider recovery remain open.

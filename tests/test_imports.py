@@ -1,11 +1,14 @@
 import unittest
 from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from aera.permissions import PermissionDenied, Role, UserPermissions
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from aera.imports import ImportBatch, ImportDecision, ImportInbox, ImportRow, ImportStatus
+from aera.imports import (ImportBatch, ImportDecision, ImportInbox, ImportRow, ImportStatus,
+                          SQLiteImportMappingStore)
 from aera.report_exports import export_pdf
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
@@ -19,6 +22,19 @@ from aera.validation import validate_posting
 
 
 class ImportInboxTests(unittest.TestCase):
+    def test_saved_column_mapping_survives_import_inbox_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "import-mappings.sqlite"
+            first = ImportInbox(mapping_store=SQLiteImportMappingStore(path))
+            first.save_mapping("bank-basic", {"date": "DATE", "amount": "AMT"})
+
+            restarted = ImportInbox(mapping_store=SQLiteImportMappingStore(path))
+            source = restarted.import_csv("bank.csv", "DATE,AMT\n2026-12-08,-7.25\n")
+            mapped = restarted.apply_mapping(source.source.content_hash, "bank-basic")
+
+            self.assertEqual(mapped.rows[0].values, {"date": "2026-12-08", "amount": "-7.25"})
+            self.assertEqual(mapped.original_source_hash, source.source.content_hash)
+
     def test_reviewed_import_rows_post_through_company_boundary_with_retry_identity(self):
         company_id = "12345678-1234-4234-8234-123456789abc"
         cash_id = "11111111-1111-4111-8111-111111111111"

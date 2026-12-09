@@ -5,12 +5,15 @@ from enum import Enum
 import csv
 from html import unescape
 import io
+import json
 import re
+import sqlite3
 import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 from io import BytesIO
 from types import MappingProxyType
 from collections.abc import Mapping
+from contextlib import closing
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .provenance import Availability, SourceRecord, content_hash
@@ -78,12 +81,64 @@ def _row_hash(row_number, values):
     return content_hash({"row_number": row_number, "values": dict(values)})
 
 
+class SQLiteImportMappingStore:
+    """Persist reusable import-column templates for one company or user scope."""
+
+    def __init__(self, path):
+        try:
+            self._path = str(path)
+            if not self._path.strip():
+                raise ValueError
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS import_mappings ("
+                        "name TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, payload TEXT NOT NULL)"
+                    )
+        except (OSError, sqlite3.Error, TypeError, ValueError) as error:
+            raise ValueError("Durable import-mapping storage could not be opened.") from error
+
+    def load(self):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                rows = connection.execute(
+                    "SELECT name, payload_hash, payload FROM import_mappings ORDER BY name").fetchall()
+            mappings = {}
+            for name, digest, payload in rows:
+                mapping = json.loads(payload)
+                if content_hash(mapping) != digest:
+                    raise ValueError("Durable import mapping failed its integrity check.")
+                mappings[name] = mapping
+            return mappings
+        except ValueError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError) as error:
+            raise ValueError("Durable import mappings could not be read.") from error
+
+    def save(self, name, mapping):
+        payload = json.dumps(mapping, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        digest = content_hash(mapping)
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute(
+                        "INSERT INTO import_mappings(name, payload_hash, payload) VALUES (?, ?, ?)",
+                        (name, digest, payload))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Mapping name already exists in durable storage.") from error
+        except sqlite3.Error as error:
+            raise ValueError("Import mapping could not be saved.") from error
+
+
 class ImportInbox:
-    def __init__(self):
+    def __init__(self, *, mapping_store=None):
+        if mapping_store is not None and not isinstance(mapping_store, SQLiteImportMappingStore):
+            raise ValueError("Mapping storage must use SQLiteImportMappingStore.")
+        self._mapping_store = mapping_store
         self._batches = []
         self._source_hashes = set()
         self._decisions = []
-        self._mappings = {}
+        self._mappings = mapping_store.load() if mapping_store is not None else {}
         self._reversals = []
         self._reversed_sources = set()
         self._posting_receipts = {}
@@ -445,6 +500,8 @@ class ImportInbox:
         key = name.strip()
         if key in self._mappings:
             raise ValueError("Mapping name already exists.")
+        if self._mapping_store is not None:
+            self._mapping_store.save(key, normalized)
         self._mappings[key] = normalized
         return dict(self._mappings[key])
 

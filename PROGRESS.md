@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable import templates
+
+Added optional `SQLiteImportMappingStore` persistence for validated import-column templates. A restarted `ImportInbox` can reuse mappings with the existing row-number, source-hash and review-only provenance intact; changed or duplicate templates do not overwrite existing names. Focused import verification passes **41 tests**, full discovery passes **734 tests with one native GnuCash acceptance check skipped**, and compile/whitespace checks pass. This advances **M06.02** only; automatic recognition confidence, statement-completeness checks, match conflict review, and durable import batches/decisions remain open.
+
 ## 2026-12-09 durable processor payment links
 
 Added optional `SQLitePaymentLinkStore` persistence for provider checkout links, verified webhook receipts, settlement totals and native posting receipts. Restart replays verified payment events against AR source identities, so an existing settlement is validated rather than duplicated; raw Aera tokens are never stored, and persisted checkout URLs that expose the raw token are rejected. The payment-link suite passes **6 tests**; full discovery passes **733 tests with one native GnuCash acceptance check skipped**. Real Stripe/PayPal/Square SDK and signature verification, durable AR/native ledger publication in the owning company service, and cross-store crash atomicity remain open; **M08.05** is still unaccepted.
