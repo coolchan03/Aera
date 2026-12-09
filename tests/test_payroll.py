@@ -120,6 +120,14 @@ class PayrollTests(unittest.TestCase):
                          period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
                          rule_id="", supported=False, reason="unavailable")
 
+    def test_filing_support_status_requires_an_explicit_boolean(self):
+        for supported in (1, 0, "yes", None):
+            with self.subTest(supported=supported), self.assertRaises(PayrollError):
+                PayrollFilingBook().prepare(
+                    filing_id="filing-1", form="941", jurisdiction="US-Federal",
+                    period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                    rule_id="", supported=supported, reason="synthetic")
+
     def test_statutory_coverage_requires_versioned_source_evidence(self):
         book = StatutoryCoverageBook()
         coverage = book.register(form="941", jurisdiction="US-Federal",

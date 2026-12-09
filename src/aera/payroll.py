@@ -384,6 +384,8 @@ class PayrollFilingBook:
     def prepare(self, *, filing_id, form, jurisdiction, period_start, period_end,
                 rule_id, supported, reason=None, source_id=None,
                 corrects_filing_id=None, coverage_book=None):
+        if supported is not True and supported is not False:
+            raise PayrollError("Filing support status must be an explicit boolean.")
         if not all(isinstance(value, str) and value.strip()
                    for value in (filing_id, form, jurisdiction)):
             raise PayrollError("Filing ID, form, and jurisdiction are required.")
