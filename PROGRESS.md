@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 vendor bill and purchase-order approvals
+
+Added durable, sourced approval policies for bills and purchase orders, with configurable authorized reviewers and approval counts. Document submitters cannot approve or reject their own records; duplicate reviews are prevented, partial approvals remain pending, and rejected documents can be resubmitted without erasing prior history. `CompanyService` refuses to post an unapproved bill, and PO-to-bill conversion requires the PO approval. Full discovery passes **797 tests with one native GnuCash acceptance test skipped**. Approval reminders, role-based company permission integration, and release acceptance remain open.
+
 ## 2026-12-09 estimate and purchase-order conversion
 
 Added one-time conversion of estimates to invoices and purchase orders to bills. Conversion lineage is retained and validated in durable AR/AP snapshots; conversion preserves counterparty, amount, inherited or supplied due date, and purchase-order job/cost dimensions. Source estimates and purchase orders remain nonposting. Full discovery passes **790 tests with one native GnuCash acceptance test skipped**. Line-item conversions, approvals, partial receipts and broader order lifecycle behavior remain open.

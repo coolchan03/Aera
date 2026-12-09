@@ -168,6 +168,8 @@ class ArApBook:
         self._ledger_receipts = {}
         self._conversions = {}
         self._posting_intents = {}
+        self._approval_policies = {}
+        self._document_approvals = {}
         if store is not None:
             saved = store.load(self._book_id)
             if saved is None and not create:
@@ -195,9 +197,11 @@ class ArApBook:
                                  for key, notes in self._review_notes.items()},
                 "reversals": {key: dict(value) for key, value in self._reversals.items()},
                 "source_ids": sorted(self._source_ids),
-                "ledger_receipts": {key: dict(value) for key, value in self._ledger_receipts.items()},
-                "conversions": {key: dict(value) for key, value in self._conversions.items()},
-                "posting_intents": {key: dict(value) for key, value in self._posting_intents.items()},
+                "ledger_receipts": {key: _plain(value) for key, value in self._ledger_receipts.items()},
+                "conversions": {key: _plain(value) for key, value in self._conversions.items()},
+                "posting_intents": {key: _plain(value) for key, value in self._posting_intents.items()},
+                "approval_policies": {key: _plain(value) for key, value in self._approval_policies.items()},
+                "document_approvals": {key: _plain(value) for key, value in self._document_approvals.items()},
                 "payment_allocations": {
                     key: {"digest": value["digest"], "receipt": _plain(value["receipt"])}
                     for key, value in self._payment_allocations.items()}}
@@ -207,7 +211,8 @@ class ArApBook:
                     "reversals", "source_ids", "payment_allocations", "ledger_receipts"}
         if not isinstance(payload, dict) or set(payload) not in (
                 expected, expected | {"conversions"},
-                expected | {"conversions", "posting_intents"}):
+                expected | {"conversions", "posting_intents"},
+                expected | {"conversions", "posting_intents", "approval_policies", "document_approvals"}):
             raise DocumentError("Durable AR/AP snapshot has an unsupported shape.")
         try:
             for value in payload["documents"]:
@@ -244,6 +249,10 @@ class ArApBook:
                                  for key, value in payload.get("conversions", {}).items()}
             self._posting_intents = {key: dict(value)
                                      for key, value in payload.get("posting_intents", {}).items()}
+            self._approval_policies = {key: dict(value)
+                                       for key, value in payload.get("approval_policies", {}).items()}
+            self._document_approvals = {key: dict(value)
+                                        for key, value in payload.get("document_approvals", {}).items()}
             self._payment_allocations = {
                 key: {"digest": value["digest"],
                       "receipt": _freeze(value["receipt"])}
@@ -257,7 +266,9 @@ class ArApBook:
                     any(key != value.get("event_id") for key, value in self._ledger_receipts.items()) or
                     any(key != value.get("source_document_id") for key, value in self._conversions.items()) or
                     any(key != value.get("event_id") for key, value in self._posting_intents.items()) or
-                    set(self._ledger_receipts) - set(self._posting_intents)):
+                    set(self._ledger_receipts) - set(self._posting_intents) or
+                    set(self._document_approvals) - set(self._documents) or
+                    any(key != value.get("kind") for key, value in self._approval_policies.items())):
                 raise ValueError
             for key, value in self._ledger_receipts.items():
                 intent = self._posting_intents[key]
@@ -276,6 +287,10 @@ class ArApBook:
             line_sources = [line["source_id"] for document in self._documents.values()
                             for line in document.lines]
             used.update(line_sources)
+            used.update(version["source_id"] for policy in self._approval_policies.values()
+                        for version in policy["versions"])
+            used.update(event["source_id"] for approval in self._document_approvals.values()
+                        for event in approval["history"] if event.get("source_id") is not None)
             if len(line_sources) != len(set(line_sources)):
                 raise ValueError
             if not used <= self._source_ids:
@@ -330,6 +345,42 @@ class ArApBook:
                         source.original_amount != target.original_amount or
                         source.counterparty_id != target.counterparty_id):
                     raise ValueError
+            for kind, policy in self._approval_policies.items():
+                if kind not in {"bill", "purchase_order"} or policy.get("kind") != kind or not policy["versions"]:
+                    raise ValueError
+                for version in policy["versions"]:
+                    approvers = version["approver_ids"]
+                    required = version["required_approvals"]
+                    if (len(approvers) != len(set(approvers)) or
+                            type(required) is not int or required < 1 or
+                            (approvers and required > len(approvers))):
+                        raise ValueError
+            for key, approval in self._document_approvals.items():
+                document = self._documents[key]
+                if (document.kind not in {"bill", "purchase_order"} or
+                        approval.get("document_id") != key or approval.get("kind") != document.kind or
+                        approval.get("status") not in {"submitted", "pending_approval", "approved", "rejected"} or
+                        not approval.get("submitted_by") or not approval.get("history") or
+                        type(approval.get("required_approvals")) is not int or
+                        approval["required_approvals"] < 1):
+                    raise ValueError
+                actors = [item["approver_id"] for item in approval["approvals"]]
+                if (len(actors) != len(set(actors)) or approval["submitted_by"] in actors or
+                        any(actor not in {event.get("actor") for event in approval["history"]}
+                            for actor in actors)):
+                    raise ValueError
+                policy = self._approval_policies.get(document.kind)
+                version = next((item for item in policy["versions"]
+                                if item["source_id"] == approval.get("policy_source_id")), None) if policy else None
+                required = version["required_approvals"] if version else 1
+                if (approval.get("policy_source_id") != (version["source_id"] if version else None) or
+                        approval["required_approvals"] != required):
+                    raise ValueError
+                expected_status = ("rejected" if approval["history"][-1]["action"] == "rejected" else
+                                   "approved" if len(actors) >= required else
+                                   "pending_approval" if actors else "submitted")
+                if approval["status"] != expected_status:
+                    raise ValueError
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise DocumentError("Durable AR/AP snapshot failed semantic validation.") from error
 
@@ -368,6 +419,8 @@ class ArApBook:
             self._ledger_receipts = {}
             self._conversions = {}
             self._posting_intents = {}
+            self._approval_policies = {}
+            self._document_approvals = {}
             self._revision = backup[1]
             self._restore(backup[0])
             raise
@@ -391,6 +444,9 @@ class ArApBook:
             raise DocumentError("Only a saved estimate or purchase order can be converted.")
         if source_key in self._conversions:
             raise DocumentError("Nonposting document was already converted.")
+        if source.kind == "purchase_order" and (
+                self._document_approvals.get(source_key, {}).get("status") != "approved"):
+            raise DocumentError("Purchase orders must be approved before conversion to bills.")
         if due_date is not None and not isinstance(due_date, date):
             raise DocumentError("Converted document due date must be a date.")
         target_kind = "invoice" if source.kind == "estimate" else "bill"
@@ -591,6 +647,150 @@ class ArApBook:
                         document.posting_required, document.due_date, document.source_id,
                         document.project_id, document.cost_code, document.subtotal,
                         document.tax_amount, document.lines, document.tax_source_ids)
+
+    def configure_document_approval(self, kind, *, approver_ids, source_id,
+                                    required_approvals=1):
+        kind_key = kind.strip() if isinstance(kind, str) else kind
+        if kind_key not in {"bill", "purchase_order"}:
+            raise DocumentError("Approval policies apply to bills and purchase orders.")
+        if (not isinstance(approver_ids, (tuple, list, set, frozenset)) or
+                any(not isinstance(value, str) or not value.strip() for value in approver_ids)):
+            raise DocumentError("Approver IDs must be a sequence of nonempty strings.")
+        normalized = tuple(sorted({value.strip() for value in approver_ids}))
+        if len(normalized) != len(approver_ids):
+            raise DocumentError("Approver IDs must be unique.")
+        if type(required_approvals) is not int or required_approvals < 1 or (
+                normalized and required_approvals > len(normalized)):
+            raise DocumentError("Required approval count is outside the configured approver list.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise DocumentError("Approval policy source ID is required.")
+        source_key = source_id.strip()
+        if source_key in self._source_ids:
+            raise DocumentError("Approval policy source ID was already applied.")
+        version = {"approver_ids": list(normalized), "required_approvals": required_approvals,
+                   "source_id": source_key}
+        def operation():
+            policy = self._approval_policies.setdefault(kind_key, {"kind": kind_key, "versions": []})
+            policy["versions"].append(version)
+            self._source_ids.add(source_key)
+            return MappingProxyType(dict(version))
+        return self._atomic(operation)
+
+    def request_document_approval(self, document_id, submitter_id, *, source_id=None):
+        key = document_id.strip() if isinstance(document_id, str) else document_id
+        document = self._documents.get(key)
+        if document is None or document.kind not in {"bill", "purchase_order"}:
+            raise DocumentError("Only bills and purchase orders can be submitted for approval.")
+        if not isinstance(submitter_id, str) or not submitter_id.strip():
+            raise DocumentError("Document submitter ID is required.")
+        if key in self._document_approvals and self._document_approvals[key]["status"] != "rejected":
+            raise DocumentError("Document already has an active or completed approval request.")
+        source_key = source_id.strip() if isinstance(source_id, str) else None
+        if source_id is not None and (not isinstance(source_key, str) or not source_key):
+            raise DocumentError("Approval request source ID must be nonempty.")
+        if source_key is not None and source_key in self._source_ids:
+            raise DocumentError("Approval request source ID was already applied.")
+        previous = self._document_approvals.get(key)
+        history = list(previous["history"]) if previous is not None else []
+        history.append({"action": "submitted", "actor": submitter_id.strip(),
+                        "source_id": source_key})
+        policy = self._approval_policies.get(document.kind)
+        active = policy["versions"][-1] if policy else {
+            "approver_ids": [], "required_approvals": 1, "source_id": None}
+        record = {"document_id": key, "kind": document.kind, "status": "submitted",
+                  "submitted_by": submitter_id.strip(), "approvals": [], "history": history,
+                  "policy_source_id": active["source_id"],
+                  "required_approvals": active["required_approvals"]}
+        def operation():
+            self._document_approvals[key] = record
+            if source_key is not None:
+                self._source_ids.add(source_key)
+            return self.document_approval(key)
+        return self._atomic(operation)
+
+    def approve_document(self, document_id, approver_id, *, source_id=None):
+        key = document_id.strip() if isinstance(document_id, str) else document_id
+        record = self._document_approvals.get(key)
+        if record is None or record["status"] not in {"submitted", "pending_approval"}:
+            raise DocumentError("Document has no approval request awaiting review.")
+        if not isinstance(approver_id, str) or not approver_id.strip():
+            raise DocumentError("Approver ID is required.")
+        approver = approver_id.strip()
+        if approver == record["submitted_by"]:
+            raise DocumentError("Document submitters cannot approve their own documents.")
+        if any(item["approver_id"] == approver for item in record["approvals"]):
+            raise DocumentError("Approver has already reviewed this document.")
+        policy = self._approval_policies.get(record["kind"])
+        active = next((version for version in policy["versions"]
+                       if version["source_id"] == record["policy_source_id"]), None) if policy else None
+        active = active or {"approver_ids": []}
+        if active["approver_ids"] and approver not in active["approver_ids"]:
+            raise DocumentError("Approver is not authorized by the active approval policy.")
+        source_key = source_id.strip() if isinstance(source_id, str) else None
+        if source_id is not None and (not isinstance(source_key, str) or not source_key):
+            raise DocumentError("Approval decision source ID must be nonempty.")
+        if source_key is not None and source_key in self._source_ids:
+            raise DocumentError("Approval decision source ID was already applied.")
+        updated = {**record, "approvals": list(record["approvals"]),
+                   "history": list(record["history"])}
+        updated["approvals"].append({"approver_id": approver, "source_id": source_key})
+        needed = record["required_approvals"]
+        updated["status"] = "approved" if len(updated["approvals"]) >= needed else "pending_approval"
+        updated["history"].append({"action": "approved", "actor": approver,
+                                   "source_id": source_key})
+        def operation():
+            self._document_approvals[key] = updated
+            if source_key is not None:
+                self._source_ids.add(source_key)
+            return self.document_approval(key)
+        return self._atomic(operation)
+
+    def reject_document(self, document_id, reviewer_id, *, source_id=None):
+        key = document_id.strip() if isinstance(document_id, str) else document_id
+        record = self._document_approvals.get(key)
+        if record is None or record["status"] not in {"submitted", "pending_approval"}:
+            raise DocumentError("Document has no approval request awaiting review.")
+        if not isinstance(reviewer_id, str) or not reviewer_id.strip():
+            raise DocumentError("Reviewer ID is required.")
+        reviewer = reviewer_id.strip()
+        if reviewer == record["submitted_by"]:
+            raise DocumentError("Document submitters cannot reject their own documents.")
+        policy = self._approval_policies.get(record["kind"])
+        active = next((version for version in policy["versions"]
+                       if version["source_id"] == record["policy_source_id"]), None) if policy else None
+        active = active or {"approver_ids": []}
+        if active["approver_ids"] and reviewer not in active["approver_ids"]:
+            raise DocumentError("Reviewer is not authorized by the active approval policy.")
+        source_key = source_id.strip() if isinstance(source_id, str) else None
+        if source_id is not None and (not isinstance(source_key, str) or not source_key):
+            raise DocumentError("Rejection source ID must be nonempty.")
+        if source_key is not None and source_key in self._source_ids:
+            raise DocumentError("Rejection source ID was already applied.")
+        updated = {**record, "status": "rejected", "history": list(record["history"])}
+        updated["history"].append({"action": "rejected", "actor": reviewer,
+                                   "source_id": source_key})
+        def operation():
+            self._document_approvals[key] = updated
+            if source_key is not None:
+                self._source_ids.add(source_key)
+            return self.document_approval(key)
+        return self._atomic(operation)
+
+    def document_approval(self, document_id):
+        key = document_id.strip() if isinstance(document_id, str) else document_id
+        record = self._document_approvals.get(key)
+        if record is None:
+            raise DocumentError("Document approval history was not found.")
+        return _freeze(record)
+
+    def require_document_approved(self, document_id, expected_kind):
+        key = document_id.strip() if isinstance(document_id, str) else document_id
+        document = self._documents.get(key)
+        record = self._document_approvals.get(key)
+        if (document is None or document.kind != expected_kind or record is None or
+                record["status"] != "approved"):
+            raise DocumentError(f"{expected_kind.replace('_', ' ').title()} must be approved before posting.")
+        return self.document_approval(key)
 
     def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None, source_id=None,
                      project_id=None, cost_code=None):

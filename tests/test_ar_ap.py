@@ -34,6 +34,8 @@ class ArApTests(unittest.TestCase):
             book = ArApBook(store=store, create=True)
             book.create_document("purchase_order", "PO-CONVERT", "vendor-1", "80.00",
                                  source_id="po-source", project_id="job-1", cost_code="materials")
+            book.request_document_approval("PO-CONVERT", "buyer-1")
+            book.approve_document("PO-CONVERT", "manager-1")
             bill = book.convert_to_posting_document(
                 "PO-CONVERT", "BILL-FROM-PO", source_id="bill-source")
             reopened = ArApBook.open(store)
@@ -315,10 +317,59 @@ class ArApTests(unittest.TestCase):
                 posted_on="2026-12-01", currency="USD", payables_account_id=payable,
                 expense_account_ids={"materials": expense_a, "shipping": expense_b})
             self.assertEqual(bill.original_amount, "60.00")
-            self.assertEqual([(item.account_id, item.value) for item in command.splits], [
-                (expense_a, "50.00"), (expense_b, "10.00"), (payable, "-60.00")])
+            self.assertEqual([(item.account_id, item.value) for item in command.splits],
+                             sorted(((expense_a, "50.00"), (expense_b, "10.00"))) +
+                             [(payable, "-60.00")])
             self.assertEqual(reopened.document_snapshot("BILL-LINES").lines[0]["source_id"],
                              "bill-line-1")
+
+    def test_bill_approval_requires_separate_configured_approver_and_persists_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("bill", "BILL-APPROVAL", "vendor-1", "75.00")
+            book.configure_document_approval(
+                "bill", approver_ids=("reviewer-1", "reviewer-2"), source_id="policy-source",
+                required_approvals=2)
+            book.request_document_approval("BILL-APPROVAL", "submitter-1")
+            with self.assertRaises(DocumentError):
+                book.approve_document("BILL-APPROVAL", "submitter-1")
+            with self.assertRaises(DocumentError):
+                book.approve_document("BILL-APPROVAL", "unlisted-reviewer")
+            pending = book.approve_document("BILL-APPROVAL", "reviewer-1")
+            self.assertEqual(pending["status"], "pending_approval")
+            approved = book.approve_document("BILL-APPROVAL", "reviewer-2")
+            self.assertEqual(approved["status"], "approved")
+            reopened = ArApBook.open(store)
+            self.assertEqual(reopened.document_approval("BILL-APPROVAL"), approved)
+
+    def test_rejected_bill_can_be_resubmitted_without_erasing_prior_review_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("bill", "BILL-RETRY-APPROVAL", "vendor-1", "75.00")
+            book.request_document_approval("BILL-RETRY-APPROVAL", "submitter-1")
+            rejected = book.reject_document("BILL-RETRY-APPROVAL", "reviewer-1")
+            self.assertEqual(rejected["status"], "rejected")
+            reopened = ArApBook.open(store)
+            resubmitted = reopened.request_document_approval(
+                "BILL-RETRY-APPROVAL", "submitter-2")
+            self.assertEqual(resubmitted["status"], "submitted")
+            self.assertEqual([item["action"] for item in resubmitted["history"]],
+                             ["submitted", "rejected", "submitted"])
+
+    def test_stale_approval_policy_write_rolls_back_nested_policy_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            current = ArApBook(store=store, create=True)
+            current.save()
+            stale = ArApBook.open(store)
+            current.configure_document_approval(
+                "bill", approver_ids=("reviewer-1",), source_id="current-policy")
+            with self.assertRaises(DocumentError):
+                stale.configure_document_approval(
+                    "bill", approver_ids=("reviewer-2",), source_id="stale-policy")
+            self.assertEqual(len(stale._approval_policies), 0)
 
     def test_vendor_payment_posting_command_reduces_payables_and_reconciles_bank_fee(self):
         book = ArApBook()

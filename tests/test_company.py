@@ -276,6 +276,15 @@ class CompanyWorkflowTests(unittest.TestCase):
         ar_store = SQLiteArApStore(f"{ar_folder.name}/ar.sqlite")
         ar = ArApBook(store=ar_store, create=True)
         ar.create_document("bill", "BILL-COMPANY", "vendor-1", "75.00")
+        from aera.ar_ap import DocumentError
+        with self.assertRaises(DocumentError):
+            self.service.post_bill(
+                self.path, ar, "BILL-COMPANY", command_id=str(uuid4()), posted_on="2026-11-30",
+                payables_account_id="b" * 32, expense_account_id="a" * 32,
+                expected_generation=0, actor="synthetic-test", approved=True)
+        self.assertEqual(self.store.read().generation, 0)
+        ar.request_document_approval("BILL-COMPANY", "bookkeeper")
+        ar.approve_document("BILL-COMPANY", "controller")
         receipt = self.service.post_bill(
             self.path, ar, "BILL-COMPANY", command_id=str(uuid4()), posted_on="2026-11-30",
             payables_account_id="b" * 32, expense_account_id="a" * 32,
@@ -308,6 +317,8 @@ class CompanyWorkflowTests(unittest.TestCase):
              {"item_id": "shipping", "description": "Shipping", "quantity": "1",
               "unit_price": "5.00", "source_id": "bill-shipping"}),
             source_id="bill-itemized-source")
+        ar.request_document_approval("BILL-ITEMIZED", "bookkeeper")
+        ar.approve_document("BILL-ITEMIZED", "controller")
         receipt = self.service.post_bill(
             self.path, ar, "BILL-ITEMIZED", command_id=str(uuid4()), posted_on="2026-11-30",
             payables_account_id="c" * 32,
@@ -335,6 +346,8 @@ class CompanyWorkflowTests(unittest.TestCase):
         ar_store = SQLiteArApStore(f"{ar_folder.name}/ar.sqlite")
         ar = ArApBook(store=ar_store, create=True)
         ar.create_document("bill", "BILL-VENDOR-PAY", "vendor-1", "50.00")
+        ar.request_document_approval("BILL-VENDOR-PAY", "bookkeeper")
+        ar.approve_document("BILL-VENDOR-PAY", "controller")
         ar.receive_payment("BILL-VENDOR-PAY", "20.00", "vendor-payment-source", fee="1.00")
         receipt = self.service.post_vendor_payment(
             self.path, ar, "BILL-VENDOR-PAY", "vendor-payment-source",

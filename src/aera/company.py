@@ -277,6 +277,7 @@ class CompanyService:
         from .ar_ap import ArApBook
         if not isinstance(ar_book, ArApBook):
             raise ValueError("Vendor bill posting requires an AR/AP book.")
+        ar_book.require_document_approved(bill_id, "bill")
         snapshot, _ = self.inspect(path, encryption_password=encryption_password,
                                    permissions=permissions)
         command = ar_book.bill_posting_command(
@@ -307,6 +308,7 @@ class CompanyService:
         from .ar_ap import ArApBook
         if not isinstance(ar_book, ArApBook):
             raise ValueError("Vendor payment posting requires an AR/AP book.")
+        ar_book.require_document_approved(bill_id, "bill")
         snapshot, _ = self.inspect(path, encryption_password=encryption_password,
                                    permissions=permissions)
         command = ar_book.vendor_payment_posting_command(
