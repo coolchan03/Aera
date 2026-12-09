@@ -31,6 +31,12 @@ class TaxoraTests(unittest.TestCase):
         checked = validate_adjustment_proposal(proposal())
         self.assertEqual(checked["scope"], "financial_book")
 
+    def test_proposal_scope_is_canonicalized(self):
+        value = proposal()
+        value["scope"] = " financial_book "
+        checked = validate_adjustment_proposal(value)
+        self.assertEqual(checked["scope"], "financial_book")
+
     def test_proposal_text_fields_are_canonicalized(self):
         value = proposal()
         value["reason"] = "  Synthetic adjustment  "

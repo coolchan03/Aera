@@ -39,8 +39,10 @@ def validate_adjustment_proposal(value):
     result["source_package_id"] = _uuid(value["source_package_id"], "Source package ID")
     if not isinstance(value["source_book_sha256"], str) or not _HEX64.fullmatch(value["source_book_sha256"]):
         raise TaxoraContractError("Source book hash must be lowercase SHA-256.")
-    if value["scope"] not in ("financial_book", "tax_only"):
+    scope = value["scope"].strip() if isinstance(value["scope"], str) else value["scope"]
+    if scope not in ("financial_book", "tax_only"):
         raise TaxoraContractError("Proposal scope is unsupported.")
+    result["scope"] = scope
     if type(value["tax_year"]) is not int or not 1900 <= value["tax_year"] <= 9999:
         raise TaxoraContractError("Tax year is invalid.")
     if not isinstance(value["reason"], str) or not value["reason"].strip():
