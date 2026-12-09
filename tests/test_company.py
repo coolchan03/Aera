@@ -195,6 +195,11 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(self.store.read().generation, 1)
         self.assertEqual(ar.ledger_receipts[0]["event_id"], "invoice:INV-COMPANY")
         self.assertEqual(ArApBook.open(ar._store).ledger_receipts, ar.ledger_receipts)
+        self.assertEqual(self.service.post_invoice(
+            self.path, ar, "INV-COMPANY", command_id=receipt.command_id, posted_on="2026-11-30",
+            receivables_account_id="a" * 32, revenue_account_ids={"item-1": "b" * 32},
+            tax_payable_account_id="c" * 32, expected_generation=0,
+            actor="synthetic-test", approved=True), receipt)
 
     def test_invoice_posting_requires_approval_and_leaves_company_and_ar_unmodified(self):
         from datetime import date

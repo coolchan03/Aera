@@ -258,8 +258,9 @@ class ArApBook:
                 raise ValueError
             for document in self._documents.values():
                 original = Decimal(document.original_amount)
-                settled = sum((Decimal(amount) for doc_id, _, amount in self._payments
-                               if doc_id == document.document_id), Decimal("0"))
+                settled = sum((Decimal(amount) for doc_id, source_id, amount in self._payments
+                               if doc_id == document.document_id and source_id not in self._reversals),
+                              Decimal("0"))
                 expected_balance = original - settled
                 if (expected_balance != Decimal(document.balance) or
                         document.status != ("open" if settled == 0 else

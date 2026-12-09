@@ -87,6 +87,17 @@ class ArApTests(unittest.TestCase):
             self.assertEqual(replay, first)
             self.assertEqual(reopened.document_snapshot("INV-REPLAY").balance, "70.00")
 
+    def test_store_backed_reversal_survives_restart_and_restores_document_balance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("invoice", "INV-REVERSAL", "customer-1", "100.00")
+            book.receive_payment("INV-REVERSAL", "40.00", "receipt-reversal")
+            book.record_settlement_reversal("receipt-reversal", "reversal-source")
+            reopened = ArApBook.open(store)
+            self.assertEqual(reopened.document_snapshot("INV-REVERSAL").balance, "100.00")
+            self.assertEqual(reopened.document_snapshot("INV-REVERSAL").status, "open")
+
     def test_invoice_lines_calculate_item_tax_and_record_source_linked_tax_activity(self):
         tax_book = SalesTaxBook()
         tax_book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")

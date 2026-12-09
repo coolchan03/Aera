@@ -5,7 +5,7 @@ Added optional `SQLiteArApStore` persistence for AR/AP documents, itemized tax i
 
 ## 2026-12-09 AR/AP common-ledger posting integration
 
-Added `CompanyService.post_invoice` for balanced receivable/revenue/tax-liability journals and `post_customer_payment` for net bank cash, receivable reduction, and processor fees. Both route through standard approval, permission, validation, generation, native posting, and company receipt handling. The durable AR/AP book retains the matching command and native transaction receipt, and the receipt record survives reopening. Full discovery passes **783 tests with one native GnuCash acceptance test skipped**. This remains two coordinated stores, not crash-atomic across the company and AR/AP databases; native GnuCash execution remains gated by the documented environment failure.
+Added `CompanyService.post_invoice` for balanced receivable/revenue/tax-liability journals and `post_customer_payment` for net bank cash, receivable reduction, and processor fees. Both route through standard approval, permission, validation, generation, native posting, and company receipt handling. The durable AR/AP book retains the matching command and native transaction receipt, and the receipt record survives reopening; same-command invoice retry returns the original receipt. Reversed settlement balances now also reopen correctly. Full discovery passes **784 tests with one native GnuCash acceptance test skipped**. This remains two coordinated stores, not crash-atomic across the company and AR/AP databases; native GnuCash execution remains gated by the documented environment failure.
 
 ## 2026-12-09 taxed-invoice journal preparation
 
