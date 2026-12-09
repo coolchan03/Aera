@@ -42,6 +42,8 @@ class JobCostBook:
     def __init__(self):
         self._jobs = {}
         self._sources = set()
+        self._commitments = {}
+        self._billing_events = {}
 
     def define_job(self, job_id, customer_id, estimated_revenue, estimated_cost, source_id):
         values = (job_id, customer_id, source_id)
@@ -56,6 +58,56 @@ class JobCostBook:
         self._jobs[key] = estimate
         self._sources.add(source)
         return estimate
+
+    def record_commitment(self, commitment_id, job_id, cost_code, amount, source_id, *, committed_on):
+        values = (commitment_id, job_id, cost_code, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise JobCostingError("Commitment, job, cost code, and source IDs are required.")
+        key, job_key, code, source = (value.strip() for value in values)
+        if job_key not in self._jobs or key in self._commitments:
+            raise JobCostingError("Commitment must reference a known job and unique commitment ID.")
+        if source in self._sources or type(committed_on) is not date:
+            raise JobCostingError("Commitment source must be unique and its date must be valid.")
+        value = _amount(amount, "Committed amount")
+        if value == 0:
+            raise JobCostingError("Committed amount must be greater than zero.")
+        self._commitments[key] = {
+            "job_id": job_key, "cost_code": code, "amount": value,
+            "source_id": source, "committed_on": committed_on, "billed": Decimal("0"),
+            "bill_source_ids": set(),
+        }
+        self._sources.add(source)
+        return MappingProxyType({"commitment_id": key, "job_id": job_key,
+                                 "cost_code": code, "amount": _format(value),
+                                 "source_id": source, "committed_on": committed_on.isoformat()})
+
+    def apply_commitment(self, commitment_id, amount, source_id, *, billed_on):
+        key = commitment_id.strip() if isinstance(commitment_id, str) else commitment_id
+        if not isinstance(key, str) or key not in self._commitments:
+            raise JobCostingError("Known commitment ID is required.")
+        if not isinstance(source_id, str) or not source_id.strip() or type(billed_on) is not date:
+            raise JobCostingError("Bill source ID and billed date are required.")
+        source = source_id.strip()
+        value = _amount(amount, "Billed commitment amount")
+        if value == 0:
+            raise JobCostingError("Billed commitment amount must be greater than zero.")
+        commitment = self._commitments[key]
+        previous = self._billing_events.get(source)
+        if previous is not None:
+            if previous["commitment_id"] != key or previous["amount"] != value or previous["billed_on"] != billed_on:
+                raise JobCostingError("Bill source was already applied with different commitment details.")
+            return _format(previous["remaining_after"])
+        if source in self._sources or billed_on < commitment["committed_on"]:
+            raise JobCostingError("Bill source must be unique and cannot predate its commitment.")
+        if commitment["billed"] + value > commitment["amount"]:
+            raise JobCostingError("Billed amount cannot exceed the remaining commitment.")
+        remaining = commitment["amount"] - commitment["billed"] - value
+        commitment["billed"] += value
+        commitment["bill_source_ids"].add(source)
+        self._sources.add(source)
+        self._billing_events[source] = {"commitment_id": key, "amount": value,
+                                        "billed_on": billed_on, "remaining_after": remaining}
+        return _format(remaining)
 
     def summarize(self, job_id, postings, *, basis, period_start, period_end):
         if not isinstance(job_id, str) or not job_id.strip() or job_id.strip() not in self._jobs:
@@ -93,7 +145,28 @@ class JobCostBook:
                 costs_by_code[code] = costs_by_code.get(code, Decimal("0")) + amount
                 cost += amount
 
+        open_commitments = {}
+        commitment_sources = set()
+        for commitment in self._commitments.values():
+            if commitment["job_id"] != estimate.job_id or commitment["committed_on"] > period_end:
+                continue
+            billed_by_period_end = sum(
+                (event["amount"] for source in commitment["bill_source_ids"]
+                 if (event := self._billing_events[source])["billed_on"] <= period_end),
+                Decimal("0"))
+            remaining = commitment["amount"] - billed_by_period_end
+            if remaining <= 0:
+                continue
+            code = commitment["cost_code"]
+            open_commitments[code] = open_commitments.get(code, Decimal("0")) + remaining
+            commitment_sources.add(commitment["source_id"])
+            commitment_sources.update(
+                source for source in commitment["bill_source_ids"]
+                if self._billing_events[source]["billed_on"] <= period_end)
+
         actual_profit = revenue - cost
+        open_commitment_total = sum(open_commitments.values(), Decimal("0"))
+        projected_cost = cost + open_commitment_total
         return MappingProxyType({
             "job_id": estimate.job_id,
             "customer_id": estimate.customer_id,
@@ -107,8 +180,14 @@ class JobCostBook:
             "estimated_cost": estimate.estimated_cost,
             "actual_cost": _format(cost),
             "cost_variance": _format(Decimal(estimate.estimated_cost) - cost),
+            "open_commitment_total": _format(open_commitment_total),
+            "projected_cost": _format(projected_cost),
+            "projected_cost_variance": _format(Decimal(estimate.estimated_cost) - projected_cost),
             "actual_profit": _format(actual_profit),
             "cost_by_code": MappingProxyType({key: _format(value)
                                                for key, value in sorted(costs_by_code.items())}),
             "source_ids": tuple(sorted(source_ids)),
+            "open_commitments_by_code": MappingProxyType({key: _format(value)
+                                                            for key, value in sorted(open_commitments.items())}),
+            "commitment_source_ids": tuple(sorted(commitment_sources)),
         })

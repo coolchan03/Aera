@@ -68,3 +68,44 @@ class JobCostingTests(unittest.TestCase):
         with self.assertRaises(JobCostingError):
             book.summarize("job-1", (), basis=[], period_start=date(2026, 2, 1),
                            period_end=date(2026, 2, 28))
+    def test_open_purchase_commitments_extend_projected_cost_without_double_counting_billed_amounts(self):
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1000.00", "600.00", "estimate-1")
+        book.record_commitment("po-1", "job-1", "materials", "300.00", "po-source-1",
+                               committed_on=date(2026, 2, 1))
+        book.apply_commitment("po-1", "120.00", "bill-source-1", billed_on=date(2026, 2, 8))
+        posting = SourcePosting("materials", "EXPENSE", "120.00", date(2026, 2, 8), "bill-posting-1", "accrual",
+                                dimensions={"project": "job-1", "cost_code": "materials"})
+
+        result = book.summarize("job-1", (posting,), basis="accrual",
+                                period_start=date(2026, 2, 1), period_end=date(2026, 2, 28))
+
+        self.assertEqual(result["actual_cost"], "120.00")
+        self.assertEqual(result["open_commitment_total"], "180.00")
+        self.assertEqual(result["projected_cost"], "300.00")
+        self.assertEqual(result["projected_cost_variance"], "300.00")
+        self.assertEqual(result["open_commitments_by_code"], {"materials": "180.00"})
+        self.assertEqual(result["commitment_source_ids"], ("bill-source-1", "po-source-1"))
+
+    def test_commitment_billing_is_idempotent_and_cannot_exceed_the_order(self):
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1000", "600", "estimate-1")
+        book.record_commitment("po-1", "job-1", "labor", "100", "po-source-1",
+                               committed_on=date(2026, 2, 1))
+        self.assertEqual(book.apply_commitment("po-1", "40", "bill-1",
+                                               billed_on=date(2026, 2, 2)), "60")
+        self.assertEqual(book.apply_commitment("po-1", "40", "bill-1",
+                                               billed_on=date(2026, 2, 2)), "60")
+        with self.assertRaises(JobCostingError):
+            book.apply_commitment("po-1", "61", "bill-2", billed_on=date(2026, 2, 3))
+
+    def test_commitment_summary_is_as_of_the_report_period_end(self):
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1000", "600", "estimate-1")
+        book.record_commitment("po-1", "job-1", "materials", "100", "po-source-1",
+                               committed_on=date(2026, 2, 1))
+        book.apply_commitment("po-1", "40", "bill-1", billed_on=date(2026, 3, 2))
+        result = book.summarize("job-1", (), basis="accrual", period_start=date(2026, 2, 1),
+                                period_end=date(2026, 2, 28))
+        self.assertEqual(result["open_commitment_total"], "100")
+        self.assertEqual(result["commitment_source_ids"], ("po-source-1",))

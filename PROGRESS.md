@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-09 job estimate versus actual cost workpaper
 
-Added a source-backed job summary that compares estimated revenue and costs with project-tagged ledger actuals for an explicit period and accounting basis. It reports revenue/cost variances, actual profit, cost totals by contractor cost code (including uncoded costs), and unique source IDs; duplicate sources and mixed-basis inputs fail closed. Four focused tests pass; full suite passes **665 tests with one native GnuCash acceptance check skipped**. This is a backend workpaper slice of **JOB-001**, not acceptance of the full project workflow: estimate revisions/budgets, commitments, time entry, approved ledger integration, and durable job records remain open.
+Added a source-backed job summary that compares estimated revenue and costs with project-tagged ledger actuals for an explicit period and accounting basis. It reports revenue/cost variances, actual profit, cost totals by contractor cost code (including uncoded costs), and unique source IDs; duplicate sources and mixed-basis inputs fail closed. Added purchase commitments by job/cost code with dated partial bill matching, overbilling protection, idempotent bill-source retries, and period-end projected costs that avoid counting billed amounts twice. Seven focused tests pass; full suite passes **668 tests with one native GnuCash acceptance check skipped**. These are backend workpaper slices of **JOB-001/JOB-002**, not full workflow acceptance: estimate revisions/budgets, AP purchase-order linkage, change orders, progress billing, retainage, WIP, time entry, approved ledger integration, and durable job records remain open.
 
 ## 2026-12-09 reviewed operational overhead drivers
 

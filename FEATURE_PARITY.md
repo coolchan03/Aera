@@ -179,7 +179,9 @@ production workflow and applicable acceptance gate are verified and recorded.
   job estimate versus actual cost workpaper; full workflow remains open.
 - [ ] **JOB-002** Contractor cost codes/types, committed costs, purchase
   commitments, change orders, progress billing, retainage, WIP and accrued
-  costs before vendor bills.
+  costs before vendor bills. Partial backend commitment tracking and period-end
+  projection evidence: `PROGRESS.md`, 2026-12-09 job cost workpaper; full
+  contractor workflow remains open.
 - [ ] **JOB-003** Employee/subcontractor time, burdened labor, field tickets,
   material/delivery records, trade packages and subcontractor compliance.
 - [ ] **JOB-004** Industry editions/workflows for contractors, manufacturing,
