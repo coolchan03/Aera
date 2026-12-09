@@ -1,10 +1,13 @@
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from uuid import uuid4
 
 from aera.ar_ap import ArApBook
 from aera.payment_links import PaymentLinkBook, PaymentLinkError, VerifiedPaymentEvent
+from aera.payment_links import SQLitePaymentLinkStore
 from aera.models import AccountView, BookView
 from aera.storage import Receipt
 from aera.validation import validate_posting
@@ -14,7 +17,7 @@ class FakeStripeAdapter:
     provider = "stripe"
 
     def create_checkout(self, *, token, link_id, document_id, amount, currency, expires_at):
-        return f"https://checkout.example/{token}"
+        return f"https://checkout.example/session/{link_id}"
 
     def verify_webhook(self, payload, signature):
         if signature != "valid-signature":
@@ -22,7 +25,60 @@ class FakeStripeAdapter:
         return VerifiedPaymentEvent(**payload)
 
 
+class TokenInUrlAdapter(FakeStripeAdapter):
+    def create_checkout(self, *, token, link_id, document_id, amount, currency, expires_at):
+        return f"https://checkout.example/session/{token}"
+
+
 class PaymentLinkTests(unittest.TestCase):
+    def test_persisted_checkout_rejects_a_url_that_exposes_the_aera_token(self):
+        with TemporaryDirectory() as directory:
+            ar = ArApBook()
+            ar.add_document("invoice", "INV-1", "customer-1", "100.00")
+            book = PaymentLinkBook(
+                ar, {"stripe": TokenInUrlAdapter()},
+                link_store=SQLitePaymentLinkStore(Path(directory) / "payment-links.sqlite"))
+            now = datetime(2026, 12, 9, 12, tzinfo=timezone.utc)
+            with self.assertRaises(PaymentLinkError):
+                book.create_link("link-1", "INV-1", "stripe", now + timedelta(days=7), now=now)
+
+    def test_payment_link_and_verified_settlement_survive_restart_without_storing_token(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "payment-links.sqlite"
+            now = datetime(2026, 12, 9, 12, tzinfo=timezone.utc)
+            ar = ArApBook()
+            ar.add_document("invoice", "INV-1", "customer-1", "100.00")
+            first = PaymentLinkBook(ar, {"stripe": FakeStripeAdapter()},
+                                    link_store=SQLitePaymentLinkStore(path))
+            link = first.create_link("link-1", "INV-1", "stripe", now + timedelta(days=7), now=now)
+            event = {"event_id": "evt-1", "token": link["token"], "document_id": "INV-1",
+                     "amount": "30.00", "currency": "USD", "fee": "1.00",
+                     "status": "succeeded", "provider_reference": "ch-1"}
+            first.record_webhook("stripe", event, "valid-signature", now=now)
+            company_id = "12345678-1234-4234-8234-123456789abc"
+            command = first.posting_command(
+                "stripe", "evt-1", company_id=company_id, currency="USD", posted_on=now.date(),
+                clearing_account_id="11111111-1111-4111-8111-111111111111",
+                receivable_account_id="33333333-3333-4333-8333-333333333333",
+                fee_account_id="22222222-2222-4222-8222-222222222222")
+            posted = first.mark_posted(
+                "stripe", "evt-1", command=command,
+                native_receipt=Receipt(command.command_id, 1, "a" * 64, str(uuid4())),
+                company_id=company_id)
+
+            restarted_ar = ArApBook()
+            restarted_ar.add_document("invoice", "INV-1", "customer-1", "100.00")
+            restarted = PaymentLinkBook(
+                restarted_ar, {"stripe": FakeStripeAdapter()},
+                link_store=SQLitePaymentLinkStore(path))
+
+            self.assertEqual(restarted_ar.document_snapshot("INV-1").balance, "70.00")
+            self.assertEqual(restarted.receipts, (posted,))
+            self.assertEqual(restarted.links[0]["status"], "partially_paid")
+            self.assertEqual(restarted.record_webhook("stripe", event, "valid-signature", now=now), posted)
+            self.assertEqual(restarted_ar.document_snapshot("INV-1").balance, "70.00")
+            self.assertNotIn(link["token"].encode(), path.read_bytes())
+
     def test_token_scoped_invoice_link_applies_verified_partial_payments_idempotently(self):
         ar = ArApBook()
         ar.add_document("invoice", "INV-1", "customer-1", "100.00")

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable processor payment links
+
+Added optional `SQLitePaymentLinkStore` persistence for provider checkout links, verified webhook receipts, settlement totals and native posting receipts. Restart replays verified payment events against AR source identities, so an existing settlement is validated rather than duplicated; raw Aera tokens are never stored, and persisted checkout URLs that expose the raw token are rejected. The payment-link suite passes **6 tests**; full discovery passes **733 tests with one native GnuCash acceptance check skipped**. Real Stripe/PayPal/Square SDK and signature verification, durable AR/native ledger publication in the owning company service, and cross-store crash atomicity remain open; **M08.05** is still unaccepted.
+
 ## 2026-12-09 durable bank-feed batches
 
 Added optional `SQLiteBankFeedSyncStore` persistence for immutable provider sync batches. A restarted `BankFeedBook` reloads verified transactions and continues to expose them in the review queue; repeating the same provider/account/sync ID and content is idempotent, while changed content under that ID is rejected. Stored payload hashes are checked at load, and bank credentials or consent values are never written by this store. The focused bank-feed suite passes **36 tests** and full discovery passes **725 tests with one native GnuCash acceptance check skipped**. This advances **M07.02** but does not complete it: active consent remains an external service responsibility, classifications and reconciliation/discrepancy histories are not durable here, and server worker claiming/recovery still need acceptance.
