@@ -4,13 +4,22 @@ from aera.permissions import PermissionDenied, Role, UserPermissions
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from aera.imports import ImportDecision, ImportInbox, ImportStatus
+from aera.imports import ImportBatch, ImportDecision, ImportInbox, ImportRow, ImportStatus
 from aera.report_exports import export_pdf
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
 
 
 class ImportInboxTests(unittest.TestCase):
+    def test_direct_import_records_freeze_nested_state(self):
+        values = {"amount": "4.25"}
+        row = ImportRow(2, values, "a" * 64)
+        batch = ImportBatch("source", [row], ImportStatus.REVIEW)
+        values["amount"] = "999"
+        self.assertEqual(row.values["amount"], "4.25")
+        self.assertEqual(batch.rows, (row,))
+        with self.assertRaises(TypeError):
+            row.values["amount"] = "999"
     def test_csv_import_retains_rows_and_source_hash(self):
         inbox = ImportInbox()
         batch = inbox.import_csv(

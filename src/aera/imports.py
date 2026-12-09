@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 from io import BytesIO
 from types import MappingProxyType
+from collections.abc import Mapping
 
 from .provenance import Availability, SourceRecord, content_hash
 from datetime import datetime, timezone
@@ -29,12 +30,22 @@ class ImportRow:
     values: MappingProxyType
     row_hash: str
 
+    def __post_init__(self):
+        if not isinstance(self.values, Mapping):
+            raise ValueError("Import row values must be a mapping.")
+        object.__setattr__(self, "values", MappingProxyType(dict(self.values)))
+
 
 @dataclass(frozen=True)
 class ImportBatch:
     source: SourceRecord
     rows: tuple[ImportRow, ...]
     status: ImportStatus
+
+    def __post_init__(self):
+        if not isinstance(self.rows, (tuple, list)):
+            raise ValueError("Import batch rows must be a sequence.")
+        object.__setattr__(self, "rows", tuple(self.rows))
 
 
 @dataclass(frozen=True)
