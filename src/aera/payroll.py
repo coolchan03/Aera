@@ -293,6 +293,158 @@ def prepare_form_941_2026(period_summary, *, employee_count, social_security_wag
     return MappingProxyType(payload)
 
 
+def prepare_form_944_2026(annual_summary, *, filing_requirement_confirmed,
+                          social_security_wages, social_security_tips, medicare_wages,
+                          additional_medicare_wages, taxable_wage_source_ids,
+                          adjustments, adjustment_source_ids, research_credit,
+                          research_credit_source_ids, deposits, deposit_source_ids,
+                          monthly_liabilities=None, semiweekly_depositor=False):
+    """Prepare a source-linked 2026 Form 944 calculation draft, never a filed return."""
+    if filing_requirement_confirmed is not True:
+        raise PayrollError("Written IRS assignment to file Form 944 must be confirmed.")
+    if type(semiweekly_depositor) is not bool:
+        raise PayrollError("Semiweekly depositor status must be explicit.")
+    if not isinstance(annual_summary, Mapping):
+        raise PayrollError("A reconciled annual payroll summary is required.")
+    try:
+        period = (date.fromisoformat(annual_summary["period_start"]),
+                  date.fromisoformat(annual_summary["period_end"]))
+    except (KeyError, TypeError, ValueError) as error:
+        raise PayrollError("Payroll summary must have ISO annual period boundaries.") from error
+    if period != (date(2026, 1, 1), date(2026, 12, 31)):
+        raise PayrollError("This draft supports only the exact 2026 calendar year.")
+    if any(annual_summary.get(key) is not True for key in
+           ("source_coverage_complete", "breakdown_complete", "liabilities_reconciled")):
+        raise PayrollError("Annual payroll coverage, breakdowns, and liabilities must reconcile.")
+
+    def cents_amount(value, label):
+        amount = _money(value, label)
+        if amount.quantize(Decimal("0.01")) != amount:
+            raise PayrollError(f"{label} must use cent precision.")
+        return amount
+
+    gross = cents_amount(annual_summary.get("gross_wages"), "Annual gross wages")
+    withholding = annual_summary.get("employee_withholdings")
+    if not isinstance(withholding, Mapping) or "federal_income_tax" not in withholding:
+        raise PayrollError("A separate federal income-tax withholding total is required.")
+    fit = cents_amount(withholding["federal_income_tax"], "Federal income-tax withholding")
+    bases = {
+        "social_security_wages": cents_amount(social_security_wages, "Social Security wages"),
+        "social_security_tips": cents_amount(social_security_tips, "Social Security tips"),
+        "medicare_wages": cents_amount(medicare_wages, "Medicare wages and tips"),
+        "additional_medicare_wages": cents_amount(
+            additional_medicare_wages, "Additional Medicare taxable wages and tips"),
+    }
+    if (bases["social_security_wages"] + bases["social_security_tips"] > gross or
+            bases["medicare_wages"] > gross or
+            bases["additional_medicare_wages"] > bases["medicare_wages"]):
+        raise PayrollError("Taxable payroll wage bases exceed reconciled gross or Medicare wages.")
+    required_bases = set(bases)
+    if not isinstance(taxable_wage_source_ids, Mapping) or set(taxable_wage_source_ids) != required_bases:
+        raise PayrollError("Each taxable wage base requires its own source IDs.")
+    wage_sources = {}
+    for name, values in taxable_wage_source_ids.items():
+        if not isinstance(values, (tuple, list)) or not values or any(
+                not isinstance(value, str) or not value.strip() for value in values):
+            raise PayrollError(f"Taxable wage base {name} requires nonempty source IDs.")
+        wage_sources[name] = tuple(sorted({value.strip() for value in values}))
+
+    adjustment = _signed_money(adjustments, "Current-year adjustments")
+    credit = cents_amount(research_credit, "Research payroll tax credit")
+    paid = cents_amount(deposits, "Annual deposits")
+
+    def source_tuple(values, label):
+        if not isinstance(values, (tuple, list)) or not values or any(
+                not isinstance(value, str) or not value.strip() for value in values):
+            raise PayrollError(f"{label} requires nonempty source IDs.")
+        return tuple(sorted({value.strip() for value in values}))
+
+    adjustment_sources = source_tuple(adjustment_source_ids, "Current-year adjustments")
+    credit_sources = source_tuple(research_credit_source_ids, "Research payroll tax credit")
+    deposit_sources = source_tuple(deposit_source_ids, "Annual deposits")
+    line4a = (bases["social_security_wages"] * Decimal("0.124")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line4b = (bases["social_security_tips"] * Decimal("0.124")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line4c = (bases["medicare_wages"] * Decimal("0.029")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line4d = (bases["additional_medicare_wages"] * Decimal("0.009")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    line4e = line4a + line4b + line4c + line4d
+    line5 = fit + line4e
+    line7 = line5 + adjustment
+    if line7 < 0 or credit > line7:
+        raise PayrollError("Adjustments or credit produce an invalid Form 944 tax total.")
+    line9 = line7 - credit
+    line11 = max(Decimal("0"), line9 - paid)
+    overpayment = max(Decimal("0"), paid - line9)
+
+    monthly = None
+    if monthly_liabilities is not None:
+        if semiweekly_depositor:
+            raise PayrollError("Semiweekly depositors report monthly liabilities on Form 945-A.")
+        if not isinstance(monthly_liabilities, (tuple, list)) or len(monthly_liabilities) != 12:
+            raise PayrollError("Form 944 requires 12 monthly liability amounts when supplied.")
+        monthly_amounts = tuple(cents_amount(value, "Monthly tax liability")
+                                for value in monthly_liabilities)
+        if sum(monthly_amounts, Decimal("0.00")) != line9:
+            raise PayrollError("Monthly liabilities must sum exactly to Form 944 line 9.")
+        monthly = {f"13{chr(ord('a') + index)}": _format_money(value)
+                   for index, value in enumerate(monthly_amounts)}
+        monthly["13m"] = _format_money(line9)
+    elif line9 >= Decimal("2500.00") and not semiweekly_depositor:
+        raise PayrollError("Monthly liability detail is required when line 9 is $2,500 or more.")
+
+    lines = {
+        "1": _format_money(gross), "2": _format_money(fit),
+        "4a_wages": _format_money(bases["social_security_wages"]),
+        "4a_tax": _format_money(line4a),
+        "4b_tips": _format_money(bases["social_security_tips"]),
+        "4b_tax": _format_money(line4b),
+        "4c_wages": _format_money(bases["medicare_wages"]),
+        "4c_tax": _format_money(line4c),
+        "4d_wages": _format_money(bases["additional_medicare_wages"]),
+        "4d_tax": _format_money(line4d), "4e": _format_money(line4e),
+        "5": _format_money(line5), "6": _format_money(adjustment),
+        "7": _format_money(line7), "8": _format_money(credit),
+        "9": _format_money(line9), "10": _format_money(paid),
+        "11": _format_money(line11), "12a": _format_money(overpayment),
+        "13_threshold_under_2500": line9 < Decimal("2500.00"),
+    }
+    if monthly is not None:
+        lines.update(monthly)
+    summary_sources = annual_summary.get("source_ids", ())
+    if not isinstance(summary_sources, (tuple, list)) or not summary_sources or any(
+            not isinstance(value, str) or not value.strip() for value in summary_sources):
+        raise PayrollError("Annual payroll summary requires nonempty source IDs.")
+    source_ids = tuple(sorted({value.strip() for value in summary_sources} |
+                              {source for values in wage_sources.values() for source in values} |
+                              set(adjustment_sources) | set(credit_sources) | set(deposit_sources)))
+    payload = {
+        "form": "944", "revision": "2026", "tax_year": 2026,
+        "period_start": period[0].isoformat(), "period_end": period[1].isoformat(),
+        "lines": lines, "monthly_liabilities": monthly,
+        "taxable_wage_source_ids": wage_sources,
+        "adjustment_source_ids": adjustment_sources,
+        "research_credit_source_ids": credit_sources,
+        "deposit_source_ids": deposit_sources, "source_ids": source_ids,
+        "filing_requirement_confirmed": True, "semiweekly_depositor": semiweekly_depositor,
+        "complete_form": False,
+        "remaining_required_review": (
+            "Employer identity, EIN, and IRS filing notice", "Part 3 business questions",
+            "Part 4 designee choice", "Part 5 declaration and signature",
+            "Reconcile Form W-2/W-3 totals and tax deposits",
+            "Form 945-A daily liability detail when semiweekly depositor",
+            "Employer deposits, payment choice, and filing receipt"),
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    payload["lines"] = MappingProxyType(lines)
+    payload["monthly_liabilities"] = (MappingProxyType(monthly) if monthly is not None else None)
+    payload["taxable_wage_source_ids"] = MappingProxyType(wage_sources)
+    return MappingProxyType(payload)
+
+
 def prepare_form_940_2026(annual_summary, *, employee_wages, line9_adjustment,
                           line10_adjustment, line11_credit_reduction, deposits,
                           adjustment_source_ids, quarterly_liabilities=None):

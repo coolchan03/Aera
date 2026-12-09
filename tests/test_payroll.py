@@ -5,7 +5,8 @@ from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
                           StatutoryCoverageBook, PayrollTaxRuleBook,
                           issue_payroll_checks, prepare_form_941_2026,
-                          prepare_form_940_2026, prepare_unemployment_period_report)
+                          prepare_form_940_2026, prepare_form_944_2026,
+                          prepare_unemployment_period_report)
 from aera.checks import CheckBook
 
 
@@ -152,6 +153,63 @@ class PayrollTests(unittest.TestCase):
                                    "liabilities_reconciled": False}, **args)
         with self.assertRaises(PayrollError):
             prepare_form_941_2026(summary, **{**args, "taxable_wage_source_ids": {}})
+
+    def test_2026_form_944_draft_calculates_annual_tax_and_monthly_liability(self):
+        summary = {
+            "period_start": "2026-01-01", "period_end": "2026-12-31",
+            "source_coverage_complete": True, "breakdown_complete": True,
+            "liabilities_reconciled": True, "gross_wages": "50000.00",
+            "employee_withholdings": {"federal_income_tax": "1000.00"},
+            "source_ids": ("annual-payroll", "liability-ledger"),
+        }
+        monthly = ("600.00",) * 11 + ("611.01",)
+        draft = prepare_form_944_2026(
+            summary, filing_requirement_confirmed=True,
+            social_security_wages="40000.00", social_security_tips="1000.00",
+            medicare_wages="42000.00", additional_medicare_wages="1000.00",
+            taxable_wage_source_ids={key: (key + "-source",) for key in (
+                "social_security_wages", "social_security_tips", "medicare_wages",
+                "additional_medicare_wages")},
+            adjustments="0.01", adjustment_source_ids=("adjustment-source",),
+            research_credit="100.00", research_credit_source_ids=("credit-source",),
+            deposits="7000.00", deposit_source_ids=("deposit-source",),
+            monthly_liabilities=monthly)
+        self.assertEqual(draft["lines"]["4a_tax"], "4960.00")
+        self.assertEqual(draft["lines"]["4b_tax"], "124.00")
+        self.assertEqual(draft["lines"]["4c_tax"], "1218.00")
+        self.assertEqual(draft["lines"]["4d_tax"], "9.00")
+        self.assertEqual(draft["lines"]["4e"], "6311.00")
+        self.assertEqual(draft["lines"]["7"], "7311.01")
+        self.assertEqual(draft["lines"]["9"], "7211.01")
+        self.assertEqual(draft["lines"]["11"], "211.01")
+        self.assertEqual(draft["lines"]["13m"], "7211.01")
+        self.assertFalse(draft["complete_form"])
+        self.assertEqual(len(draft["sha256"]), 64)
+
+    def test_form_944_rejects_unconfirmed_filing_and_bad_monthly_liabilities(self):
+        summary = {
+            "period_start": "2026-01-01", "period_end": "2026-12-31",
+            "source_coverage_complete": True, "breakdown_complete": True,
+            "liabilities_reconciled": True, "gross_wages": "100.00",
+            "employee_withholdings": {"federal_income_tax": "0.00"},
+            "source_ids": ("annual-payroll",),
+        }
+        args = dict(
+            social_security_wages="100.00", social_security_tips="0.00",
+            medicare_wages="100.00", additional_medicare_wages="0.00",
+            taxable_wage_source_ids={key: (key + "-source",) for key in (
+                "social_security_wages", "social_security_tips", "medicare_wages",
+                "additional_medicare_wages")},
+            adjustments="0.00", adjustment_source_ids=("adjustment-source",),
+            research_credit="0.00", research_credit_source_ids=("credit-source",),
+            deposits="0.00", deposit_source_ids=("deposit-source",),
+        )
+        with self.assertRaises(PayrollError):
+            prepare_form_944_2026(summary, filing_requirement_confirmed=False, **args)
+        with self.assertRaises(PayrollError):
+            prepare_form_944_2026(
+                summary, filing_requirement_confirmed=True,
+                monthly_liabilities=("1.00",) * 12, **args)
 
     def test_payroll_period_summary_retains_period_wages_withholding_and_liability_sources(self):
         calculator = PayrollCalculator()
