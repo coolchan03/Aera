@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 sales-tax filing-period summary
+
+Sales-tax calculations can now be retained as immutable, source-linked activity only when the calculated result matches the latest registered effective rule and its date matches a monthly, quarterly, or annual filing period. Jurisdiction summaries separate taxable/exempt sales, marketplace taxable sales and assessed tax, non-marketplace sales tax due, and use-tax base/due; calculations retain transaction and rate-source lineage. This prepares a filing-period schedule but does not establish authoritative jurisdiction coverage, calculate all state return line items, or e-file/pay returns. Focused sales-tax verification passes **19 tests**; full discovery verification passes **634 tests with one native GnuCash acceptance check skipped**. The generated GnuCash evidence remains preserved and uncommitted.
+
 ## 2026-12-09 overhead allocation journal commands
 
 Completed overhead allocation and reversal runs can now create deterministic, balanced `PostingCommand` journals from explicit pool/target account mappings. Both normal allocation and reversal commands pass Aera's posting validator in regression fixtures and retain the allocation driver and reviewed source lineage in split memos. Journal publication still requires explicit user approval through the ordinary company posting service, and allocation drivers are not yet sourced automatically from project, time, item, or customer activity. Focused planning verification passes **9 tests**; full discovery verification passes **631 tests with one native GnuCash acceptance check skipped**. The generated toolchain evidence remains preserved and uncommitted.

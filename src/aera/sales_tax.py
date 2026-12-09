@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import re
+from types import MappingProxyType
 
 
 class TaxRuleError(ValueError):
@@ -45,6 +47,7 @@ class TaxResult:
     exemption_reason: str | None
     tax_type: str = "sales"
     source_id: str | None = None
+    calculated_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,21 @@ class TaxFiling:
     corrects_source_id: str | None = None
 
 
+@dataclass(frozen=True)
+class TaxActivity:
+    activity_id: str
+    jurisdiction: str
+    period: str
+    tax_type: str
+    taxable_amount: str
+    tax: str
+    exemption_reason: str | None
+    marketplace: bool
+    rule_id: str
+    rule_source_id: str | None
+    source_id: str
+
+
 class SalesTaxBook:
     def __init__(self):
         self._rules = {}
@@ -66,6 +84,8 @@ class SalesTaxBook:
         self._nexus = {}
         self._sources = set()
         self._filing_history = {}
+        self._activities = {}
+        self._activity_sources = set()
 
     @property
     def filings(self):
@@ -80,6 +100,107 @@ class SalesTaxBook:
     def nexus(self):
         return tuple(record for jurisdiction in sorted(self._nexus)
                      for record in self._nexus[jurisdiction])
+
+    @property
+    def activities(self):
+        return tuple(self._activities[key] for key in sorted(self._activities))
+
+    def record_activity(self, activity_id, period, result, source_id, *, marketplace=False):
+        values = (activity_id, period, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise TaxRuleError("Tax activity, period, and source IDs are required.")
+        if type(marketplace) is not bool:
+            raise TaxRuleError("Marketplace status must be an explicit boolean.")
+        if not isinstance(result, TaxResult):
+            raise TaxRuleError("Activity must reference a calculated sales-tax result.")
+        key = activity_id.strip()
+        source_key = source_id.strip()
+        if key in self._activities:
+            raise TaxRuleError("Tax activity ID already exists.")
+        if source_key in self._sources or source_key in self._activity_sources:
+            raise TaxRuleError("Tax activity source ID was already recorded.")
+        if result.tax_type not in {"sales", "use"}:
+            raise TaxRuleError("Tax result type is unsupported.")
+        if marketplace and result.tax_type != "sales":
+            raise TaxRuleError("Marketplace treatment applies only to sales-tax activity.")
+        jurisdiction = result.jurisdiction.strip() if isinstance(result.jurisdiction, str) else ""
+        if not isinstance(result.calculated_on, date):
+            raise TaxRuleError("Tax activity must retain its calculation date.")
+        period_key = period.strip()
+        if re.fullmatch(r"\d{4}-\d{2}", period_key):
+            year, month = (int(piece) for piece in period_key.split("-"))
+            if not 1 <= month <= 12 or (result.calculated_on.year, result.calculated_on.month) != (year, month):
+                raise TaxRuleError("Tax activity date does not match the monthly filing period.")
+        elif match := re.fullmatch(r"(\d{4})-Q([1-4])", period_key):
+            quarter = (result.calculated_on.month - 1) // 3 + 1
+            if (result.calculated_on.year, quarter) != (int(match.group(1)), int(match.group(2))):
+                raise TaxRuleError("Tax activity date does not match the quarterly filing period.")
+        elif re.fullmatch(r"\d{4}", period_key):
+            if result.calculated_on.year != int(period_key):
+                raise TaxRuleError("Tax activity date does not match the annual filing period.")
+        else:
+            raise TaxRuleError("Filing period must use YYYY-MM, YYYY-Qn, or YYYY format.")
+        rules = [rule for rule in self._rules.get(jurisdiction, ()) if rule.rule_id == result.rule_id]
+        if not rules or rules[-1].source_id != result.source_id:
+            raise TaxRuleError("Tax calculation must reference an evidenced rule registered in this book.")
+        effective_rules = [rule for rule in self._rules.get(jurisdiction, ())
+                           if rule.effective_on <= result.calculated_on]
+        if not effective_rules or effective_rules[-1] != rules[-1]:
+            raise TaxRuleError("Tax activity must use the latest rule effective on its calculation date.")
+        taxable = _decimal(result.taxable_amount, "Taxable amount")
+        tax_amount = _decimal(result.tax, "Tax amount")
+        if taxable.quantize(Decimal("0.01")) != taxable:
+            raise TaxRuleError("Tax activity amount must use cent precision.")
+        if result.exemption_reason is not None and (
+                not isinstance(result.exemption_reason, str) or not result.exemption_reason.strip()):
+            raise TaxRuleError("Tax exemption reason must be nonempty when supplied.")
+        expected_tax = (Decimal("0") if result.exemption_reason else
+                        taxable * Decimal(rules[-1].rate_percent) / Decimal("100"))
+        expected_tax = expected_tax.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if tax_amount != expected_tax:
+            raise TaxRuleError("Tax result amount does not reconcile to its registered rule.")
+        activity = TaxActivity(
+            key, jurisdiction, period.strip(), result.tax_type,
+            format(taxable, "f"), format(tax_amount, "f"),
+            result.exemption_reason, marketplace, result.rule_id,
+            result.source_id, source_key)
+        self._activities[key] = activity
+        self._activity_sources.add(source_key)
+        self._sources.add(source_key)
+        return activity
+
+    def filing_summary(self, jurisdiction, period):
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():
+            raise TaxRuleError("Filing jurisdiction and period are required.")
+        jurisdiction_key, period_key = jurisdiction.strip(), period.strip()
+        rows = [item for item in self._activities.values()
+                if item.jurisdiction == jurisdiction_key and item.period == period_key]
+        sums = {name: Decimal("0") for name in (
+            "taxable_sales", "exempt_sales", "marketplace_taxable_sales",
+            "sales_tax_due", "marketplace_tax_assessed", "use_tax_base", "use_tax_due")}
+        for row in rows:
+            base, tax = Decimal(row.taxable_amount), Decimal(row.tax)
+            if row.tax_type == "use":
+                sums["use_tax_base"] += base
+                sums["use_tax_due"] += tax
+            else:
+                sums["taxable_sales" if row.exemption_reason is None else "exempt_sales"] += base
+                if row.marketplace:
+                    sums["marketplace_taxable_sales"] += base
+                    sums["marketplace_tax_assessed"] += tax
+                else:
+                    sums["sales_tax_due"] += tax
+        formatted = {key: format(value.quantize(Decimal("0.01")), ".2f")
+                     for key, value in sums.items()}
+        formatted["total_tax_due"] = format(
+            sums["sales_tax_due"] + sums["use_tax_due"], ".2f")
+        formatted.update({"jurisdiction": jurisdiction_key, "period": period_key,
+                          "activity_count": len(rows),
+                          "source_ids": tuple(sorted({source for row in rows
+                                                      for source in (row.source_id, row.rule_source_id)
+                                                      if source is not None})),
+                          "activity_ids": tuple(sorted(row.activity_id for row in rows))})
+        return MappingProxyType(formatted)
 
     def add_nexus(self, jurisdiction, effective_on, source_id):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(effective_on, date):
@@ -149,7 +270,7 @@ class SalesTaxBook:
         tax = Decimal("0") if exemption_reason else (amount * _decimal(rule.rate_percent, "Rate") / Decimal("100"))
         return TaxResult(format(amount, "f"), format(tax.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f"),
                          rule.jurisdiction, rule.rule_id, exemption_reason.strip() if exemption_reason else None,
-                         tax_type, rule.source_id)
+                         tax_type, rule.source_id, on_date)
 
     def record_filing(self, jurisdiction, period, liability, payment, filed_on, source_id):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():

@@ -1,10 +1,63 @@
 import unittest
+from dataclasses import replace
 from datetime import date
+from types import MappingProxyType
 
 from aera.sales_tax import SalesTaxBook, TaxRuleError
 
 
 class SalesTaxTests(unittest.TestCase):
+    def test_source_linked_period_summary_separates_marketplace_sales_and_use_tax(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1), "rule-source")
+        taxable = book.calculate("TX", "100.00", date(2026, 12, 1))
+        exempt = book.calculate("TX", "30.00", date(2026, 12, 2), exemption_reason="resale")
+        marketplace = book.calculate("TX", "200.00", date(2026, 12, 3))
+        use = book.calculate("TX", "40.00", date(2026, 12, 4), tax_type="use")
+        book.record_activity("sale-1", "2026-12", taxable, "invoice-1")
+        book.record_activity("sale-2", "2026-12", exempt, "invoice-2")
+        book.record_activity("sale-3", "2026-12", marketplace, "marketplace-order", marketplace=True)
+        book.record_activity("use-1", "2026-12", use, "use-purchase")
+        report = book.filing_summary("TX", "2026-12")
+        self.assertEqual(report["taxable_sales"], "300.00")
+        self.assertEqual(report["exempt_sales"], "30.00")
+        self.assertEqual(report["marketplace_taxable_sales"], "200.00")
+        self.assertEqual(report["sales_tax_due"], "8.25")
+        self.assertEqual(report["marketplace_tax_assessed"], "16.50")
+        self.assertEqual(report["use_tax_base"], "40.00")
+        self.assertEqual(report["use_tax_due"], "3.30")
+        self.assertEqual(report["total_tax_due"], "11.55")
+        self.assertEqual(report["source_ids"], ("invoice-1", "invoice-2", "marketplace-order",
+                                                  "rule-source", "use-purchase"))
+        self.assertIsInstance(report, MappingProxyType)
+        with self.assertRaises(TypeError):
+            report["total_tax_due"] = "0"
+
+    def test_sales_tax_activity_is_immutable_and_requires_unique_source_identity(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rule", "8.25", date(2026, 1, 1))
+        result = book.calculate("TX", "10.00", date(2026, 1, 2))
+        activity = book.record_activity("activity-1", "2026-01", result, "invoice-1")
+        self.assertEqual(activity.source_id, "invoice-1")
+        with self.assertRaises(TaxRuleError):
+            book.record_activity("activity-2", "2026-01", result, "invoice-1")
+        with self.assertRaises(TaxRuleError):
+            book.record_activity("activity-1", "2026-01", result, "invoice-2")
+        with self.assertRaises(TaxRuleError):
+            book.record_activity("activity-3", "2026-01", result, "invoice-3", marketplace=1)
+        with self.assertRaises(TaxRuleError):
+            book.record_activity("activity-3", "2026-02", result, "invoice-3")
+
+    def test_period_activity_rejects_result_using_a_superseded_effective_rule(self):
+        book = SalesTaxBook()
+        old = book.add_rule("TX", "old", "8.00", date(2026, 1, 1), "rule-old")
+        book.add_rule("TX", "new", "9.00", date(2026, 12, 1), "rule-new")
+        old_result = book.calculate("TX", "100.00", date(2026, 11, 30))
+        forged = replace(old_result, calculated_on=date(2026, 12, 1))
+        self.assertEqual(old.rule_id, "TX:old")
+        with self.assertRaises(TaxRuleError):
+            book.record_activity("sale-1", "2026-12", forged, "invoice-1")
+
     def test_calculates_tax_from_effective_rule_and_rounds_to_cents(self):
         book = SalesTaxBook()
         book.add_rule("TX", "2026-01", "08.250", date(2026, 1, 1))
