@@ -283,6 +283,35 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(receipt.generation, 1)
         self.assertEqual(ArApBook.open(ar_store).ledger_receipts[0]["event_id"], "bill:BILL-COMPANY")
 
+    def test_vendor_payment_routes_through_common_posting_boundary(self):
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        class VendorPaymentEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "ASSET"),
+                    AccountView("b" * 32, identity, "USD", 100, "LIABILITY"),
+                    AccountView("c" * 32, identity, "USD", 100, "EXPENSE"),
+                ))
+        self.path = Path(self.folder.name) / "VendorPaymentWorkflow.aera"
+        self.service = CompanyService(VendorPaymentEngine())
+        self.store = self.service.create(self.path, name="Synthetic vendor payment")
+        ar_folder = TemporaryDirectory()
+        self.addCleanup(ar_folder.cleanup)
+        ar_store = SQLiteArApStore(f"{ar_folder.name}/ar.sqlite")
+        ar = ArApBook(store=ar_store, create=True)
+        ar.create_document("bill", "BILL-VENDOR-PAY", "vendor-1", "50.00")
+        ar.receive_payment("BILL-VENDOR-PAY", "20.00", "vendor-payment-source", fee="1.00")
+        receipt = self.service.post_vendor_payment(
+            self.path, ar, "BILL-VENDOR-PAY", "vendor-payment-source",
+            command_id=str(uuid4()), posted_on="2026-11-30", bank_account_id="a" * 32,
+            payables_account_id="b" * 32, fee_expense_account_id="c" * 32,
+            expected_generation=0, actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 1)
+        self.assertEqual(ArApBook.open(ar_store).ledger_receipts[0]["event_type"], "vendor_payment")
+
     def test_retry_survives_stale_generation_and_period_close(self):
         receipt = self.post()
         self.store.close_period(date(2026, 11, 30), actor="closer", expected_generation=1)

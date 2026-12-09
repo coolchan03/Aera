@@ -248,6 +248,19 @@ class ArApTests(unittest.TestCase):
         self.assertEqual([(item.account_id, item.value) for item in command.splits], [
             (expense, "125.50"), (payable, "-125.50")])
 
+    def test_vendor_payment_posting_command_reduces_payables_and_reconciles_bank_fee(self):
+        book = ArApBook()
+        book.add_document("bill", "BILL-PAYMENT", "vendor-1", "125.50")
+        book.apply_payment("BILL-PAYMENT", "25.50", "vendor-receipt", fee="1.00")
+        bank, payable, fees = (str(uuid4()) for _ in range(3))
+        command = book.vendor_payment_posting_command(
+            "BILL-PAYMENT", "vendor-receipt", command_id=str(uuid4()),
+            company_id=str(uuid4()), posted_on="2026-12-01", currency="USD",
+            bank_account_id=bank, payables_account_id=payable,
+            fee_expense_account_id=fees)
+        self.assertEqual([(item.account_id, item.value) for item in command.splits], [
+            (bank, "-26.50"), (payable, "25.50"), (fees, "1.00")])
+
     def test_customer_payment_posting_requires_fee_account_when_fee_is_nonzero(self):
         book = ArApBook()
         book.add_document("invoice", "INV-PAYMENT-FEE", "customer-1", "100.00")

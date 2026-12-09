@@ -7,7 +7,7 @@ Added optional `SQLiteArApStore` persistence for AR/AP documents, itemized tax i
 
 Added `CompanyService.post_invoice` for balanced receivable/revenue/tax-liability journals and `post_customer_payment` for net bank cash, receivable reduction, and processor fees. Both route through standard approval, permission, validation, generation, native posting, and company receipt handling. The durable AR/AP book retains the matching command and native transaction receipt, and the receipt record survives reopening; same-command invoice retry returns the original receipt. Reversed settlement balances now also reopen correctly. Full discovery passes **784 tests with one native GnuCash acceptance test skipped**. This remains two coordinated stores, not crash-atomic across the company and AR/AP databases; native GnuCash execution remains gated by the documented environment failure.
 
-Extended the same posting route to vendor bills: a saved bill now produces an expense debit/payables credit and the native company receipt is retained in durable AR/AP lineage. Vendor payments and bill-line expense allocation remain separate follow-up work. Full discovery passes **786 tests with one native GnuCash acceptance test skipped**.
+Extended the same posting route to vendor bills: a saved bill now produces an expense debit/payables credit and the native company receipt is retained in durable AR/AP lineage. Vendor payments debit payables, credit cash for the settlement plus paid processor fees, and debit fee expense; their receipts also survive restart. Bill-line expense allocation remains open. Full discovery passes **788 tests with one native GnuCash acceptance test skipped**.
 
 ## 2026-12-09 taxed-invoice journal preparation
 

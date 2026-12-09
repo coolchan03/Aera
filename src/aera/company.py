@@ -274,6 +274,33 @@ class CompanyService:
             event_type="bill", document_id=bill_id)
         return receipt
 
+    def post_vendor_payment(self, path, ar_book, bill_id, settlement_source_id, *,
+                            command_id, posted_on, bank_account_id, payables_account_id,
+                            fee_expense_account_id=None, expected_generation, actor,
+                            approved=False, encryption_password=None, permissions=None):
+        """Post a vendor settlement through the company journal boundary."""
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("Vendor payment posting requires an AR/AP book.")
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
+        command = ar_book.vendor_payment_posting_command(
+            bill_id, settlement_source_id, command_id=command_id,
+            company_id=snapshot.metadata["company_id"], posted_on=posted_on,
+            currency=snapshot.metadata["currency"], bank_account_id=bank_account_id,
+            payables_account_id=payables_account_id,
+            fee_expense_account_id=fee_expense_account_id)
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        ar_book.record_ledger_receipt(
+            f"vendor-payment:{settlement_source_id}", command, receipt,
+            request_hash=validated.request_hash, event_type="vendor_payment",
+            payment_id=settlement_source_id)
+        return receipt
+
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None, encryption_password=None, permissions=None):
         _post_authority(approved, actor, expected_generation)

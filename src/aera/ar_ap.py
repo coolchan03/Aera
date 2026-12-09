@@ -371,15 +371,20 @@ class ArApBook:
                 not isinstance(request_hash, str) or len(request_hash) != 64 or
                 type(receipt.generation) is not int or receipt.generation < 1 or
                 command.command_id != receipt.command_id or
-                not isinstance(event_type, str) or event_type not in {"invoice", "bill", "customer_payment"}):
+                not isinstance(event_type, str) or event_type not in {
+                    "invoice", "bill", "customer_payment", "vendor_payment"}):
             raise DocumentError("A matching, successful ledger posting receipt is required.")
         event_key = event_id.strip()
         if event_type in {"invoice", "bill"}:
             expected_kind = event_type
             if document_id not in self._documents or self._documents[document_id].kind != expected_kind:
                 raise DocumentError(f"Ledger {event_type} receipt must reference a saved {event_type}.")
-        elif payment_id not in self._payment_allocations:
+        elif event_type == "customer_payment" and payment_id not in self._payment_allocations:
             raise DocumentError("Ledger payment receipt must reference a saved customer payment.")
+        elif event_type == "vendor_payment" and not any(
+                source == payment_id and self._settlement_types.get(source) in {"payment", "deposit"}
+                for _, source, _ in self._payments):
+            raise DocumentError("Ledger payment receipt must reference a saved vendor settlement.")
         record = {"event_id": event_key, "event_type": event_type,
                   "document_id": document_id, "payment_id": payment_id,
                   "command_id": receipt.command_id, "generation": receipt.generation,
@@ -725,6 +730,47 @@ class ArApBook:
                         f"Vendor bill {document.document_id} expense"),
              SplitInput(payable, format(-Decimal(document.original_amount), ".2f"),
                         f"Vendor bill {document.document_id} payable")))
+
+    def vendor_payment_posting_command(self, bill_id, settlement_source_id, *, command_id,
+                                       company_id, posted_on, currency, bank_account_id,
+                                       payables_account_id, fee_expense_account_id=None):
+        """Build a vendor payment journal from an applied bill settlement."""
+        bill_key = bill_id.strip() if isinstance(bill_id, str) else ""
+        source_key = settlement_source_id.strip() if isinstance(settlement_source_id, str) else ""
+        document = self._documents.get(bill_key)
+        settlement = next((item for item in self._payments if item[0] == bill_key and
+                           item[1] == source_key), None)
+        if (document is None or document.kind != "bill" or settlement is None or
+                self._settlement_types.get(source_key) not in {"payment", "deposit"}):
+            raise DocumentError("A saved vendor bill payment is required for journal preparation.")
+        if any(not isinstance(value, str) or not value.strip() for value in
+               (command_id, company_id, posted_on, currency, bank_account_id, payables_account_id)):
+            raise DocumentError("Command, company, date, currency, bank, and payable accounts are required.")
+        try:
+            if date.fromisoformat(posted_on).isoformat() != posted_on:
+                raise ValueError
+        except ValueError as error:
+            raise DocumentError("Posting date must use canonical YYYY-MM-DD format.") from error
+        bank, payable = bank_account_id.strip(), payables_account_id.strip()
+        amount, fee = Decimal(settlement[2]), self._fees[source_key]
+        if fee > 0 and (not isinstance(fee_expense_account_id, str) or
+                        not fee_expense_account_id.strip()):
+            raise DocumentError("A processor-fee expense account is required when fees were charged.")
+        fee_account = fee_expense_account_id.strip() if fee > 0 else None
+        accounts = {bank, payable}
+        if fee_account is not None:
+            accounts.add(fee_account)
+        if len(accounts) != (3 if fee > 0 else 2):
+            raise DocumentError("Bank, payable, and fee-expense accounts must be distinct.")
+        splits = [SplitInput(bank, format(-(amount + fee), ".2f"),
+                             f"Vendor payment {source_key} cash including fee"),
+                  SplitInput(payable, format(amount, ".2f"),
+                             f"Vendor payment {source_key} payable reduction")]
+        if fee > 0:
+            splits.append(SplitInput(fee_account, format(fee, ".2f"),
+                                     f"Vendor payment {source_key} processor fee"))
+        return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
+                              currency.strip(), f"Vendor payment {source_key}", tuple(splits))
 
     def add_documents(self, documents):
         if not isinstance(documents, (tuple, list)) or not documents:
