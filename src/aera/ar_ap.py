@@ -57,6 +57,8 @@ class Document:
     posting_required: bool
     due_date: date | None = None
     source_id: str | None = None
+    project_id: str | None = None
+    cost_code: str | None = None
 
 
 class ArApBook:
@@ -107,7 +109,8 @@ class ArApBook:
                    and (kind is None or document.kind == kind_key))
         return tuple(Document(document.kind, document.document_id, document.counterparty_id,
                               document.original_amount, document.balance, document.status,
-                              document.posting_required, document.due_date, document.source_id)
+                              document.posting_required, document.due_date, document.source_id,
+                              document.project_id, document.cost_code)
                      for document in sorted(records, key=lambda item: item.document_id))
 
     def document_snapshot(self, document_id):
@@ -117,9 +120,11 @@ class ArApBook:
             raise DocumentError("Document was not found.")
         return Document(document.kind, document.document_id, document.counterparty_id,
                         document.original_amount, document.balance, document.status,
-                        document.posting_required, document.due_date, document.source_id)
+                        document.posting_required, document.due_date, document.source_id,
+                        document.project_id, document.cost_code)
 
-    def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None, source_id=None):
+    def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None, source_id=None,
+                     project_id=None, cost_code=None):
         kind_key = kind.strip() if isinstance(kind, str) else kind
         if kind_key not in self._KINDS:
             raise DocumentError("Unsupported AR/AP document kind.")
@@ -134,6 +139,14 @@ class ArApBook:
         value = _amount(amount, "Document amount")
         if due_date is not None and not isinstance(due_date, date):
             raise DocumentError("Due date must be a date.")
+        if project_id is not None and (not isinstance(project_id, str) or not project_id.strip()):
+            raise DocumentError("Project ID must be a nonempty string.")
+        if cost_code is not None and (not isinstance(cost_code, str) or not cost_code.strip()):
+            raise DocumentError("Cost code must be a nonempty string.")
+        if (project_id is None) != (cost_code is None):
+            raise DocumentError("Project and cost code must be assigned together.")
+        if project_id is not None and kind_key not in {"purchase_order", "bill"}:
+            raise DocumentError("Only purchase orders and bills can carry job-cost dimensions.")
         source_key = None
         if source_id is not None:
             if not isinstance(source_id, str) or not source_id.strip():
@@ -143,7 +156,9 @@ class ArApBook:
                 raise DocumentError("Document source ID was already applied.")
         posting_required = kind_key not in {"estimate", "purchase_order"}
         document = Document(kind_key, document_key, counterparty_key, _format(value),
-                            _format(value), "open", posting_required, due_date, source_key)
+                            _format(value), "open", posting_required, due_date, source_key,
+                            project_id.strip() if project_id is not None else None,
+                            cost_code.strip() if cost_code is not None else None)
         self._documents[document_key] = document
         if source_key is not None:
             self._source_ids.add(source_key)
@@ -159,13 +174,16 @@ class ArApBook:
             for values in documents:
                 if not isinstance(values, dict):
                     raise DocumentError("Batch documents must be objects.")
-                allowed = {"kind", "document_id", "counterparty_id", "amount", "due_date", "source_id"}
+                allowed = {"kind", "document_id", "counterparty_id", "amount", "due_date", "source_id",
+                           "project_id", "cost_code"}
                 if set(values) - allowed:
                     raise DocumentError("Batch document fields are invalid.")
                 created.append(self.add_document(values["kind"], values["document_id"],
                                                  values["counterparty_id"], values["amount"],
                                                  due_date=values.get("due_date"),
-                                                 source_id=values.get("source_id")))
+                                                 source_id=values.get("source_id"),
+                                                 project_id=values.get("project_id"),
+                                                 cost_code=values.get("cost_code")))
         except Exception:
             self._documents = original
             self._source_ids = original_sources
@@ -280,7 +298,8 @@ class ArApBook:
         original_documents = {
             key: Document(document.kind, document.document_id, document.counterparty_id,
                           document.original_amount, document.balance, document.status,
-                          document.posting_required, document.due_date, document.source_id)
+                          document.posting_required, document.due_date, document.source_id,
+                          document.project_id, document.cost_code)
             for key, document in self._documents.items()
         }
         original_payments = list(self._payments)

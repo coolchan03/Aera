@@ -311,6 +311,27 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(tuple(item["type"] for item in book.settlements), ("deposit", "refund"))
         self.assertEqual(book.settlements[1]["fee"], "1.25")
 
+    def test_purchase_order_job_dimensions_survive_batch_and_snapshot_reads(self):
+        book = ArApBook()
+        book.add_documents(({
+            "kind": "purchase_order", "document_id": "PO-JOB", "counterparty_id": "vendor-1",
+            "amount": "250.00", "source_id": "po-source", "project_id": "job-1",
+            "cost_code": "materials",
+        },))
+
+        self.assertEqual(book.document_snapshot("PO-JOB").project_id, "job-1")
+        self.assertEqual(book.document_snapshot("PO-JOB").cost_code, "materials")
+        self.assertEqual(book.documents(kind="purchase_order")[0].project_id, "job-1")
+
+    def test_job_dimensions_require_a_supported_document_and_both_values(self):
+        book = ArApBook()
+        with self.assertRaises(DocumentError):
+            book.add_document("invoice", "INV-JOB", "customer-1", "10.00",
+                              project_id="job-1", cost_code="labor")
+        with self.assertRaises(DocumentError):
+            book.add_document("purchase_order", "PO-INCOMPLETE", "vendor-1", "10.00",
+                              project_id="job-1")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 
 from .reports import SourcePosting
+from .ar_ap import DocumentError
 
 
 class JobCostingError(ValueError):
@@ -101,6 +102,20 @@ class JobCostBook:
         return MappingProxyType({"commitment_id": key, "job_id": job_key,
                                  "cost_code": code, "amount": _format(value),
                                  "source_id": source, "committed_on": committed_on.isoformat()})
+
+    def record_purchase_order(self, ar_ap_book, document_id, *, committed_on):
+        if not callable(getattr(ar_ap_book, "document_snapshot", None)):
+            raise JobCostingError("A/R and A/P document book is required.")
+        try:
+            order = ar_ap_book.document_snapshot(document_id)
+        except DocumentError as error:
+            raise JobCostingError("Purchase order document could not be loaded.") from error
+        if (order.kind != "purchase_order" or not order.project_id or not order.cost_code or
+                not order.source_id):
+            raise JobCostingError("Purchase order must have source, job, and cost-code assignments.")
+        return self.record_commitment(order.document_id, order.project_id, order.cost_code,
+                                      order.original_amount, order.source_id,
+                                      committed_on=committed_on)
 
     def apply_commitment(self, commitment_id, amount, source_id, *, billed_on):
         key = commitment_id.strip() if isinstance(commitment_id, str) else commitment_id

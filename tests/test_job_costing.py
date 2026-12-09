@@ -136,3 +136,29 @@ class JobCostingTests(unittest.TestCase):
             book.record_cost_budget("job-1", "labor", "21", "budget-2")
         with self.assertRaises(JobCostingError):
             book.record_cost_budget("job-1", "labor", "10", "budget-1")
+    def test_purchase_order_record_can_create_a_job_commitment(self):
+        from aera.ar_ap import ArApBook
+
+        ap = ArApBook()
+        order = ap.add_document("purchase_order", "PO-1", "vendor-1", "250.00",
+                                source_id="po-source-1", project_id="job-1",
+                                cost_code="materials")
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1000", "600", "estimate-1")
+        book.record_purchase_order(ap, order.document_id, committed_on=date(2026, 2, 1))
+
+        summary = book.summarize("job-1", (), basis="accrual", period_start=date(2026, 2, 1),
+                                 period_end=date(2026, 2, 28))
+        self.assertEqual(summary["open_commitment_total"], "250.00")
+        self.assertEqual(summary["open_commitments_by_code"], {"materials": "250.00"})
+        self.assertEqual(summary["commitment_source_ids"], ("po-source-1",))
+
+    def test_job_purchase_order_link_rejects_unassigned_or_nonpurchase_documents(self):
+        from aera.ar_ap import ArApBook
+
+        ap = ArApBook()
+        ap.add_document("purchase_order", "PO-1", "vendor-1", "250.00", source_id="po-source-1")
+        book = JobCostBook()
+        book.define_job("job-1", "customer-1", "1000", "600", "estimate-1")
+        with self.assertRaises(JobCostingError):
+            book.record_purchase_order(ap, "PO-1", committed_on=date(2026, 2, 1))
