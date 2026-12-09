@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 source-linked statement completeness
+
+Statement checks can now reference an imported statement source, account ID and inclusive period. Only activity rows in that period are summed; the check retains source/row hashes and exact balances in the optional SQLite import store, rejects changed results under the same check identity, and revalidates the arithmetic and period on restart. The import suite passes **51 tests** and full discovery passes **746 tests with one native GnuCash acceptance check skipped**. This advances M06.03 partially; statement-document extraction, full native reconciliation and M06 acceptance remain open.
+
 ## 2026-12-09 cross-instance import duplicate and conflict checks
 
 `SQLiteImportBatchStore` now classifies a stale inbox's attempted write inside a SQLite `BEGIN IMMEDIATE` transaction. Separate open inboxes importing the same source resolve to one review batch plus a duplicate result; changed content under the same source identity resolves to conflict, with neither duplicate nor conflict persisted as a second review batch. Focused import tests pass **50 tests** and full discovery passes **745 tests with one native GnuCash acceptance check skipped**. This is shared-store transaction protection, not the authenticated server and multiuser acceptance gate.

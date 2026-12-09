@@ -157,6 +157,8 @@ class SQLiteImportBatchStore:
                                        "(source_hash TEXT NOT NULL, reversal_id TEXT NOT NULL, row_hash TEXT NOT NULL, "
                                        "payload_hash TEXT NOT NULL, payload TEXT NOT NULL, "
                                        "PRIMARY KEY(source_hash, reversal_id, row_hash))")
+                    connection.execute("CREATE TABLE IF NOT EXISTS import_statement_checks "
+                                       "(check_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
         except (OSError, sqlite3.Error) as error:
             raise ValueError("Durable import-batch storage could not be opened.") from error
 
@@ -184,6 +186,7 @@ class SQLiteImportBatchStore:
                 postings = connection.execute("SELECT source_hash, row_hash, payload_hash, payload FROM import_postings ORDER BY rowid").fetchall()
                 reversals = connection.execute("SELECT source_hash, payload_hash, payload FROM import_reversals ORDER BY rowid").fetchall()
                 reversal_receipts = connection.execute("SELECT source_hash, reversal_id, row_hash, payload_hash, payload FROM import_reversal_receipts ORDER BY rowid").fetchall()
+                statement_checks = connection.execute("SELECT check_id, payload_hash, payload FROM import_statement_checks ORDER BY rowid").fetchall()
             restored = []
             for source_hash, digest, payload in batches:
                 raw = json.loads(payload)
@@ -299,9 +302,47 @@ class SQLiteImportBatchStore:
                     for row_hash in restored_reversal_rows[(record["source_hash"], record["reversal_id"])])
                    for record in restored_reversals):
                 raise ValueError("Completed durable import reversal has missing receipts.")
+            restored_statement_checks = []
+            batch_by_source = {batch.source.content_hash: batch for batch in restored}
+            for check_id, digest, payload in statement_checks:
+                raw = json.loads(payload)
+                expected_check_id = content_hash({
+                    "source_hash": raw.get("source_hash"),
+                    "statement_source_hash": raw.get("statement_source_hash"),
+                    "account_id": raw.get("account_id"),
+                    "period_start": raw.get("period_start"),
+                    "period_end": raw.get("period_end")})
+                if (content_hash(raw) != digest or raw["check_id"] != check_id or
+                        raw["source_hash"] not in valid_sources or
+                        raw["statement_source_hash"] not in valid_sources or
+                        expected_check_id != check_id or
+                        any((raw["source_hash"], row_hash) not in valid_rows
+                            for row_hash in raw["row_hashes"])):
+                    raise ValueError("Durable import statement check failed its integrity check.")
+                period_start = date.fromisoformat(raw["period_start"])
+                period_end = date.fromisoformat(raw["period_end"])
+                activity = batch_by_source[raw["source_hash"]]
+                rows_by_hash = {row.row_hash: row for row in activity.rows}
+                selected_rows = [rows_by_hash[row_hash] for row_hash in raw["row_hashes"]]
+                if any(not period_start <= date.fromisoformat(row.values["date"].strip()) <= period_end
+                       for row in selected_rows):
+                    raise ValueError("Durable statement check includes activity outside its period.")
+                try:
+                    imported = sum((Decimal(row.values["amount"]) for row in selected_rows), Decimal("0"))
+                    expected = Decimal(raw["ending_balance"]) - Decimal(raw["beginning_balance"])
+                    difference = imported - expected
+                    if (not imported.is_finite() or not expected.is_finite() or
+                            raw["imported_change"] != format(imported, "f") or
+                            raw["expected_change"] != format(expected, "f") or
+                            raw["difference"] != format(difference, "f") or
+                            raw["status"] != ("tied" if difference == 0 else "discrepancy")):
+                        raise ValueError("Durable statement check does not reconcile to its imported rows.")
+                except (InvalidOperation, KeyError, ValueError) as error:
+                    raise ValueError("Durable statement check contains invalid accounting values.") from error
+                restored_statement_checks.append(raw)
             return (restored, restored_decisions, restored_matches, restored_postings,
                     restored_reversals, restored_reversal_rows, restored_reversal_receipts,
-                    reversed_sources)
+                    reversed_sources, restored_statement_checks)
         except ValueError:
             raise
         except (sqlite3.Error, json.JSONDecodeError, KeyError, TypeError) as error:
@@ -452,6 +493,26 @@ class SQLiteImportBatchStore:
         except (sqlite3.Error, json.JSONDecodeError, KeyError) as error:
             raise ValueError("Import reversal completion could not be saved.") from error
 
+    def save_statement_check(self, record):
+        raw = dict(record)
+        raw["row_hashes"] = list(raw["row_hashes"])
+        payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    prior = connection.execute("SELECT payload FROM import_statement_checks WHERE check_id = ?",
+                                               (raw["check_id"],)).fetchone()
+                    if prior is not None:
+                        if json.loads(prior[0]) != raw:
+                            raise ValueError("Statement source, balances, or imported activity changed for this check.")
+                        return
+                    connection.execute("INSERT INTO import_statement_checks VALUES (?, ?, ?)",
+                                       (raw["check_id"], content_hash(raw), payload))
+        except ValueError:
+            raise
+        except sqlite3.Error as error:
+            raise ValueError("Statement completeness evidence could not be saved.") from error
+
 
 class ImportInbox:
     def __init__(self, *, mapping_store=None, batch_store=None):
@@ -463,7 +524,8 @@ class ImportInbox:
         self._batch_store = batch_store
         (self._batches, self._decisions, self._match_reviews, restored_postings,
          self._reversals, self._reversal_row_hashes, self._reversal_posting_receipts,
-         self._reversed_sources) = batch_store.load() if batch_store else ([], [], {}, {}, [], {}, {}, set())
+         self._reversed_sources, restored_statement_checks) = (
+            batch_store.load() if batch_store else ([], [], {}, {}, [], {}, {}, set(), []))
         self._source_hashes = {batch.source.content_hash for batch in self._batches
                                if batch.status is ImportStatus.REVIEW}
         self._mappings = mapping_store.load() if mapping_store is not None else {}
@@ -472,6 +534,7 @@ class ImportInbox:
                                     if record["selected_id"] is not None}
         self._posting_receipts = {key: value[1] for key, value in restored_postings.items()}
         self._posting_commands = {key: value[0] for key, value in restored_postings.items()}
+        self._statement_checks = {item["check_id"]: item for item in restored_statement_checks}
 
     def _existing_source_status(self, source):
         if source.content_hash in self._source_hashes:
@@ -519,6 +582,11 @@ class ImportInbox:
     def match_reviews(self):
         return tuple(MappingProxyType(dict(self._match_reviews[key]))
                      for key in sorted(self._match_reviews))
+
+    @property
+    def statement_checks(self):
+        return tuple(MappingProxyType(dict(self._statement_checks[key]))
+                     for key in sorted(self._statement_checks))
 
     def review_row(self, source_hash: str, row_hash: str,
                    action: ImportDecision, actor: str, *, permissions=None, company_id=None) -> RowDecision:
@@ -919,11 +987,38 @@ class ImportInbox:
             batch.original_source_hash or batch.source.content_hash)
         return self._append_batch(mapped_batch)
 
-    def check_statement_completeness(self, source_hash, *, beginning_balance, ending_balance):
-        """Compare imported activity with user-supplied statement balances."""
+    def check_statement_completeness(self, source_hash, *, beginning_balance, ending_balance,
+                                     statement_source_hash=None, account_id=None,
+                                     period_start=None, period_end=None):
+        """Compare activity to balances, optionally retaining source-linked statement evidence."""
         batch = next((item for item in self._batches if item.source.content_hash == source_hash), None)
         if batch is None or batch.status is not ImportStatus.REVIEW or not batch.rows:
             raise ValueError("A nonempty reviewable import batch is required.")
+        metadata = (statement_source_hash, account_id, period_start, period_end)
+        if any(value is not None for value in metadata):
+            if (not all(value is not None for value in metadata) or
+                    not isinstance(account_id, str) or not account_id.strip() or
+                    type(period_start) is not date or type(period_end) is not date or
+                    period_end < period_start):
+                raise ValueError("Statement source, account, and valid period boundaries are required together.")
+            statement_batch = next((item for item in self._batches
+                                    if item.source.content_hash == statement_source_hash), None)
+            if (statement_batch is None or statement_batch.status is not ImportStatus.REVIEW or
+                    statement_source_hash == source_hash):
+                raise ValueError("A separate reviewable statement source must be imported first.")
+            activity_rows = []
+            for row in batch.rows:
+                raw_date = row.values.get("date")
+                if not isinstance(raw_date, str):
+                    raise ValueError("Map every activity row to an ISO date before period reconciliation.")
+                try:
+                    row_date = date.fromisoformat(raw_date.strip())
+                except ValueError as error:
+                    raise ValueError("Activity row date is invalid for statement reconciliation.") from error
+                if period_start <= row_date <= period_end:
+                    activity_rows.append(row)
+        else:
+            activity_rows = list(batch.rows)
         if not isinstance(beginning_balance, str) or not isinstance(ending_balance, str):
             raise ValueError("Statement balances must be exact decimal strings.")
         try:
@@ -934,7 +1029,7 @@ class ImportInbox:
         if not beginning.is_finite() or not ending.is_finite():
             raise ValueError("Statement balances must be finite.")
         imported = Decimal("0")
-        for row in batch.rows:
+        for row in activity_rows:
             amount = row.values.get("amount")
             if not isinstance(amount, str):
                 raise ValueError("Map every imported row to an exact amount before checking completeness.")
@@ -947,7 +1042,7 @@ class ImportInbox:
             imported += value
         expected = ending - beginning
         difference = imported - expected
-        return MappingProxyType({
+        result = {
             "source_hash": batch.source.content_hash,
             "original_source_hash": batch.original_source_hash or batch.source.content_hash,
             "beginning_balance": format(beginning, "f"),
@@ -956,8 +1051,21 @@ class ImportInbox:
             "imported_change": format(imported, "f"),
             "difference": format(difference, "f"),
             "status": "tied" if difference == 0 else "discrepancy",
-            "row_hashes": tuple(row.row_hash for row in batch.rows),
-        })
+            "row_hashes": tuple(row.row_hash for row in activity_rows),
+        }
+        if statement_source_hash is not None:
+            result.update({"statement_source_hash": statement_source_hash,
+                           "account_id": account_id.strip(),
+                           "period_start": period_start.isoformat(),
+                           "period_end": period_end.isoformat()})
+            result["check_id"] = content_hash({
+                "source_hash": source_hash, "statement_source_hash": statement_source_hash,
+                "account_id": account_id.strip(), "period_start": period_start.isoformat(),
+                "period_end": period_end.isoformat()})
+            if self._batch_store is not None:
+                self._batch_store.save_statement_check(result)
+            self._statement_checks[result["check_id"]] = result
+        return MappingProxyType(result)
 
     def match_candidates(self, source_hash, records):
         """Expose exact ledger candidates for each mapped import row without selecting one."""

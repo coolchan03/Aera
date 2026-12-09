@@ -83,6 +83,32 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(result["difference"], "2.75")
         self.assertEqual(result["row_hashes"], (batch.rows[0].row_hash,))
 
+    def test_statement_source_account_period_and_tie_result_survive_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "import-batches.sqlite"
+            inbox = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            activity = inbox.import_csv(
+                "activity.csv",
+                "date,amount\n2026-11-30,100.00\n2026-12-08,-7.25\n2026-12-20,-2.75\n")
+            statement = inbox.import_csv("statement.csv", "period,balance\nDecember,90.00\n")
+
+            check = inbox.check_statement_completeness(
+                activity.source.content_hash, beginning_balance="100.00", ending_balance="90.00",
+                statement_source_hash=statement.source.content_hash, account_id="cash-account",
+                period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
+            restarted = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+
+            self.assertEqual(check["status"], "tied")
+            self.assertEqual(check["row_hashes"], tuple(row.row_hash for row in activity.rows[1:]))
+            self.assertEqual(restarted.statement_checks[0]["check_id"], check["check_id"])
+            self.assertEqual(restarted.statement_checks[0]["statement_source_hash"],
+                             statement.source.content_hash)
+            with self.assertRaises(ValueError):
+                restarted.check_statement_completeness(
+                    activity.source.content_hash, beginning_balance="100.00", ending_balance="91.00",
+                    statement_source_hash=statement.source.content_hash, account_id="cash-account",
+                    period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
+
     def test_saved_column_mapping_survives_import_inbox_restart(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "import-mappings.sqlite"
