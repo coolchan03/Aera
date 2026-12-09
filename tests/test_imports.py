@@ -281,6 +281,16 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(batch.rows[0].values["date"], "2026-12-01")
         self.assertEqual(batch.rows[0].values["amount"], "-4.25")
 
+    def test_xlsx_import_preserves_omitted_blank_columns(self):
+        workbook = BytesIO()
+        with ZipFile(workbook, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c r='A1' t='inlineStr'><is><t>date</t></is></c><c r='B1' t='inlineStr'><is><t>memo</t></is></c><c r='C1' t='inlineStr'><is><t>amount</t></is></c></row><row><c r='A2' t='inlineStr'><is><t>2026-12-01</t></is></c><c r='C2'><v>-4.25</v></c></row></sheetData></worksheet>")
+
+        batch = ImportInbox().import_xlsx("bank.xlsx", workbook.getvalue())
+
+        self.assertEqual(batch.rows[0].values["memo"], "")
+        self.assertEqual(batch.rows[0].values["amount"], "-4.25")
+
     def test_pdf_import_retains_page_rows_for_review(self):
         report = ReportEngine().build(
             (SourcePosting("cash", "ASSET", "100.00", date(2026, 1, 1), "source", "cash"),),

@@ -473,10 +473,22 @@ class ImportInbox:
             raise ValueError("XLSX first worksheet is malformed or missing.") from error
         rows = []
         for row_number, row in enumerate((node for node in sheet.iter() if node.tag.split("}")[-1] == "row"), start=1):
-            values = []
+            cells = {}
+            next_column = 0
             for cell in row:
                 if cell.tag.split("}")[-1] != "c":
                     continue
+                reference = cell.attrib.get("r", "")
+                letters = "".join(character for character in reference if character.isalpha())
+                if letters:
+                    column = 0
+                    for character in letters.upper():
+                        column = column * 26 + ord(character) - ord("A") + 1
+                    column -= 1
+                else:
+                    column = next_column
+                if column < 0 or column >= 16384:
+                    raise ValueError("XLSX cell column is outside worksheet limits.")
                 inline = next((node for node in cell.iter() if node.tag.split("}")[-1] == "t"), None)
                 raw = next((node.text for node in cell if node.tag.split("}")[-1] == "v"), "")
                 if cell.attrib.get("t") == "s":
@@ -486,7 +498,9 @@ class ImportInbox:
                         raise ValueError("XLSX shared string reference is invalid.") from error
                 else:
                     value = inline.text if inline is not None else raw
-                values.append(value or "")
+                cells[column] = value or ""
+                next_column = column + 1
+            values = [cells.get(column, "") for column in range(max(cells, default=-1) + 1)]
             if values:
                 rows.append(values)
         if len(rows) < 2 or not all(rows[0]):
