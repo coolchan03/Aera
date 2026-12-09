@@ -379,6 +379,30 @@ class SalesTaxBook:
         return replace(result, item_id=item_key,
                        assignment_source_id=assignment.source_id)
 
+    def record_activities_batch(self, activities):
+        """Record source-linked invoice tax rows atomically within this book."""
+        if not isinstance(activities, (tuple, list)) or not activities:
+            raise TaxRuleError("A nonempty tax activity batch is required.")
+        original_activities = dict(self._activities)
+        original_activity_sources = set(self._activity_sources)
+        original_sources = set(self._sources)
+        recorded = []
+        try:
+            for values in activities:
+                if not isinstance(values, dict) or set(values) - {
+                        "activity_id", "period", "result", "source_id", "marketplace", "customer_id"}:
+                    raise TaxRuleError("Tax activity batch fields are invalid.")
+                recorded.append(self.record_activity(
+                    values["activity_id"], values["period"], values["result"],
+                    values["source_id"], marketplace=values.get("marketplace", False),
+                    customer_id=values.get("customer_id")))
+        except Exception:
+            self._activities = original_activities
+            self._activity_sources = original_activity_sources
+            self._sources = original_sources
+            raise
+        return tuple(recorded)
+
     def record_activity(self, activity_id, period, result, source_id, *, marketplace=False,
                         customer_id=None):
         values = (activity_id, period, source_id)

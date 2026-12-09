@@ -4,9 +4,64 @@ from datetime import date
 from decimal import Decimal
 
 from aera.ar_ap import ArApBook, DocumentError
+from aera.sales_tax import SalesTaxBook, TaxRuleError
 
 
 class ArApTests(unittest.TestCase):
+    def test_invoice_lines_calculate_item_tax_and_record_source_linked_tax_activity(self):
+        tax_book = SalesTaxBook()
+        tax_book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        tax_book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                              effective_on=date(2026, 1, 1), source_id="code-source")
+        tax_book.assign_item_tax_code("item-1", "standard-goods", date(2026, 1, 1),
+                                      source_id="item-tax-source")
+        tax_book.add_exemption_certificate(
+            "resale", "customer-1", "TX", date(2026, 1, 1), date(2026, 12, 31),
+            tax_code_ids=("standard-goods",), reason="resale certificate",
+            source_id="certificate-source")
+        ar = ArApBook()
+
+        invoice = ar.add_taxed_invoice(
+            "INV-TAXED", "customer-1", date(2026, 6, 10), "2026-06", tax_book,
+            (dict(item_id="item-1", description="Taxable item", quantity="2",
+                  unit_price="10.00", source_id="line-source-1"),
+             dict(item_id="item-1", description="Resale item", quantity="1",
+                  unit_price="10.00", source_id="line-source-2",
+                  exemption_certificate_id="resale")),
+            source_id="invoice-source", due_date=date(2026, 7, 10))
+
+        self.assertEqual(invoice.subtotal, "30.00")
+        self.assertEqual(invoice.tax_amount, "1.65")
+        self.assertEqual(invoice.original_amount, "31.65")
+        self.assertEqual(invoice.lines[0]["tax"], "1.65")
+        self.assertEqual(invoice.lines[1]["tax"], "0.00")
+        self.assertEqual(ar.document_snapshot("INV-TAXED").tax_source_ids,
+                         ("certificate-source", "code-source", "item-tax-source",
+                          "line-source-1", "line-source-2", "rate-source"))
+        self.assertEqual(tax_book.filing_summary("TX", "2026-06")["total_tax_due"], "1.65")
+
+    def test_taxed_invoice_rolls_back_document_and_tax_rows_if_batch_recording_fails(self):
+        tax_book = SalesTaxBook()
+        tax_book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        tax_book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                              effective_on=date(2026, 1, 1), source_id="code-source")
+        tax_book.assign_item_tax_code("item-1", "standard-goods", date(2026, 1, 1),
+                                      source_id="item-tax-source")
+        existing = tax_book.calculate_item_tax("item-1", "1.00", date(2026, 6, 1))
+        tax_book.record_activity("existing", "2026-06", existing, "line-source-1")
+        ar = ArApBook()
+        with self.assertRaises((DocumentError, TaxRuleError)):
+            ar.add_taxed_invoice(
+                "INV-ROLLBACK", "customer-1", date(2026, 6, 10), "2026-06", tax_book,
+                (dict(item_id="item-1", description="First", quantity="1",
+                      unit_price="10.00", source_id="line-source-2"),
+                 dict(item_id="item-1", description="Conflict", quantity="1",
+                      unit_price="10.00", source_id="line-source-1")),
+                source_id="invoice-source")
+        with self.assertRaises(DocumentError):
+            ar.document_snapshot("INV-ROLLBACK")
+        self.assertEqual(len(tax_book.activities), 1)
+
     def test_one_customer_payment_allocates_across_invoices_with_exact_fee_and_retry_lineage(self):
         book = ArApBook()
         first = book.add_document("invoice", "INV-A", "customer-1", "50.00")

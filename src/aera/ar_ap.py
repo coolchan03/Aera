@@ -1,7 +1,7 @@
 """Operational AR/AP documents and settlement lineage, without ledger posting."""
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, InvalidOperation, ROUND_DOWN
+from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from types import MappingProxyType
 from .provenance import content_hash
 
@@ -59,6 +59,10 @@ class Document:
     source_id: str | None = None
     project_id: str | None = None
     cost_code: str | None = None
+    subtotal: str | None = None
+    tax_amount: str = "0.00"
+    lines: tuple = ()
+    tax_source_ids: tuple = ()
 
 
 class ArApBook:
@@ -110,7 +114,8 @@ class ArApBook:
         return tuple(Document(document.kind, document.document_id, document.counterparty_id,
                               document.original_amount, document.balance, document.status,
                               document.posting_required, document.due_date, document.source_id,
-                              document.project_id, document.cost_code)
+                              document.project_id, document.cost_code, document.subtotal,
+                              document.tax_amount, document.lines, document.tax_source_ids)
                      for document in sorted(records, key=lambda item: item.document_id))
 
     def document_snapshot(self, document_id):
@@ -121,7 +126,8 @@ class ArApBook:
         return Document(document.kind, document.document_id, document.counterparty_id,
                         document.original_amount, document.balance, document.status,
                         document.posting_required, document.due_date, document.source_id,
-                        document.project_id, document.cost_code)
+                        document.project_id, document.cost_code, document.subtotal,
+                        document.tax_amount, document.lines, document.tax_source_ids)
 
     def add_document(self, kind, document_id, counterparty_id, amount, *, due_date=None, source_id=None,
                      project_id=None, cost_code=None):
@@ -162,6 +168,100 @@ class ArApBook:
         self._documents[document_key] = document
         if source_key is not None:
             self._source_ids.add(source_key)
+        return document
+
+    def add_taxed_invoice(self, invoice_id, customer_id, on_date, period,
+                          sales_tax_book, lines, *, source_id, due_date=None):
+        """Create an invoice with item-assigned sales tax and matching activity rows."""
+        from .sales_tax import SalesTaxBook
+
+        if not isinstance(sales_tax_book, SalesTaxBook):
+            raise DocumentError("A sourced sales-tax book is required.")
+        if type(on_date) is not date or not isinstance(period, str) or not period.strip():
+            raise DocumentError("Invoice tax date and filing period are required.")
+        if not isinstance(lines, (tuple, list)) or not lines:
+            raise DocumentError("A taxed invoice requires at least one line.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise DocumentError("Invoice source ID is required.")
+        invoice_key = invoice_id.strip() if isinstance(invoice_id, str) else ""
+        customer_key = customer_id.strip() if isinstance(customer_id, str) else ""
+        if not invoice_key or not customer_key:
+            raise DocumentError("Invoice and customer IDs are required.")
+        if invoice_key in self._documents:
+            raise DocumentError("Document ID already exists.")
+        source_key = source_id.strip()
+        if source_key in self._source_ids:
+            raise DocumentError("Invoice source ID was already applied.")
+        allowed = {"item_id", "description", "quantity", "unit_price", "source_id",
+                   "exemption_certificate_id", "marketplace"}
+        normalized_lines, activity_rows, seen_sources = [], [], set()
+        subtotal = Decimal("0")
+        tax_total = Decimal("0")
+        tax_sources = set()
+        for index, values in enumerate(lines, start=1):
+            if not isinstance(values, dict) or set(values) - allowed or not {
+                    "item_id", "description", "quantity", "unit_price", "source_id"}.issubset(values):
+                raise DocumentError("Invoice line fields are invalid or incomplete.")
+            item_id = values["item_id"].strip() if isinstance(values["item_id"], str) else ""
+            description = values["description"].strip() if isinstance(values["description"], str) else ""
+            line_source = values["source_id"].strip() if isinstance(values["source_id"], str) else ""
+            if not item_id or not description or not line_source:
+                raise DocumentError("Invoice item, description, and line source are required.")
+            if line_source in seen_sources or line_source in self._source_ids or line_source == source_key:
+                raise DocumentError("Invoice line source IDs must be unique and unused.")
+            seen_sources.add(line_source)
+            quantity = _amount(values["quantity"], "Invoice line quantity")
+            unit_price = _amount(values["unit_price"], "Invoice unit price")
+            line_subtotal = (quantity * unit_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            tax_result = sales_tax_book.calculate_item_tax(
+                item_id, format(line_subtotal, ".2f"), on_date, customer_id=customer_key,
+                exemption_certificate_id=values.get("exemption_certificate_id"))
+            marketplace = values.get("marketplace", False)
+            if type(marketplace) is not bool:
+                raise DocumentError("Invoice marketplace status must be an explicit boolean.")
+            line_tax = Decimal(tax_result.tax)
+            subtotal += line_subtotal
+            tax_total += line_tax
+            tax_sources.update(source for source in (
+                line_source, tax_result.source_id, tax_result.tax_code_source_id,
+                tax_result.assignment_source_id, tax_result.exemption_source_id)
+                               if source is not None)
+            normalized_lines.append(MappingProxyType({
+                "line_number": index, "item_id": item_id, "description": description,
+                "quantity": _format(quantity), "unit_price": _format(unit_price),
+                "subtotal": format(line_subtotal, ".2f"), "tax": format(line_tax, ".2f"),
+                "tax_code_id": tax_result.tax_code_id,
+                "tax_code_source_id": tax_result.tax_code_source_id,
+                "assignment_source_id": tax_result.assignment_source_id,
+                "exemption_certificate_id": tax_result.exemption_certificate_id,
+                "exemption_source_id": tax_result.exemption_source_id,
+                "source_id": line_source,
+            }))
+            activity_rows.append({
+                "activity_id": f"{invoice_key}:sales-tax:{index}", "period": period.strip(),
+                "result": tax_result, "source_id": line_source,
+                "marketplace": marketplace, "customer_id": customer_key,
+            })
+        total = subtotal + tax_total
+        if total <= 0:
+            raise DocumentError("Taxed invoice total must be greater than zero.")
+        try:
+            document = self.add_document(
+                "invoice", invoice_key, customer_key, format(total, ".2f"),
+                due_date=due_date, source_id=source_key)
+        except DocumentError:
+            raise
+        document.subtotal = format(subtotal, ".2f")
+        document.tax_amount = format(tax_total, ".2f")
+        document.lines = tuple(normalized_lines)
+        document.tax_source_ids = tuple(sorted(tax_sources))
+        try:
+            sales_tax_book.record_activities_batch(activity_rows)
+            self._source_ids.update(seen_sources)
+        except Exception as error:
+            self._documents.pop(invoice_key, None)
+            self._source_ids.discard(source_key)
+            raise DocumentError("Invoice and tax activities could not be recorded atomically.") from error
         return document
 
     def add_documents(self, documents):
@@ -299,7 +399,8 @@ class ArApBook:
             key: Document(document.kind, document.document_id, document.counterparty_id,
                           document.original_amount, document.balance, document.status,
                           document.posting_required, document.due_date, document.source_id,
-                          document.project_id, document.cost_code)
+                          document.project_id, document.cost_code, document.subtotal,
+                          document.tax_amount, document.lines, document.tax_source_ids)
             for key, document in self._documents.items()
         }
         original_payments = list(self._payments)
