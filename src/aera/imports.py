@@ -146,6 +146,8 @@ class SQLiteImportBatchStore:
                     connection.execute("CREATE TABLE IF NOT EXISTS import_decisions "
                                        "(source_hash TEXT NOT NULL, row_hash TEXT NOT NULL, payload_hash TEXT NOT NULL, "
                                        "payload TEXT NOT NULL, PRIMARY KEY(source_hash, row_hash))")
+                    connection.execute("CREATE TABLE IF NOT EXISTS import_match_reviews "
+                                       "(review_id TEXT PRIMARY KEY, selected_id TEXT UNIQUE, payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
         except (OSError, sqlite3.Error) as error:
             raise ValueError("Durable import-batch storage could not be opened.") from error
 
@@ -164,6 +166,7 @@ class SQLiteImportBatchStore:
             with closing(sqlite3.connect(self._path, timeout=10)) as connection:
                 batches = connection.execute("SELECT source_hash, payload_hash, payload FROM import_batches ORDER BY rowid").fetchall()
                 decisions = connection.execute("SELECT source_hash, row_hash, payload_hash, payload FROM import_decisions ORDER BY rowid").fetchall()
+                matches = connection.execute("SELECT review_id, selected_id, payload_hash, payload FROM import_match_reviews ORDER BY rowid").fetchall()
             restored = []
             for source_hash, digest, payload in batches:
                 raw = json.loads(payload)
@@ -191,7 +194,23 @@ class SQLiteImportBatchStore:
             if any((decision.source_hash, decision.row_hash) not in valid_rows
                    for decision in restored_decisions):
                 raise ValueError("Durable import decision references an unknown row.")
-            return restored, restored_decisions
+            restored_matches = {}
+            selected_ids = {}
+            valid_sources = {batch.source.content_hash for batch in restored}
+            for review_id, selected_id, digest, payload in matches:
+                raw = json.loads(payload)
+                if (content_hash(raw) != digest or raw["review_id"] != review_id or
+                        raw["selected_id"] != selected_id or raw["source_hash"] not in valid_sources):
+                    raise ValueError("Durable import match review failed its integrity check.")
+                if (raw["source_hash"], raw["row_hash"]) not in valid_rows:
+                    raise ValueError("Durable import match review references an unknown row.")
+                raw["candidate_ids"] = tuple(raw["candidate_ids"])
+                if selected_id is not None:
+                    if selected_id not in raw["candidate_ids"] or selected_id in selected_ids:
+                        raise ValueError("Durable import match selection is invalid or duplicated.")
+                    selected_ids[selected_id] = review_id
+                restored_matches[review_id] = raw
+            return restored, restored_decisions, restored_matches
         except ValueError:
             raise
         except (sqlite3.Error, json.JSONDecodeError, KeyError, TypeError) as error:
@@ -239,6 +258,20 @@ class SQLiteImportBatchStore:
         except sqlite3.Error as error:
             raise ValueError("Import row decision could not be saved.") from error
 
+    def save_match_review(self, record):
+        raw = dict(record)
+        raw["candidate_ids"] = list(raw["candidate_ids"])
+        payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("INSERT INTO import_match_reviews VALUES (?, ?, ?, ?)",
+                                       (raw["review_id"], raw["selected_id"], content_hash(raw), payload))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Match review or selected candidate already exists in durable storage.") from error
+        except sqlite3.Error as error:
+            raise ValueError("Import match review could not be saved.") from error
+
 
 class ImportInbox:
     def __init__(self, *, mapping_store=None, batch_store=None):
@@ -248,12 +281,14 @@ class ImportInbox:
             raise ValueError("Batch storage must use SQLiteImportBatchStore.")
         self._mapping_store = mapping_store
         self._batch_store = batch_store
-        self._batches, self._decisions = batch_store.load() if batch_store else ([], [])
+        self._batches, self._decisions, self._match_reviews = (
+            batch_store.load() if batch_store else ([], [], {}))
         self._source_hashes = {batch.source.content_hash for batch in self._batches
                                if batch.status is ImportStatus.REVIEW}
         self._mappings = mapping_store.load() if mapping_store is not None else {}
-        self._match_reviews = {}
-        self._selected_match_ids = {}
+        self._selected_match_ids = {record["selected_id"]: review_id
+                                    for review_id, record in self._match_reviews.items()
+                                    if record["selected_id"] is not None}
         self._reversals = []
         self._reversed_sources = set()
         self._posting_receipts = {}
@@ -793,6 +828,9 @@ class ImportInbox:
             owner = self._selected_match_ids.get(selected_id)
             if owner is not None and owner != key:
                 raise ValueError("Candidate is already selected by another match review.")
+        if prior is None and self._batch_store is not None:
+            self._batch_store.save_match_review(record)
+        if selected_id is not None:
             self._selected_match_ids[selected_id] = key
         self._match_reviews[key] = record
         return MappingProxyType(dict(record))

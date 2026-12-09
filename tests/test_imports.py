@@ -127,6 +127,30 @@ class ImportInboxTests(unittest.TestCase):
             self.assertEqual(restarted.batches[0].source.source_type, "qbo")
             self.assertEqual(duplicate.status, ImportStatus.DUPLICATE)
 
+    def test_import_match_selection_survives_restart_and_remains_reserved(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "import-batches.sqlite"
+            store = SQLiteImportBatchStore(path)
+            inbox = ImportInbox(batch_store=store)
+            batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+            records = ({"id": "posted-1", "date": date(2026, 12, 8), "amount": "-7.25"},)
+            decision = inbox.review_match(batch.source.content_hash, batch.rows[0].row_hash,
+                                          records, "reviewer", review_id="match-1",
+                                          selected_id="posted-1")
+
+            restarted = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+
+            self.assertEqual(restarted.match_reviews[0], decision)
+            self.assertEqual(restarted.review_match(batch.source.content_hash, batch.rows[0].row_hash,
+                                                    records, "reviewer", review_id="match-1",
+                                                    selected_id="posted-1"), decision)
+            second = restarted.import_csv("bank2.csv",
+                                          "date,amount\n2026-12-08,-7.25\n2026-12-09,-3.00\n")
+            with self.assertRaises(ValueError):
+                restarted.review_match(second.source.content_hash, second.rows[0].row_hash,
+                                       records, "reviewer", review_id="match-2",
+                                       selected_id="posted-1")
+
     def test_reviewed_import_rows_post_through_company_boundary_with_retry_identity(self):
         company_id = "12345678-1234-4234-8234-123456789abc"
         cash_id = "11111111-1111-4111-8111-111111111111"
