@@ -63,6 +63,7 @@ class BankFeedBook:
         self._comparisons = []
         self._comparison_results = {}
         self._statements = []
+        self._statement_results = {}
         self._statement_sources = set()
         self._consent_history = []
 
@@ -266,6 +267,11 @@ class BankFeedBook:
             raise BankFeedError("Statement balances must be decimal strings.") from error
         if not start.is_finite() or not end.is_finite():
             raise BankFeedError("Statement balances must be finite.")
+        statement_key = (sync.provider, sync.account_id, sync.sync_id,
+                         format(start.normalize(), "f"), format(end.normalize(), "f"), source)
+        prior_result = self._statement_results.get(statement_key)
+        if prior_result is not None:
+            return prior_result
         total = start
         try:
             for transaction in sync.transactions:
@@ -283,4 +289,5 @@ class BankFeedBook:
             self._statement_sources.add(source)
         frozen = MappingProxyType(result)
         self._statements.append(frozen)
+        self._statement_results[statement_key] = frozen
         return frozen
