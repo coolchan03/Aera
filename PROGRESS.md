@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 time-entry-linked overhead drivers
+
+`OverheadAllocationBook` can now derive labor-hour driver observations directly from approved `TimeEntryBook` records for a selected period. It refuses to allocate from any pending time entry, preserves reviewer and source lineage, groups hours by job, and makes repeated capture idempotent while rejecting changed source records. Planning tests pass **13 tests** and full discovery passes **738 tests with one native GnuCash acceptance check skipped**. Inventory, revenue, customer and project-usage driver capture still needs equivalent live-source adapters; posting allocations still requires approval through the common company service.
+
 ## 2026-12-09 import-to-ledger match candidates
 
 Connected the import inbox to deterministic date-and-amount matching. Mapped rows now expose zero, one, or multiple candidate ledger IDs with `no_match`, `exact`, or `manual_review` status and confidence; the helper never selects or approves a candidate. Import and matching suites pass **55 tests combined**, and full discovery passes **736 tests with one native GnuCash acceptance check skipped**. This advances **M06.03** partially; statement completeness is checked separately, while persistent candidate selection/review, richer matching evidence and full source-level conflict handling remain open.

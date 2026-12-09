@@ -6,9 +6,45 @@ from aera.planning import AccountBalanceObservation, OverheadAllocationBook, Pla
 from aera.models import AccountView, BookView
 from aera.reports import ReportEngine, SourcePosting
 from aera.validation import validate_posting
+from aera.time_tracking import TimeEntryBook
 
 
 class PlanningTests(unittest.TestCase):
+    def test_overhead_labor_driver_captures_approved_time_entries(self):
+        time = TimeEntryBook()
+        time.record_entry("time-1", "worker-1", "job-a", "labor", "10", "25",
+                          date(2026, 12, 2), "timesheet-a")
+        time.approve("time-1", "manager", date(2026, 12, 3))
+        time.record_entry("time-2", "worker-2", "job-b", "labor", "30", "30",
+                          date(2026, 12, 3), "timesheet-b")
+        time.approve("time-2", "manager", date(2026, 12, 4))
+        book = OverheadAllocationBook()
+        book.define_pool("rent", "Shop rent", "1200.00", "rent-invoice")
+
+        first = book.capture_time_entries(
+            "rent", time, period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
+        second = book.capture_time_entries(
+            "rent", time, period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
+        driver = book.define_driver_from_observations(
+            "rent", "labor_hours", period_start=date(2026, 12, 1),
+            period_end=date(2026, 12, 31), source_id="reviewed-time-batch")
+
+        self.assertEqual(len(first), 2)
+        self.assertEqual(second, first)
+        self.assertEqual(driver.weights, {"job-a": "10", "job-b": "30"})
+        self.assertEqual(set(driver.evidence_source_ids), {item.source_id for item in first})
+
+    def test_overhead_time_capture_rejects_pending_entries_in_period(self):
+        time = TimeEntryBook()
+        time.record_entry("time-1", "worker-1", "job-a", "labor", "10", "25",
+                          date(2026, 12, 2), "timesheet-a")
+        book = OverheadAllocationBook()
+        book.define_pool("rent", "Shop rent", "1200.00", "rent-invoice")
+
+        with self.assertRaises(PlanningError):
+            book.capture_time_entries(
+                "rent", time, period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
+
     def test_overhead_driver_can_be_built_from_reviewed_period_work_records(self):
         book = OverheadAllocationBook()
         book.define_pool("rent", "Shop rent", "1200.00", "rent-invoice")

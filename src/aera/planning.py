@@ -249,6 +249,42 @@ class OverheadAllocationBook:
         self._observation_sources.add(source_key)
         return observation
 
+    def capture_time_entries(self, pool_id, time_entry_book, *, period_start, period_end):
+        """Derive reviewed labor-hour observations from approved time records."""
+        from .time_tracking import TimeEntryBook
+
+        key = self._pool_key(pool_id)
+        if not isinstance(time_entry_book, TimeEntryBook):
+            raise PlanningError("An approved time-entry book is required.")
+        if (type(period_start) is not date or type(period_end) is not date
+                or period_start > period_end):
+            raise PlanningError("Time-driver evidence period must be a valid date range.")
+        entries = tuple(entry for entry in time_entry_book.entries
+                        if period_start <= entry.occurred_on <= period_end)
+        if not entries:
+            raise PlanningError("No time entries exist in the requested overhead period.")
+        if any(entry.status != "approved" for entry in entries):
+            raise PlanningError("Every time entry in the overhead period must be approved first.")
+        observations = []
+        for entry in entries:
+            observation_id = f"{key}:time-entry:{entry.entry_id}"
+            source_id = f"{key}:time-source:{entry.source_id}"
+            existing = self._observations.get(observation_id)
+            if existing is not None:
+                if (existing.pool_id, existing.driver, existing.target_id,
+                        existing.quantity, existing.occurred_on, existing.source_id,
+                        existing.reviewed_by) != (
+                        key, "labor_hours", entry.job_id, entry.hours, entry.occurred_on,
+                        source_id, entry.approved_by):
+                    raise PlanningError("Captured time entry changed after overhead review.")
+                observations.append(existing)
+                continue
+            observations.append(self.record_driver_observation(
+                observation_id=observation_id, pool_id=key, driver="labor_hours",
+                target_id=entry.job_id, quantity=entry.hours, occurred_on=entry.occurred_on,
+                source_id=source_id, reviewed_by=entry.approved_by))
+        return tuple(observations)
+
     def define_driver_from_observations(self, pool_id, driver, *, period_start,
                                         period_end, source_id):
         key = self._pool_key(pool_id)

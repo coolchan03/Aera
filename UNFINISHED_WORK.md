@@ -17,6 +17,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 ## Known limits and cautions
 
 - Current validated slices and synthetic tests do not establish a complete accounting application.
+- Overhead allocation can consume approved time entries by job for labor-hour drivers; automatic item, revenue, customer and project-usage capture remains open.
 - Import mapping templates can now persist in SQLite; statement balances can be checked, and mapped rows expose deterministic ledger match candidates. Persistent candidate selection/review, richer duplicate/conflict handling, statement-source capture, and durable import batches/review decisions remain open.
 - Invoice payment links and verified settlement/posting evidence can now use an optional SQLite store; real provider adapters/signatures and atomic publication into durable AR/company ledger state remain open.
 - Bank-feed comparisons now identify previously posted rows and tied statements affected by changed/deleted source activity; approved correction/reversal and durable discrepancy workflows remain open.
