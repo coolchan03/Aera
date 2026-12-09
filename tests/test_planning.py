@@ -3,7 +3,9 @@ from datetime import date
 from types import MappingProxyType
 
 from aera.planning import AccountBalanceObservation, PlanningBook, PlanningError
+from aera.models import AccountView, BookView
 from aera.reports import ReportEngine, SourcePosting
+from aera.validation import validate_posting
 
 
 class PlanningTests(unittest.TestCase):
@@ -21,6 +23,20 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(result["allocated_total"], result["pool_amount"])
         self.assertEqual(result["source_ids"], ("hours-review-1", "rent-bill"))
         self.assertEqual(result["target_units"]["job-a"], "hour")
+        account_map = {"job-a": "11111111-1111-4111-8111-111111111111",
+                       "job-b": "22222222-2222-4222-8222-222222222222"}
+        command = book.posting_command(
+            "run-1", company_id="12345678-1234-4234-8234-123456789abc", currency="USD",
+            pool_account_id="33333333-3333-4333-8333-333333333333", target_account_ids=account_map)
+        checked = validate_posting(command, BookView(
+            "12345678-1234-4234-8234-123456789abc", "USD", 100, tuple(
+                AccountView(account_id, "12345678-1234-4234-8234-123456789abc", "USD", 100, "EXPENSE")
+                for account_id in (*account_map.values(), "33333333-3333-4333-8333-333333333333"))))
+        self.assertEqual(sum(split.value_minor for split in checked.splits), 0)
+        self.assertEqual(tuple((split.account_id, split.value) for split in command.splits),
+                         (("11111111-1111-4111-8111-111111111111", "33.33"),
+                          ("22222222-2222-4222-8222-222222222222", "66.67"),
+                          ("33333333-3333-4333-8333-333333333333", "-100.00")))
         revised = book.define_driver("rent", "labor_hours", {"job-a": "3", "job-b": "1"},
                                      "hours-review-2")
         self.assertEqual(revised.version, 2)
@@ -33,6 +49,11 @@ class PlanningTests(unittest.TestCase):
         reversal = book.reverse("run-1", "reverse-1", "reversal-review-1")
         self.assertEqual(reversal["reverses_run_id"], "run-1")
         self.assertEqual(reversal["allocated_total"], "-100.00")
+        reverse_command = book.posting_command(
+            "reverse-1", company_id="12345678-1234-4234-8234-123456789abc", currency="USD",
+            pool_account_id="33333333-3333-4333-8333-333333333333", target_account_ids=account_map)
+        self.assertEqual(tuple(split.value for split in reverse_command.splits),
+                         ("-33.33", "-66.67", "100.00"))
         with self.assertRaises(PlanningError):
             book.reverse("run-1", "reverse-again", "reversal-review-2")
 

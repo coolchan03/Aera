@@ -2,7 +2,10 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import json
 from types import MappingProxyType
+from uuid import NAMESPACE_URL, uuid5
+from .models import PostingCommand, SplitInput
 from .reports import ReportSnapshot
 
 
@@ -254,6 +257,46 @@ class OverheadAllocationBook:
         self._runs[record.run_id] = record
         self._run_sources.add(source_id.strip())
         return self._run_result(record)
+
+    def posting_command(self, run_id, *, company_id, currency, pool_account_id,
+                        target_account_ids):
+        """Build a balanced ledger reclassification for a completed allocation run."""
+        if not isinstance(run_id, str) or run_id.strip() not in self._runs:
+            raise PlanningError("Allocation run was not found.")
+        run = self._runs[run_id.strip()]
+        required = (company_id, currency, pool_account_id)
+        if any(not isinstance(value, str) or not value.strip() for value in required):
+            raise PlanningError("Company, currency, and overhead pool ledger account are required.")
+        if not isinstance(target_account_ids, dict) or set(target_account_ids) != set(run.allocations):
+            raise PlanningError("Every allocated target must map to exactly one ledger account.")
+        normalized = {}
+        for target, account_id in target_account_ids.items():
+            if not isinstance(account_id, str) or not account_id.strip():
+                raise PlanningError("Target ledger account IDs must be nonempty strings.")
+            normalized[target] = account_id.strip()
+        pool_account = pool_account_id.strip()
+        amounts = {pool_account: -Decimal(run.allocated_total)}
+        for target, raw_amount in run.allocations.items():
+            account_id = normalized[target]
+            amounts[account_id] = amounts.get(account_id, Decimal("0")) + Decimal(raw_amount)
+        amounts = {account: amount for account, amount in amounts.items() if amount != 0}
+        if len(amounts) < 2 or sum(amounts.values(), Decimal("0")) != 0:
+            raise PlanningError("Allocation journal must contain at least two accounts and balance exactly.")
+        amount_identity = {account: _format(amount) for account, amount in sorted(amounts.items())}
+        identity = json.dumps({
+            "run_id": run.run_id, "company_id": company_id.strip(),
+            "currency": currency.strip().upper(), "accounts": amount_identity,
+            "source_ids": run.source_ids, "period_end": run.period_end.isoformat(),
+        }, sort_keys=True, separators=(",", ":"))
+        command_id = str(uuid5(NAMESPACE_URL, "aera-overhead-allocation:" + identity))
+        evidence = ", ".join(run.source_ids)
+        splits = tuple(SplitInput(account_id, _format(amount),
+                                  f"Overhead pool {run.pool_id}; allocation run {run.run_id}; "
+                                  f"driver {run.driver} v{run.driver_version}; sources {evidence}")
+                       for account_id, amount in sorted(amounts.items()))
+        return PostingCommand(command_id, company_id.strip(), run.period_end.isoformat(),
+                              currency.strip().upper(),
+                              f"Overhead allocation {run.run_id}", splits)
 
     @staticmethod
     def _run_result(record):
