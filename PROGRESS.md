@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 job estimate versus actual cost workpaper
+
+Added a source-backed job summary that compares estimated revenue and costs with project-tagged ledger actuals for an explicit period and accounting basis. It reports revenue/cost variances, actual profit, cost totals by contractor cost code (including uncoded costs), and unique source IDs; duplicate sources and mixed-basis inputs fail closed. Four focused tests pass; full suite passes **665 tests with one native GnuCash acceptance check skipped**. This is a backend workpaper slice of **JOB-001**, not acceptance of the full project workflow: estimate revisions/budgets, commitments, time entry, approved ledger integration, and durable job records remain open.
+
 ## 2026-12-09 reviewed operational overhead drivers
 
 Overhead allocation weights can now be derived from reviewed, dated source observations for labor hours, units, revenue, or project usage instead of requiring all driver totals to be typed directly. The version retains individual evidence source IDs, aggregates only observations inside the requested period, and restricts the allocation run to that evidence period; source references also flow into the deterministic journal memo. Focused planning verification passes **11 tests**; full suite verification is pending. Automatic capture from time tracking, inventory, sales, and job-cost systems remains open.

@@ -175,7 +175,8 @@ production workflow and applicable acceptance gate are verified and recorded.
 
 - [ ] **JOB-001** Customer jobs/projects, estimates versus actuals, budgets,
   expense/time assignment, profitability, flexible billing rates and project
-  reporting.
+  reporting. Partial backend workpaper evidence: `PROGRESS.md`, 2026-12-09
+  job estimate versus actual cost workpaper; full workflow remains open.
 - [ ] **JOB-002** Contractor cost codes/types, committed costs, purchase
   commitments, change orders, progress billing, retainage, WIP and accrued
   costs before vendor bills.
