@@ -100,6 +100,30 @@ class FundBook:
         self._releases.append(release)
         return MappingProxyType(dict(release))
 
+    def release_batch(self, releases):
+        """Record multiple restricted-fund releases atomically."""
+        if not isinstance(releases, (tuple, list)) or not releases:
+            raise FundError("A nonempty release batch is required.")
+        allowed = {"donation_id", "amount", "purpose", "source_id"}
+        original_donations = {key: dict(value) for key, value in self._donations.items()}
+        original_releases = list(self._releases)
+        original_release_sources = set(self._release_sources)
+        original_sources = set(self._sources)
+        try:
+            recorded = []
+            for values in releases:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise FundError("Fund release batch fields are invalid.")
+                recorded.append(self.release(values["donation_id"], values["amount"],
+                                             values["purpose"], values["source_id"]))
+        except Exception:
+            self._donations = original_donations
+            self._releases = original_releases
+            self._release_sources = original_release_sources
+            self._sources = original_sources
+            raise
+        return tuple(recorded)
+
     def reverse_release(self, source_id, reversal_source_id):
         if not isinstance(source_id, str) or not source_id.strip():
             raise FundError("Release source ID is required.")

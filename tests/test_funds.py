@@ -70,6 +70,29 @@ class FundTests(unittest.TestCase):
         with self.assertRaises(FundError):
             book.reverse_release("expense-1", "reversal-2")
 
+    def test_release_batch_is_atomic(self):
+        book = FundBook()
+        book.add_fund("restricted-1", "Scholarship", "restricted")
+        book.record_donation("donation-1", "restricted-1", "donor-1", "10.00", "gift-1")
+        with self.assertRaises(FundError):
+            book.release_batch((
+                {"donation_id": "donation-1", "amount": "5.00", "purpose": "aid", "source_id": "expense-1"},
+                {"donation_id": "donation-1", "amount": "6.00", "purpose": "aid", "source_id": "expense-2"},
+            ))
+        self.assertEqual(book.donations[0]["remaining"], "10.00")
+        self.assertEqual(book.releases, ())
+
+    def test_release_batch_returns_recorded_releases(self):
+        book = FundBook()
+        book.add_fund("restricted-1", "Scholarship", "restricted")
+        book.record_donation("donation-1", "restricted-1", "donor-1", "10.00", "gift-1")
+        releases = book.release_batch((
+            {"donation_id": "donation-1", "amount": "3.00", "purpose": "aid", "source_id": "expense-1"},
+            {"donation_id": "donation-1", "amount": "2.00", "purpose": "aid", "source_id": "expense-2"},
+        ))
+        self.assertEqual(tuple(item["amount"] for item in releases), ("3.00", "2.00"))
+        self.assertEqual(book.donations[0]["remaining"], "5.00")
+
 
 if __name__ == "__main__":
     unittest.main()
