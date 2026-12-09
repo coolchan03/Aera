@@ -6,6 +6,18 @@ from aera.inventory import InventoryBook, InventoryError
 
 
 class InventoryTests(unittest.TestCase):
+    def test_nested_category_inherits_parent_price_rule(self):
+        book = InventoryBook()
+        book.add_category("hardware", "Hardware")
+        book.add_category("fasteners", "Fasteners", parent_id="hardware")
+        book.add_item("item-1", "Bolt", sales_price="2.00")
+        book.assign_category("item-1", "fasteners")
+        book.add_price_rule("hardware-sale", "Hardware sale", category_ids=("hardware",),
+                            effective_from=date(2026, 1, 1), action="percent_adjustment", value="-5")
+        quote = book.quote_price("quote-1", "item-1", "1", date(2026, 12, 8))
+        self.assertEqual(quote["unit_price"], "1.9000")
+        self.assertEqual(quote["applied_rule_ids"], ("hardware-sale",))
+
     def test_category_price_rule_quotes_quantity_discount_with_evidence(self):
         book = InventoryBook()
         book.add_category("hardware", "Hardware")

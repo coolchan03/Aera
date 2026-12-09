@@ -59,6 +59,7 @@ class InventoryBook:
         self._sources = set()
         self._on_hand = {}
         self._categories = {}
+        self._category_parents = {}
         self._item_categories = {}
         self._sales_prices = {}
         self._price_rules = {}
@@ -87,14 +88,25 @@ class InventoryBook:
         self._sales_prices[key] = price
         return MappingProxyType({"item_id": key, "name": self._items[key]})
 
-    def add_category(self, category_id, name):
+    def add_category(self, category_id, name, *, parent_id=None):
         key = _identifier(category_id, "Category ID")
         if not isinstance(name, str) or not name.strip():
             raise InventoryError("Category name is required.")
         if key in self._categories:
             raise InventoryError("Category ID already exists.")
+        parent_key = _identifier(parent_id, "Parent category ID") if parent_id is not None else None
+        if parent_key == key or (parent_key is not None and parent_key not in self._categories):
+            raise InventoryError("Parent category was not found or would create a cycle.")
         self._categories[key] = name.strip()
-        return MappingProxyType({"category_id": key, "name": self._categories[key]})
+        self._category_parents[key] = parent_key
+        return MappingProxyType({"category_id": key, "name": self._categories[key],
+                                 "parent_id": parent_key})
+
+    @property
+    def categories(self):
+        return tuple(MappingProxyType({"category_id": key, "name": self._categories[key],
+                                       "parent_id": self._category_parents[key]})
+                     for key in sorted(self._categories))
 
     def assign_category(self, item_id, category_id):
         item_key = _identifier(item_id, "Item ID")
@@ -187,13 +199,20 @@ class InventoryBook:
             return existing["record"]
 
         base_price = self._sales_prices[item_key]
+        assigned_categories = self._item_categories.get(item_key, set())
+        matching_categories = set(assigned_categories)
+        for category_id in tuple(assigned_categories):
+            parent_id = self._category_parents[category_id]
+            while parent_id is not None:
+                matching_categories.add(parent_id)
+                parent_id = self._category_parents[parent_id]
         applicable = []
         for rule in self._price_rules.values():
             if day < rule["effective_from"] or (rule["effective_to"] is not None and day > rule["effective_to"]):
                 continue
             if rule["item_ids"] and item_key not in rule["item_ids"]:
                 continue
-            if rule["category_ids"] and not (set(rule["category_ids"]) & self._item_categories.get(item_key, set())):
+            if rule["category_ids"] and not (set(rule["category_ids"]) & matching_categories):
                 continue
             if any(conditions.get(field) not in allowed
                    for field, allowed in rule["conditions"].items()):
