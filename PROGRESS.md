@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable AR/AP book snapshots
+
+Added optional `SQLiteArApStore` persistence for AR/AP documents, itemized tax invoices, settlement and fee history, customer-payment allocation receipts, review notes, reversals, and source reservations. Canonical snapshots carry a content hash, are semantically checked on reopen, and use a revision compare-and-swap so stale writers cannot overwrite newer balances. Store-backed transactional APIs save document creation, single/customer payments, credit applications, reversals, taxed invoices, and review notes; stale commits roll the attempted in-memory change back and require reopening. Focused AR/AP/payment-link tests pass **48 tests**; full discovery passes **778 tests with one native GnuCash acceptance test skipped**. This is optional AR/AP state persistence, not the authoritative company ledger; invoice journal commands still need native post/save/reopen acceptance.
+
 ## 2026-12-09 taxed-invoice journal preparation
 
 Added `ArApBook.posting_command` to build an exactly balanced receivable, item-revenue, and sales-tax-liability journal from a saved sourced invoice. It requires exact item-to-revenue account mappings, distinct accounts, canonical posting dates, and a tax-payable account when tax is due; the command passes the shared posting validator. AR/AP tests pass **37 tests** and full discovery passes **773 tests with one native GnuCash acceptance test skipped**. This prepares a validated command; committing it to the native ledger and proving save/reopen remain open.

@@ -2,15 +2,91 @@ import unittest
 from types import MappingProxyType
 from datetime import date
 from decimal import Decimal
+import sqlite3
+import tempfile
 from uuid import uuid4
 
-from aera.ar_ap import ArApBook, DocumentError
+from aera.ar_ap import ArApBook, DocumentError, SQLiteArApStore
 from aera.models import AccountView, BookView
 from aera.sales_tax import SalesTaxBook, TaxRuleError
 from aera.validation import validate_posting
 
 
 class ArApTests(unittest.TestCase):
+    def test_sqlite_ar_ap_store_round_trips_invoice_settlement_and_review_lineage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.add_document("invoice", "INV-PERSIST", "customer-1", "100.00",
+                              due_date=date(2026, 12, 20), source_id="invoice-source")
+            book.apply_payment("INV-PERSIST", "35.00", "receipt-source", fee="1.25")
+            book.add_review_note("INV-PERSIST", "check remittance", "reviewer-1", "note-source")
+            book.save()
+
+            reopened = ArApBook.open(store)
+            invoice = reopened.document_snapshot("INV-PERSIST")
+            self.assertEqual((invoice.original_amount, invoice.balance, invoice.status),
+                             ("100.00", "65.00", "partially_paid"))
+            self.assertEqual(reopened.settlements[0]["fee"], "1.25")
+            self.assertEqual(reopened.review_notes("INV-PERSIST")[0]["source_id"], "note-source")
+
+    def test_sqlite_ar_ap_store_detects_corrupted_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = f"{directory}/ar-ap.sqlite"
+            store = SQLiteArApStore(path)
+            ArApBook(store=store, create=True).save()
+            connection = sqlite3.connect(path)
+            try:
+                connection.execute("UPDATE ar_ap_state SET payload = '{}' ")
+                connection.commit()
+            finally:
+                connection.close()
+            with self.assertRaises(DocumentError):
+                ArApBook.open(SQLiteArApStore(path))
+
+    def test_sqlite_ar_ap_store_rejects_stale_writer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            first = ArApBook(store=store, create=True)
+            first.save()
+            stale = ArApBook.open(store)
+            first.add_document("invoice", "INV-ONE", "customer-1", "10.00")
+            first.save()
+            stale.add_document("invoice", "INV-TWO", "customer-1", "20.00")
+            with self.assertRaises(DocumentError):
+                stale.save()
+            with self.assertRaises(DocumentError):
+                stale.create_document("invoice", "INV-THREE", "customer-1", "30.00")
+
+    def test_store_backed_payment_saves_atomically_and_rolls_back_stale_writer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("invoice", "INV-ATOMIC", "customer-1", "50.00")
+            book.save()
+            stale = ArApBook.open(store)
+            book.receive_payment("INV-ATOMIC", "20.00", "receipt-atomic")
+            with self.assertRaises(DocumentError):
+                stale.receive_payment("INV-ATOMIC", "10.00", "receipt-stale")
+            self.assertEqual(stale.document_snapshot("INV-ATOMIC").balance, "50.00")
+            reopened = ArApBook.open(store)
+            self.assertEqual(reopened.document_snapshot("INV-ATOMIC").balance, "30.00")
+
+    def test_store_backed_customer_payment_replay_survives_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("invoice", "INV-REPLAY", "customer-1", "100.00")
+            book.save()
+            allocation = ({"document_id": "INV-REPLAY", "amount": "30.00"},)
+            first = book.record_customer_payment(
+                "payment-replay", "customer-1", "30.00", allocation, fee="1.00")
+            reopened = ArApBook.open(store)
+            replay = reopened.record_customer_payment(
+                "payment-replay", "customer-1", "30.00", allocation, fee="1.00")
+            self.assertEqual(replay, first)
+            self.assertEqual(reopened.document_snapshot("INV-REPLAY").balance, "70.00")
+
     def test_invoice_lines_calculate_item_tax_and_record_source_linked_tax_activity(self):
         tax_book = SalesTaxBook()
         tax_book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")

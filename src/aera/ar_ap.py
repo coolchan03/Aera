@@ -4,12 +4,82 @@ from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from types import MappingProxyType
 from collections.abc import Mapping
+from contextlib import closing
+import json
+import sqlite3
 from .provenance import content_hash
 from .models import PostingCommand, SplitInput
 
 
 class DocumentError(ValueError):
     pass
+
+
+class SQLiteArApStore:
+    """Persist a complete AR/AP book snapshot with integrity and revision checks."""
+
+    def __init__(self, path):
+        try:
+            self._path = str(path)
+            if not self._path.strip():
+                raise ValueError
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS ar_ap_state ("
+                        "book_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+                        "payload_hash TEXT NOT NULL, payload TEXT NOT NULL)"
+                    )
+        except (OSError, sqlite3.Error, TypeError, ValueError) as error:
+            raise DocumentError("Durable AR/AP storage could not be opened.") from error
+
+    @staticmethod
+    def _encode(value):
+        payload = json.dumps(value, ensure_ascii=False, allow_nan=False,
+                             sort_keys=True, separators=(",", ":"))
+        return content_hash(value), payload
+
+    def load(self, book_id="default"):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                row = connection.execute(
+                    "SELECT revision, payload_hash, payload FROM ar_ap_state WHERE book_id = ?",
+                    (book_id,)).fetchone()
+            if row is None:
+                return None
+            revision, digest, payload = row
+            value = json.loads(payload)
+            if content_hash(value) != digest:
+                raise DocumentError("Durable AR/AP snapshot failed its integrity check.")
+            return revision, value
+        except DocumentError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise DocumentError("Durable AR/AP snapshot could not be read.") from error
+
+    def save(self, book_id, expected_revision, value):
+        digest, payload = self._encode(value)
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT revision FROM ar_ap_state WHERE book_id = ?", (book_id,)).fetchone()
+                    current = row[0] if row is not None else 0
+                    if current != expected_revision:
+                        raise DocumentError("AR/AP book changed since it was loaded; reload before saving.")
+                    next_revision = current + 1
+                    connection.execute(
+                        "INSERT INTO ar_ap_state(book_id, revision, payload_hash, payload) "
+                        "VALUES (?, ?, ?, ?) ON CONFLICT(book_id) DO UPDATE SET "
+                        "revision = excluded.revision, payload_hash = excluded.payload_hash, "
+                        "payload = excluded.payload",
+                        (book_id, next_revision, digest, payload))
+            return next_revision
+        except DocumentError:
+            raise
+        except sqlite3.Error as error:
+            raise DocumentError("Durable AR/AP snapshot could not be saved.") from error
 
 
 def _amount(value, label):
@@ -48,6 +118,14 @@ def _freeze(value):
     return value
 
 
+def _plain(value):
+    if isinstance(value, Mapping):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_plain(item) for item in value]
+    return value
+
+
 @dataclass
 class Document:
     kind: str
@@ -70,7 +148,15 @@ class Document:
 class ArApBook:
     _KINDS = {"invoice", "bill", "credit", "refund", "estimate", "purchase_order"}
 
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLiteArApStore):
+            raise DocumentError("AR/AP storage must use SQLiteArApStore.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise DocumentError("AR/AP book identity is required.")
+        self._store = store
+        self._book_id = book_id.strip()
+        self._revision = 0
+        self._stale = False
         self._documents = {}
         self._payments = []
         self._fees = {}
@@ -79,6 +165,197 @@ class ArApBook:
         self._reversals = {}
         self._source_ids = set()
         self._payment_allocations = {}
+        if store is not None:
+            saved = store.load(self._book_id)
+            if saved is None and not create:
+                raise DocumentError("Durable AR/AP book was not found.")
+            if saved is not None:
+                self._revision, payload = saved
+                self._restore(payload)
+
+    def _payload(self):
+        def document_value(document):
+            return {"kind": document.kind, "document_id": document.document_id,
+                    "counterparty_id": document.counterparty_id,
+                    "original_amount": document.original_amount, "balance": document.balance,
+                    "status": document.status, "posting_required": document.posting_required,
+                    "due_date": document.due_date.isoformat() if document.due_date else None,
+                    "source_id": document.source_id, "project_id": document.project_id,
+                    "cost_code": document.cost_code, "subtotal": document.subtotal,
+                    "tax_amount": document.tax_amount, "lines": [dict(line) for line in document.lines],
+                    "tax_source_ids": list(document.tax_source_ids)}
+        return {"documents": [document_value(self._documents[key]) for key in sorted(self._documents)],
+                "payments": [list(item) for item in self._payments],
+                "fees": {key: _format(value) for key, value in self._fees.items()},
+                "settlement_types": dict(self._settlement_types),
+                "review_notes": {key: [dict(note) for note in notes]
+                                 for key, notes in self._review_notes.items()},
+                "reversals": {key: dict(value) for key, value in self._reversals.items()},
+                "source_ids": sorted(self._source_ids),
+                "payment_allocations": {
+                    key: {"digest": value["digest"], "receipt": _plain(value["receipt"])}
+                    for key, value in self._payment_allocations.items()}}
+
+    def _restore(self, payload):
+        expected = {"documents", "payments", "fees", "settlement_types", "review_notes",
+                    "reversals", "source_ids", "payment_allocations"}
+        if not isinstance(payload, dict) or set(payload) != expected:
+            raise DocumentError("Durable AR/AP snapshot has an unsupported shape.")
+        try:
+            for value in payload["documents"]:
+                if not isinstance(value, dict) or set(value) != {
+                        "kind", "document_id", "counterparty_id", "original_amount", "balance",
+                        "status", "posting_required", "due_date", "source_id", "project_id",
+                        "cost_code", "subtotal", "tax_amount", "lines", "tax_source_ids"}:
+                    raise ValueError
+                due_date = date.fromisoformat(value["due_date"]) if value["due_date"] else None
+                document = Document(value["kind"], value["document_id"], value["counterparty_id"],
+                                    value["original_amount"], value["balance"], value["status"],
+                                    value["posting_required"], due_date, value["source_id"],
+                                    value["project_id"], value["cost_code"], value["subtotal"],
+                                    value["tax_amount"], tuple(_freeze(line) for line in value["lines"]),
+                                    tuple(value["tax_source_ids"]))
+                if (document.document_id in self._documents or document.kind not in self._KINDS or
+                        type(document.posting_required) is not bool or
+                        (document.posting_required == (document.kind in {"estimate", "purchase_order"}))):
+                    raise ValueError
+                original, balance = Decimal(document.original_amount), Decimal(document.balance)
+                if not original.is_finite() or not balance.is_finite() or not 0 <= balance <= original:
+                    raise ValueError
+                self._documents[document.document_id] = document
+            self._payments = [tuple(item) for item in payload["payments"]]
+            self._fees = {key: Decimal(value) for key, value in payload["fees"].items()}
+            self._settlement_types = dict(payload["settlement_types"])
+            self._review_notes = {key: [dict(note) for note in notes]
+                                  for key, notes in payload["review_notes"].items()}
+            self._reversals = {key: dict(value) for key, value in payload["reversals"].items()}
+            self._source_ids = set(payload["source_ids"])
+            self._payment_allocations = {
+                key: {"digest": value["digest"],
+                      "receipt": _freeze(value["receipt"])}
+                for key, value in payload["payment_allocations"].items()}
+            if len(self._source_ids) != len(payload["source_ids"]):
+                raise ValueError
+            if (set(self._fees) != {source for _, source, _ in self._payments} or
+                    set(self._settlement_types) != set(self._fees) or
+                    set(self._review_notes) - set(self._documents) or
+                    set(self._payment_allocations) - self._source_ids):
+                raise ValueError
+            used = {document.source_id for document in self._documents.values()
+                    if document.source_id is not None}
+            used.update(source for _, source, _ in self._payments)
+            used.update(self._reversals)
+            used.update(value["reversal_source_id"] for value in self._reversals.values())
+            used.update(note["source_id"] for notes in self._review_notes.values()
+                        for note in notes if note.get("source_id") is not None)
+            used.update(self._payment_allocations)
+            if not used <= self._source_ids:
+                raise ValueError
+            for document in self._documents.values():
+                original = Decimal(document.original_amount)
+                settled = sum((Decimal(amount) for doc_id, _, amount in self._payments
+                               if doc_id == document.document_id), Decimal("0"))
+                expected_balance = original - settled
+                if (expected_balance != Decimal(document.balance) or
+                        document.status != ("open" if settled == 0 else
+                                            "paid" if expected_balance == 0 else "partially_paid")):
+                    raise ValueError
+            for document_id, source_id, amount in self._payments:
+                if (document_id not in self._documents or source_id not in self._fees or
+                        source_id not in self._settlement_types or Decimal(amount) <= 0 or
+                        self._settlement_types[source_id] not in {"payment", "deposit", "refund", "credit"}):
+                    raise ValueError
+            for document_id, notes in self._review_notes.items():
+                if any(note.get("document_id") != document_id or not note.get("text") or
+                       not note.get("actor") or note.get("sequence") != index
+                       for index, note in enumerate(notes, start=1)):
+                    raise ValueError
+            for document_id, document in self._documents.items():
+                if document.source_id is not None and document.source_id in {
+                        source for _, source, _ in self._payments}:
+                    raise ValueError
+                if document.lines:
+                    if (document.kind != "invoice" or
+                            sum((Decimal(line["subtotal"]) for line in document.lines), Decimal("0")) !=
+                            Decimal(document.subtotal) or
+                            sum((Decimal(line["tax"]) for line in document.lines), Decimal("0")) !=
+                            Decimal(document.tax_amount) or
+                            Decimal(document.original_amount) !=
+                            Decimal(document.subtotal) + Decimal(document.tax_amount)):
+                        raise ValueError
+            for key, value in self._reversals.items():
+                if (value.get("source_id") != key or value.get("reversal_source_id") not in self._source_ids or
+                        not any(source == key and document_id == value.get("document_id") and amount == value.get("amount")
+                                for document_id, source, amount in self._payments)):
+                    raise ValueError
+        except (KeyError, TypeError, ValueError, InvalidOperation) as error:
+            raise DocumentError("Durable AR/AP snapshot failed semantic validation.") from error
+
+    def save(self):
+        if self._store is None:
+            raise DocumentError("This AR/AP book has no durable store.")
+        if self._stale:
+            raise DocumentError("AR/AP book is stale; reopen it before making further changes.")
+        try:
+            self._revision = self._store.save(self._book_id, self._revision, self._payload())
+        except DocumentError as error:
+            if "changed since it was loaded" in str(error):
+                self._stale = True
+            raise
+        return self._revision
+
+    def _atomic(self, operation):
+        if self._store is None:
+            return operation()
+        if self._stale:
+            raise DocumentError("AR/AP book is stale; reopen it before making further changes.")
+        backup = (self._payload(), self._revision)
+        try:
+            result = operation()
+            self.save()
+            return result
+        except Exception:
+            self._documents.clear()
+            self._payments = []
+            self._fees = {}
+            self._settlement_types = {}
+            self._review_notes = {}
+            self._reversals = {}
+            self._source_ids = set()
+            self._payment_allocations = {}
+            self._revision = backup[1]
+            self._restore(backup[0])
+            raise
+
+    def create_document(self, kind, document_id, counterparty_id, amount, **options):
+        return self._atomic(lambda: self.add_document(
+            kind, document_id, counterparty_id, amount, **options))
+
+    def receive_payment(self, document_id, amount, source_id, *, fee="0.00"):
+        return self._atomic(lambda: self.apply_payment(document_id, amount, source_id, fee=fee))
+
+    def record_customer_payment(self, payment_id, customer_id, amount, allocations, *, fee="0.00"):
+        return self._atomic(lambda: self.apply_customer_payment(
+            payment_id, customer_id, amount, allocations, fee=fee))
+
+    def record_credit_application(self, credit_id, target_id, amount, source_id):
+        return self._atomic(lambda: self.apply_credit(credit_id, target_id, amount, source_id))
+
+    def record_settlement_reversal(self, source_id, reversal_source_id):
+        return self._atomic(lambda: self.reverse_settlement(source_id, reversal_source_id))
+
+    def create_taxed_invoice(self, invoice_id, customer_id, on_date, period,
+                             sales_tax_book, lines, *, source_id, due_date=None):
+        return self._atomic(lambda: self.add_taxed_invoice(
+            invoice_id, customer_id, on_date, period, sales_tax_book, lines,
+            source_id=source_id, due_date=due_date))
+
+    def record_review_note(self, document_id, text, actor, source_id=None):
+        return self._atomic(lambda: self.add_review_note(document_id, text, actor, source_id))
+
+    @classmethod
+    def open(cls, store, book_id="default", *, create=False):
+        return cls(store=store, book_id=book_id, create=create)
 
     @property
     def settlements(self):
