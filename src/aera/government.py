@@ -70,6 +70,27 @@ class GovernmentBook:
         self._sources.add(source_key)
         return MappingProxyType(dict(record))
 
+    def record_activity_batch(self, activities):
+        """Record multiple governmental activities atomically."""
+        if not isinstance(activities, (tuple, list)) or not activities:
+            raise GovernmentError("A nonempty activity batch is required.")
+        allowed = {"activity_id", "fund_id", "account", "amount", "source_id"}
+        original_activities = dict(self._activities)
+        original_sources = set(self._sources)
+        try:
+            recorded = []
+            for values in activities:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise GovernmentError("Government activity batch fields are invalid.")
+                recorded.append(self.record_activity(values["activity_id"], values["fund_id"],
+                                                     values["account"], values["amount"],
+                                                     values["source_id"]))
+        except Exception:
+            self._activities = original_activities
+            self._sources = original_sources
+            raise
+        return tuple(recorded)
+
     def reconcile_government_wide(self, fund_id, government_wide_accounts, conversion_source_id):
         fund_key = fund_id.strip() if isinstance(fund_id, str) else fund_id
         if fund_key not in self._funds:

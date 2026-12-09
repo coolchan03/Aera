@@ -58,6 +58,26 @@ class GovernmentTests(unittest.TestCase):
         result = book.reconcile_government_wide("general", {"expense": "-100.00"}, "conversion-1")
         self.assertEqual(result["status"], "reconciled")
 
+    def test_activity_batch_is_atomic(self):
+        book = GovernmentBook()
+        book.add_fund("general", "General", "governmental")
+        with self.assertRaises(GovernmentError):
+            book.record_activity_batch((
+                {"activity_id": "activity-1", "fund_id": "general", "account": "revenue",
+                 "amount": "100.00", "source_id": "source-1"},
+                {"activity_id": "activity-2", "fund_id": "general", "account": "revenue",
+                 "amount": "bad", "source_id": "source-2"},
+            ))
+        self.assertEqual(book.activities, ())
+
+    def test_activity_batch_returns_recorded_activities(self):
+        book = GovernmentBook()
+        book.add_fund("general", "General", "governmental")
+        activities = book.record_activity_batch((
+            {"activity_id": "activity-1", "fund_id": "general", "account": "revenue",
+             "amount": "100.00", "source_id": "source-1"},))
+        self.assertEqual(activities[0]["activity_id"], "activity-1")
+
 
 if __name__ == "__main__":
     unittest.main()
