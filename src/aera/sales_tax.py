@@ -128,6 +128,8 @@ class SalesTaxBook:
 
     def calculate(self, jurisdiction, taxable_amount, on_date, *, exemption_reason=None,
                   require_nexus=False, tax_type="sales"):
+        if require_nexus is not True and require_nexus is not False:
+            raise TaxRuleError("Nexus requirement must be an explicit boolean.")
         if not isinstance(jurisdiction, str) or not jurisdiction.strip():
             raise TaxRuleError("Jurisdiction is required.")
         jurisdiction_key = jurisdiction.strip()

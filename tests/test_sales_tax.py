@@ -41,6 +41,14 @@ class SalesTaxTests(unittest.TestCase):
         self.assertEqual(result.tax, "8.25")
         self.assertEqual(book.nexus[0].source_id, "nexus-evidence-1")
 
+    def test_nexus_requirement_requires_an_explicit_boolean(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "2026-01", "8.25", date(2026, 1, 1))
+        for require_nexus in (1, 0, "yes", None):
+            with self.subTest(require_nexus=require_nexus), self.assertRaises(TaxRuleError):
+                book.calculate("TX", "100.00", date(2026, 12, 1),
+                               require_nexus=require_nexus)
+
     def test_filing_history_retains_period_liability_payment_and_source(self):
         book = SalesTaxBook()
         filing = book.record_filing("TX", "2026-Q4", "100.00", "100.00",
