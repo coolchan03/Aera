@@ -13,6 +13,16 @@ from .provenance import Availability, SourceRecord, content_hash
 from datetime import datetime, timezone
 
 
+def _freeze_value(value):
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze_value(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_value(item) for item in value)
+    if isinstance(value, set):
+        return frozenset(_freeze_value(item) for item in value)
+    return value
+
+
 class ImportStatus(str, Enum):
     REVIEW = "review"
     DUPLICATE = "duplicate"
@@ -33,7 +43,7 @@ class ImportRow:
     def __post_init__(self):
         if not isinstance(self.values, Mapping):
             raise ValueError("Import row values must be a mapping.")
-        object.__setattr__(self, "values", MappingProxyType(dict(self.values)))
+        object.__setattr__(self, "values", _freeze_value(self.values))
 
 
 @dataclass(frozen=True)

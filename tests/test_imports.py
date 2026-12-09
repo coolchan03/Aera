@@ -12,14 +12,18 @@ from datetime import date
 
 class ImportInboxTests(unittest.TestCase):
     def test_direct_import_records_freeze_nested_state(self):
-        values = {"amount": "4.25"}
+        values = {"amount": "4.25", "metadata": {"tags": ["original"]}}
         row = ImportRow(2, values, "a" * 64)
         batch = ImportBatch("source", [row], ImportStatus.REVIEW)
         values["amount"] = "999"
+        values["metadata"]["tags"].append("mutated")
         self.assertEqual(row.values["amount"], "4.25")
+        self.assertEqual(row.values["metadata"]["tags"], ("original",))
         self.assertEqual(batch.rows, (row,))
         with self.assertRaises(TypeError):
             row.values["amount"] = "999"
+        with self.assertRaises(TypeError):
+            row.values["metadata"]["tags"] = ()
     def test_csv_import_retains_rows_and_source_hash(self):
         inbox = ImportInbox()
         batch = inbox.import_csv(
