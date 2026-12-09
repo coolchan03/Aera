@@ -1,6 +1,6 @@
 """Operational AR/AP documents and settlement lineage, without ledger posting."""
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from types import MappingProxyType
 from collections.abc import Mapping
@@ -291,6 +291,8 @@ class ArApBook:
                         for version in policy["versions"])
             used.update(event["source_id"] for approval in self._document_approvals.values()
                         for event in approval["history"] if event.get("source_id") is not None)
+            used.update(event["source_id"] for approval in self._document_approvals.values()
+                        for event in approval.get("reminders", []))
             if len(line_sources) != len(set(line_sources)):
                 raise ValueError
             if not used <= self._source_ids:
@@ -367,6 +369,21 @@ class ArApBook:
                         not approval.get("submitted_by") or not approval.get("history") or
                         type(approval.get("required_approvals")) is not int or
                         approval["required_approvals"] < 1):
+                    raise ValueError
+                submitted_on = approval.get("submitted_on")
+                if submitted_on is not None and date.fromisoformat(submitted_on).isoformat() != submitted_on:
+                    raise ValueError
+                reminder_sources = []
+                for cycle, event in enumerate(approval.get("reminders", []), start=1):
+                    expected_reminder = content_hash({"document_id": key,
+                        "submitted_on": approval["submitted_on"], "cycle": cycle})
+                    if (event.get("reminder_id") != expected_reminder or
+                            not event.get("actor") or not event.get("source_id") or
+                            type(event.get("interval_days")) is not int or event["interval_days"] < 1 or
+                            date.fromisoformat(event["recorded_on"]).isoformat() != event["recorded_on"]):
+                        raise ValueError
+                    reminder_sources.append(event["source_id"])
+                if len(reminder_sources) != len(set(reminder_sources)):
                     raise ValueError
                 actors = [item["approver_id"] for item in approval["approvals"]]
                 if (len(actors) != len(set(actors)) or approval["submitted_by"] in actors or
@@ -703,7 +720,8 @@ class ArApBook:
             return MappingProxyType(dict(version))
         return self._atomic(operation)
 
-    def request_document_approval(self, document_id, submitter_id, *, source_id=None):
+    def request_document_approval(self, document_id, submitter_id, *, source_id=None,
+                                  submitted_on=None):
         key = document_id.strip() if isinstance(document_id, str) else document_id
         document = self._documents.get(key)
         if document is None or document.kind not in {"bill", "purchase_order"}:
@@ -717,6 +735,9 @@ class ArApBook:
             raise DocumentError("Approval request source ID must be nonempty.")
         if source_key is not None and source_key in self._source_ids:
             raise DocumentError("Approval request source ID was already applied.")
+        requested = submitted_on if submitted_on is not None else date.today()
+        if type(requested) is not date:
+            raise DocumentError("Approval submission date must be a calendar date.")
         previous = self._document_approvals.get(key)
         history = list(previous["history"]) if previous is not None else []
         history.append({"action": "submitted", "actor": submitter_id.strip(),
@@ -727,7 +748,9 @@ class ArApBook:
         record = {"document_id": key, "kind": document.kind, "status": "submitted",
                   "submitted_by": submitter_id.strip(), "approvals": [], "history": history,
                   "policy_source_id": active["source_id"],
-                  "required_approvals": active["required_approvals"]}
+                  "required_approvals": active["required_approvals"],
+                  "submitted_on": requested.isoformat(),
+                  "reminders": list(previous["reminders"]) if previous is not None else []}
         def operation():
             self._document_approvals[key] = record
             if source_key is not None:
@@ -809,6 +832,80 @@ class ArApBook:
         if record is None:
             raise DocumentError("Document approval history was not found.")
         return _freeze(record)
+
+    def approval_reminders(self, as_of, *, interval_days=7):
+        if type(as_of) is not date:
+            raise DocumentError("Reminder date must be a calendar date.")
+        if type(interval_days) is not int or interval_days < 1:
+            raise DocumentError("Reminder interval must be a positive whole number of days.")
+        reminders = []
+        for document_id, record in sorted(self._document_approvals.items()):
+            if record["status"] not in {"submitted", "pending_approval"} or not record.get("submitted_on"):
+                continue
+            submitted = date.fromisoformat(record["submitted_on"])
+            last_reminder = max((date.fromisoformat(event["recorded_on"])
+                                 for event in record.get("reminders", [])), default=submitted)
+            reference = max(submitted, last_reminder)
+            if (as_of - reference).days < interval_days:
+                continue
+            cycle = len(record.get("reminders", [])) + 1
+            reminder_id = content_hash({"document_id": document_id,
+                                        "submitted_on": record["submitted_on"],
+                                        "cycle": cycle})
+            policy = self._approval_policies.get(record["kind"])
+            version = next((item for item in policy["versions"]
+                            if item["source_id"] == record["policy_source_id"]), None) if policy else None
+            approvers = tuple(version["approver_ids"]) if version else ()
+            approved_by = {item["approver_id"] for item in record["approvals"]}
+            reminders.append(_freeze({
+                "reminder_id": reminder_id, "document_id": document_id,
+                "kind": record["kind"], "status": record["status"],
+                "submitted_by": record["submitted_by"],
+                "submitted_on": record["submitted_on"],
+                "last_reminded_on": last_reminder.isoformat() if record.get("reminders") else None,
+                "overdue_days": (as_of - submitted).days,
+                "recipient_ids": tuple(user for user in approvers if user not in approved_by),
+                "due_on": (reference + timedelta(days=interval_days)).isoformat(),
+            }))
+        return tuple(reminders)
+
+    def record_approval_reminder(self, document_id, reminder_id, actor_id, *, recorded_on,
+                                 source_id, interval_days=7):
+        key = document_id.strip() if isinstance(document_id, str) else document_id
+        record = self._document_approvals.get(key)
+        if record is None or record["status"] not in {"submitted", "pending_approval"}:
+            raise DocumentError("An active payables approval is required for a reminder.")
+        if type(recorded_on) is not date:
+            raise DocumentError("Reminder recording date must be a calendar date.")
+        if not isinstance(actor_id, str) or not actor_id.strip():
+            raise DocumentError("Reminder actor ID is required.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise DocumentError("Reminder source ID must be nonempty and unused.")
+        source_key = source_id.strip()
+        existing_event = next((item for item in record.get("reminders", [])
+                               if item["reminder_id"] == reminder_id), None)
+        if existing_event is not None:
+            expected_existing = {"reminder_id": reminder_id, "actor": actor_id.strip(),
+                                 "recorded_on": recorded_on.isoformat(), "source_id": source_key,
+                                 "interval_days": interval_days}
+            if existing_event != expected_existing:
+                raise DocumentError("Reminder ID was reused with different evidence.")
+            return _freeze(existing_event)
+        if source_key in self._source_ids:
+            raise DocumentError("Reminder source ID must be unused.")
+        due = next((item for item in self.approval_reminders(
+            recorded_on, interval_days=interval_days) if item["document_id"] == key), None)
+        if due is None or due["reminder_id"] != reminder_id:
+            raise DocumentError("Reminder is not due or does not match the current approval cycle.")
+        event = {"reminder_id": reminder_id, "actor": actor_id.strip(),
+                 "recorded_on": recorded_on.isoformat(), "source_id": source_key,
+                 "interval_days": interval_days}
+        updated = {**record, "reminders": list(record.get("reminders", [])) + [event]}
+        def operation():
+            self._document_approvals[key] = updated
+            self._source_ids.add(source_key)
+            return _freeze(event)
+        return self._atomic(operation)
 
     def require_document_approved(self, document_id, expected_kind):
         key = document_id.strip() if isinstance(document_id, str) else document_id

@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable AP approval reminder queue
+
+Added an in-app reminder queue for submitted or pending approval requests for bills and POs. Due dates follow a configurable day interval; reminder cycles have deterministic IDs, recipient lists follow the configured approvers, and recording a presented reminder retains its actor/date/source and prevents early or conflicting repeats. Reminder state survives AR/AP SQLite reopen, and the `CompanyService` reminder endpoints enforce company-scoped payables permissions. Full regression passes **812 tests with one native GnuCash acceptance test skipped**. Automated scheduling and outbound notification delivery are not implemented; the queue is ready for later UI integration.
+
 ## 2026-12-09 company-scoped AP approval roles
 
 Connected payables approval administration, submission, approval and rejection to company-scoped `UserPermissions` through `CompanyService`. Bookkeepers can submit/manage AP records; only accountants and admins can approve, with company scope checked against the selected company. Configured approvers are resolved through `PermissionBook`, approval-policy revisions retain the configuring user, and bill posting requires role permissions whose user matches the posting actor. Durable policy and approval history reopen correctly. Full regression passes **811 tests with one native GnuCash acceptance test skipped**. Reminder delivery and native ledger acceptance remain open.

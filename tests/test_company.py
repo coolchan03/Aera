@@ -320,7 +320,16 @@ class CompanyWorkflowTests(unittest.TestCase):
                 permissions=UserPermissions("viewer", Role.VIEWER, (company_id,)))
         self.service.request_ap_approval(
             self.path, ar, "BILL-ROLE", permissions=directory.get("buyer"),
-            source_id="submit-event")
+            source_id="submit-event", submitted_on=date(2026, 1, 1))
+        reminders = self.service.ap_approval_reminders(
+            self.path, ar, date(2026, 1, 8), permissions=directory.get("buyer"))
+        self.assertEqual(reminders[0]["recipient_ids"], ("reviewer",))
+        self.service.record_ap_approval_reminder(
+            self.path, ar, "BILL-ROLE", reminders[0]["reminder_id"],
+            recorded_on=date(2026, 1, 8), source_id="reminder-event",
+            permissions=directory.get("buyer"))
+        self.assertEqual(self.service.ap_approval_reminders(
+            self.path, ar, date(2026, 1, 14), permissions=directory.get("buyer")), ())
         with self.assertRaises(PermissionDenied):
             self.service.approve_ap_document(
                 self.path, ar, "BILL-ROLE", permissions=directory.get("buyer"))

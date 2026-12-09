@@ -342,7 +342,7 @@ class CompanyService:
             required_approvals=required_approvals, configured_by=permissions.user_id)
 
     def request_ap_approval(self, path, ar_book, document_id, *, permissions, source_id=None,
-                            encryption_password=None):
+                            submitted_on=None, encryption_password=None):
         from .ar_ap import ArApBook
         if not isinstance(ar_book, ArApBook):
             raise ValueError("An AR/AP book is required.")
@@ -351,7 +351,32 @@ class CompanyService:
             raise PermissionError("Submitting a payables document requires company-scoped permissions.")
         permissions.authorize("manage_payables", company_id=snapshot.metadata["company_id"])
         return ar_book.request_document_approval(
-            document_id, permissions.user_id, source_id=source_id)
+            document_id, permissions.user_id, source_id=source_id, submitted_on=submitted_on)
+
+    def ap_approval_reminders(self, path, ar_book, as_of, *, permissions, interval_days=7,
+                              encryption_password=None):
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("An AR/AP book is required.")
+        snapshot = self._store(path, encryption_password).read()
+        if permissions is None:
+            raise PermissionError("Reading payables reminders requires company-scoped permissions.")
+        permissions.authorize("manage_payables", company_id=snapshot.metadata["company_id"])
+        return ar_book.approval_reminders(as_of, interval_days=interval_days)
+
+    def record_ap_approval_reminder(self, path, ar_book, document_id, reminder_id, *,
+                                    recorded_on, source_id, permissions, interval_days=7,
+                                    encryption_password=None):
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook):
+            raise ValueError("An AR/AP book is required.")
+        snapshot = self._store(path, encryption_password).read()
+        if permissions is None:
+            raise PermissionError("Recording payables reminders requires company-scoped permissions.")
+        permissions.authorize("manage_payables", company_id=snapshot.metadata["company_id"])
+        return ar_book.record_approval_reminder(
+            document_id, reminder_id, permissions.user_id, recorded_on=recorded_on,
+            source_id=source_id, interval_days=interval_days)
 
     def approve_ap_document(self, path, ar_book, document_id, *, permissions, source_id=None,
                             encryption_password=None):

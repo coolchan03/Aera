@@ -381,6 +381,32 @@ class ArApTests(unittest.TestCase):
             reopened = ArApBook.open(store)
             self.assertEqual(reopened.document_approval("BILL-APPROVAL"), approved)
 
+    def test_approval_reminder_queue_is_durable_and_repeats_on_configured_cadence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("bill", "BILL-REMINDER", "vendor-1", "50.00")
+            book.request_document_approval(
+                "BILL-REMINDER", "buyer", submitted_on=date(2026, 1, 1))
+
+            self.assertEqual(book.approval_reminders(date(2026, 1, 7)), ())
+            first = book.approval_reminders(date(2026, 1, 8))[0]
+            self.assertEqual(first["due_on"], "2026-01-08")
+            reminder = book.record_approval_reminder(
+                "BILL-REMINDER", first["reminder_id"], "bookkeeper",
+                recorded_on=date(2026, 1, 8), source_id="reminder-source-1")
+            self.assertEqual(book.record_approval_reminder(
+                "BILL-REMINDER", first["reminder_id"], "bookkeeper",
+                recorded_on=date(2026, 1, 8), source_id="reminder-source-1"), reminder)
+            reopened = ArApBook.open(store)
+            self.assertEqual(reopened.approval_reminders(date(2026, 1, 14)), ())
+            second = reopened.approval_reminders(date(2026, 1, 15))[0]
+            self.assertNotEqual(second["reminder_id"], first["reminder_id"])
+            with self.assertRaises(DocumentError):
+                reopened.record_approval_reminder(
+                    "BILL-REMINDER", first["reminder_id"], "bookkeeper",
+                    recorded_on=date(2026, 1, 15), source_id="reminder-source-2")
+
     def test_rejected_bill_can_be_resubmitted_without_erasing_prior_review_history(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
