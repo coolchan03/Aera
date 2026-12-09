@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-09 nonprofit gifts and fund workpapers
 
-Added restricted/unrestricted fund records, cash and in-kind gift entries, dated donor acknowledgments, fund-purpose and as-of cash-balance controls on expenses, donor year-end statements, and functional expense summaries by fund and function. Gift, expense, fund, and acknowledgment identities retain source evidence; future gifts cannot authorize earlier spending. Four focused tests pass; full suite passes **682 tests with one native GnuCash acceptance check skipped**. This is a partial **JOB-005** backend workpaper, not a complete nonprofit ledger workflow: pledges, grants, in-kind asset accounting/disposition, donor-tax receipt rules, functional-expense ledger mapping, and durable posting remain open.
+Added restricted/unrestricted fund records, cash and in-kind gift entries, dated donor acknowledgments, fund-purpose and as-of cash-balance controls on expenses, donor year-end statements, and functional expense summaries by fund and function. Gift, expense, fund, and acknowledgment identities retain source evidence; future gifts cannot authorize earlier spending. Added pledges that remain separate from gifts and available fund cash until source-backed partial or full receipts are recorded, with retry protection and outstanding-balance checks. Six focused tests pass; full suite passes **684 tests with one native GnuCash acceptance check skipped**. This is a partial **JOB-005** backend workpaper, not a complete nonprofit ledger workflow: grants, in-kind asset accounting/disposition, donor-tax receipt rules, functional-expense ledger mapping, and durable posting remain open.
 
 ## 2026-12-09 reviewed job time-entry workpaper
 

@@ -33,6 +33,8 @@ class FundAccountingBook:
     def __init__(self):
         self._funds = {}
         self._gifts = {}
+        self._pledges = {}
+        self._pledge_receipts = {}
         self._expenses = {}
         self._sources = set()
         self._acknowledgements = set()
@@ -67,10 +69,74 @@ class FundAccountingBook:
         value = _amount(amount, "Gift amount", positive=True)
         gift = {"gift_id": key, "donor_id": donor, "fund_id": fund_key,
                 "amount": value, "received_on": received_on, "source_id": source,
-                "kind": kind_key, "acknowledgement_id": None, "acknowledged_on": None}
+                "kind": kind_key, "pledge_id": None,
+                "acknowledgement_id": None, "acknowledged_on": None}
         self._gifts[key] = gift
         self._sources.add(source)
         return self._gift_view(gift)
+
+    def record_pledge(self, pledge_id, donor_id, fund_id, amount, promised_on, due_on, source_id):
+        values = (pledge_id, donor_id, fund_id, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise NonprofitError("Pledge, donor, fund, and source IDs are required.")
+        key, donor, fund_key, source = (value.strip() for value in values)
+        if key in self._pledges or source in self._sources or fund_key not in self._funds:
+            raise NonprofitError("Pledge, source, or fund identity is invalid or already recorded.")
+        if (type(promised_on) is not date or type(due_on) is not date or due_on < promised_on):
+            raise NonprofitError("Pledge promise and due dates are invalid.")
+        value = _amount(amount, "Pledge amount", positive=True)
+        pledge = {"pledge_id": key, "donor_id": donor, "fund_id": fund_key,
+                  "amount": value, "promised_on": promised_on, "due_on": due_on,
+                  "source_id": source, "received": Decimal("0"), "gift_ids": []}
+        self._pledges[key] = pledge
+        self._sources.add(source)
+        return MappingProxyType({"pledge_id": key, "donor_id": donor, "fund_id": fund_key,
+                                 "amount": _format(value), "remaining": _format(value),
+                                 "promised_on": promised_on.isoformat(), "due_on": due_on.isoformat(),
+                                 "source_id": source})
+
+    def pledge_balance(self, pledge_id):
+        key = pledge_id.strip() if isinstance(pledge_id, str) else pledge_id
+        if not isinstance(key, str) or key not in self._pledges:
+            raise NonprofitError("Known pledge ID is required.")
+        pledge = self._pledges[key]
+        return _format(pledge["amount"] - pledge["received"])
+
+    def apply_pledge_receipt(self, pledge_id, gift_id, amount, received_on, source_id, *, kind="cash"):
+        key = pledge_id.strip() if isinstance(pledge_id, str) else pledge_id
+        if not isinstance(key, str) or key not in self._pledges:
+            raise NonprofitError("Known pledge ID is required.")
+        if not isinstance(gift_id, str) or not gift_id.strip() or not isinstance(source_id, str) or not source_id.strip():
+            raise NonprofitError("Gift and receipt source IDs are required.")
+        gift_key, source = gift_id.strip(), source_id.strip()
+        if type(received_on) is not date:
+            raise NonprofitError("Pledge receipt date is required.")
+        value = _amount(amount, "Pledge receipt", positive=True)
+        kind_key = kind.strip().lower() if isinstance(kind, str) else kind
+        pledge = self._pledges[key]
+        if received_on < pledge["promised_on"] or kind_key not in self._GIFT_KINDS:
+            raise NonprofitError("Pledge receipt date or gift kind is invalid.")
+        prior = self._pledge_receipts.get(gift_key)
+        if prior is not None:
+            if (prior["pledge_id"] != key or prior["amount"] != value or
+                    prior["received_on"] != received_on or prior["source_id"] != source or
+                    prior["kind"] != kind_key):
+                raise NonprofitError("Pledge receipt ID was reused with different details.")
+            return _format(prior["remaining_after"])
+        if gift_key in self._gifts or source in self._sources:
+            raise NonprofitError("Gift or receipt source ID already exists.")
+        if pledge["received"] + value > pledge["amount"]:
+            raise NonprofitError("Pledge receipts cannot exceed the remaining pledge amount.")
+        self.record_gift(gift_key, pledge["donor_id"], pledge["fund_id"], _format(value),
+                         received_on, source, kind=kind_key)
+        self._gifts[gift_key]["pledge_id"] = key
+        pledge["received"] += value
+        pledge["gift_ids"].append(gift_key)
+        remaining = pledge["amount"] - pledge["received"]
+        self._pledge_receipts[gift_key] = {"pledge_id": key, "amount": value,
+                                           "received_on": received_on, "source_id": source,
+                                           "kind": kind_key, "remaining_after": remaining}
+        return _format(remaining)
 
     def acknowledge_gift(self, gift_id, acknowledgement_id, sent_on):
         key = gift_id.strip() if isinstance(gift_id, str) else gift_id
@@ -191,6 +257,7 @@ class FundAccountingBook:
             "fund_id": gift["fund_id"], "amount": _format(gift["amount"]),
             "received_on": gift["received_on"].isoformat(), "source_id": gift["source_id"],
             "kind": gift["kind"], "acknowledgement_id": gift["acknowledgement_id"],
+            "pledge_id": gift["pledge_id"],
             "acknowledged_on": gift["acknowledged_on"].isoformat()
             if gift["acknowledged_on"] else None,
         })

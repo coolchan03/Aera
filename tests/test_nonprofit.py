@@ -63,3 +63,29 @@ class NonprofitTests(unittest.TestCase):
             "administration": "20.00", "fundraising": "0", "program": "80.00"})
         self.assertEqual(report["by_fund"]["general"]["program"], "80.00")
         self.assertEqual(report["source_ids"], ("expense-admin-source", "expense-program-source"))
+    def test_pledges_are_separate_from_gifts_until_sourced_receipts_arrive(self):
+        book = FundAccountingBook()
+        book.define_fund("scholarship", "Scholarship fund", "student scholarships", "fund-policy-1")
+        book.record_pledge("pledge-1", "donor-1", "scholarship", "500.00",
+                           date(2026, 1, 2), date(2026, 6, 30), "pledge-source-1")
+        self.assertEqual(book.fund_balance("scholarship"), "0")
+        self.assertEqual(book.apply_pledge_receipt("pledge-1", "gift-1", "200.00",
+                                                   date(2026, 2, 1), "receipt-source-1"), "300.00")
+        self.assertEqual(book.apply_pledge_receipt("pledge-1", "gift-1", "200.00",
+                                                   date(2026, 2, 1), "receipt-source-1"), "300.00")
+        self.assertEqual(book.fund_balance("scholarship"), "200.00")
+        statement = book.donor_statement("donor-1", date(2026, 1, 1), date(2026, 12, 31))
+        self.assertEqual(statement["gift_total"], "200.00")
+        self.assertEqual(statement["gifts"][0]["pledge_id"], "pledge-1")
+
+    def test_pledge_receipts_cannot_exceed_balance_or_precede_the_promise(self):
+        book = FundAccountingBook()
+        book.define_fund("general", "General fund", None, "fund-policy-1")
+        book.record_pledge("pledge-1", "donor-1", "general", "100.00",
+                           date(2026, 2, 1), date(2026, 8, 1), "pledge-source-1")
+        with self.assertRaises(NonprofitError):
+            book.apply_pledge_receipt("pledge-1", "gift-early", "10.00", date(2026, 1, 31),
+                                      "receipt-early")
+        with self.assertRaises(NonprofitError):
+            book.apply_pledge_receipt("pledge-1", "gift-over", "101.00", date(2026, 2, 2),
+                                      "receipt-over")
