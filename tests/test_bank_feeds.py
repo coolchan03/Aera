@@ -95,6 +95,51 @@ class BankFeedTests(unittest.TestCase):
             self.assertEqual(queue[0]["posting_receipt_id"], command.command_id)
             self.assertEqual(len(restarted.classification_history), 2)
 
+    def test_reconciliation_history_survives_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "feed.sqlite"
+            first = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            first.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+            first.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                       sync_id="sync-1", transactions=({"id": "tx-1", "amount": "4.00"},))
+            statement = first.reconcile_statement(
+                provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                sync_id="sync-1", beginning_balance="10", ending_balance="14",
+                statement_source_id="statement-1")
+
+            restarted = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            restarted.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+            self.assertEqual(restarted.statement_history, (statement,))
+            self.assertEqual(restarted.reconcile_statement(
+                provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                sync_id="sync-1", beginning_balance="10.0", ending_balance="14.0",
+                statement_source_id="statement-1"), statement)
+            with self.assertRaises(BankFeedError):
+                restarted.reconcile_statement(
+                    provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                    sync_id="sync-1", beginning_balance="11", ending_balance="15",
+                    statement_source_id="statement-1")
+
+    def test_discrepancy_history_survives_restart_and_comparison_retry_is_idempotent(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "feed.sqlite"
+            first = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            first.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+            first.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                       sync_id="sync-1", transactions=({"id": "tx-1", "amount": "4.00"},))
+            result = first.compare(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                                   previous_sync_id="sync-1",
+                                   transactions=({"id": "tx-1", "amount": "5.00"},))
+
+            restarted = BankFeedBook(sync_store=SQLiteBankFeedSyncStore(path))
+            restarted.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")
+
+            self.assertEqual(restarted.discrepancy_history[0]["changed"], ("tx-1",))
+            self.assertEqual(restarted.compare(provider="simplefin", account_id="bank-1",
+                                               consent_id="consent-1", previous_sync_id="sync-1",
+                                               transactions=({"id": "tx-1", "amount": "5.00"},)), result)
+            self.assertEqual(len(restarted.discrepancy_history), 1)
+
     def test_reviewed_bank_row_builds_stable_journal_and_marks_only_verified_posting(self):
         book = BankFeedBook()
         book.grant_consent(provider="simplefin", account_id="bank-1", consent_id="consent-1")

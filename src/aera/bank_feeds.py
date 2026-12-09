@@ -95,6 +95,14 @@ class SQLiteBankFeedSyncStore:
                         "review_id TEXT NOT NULL, event_hash TEXT NOT NULL, payload TEXT NOT NULL, "
                         "UNIQUE (provider, account_id, transaction_id, source_hash, review_id, event_hash))"
                     )
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS reconciliation_statements ("
+                        "event_hash TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, payload TEXT NOT NULL)"
+                    )
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS feed_comparisons ("
+                        "event_hash TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, payload TEXT NOT NULL)"
+                    )
         except (OSError, sqlite3.Error, TypeError, ValueError) as error:
             raise BankFeedError("Durable bank-feed transaction storage could not be opened.") from error
 
@@ -188,6 +196,64 @@ class SQLiteBankFeedSyncStore:
             raise
         except sqlite3.Error as error:
             raise BankFeedError("Bank-feed review history could not be saved.") from error
+
+    def _save_event(self, table, event_key, value, error_message):
+        plain = _plain(value)
+        event_hash = content_hash(event_key)
+        payload_hash = content_hash(plain)
+        payload = json.dumps(plain, ensure_ascii=False, allow_nan=False,
+                             sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    prior = connection.execute(
+                        f"SELECT payload_hash, payload FROM {table} WHERE event_hash = ?",
+                        (event_hash,)).fetchone()
+                    if prior is not None:
+                        if prior != (payload_hash, payload):
+                            raise BankFeedError(error_message)
+                        return
+                    connection.execute(
+                        f"INSERT INTO {table}(event_hash, payload_hash, payload) VALUES (?, ?, ?)",
+                        (event_hash, payload_hash, payload))
+        except BankFeedError:
+            raise
+        except sqlite3.Error as error:
+            raise BankFeedError(error_message) from error
+
+    def _load_events(self, table, error_message):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                rows = connection.execute(
+                    f"SELECT payload_hash, payload FROM {table} ORDER BY rowid").fetchall()
+            values = []
+            for digest, payload in rows:
+                value = json.loads(payload)
+                if content_hash(value) != digest:
+                    raise BankFeedError("Durable bank-feed history failed its integrity check.")
+                values.append(value)
+            return tuple(values)
+        except BankFeedError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise BankFeedError(error_message) from error
+
+    def save_statement(self, key, statement):
+        self._save_event("reconciliation_statements", key, statement,
+                         "Reconciliation statement could not be saved.")
+
+    def load_statements(self):
+        return self._load_events("reconciliation_statements",
+                                 "Durable reconciliation statements could not be read.")
+
+    def save_comparison(self, key, comparison):
+        self._save_event("feed_comparisons", key, comparison,
+                         "Bank-feed discrepancy could not be saved.")
+
+    def load_comparisons(self):
+        return self._load_events("feed_comparisons",
+                                 "Durable bank-feed discrepancies could not be read.")
 
 
 class SQLiteBankFeedScheduleStore:
@@ -483,6 +549,68 @@ class BankFeedBook:
                 else:
                     history[history.index(existing)] = event
                 self._classification_history.append(frozen)
+            for statement in sync_store.load_statements():
+                required = ("provider", "account_id", "sync_id", "beginning_balance",
+                            "ending_balance", "transaction_total")
+                if (not isinstance(statement, dict)
+                        or any(not isinstance(statement.get(field), str) or not statement[field].strip()
+                               for field in required)
+                        or statement.get("tied") is not True):
+                    raise BankFeedError("Durable bank-feed reconciliation is invalid.")
+                identity = (statement["provider"], statement["account_id"], statement["sync_id"])
+                sync = self._syncs.get(identity)
+                if sync is None:
+                    raise BankFeedError("Durable bank-feed reconciliation refers to a missing sync.")
+                try:
+                    start = Decimal(statement["beginning_balance"])
+                    end = Decimal(statement["ending_balance"])
+                    total = sum((Decimal(row["amount"]) for row in sync.transactions), start)
+                except (InvalidOperation, TypeError, KeyError) as error:
+                    raise BankFeedError("Durable bank-feed reconciliation has invalid amounts.") from error
+                if (not start.is_finite() or not end.is_finite() or total != end
+                        or format(total - start, "f") != statement["transaction_total"]):
+                    raise BankFeedError("Durable bank-feed reconciliation does not tie to its sync.")
+                source = statement.get("statement_source_id")
+                if source is not None:
+                    if not isinstance(source, str) or not source.strip() or source in self._statement_sources:
+                        raise BankFeedError("Durable bank statement source identity is invalid or duplicated.")
+                    self._statement_sources.add(source)
+                key = (identity[0], identity[1], identity[2], format(start.normalize(), "f"),
+                       format(end.normalize(), "f"), source)
+                frozen = _freeze(statement)
+                self._statements.append(frozen)
+                self._statement_results[key] = frozen
+            for comparison in sync_store.load_comparisons():
+                if (not isinstance(comparison, dict)
+                        or not isinstance(comparison.get("comparison_key"), list)
+                        or len(comparison["comparison_key"]) != 2
+                        or not isinstance(comparison.get("history"), dict)
+                        or not isinstance(comparison.get("result"), dict)):
+                    raise BankFeedError("Durable bank-feed discrepancy record is invalid.")
+                prior_key, digest = comparison["comparison_key"]
+                if (not isinstance(prior_key, list) or len(prior_key) != 3
+                        or not all(isinstance(value, str) and value.strip() for value in prior_key)
+                        or not isinstance(digest, str) or len(digest) != 64
+                        or any(char not in "0123456789abcdef" for char in digest)):
+                    raise BankFeedError("Durable bank-feed discrepancy identity is invalid.")
+                key = tuple(prior_key)
+                prior = self._syncs.get(key)
+                history = comparison["history"]
+                values = comparison["result"]
+                if (prior is None or history.get("provider") != prior.provider
+                        or history.get("account_id") != prior.account_id
+                        or history.get("previous_sync_id") != prior.sync_id
+                        or any(not isinstance(values.get(name), list)
+                               for name in ("added", "deleted", "changed"))
+                        or any(history.get(name) != values.get(name)
+                               for name in ("added", "deleted", "changed"))):
+                    raise BankFeedError("Durable bank-feed discrepancy is not tied to its previous sync.")
+                frozen_history = _freeze(history)
+                frozen_result = MappingProxyType({name: tuple(values[name])
+                                                  for name in ("added", "deleted", "changed")})
+                comparison_key = (key, digest)
+                self._comparisons.append(frozen_history)
+                self._comparison_results[comparison_key] = frozen_result
 
     @property
     def discrepancy_history(self):
@@ -900,6 +1028,10 @@ class BankFeedBook:
                    "reconciled_statement_ids": reconciled,
                    "reconciled_statement_count": len(stale_statements)}
         frozen_result = MappingProxyType(result)
+        if self._sync_store is not None:
+            self._sync_store.save_comparison(
+                comparison_key, {"comparison_key": [list(key), comparison_hash],
+                                 "history": history, "result": result})
         self._comparisons.append(MappingProxyType(history))
         self._comparison_results[comparison_key] = frozen_result
         return frozen_result
@@ -953,8 +1085,11 @@ class BankFeedBook:
                   "transaction_total": format(total - start, "f"), "tied": True}
         if source is not None:
             result["statement_source_id"] = source
-            self._statement_sources.add(source)
         frozen = MappingProxyType(result)
+        if self._sync_store is not None:
+            self._sync_store.save_statement(statement_key, result)
+        if source is not None:
+            self._statement_sources.add(source)
         self._statements.append(frozen)
         self._statement_results[statement_key] = frozen
         return frozen
