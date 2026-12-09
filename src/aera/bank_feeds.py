@@ -1,7 +1,7 @@
 """Consent-scoped, review-only bank-feed synchronization records."""
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
 from types import MappingProxyType
@@ -67,6 +67,114 @@ class FeedSync:
     sync_id: str
     transaction_hash: str
     transactions: tuple
+
+
+class BankFeedScheduler:
+    """Due-run coordinator for a server/OS worker; secrets stay in its resolver."""
+
+    def __init__(self, book, adapters, credential_resolver):
+        if not isinstance(book, BankFeedBook) or not isinstance(adapters, dict) or not callable(credential_resolver):
+            raise BankFeedError("A feed book, adapter mapping, and credential resolver are required.")
+        self._book = book
+        self._adapters = dict(adapters)
+        self._credential_resolver = credential_resolver
+        self._schedules = {}
+        self._history = []
+
+    @property
+    def schedules(self):
+        return tuple(MappingProxyType({name: value for name, value in self._schedules[key].items()
+                                       if name != "consent_id"} | {
+                                           "consent_fingerprint": BankFeedBook._consent_fingerprint(
+                                               self._schedules[key]["consent_id"])})
+                     for key in sorted(self._schedules))
+
+    @property
+    def history(self):
+        return tuple(self._history)
+
+    @staticmethod
+    def _aware(value, label):
+        if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+            raise BankFeedError(f"{label} must be timezone-aware.")
+        return value.astimezone(timezone.utc)
+
+    def create_schedule(self, schedule_id, *, provider, account_id, consent_id,
+                        credential_ref, interval_seconds, next_run_at,
+                        permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
+        required = (schedule_id, provider, account_id, consent_id, credential_ref)
+        if any(not isinstance(value, str) or not value.strip() for value in required):
+            raise BankFeedError("Schedule, provider, account, consent, and external credential reference are required.")
+        key = schedule_id.strip()
+        provider_key, account_key = provider.strip(), account_id.strip()
+        if key in self._schedules:
+            raise BankFeedError("Bank-feed schedule ID already exists.")
+        adapter = self._adapters.get(provider_key)
+        if adapter is None or getattr(adapter, "provider", None) != provider_key:
+            raise BankFeedError("A matching provider adapter must be configured.")
+        if type(interval_seconds) is not int or not 60 <= interval_seconds <= 30 * 24 * 60 * 60:
+            raise BankFeedError("Sync interval must be from one minute through 30 days.")
+        next_run = self._aware(next_run_at, "Next run time")
+        consent_key = self._book._consents.get((provider_key, account_key))
+        if consent_key != self._book._consent(consent_id):
+            raise BankFeedError("A matching active bank-feed consent is required.")
+        record = {"schedule_id": key, "provider": provider_key, "account_id": account_key,
+                  "consent_id": consent_key, "credential_ref": credential_ref.strip(),
+                  "interval_seconds": interval_seconds, "next_run_at": next_run,
+                  "enabled": True, "status": "scheduled", "last_sync_id": None,
+                  "last_error_type": None}
+        self._schedules[key] = record
+        return next(item for item in self.schedules if item["schedule_id"] == key)
+
+    def cancel_schedule(self, schedule_id, *, permissions=None, company_id=None):
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
+        if not isinstance(schedule_id, str) or schedule_id.strip() not in self._schedules:
+            raise BankFeedError("Bank-feed schedule was not found.")
+        schedule = self._schedules[schedule_id.strip()]
+        schedule["enabled"] = False
+        schedule["status"] = "cancelled"
+        return next(item for item in self.schedules if item["schedule_id"] == schedule_id.strip())
+
+    def run_due(self, *, now=None, permissions=None, company_id=None):
+        """Execute due schedules once. A service/OS worker must call this method."""
+        if permissions is not None:
+            permissions.authorize("manage_bank_feed", company_id=company_id)
+        timestamp = self._aware(now if now is not None else datetime.now(timezone.utc), "Run time")
+        outcomes = []
+        for schedule_id in sorted(self._schedules):
+            schedule = self._schedules[schedule_id]
+            if not schedule["enabled"] or schedule["next_run_at"] > timestamp:
+                continue
+            run = {"schedule_id": schedule_id, "provider": schedule["provider"],
+                   "account_id": schedule["account_id"], "attempted_at": timestamp}
+            active = self._book._consents.get((schedule["provider"], schedule["account_id"]))
+            if active != schedule["consent_id"]:
+                run.update(status="consent_revoked")
+                schedule.update(status="consent_revoked", enabled=False)
+            else:
+                try:
+                    credential = self._credential_resolver(schedule["credential_ref"])
+                    if not isinstance(credential, str) or not credential.strip():
+                        raise BankFeedError("Credential resolver returned no usable credential.")
+                    sync = self._book.sync_adapter(
+                        self._adapters[schedule["provider"]], account_id=schedule["account_id"],
+                        consent_id=schedule["consent_id"], credential=credential,
+                        permissions=permissions, company_id=company_id)
+                    run.update(status="succeeded", sync_id=sync.sync_id,
+                               transaction_count=len(sync.transactions))
+                    schedule.update(status="succeeded", next_run_at=timestamp +
+                                    timedelta(seconds=schedule["interval_seconds"]),
+                                    last_sync_id=sync.sync_id, last_error_type=None)
+                except Exception as error:
+                    run.update(status="failed", error_type=type(error).__name__)
+                    schedule.update(status="failed", last_error_type=type(error).__name__)
+            frozen = MappingProxyType(run)
+            self._history.append(frozen)
+            outcomes.append(frozen)
+        return tuple(outcomes)
 
 
 class BankFeedBook:

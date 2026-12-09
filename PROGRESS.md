@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 scheduled consent-scoped bank sync runner
+
+Added a due-run scheduler for SimpleFIN/Plaid-style feed adapters. Schedules require active account consent, an external credential reference and a bounded interval; run-time credentials are resolved only when due, never retained in schedule or run history, and consent revocation disables future syncs. Successful runs use the existing idempotent bank-sync path; failures are redacted and remain retryable. Focused scheduler/bank tests pass **36 tests**. The host server/OS still must invoke `run_due`; durable distributed scheduling/locking, production secret-store integration and native provider adapters remain open. Full suite verification is pending.
+
 ## 2026-12-09 reviewed sales-tax filing packages
 
 Sales-tax periods can now produce deterministic JSON filing packages with activity-level amounts and source/rule lineage plus a SHA-256 digest. The book accepts explicit user-approved external submission and payment receipts only against the current package, prevents duplicate receipt identity, requires submission before payment, and caps cumulative payments at the calculated package liability. Focused sales-tax verification passes **21 tests**; this remains a source-backed schedule/export and receipt register, not jurisdiction-complete official return calculation or e-filing. The full suite is being rerun before commit.
