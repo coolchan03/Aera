@@ -5,7 +5,7 @@ Sales-tax periods can now produce deterministic JSON filing packages with activi
 
 ## 2026-12-09 provider-neutral invoice payment-link boundary
 
-Added token-scoped USD invoice checkout links for injected Stripe, PayPal, or Square adapters, with HTTPS checkout validation, SHA-256 token storage, adapter-verified webhook events, event identity replay protection, expiry and amount limits, and idempotent AR settlement receipts. Focused verification passes **3 tests**; full discovery passes **644 tests with one native GnuCash acceptance check skipped**. This is the Aera-side adapter contract only: provider SDK setup, real provider signature implementations, durable/server-side link storage, payment journal posting, and reconciliation of processor fees remain open.
+Added token-scoped USD invoice checkout links for injected Stripe, PayPal, or Square adapters, with HTTPS checkout validation, SHA-256 token storage, adapter-verified webhook events, event identity replay protection, expiry and amount limits, and idempotent AR settlement receipts. Verified callbacks now build deterministic balanced clearing/fee/AR journal commands and require an exactly matching native `Receipt` before their posting state is marked complete. Focused verification passes **4 tests**; full discovery passes **647 tests with one native GnuCash acceptance check skipped**. The native publication call remains in the caller's `CompanyService` workflow; provider SDK setup, real provider signature implementations, durable/server-side link storage, and payment event/journal atomic persistence remain open.
 
 ## 2026-12-09 posted-import ledger reversals
 

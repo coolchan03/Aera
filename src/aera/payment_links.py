@@ -4,16 +4,19 @@ Provider adapters own checkout creation and provider-native webhook signature
 verification. This module never treats an unverified callback as a payment.
 """
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
 import hmac
 import secrets
 from types import MappingProxyType
 from urllib.parse import urlparse
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .ar_ap import ArApBook, DocumentError
+from .models import PostingCommand, SplitInput
 from .provenance import content_hash
+from .storage import Receipt
 
 
 class PaymentLinkError(ValueError):
@@ -135,6 +138,8 @@ class PaymentLinkBook:
             raise PaymentLinkError("Verified provider event is missing required identity fields.")
         amount = _money(event.amount, positive=True)
         fee = _money(event.fee, positive=False)
+        if fee >= amount and fee != 0:
+            raise PaymentLinkError("Processor fee must be less than the successful payment amount.")
         if event.status != "succeeded" or event.currency != "USD":
             raise PaymentLinkError("Only successful USD payments can settle an invoice.")
         event_key = (provider, event.event_id)
@@ -169,7 +174,102 @@ class PaymentLinkBook:
         receipt = MappingProxyType({"provider": provider, "event_id": event.event_id,
                                     "document_id": event.document_id, "amount": format(amount, ".2f"),
                                     "fee": format(fee, ".2f"), "provider_reference": event.provider_reference,
-                                    "status": "applied"})
+                                    "status": "pending_posting", "posting_status": "not_posted"})
         self._receipts[event_key] = receipt
         self._events[event_key] = (digest, receipt)
         return receipt
+
+    @staticmethod
+    def _posting_id(provider, event_id, company_id, currency, clearing_account_id,
+                    receivable_account_id, fee_account_id):
+        identity = "|".join((provider, event_id, company_id, currency,
+                             clearing_account_id, receivable_account_id, fee_account_id or ""))
+        return str(uuid5(NAMESPACE_URL, "aera-payment-link-posting:" + identity))
+
+    def posting_command(self, provider, event_id, *, company_id, currency,
+                        posted_on, clearing_account_id, receivable_account_id,
+                        fee_account_id=None):
+        """Build the balanced, deterministic ledger command for a verified payment.
+
+        Account mappings are explicit. Publication still goes through
+        CompanyService and its authorization/approval boundary.
+        """
+        key = (provider, event_id)
+        receipt = self._receipts.get(key)
+        if receipt is None:
+            raise PaymentLinkError("A verified payment receipt is required before ledger posting.")
+        required = (provider, event_id, company_id, currency, clearing_account_id,
+                    receivable_account_id)
+        if any(not isinstance(value, str) or not value.strip() for value in required):
+            raise PaymentLinkError("Payment, company, currency, and ledger account IDs are required.")
+        if fee_account_id is not None and (not isinstance(fee_account_id, str) or not fee_account_id.strip()):
+            raise PaymentLinkError("Processor fee account mapping must be nonempty when supplied.")
+        if not isinstance(posted_on, date) or currency.strip().upper() != "USD":
+            raise PaymentLinkError("Posting date is required and only USD is supported.")
+        fee = Decimal(receipt["fee"])
+        if fee and fee_account_id is None:
+            raise PaymentLinkError("A processor fee account mapping is required when a fee was charged.")
+        clearing_id = clearing_account_id.strip()
+        receivable_id = receivable_account_id.strip()
+        fee_id = fee_account_id.strip() if fee_account_id else None
+        if clearing_id == receivable_id or (fee_id is not None and fee_id in {clearing_id, receivable_id}):
+            raise PaymentLinkError("Clearing, receivable, and fee accounts must be distinct.")
+        amount = Decimal(receipt["amount"])
+        splits = [SplitInput(clearing_id, format(amount - fee, ".2f"))]
+        if fee:
+            splits.append(SplitInput(fee_id, format(fee, ".2f")))
+        splits.append(SplitInput(receivable_id, format(-amount, ".2f")))
+        command_id = self._posting_id(provider, event_id, company_id.strip(),
+                                      currency.strip().upper(), clearing_id,
+                                      receivable_id, fee_id)
+        memo = f"Verified {provider} payment {receipt['provider_reference']}; invoice {receipt['document_id']}"
+        splits = tuple(SplitInput(split.account_id, split.value, memo) for split in splits)
+        return PostingCommand(command_id, company_id.strip(), posted_on.isoformat(),
+                              currency.strip().upper(), "Invoice payment processor settlement", splits)
+
+    def mark_posted(self, provider, event_id, *, command, native_receipt,
+                    permissions=None, company_id=None):
+        """Retain native ledger receipt matching the deterministic payment command."""
+        key = (provider, event_id)
+        record = self._receipts.get(key)
+        if record is None:
+            raise PaymentLinkError("Verified payment receipt was not found.")
+        if permissions is not None:
+            permissions.authorize("post_journal", company_id=company_id)
+        if not isinstance(command, PostingCommand) or not isinstance(native_receipt, Receipt):
+            raise PaymentLinkError("Posting command and native receipt are required.")
+        if not isinstance(company_id, str) or not company_id.strip() or command.company_id != company_id.strip():
+            raise PaymentLinkError("Posting receipt company scope is required and must match the command.")
+        if type(native_receipt.generation) is not int or native_receipt.generation < 1:
+            raise PaymentLinkError("A successful native posting receipt is required.")
+        if not isinstance(native_receipt.payload_hash, str) or len(native_receipt.payload_hash) != 64 or any(
+                char not in "0123456789abcdef" for char in native_receipt.payload_hash):
+            raise PaymentLinkError("Native posting receipt payload hash is invalid.")
+        try:
+            if UUID(native_receipt.native_transaction_id).int == 0:
+                raise ValueError
+        except (ValueError, TypeError, AttributeError) as error:
+            raise PaymentLinkError("Native transaction ID must be a nonzero UUID.") from error
+        expected_command = self.posting_command(
+            provider, event_id, company_id=company_id.strip(), currency=command.currency,
+            posted_on=date.fromisoformat(command.posted_on),
+            clearing_account_id=command.splits[0].account_id,
+            receivable_account_id=command.splits[-1].account_id,
+            fee_account_id=command.splits[1].account_id if len(command.splits) == 3 else None)
+        expected = expected_command.command_id
+        if native_receipt.command_id != expected or command != expected_command:
+            raise PaymentLinkError("Native receipt does not match the verified payment posting command.")
+        if record["posting_status"] == "posted":
+            if record["posting_receipt_id"] == native_receipt.command_id and record["native_transaction_id"] == native_receipt.native_transaction_id:
+                return record
+            raise PaymentLinkError("Payment already has a different native posting receipt.")
+        updated = dict(record)
+        updated.update(status="posted", posting_status="posted",
+                       posting_receipt_id=native_receipt.command_id,
+                       native_transaction_id=native_receipt.native_transaction_id,
+                       posting_generation=native_receipt.generation,
+                       posting_payload_hash=native_receipt.payload_hash)
+        frozen = MappingProxyType(updated)
+        self._receipts[key] = frozen
+        self._events[key] = (self._events[key][0], frozen)
+        return frozen
