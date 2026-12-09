@@ -74,7 +74,7 @@ class LoanSchedule:
 
     @property
     def rate_history(self):
-        return tuple(dict(item) for item in self._rate_history)
+        return tuple(MappingProxyType(dict(item)) for item in self._rate_history)
 
     @property
     def payments(self):
@@ -82,7 +82,7 @@ class LoanSchedule:
 
     @property
     def reversals(self):
-        return tuple(dict(record) for record in self._reversals)
+        return tuple(MappingProxyType(dict(record)) for record in self._reversals)
 
     def projected_schedule(self, payment_amount, start_date, periods):
         """Return a non-mutating amortization projection using retained rates."""

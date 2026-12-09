@@ -176,6 +176,18 @@ class LoanTests(unittest.TestCase):
             LoanSchedule("loan-1", "1000.00", "12.00", 12).projected_schedule(
                 "10.00", date(2026, 1, 1), 1)
 
+    def test_rate_and_reversal_histories_are_immutable(self):
+        loan = LoanSchedule("loan-1", "1000.00", "0.00", 12)
+        loan.set_rate(date(2026, 1, 1), "1.00", "rate-source")
+        loan.apply_payment(date(2026, 1, 2), "100.00", "payment-1")
+        loan.reverse_payment("payment-1", "reversal-1", "reversal-source")
+        with self.assertRaises(TypeError):
+            loan.rate_history[0]["source_id"] = "tampered"
+        with self.assertRaises(TypeError):
+            loan.reversals[0]["source_id"] = "tampered"
+        self.assertEqual(loan.rate_history[0]["source_id"], "rate-source")
+        self.assertEqual(loan.reversals[0]["source_id"], "reversal-source")
+
 
 if __name__ == "__main__":
     unittest.main()
