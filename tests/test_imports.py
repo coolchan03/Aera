@@ -151,6 +151,58 @@ class ImportInboxTests(unittest.TestCase):
                                        records, "reviewer", review_id="match-2",
                                        selected_id="posted-1")
 
+    def test_import_posting_command_and_receipt_survive_restart(self):
+        company_id = "12345678-1234-4234-8234-123456789abc"
+        cash_id = "11111111-1111-4111-8111-111111111111"
+        expense_id = "22222222-2222-4222-8222-222222222222"
+
+        class Service:
+            generation = 0
+            receipts = {}
+
+            def inspect(self, _path, **_kwargs):
+                return SimpleNamespace(generation=self.generation,
+                                       metadata={"company_id": company_id}), None
+
+            def validate(self, _path, command, **_kwargs):
+                book = BookView(company_id, "USD", 100, (
+                    AccountView(cash_id, company_id, "USD", 100, "ASSET"),
+                    AccountView(expense_id, company_id, "USD", 100, "EXPENSE")))
+                return validate_posting(command, book)
+
+            def post(self, _path, command, *, expected_generation, **_kwargs):
+                if command.command_id in self.receipts:
+                    return self.receipts[command.command_id]
+                if expected_generation != self.generation:
+                    raise ValueError("stale generation")
+                self.generation += 1
+                receipt = Receipt(command.command_id, self.generation, "a" * 64, str(uuid4()))
+                self.receipts[command.command_id] = receipt
+                return receipt
+
+        def build_command(row, command_id):
+            amount = row.values["amount"]
+            return PostingCommand(command_id, company_id, row.values["date"], "USD", "Imported",
+                                  (SplitInput(cash_id, amount),
+                                   SplitInput(expense_id, format(-Decimal(amount), "f"))))
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "import-batches.sqlite"
+            service = Service()
+            inbox = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+            batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+            inbox.review_row(batch.source.content_hash, batch.rows[0].row_hash,
+                             ImportDecision.ACCEPT, "reviewer")
+            original = inbox.post_approved(batch.source.content_hash, service, "company.aera",
+                                           command_builder=build_command, actor="poster")
+
+            restarted = ImportInbox(batch_store=SQLiteImportBatchStore(path))
+
+            self.assertEqual(restarted.posting_receipts[0]["receipt"], original[0])
+            self.assertEqual(restarted.post_approved(batch.source.content_hash, service, "company.aera",
+                                                     command_builder=build_command, actor="poster"), original)
+            self.assertEqual(service.generation, 1)
+
     def test_reviewed_import_rows_post_through_company_boundary_with_retry_identity(self):
         company_id = "12345678-1234-4234-8234-123456789abc"
         cash_id = "11111111-1111-4111-8111-111111111111"

@@ -148,6 +148,9 @@ class SQLiteImportBatchStore:
                                        "payload TEXT NOT NULL, PRIMARY KEY(source_hash, row_hash))")
                     connection.execute("CREATE TABLE IF NOT EXISTS import_match_reviews "
                                        "(review_id TEXT PRIMARY KEY, selected_id TEXT UNIQUE, payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
+                    connection.execute("CREATE TABLE IF NOT EXISTS import_postings "
+                                       "(source_hash TEXT NOT NULL, row_hash TEXT NOT NULL, payload_hash TEXT NOT NULL, "
+                                       "payload TEXT NOT NULL, PRIMARY KEY(source_hash, row_hash))")
         except (OSError, sqlite3.Error) as error:
             raise ValueError("Durable import-batch storage could not be opened.") from error
 
@@ -161,12 +164,18 @@ class SQLiteImportBatchStore:
                 "rows": [{"row_number": row.row_number, "values": dict(row.values),
                           "row_hash": row.row_hash} for row in batch.rows]}
 
+    @staticmethod
+    def _posting_command_id(source_hash, row_hash, company_id):
+        return str(uuid5(NAMESPACE_URL,
+                         f"aera-import-posting:{source_hash}:{row_hash}:{company_id}"))
+
     def load(self):
         try:
             with closing(sqlite3.connect(self._path, timeout=10)) as connection:
                 batches = connection.execute("SELECT source_hash, payload_hash, payload FROM import_batches ORDER BY rowid").fetchall()
                 decisions = connection.execute("SELECT source_hash, row_hash, payload_hash, payload FROM import_decisions ORDER BY rowid").fetchall()
                 matches = connection.execute("SELECT review_id, selected_id, payload_hash, payload FROM import_match_reviews ORDER BY rowid").fetchall()
+                postings = connection.execute("SELECT source_hash, row_hash, payload_hash, payload FROM import_postings ORDER BY rowid").fetchall()
             restored = []
             for source_hash, digest, payload in batches:
                 raw = json.loads(payload)
@@ -210,7 +219,30 @@ class SQLiteImportBatchStore:
                         raise ValueError("Durable import match selection is invalid or duplicated.")
                     selected_ids[selected_id] = review_id
                 restored_matches[review_id] = raw
-            return restored, restored_decisions, restored_matches
+            restored_postings = {}
+            for source_hash, row_hash, digest, payload in postings:
+                raw = json.loads(payload)
+                if (content_hash(raw) != digest or raw["source_hash"] != source_hash or
+                        raw["row_hash"] != row_hash or (source_hash, row_hash) not in valid_rows):
+                    raise ValueError("Durable import posting failed its integrity check.")
+                command_data = raw["command"]
+                command = PostingCommand(command_data["command_id"], command_data["company_id"],
+                                         command_data["posted_on"], command_data["currency"],
+                                         command_data["description"],
+                                         tuple(SplitInput(item["account_id"], item["value"], item["memo"])
+                                               for item in command_data["splits"]), command_data["kind"])
+                receipt = Receipt(**raw["receipt"])
+                if (receipt.command_id != command.command_id or type(receipt.generation) is not int or
+                        receipt.generation < 1 or not re.fullmatch(r"[0-9a-f]{64}", receipt.payload_hash) or
+                        command.command_id != self._posting_command_id(source_hash, row_hash, command.company_id)):
+                    raise ValueError("Durable import posting receipt does not match its command.")
+                try:
+                    if UUID(receipt.native_transaction_id).int == 0:
+                        raise ValueError
+                except (ValueError, TypeError, AttributeError) as error:
+                    raise ValueError("Durable import posting receipt has an invalid transaction identity.") from error
+                restored_postings[(source_hash, row_hash)] = (command, receipt)
+            return restored, restored_decisions, restored_matches, restored_postings
         except ValueError:
             raise
         except (sqlite3.Error, json.JSONDecodeError, KeyError, TypeError) as error:
@@ -272,6 +304,27 @@ class SQLiteImportBatchStore:
         except sqlite3.Error as error:
             raise ValueError("Import match review could not be saved.") from error
 
+    def save_posting(self, source_hash, row_hash, command, receipt):
+        raw = {"source_hash": source_hash, "row_hash": row_hash,
+               "command": {"command_id": command.command_id, "company_id": command.company_id,
+                           "posted_on": command.posted_on, "currency": command.currency,
+                           "description": command.description, "kind": command.kind,
+                           "splits": [{"account_id": split.account_id, "value": str(split.value),
+                                       "memo": split.memo} for split in command.splits]},
+               "receipt": {"command_id": receipt.command_id, "generation": receipt.generation,
+                           "payload_hash": receipt.payload_hash,
+                           "native_transaction_id": receipt.native_transaction_id}}
+        payload = json.dumps(raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("INSERT INTO import_postings VALUES (?, ?, ?, ?)",
+                                       (source_hash, row_hash, content_hash(raw), payload))
+        except sqlite3.IntegrityError as error:
+            raise ValueError("Import posting already exists in durable storage.") from error
+        except sqlite3.Error as error:
+            raise ValueError("Import posting could not be saved.") from error
+
 
 class ImportInbox:
     def __init__(self, *, mapping_store=None, batch_store=None):
@@ -281,8 +334,8 @@ class ImportInbox:
             raise ValueError("Batch storage must use SQLiteImportBatchStore.")
         self._mapping_store = mapping_store
         self._batch_store = batch_store
-        self._batches, self._decisions, self._match_reviews = (
-            batch_store.load() if batch_store else ([], [], {}))
+        self._batches, self._decisions, self._match_reviews, restored_postings = (
+            batch_store.load() if batch_store else ([], [], {}, {}))
         self._source_hashes = {batch.source.content_hash for batch in self._batches
                                if batch.status is ImportStatus.REVIEW}
         self._mappings = mapping_store.load() if mapping_store is not None else {}
@@ -291,8 +344,8 @@ class ImportInbox:
                                     if record["selected_id"] is not None}
         self._reversals = []
         self._reversed_sources = set()
-        self._posting_receipts = {}
-        self._posting_commands = {}
+        self._posting_receipts = {key: value[1] for key, value in restored_postings.items()}
+        self._posting_commands = {key: value[0] for key, value in restored_postings.items()}
         self._reversal_posting_receipts = {}
         self._reversal_row_hashes = {}
 
@@ -477,6 +530,8 @@ class ImportInbox:
                     raise ValueError
             except (ValueError, TypeError, AttributeError) as error:
                 raise ValueError("Native posting receipt has an invalid transaction identity.") from error
+            if self._batch_store is not None and (source_hash, row.row_hash) not in self._posting_receipts:
+                self._batch_store.save_posting(source_hash, row.row_hash, command, receipt)
             self._posting_receipts[(source_hash, row.row_hash)] = receipt
             self._posting_commands[(source_hash, row.row_hash)] = command
             receipts.append(receipt)

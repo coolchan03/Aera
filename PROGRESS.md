@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable import posting receipts
+
+The optional import store now records each accepted row's source-stable `PostingCommand` and native `Receipt` after the owning company service commits it. Restart verifies the stored hashes, row reference, deterministic command ID and receipt identity, restores posting history, and permits an idempotent retry through the service without duplicating the ledger entry. The import suite passes **49 tests** and full discovery passes **744 tests with one native GnuCash acceptance check skipped**. Reversal receipts and multi-process import coordination remain open; M06 is not accepted.
+
 ## 2026-12-09 durable import match selections
 
 The optional import SQLite store now persists reviewed ledger-match selections and their candidate list, reviewer, source and row provenance. Restart validates each review against its stored hash and imported row, and a unique selected-ID constraint plus inbox checks prevent one existing ledger entry from being assigned twice. Focused import/matching suites pass **60 tests** and full discovery passes **743 tests with one native GnuCash acceptance check skipped**. Provider-specific matching rules and full account-wide conflict workflows still require additional evidence; M06 remains open.
