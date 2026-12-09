@@ -421,6 +421,14 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(trace["expires_on"], "2026-12-20")
         self.assertEqual(book.valuation()["value"], "33.00")
 
+    def test_inventory_count_prevents_overlapping_open_snapshots_for_same_scope(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget")
+        book.start_count("count-1", "item-1", counted_on=date(2026, 12, 2))
+
+        with self.assertRaises(InventoryError):
+            book.start_count("count-2", "item-1", counted_on=date(2026, 12, 2))
+
 
 
 if __name__ == "__main__":

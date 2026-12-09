@@ -602,6 +602,9 @@ class InventoryBook:
             raise InventoryError("Lot-tracked counts require exactly one lot ID.")
         if key in self._counts:
             raise InventoryError("Count ID already exists.")
+        if any(existing["item_id"] == item_key and existing["lot_id"] == lot_key
+               and existing["status"] == "open" for existing in self._counts.values()):
+            raise InventoryError("An inventory count is already open for this item and lot.")
         if any(row["item_id"] == item_key and row.get("occurred_on")
                and date.fromisoformat(row["occurred_on"]) > day
                for row in self._movements.values()):
