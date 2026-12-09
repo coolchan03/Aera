@@ -52,6 +52,26 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(override["applied_rule_ids"], ())
         self.assertEqual(override["override_actor"], "user-1")
 
+    def test_price_rule_matches_customer_job_class_rep_and_vendor_conditions(self):
+        book = InventoryBook()
+        book.add_item("item-1", "Widget", sales_price="50.00")
+        book.add_price_rule(
+            "customer-special", "Customer special", item_ids=("item-1",),
+            effective_from=date(2026, 1, 1), action="percent_adjustment", value="-20",
+            customer_ids=("customer-1",), job_ids=("job-1",), class_ids=("class-1",),
+            sales_rep_ids=("rep-1",), vendor_ids=("vendor-1",))
+
+        quote = book.quote_price(
+            "quote-1", "item-1", "1", date(2026, 12, 8), customer_id="customer-1",
+            job_id="job-1", class_id="class-1", sales_rep_id="rep-1", vendor_id="vendor-1")
+
+        self.assertEqual(quote["unit_price"], "40.0000")
+        self.assertEqual(quote["applied_rule_ids"], ("customer-special",))
+        self.assertEqual(quote["conditions"]["vendor_id"], "vendor-1")
+        unmatched = book.quote_price("quote-2", "item-1", "1", date(2026, 12, 8))
+        self.assertEqual(unmatched["unit_price"], "50.0000")
+        self.assertEqual(unmatched["applied_rule_ids"], ())
+
     def test_price_rules_reject_invalid_dates_scopes_and_price_below_zero(self):
         book = InventoryBook()
         book.add_item("item-1", "Widget", sales_price="1.00")

@@ -106,7 +106,8 @@ class InventoryBook:
 
     def add_price_rule(self, rule_id, name, *, effective_from, effective_to=None,
                        category_ids=(), item_ids=(), min_quantity=None, max_quantity=None,
-                       action="percent_adjustment", value, priority=0, exclusive=False):
+                       action="percent_adjustment", value, priority=0, exclusive=False,
+                       customer_ids=(), job_ids=(), class_ids=(), sales_rep_ids=(), vendor_ids=()):
         key = _identifier(rule_id, "Price rule ID")
         if not isinstance(name, str) or not name.strip():
             raise InventoryError("Price rule name is required.")
@@ -122,6 +123,15 @@ class InventoryBook:
             raise InventoryError("Price rule scope contains an unknown item or category.")
         if not categories and not items:
             raise InventoryError("A price rule must target at least one item or category.")
+        conditions = {}
+        for field, values in (("customer_id", customer_ids), ("job_id", job_ids),
+                              ("class_id", class_ids), ("sales_rep_id", sales_rep_ids),
+                              ("vendor_id", vendor_ids)):
+            if not isinstance(values, (tuple, list, set, frozenset)):
+                raise InventoryError(f"Price rule {field} scope must be a collection.")
+            normalized = tuple(sorted({_identifier(entry, field) for entry in values}))
+            if normalized:
+                conditions[field] = normalized
         if min_quantity is not None:
             min_quantity = _decimal(min_quantity, "Minimum quantity", positive=True)
         if max_quantity is not None:
@@ -146,12 +156,13 @@ class InventoryBook:
             "effective_to": end, "category_ids": categories, "item_ids": items,
             "min_quantity": min_quantity, "max_quantity": max_quantity,
             "action": action, "value": amount, "priority": priority,
-            "exclusive": exclusive,
+            "exclusive": exclusive, "conditions": conditions,
         }
         return _freeze(self._price_rules[key])
 
     def quote_price(self, quote_id, item_id, quantity, quote_date, *, manual_override=None,
-                    override_actor=None):
+                    override_actor=None, customer_id=None, job_id=None, class_id=None,
+                    sales_rep_id=None, vendor_id=None):
         quote_key = _identifier(quote_id, "Quote ID")
         item_key = _identifier(item_id, "Item ID")
         if item_key not in self._items:
@@ -162,7 +173,13 @@ class InventoryBook:
         actor = _identifier(override_actor, "Override actor") if override is not None else None
         if override is None and override_actor is not None:
             raise InventoryError("An override actor requires a manual price override.")
-        fingerprint = (item_key, amount, day, override, actor)
+        conditions = {}
+        for field, value in (("customer_id", customer_id), ("job_id", job_id),
+                             ("class_id", class_id), ("sales_rep_id", sales_rep_id),
+                             ("vendor_id", vendor_id)):
+            if value is not None:
+                conditions[field] = _identifier(value, field)
+        fingerprint = (item_key, amount, day, override, actor, tuple(sorted(conditions.items())))
         existing = self._price_quotes.get(quote_key)
         if existing is not None:
             if existing["_fingerprint"] != fingerprint:
@@ -177,6 +194,9 @@ class InventoryBook:
             if rule["item_ids"] and item_key not in rule["item_ids"]:
                 continue
             if rule["category_ids"] and not (set(rule["category_ids"]) & self._item_categories.get(item_key, set())):
+                continue
+            if any(conditions.get(field) not in allowed
+                   for field, allowed in rule["conditions"].items()):
                 continue
             if rule["min_quantity"] is not None and amount < rule["min_quantity"]:
                 continue
@@ -211,6 +231,7 @@ class InventoryBook:
                           "unit_price": format(unit_price, ".4f"),
                           "line_subtotal": format(subtotal, ".2f"),
                           "applied_rule_ids": tuple(applied_ids),
+                          "conditions": conditions,
                           "manual_override": override is not None,
                           "override_actor": actor})
         self._price_quotes[quote_key] = {"_fingerprint": fingerprint, "record": record}

@@ -1,7 +1,7 @@
 # Progress
 ## 2026-12-08 inventory category pricing slice
 
-Inventory items now support exact sales prices and category assignments, with effective-dated, item/category and quantity-scoped price rules, priority/exclusive selection, manual override attribution, and immutable idempotent quote evidence. This is an initial backend slice of **INV-006**, not acceptance of the full inventory feature: customer/class/vendor-specific conditions, sales-document integration, landed costs, alternate vendors, reorder forecasting, and the rest of the INV family remain open. Focused inventory verification passes **12 tests**; full discovery verification passes **616 tests with one existing native GnuCash acceptance check skipped**. The unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact remains unmodified and uncommitted.
+Inventory items now support exact sales prices and category assignments, with effective-dated, item/category, customer/job/class/sales-representative/vendor, and quantity-scoped rules; priority/exclusive selection; manual override attribution; and immutable idempotent quote evidence. This is an initial backend slice of **INV-006**, not acceptance of the full inventory feature: sales-document integration, landed costs, alternate vendors, reorder forecasting, and the rest of the INV family remain open. Focused inventory verification passes **13 tests**; full discovery verification passes **617 tests with one existing native GnuCash acceptance check skipped**. The unrelated generated `evidence/gnucash/toolchain-bootstrap.json` artifact remains unmodified and uncommitted.
 
 ## 2026-12-08 managed permission continuation
 
