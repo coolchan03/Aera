@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 import-to-ledger match candidates
+
+Connected the import inbox to deterministic date-and-amount matching. Mapped rows now expose zero, one, or multiple candidate ledger IDs with `no_match`, `exact`, or `manual_review` status and confidence; the helper never selects or approves a candidate. Import and matching suites pass **55 tests combined**, and full discovery passes **736 tests with one native GnuCash acceptance check skipped**. This advances **M06.03** partially; statement completeness is checked separately, while persistent candidate selection/review, richer matching evidence and full source-level conflict handling remain open.
+
 ## 2026-12-09 imported statement completeness check
 
 Added a review-only check that compares exact imported `amount` rows against user-supplied beginning and ending statement balances. It reports tied versus discrepant activity, the exact difference, source and row hashes, and requires a saved column mapping when the import uses another amount heading; it never auto-approves or posts rows. Focused import verification passes **42 tests** and full discovery passes **735 tests with one native GnuCash acceptance check skipped**. This advances **M06.03** partially; automatic transaction matching, duplicate/conflicting candidate workflow, and imported statement source capture remain open.

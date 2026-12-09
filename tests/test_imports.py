@@ -22,6 +22,20 @@ from aera.validation import validate_posting
 
 
 class ImportInboxTests(unittest.TestCase):
+    def test_import_rows_expose_ambiguous_existing_transaction_matches(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
+        existing = [
+            {"id": "posted-1", "date": date(2026, 12, 8), "amount": "-7.25"},
+            {"id": "posted-2", "date": date(2026, 12, 8), "amount": "-7.25"},
+        ]
+
+        results = inbox.match_candidates(batch.source.content_hash, existing)
+
+        self.assertEqual(results[0]["status"], "manual_review")
+        self.assertEqual(results[0]["candidate_ids"], ("posted-1", "posted-2"))
+        self.assertEqual(results[0]["row_hash"], batch.rows[0].row_hash)
+
     def test_statement_completeness_check_flags_unexplained_balance_difference(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")

@@ -19,6 +19,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from .provenance import Availability, SourceRecord, content_hash
 from .models import PostingCommand, SplitInput
 from .storage import Receipt
+from .matching import MatchError, review_match as review_import_match
 from datetime import date, datetime, timezone
 
 
@@ -583,6 +584,32 @@ class ImportInbox:
             "status": "tied" if difference == 0 else "discrepancy",
             "row_hashes": tuple(row.row_hash for row in batch.rows),
         })
+
+    def match_candidates(self, source_hash, records):
+        """Expose exact ledger candidates for each mapped import row without selecting one."""
+        batch = next((item for item in self._batches if item.source.content_hash == source_hash), None)
+        if batch is None or batch.status is not ImportStatus.REVIEW or not batch.rows:
+            raise ValueError("A nonempty reviewable import batch is required.")
+        if not isinstance(records, (tuple, list)):
+            raise ValueError("Existing ledger records must be a sequence.")
+        results = []
+        for row in batch.rows:
+            imported = row.values
+            if not isinstance(imported.get("date"), str) or not isinstance(imported.get("amount"), str):
+                raise ValueError("Map every imported row to date and amount before matching.")
+            try:
+                result = review_import_match({"date": imported["date"],
+                                              "amount": imported["amount"]}, records)
+            except MatchError as error:
+                raise ValueError("Imported row or existing transaction data is invalid for matching.") from error
+            results.append(MappingProxyType({
+                "row_number": row.row_number,
+                "row_hash": row.row_hash,
+                "status": result["status"],
+                "confidence": result["confidence"],
+                "candidate_ids": result["candidates"],
+            }))
+        return tuple(results)
 
     def reverse_batch(self, source_hash, actor, *, permissions=None, company_id=None):
         if permissions is not None:
