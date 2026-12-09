@@ -8,6 +8,17 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+
+class _FrozenDict(dict):
+    """Read-only dict that still supports ordinary deepcopy for test/workflow copies."""
+    def _readonly(self, *args, **kwargs):
+        raise TypeError("Native result details are immutable.")
+
+    __setitem__ = __delitem__ = clear = pop = popitem = setdefault = update = _readonly
+
+    def __deepcopy__(self, memo):
+        return {deepcopy(key, memo): deepcopy(value, memo) for key, value in self.items()}
+
 from .models import AccountView, BookView, ValidatedPosting
 
 SUPPORTED_VERSION = "5.17"
@@ -31,7 +42,17 @@ class NativeResult:
         # the frozen result boundary isolated from the parser/caller so a later
         # mutation cannot rewrite the state used by publication or audit code.
         object.__setattr__(self, "native_payload", bytes(self.native_payload))
-        object.__setattr__(self, "details", deepcopy(self.details))
+        object.__setattr__(self, "details", _freeze_details(self.details))
+
+
+def _freeze_details(value):
+    if isinstance(value, dict):
+        return _FrozenDict({key: _freeze_details(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_details(item) for item in value)
+    if isinstance(value, tuple):
+        return tuple(_freeze_details(item) for item in value)
+    return value
 
 @dataclass(frozen=True)
 class _SnapshotNumber:
@@ -88,8 +109,8 @@ class GnuCashEngine:
         # _run starts a fresh subprocess for every invocation. Inspection opens
         # the exact serialized candidate in a second isolated native worker.
         reopened = self.inspect(candidate.native_payload, metadata)
-        before = {"book": asdict(candidate.book), "details": candidate.details}
-        after = {"book": asdict(reopened.book), "details": reopened.details}
+        before = {"book": asdict(candidate.book), "details": deepcopy(dict(candidate.details))}
+        after = {"book": asdict(reopened.book), "details": deepcopy(dict(reopened.details))}
         if (reopened.native_payload != candidate.native_payload
                 or _snapshot_value(before) != _snapshot_value(after)):
             raise NativeEngineError("Saved native data changed on reopen; publication is refused.")

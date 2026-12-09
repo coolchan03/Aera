@@ -149,6 +149,8 @@ class NativeProtocolTests(unittest.TestCase):
         payload[0] = ord("X")
 
         self.assertEqual(result.details["transactions"][0]["description"], "Original")
+        with self.assertRaises(TypeError):
+            result.details["transactions"][0]["description"] = "blocked"
         self.assertEqual(result.native_payload, b"candidate")
 
     def test_create_rejects_changed_saved_snapshot_before_returning(self):
