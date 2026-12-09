@@ -86,6 +86,29 @@ class GroupAccountingBook:
         self._sources.add(source_key)
         return entry
 
+    def record_batch(self, entries):
+        """Record multiple intercompany entries atomically."""
+        if not isinstance(entries, (tuple, list)) or not entries:
+            raise GroupAccountingError("A nonempty intercompany entry batch is required.")
+        allowed = {"entry_id", "source_entity", "target_entity", "amount", "currency",
+                   "entry_date", "source_id"}
+        original_entries = dict(self._entries)
+        original_sources = set(self._sources)
+        try:
+            recorded = []
+            for values in entries:
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise GroupAccountingError("Intercompany batch fields are invalid.")
+                recorded.append(self.record(values["entry_id"], values["source_entity"],
+                                            values["target_entity"], values["amount"],
+                                            values["currency"], values["entry_date"],
+                                            values["source_id"]))
+        except Exception:
+            self._entries = original_entries
+            self._sources = original_sources
+            raise
+        return tuple(recorded)
+
     def reconcile(self, entry_id, reciprocal_entry_id):
         first_key = self._entry_key(entry_id)
         second_key = self._entry_key(reciprocal_entry_id)

@@ -81,6 +81,27 @@ class GroupAccountingTests(unittest.TestCase):
         with self.assertRaises(GroupAccountingError):
             book.record("ic-2", "entity-b", "entity-a", "100.00", "USD", date(2026, 12, 2), "source-a")
 
+    def test_intercompany_batch_is_atomic(self):
+        book = GroupAccountingBook()
+        with self.assertRaises(GroupAccountingError):
+            book.record_batch((
+                {"entry_id": "ic-1", "source_entity": "entity-a", "target_entity": "entity-b",
+                 "amount": "100.00", "currency": "USD", "entry_date": date(2026, 12, 1),
+                 "source_id": "source-a"},
+                {"entry_id": "ic-2", "source_entity": "entity-b", "target_entity": "entity-a",
+                 "amount": "bad", "currency": "USD", "entry_date": date(2026, 12, 2),
+                 "source_id": "source-b"},
+            ))
+        self.assertEqual(book.entries, ())
+
+    def test_intercompany_batch_returns_recorded_entries(self):
+        book = GroupAccountingBook()
+        entries = book.record_batch((
+            {"entry_id": "ic-1", "source_entity": "entity-a", "target_entity": "entity-b",
+             "amount": "100.00", "currency": "USD", "entry_date": date(2026, 12, 1),
+             "source_id": "source-a"},))
+        self.assertEqual(entries[0].entry_id, "ic-1")
+
     def test_elimination_history_is_immutable(self):
         book = GroupAccountingBook()
         book.consolidate(
