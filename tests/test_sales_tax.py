@@ -84,6 +84,50 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.calculate_with_code("standard-goods", "100.00", date(2026, 6, 1))
 
+    def test_item_tax_code_assignment_is_effective_dated_and_retained_in_activity(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                          effective_on=date(2026, 1, 1), source_id="code-source")
+        book.add_exemption_certificate(
+            "resale-cert", "customer-1", "TX", date(2026, 1, 1), date(2026, 12, 31),
+            tax_code_ids=("standard-goods",), reason="resale", source_id="certificate-source")
+        book.assign_item_tax_code("item-1", "standard-goods", date(2026, 3, 1),
+                                  source_id="item-tax-assignment")
+        with self.assertRaises(TaxRuleError):
+            book.calculate_item_tax("item-1", "100.00", date(2026, 2, 28))
+        result = book.calculate_item_tax("item-1", "100.00", date(2026, 3, 1))
+        self.assertEqual(result.tax, "8.25")
+        self.assertEqual(result.item_id, "item-1")
+        self.assertEqual(result.assignment_source_id, "item-tax-assignment")
+        book.record_activity("sale-1", "2026-03", result, "invoice-line-1")
+        exempt = book.calculate_item_tax(
+            "item-1", "20.00", date(2026, 3, 2), customer_id="customer-1",
+            exemption_certificate_id="resale-cert")
+        book.record_activity("sale-2", "2026-03", exempt, "invoice-line-2",
+                             customer_id="customer-1")
+        summary = book.filing_summary("TX", "2026-03")
+        self.assertIn("item-tax-assignment", summary["source_ids"])
+        self.assertIn("certificate-source", summary["source_ids"])
+        activity = next(row for row in json.loads(
+            book.filing_package("TX", "2026-03")["content"])["activities"]
+                        if row["activity_id"] == "sale-1")
+        self.assertEqual(activity["item_id"], "item-1")
+
+    def test_item_tax_code_assignment_rejects_duplicates_and_unknown_codes(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        book.add_tax_code("standard-goods", "TX", "sales", taxable=True,
+                          effective_on=date(2026, 1, 1), source_id="code-source")
+        with self.assertRaises(TaxRuleError):
+            book.assign_item_tax_code("item-1", "missing-code", date(2026, 3, 1),
+                                      source_id="unknown-assignment")
+        book.assign_item_tax_code("item-1", "standard-goods", date(2026, 3, 1),
+                                  source_id="item-tax-assignment")
+        with self.assertRaises(TaxRuleError):
+            book.assign_item_tax_code("item-1", "standard-goods", date(2026, 3, 1),
+                                      source_id="duplicate-assignment")
+
     def test_sourced_filing_calendar_calculates_monthly_due_dates_and_package_provenance(self):
         book = SalesTaxBook()
         book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")

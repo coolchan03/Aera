@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 item-level sales-tax code assignments
+
+Added effective-dated item-to-tax-code assignments with unique source evidence. Item calculations now resolve the assignment active on the transaction date, then compose with the sourced rate and optional customer exemption certificate; assignment lineage survives the activity and filing-package paths. Sales-tax tests pass **33 tests**; full discovery passes **769 tests with one native GnuCash acceptance test skipped**. Assignment does not yet connect to invoice line creation or the inventory catalog, and M17 remains open.
+
 ## 2026-12-09 sourced sales-tax codes and customer exemptions
 
 Added versioned, effective-dated sales/use tax codes with required source evidence and taxability treatment, plus customer exemption certificates scoped to jurisdiction, tax codes, and validity dates. `calculate_with_code` resolves the active code and certificate; activity recording rejects mismatched customer/certificate/rule evidence. Code and certificate IDs and sources flow into summaries and filing packages, and code-based calculations require a sourced rate rule. The sales-tax suite passes **31 tests**; full discovery passes **767 tests with one native GnuCash acceptance test skipped**. Tax code assignment to inventory/invoices, jurisdiction-specific return maps, persistence, ledger tie-out, and e-filing remain open; M17 is not accepted.

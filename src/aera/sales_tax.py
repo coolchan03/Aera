@@ -110,6 +110,14 @@ class TaxExemptionCertificate:
 
 
 @dataclass(frozen=True)
+class ItemTaxCodeAssignment:
+    item_id: str
+    code_id: str
+    effective_on: date
+    source_id: str
+
+
+@dataclass(frozen=True)
 class TaxResult:
     taxable_amount: str
     tax: str
@@ -124,6 +132,8 @@ class TaxResult:
     exemption_certificate_id: str | None = None
     exemption_source_id: str | None = None
     customer_id: str | None = None
+    item_id: str | None = None
+    assignment_source_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +170,8 @@ class TaxActivity:
     exemption_source_id: str | None = None
     exemption_customer_id: str | None = None
     customer_id: str | None = None
+    item_id: str | None = None
+    assignment_source_id: str | None = None
 
 
 class SalesTaxBook:
@@ -177,6 +189,7 @@ class SalesTaxBook:
         self._calendar_closures = {}
         self._tax_codes = {}
         self._tax_certificates = {}
+        self._item_tax_assignments = {}
 
     @property
     def filings(self):
@@ -215,6 +228,11 @@ class SalesTaxBook:
     def exemption_certificates(self):
         return tuple(self._tax_certificates[key]
                      for key in sorted(self._tax_certificates))
+
+    @property
+    def item_tax_code_assignments(self):
+        return tuple(assignment for key in sorted(self._item_tax_assignments)
+                     for assignment in self._item_tax_assignments[key])
 
     @property
     def filing_receipts(self):
@@ -321,6 +339,46 @@ class SalesTaxBook:
                        exemption_source_id=(certificate.source_id if certificate else None),
                        customer_id=(customer_id.strip() if isinstance(customer_id, str) else None))
 
+    def assign_item_tax_code(self, item_id, code_id, effective_on, *, source_id):
+        values = (item_id, code_id, source_id)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise TaxRuleError("Item, tax code, and assignment source IDs are required.")
+        if type(effective_on) is not date:
+            raise TaxRuleError("Item tax-code effective date is required.")
+        item_key, code_key, source_key = (value.strip() for value in values)
+        codes = [code for code in self._tax_codes.get(code_key, ())
+                 if code.effective_on <= effective_on]
+        if not codes:
+            raise TaxRuleError("Item assignment requires an effective registered tax code.")
+        assignments = self._item_tax_assignments.get(item_key, ())
+        if any(item.effective_on == effective_on for item in assignments):
+            raise TaxRuleError("Item already has a tax-code assignment for this effective date.")
+        if source_key in self._sources:
+            raise TaxRuleError("Tax source ID was already recorded.")
+        assignment = ItemTaxCodeAssignment(item_key, code_key, effective_on, source_key)
+        self._item_tax_assignments.setdefault(item_key, []).append(assignment)
+        self._item_tax_assignments[item_key].sort(key=lambda item: item.effective_on)
+        self._sources.add(source_key)
+        return assignment
+
+    def calculate_item_tax(self, item_id, taxable_amount, on_date, *,
+                           customer_id=None, exemption_certificate_id=None,
+                           require_nexus=False):
+        if not isinstance(item_id, str) or not item_id.strip() or type(on_date) is not date:
+            raise TaxRuleError("Item ID and tax calculation date are required.")
+        item_key = item_id.strip()
+        assignments = [item for item in self._item_tax_assignments.get(item_key, ())
+                       if item.effective_on <= on_date]
+        if not assignments:
+            raise TaxRuleError("No effective tax-code assignment exists for this item.")
+        assignment = assignments[-1]
+        result = self.calculate_with_code(
+            assignment.code_id, taxable_amount, on_date, customer_id=customer_id,
+            exemption_certificate_id=exemption_certificate_id,
+            require_nexus=require_nexus)
+        return replace(result, item_id=item_key,
+                       assignment_source_id=assignment.source_id)
+
     def record_activity(self, activity_id, period, result, source_id, *, marketplace=False,
                         customer_id=None):
         values = (activity_id, period, source_id)
@@ -338,6 +396,20 @@ class SalesTaxBook:
         normalized_customer = customer_id.strip() if isinstance(customer_id, str) else None
         if result.customer_id is not None and normalized_customer != result.customer_id:
             raise TaxRuleError("Recorded customer does not match the customer used for tax calculation.")
+        assignment = None
+        if result.item_id is not None or result.assignment_source_id is not None:
+            if (not isinstance(result.item_id, str) or not result.item_id.strip() or
+                    not isinstance(result.assignment_source_id, str) or
+                    not result.assignment_source_id.strip()):
+                raise TaxRuleError("Item tax-code assignment identity and source are required.")
+            assignments = [item for item in self._item_tax_assignments.get(result.item_id, ())
+                           if item.effective_on <= result.calculated_on]
+            if not assignments:
+                raise TaxRuleError("Tax activity references no effective item tax-code assignment.")
+            assignment = assignments[-1]
+            if (assignment.source_id != result.assignment_source_id or
+                    assignment.code_id != result.tax_code_id):
+                raise TaxRuleError("Tax activity does not match its effective item tax-code assignment.")
         key = activity_id.strip()
         source_key = source_id.strip()
         if key in self._activities:
@@ -431,7 +503,8 @@ class SalesTaxBook:
             result.source_id, source_key, result.tax_code_id, result.tax_code_source_id,
             result.exemption_certificate_id, result.exemption_source_id,
             certificate.customer_id if certificate is not None else None,
-            normalized_customer)
+            normalized_customer, result.item_id,
+            assignment.source_id if assignment is not None else None)
         self._activities[key] = activity
         self._activity_sources.add(source_key)
         self._sources.add(source_key)
@@ -467,7 +540,8 @@ class SalesTaxBook:
                           "source_ids": tuple(sorted({source for row in rows
                                                       for source in (row.source_id, row.rule_source_id,
                                                                      row.tax_code_source_id,
-                                                                     row.exemption_source_id)
+                                                                     row.exemption_source_id,
+                                                                     row.assignment_source_id)
                                                       if source is not None})),
                           "activity_ids": tuple(sorted(row.activity_id for row in rows))})
         return MappingProxyType(formatted)
@@ -501,7 +575,9 @@ class SalesTaxBook:
                  "exemption_certificate_id": row.exemption_certificate_id,
                  "exemption_source_id": row.exemption_source_id,
                  "exemption_customer_id": row.exemption_customer_id,
-                 "customer_id": row.customer_id}
+                 "customer_id": row.customer_id,
+                 "item_id": row.item_id,
+                 "assignment_source_id": row.assignment_source_id}
                 for row in sorted(rows, key=lambda item: item.activity_id)
             ],
         }
