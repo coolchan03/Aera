@@ -45,6 +45,11 @@ class RowDecision:
     actor: str
 
 
+def _row_hash(row_number, values):
+    """Hash row content together with its source position for unique review identity."""
+    return content_hash({"row_number": row_number, "values": dict(values)})
+
+
 class ImportInbox:
     def __init__(self):
         self._batches = []
@@ -216,7 +221,8 @@ class ImportInbox:
             values = {target: row.values.get(source, "") for target, source in mapping.items()}
             if any(value == "" for value in values.values()):
                 raise ValueError("Import row is missing a mapped source field.")
-            rows.append(ImportRow(row.row_number, MappingProxyType(values), content_hash(dict(values))))
+            rows.append(ImportRow(row.row_number, MappingProxyType(values),
+                                  _row_hash(row.row_number, values)))
         mapped_rows = tuple(rows)
         mapped_hash = content_hash([dict(row.values) for row in mapped_rows])
         existing = next((item for item in self._batches
@@ -273,7 +279,7 @@ class ImportInbox:
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f"CSV row {number} has the wrong number of fields.")
             values = MappingProxyType(dict(row))
-            rows.append(ImportRow(number, values, content_hash(dict(values))))
+            rows.append(ImportRow(number, values, _row_hash(number, values)))
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
         self._source_hashes.add(source_digest)
         self._batches.append(batch)
@@ -309,7 +315,7 @@ class ImportInbox:
                 if "date" not in current or "amount" not in current:
                     raise ValueError(f"QIF transaction at line {start_line} is incomplete.")
                 values = MappingProxyType(dict(current))
-                rows.append(ImportRow(start_line, values, content_hash(dict(values))))
+                rows.append(ImportRow(start_line, values, _row_hash(start_line, values)))
                 current, start_line = {}, 0
                 continue
             if len(line) < 2 or line[0] not in "DTPML":
@@ -353,7 +359,7 @@ class ImportInbox:
             fields["date"] = fields["dtposted"][:8]
             fields["amount"] = fields["trnamt"]
             values = MappingProxyType(fields)
-            rows.append(ImportRow(number, values, content_hash(dict(values))))
+            rows.append(ImportRow(number, values, _row_hash(number, values)))
         if not rows:
             raise ValueError("OFX contains no bank transactions.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
@@ -393,7 +399,7 @@ class ImportInbox:
                 raise ValueError(f"IIF transaction at line {number} requires date and amount.")
             mapped = {"date": row["date"], "amount": row["amount"], **row}
             frozen = MappingProxyType(mapped)
-            rows.append(ImportRow(number, frozen, content_hash(dict(frozen))))
+            rows.append(ImportRow(number, frozen, _row_hash(number, frozen)))
         if not rows:
             raise ValueError("IIF contains no transactions.")
         batch = ImportBatch(source, tuple(rows), ImportStatus.REVIEW)
@@ -452,7 +458,7 @@ class ImportInbox:
             if len(values) != len(headers):
                 raise ValueError(f"XLSX row {number} has the wrong number of columns.")
             mapped = MappingProxyType(dict(zip(headers, values)))
-            import_rows.append(ImportRow(number, mapped, content_hash(dict(mapped))))
+            import_rows.append(ImportRow(number, mapped, _row_hash(number, mapped)))
         batch = ImportBatch(source, tuple(import_rows), ImportStatus.REVIEW)
         self._source_hashes.add(source_digest)
         self._batches.append(batch)
@@ -479,7 +485,7 @@ class ImportInbox:
                     value = line.strip()
                     if value:
                         values = MappingProxyType({"page": str(page_number), "line": value})
-                        rows.append(ImportRow(line_number, values, content_hash(dict(values))))
+                        rows.append(ImportRow(line_number, values, _row_hash(line_number, values)))
         except Exception as error:
             raise ValueError("PDF content could not be extracted for review.") from error
         if not rows:

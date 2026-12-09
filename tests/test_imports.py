@@ -82,6 +82,17 @@ class ImportInboxTests(unittest.TestCase):
         self.assertTrue(inbox.review_summary(batch.source.content_hash)["complete"])
         self.assertEqual(inbox.approved_rows(batch.source.content_hash), (batch.rows[0],))
 
+    def test_identical_rows_have_distinct_review_identity(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv(
+            "bank.csv", "date,amount\n2026-12-01,4\n2026-12-01,4\n")
+        self.assertNotEqual(batch.rows[0].row_hash, batch.rows[1].row_hash)
+        for row in batch.rows:
+            inbox.review_row(batch.source.content_hash, row.row_hash,
+                             ImportDecision.ACCEPT, "reviewer")
+        self.assertTrue(inbox.review_summary(batch.source.content_hash)["complete"])
+        self.assertEqual(len(inbox.approved_rows(batch.source.content_hash)), 2)
+
     def test_approved_rows_requires_complete_review(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-01,4\n")
