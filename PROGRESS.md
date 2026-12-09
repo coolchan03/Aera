@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 sourced sales-tax calendar closures
+
+Sales-tax filing calendars can now record explicit, jurisdiction-specific closure dates with unique source evidence. When the configured calendar enables rollover, due dates advance over weekends and those sourced closure dates; filing packages and filing/amendment records retain the closure-source IDs used in the calculation. New closure evidence cannot retroactively rewrite a filing deadline already recorded for that jurisdiction. The calendar still requires jurisdiction-specific authoritative data and does not infer holidays. Focused sales-tax verification passes **27 tests**; full discovery verification passes **720 tests with one native GnuCash acceptance check skipped**. Official return schedules, tax-code/exemption coverage, ledger tie-out and e-file remain open (**TAX-001**).
+
 ## 2026-12-09 posted and reconciled bank-feed discrepancy links
 
 Bank-feed comparison history now links changed/deleted rows to any already-posted transaction and identifies tied statements that relied on the superseded sync, including statements without an external source ID. This makes corrections after posting or reconciliation visible without changing the existing comparison response or mutating the ledger automatically. Focused bank-feed verification passes **35 tests**; full discovery verification passes **718 tests with one native GnuCash acceptance check skipped**. Discrepancy resolution, approved ledger reversals/replacements, and durable feed/reconciliation storage remain open (**BANK-003/BANK-004**).

@@ -59,6 +59,39 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.filing_due_date("TX", "2026-13")
 
+    def test_sourced_calendar_closures_roll_due_dates_and_enter_filing_provenance(self):
+        book = SalesTaxBook()
+        book.add_filing_rule("TX", "monthly", date(2026, 1, 1), due_month_offset=1,
+                             due_day=25, roll_weekends=True, source_id="calendar-source")
+        book.add_calendar_closure("TX", date(2026, 5, 25), "holiday-source")
+        book.add_filing_rule("CA", "monthly", date(2026, 1, 1), due_month_offset=1,
+                             due_day=20, roll_weekends=True, source_id="ca-calendar-source")
+        book.add_calendar_closure("CA", date(2026, 9, 21), "second-holiday-source")
+
+        self.assertEqual(book.filing_due_date("TX", "2026-04"), date(2026, 5, 26))
+        self.assertEqual(book.filing_due_date("CA", "2026-08"), date(2026, 9, 22))
+        package = json.loads(book.filing_package("TX", "2026-04")["content"])
+        self.assertEqual(package["filing_calendar_closure_source_ids"], ["holiday-source"])
+        filing = book.record_filing("TX", "2026-04", "10.00", "10.00",
+                                    date(2026, 5, 26), "filing-source")
+        self.assertEqual(filing.due_adjustment_source_ids, ("holiday-source",))
+        with self.assertRaises(TaxRuleError):
+            book.add_calendar_closure("TX", date(2026, 5, 25), "different-source")
+        with self.assertRaises(TaxRuleError):
+            book.add_calendar_closure("CA", date(2026, 5, 26), "holiday-source")
+
+    def test_calendar_closure_cannot_rewrite_an_already_recorded_filing_deadline(self):
+        book = SalesTaxBook()
+        book.add_filing_rule("TX", "monthly", date(2026, 1, 1), due_month_offset=1,
+                             due_day=25, roll_weekends=True, source_id="calendar-source")
+        book.record_filing("TX", "2026-04", "10.00", "10.00",
+                           date(2026, 5, 25), "filing-source")
+
+        with self.assertRaises(TaxRuleError):
+            book.add_calendar_closure("TX", date(2026, 5, 25), "holiday-source")
+
+        self.assertEqual(book.filing_due_date("TX", "2026-04"), date(2026, 5, 25))
+
     def test_filing_package_is_source_hashed_reviewable_and_records_approved_receipts(self):
         book = SalesTaxBook()
         book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rule-source")
