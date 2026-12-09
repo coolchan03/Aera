@@ -8,6 +8,17 @@ from aera.taxora_transfer import (TransferError, build_transfer, transfer_hash,
 
 
 class TaxoraTransferTests(unittest.TestCase):
+    def test_tax_year_must_overlap_transfer_period(self):
+        args = dict(package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
+                    currency="USD", accounting_basis="cash",
+                    period=(date(2025, 1, 1), date(2025, 12, 31)), company_generation=0,
+                    book_payload=b"native", generated_at="2026-12-07T12:00:00+00:00",
+                    aera_version="0.1", engine_version="5.17")
+        with self.assertRaises(TransferError):
+            build_transfer(**args)
+        args["period"] = (date(2025, 10, 1), date(2026, 9, 30))
+        build_transfer(**args)
+
     def test_typed_activity_dates_must_match_transfer_period(self):
         base = dict(package_id=str(uuid4()), company_id=str(uuid4()), tax_year=2026,
                     currency="USD", accounting_basis="accrual",

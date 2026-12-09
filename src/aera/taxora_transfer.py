@@ -84,6 +84,9 @@ def validate_transfer_package(package):
         raise TransferError("Transfer period is invalid.") from error
     if start > end:
         raise TransferError("Transfer period is invalid.")
+    tax_year = package["tax_year"]
+    if not start.year <= tax_year <= end.year:
+        raise TransferError("Tax year does not overlap the transfer period.")
     source = package["source"]
     if not isinstance(source, dict) or set(source) != {"company_generation", "book_payload_sha256",
                                                        "aera_version", "engine_version", "generated_at"}:
@@ -281,6 +284,8 @@ def build_transfer(*, package_id, company_id, tax_year, currency, accounting_bas
         raise TransferError("Accounting basis is unsupported.")
     if not isinstance(period, tuple) or len(period) != 2 or any(not isinstance(item, date) for item in period) or period[0] > period[1]:
         raise TransferError("Transfer period is invalid.")
+    if not period[0].year <= tax_year <= period[1].year:
+        raise TransferError("Tax year does not overlap the transfer period.")
     if type(company_generation) is not int or company_generation < 0:
         raise TransferError("Company generation is invalid.")
     if not isinstance(book_payload, bytes) or not book_payload:
