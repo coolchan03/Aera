@@ -81,6 +81,14 @@ class GroupAccountingTests(unittest.TestCase):
         with self.assertRaises(GroupAccountingError):
             book.record("ic-2", "entity-b", "entity-a", "100.00", "USD", date(2026, 12, 2), "source-a")
 
+    def test_intercompany_and_elimination_sources_share_one_namespace(self):
+        book = GroupAccountingBook()
+        book.record("ic-1", "entity-a", "entity-b", "100.00", "USD", date(2026, 12, 1), "shared-source")
+        with self.assertRaises(GroupAccountingError):
+            book.consolidate(
+                {"entity-a": {"cash": "100.00"}},
+                ({"account": "cash", "amount": "10.00", "source_id": "shared-source", "approved": True},))
+
     def test_intercompany_batch_is_atomic(self):
         book = GroupAccountingBook()
         with self.assertRaises(GroupAccountingError):

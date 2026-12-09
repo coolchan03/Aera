@@ -174,13 +174,15 @@ class GroupAccountingBook:
             if account not in totals:
                 raise GroupAccountingError("Elimination account is absent from constituent books.")
             source_key = item["source_id"].strip()
-            if source_key in elimination_sources or source_key in self._elimination_sources:
+            if (source_key in elimination_sources or source_key in self._elimination_sources or
+                    source_key in self._sources):
                 raise GroupAccountingError("Elimination source ID was already recorded.")
             elimination_sources.add(source_key)
             totals[account] = totals.get(account, Decimal("0")) - value
             normalized_eliminations.append(MappingProxyType({"account": account, "amount": format(value, "f"),
                                                              "source_id": source_key, "approved": True}))
         self._elimination_sources.update(elimination_sources)
+        self._sources.update(elimination_sources)
         self._eliminations.extend(normalized_eliminations)
         return MappingProxyType({
             "accounts": MappingProxyType({account: format(value, "f") for account, value in totals.items()}),
@@ -205,4 +207,5 @@ class GroupAccountingBook:
                     "approved": True}
         self._elimination_reversals[source_key] = reversal
         self._elimination_sources.add(reversal_key)
+        self._sources.add(reversal_key)
         return MappingProxyType(dict(reversal))
