@@ -241,6 +241,10 @@ class ImportInbox:
         mapping = self._mappings.get(mapping_key)
         if batch is None or mapping is None:
             raise ValueError("Import batch or mapping was not found.")
+        if batch.status is not ImportStatus.REVIEW:
+            raise ValueError("Only a reviewable import batch can be mapped.")
+        if source_hash in self._reversed_sources:
+            raise ValueError("The requested import batch was reversed.")
         rows = []
         for row in batch.rows:
             values = {target: row.values.get(source, "") for target, source in mapping.items()}

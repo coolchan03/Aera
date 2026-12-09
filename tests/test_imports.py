@@ -187,6 +187,24 @@ class ImportInboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inbox.approved_export(batch.source.content_hash)
 
+    def test_reversed_batch_cannot_be_mapped_back_into_review(self):
+        inbox = ImportInbox()
+        batch = inbox.import_csv("bank.csv", "DATE,AMT\n2026-12-01,-4.25\n")
+        inbox.save_mapping("bank-basic", {"date": "DATE", "amount": "AMT"})
+        inbox.reverse_batch(batch.source.content_hash, "reviewer")
+
+        with self.assertRaises(ValueError):
+            inbox.apply_mapping(batch.source.content_hash, "bank-basic")
+
+    def test_conflicting_batch_cannot_be_mapped_into_posting_review(self):
+        inbox = ImportInbox()
+        inbox.import_csv("bank.csv", "DATE,AMT\n2026-12-01,-4.25\n")
+        conflict = inbox.import_csv("bank.csv", "DATE,AMT\n2026-12-01,-9.99\n")
+        inbox.save_mapping("bank-basic", {"date": "DATE", "amount": "AMT"})
+
+        with self.assertRaises(ValueError):
+            inbox.apply_mapping(conflict.source.content_hash, "bank-basic")
+
     def test_reversal_history_is_immutable(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("history.csv", "amount\n1\n")
