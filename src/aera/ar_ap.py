@@ -1168,7 +1168,7 @@ class ArApBook:
 
     def bill_posting_command(self, bill_id, *, command_id, company_id, posted_on,
                              currency, payables_account_id, expense_account_id=None,
-                             expense_account_ids=None):
+                             expense_account_ids=None, goods_received_account_id=None):
         """Build the balanced expense/payable journal for a saved vendor bill."""
         key = bill_id.strip() if isinstance(bill_id, str) else ""
         document = self._documents.get(key)
@@ -1184,24 +1184,37 @@ class ArApBook:
             raise DocumentError("Posting date must use canonical YYYY-MM-DD format.") from error
         payable = payables_account_id.strip()
         if document.lines:
-            if expense_account_id is not None or not isinstance(expense_account_ids, Mapping):
+            receipt_lines = [line for line in document.lines if line.get("purchase_receipt_id") is not None]
+            expense_lines = [line for line in document.lines if line.get("purchase_receipt_id") is None]
+            if (receipt_lines and (not isinstance(goods_received_account_id, str) or
+                                   not goods_received_account_id.strip())):
+                raise DocumentError("Receipt-linked bill lines require a goods-received account.")
+            if expense_account_id is not None:
+                raise DocumentError("An itemized bill requires item-to-account mappings.")
+            if expense_lines and not isinstance(expense_account_ids, Mapping):
+                raise DocumentError("Every non-receipt bill item requires an expense mapping.")
+            if not expense_lines and expense_account_ids not in (None, {}):
                 raise DocumentError("An itemized bill requires item-to-expense account mappings.")
             normalized = {}
-            for item_id, account_id in expense_account_ids.items():
+            for item_id, account_id in (expense_account_ids or {}).items():
                 if (not isinstance(item_id, str) or not item_id.strip() or
                         not isinstance(account_id, str) or not account_id.strip() or
                         item_id.strip() in normalized):
                     raise DocumentError("Item expense mappings must have unique nonempty IDs.")
                 normalized[item_id.strip()] = account_id.strip()
-            item_ids = {line["item_id"] for line in document.lines}
+            item_ids = {line["item_id"] for line in expense_lines}
             if set(normalized) != item_ids:
-                raise DocumentError("Expense account mappings must exactly cover bill items.")
+                raise DocumentError("Expense mappings must exactly cover non-receipt bill items.")
             grouped = {}
             for line in document.lines:
-                account_id = normalized[line["item_id"]]
+                if line.get("purchase_receipt_id") is not None:
+                    account_id = goods_received_account_id.strip()
+                else:
+                    account_id = normalized[line["item_id"]]
                 grouped[account_id] = grouped.get(account_id, Decimal("0")) + Decimal(line["subtotal"])
-            if payable in grouped:
-                raise DocumentError("Payable and expense accounts must be distinct.")
+            if payable in grouped or (receipt_lines and
+                                      goods_received_account_id.strip() in set(normalized.values())):
+                raise DocumentError("Payable, goods-received, and expense accounts must be distinct.")
             splits = [SplitInput(account_id, format(amount, ".2f"),
                                  f"Vendor bill {document.document_id} expense")
                       for account_id, amount in sorted(grouped.items())]

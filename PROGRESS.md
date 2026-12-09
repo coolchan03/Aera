@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 inventory receipt and bill ledger journals
+
+Added approved inventory receipt posting through `CompanyService`: a deterministic command debits inventory and credits goods-received clearing, with its native receipt retained in the durable receipt coordinator. Receipt-linked bills must verify against completed receipt-to-bill allocations; their posting debits clearing and credits payables, avoiding a second inventory expense. Retry after a simulated company post but before coordinator receipt persistence returns the original ledger command without a duplicate post. Synthetic ledger-chain and focused receipt/AP/company suites pass; full regression passes **810 tests with one native GnuCash acceptance test skipped**. These workflow doubles verify command construction and coordination, not real GnuCash transaction persistence/reopen; native accounting acceptance, tax, variances, returns and wider inventory accounting remain open.
+
 ## 2026-12-09 receipt-linked vendor bills
 
 Extended receipt coordination to create itemized vendor bills from one or more completed PO receipts. Durable receipt-to-bill reservations prevent the same shipment from appearing on multiple bills; bills contain only received quantities, use PO prices and dimensions, and retain receipt IDs and PO line numbers. A crash after the AR/AP bill save but before coordinator finalization resumes against the exact existing bill and does not create a duplicate. Focused receipt and AR/AP tests pass **63 tests**; full regression passes **809 tests with one native GnuCash acceptance test skipped**. This matching workflow does not yet create the inventory/GRNI/AP journal or establish native post/reopen accounting evidence.

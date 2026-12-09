@@ -2,9 +2,14 @@ import tempfile
 import unittest
 from datetime import date
 from unittest.mock import patch
+from pathlib import Path
+from uuid import uuid4
 
 from aera.ar_ap import ArApBook, SQLiteArApStore
+from aera.company import CompanyService
+from aera.engine import NativeResult
 from aera.inventory import InventoryBook, SQLiteInventoryStore
+from aera.models import AccountView, BookView
 from aera.purchase_receipts import (
     PurchaseReceiptError, PurchaseReceiptService, SQLitePurchaseReceiptStore,
 )
@@ -134,6 +139,77 @@ class PurchaseReceiptTests(unittest.TestCase):
                                  [{"po_line_number": 1, "quantity": "1"}],
                                  source_id="receipt-memory-inventory-source",
                                  received_on=date(2026, 12, 9))
+
+    def test_inventory_receipt_and_matching_bill_clear_inventory_receipt_liability(self):
+        class LedgerEngine:
+            def __init__(self):
+                self.commands = []
+
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "ASSET"),
+                    AccountView("b" * 32, identity, "USD", 100, "LIABILITY"),
+                    AccountView("c" * 32, identity, "USD", 100, "LIABILITY"),
+                ))
+
+            def create(self, profile, template):
+                from dataclasses import asdict
+                metadata = asdict(profile)
+                return NativeResult(b"SYNTHETIC-ONLY", self.view(metadata))
+
+            def inspect(self, payload, metadata):
+                return NativeResult(payload, self.view(metadata))
+
+            def post(self, payload, metadata, posting):
+                self.commands.append(posting)
+                return NativeResult(payload + b"-posted", self.view(metadata), uuid4().hex)
+
+        self.receive("receipt-ledger", "2")
+        engine = LedgerEngine()
+        company = CompanyService(engine)
+        company_path = Path(self.directory.name) / "ledger.aera"
+        company.create(company_path, name="Synthetic receipt ledger")
+        bill = self.service.create_bill_from_receipts(
+            self.ar, ["receipt-ledger"], "BILL-RECEIVED", source_id="bill-received-source")
+        self.ar.request_document_approval(bill.document_id, "buyer")
+        self.ar.approve_document(bill.document_id, "controller")
+        with self.assertRaises(ValueError):
+            company.post_bill(
+                company_path, self.ar, bill.document_id, command_id=str(uuid4()),
+                posted_on="2026-12-09", payables_account_id="c" * 32,
+                goods_received_account_id="b" * 32,
+                purchase_receipt_store=self.receipt_store,
+                expected_generation=0, actor="synthetic-reviewer", approved=True)
+        with patch.object(self.receipt_store, "attach_ledger_receipt",
+                          side_effect=OSError("simulated post-commit crash")):
+            with self.assertRaises(OSError):
+                self.service.post_inventory_receipt(
+                    company, company_path, "receipt-ledger",
+                    inventory_asset_account_id="a" * 32,
+                    goods_received_account_id="b" * 32,
+                    expected_generation=0, actor="synthetic-reviewer", approved=True)
+        receipt_evidence = self.service.post_inventory_receipt(
+            company, company_path, "receipt-ledger",
+            inventory_asset_account_id="a" * 32,
+            goods_received_account_id="b" * 32,
+            expected_generation=0, actor="synthetic-reviewer", approved=True)
+        bill_receipt = company.post_bill(
+            company_path, self.ar, bill.document_id, command_id=str(uuid4()),
+            posted_on="2026-12-09", payables_account_id="c" * 32,
+            goods_received_account_id="b" * 32,
+            purchase_receipt_store=self.receipt_store,
+            expected_generation=1, actor="synthetic-reviewer", approved=True)
+
+        self.assertEqual(receipt_evidence["ledger_posting"]["generation"], 1)
+        self.assertEqual(bill_receipt.generation, 2)
+        self.assertEqual(tuple((split.account_id, split.value_minor)
+                               for split in engine.commands[0].splits),
+                         (("a" * 32, 800), ("b" * 32, -800)))
+        self.assertEqual(tuple((split.account_id, split.value_minor)
+                               for split in engine.commands[1].splits),
+                         (("b" * 32, 800), ("c" * 32, -800)))
 
 
 if __name__ == "__main__":

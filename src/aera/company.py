@@ -271,6 +271,7 @@ class CompanyService:
 
     def post_bill(self, path, ar_book, bill_id, *, command_id, posted_on,
                   payables_account_id, expense_account_id=None, expense_account_ids=None,
+                  goods_received_account_id=None, purchase_receipt_store=None,
                   expected_generation, actor,
                   approved=False, encryption_password=None, permissions=None):
         """Post a vendor bill's expense and payable through the common boundary."""
@@ -278,6 +279,20 @@ class CompanyService:
         if not isinstance(ar_book, ArApBook):
             raise ValueError("Vendor bill posting requires an AR/AP book.")
         ar_book.require_document_approved(bill_id, "bill")
+        bill = ar_book.document_snapshot(bill_id)
+        receipt_lines = tuple(line for line in bill.lines
+                              if line.get("purchase_receipt_id") is not None)
+        if receipt_lines:
+            if purchase_receipt_store is None:
+                raise ValueError("Receipt-linked bills require their purchase receipt store.")
+            from .purchase_receipts import PurchaseReceiptError, SQLitePurchaseReceiptStore
+            if not isinstance(purchase_receipt_store, SQLitePurchaseReceiptStore):
+                raise ValueError("Purchase receipt storage is invalid.")
+            try:
+                purchase_receipt_store.verify_bill_allocation(
+                    bill.document_id, bill.source_id, receipt_lines)
+            except PurchaseReceiptError as error:
+                raise ValueError(f"Receipt-linked bill failed source verification: {error}") from error
         snapshot, _ = self.inspect(path, encryption_password=encryption_password,
                                    permissions=permissions)
         command = ar_book.bill_posting_command(
@@ -285,7 +300,8 @@ class CompanyService:
             posted_on=posted_on, currency=snapshot.metadata["currency"],
             payables_account_id=payables_account_id,
             expense_account_id=expense_account_id,
-            expense_account_ids=expense_account_ids)
+            expense_account_ids=expense_account_ids,
+            goods_received_account_id=goods_received_account_id)
         validated = self.validate(path, command, encryption_password=encryption_password,
                                   permissions=permissions)
         self._bind_ar_ap_posting(

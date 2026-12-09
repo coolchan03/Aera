@@ -1,10 +1,12 @@
 """Durable, retry-safe coordination of approved PO receipts into inventory."""
 from contextlib import closing
+from dataclasses import asdict
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
 import sqlite3
 from types import MappingProxyType
+from uuid import NAMESPACE_URL, uuid5
 
 from .ar_ap import ArApBook, DocumentError
 from .inventory import InventoryBook, InventoryError
@@ -149,6 +151,35 @@ class SQLitePurchaseReceiptStore:
         except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
             raise PurchaseReceiptError("Purchase receipt could not be read.") from error
 
+    def attach_ledger_receipt(self, receipt_id, evidence):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT receipt_hash,receipt_payload,status FROM purchase_receipts WHERE receipt_id=?",
+                        (receipt_id,)).fetchone()
+                    if row is None or row[2] != "completed":
+                        raise PurchaseReceiptError("A completed inventory receipt is required for ledger posting.")
+                    record = json.loads(row[1])
+                    if content_hash(record) != row[0]:
+                        raise PurchaseReceiptError("Durable purchase receipt failed its integrity check.")
+                    existing = record.get("ledger_posting")
+                    if existing is not None:
+                        if existing != evidence:
+                            raise PurchaseReceiptError("Receipt already has a different ledger posting.")
+                        return MappingProxyType(record)
+                    record["ledger_posting"] = evidence
+                    digest, payload = self._encode(record)
+                    connection.execute(
+                        "UPDATE purchase_receipts SET receipt_hash=?,receipt_payload=? WHERE receipt_id=?",
+                        (digest, payload, receipt_id))
+            return MappingProxyType(record)
+        except PurchaseReceiptError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise PurchaseReceiptError("Inventory ledger receipt could not be retained.") from error
+
     def reserve_bill(self, receipt_ids, bill_id, intent):
         digest, payload = self._encode(intent)
         try:
@@ -203,6 +234,51 @@ class SQLitePurchaseReceiptStore:
             raise
         except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
             raise PurchaseReceiptError("Receipt-to-bill allocation could not be finalized.") from error
+
+    def verify_bill_allocation(self, bill_id, source_id, lines):
+        if not isinstance(lines, (tuple, list)) or not lines:
+            raise PurchaseReceiptError("Receipt-linked bill lines are required.")
+        receipt_ids = tuple(dict.fromkeys(line.get("purchase_receipt_id") for line in lines))
+        if any(not isinstance(value, str) or not value for value in receipt_ids):
+            raise PurchaseReceiptError("Bill receipt lineage is incomplete.")
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                rows = connection.execute(
+                    "SELECT receipt_id,bill_id,intent_hash,intent_payload,status "
+                    "FROM purchase_bill_allocations WHERE receipt_id IN (" +
+                    ",".join("?" for _ in receipt_ids) + ")", receipt_ids).fetchall()
+            if len(rows) != len(receipt_ids):
+                raise PurchaseReceiptError("Bill includes a receipt that was never allocated.")
+            row_by_receipt = {row[0]: row for row in rows}
+            expected = []
+            for receipt_id in receipt_ids:
+                row = row_by_receipt[receipt_id]
+                intent = json.loads(row[3])
+                if (row[1] != bill_id or row[4] != "completed" or
+                        content_hash(intent) != row[2] or intent["source_id"] != source_id):
+                    raise PurchaseReceiptError("Bill does not match its completed receipt allocation.")
+                with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                    posted = connection.execute(
+                        "SELECT receipt_hash,receipt_payload,status FROM purchase_receipts WHERE receipt_id=?",
+                        (receipt_id,)).fetchone()
+                if posted is None or posted[2] != "completed":
+                    raise PurchaseReceiptError("Allocated inventory receipt is incomplete.")
+                receipt_record = json.loads(posted[1])
+                if (content_hash(receipt_record) != posted[0] or
+                        not isinstance(receipt_record.get("ledger_posting"), dict)):
+                    raise PurchaseReceiptError("Inventory receipt must be posted to the ledger before its bill.")
+                expected.extend((item["receipt_id"], item["po_line_number"],
+                                 item["quantity"], item["unit_cost"])
+                                for item in intent["lines"])
+            actual = [(line.get("purchase_receipt_id"), line.get("po_line_number"),
+                       line["quantity"], line["unit_price"]) for line in lines]
+            if expected != actual:
+                raise PurchaseReceiptError("Bill line quantities or costs differ from allocated receipts.")
+            return True
+        except PurchaseReceiptError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
+            raise PurchaseReceiptError("Receipt-to-bill evidence could not be verified.") from error
 
 
 class PurchaseReceiptService:
@@ -390,3 +466,59 @@ class PurchaseReceiptService:
                 raise PurchaseReceiptError(f"Vendor bill could not be created: {error}") from error
         self._store.complete_bill(receipt_keys, bill_key, intent)
         return ar_book.document_snapshot(bill_key)
+
+    def post_inventory_receipt(self, company_service, path, receipt_id, *,
+                               inventory_asset_account_id, goods_received_account_id,
+                               expected_generation, actor, approved=False,
+                               encryption_password=None, permissions=None):
+        from .company import CompanyService
+        from .models import PostingCommand, SplitInput
+
+        if not isinstance(company_service, CompanyService):
+            raise PurchaseReceiptError("Aera CompanyService is required for inventory ledger posting.")
+        receipt_key = receipt_id.strip() if isinstance(receipt_id, str) else ""
+        if not receipt_key:
+            raise PurchaseReceiptError("Receipt ID is required.")
+        stored = self._store.get(receipt_key)
+        if stored is None or stored["status"] != "completed":
+            raise PurchaseReceiptError("A completed inventory receipt is required for ledger posting.")
+        record = stored["record"]
+        existing = record.get("ledger_posting")
+        snapshot, _ = company_service.inspect(path, encryption_password=encryption_password,
+                                               permissions=permissions)
+        asset = inventory_asset_account_id.strip() if isinstance(inventory_asset_account_id, str) else ""
+        clearing = goods_received_account_id.strip() if isinstance(goods_received_account_id, str) else ""
+        if not asset or not clearing or asset == clearing:
+            raise PurchaseReceiptError("Distinct inventory and goods-received accounts are required.")
+        amount = sum((Decimal(line["quantity"]) * Decimal(line["unit_cost"])
+                      for line in record["lines"]), Decimal("0"))
+        if amount <= 0:
+            raise PurchaseReceiptError("Inventory receipt must have a positive value.")
+        command_id = str(uuid5(NAMESPACE_URL, f"aera:purchase-receipt:{receipt_key}"))
+        command = PostingCommand(
+            command_id, snapshot.metadata["company_id"], record["received_on"],
+            snapshot.metadata["currency"], f"Inventory receipt {receipt_key}",
+            (SplitInput(asset, format(amount, "f"), f"Inventory receipt {receipt_key} asset"),
+             SplitInput(clearing, format(-amount, "f"),
+                        f"Inventory receipt {receipt_key} goods received not invoiced")))
+        try:
+            validated = company_service.validate(path, command,
+                                                encryption_password=encryption_password,
+                                                permissions=permissions)
+            if existing is not None:
+                if (existing["command_id"] != command_id or
+                        existing["request_hash"] != validated.request_hash):
+                    raise PurchaseReceiptError("Receipt ledger posting conflicts with the stored command.")
+            native_receipt = company_service.post(
+                path, command, expected_generation=expected_generation, actor=actor,
+                approved=approved, encryption_password=encryption_password,
+                permissions=permissions)
+        except PurchaseReceiptError:
+            raise
+        except Exception as error:
+            raise PurchaseReceiptError(f"Inventory ledger posting failed: {error}") from error
+        evidence = {"command_id": command_id, "request_hash": validated.request_hash,
+                    "generation": native_receipt.generation,
+                    "payload_hash": native_receipt.payload_hash,
+                    "native_transaction_id": native_receipt.native_transaction_id}
+        return self._store.attach_ledger_receipt(receipt_key, evidence)
