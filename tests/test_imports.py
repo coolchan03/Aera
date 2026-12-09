@@ -270,6 +270,17 @@ class ImportInboxTests(unittest.TestCase):
         self.assertEqual(batch.source.source_type, "xlsx")
         self.assertEqual(batch.rows[0].values["amount"], "-4.25")
 
+    def test_xlsx_import_resolves_shared_string_cells(self):
+        workbook = BytesIO()
+        with ZipFile(workbook, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("xl/sharedStrings.xml", "<sst><si><t>date</t></si><si><t>amount</t></si><si><t>2026-12-01</t></si><si><t>-4.25</t></si></sst>")
+            archive.writestr("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c t='s'><v>0</v></c><c t='s'><v>1</v></c></row><row><c t='s'><v>2</v></c><c t='s'><v>3</v></c></row></sheetData></worksheet>")
+
+        batch = ImportInbox().import_xlsx("bank.xlsx", workbook.getvalue())
+
+        self.assertEqual(batch.rows[0].values["date"], "2026-12-01")
+        self.assertEqual(batch.rows[0].values["amount"], "-4.25")
+
     def test_pdf_import_retains_page_rows_for_review(self):
         report = ReportEngine().build(
             (SourcePosting("cash", "ASSET", "100.00", date(2026, 1, 1), "source", "cash"),),

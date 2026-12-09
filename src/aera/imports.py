@@ -460,6 +460,15 @@ class ImportInbox:
         try:
             with ZipFile(BytesIO(content)) as archive:
                 sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+                try:
+                    shared_root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+                    shared_strings = ["".join(
+                        node.text or "" for node in item.iter()
+                        if node.tag.split("}")[-1] == "t")
+                        for item in shared_root
+                        if item.tag.split("}")[-1] == "si"]
+                except KeyError:
+                    shared_strings = []
         except (BadZipFile, KeyError, ET.ParseError) as error:
             raise ValueError("XLSX first worksheet is malformed or missing.") from error
         rows = []
@@ -469,7 +478,14 @@ class ImportInbox:
                 if cell.tag.split("}")[-1] != "c":
                     continue
                 inline = next((node for node in cell.iter() if node.tag.split("}")[-1] == "t"), None)
-                value = inline.text if inline is not None else next((node.text for node in cell if node.tag.split("}")[-1] == "v"), "")
+                raw = next((node.text for node in cell if node.tag.split("}")[-1] == "v"), "")
+                if cell.attrib.get("t") == "s":
+                    try:
+                        value = shared_strings[int(raw)]
+                    except (ValueError, IndexError) as error:
+                        raise ValueError("XLSX shared string reference is invalid.") from error
+                else:
+                    value = inline.text if inline is not None else raw
                 values.append(value or "")
             if values:
                 rows.append(values)
