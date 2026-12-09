@@ -2,7 +2,7 @@
 
 Aera Desktop is a Windows-first accounting application under development, intended as a QuickBooks alternative. Aera Online (web) and Aera Mobile (Android) are planned to use the same authoritative accounting service. GnuCash is the ledger foundation; the application does not maintain a substitute ledger.
 
-**This repository is a development foundation, not an accepted professional accounting release.** Use synthetic data. The current .aera envelope is plaintext development storage; professional-data encryption, recovery/security acceptance and native accounting integration remain open.
+**This repository is a development foundation, not an accepted professional accounting release.** Use synthetic data. Plaintext `.aera` files remain supported for development compatibility; opt-in authenticated encrypted company files, encrypted backups, and key rotation are implemented, while professional-data security acceptance and native accounting integration remain open.
 
 ## What is verified
 
@@ -19,6 +19,9 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:PYTHONPATH = Join-Path $PWD.Path 'src'
 
 python -B -m aera templates
+
+# Or, after an editable/package installation:
+aera templates
 python -B -m unittest discover -s tests -p 'test_validation*.py' -v
 ~~~
 
