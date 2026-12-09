@@ -109,8 +109,18 @@ class AdjustmentInbox:
         key = _uuid(proposal_id, "Proposal ID")
         return tuple(deepcopy(item) for item in self._approval_history.get(key, ()))
 
-    def approve_for_posting(self, proposal, actor, *, permissions=None, company_id=None):
+    def approve_for_posting(self, proposal, actor, *, permissions=None, company_id=None,
+                            current_company_generation=None, current_book_sha256=None):
         checked = validate_adjustment_proposal(proposal)
+        if current_company_generation is not None:
+            if (type(current_company_generation) is not int or current_company_generation < 0 or
+                    current_company_generation != checked["source_company_generation"]):
+                raise TaxoraContractError("Adjustment proposal is stale for the current company generation.")
+        if current_book_sha256 is not None:
+            if (not isinstance(current_book_sha256, str) or
+                    not _HEX64.fullmatch(current_book_sha256) or
+                    current_book_sha256 != checked["source_book_sha256"]):
+                raise TaxoraContractError("Adjustment proposal is stale for the current book.")
         if company_id is not None:
             try:
                 scoped_company = _uuid(company_id, "Approval company ID")

@@ -126,6 +126,16 @@ class TaxoraTests(unittest.TestCase):
             value, "reviewer", permissions=permissions, company_id=compact_upper)
         self.assertEqual(approved["proposal"]["company_id"], value["company_id"])
 
+    def test_approval_can_reject_stale_current_book_metadata(self):
+        value = proposal()
+        inbox = AdjustmentInbox()
+        with self.assertRaises(TaxoraContractError):
+            inbox.approve_for_posting(value, "reviewer", current_company_generation=4,
+                                      current_book_sha256="a" * 64)
+        approved = inbox.approve_for_posting(value, "reviewer", current_company_generation=3,
+                                             current_book_sha256="a" * 64)
+        self.assertEqual(approved["proposal"]["source_company_generation"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
