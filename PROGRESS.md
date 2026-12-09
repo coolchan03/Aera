@@ -1,4 +1,8 @@
 # Progress
+## 2026-12-09 durable bank-feed schedule ledger
+
+Added an optional SQLite store for bank-sync schedules and run history. Schedules, next-run cadence, bounded retry state, cancellation, and outcomes survive scheduler reconstruction; only a consent fingerprint is persisted, and missing/revoked consent prevents credential resolution. Eight focused scheduler tests pass; full discovery verification passes **724 tests with one native GnuCash acceptance check skipped**. This does not persist synced feed rows or provider cursors and does not provide a supervised or multi-process worker/claim lock, so server bank-feed acceptance remains open (**BANK-002**).
+
 ## 2026-12-09 sourced sales-tax calendar closures
 
 Sales-tax filing calendars can now record explicit, jurisdiction-specific closure dates with unique source evidence. When the configured calendar enables rollover, due dates advance over weekends and those sourced closure dates; filing packages and filing/amendment records retain the closure-source IDs used in the calculation. New closure evidence cannot retroactively rewrite a filing deadline already recorded for that jurisdiction. The calendar still requires jurisdiction-specific authoritative data and does not infer holidays. Focused sales-tax verification passes **27 tests**; full discovery verification passes **720 tests with one native GnuCash acceptance check skipped**. Official return schedules, tax-code/exemption coverage, ledger tie-out and e-file remain open (**TAX-001**).

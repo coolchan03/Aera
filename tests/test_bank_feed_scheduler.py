@@ -1,7 +1,10 @@
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from aera.bank_feeds import BankFeedBook, BankFeedError, BankFeedScheduler
+from aera.bank_feeds import (BankFeedBook, BankFeedError, BankFeedScheduler,
+                             SQLiteBankFeedScheduleStore)
 
 
 class Adapter:
@@ -94,6 +97,96 @@ class BankFeedSchedulerTests(unittest.TestCase):
             self.scheduler.create_schedule("bad", provider="simplefin", account_id="bank-2",
                                            consent_id="consent-1", credential_ref="vault:bank-2",
                                            interval_seconds=300, next_run_at=self.now)
+
+    def test_schedule_and_run_history_survive_scheduler_restart_without_saving_consent_secret(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bank-feed-schedules.sqlite"
+            store = SQLiteBankFeedScheduleStore(path)
+            first = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                      lambda reference: "secret-token", schedule_store=store)
+            first.create_schedule("durable-1", provider="simplefin", account_id="bank-1",
+                                  consent_id="consent-1", credential_ref="vault:bank-1",
+                                  interval_seconds=3600, next_run_at=self.now)
+
+            restarted = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token",
+                                          schedule_store=SQLiteBankFeedScheduleStore(path))
+            self.assertEqual(restarted.schedules[0]["schedule_id"], "durable-1")
+            self.assertNotIn("consent_id", restarted.schedules[0])
+            result = restarted.run_due(now=self.now)
+            self.assertEqual(result[0]["status"], "succeeded")
+
+            reopened = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                         lambda reference: "secret-token",
+                                         schedule_store=SQLiteBankFeedScheduleStore(path))
+            self.assertEqual(reopened.schedules[0]["status"], "succeeded")
+            self.assertEqual(reopened.schedules[0]["last_sync_id"], "sync-1")
+            self.assertEqual(reopened.history[0]["status"], "succeeded")
+            stored_bytes = path.read_bytes()
+            self.assertNotIn(b"consent-1", stored_bytes)
+            self.assertNotIn(b"secret-token", stored_bytes)
+
+    def test_schedule_cancellation_survives_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bank-feed-schedules.sqlite"
+            store = SQLiteBankFeedScheduleStore(path)
+            scheduler = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token", schedule_store=store)
+            scheduler.create_schedule("cancel-1", provider="simplefin", account_id="bank-1",
+                                      consent_id="consent-1", credential_ref="vault:bank-1",
+                                      interval_seconds=3600, next_run_at=self.now)
+            scheduler.cancel_schedule("cancel-1")
+
+            restarted = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token",
+                                          schedule_store=SQLiteBankFeedScheduleStore(path))
+            self.assertEqual(restarted.schedules[0]["status"], "cancelled")
+            self.assertFalse(restarted.schedules[0]["enabled"])
+            self.assertEqual(restarted.run_due(now=self.now), ())
+
+    def test_failed_run_backoff_and_count_survive_restart(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bank-feed-schedules.sqlite"
+            store = SQLiteBankFeedScheduleStore(path)
+            self.adapter.failures_remaining = 1
+            scheduler = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token", schedule_store=store)
+            scheduler.create_schedule("retry-1", provider="simplefin", account_id="bank-1",
+                                      consent_id="consent-1", credential_ref="vault:bank-1",
+                                      interval_seconds=300, next_run_at=self.now)
+            failed = scheduler.run_due(now=self.now)
+            self.assertEqual(failed[0]["status"], "failed")
+
+            restarted = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token",
+                                          schedule_store=SQLiteBankFeedScheduleStore(path))
+            self.assertEqual(restarted.schedules[0]["failure_count"], 1)
+            self.assertEqual(restarted.run_due(now=self.now + timedelta(seconds=59)), ())
+            retried = restarted.run_due(now=self.now + timedelta(seconds=60))
+            self.assertEqual(retried[0]["status"], "succeeded")
+
+    def test_persisted_schedule_with_revoked_consent_never_resolves_credentials(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "bank-feed-schedules.sqlite"
+            scheduler = BankFeedScheduler(self.book, {"simplefin": self.adapter},
+                                          lambda reference: "secret-token",
+                                          schedule_store=SQLiteBankFeedScheduleStore(path))
+            scheduler.create_schedule("revoke-1", provider="simplefin", account_id="bank-1",
+                                      consent_id="consent-1", credential_ref="vault:bank-1",
+                                      interval_seconds=3600, next_run_at=self.now)
+            self.book.revoke_consent(provider="simplefin", account_id="bank-1",
+                                     consent_id="consent-1")
+            resolved = []
+            restarted = BankFeedScheduler(
+                self.book, {"simplefin": self.adapter},
+                lambda reference: resolved.append(reference) or "secret-token",
+                schedule_store=SQLiteBankFeedScheduleStore(path))
+
+            result = restarted.run_due(now=self.now)
+
+            self.assertEqual(result[0]["status"], "consent_revoked")
+            self.assertEqual(resolved, [])
+
 
 
 if __name__ == "__main__":

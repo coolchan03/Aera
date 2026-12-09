@@ -1,9 +1,12 @@
 """Consent-scoped, review-only bank-feed synchronization records."""
 from collections.abc import Mapping
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
+import json
+import sqlite3
 from types import MappingProxyType
 from uuid import NAMESPACE_URL, UUID, uuid5
 from .models import PostingCommand, SplitInput
@@ -69,24 +72,131 @@ class FeedSync:
     transactions: tuple
 
 
+class SQLiteBankFeedScheduleStore:
+    """Durably retain server sync schedules without persisting consent values."""
+
+    def __init__(self, path):
+        try:
+            self._path = str(path)
+            if not self._path.strip():
+                raise ValueError
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS schedules ("
+                        "schedule_id TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+                    )
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS run_history ("
+                        "schedule_id TEXT NOT NULL, attempted_at TEXT NOT NULL, payload TEXT NOT NULL, "
+                        "PRIMARY KEY (schedule_id, attempted_at))"
+                    )
+        except (OSError, sqlite3.Error, TypeError, ValueError) as error:
+            raise BankFeedError("Durable bank-feed schedule storage could not be opened.") from error
+
+    @staticmethod
+    def _encode(record):
+        return json.dumps(record, sort_keys=True, separators=(",", ":"),
+                          default=lambda value: value.isoformat()
+                          if isinstance(value, datetime) else str(value))
+
+    @staticmethod
+    def _schedule_payload(schedule):
+        return {key: value for key, value in schedule.items() if key != "consent_id"}
+
+    def load(self):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                schedules = [json.loads(payload) for (payload,) in connection.execute(
+                    "SELECT payload FROM schedules ORDER BY schedule_id")]
+                history = [json.loads(payload) for (payload,) in connection.execute(
+                    "SELECT payload FROM run_history ORDER BY attempted_at, schedule_id")]
+        except (sqlite3.Error, json.JSONDecodeError) as error:
+            raise BankFeedError("Durable bank-feed schedule records could not be read.") from error
+        for schedule in schedules:
+            schedule["next_run_at"] = datetime.fromisoformat(schedule["next_run_at"])
+        for run in history:
+            run["attempted_at"] = datetime.fromisoformat(run["attempted_at"])
+            if isinstance(run.get("retry_at"), str):
+                run["retry_at"] = datetime.fromisoformat(run["retry_at"])
+        return tuple(schedules), tuple(history)
+
+    def create_schedule(self, schedule):
+        payload = self._encode(self._schedule_payload(schedule))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("INSERT INTO schedules(schedule_id, payload) VALUES (?, ?)",
+                                       (schedule["schedule_id"], payload))
+        except sqlite3.IntegrityError as error:
+            raise BankFeedError("Bank-feed schedule ID already exists in durable storage.") from error
+        except sqlite3.Error as error:
+            raise BankFeedError("Bank-feed schedule could not be saved.") from error
+
+    def update_schedule(self, schedule):
+        payload = self._encode(self._schedule_payload(schedule))
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    result = connection.execute("UPDATE schedules SET payload = ? WHERE schedule_id = ?",
+                                                (payload, schedule["schedule_id"]))
+                    if result.rowcount != 1:
+                        raise BankFeedError("Bank-feed schedule was not found in durable storage.")
+        except sqlite3.Error as error:
+            raise BankFeedError("Bank-feed schedule update failed.") from error
+
+    def record_run(self, schedule, run):
+        schedule_payload = self._encode(self._schedule_payload(schedule))
+        run_payload = self._encode(run)
+        attempt_key = run["attempted_at"].isoformat()
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    result = connection.execute(
+                        "UPDATE schedules SET payload = ? WHERE schedule_id = ?",
+                        (schedule_payload, schedule["schedule_id"]))
+                    if result.rowcount != 1:
+                        raise BankFeedError("Bank-feed schedule was not found in durable storage.")
+                    connection.execute(
+                        "INSERT INTO run_history(schedule_id, attempted_at, payload) VALUES (?, ?, ?)",
+                        (schedule["schedule_id"], attempt_key, run_payload))
+        except sqlite3.IntegrityError as error:
+            raise BankFeedError("Bank-feed run already exists for this schedule and time.") from error
+        except sqlite3.Error as error:
+            raise BankFeedError("Bank-feed run history could not be recorded.") from error
+
+
 class BankFeedScheduler:
     """Due-run coordinator for a server/OS worker; secrets stay in its resolver."""
 
-    def __init__(self, book, adapters, credential_resolver):
+    def __init__(self, book, adapters, credential_resolver, *, schedule_store=None):
         if not isinstance(book, BankFeedBook) or not isinstance(adapters, dict) or not callable(credential_resolver):
             raise BankFeedError("A feed book, adapter mapping, and credential resolver are required.")
+        if schedule_store is not None and not isinstance(schedule_store, SQLiteBankFeedScheduleStore):
+            raise BankFeedError("Schedule storage must use SQLiteBankFeedScheduleStore.")
         self._book = book
         self._adapters = dict(adapters)
         self._credential_resolver = credential_resolver
+        self._schedule_store = schedule_store
         self._schedules = {}
         self._history = []
+        if schedule_store is not None:
+            schedules, history = schedule_store.load()
+            for schedule in schedules:
+                consent_id = book._consents.get((schedule["provider"], schedule["account_id"]))
+                if (consent_id is None or BankFeedBook._consent_fingerprint(consent_id)
+                        != schedule["consent_fingerprint"]):
+                    consent_id = None
+                schedule["consent_id"] = consent_id
+                self._schedules[schedule["schedule_id"]] = schedule
+            self._history = [MappingProxyType(run) for run in history]
 
     @property
     def schedules(self):
         return tuple(MappingProxyType({name: value for name, value in self._schedules[key].items()
                                        if name != "consent_id"} | {
-                                           "consent_fingerprint": BankFeedBook._consent_fingerprint(
-                                               self._schedules[key]["consent_id"])})
+                                           "consent_fingerprint": self._schedules[key]["consent_fingerprint"]})
                      for key in sorted(self._schedules))
 
     @property
@@ -122,9 +232,12 @@ class BankFeedScheduler:
             raise BankFeedError("A matching active bank-feed consent is required.")
         record = {"schedule_id": key, "provider": provider_key, "account_id": account_key,
                   "consent_id": consent_key, "credential_ref": credential_ref.strip(),
+                  "consent_fingerprint": BankFeedBook._consent_fingerprint(consent_key),
                   "interval_seconds": interval_seconds, "next_run_at": next_run,
                   "enabled": True, "status": "scheduled", "last_sync_id": None,
                   "last_error_type": None, "failure_count": 0}
+        if self._schedule_store is not None:
+            self._schedule_store.create_schedule(record)
         self._schedules[key] = record
         return next(item for item in self.schedules if item["schedule_id"] == key)
 
@@ -134,8 +247,10 @@ class BankFeedScheduler:
         if not isinstance(schedule_id, str) or schedule_id.strip() not in self._schedules:
             raise BankFeedError("Bank-feed schedule was not found.")
         schedule = self._schedules[schedule_id.strip()]
-        schedule["enabled"] = False
-        schedule["status"] = "cancelled"
+        updated = {**schedule, "enabled": False, "status": "cancelled"}
+        if self._schedule_store is not None:
+            self._schedule_store.update_schedule(updated)
+        schedule.update(updated)
         return next(item for item in self.schedules if item["schedule_id"] == schedule_id.strip())
 
     def run_due(self, *, now=None, permissions=None, company_id=None):
@@ -151,7 +266,7 @@ class BankFeedScheduler:
             run = {"schedule_id": schedule_id, "provider": schedule["provider"],
                    "account_id": schedule["account_id"], "attempted_at": timestamp}
             active = self._book._consents.get((schedule["provider"], schedule["account_id"]))
-            if active != schedule["consent_id"]:
+            if schedule["consent_id"] is None or active != schedule["consent_id"]:
                 run.update(status="consent_revoked")
                 schedule.update(status="consent_revoked", enabled=False)
             else:
@@ -179,6 +294,8 @@ class BankFeedScheduler:
                     schedule.update(status="failed", last_error_type=type(error).__name__,
                                     failure_count=failure_count, next_run_at=retry_at)
             frozen = MappingProxyType(run)
+            if self._schedule_store is not None:
+                self._schedule_store.record_run(schedule, run)
             self._history.append(frozen)
             outcomes.append(frozen)
         return tuple(outcomes)

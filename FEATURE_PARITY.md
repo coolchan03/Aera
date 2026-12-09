@@ -138,9 +138,10 @@ production workflow and applicable acceptance gate are verified and recorded.
   evidence retention and reversible posting batches.
 - [ ] **BANK-002** Consent-scoped SimpleFIN/Plaid or equivalent feeds, secure
   credential handling, server-scheduled repeat-sync idempotency,
-  changed/deleted/late activity detection and review queues. Partial in-memory
-  scheduler now uses bounded exponential retry; durable scheduling and a
-  supervised server worker remain open.
+  changed/deleted/late activity detection and review queues. The scheduler has
+  optional SQLite persistence for cadence and run history and uses bounded
+  exponential retry; durable feed records, single-worker supervision and full
+  restart/retry idempotency remain open. See `PROGRESS.md`, 2026-12-09.
 - [ ] **BANK-003** Bank and credit-card registers, transfers, deposits,
   cleared/uncleared matching, complete statement checks and permanent
   reconciliation reports/history. Bank-feed comparisons now retain references
