@@ -7,6 +7,16 @@ from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
 
 
 class PayrollTests(unittest.TestCase):
+    def test_correction_requires_fresh_tax_sources_when_rule_changes(self):
+        book = PayrollRunBook()
+        book.record("run-old", "employee-1", "100.00", "80.00", "rule-old",
+                    tax_source_ids=("source-old",))
+        with self.assertRaises(PayrollError):
+            book.correct("run-old", "run-new", "110.00", "85.00", "rule-new")
+        corrected = book.correct("run-old", "run-new", "110.00", "85.00", "rule-new",
+                                 tax_source_ids=("source-new",))
+        self.assertEqual(corrected.tax_source_ids, ("source-new",))
+
     def test_payroll_tax_calculation_requires_sourced_effective_rule(self):
         book = PayrollTaxRuleBook()
         book.register(kind="federal-withholding", jurisdiction="US-Federal",

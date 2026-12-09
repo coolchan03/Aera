@@ -687,10 +687,14 @@ class PayrollRunBook:
         original = self.get(run_id)
         return tuple(run for run in self.runs if run.corrects_run_id == original.run_id)
 
-    def correct(self, original_run_id, run_id, gross, net, rule_id):
+    def correct(self, original_run_id, run_id, gross, net, rule_id, *, tax_source_ids=None):
         original = self.get(original_run_id)
+        if tax_source_ids is None:
+            if rule_id.strip() != original.rule_id:
+                raise PayrollError("A changed payroll rule requires new tax source IDs.")
+            tax_source_ids = original.tax_source_ids
         return self.record(run_id, original.employee_id, gross, net, rule_id,
-                           original_run_id, tax_source_ids=original.tax_source_ids)
+                           original_run_id, tax_source_ids=tax_source_ids)
 
 
 class PayrollCalculator:
