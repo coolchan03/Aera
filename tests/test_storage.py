@@ -66,6 +66,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.store.read().metadata["name"], "Synthetic company")
 
     def test_creation_never_overwrites_existing_company(self):
+        before = self.path.read_bytes()
         with self.assertRaises(FileExistsError):
             CompanyStore.create(self.path, META, b"replacement")
         self.assertEqual(self.path.read_bytes(), before)

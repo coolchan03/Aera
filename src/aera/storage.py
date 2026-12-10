@@ -196,24 +196,43 @@ class CompanyStore:
         elif self.encryption_password is not None:
             raise CompanyEncryptionError("The supplied encryption password requires an encrypted company file.")
         uri = source.resolve().as_uri() + "?mode=rw"
-        connection = sqlite3.connect(uri, uri=True, timeout=10, isolation_level=None)
+        connection = None
         try:
+            connection = sqlite3.connect(uri, uri=True, timeout=10, isolation_level=None)
             connection.row_factory = sqlite3.Row
             if (connection.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID
                     or connection.execute("PRAGMA user_version").fetchone()[0] != FORMAT_VERSION):
                 raise CompanyFormatError("Unknown or unsupported Aera company format.")
             connection.execute("PRAGMA synchronous=FULL")
             connection.execute("PRAGMA foreign_keys=ON")
-            yield connection
-            if temporary is not None and write:
-                encrypted = encrypt_company_file(connection.serialize(), self.encryption_password)
-                replacement = self.path.with_name("." + self.path.name + "." + uuid4().hex + ".replace")
-                _write_private(replacement, encrypted)
-                os.replace(replacement, self.path)
         except sqlite3.DatabaseError as error:
+            if connection is not None:
+                connection.close()
+            if temporary is not None and temporary.exists():
+                temporary.unlink()
             raise CompanyFormatError("Invalid or unreadable Aera company file.") from error
+        except BaseException:
+            if connection is not None:
+                connection.close()
+            if temporary is not None and temporary.exists():
+                temporary.unlink()
+            raise
+        try:
+            yield connection
+        except BaseException:
+            raise
+        else:
+            if temporary is not None and write:
+                try:
+                    encrypted = encrypt_company_file(connection.serialize(), self.encryption_password)
+                    replacement = self.path.with_name("." + self.path.name + "." + uuid4().hex + ".replace")
+                    _write_private(replacement, encrypted)
+                    os.replace(replacement, self.path)
+                except sqlite3.DatabaseError as error:
+                    raise CompanyFormatError("Encrypted company data could not be saved.") from error
         finally:
-            connection.close()
+            if connection is not None:
+                connection.close()
             if temporary is not None and temporary.exists():
                 temporary.unlink()
 
