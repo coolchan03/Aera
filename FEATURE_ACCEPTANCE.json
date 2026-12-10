@@ -483,7 +483,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "PlanningBook has source-backed customer profitability and a straight-line vendor spend projection. It has no versioned budget/forecast objects or comparison/revision history and is memory-only."
+              "detail": "PlanningBook customer profitability and vendor-spend inputs persist in company-keyed integrity-checked SQLite snapshots with optimistic revisions. Straight-line projections exist, but versioned forecast/budget comparisons and revision history are incomplete; 17 planning tests and 874 full-suite tests passed; implementation commits 79d949e and b3c077c."
             }
           ]
         },
@@ -495,7 +495,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "PlanningBook requires benchmark source, observed date, unit and comparability limits and prevents duplicate benchmark/source identities. Records are memory-only and lack durable reopen/report audit."
+              "detail": "PlanningBook requires benchmark source, observed date, unit and comparability limits; company-keyed SQLite snapshots preserve benchmark records and reject stale or tampered writes. Report presentation/audit remains open; 17 planning tests and 874 full-suite tests passed; implementation commits 79d949e and b3c077c."
             }
           ]
         },
@@ -507,7 +507,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "Versioned net-profit, cash-balance and ROI goals calculate source-linked progress from ReportSnapshot rows and separately supplied dated balance observations. Goals/evaluations are memory-only and do not integrate forecasts."
+              "detail": "Versioned net-profit, cash-balance and ROI goals persist with revision history in company-keyed integrity-checked SQLite snapshots. Progress uses ReportSnapshot source IDs and separately supplied dated balance observations; forecast integration remains open; 17 planning tests and 874 full-suite tests passed; implementation commits 79d949e and b3c077c."
             }
           ]
         }
