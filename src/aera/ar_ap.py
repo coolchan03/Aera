@@ -427,9 +427,16 @@ class ArApBook:
                             sum((Decimal(line["tax"]) for line in document.lines), Decimal("0")) !=
                             Decimal(document.tax_amount) or
                             Decimal(document.original_amount) != Decimal(document.subtotal) +
-                            (Decimal(document.tax_amount) if document.kind == "invoice" else Decimal("0")) or
+                            (Decimal(document.tax_amount) if document.kind in {"invoice", "credit"} else Decimal("0")) or
                             (document.kind in {"bill", "purchase_order"} and
                              Decimal(document.tax_amount) != 0)):
+                        raise ValueError
+                elif document.kind == "credit" and document.subtotal is not None:
+                    if (not Decimal(document.subtotal).is_finite() or
+                            not Decimal(document.tax_amount).is_finite() or
+                            Decimal(document.subtotal) < 0 or Decimal(document.tax_amount) < 0 or
+                            Decimal(document.original_amount) != Decimal(document.subtotal) +
+                            Decimal(document.tax_amount)):
                         raise ValueError
             for key, value in self._reversals.items():
                 if (value.get("source_id") != key or value.get("reversal_source_id") not in self._source_ids or
@@ -1457,6 +1464,76 @@ class ArApBook:
             raise DocumentError("Invoice and tax activities could not be recorded atomically.") from error
         return document
 
+    def add_taxed_credit_memo(self, credit_id, invoice_id, on_date, period,
+                              sales_tax_book, lines, *, source_id):
+        """Create a source-linked return credit using the original invoice tax evidence."""
+        if type(on_date) is not date or not isinstance(period, str) or not period.strip():
+            raise DocumentError("Credit-memo tax date and filing period are required.")
+        original = self._documents.get(invoice_id.strip() if isinstance(invoice_id, str) else "")
+        if original is None or original.kind != "invoice" or not original.lines:
+            raise DocumentError("Taxed credit memos require a saved itemized source invoice.")
+        if original.tax_source_ids == ():
+            raise DocumentError("Taxed credit memos require original sales-tax source evidence.")
+        if not isinstance(lines, (tuple, list)) or not lines:
+            raise DocumentError("A taxed credit memo requires one or more returned lines.")
+        allowed = {"item_id", "quantity", "source_id", "original_line_source_id"}
+        originals = {line["source_id"]: line for line in original.lines}
+        seen, normalized = set(), []
+        subtotal = tax_total = Decimal("0")
+        for index, values in enumerate(lines, start=1):
+            if not isinstance(values, dict) or set(values) != allowed:
+                raise DocumentError("Credit-memo lines must identify item, quantity and original invoice line.")
+            item_id = values["item_id"].strip() if isinstance(values["item_id"], str) else ""
+            line_source = values["source_id"].strip() if isinstance(values["source_id"], str) else ""
+            original_source = (values["original_line_source_id"].strip()
+                               if isinstance(values["original_line_source_id"], str) else "")
+            source_line = originals.get(original_source)
+            if (not item_id or not line_source or not source_line or
+                    source_line["item_id"] != item_id or line_source in seen or
+                    line_source in self._source_ids):
+                raise DocumentError("Credit-memo source lines must uniquely match the original invoice item.")
+            quantity = _amount(values["quantity"], "Returned quantity")
+            original_quantity = Decimal(source_line["quantity"])
+            returned_before = sum((Decimal(line["quantity"]) for credit in self._documents.values()
+                                   if credit.kind == "credit"
+                                   for line in credit.lines
+                                   if line.get("original_line_source_id") == original_source), Decimal("0"))
+            if quantity <= 0 or returned_before + quantity > original_quantity:
+                raise DocumentError("Returned quantity exceeds the uncredited original invoice quantity.")
+            original_subtotal, original_tax = Decimal(source_line["subtotal"]), Decimal(source_line["tax"])
+            cumulative = returned_before + quantity
+            target_subtotal = (original_subtotal * cumulative / original_quantity).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP)
+            target_tax = (original_tax * cumulative / original_quantity).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP)
+            prior_subtotal = (original_subtotal * returned_before / original_quantity).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP)
+            prior_tax = (original_tax * returned_before / original_quantity).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP)
+            line_subtotal, line_tax = target_subtotal - prior_subtotal, target_tax - prior_tax
+            subtotal += line_subtotal
+            tax_total += line_tax
+            seen.add(line_source)
+            normalized.append(MappingProxyType({
+                "line_number": index, "item_id": item_id, "quantity": _format(quantity),
+                "unit_price": source_line["unit_price"], "subtotal": format(line_subtotal, ".2f"),
+                "tax": format(line_tax, ".2f"), "source_id": line_source,
+                "original_line_source_id": original_source,
+            }))
+        total = subtotal + tax_total
+        if total <= 0:
+            raise DocumentError("Credit memo total must be greater than zero.")
+        credit_source = source_id.strip() if isinstance(source_id, str) else ""
+        if not credit_source or credit_source in self._source_ids:
+            raise DocumentError("Credit-memo source ID must be unique and nonempty.")
+        document = self.add_document("credit", credit_id, original.counterparty_id,
+                                     format(total, ".2f"), source_id=credit_source)
+        document.subtotal = format(subtotal, ".2f")
+        document.tax_amount = format(tax_total, ".2f")
+        document.lines = tuple(normalized)
+        self._source_ids.update(seen)
+        return document
+
     def add_itemized_bill(self, bill_id, vendor_id, lines, *, source_id, due_date=None,
                           project_id=None, cost_code=None):
         """Create a sourced vendor bill from quantity and unit-cost lines."""
@@ -1687,7 +1764,8 @@ class ArApBook:
                               currency.strip(), f"Invoice {document.document_id}", tuple(splits))
 
     def credit_posting_command(self, credit_id, *, command_id, company_id, posted_on,
-                               currency, receivables_account_id, returns_account_id):
+                               currency, receivables_account_id, returns_account_id,
+                               tax_payable_account_id=None):
         """Build a balanced sales-return credit memo journal."""
         key = credit_id.strip() if isinstance(credit_id, str) else ""
         document = self._documents.get(key)
@@ -1706,12 +1784,22 @@ class ArApBook:
         if receivables == returns:
             raise DocumentError("Receivables and sales-return accounts must be distinct.")
         amount = Decimal(document.original_amount)
-        splits = (SplitInput(receivables, format(-amount, ".2f"),
+        tax = Decimal(document.tax_amount)
+        if tax and (not isinstance(tax_payable_account_id, str) or
+                    not tax_payable_account_id.strip()):
+            raise DocumentError("A tax-payable account is required for a taxed credit memo.")
+        tax_account = tax_payable_account_id.strip() if tax else None
+        if tax_account and tax_account in {receivables, returns}:
+            raise DocumentError("Receivables, returns and tax-payable accounts must be distinct.")
+        splits = [SplitInput(receivables, format(-amount, ".2f"),
                              f"Credit memo {key} receivables"),
-                  SplitInput(returns, format(amount, ".2f"),
-                             f"Credit memo {key} sales returns"))
+                  SplitInput(returns, format(Decimal(document.subtotal or document.original_amount), ".2f"),
+                             f"Credit memo {key} sales returns")]
+        if tax:
+            splits.append(SplitInput(tax_account, format(tax, ".2f"),
+                                     f"Credit memo {key} sales-tax liability reversal"))
         return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
-                              currency.strip(), f"Credit memo {key}", splits)
+                              currency.strip(), f"Credit memo {key}", tuple(splits))
 
     def refund_posting_command(self, refund_source_id, *, command_id, company_id, posted_on,
                                currency, bank_account_id, receivables_account_id,

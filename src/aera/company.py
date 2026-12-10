@@ -542,7 +542,7 @@ class CompanyService:
         return receipt
 
     def post_credit_memo(self, path, ar_book, credit_id, *, command_id, posted_on,
-                         receivables_account_id, returns_account_id,
+                         receivables_account_id, returns_account_id, tax_payable_account_id=None,
                          expected_generation, actor, approved=False,
                          encryption_password=None, permissions=None):
         """Post a customer credit memo to receivables and sales returns."""
@@ -552,14 +552,18 @@ class CompanyService:
         snapshot, native = self.inspect(path, encryption_password=encryption_password,
                                         permissions=permissions)
         account_types = {account.account_id: account.account_type for account in native.book.accounts}
+        credit = ar_book.document_snapshot(credit_id)
         if (account_types.get(receivables_account_id) != "RECEIVABLE" or
-                account_types.get(returns_account_id) != "INCOME"):
+                account_types.get(returns_account_id) != "INCOME" or
+                (Decimal(credit.tax_amount) > 0 and
+                 account_types.get(tax_payable_account_id) not in {"LIABILITY", "CREDIT"})):
             raise ValueError("Credit memos require a native receivables account and sales-returns income account.")
         command = ar_book.credit_posting_command(
             credit_id, command_id=command_id, company_id=snapshot.metadata["company_id"],
             posted_on=posted_on, currency=snapshot.metadata["currency"],
             receivables_account_id=receivables_account_id,
-            returns_account_id=returns_account_id)
+            returns_account_id=returns_account_id,
+            tax_payable_account_id=tax_payable_account_id)
         validated = self.validate(path, command, encryption_password=encryption_password,
                                   permissions=permissions)
         self._bind_ar_ap_posting(

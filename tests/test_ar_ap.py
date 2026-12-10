@@ -14,6 +14,47 @@ from aera.validation import validate_posting
 
 
 class ArApTests(unittest.TestCase):
+    def test_taxed_credit_memo_reverses_original_line_tax_and_rounds_partial_returns(self):
+        from datetime import date
+        tax = SalesTaxBook()
+        tax.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        tax.add_tax_code("taxable", "TX", "sales", taxable=True,
+                         effective_on=date(2026, 1, 1), source_id="code-source")
+        tax.assign_item_tax_code("item-1", "taxable", date(2026, 1, 1),
+                                 source_id="assignment-source")
+        book = ArApBook(store=SQLiteArApStore(tempfile.mktemp(suffix=".sqlite")), create=True)
+        invoice = book.add_taxed_invoice(
+            "INV-TAX-CREDIT", "customer-1", date(2026, 1, 1), "2026-01", tax,
+            ({"item_id": "item-1", "description": "Unit", "quantity": "3",
+              "unit_price": "0.05", "source_id": "invoice-line"},),
+            source_id="invoice-source")
+        self.assertEqual((invoice.subtotal, invoice.tax_amount, invoice.original_amount),
+                         ("0.15", "0.01", "0.16"))
+        first = book.add_taxed_credit_memo(
+            "CM-TAX-1", "INV-TAX-CREDIT", date(2026, 2, 1), "2026-02", tax,
+            ({"item_id": "item-1", "quantity": "1", "source_id": "return-line-1",
+              "original_line_source_id": "invoice-line"},), source_id="credit-source-1")
+        second = book.add_taxed_credit_memo(
+            "CM-TAX-2", "INV-TAX-CREDIT", date(2026, 2, 2), "2026-02", tax,
+            ({"item_id": "item-1", "quantity": "2", "source_id": "return-line-2",
+              "original_line_source_id": "invoice-line"},), source_id="credit-source-2")
+        self.assertEqual((first.subtotal, first.tax_amount, first.original_amount),
+                         ("0.05", "0.00", "0.05"))
+        self.assertEqual((second.subtotal, second.tax_amount, second.original_amount),
+                         ("0.10", "0.01", "0.11"))
+        self.assertEqual(first.lines[0]["original_line_source_id"], "invoice-line")
+        command = book.credit_posting_command(
+            "CM-TAX-2", command_id="tax-credit-command", company_id="company-1",
+            posted_on="2026-02-02", currency="USD", receivables_account_id="ar",
+            returns_account_id="returns", tax_payable_account_id="tax")
+        self.assertEqual([(split.account_id, split.value) for split in command.splits],
+                         [("ar", "-0.11"), ("returns", "0.10"), ("tax", "0.01")])
+        with self.assertRaises(DocumentError):
+            book.add_taxed_credit_memo(
+                "CM-TAX-OVER", "INV-TAX-CREDIT", date(2026, 2, 3), "2026-02", tax,
+                ({"item_id": "item-1", "quantity": "0.01", "source_id": "return-line-3",
+                  "original_line_source_id": "invoice-line"},), source_id="credit-source-3")
+
     def test_estimate_conversion_creates_linked_invoice_once_and_preserves_nonposting_source(self):
         book = ArApBook()
         estimate = book.add_document("estimate", "EST-CONVERT", "customer-1", "125.00",
