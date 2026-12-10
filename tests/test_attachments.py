@@ -1,7 +1,9 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import MappingProxyType
 
-from aera.attachments import AttachmentBook, AttachmentError
+from aera.attachments import AttachmentBook, AttachmentError, EncryptedAttachmentStore
 from aera.permissions import Role, UserPermissions, PermissionDenied
 
 
@@ -147,6 +149,55 @@ class AttachmentTests(unittest.TestCase):
         items = book.add_batch((
             {"kind": "receipt", "name": "one.pdf", "content": b"one", "transaction_id": "txn-1"},))
         self.assertEqual(items[0].transaction_id, "txn-1")
+
+    def test_encrypted_attachment_store_round_trips_without_plaintext_metadata_or_content(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "company-attachments.aera"
+            store = EncryptedAttachmentStore(path, "synthetic secure password", "company-1")
+            book = AttachmentBook(store=store)
+            content = b"unique private receipt payload"
+            item = book.add("receipt", "private-invoice-name.pdf", content, "txn-1",
+                            company_id="company-1")
+
+            persisted = path.read_bytes()
+            self.assertNotIn(content, persisted)
+            self.assertNotIn(b"private-invoice-name.pdf", persisted)
+            self.assertNotIn(item.content_hash.encode("ascii"), persisted)
+            reopened = AttachmentBook(store=EncryptedAttachmentStore(
+                path, "synthetic secure password", "company-1"))
+            self.assertEqual(reopened.attachments, (item,))
+            self.assertEqual(reopened.content(item.attachment_id, company_id="company-1"), content)
+
+    def test_encrypted_attachment_store_rejects_wrong_password_context_and_tampering(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "company-attachments.aera"
+            store = EncryptedAttachmentStore(path, "synthetic secure password", "company-1")
+            book = AttachmentBook(store=store)
+            book.add("receipt", "private.pdf", b"secret", "txn-1", company_id="company-1")
+            for password, company_id in (("wrong secure password", "company-1"),
+                                         ("synthetic secure password", "company-2")):
+                with self.subTest(company=company_id), self.assertRaises(AttachmentError):
+                    AttachmentBook(store=EncryptedAttachmentStore(path, password, company_id))
+            corrupted = bytearray(path.read_bytes())
+            corrupted[-1] ^= 1
+            path.write_bytes(corrupted)
+            with self.assertRaises(AttachmentError):
+                AttachmentBook(store=EncryptedAttachmentStore(
+                    path, "synthetic secure password", "company-1"))
+
+    def test_encrypted_attachment_store_rotation_reopens_under_new_password(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "company-attachments.aera"
+            store = EncryptedAttachmentStore(path, "old secure password", "company-1")
+            book = AttachmentBook(store=store)
+            item = book.add("receipt", "private.pdf", b"secret", "txn-1", company_id="company-1")
+            store.rotate_key("old secure password", "new secure password")
+            reopened = AttachmentBook(store=EncryptedAttachmentStore(
+                path, "new secure password", "company-1"))
+            self.assertEqual(reopened.content(item.attachment_id, company_id="company-1"), b"secret")
+            with self.assertRaises(AttachmentError):
+                AttachmentBook(store=EncryptedAttachmentStore(
+                    path, "old secure password", "company-1"))
 
 
 if __name__ == "__main__":
