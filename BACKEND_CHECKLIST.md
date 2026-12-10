@@ -140,11 +140,11 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M20.06 Apply financial adjustments through the ledger and keep tax-only overlays separate (partial: financial proposals use common CompanyService posting; tax-only proposals are blocked from that path, but there is no separate tax-overlay report/storage.)
 
 ## M21 Optional AI and automation
-- [ ] M21.01 Complete core workflows with AI and network disabled
-- [ ] M21.02 Trace OCR, categorization, review, research, journal, report and forecast proposals to evidence
-- [ ] M21.03 Reject fabricated or invalid output deterministically
-- [ ] M21.04 Restrict OpenClaw MCP permissions and require human authorization for sensitive actions
-- [ ] M21.05 Connect supported Ollama, OpenClaw/MCP and Project Atlas interfaces with scoped credentials and safe no-AI fallback
+- [ ] M21.01 Complete core workflows with AI and network disabled (partial: accounting modules do not require AI/network services, but no end-to-end offline acceptance run covers core workflows.)
+- [ ] M21.02 Trace OCR, categorization, review, research, journal, report and forecast proposals to evidence (partial: current MCP exposes source-backed reports and validated journal proposals; OCR/category/research/forecast proposal pipeline and end-to-end evidence lineage remain incomplete.)
+- [ ] M21.03 Reject fabricated or invalid output deterministically (partial: journal proposals parse strictly and use native validation; complete adversarial AI output coverage across OCR/categorization/research/forecast is absent.)
+- [x] M21.04 Restrict OpenClaw MCP permissions and require human authorization for sensitive actions (local MCP binds one company/user, exposes only read/report/validation tools, requires human posting, and never mutates the book; 18 agent/CLI/permission tests passed; implementation commit `748bc2d`; OpenClaw host-side setup remains separate.)
+- [ ] M21.05 Connect supported Ollama, OpenClaw/MCP and Project Atlas interfaces with scoped credentials and safe no-AI fallback (partial: local MCP server and OpenClaw registration instructions exist; no live Ollama/Atlas integration, scoped external credentials, or fallback workflow is verified.)
 
 ## M22 Online/mobile and multiuser
 - [ ] M22.01 Exercise the same ledger commands from web and Android

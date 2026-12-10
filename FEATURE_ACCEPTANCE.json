@@ -818,31 +818,31 @@
           "id": "M21.01",
           "workflow": "Complete core workflows with AI and network disabled",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Accounting modules do not require AI/network services, but no end-to-end offline acceptance run covers core workflows."}]
         },
         {
           "id": "M21.02",
           "workflow": "Trace OCR, categorization, review, research, journal, report and forecast proposals to evidence",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Current MCP exposes source-backed reports and validated journal proposals; OCR/category/research/forecast proposal pipeline and end-to-end evidence lineage remain incomplete."}]
         },
         {
           "id": "M21.03",
           "workflow": "Reject fabricated or invalid output deterministically",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Journal proposals parse strictly and use native validation; complete adversarial AI-output coverage across OCR/categorization/research/forecast is absent."}]
         },
         {
           "id": "M21.04",
           "workflow": "Restrict OpenClaw MCP permissions and require human authorization for sensitive actions",
-          "status": "open",
-          "evidence": []
+          "status": "accepted",
+          "evidence": [{"type":"tests","date":"2026-12-10","detail":"Local MCP binds one company/user, exposes only read/report/validation tools, requires human posting, and does not mutate the book; 18 agent/CLI/permission tests passed; implementation commit 748bc2d. OpenClaw host-side setup remains separate."}]
         },
         {
           "id": "M21.05",
           "workflow": "Connect supported Ollama, OpenClaw/MCP and Project Atlas interfaces with scoped credentials and safe no-AI fallback",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Local MCP server and OpenClaw registration instructions exist; no live Ollama/Atlas integration, scoped external credentials or fallback workflow is verified."}]
         }
       ]
     },
