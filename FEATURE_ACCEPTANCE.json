@@ -466,12 +466,12 @@
         {
           "id": "M12.03",
           "workflow": "Reproduce a package with cover, notes and statement footnotes",
-          "status": "open",
+          "status": "accepted",
           "evidence": [
             {
-              "type": "blocker",
+              "type": "tests",
               "date": "2026-12-10",
-              "detail": "Report package notes are stored only in manifest metadata; no cover/notes page or statement footnote data model and source-linked reproduction fixture exist."
+              "detail": "Deterministic PDF report packages include a cover and review notes; immutable statement footnotes require source IDs and are included in the PDF and manifest. verify_package_matches_report validates snapshot provenance, footnote sources and exact package regeneration. pypdf extracts the cover and footnote pages; tests.test_report_exports: 17 passed; full suite: 879 passed, 13 skipped; implementation commit 14be55c."
             }
           ]
         },
