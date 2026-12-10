@@ -361,7 +361,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "Customer/vendor settlement lineage allocates native source account splits to each dated cash event with cumulative cent rounding; a $100 invoice paid as $33.33 + $33.33 + $33.34 recognizes exactly -$100.00 revenue, and $1 fees remain on the event. A $50 bill/$20 payment fixture checks $20 expense allocation and $1 fee. Prepaid/accrual entries retain validated native receipts and recover after interrupted durable writes. Full suite 883 passed and 13 skipped; commits 3cfc9e3, 551677e and 6a50172. Credit applications/prepayments, inventory COGS, report-provider integration and cross-year cash-basis statement fixtures remain open, so cash-basis reports stay explicitly rejected."
+              "detail": "Native reports now support AR/AP cash basis when supplied a durable, company-matched book. Invoice/bill accrual entries are replaced with cumulative-cent allocated source splits on payment dates; the cross-year fixture moves a Dec 2025 $100 invoice to Jan 2026 recognition of $40 revenue, $1 fee and $39 net cash. MCP's default provider accepts the bound durable AR/AP book. It rejects receipt/native mismatches, unlinked receivable/payable journals and credit applications. Full suite 885 passed and 13 skipped; report slice commit ee3ccde. Credit/refund/reversal handling, prepayment schedules, inventory COGS, broader cross-year statements and full reconciliation remain open; this is not full M10.03 acceptance."
             }
           ]
         },
