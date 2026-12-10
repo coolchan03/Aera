@@ -9,6 +9,9 @@ const scenario = JSON.parse(process.argv[2]);
 
 function fakeEl(tag) {
   return {
+    style: {},
+    removeAttribute() {},
+    querySelectorAll() { return []; },
     tagName: tag,
     id: '',
     children: [],
@@ -21,6 +24,8 @@ function fakeEl(tag) {
     querySelector() { return fakeEl('stub'); },
     addEventListener() {},
     focus() {},
+    style: {},
+    removeAttribute() {},
   };
 }
 
@@ -49,6 +54,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('app/static/js/hint.js', 'utf8'), ctx);  // hint(), hintList() (#977)
+vm.runInContext(fs.readFileSync('app/static/js/setup_wizard.js', 'utf8'), ctx);  // SetupWizard: the setup's steps
 vm.runInContext(fs.readFileSync('app/static/js/auth.js', 'utf8'), ctx);
 
 (async () => {
