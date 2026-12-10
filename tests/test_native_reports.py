@@ -12,6 +12,7 @@ class NativeReportTests(unittest.TestCase):
             "accounts": [
                 {"id": "root", "type": "ROOT"},
                 {"id": "sales", "type": "INCOME"},
+                {"id": "tax", "type": "LIABILITY"},
                 {"id": "supplies", "type": "EXPENSE"},
                 {"id": "cash", "type": "BANK"},
             ],
@@ -63,7 +64,8 @@ class NativeReportTests(unittest.TestCase):
             invoice = PostingCommand(
                 "invoice-command", "company-1", "2025-12-31", "USD", "invoice",
                 (SplitInput("ar", "100.00", "invoice AR"),
-                 SplitInput("sales", "-100.00", "invoice sales")))
+                 SplitInput("sales", "-90.00", "invoice sales"),
+                 SplitInput("tax", "-10.00", "invoice tax")))
             payment = PostingCommand(
                 "payment-command", "company-1", "2026-01-31", "USD", "receipt",
                 (SplitInput("cash", "39.00", "cash"),
@@ -89,7 +91,9 @@ class NativeReportTests(unittest.TestCase):
                     {"id": "i-ar", "account_id": "ar", "memo": "invoice AR",
                      "value": {"num": 10000, "denom": 100}},
                     {"id": "i-sales", "account_id": "sales", "memo": "invoice sales",
-                     "value": {"num": -10000, "denom": 100}},
+                     "value": {"num": -9000, "denom": 100}},
+                    {"id": "i-tax", "account_id": "tax", "memo": "invoice tax",
+                     "value": {"num": -1000, "denom": 100}},
                 ]},
                 {"id": "payment-tx", "posted_on": "2026-01-31", "currency": "USD", "splits": [
                     {"id": "p-cash", "account_id": "cash", "memo": "cash",
@@ -103,11 +107,27 @@ class NativeReportTests(unittest.TestCase):
             report = build_native_report(
                 self.snapshot, self.native, "income_summary", date(2026, 1, 1),
                 date(2026, 1, 31), "cash", ar_ap_book=ar)
-            self.assertEqual(report.income_summary, {"fee": "1.00", "sales": "-40.00"})
+            self.assertEqual(report.income_summary, {"fee": "1.00", "sales": "-36.00"})
             self.assertEqual(report.trial_balance, {
-                "ar": "0.00", "cash": "39.00", "fee": "1.00", "sales": "-40.00"})
+                "ar": "0.00", "cash": "39.00", "fee": "1.00", "sales": "-36.00",
+                "tax": "-4.00"})
             self.assertIn("cash-recognition:payment-1:INV-1:invoice-tx:split:1",
                           {row["source_id"] for row in report.general_ledger})
+            unlinked_transaction = {
+                "id": "unlinked-ar-tx", "posted_on": "2026-01-15", "currency": "USD",
+                "splits": [
+                    {"id": "u-ar", "account_id": "ar", "memo": "unlinked AR",
+                     "value": {"num": 500, "denom": 100}},
+                    {"id": "u-cash", "account_id": "cash", "memo": "unlinked cash",
+                     "value": {"num": -500, "denom": 100}},
+                ],
+            }
+            self.native.details["transactions"].append(unlinked_transaction)
+            with self.assertRaisesRegex(ValueError, "without AR/AP lineage"):
+                build_native_report(
+                    self.snapshot, self.native, "income_summary", date(2026, 1, 1),
+                    date(2026, 1, 31), "cash", ar_ap_book=ar)
+            self.native.details["transactions"].pop()
             self.native.details["transactions"][0]["splits"][1]["value"] = {
                 "num": -9999, "denom": 100}
             with self.assertRaisesRegex(ValueError, "differ from the durable receipt"):
