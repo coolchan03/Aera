@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-12-10 durable prepaid and accrual schedules
+
+Prepaid asset and accrual liability schedules now persist integrity-checked
+snapshots and every revision, fence stale writers, and retain source IDs and
+period release-run IDs across restarts. As-of balances reconcile to the
+account-normalized ledger balance; a year-end example tied prepaid debit
+$75.00 and accrual credit $150.00, with exact period cutoffs checked
+independently. Duplicate release runs reject after reopen. Full suite passes
+**862 tests, 12 skipped**. M09.04 accepted (`108d16c`). These tests validate the
+schedule and expected ledger balance contract; real native GnuCash posting and
+reopen proof remains part of the native dependency gate.
+
 ## 2026-12-10 durable close controls and historical dimensions
 
 Added company-keyed `SQLiteClosingControlStore` and `ClosingControlBook` for
