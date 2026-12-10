@@ -26,7 +26,8 @@ class ArApTests(unittest.TestCase):
         invoice = book.add_taxed_invoice(
             "INV-TAX-CREDIT", "customer-1", date(2026, 1, 1), "2026-01", tax,
             ({"item_id": "item-1", "description": "Unit", "quantity": "3",
-              "unit_price": "0.05", "source_id": "invoice-line"},),
+              "unit_price": "0.05", "source_id": "invoice-line",
+              "location_id": "north"},),
             source_id="invoice-source")
         self.assertEqual((invoice.subtotal, invoice.tax_amount, invoice.original_amount),
                          ("0.15", "0.01", "0.16"))
@@ -49,6 +50,13 @@ class ArApTests(unittest.TestCase):
             returns_account_id="returns", tax_payable_account_id="tax")
         self.assertEqual([(split.account_id, split.value) for split in command.splits],
                          [("ar", "-0.11"), ("returns", "0.10"), ("tax", "0.01")])
+        february = tax.filing_summary("TX", "2026-02")
+        self.assertEqual((february["taxable_sales"], february["sales_tax_due"],
+                          february["total_tax_due"]), ("-0.15", "-0.01", "-0.01"))
+        location = tax.location_sales_report("TX", "2026-02")
+        self.assertTrue(location["assignment_complete"])
+        self.assertEqual(location["locations"]["north"]["total_sales"], "-0.15")
+        self.assertEqual(location["locations"]["north"]["estimated_sales_tax"], "-0.01")
         with self.assertRaises(DocumentError):
             book.add_taxed_credit_memo(
                 "CM-TAX-OVER", "INV-TAX-CREDIT", date(2026, 2, 3), "2026-02", tax,

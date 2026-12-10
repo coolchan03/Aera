@@ -173,6 +173,7 @@ class TaxActivity:
     item_id: str | None = None
     assignment_source_id: str | None = None
     location_id: str | None = None
+    reverses_activity_id: str | None = None
 
 
 class SalesTaxBook:
@@ -401,16 +402,90 @@ class SalesTaxBook:
         try:
             for values in activities:
                 if not isinstance(values, dict) or set(values) - {
-                        "activity_id", "period", "result", "source_id", "marketplace", "customer_id"}:
+                        "activity_id", "period", "result", "source_id", "marketplace", "customer_id",
+                        "location_id"}:
                     raise TaxRuleError("Tax activity batch fields are invalid.")
                 recorded.append(self.record_activity(
                     values["activity_id"], values["period"], values["result"],
                     values["source_id"], marketplace=values.get("marketplace", False),
-                    customer_id=values.get("customer_id")))
+                    customer_id=values.get("customer_id"), location_id=values.get("location_id")))
         except Exception:
             self._activities = original_activities
             self._activity_sources = original_activity_sources
             self._sources = original_sources
+            raise
+        return tuple(recorded)
+
+    def record_return_activities_batch(self, activities):
+        """Record signed sales returns against original tax activities and locations."""
+        if not isinstance(activities, (tuple, list)) or not activities:
+            raise TaxRuleError("A nonempty sales-tax return batch is required.")
+        prior_activities = dict(self._activities)
+        prior_activity_sources = set(self._activity_sources)
+        prior_sources = set(self._sources)
+        try:
+            recorded = []
+            for values in activities:
+                allowed = {"activity_id", "period", "occurred_on", "original_source_id",
+                           "source_id", "taxable_amount", "tax"}
+                if not isinstance(values, dict) or set(values) != allowed:
+                    raise TaxRuleError("Sales-tax return activity fields are invalid.")
+                activity_id = values["activity_id"].strip() if isinstance(values["activity_id"], str) else ""
+                source_id = values["source_id"].strip() if isinstance(values["source_id"], str) else ""
+                original_source = (values["original_source_id"].strip()
+                                   if isinstance(values["original_source_id"], str) else "")
+                original = next((row for row in self._activities.values()
+                                 if row.source_id == original_source and row.reverses_activity_id is None), None)
+                period = values["period"].strip() if isinstance(values["period"], str) else ""
+                occurred = values["occurred_on"]
+                if not activity_id or not source_id or not original or type(occurred) is not date:
+                    raise TaxRuleError("A return must reference a dated, source-linked original sales activity.")
+                if original.tax_type != "sales" or values["activity_id"].strip() in self._activities:
+                    raise TaxRuleError("Only a new return activity against original sales can be recorded.")
+                _, start, end = _period_details(period)
+                if not start <= occurred <= end:
+                    raise TaxRuleError("Sales-tax return date does not match its filing period.")
+                try:
+                    taxable = Decimal(values["taxable_amount"])
+                    tax = Decimal(values["tax"])
+                except (InvalidOperation, TypeError) as error:
+                    raise TaxRuleError("Returned taxable amount and tax must be exact decimals.") from error
+                if (not taxable.is_finite() or not tax.is_finite() or taxable <= 0 or tax < 0 or
+                        taxable.quantize(Decimal("0.01")) != taxable or
+                        tax.quantize(Decimal("0.01")) != tax):
+                    raise TaxRuleError("Returned taxable amount and tax must be positive cent values.")
+                if original.exemption_reason is not None and tax != 0:
+                    raise TaxRuleError("An exempt original sale cannot carry a tax reversal.")
+                prior = [row for row in self._activities.values()
+                         if row.reverses_activity_id == original.activity_id]
+                credited_base = sum((abs(Decimal(row.taxable_amount)) for row in prior), Decimal("0"))
+                credited_tax = sum((abs(Decimal(row.tax)) for row in prior), Decimal("0"))
+                if (credited_base + taxable > Decimal(original.taxable_amount) or
+                        credited_tax + tax > Decimal(original.tax)):
+                    raise TaxRuleError("Sales-tax returns exceed the uncredited original activity.")
+                original_base, original_tax = Decimal(original.taxable_amount), Decimal(original.tax)
+                if original_base <= 0:
+                    raise TaxRuleError("Original sales-tax activity must have a positive taxable base.")
+                expected_tax_cumulative = (original_tax * (credited_base + taxable) / original_base).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP)
+                expected_tax_previous = (original_tax * credited_base / original_base).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP)
+                if tax != expected_tax_cumulative - expected_tax_previous:
+                    raise TaxRuleError("Sales-tax return does not match the original activity's cumulative tax allocation.")
+                if source_id in self._sources or source_id in self._activity_sources:
+                    raise TaxRuleError("Sales-tax return source ID was already recorded.")
+                row = replace(
+                    original, activity_id=activity_id, period=period,
+                    taxable_amount=format(-taxable, "f"), tax=format(-tax, "f"),
+                    source_id=source_id, reverses_activity_id=original.activity_id)
+                self._activities[activity_id] = row
+                self._activity_sources.add(source_id)
+                self._sources.add(source_id)
+                recorded.append(row)
+        except Exception:
+            self._activities = prior_activities
+            self._activity_sources = prior_activity_sources
+            self._sources = prior_sources
             raise
         return tuple(recorded)
 
@@ -690,7 +765,8 @@ class SalesTaxBook:
                  "customer_id": row.customer_id,
                  "item_id": row.item_id,
                  "assignment_source_id": row.assignment_source_id,
-                 "location_id": row.location_id}
+                 "location_id": row.location_id,
+                 "reverses_activity_id": row.reverses_activity_id}
                 for row in sorted(rows, key=lambda item: item.activity_id)
             ],
         }

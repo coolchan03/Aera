@@ -1383,7 +1383,7 @@ class ArApBook:
         if source_key in self._source_ids:
             raise DocumentError("Invoice source ID was already applied.")
         allowed = {"item_id", "description", "quantity", "unit_price", "source_id",
-                   "exemption_certificate_id", "marketplace"}
+                   "exemption_certificate_id", "marketplace", "location_id"}
         normalized_lines, activity_rows, seen_sources = [], [], set()
         subtotal = Decimal("0")
         tax_total = Decimal("0")
@@ -1419,6 +1419,9 @@ class ArApBook:
             marketplace = values.get("marketplace", False)
             if type(marketplace) is not bool:
                 raise DocumentError("Invoice marketplace status must be an explicit boolean.")
+            location_id = values.get("location_id")
+            if location_id is not None and (not isinstance(location_id, str) or not location_id.strip()):
+                raise DocumentError("Invoice sale location must be a nonempty string when supplied.")
             line_tax = Decimal(tax_result.tax)
             subtotal += line_subtotal
             tax_total += line_tax
@@ -1441,6 +1444,7 @@ class ArApBook:
                 "activity_id": f"{invoice_key}:sales-tax:{index}", "period": period.strip(),
                 "result": tax_result, "source_id": line_source,
                 "marketplace": marketplace, "customer_id": customer_key,
+                "location_id": location_id.strip() if location_id else None,
             })
         total = subtotal + tax_total
         if total <= 0:
@@ -1467,6 +1471,9 @@ class ArApBook:
     def add_taxed_credit_memo(self, credit_id, invoice_id, on_date, period,
                               sales_tax_book, lines, *, source_id):
         """Create a source-linked return credit using the original invoice tax evidence."""
+        from .sales_tax import SalesTaxBook
+        if not isinstance(sales_tax_book, SalesTaxBook):
+            raise DocumentError("A sourced sales-tax book is required.")
         if type(on_date) is not date or not isinstance(period, str) or not period.strip():
             raise DocumentError("Credit-memo tax date and filing period are required.")
         original = self._documents.get(invoice_id.strip() if isinstance(invoice_id, str) else "")
@@ -1532,6 +1539,19 @@ class ArApBook:
         document.tax_amount = format(tax_total, ".2f")
         document.lines = tuple(normalized)
         self._source_ids.update(seen)
+        try:
+            sales_tax_book.record_return_activities_batch(tuple({
+                "activity_id": f"{document.document_id}:sales-tax-return:{index}",
+                "period": period.strip(), "occurred_on": on_date,
+                "original_source_id": line["original_line_source_id"],
+                "source_id": line["source_id"],
+                "taxable_amount": line["subtotal"], "tax": line["tax"],
+            } for index, line in enumerate(normalized, start=1)))
+        except Exception as error:
+            self._documents.pop(document.document_id, None)
+            self._source_ids.discard(credit_source)
+            self._source_ids.difference_update(seen)
+            raise DocumentError("Credit memo and sales-tax return activities could not be recorded atomically.") from error
         return document
 
     def add_itemized_bill(self, bill_id, vendor_id, lines, *, source_id, due_date=None,
