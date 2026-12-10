@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-12-10 invoice-linked FIFO COGS and cash reporting
+
+Invoice posting now optionally consumes only a dated durable inventory issue
+whose source ID, item and quantity exactly match the saved invoice line. It
+checks company identity and native account types, posts FIFO COGS with inventory
+relief in the same balanced invoice transaction, and records a durable,
+exclusive invoice/source claim tied to the validated request hash. Same-command
+retry after reopening the inventory book returns the original ledger receipt;
+another invoice cannot reuse the claimed issue. Independent checks: a 3-unit
+FIFO issue across $3/$5 cost layers yields $11 COGS; a controlled CompanyService
+invoice posts $4 COGS against a $4 issue; the cross-year $25 COGS/$40 partial
+receipt fixture recognizes $10 COGS and -$10 inventory in January cash basis.
+Focused related tests pass; full suite: 906 passed, 13 skipped. Native GnuCash
+integration is disabled in this environment, so M10.03/M19.01 remain partial.
+Implementation commit `c88ef2c`.
+
 ## 2026-12-10 cross-year cash and accrual statement fixture
 
 Expanded the M10.03 cross-year partial settlement regression to verify both
