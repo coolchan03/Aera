@@ -158,7 +158,8 @@ class NativeReportTests(unittest.TestCase):
                     "command_id": "prepaid-release-command", "generation": 2,
                     "payload_hash": "b" * 64, "native_transaction_id": "prepaid-release-tx",
                     "posted_on": "2026-01-10", "currency": "USD",
-                    "splits": ({"account_id": "supplies", "value": "30.00", "memo": "expense"},
+                "splits": ({"account_id": "supplies", "value": "10.00", "memo": "expense"},
+                           {"account_id": "insurance", "value": "20.00", "memo": "expense"},
                                {"account_id": "prepaid_asset", "value": "-30.00", "memo": "asset"}),
                 })
             schedule.record(
@@ -169,10 +170,12 @@ class NativeReportTests(unittest.TestCase):
                     "command_id": "prepaid-reversal-command", "generation": 3,
                     "payload_hash": "c" * 64, "native_transaction_id": "prepaid-reversal-tx",
                     "posted_on": "2026-01-15", "currency": "USD",
-                    "splits": ({"account_id": "supplies", "value": "-10.00", "memo": "expense"},
+                "splits": ({"account_id": "supplies", "value": "-3.33", "memo": "expense"},
+                           {"account_id": "insurance", "value": "-6.67", "memo": "expense"},
                                {"account_id": "prepaid_asset", "value": "10.00", "memo": "asset"}),
                 })
             self.snapshot.metadata = {"company_id": "company-1", "currency": "USD"}
+            self.native.details["accounts"].append({"id": "insurance", "type": "EXPENSE"})
             self.native.details["accounts"].extend([
                 {"id": "prepaid_asset", "type": "ASSET"},
             ])
@@ -188,16 +191,20 @@ class NativeReportTests(unittest.TestCase):
                 {"id": "prepaid-release-tx", "posted_on": "2026-01-10", "currency": "USD",
                  "description": "Prepaid schedule release: prepaid-1 / release-january",
                  "splits": [
-                     {"id": "release-expense", "account_id": "supplies", "memo": "expense",
-                      "value": {"num": 3000, "denom": 100}},
+                     {"id": "release-supplies", "account_id": "supplies", "memo": "expense",
+                      "value": {"num": 1000, "denom": 100}},
+                     {"id": "release-insurance", "account_id": "insurance", "memo": "expense",
+                      "value": {"num": 2000, "denom": 100}},
                      {"id": "release-asset", "account_id": "prepaid_asset", "memo": "asset",
                       "value": {"num": -3000, "denom": 100}},
                  ]},
                 {"id": "prepaid-reversal-tx", "posted_on": "2026-01-15", "currency": "USD",
                  "description": "Prepaid schedule reversal: prepaid-1 / reverse-january",
                  "splits": [
-                     {"id": "reverse-expense", "account_id": "supplies", "memo": "expense",
-                      "value": {"num": -1000, "denom": 100}},
+                     {"id": "reverse-supplies", "account_id": "supplies", "memo": "expense",
+                      "value": {"num": -333, "denom": 100}},
+                     {"id": "reverse-insurance", "account_id": "insurance", "memo": "expense",
+                      "value": {"num": -667, "denom": 100}},
                      {"id": "reverse-asset", "account_id": "prepaid_asset", "memo": "asset",
                       "value": {"num": 1000, "denom": 100}},
                  ]},
@@ -211,8 +218,10 @@ class NativeReportTests(unittest.TestCase):
                 self.snapshot, self.native, "income_summary", date(2025, 12, 1),
                 date(2025, 12, 31), "cash", ar_ap_book=ar_book,
                 schedule_books=(schedule,))
-            self.assertEqual(january.income_summary, {"supplies": "20.00"})
-            self.assertEqual(january.trial_balance, {"supplies": "20.00"})
+            self.assertEqual(january.income_summary,
+                             {"insurance": "13.33", "supplies": "6.67"})
+            self.assertEqual(january.trial_balance,
+                             {"insurance": "13.33", "supplies": "6.67"})
             self.assertEqual(december.income_summary, {})
 
     @staticmethod

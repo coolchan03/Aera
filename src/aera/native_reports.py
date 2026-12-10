@@ -265,6 +265,7 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
             release_allocations = {}
             reversed_release_amounts = {}
             reversed_layer_amounts = {}
+            reversed_expense_amounts = {}
             ordered_entries = sorted(schedule.entries, key=lambda item: (item.entry_date, item.entry_id))
             for entry in ordered_entries:
                 receipt = entry.ledger_receipt
@@ -346,8 +347,11 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                                 quantity = min(amount_left, target[1])
                                 target[1] -= quantity
                                 amount_left -= quantity
+                                if quantity:
+                                    allocation.setdefault("expense_allocations", []).append({
+                                        "account_id": target[0], "amount": quantity,
+                                    })
                                 if amount_left == 0:
-                                    allocation["account_id"] = target[0]
                                     break
                             if amount_left:
                                 raise ValueError("Prepaid-schedule expense splits do not reconcile to funded assets.")
@@ -355,11 +359,13 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                             raise ValueError("Prepaid-schedule expense splits do not reconcile to funded assets.")
                         release_allocations[entry.entry_id] = allocations
                         for allocation in allocations:
-                            rows.append(SourcePosting(
-                                allocation["account_id"], accounts[allocation["account_id"]],
-                                format(allocation["amount"], "f"), entry.entry_date,
-                                f"cash-recognition:schedule:{entry.entry_id}:{allocation['source_id']}", basis,
-                                dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
+                            for expense_allocation in allocation["expense_allocations"]:
+                                rows.append(SourcePosting(
+                                    expense_allocation["account_id"],
+                                    accounts[expense_allocation["account_id"]],
+                                    format(expense_allocation["amount"], "f"), entry.entry_date,
+                                    f"cash-recognition:schedule:{entry.entry_id}:{allocation['source_id']}:{expense_allocation['account_id']}", basis,
+                                    dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
                         continue
                     original_allocations = release_allocations.get(entry.reverses_entry_id)
                     original_entry = next((item for item in ordered_entries
@@ -369,10 +375,13 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                     cumulative = reversed_release_amounts.get(entry.reverses_entry_id, Decimal("0")) + Decimal(entry.amount)
                     if cumulative > Decimal(original_entry.amount):
                         raise ValueError("Prepaid-schedule reversal exceeds its original release.")
-                    native_expense = {split["account_id"]: -Decimal(split["value"])
-                                      for split in receipt["splits"]
-                                      if native_account_types.get(split["account_id"]) == "EXPENSE" and
-                                      Decimal(split["value"]) < 0}
+                    native_expense = {}
+                    for split in receipt["splits"]:
+                        if (native_account_types.get(split["account_id"]) == "EXPENSE" and
+                                Decimal(split["value"]) < 0):
+                            native_expense[split["account_id"]] = (
+                                native_expense.get(split["account_id"], Decimal("0")) -
+                                Decimal(split["value"]))
                     native_asset = sum((-Decimal(split["value"]) for split in receipt["splits"]
                                         if Decimal(split["value"]) < 0 and
                                         native_account_types.get(split["account_id"]) == "ASSET"),
@@ -392,21 +401,40 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                                       Decimal("0.01"), rounding=ROUND_HALF_UP)
                         reversal_amount = target - previous
                         reversed_layer_amounts[key] = target
-                        expense_account = allocation["account_id"]
-                        if native_expense.get(expense_account, Decimal("0")) < reversal_amount:
-                            raise ValueError("Prepaid-schedule reversal expense split does not match its release.")
-                        native_expense[expense_account] -= reversal_amount
+                        expense_deltas = []
+                        allocated_target = Decimal("0")
+                        expense_rows_for_layer = allocation["expense_allocations"]
+                        for index, expense_allocation in enumerate(expense_rows_for_layer):
+                            if index == len(expense_rows_for_layer) - 1:
+                                target_expense = target - allocated_target
+                            else:
+                                target_expense = (
+                                    expense_allocation["amount"] * cumulative /
+                                    Decimal(original_entry.amount)).quantize(
+                                        Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                allocated_target += target_expense
+                            expense_key = (entry.reverses_entry_id, allocation["source_id"], index)
+                            previous_expense = reversed_expense_amounts.get(expense_key, Decimal("0"))
+                            expense_delta = target_expense - previous_expense
+                            reversed_expense_amounts[expense_key] = target_expense
+                            account_id = expense_allocation["account_id"]
+                            if native_expense.get(account_id, Decimal("0")) < expense_delta:
+                                raise ValueError("Prepaid-schedule reversal expense split does not match its release.")
+                            native_expense[account_id] -= expense_delta
+                            expense_deltas.append((expense_allocation, expense_delta))
                         layer = next((item for item in expense_layers
                                       if item["source_id"] == allocation["source_id"]), None)
                         if layer is None:
                             raise ValueError("Prepaid-schedule reversal lost its asset source layer.")
                         layer["remaining"] += reversal_amount
-                        if reversal_amount:
-                            rows.append(SourcePosting(
-                                allocation["account_id"], accounts[allocation["account_id"]],
-                                format(-reversal_amount, "f"), entry.entry_date,
-                                f"cash-reversal:schedule:{entry.entry_id}:{allocation['source_id']}", basis,
-                                dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
+                        for expense_allocation, expense_delta in expense_deltas:
+                            if expense_delta:
+                                rows.append(SourcePosting(
+                                    expense_allocation["account_id"],
+                                    accounts[expense_allocation["account_id"]],
+                                    format(-expense_delta, "f"), entry.entry_date,
+                                    f"cash-reversal:schedule:{entry.entry_id}:{allocation['source_id']}:{expense_allocation['account_id']}", basis,
+                                    dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
                     reversed_release_amounts[entry.reverses_entry_id] = cumulative
                     continue
                 if entry.kind == "reversal":

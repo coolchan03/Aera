@@ -286,7 +286,7 @@ class PrepaidSchedule:
                     not isinstance(ledger_receipt.get("currency"), str) or
                     not ledger_receipt["currency"].strip() or
                     not isinstance(ledger_receipt.get("splits"), (list, tuple)) or
-                    len(ledger_receipt["splits"]) != 2):
+                    len(ledger_receipt["splits"]) < 2):
                 raise ScheduleError("Schedule ledger receipt is invalid or does not match its entry.")
             split_total = Decimal("0")
             split_values = []
@@ -303,7 +303,9 @@ class PrepaidSchedule:
                     raise ScheduleError("Schedule ledger receipt split is non-finite.")
                 split_total += split_value
                 split_values.append(split_value)
-            if split_total != 0 or sorted(split_values) != sorted((value, -value)):
+            positive_total = sum((item for item in split_values if item > 0), Decimal("0"))
+            negative_total = -sum((item for item in split_values if item < 0), Decimal("0"))
+            if split_total != 0 or positive_total != value or negative_total != value:
                 raise ScheduleError("Schedule ledger receipt splits do not match the scheduled amount.")
             receipt = _freeze_schedule(ledger_receipt)
         delta = value if kind_key == "addition" or kind_key == "reversal" else -value
