@@ -50,6 +50,9 @@ const App = {
         '/classes':       { page: 'classes',         label: 'Classes',            render: (_id, query) => ClassesPage.render(query) },
         '/classes/:id':   { page: 'classes',         label: 'Class',              render: (id, query) => ClassesPage.renderDetail(id, query) },
         '/reports':       { page: 'reports',         label: 'Report Center',      render: () => ReportsPage.render() },
+        // Section 17: the financial reporting workspace (P&L, Balance Sheet)
+        // over the report endpoints; its settings ride in the query.
+        '/financial-reports': { page: 'financial-reports', label: 'Financial Reports', render: (_id, query) => ReportingWorkspace.render(query) },
         // A report view's own address (#/reports/profit-loss?start_date=…,
         // #/reports/account-transactions?account_id=…): the Report Center is
         // the page, and the view opens over it from the query, as a document

@@ -433,6 +433,15 @@
  },
  {
   "section": "Accounting",
+  "href": "#/financial-reports",
+  "page": "financial-reports",
+  "label": "\u25a4 Financial Reports",
+  "write": false,
+  "nonprofit": false,
+  "hidden_kind": false
+ },
+ {
+  "section": "Accounting",
   "href": "#/analytics",
   "page": "analytics",
   "label": "\u25b2 Analytics & AI",
