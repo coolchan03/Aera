@@ -687,6 +687,77 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(retry, receipt)
         self.assertEqual(service.inspect(path)[0].generation, 1)
 
+    def test_customer_payment_reversal_posts_exact_inverse_and_survives_reopen(self):
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+
+        class PaymentEngine(WorkflowOnlyEngine):
+            def __init__(self):
+                self.transactions = []
+                self.posted = []
+
+            def inspect(self, payload, metadata):
+                identity = metadata["company_id"]
+                book = BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "BANK"),
+                    AccountView("b" * 32, identity, "USD", 100, "RECEIVABLE"),
+                    AccountView("c" * 32, identity, "USD", 100, "EXPENSE"),
+                ))
+                return NativeResult(payload, book, details={"transactions": self.transactions})
+
+            def post(self, payload, metadata, posting):
+                self.posted.append(posting)
+                transaction_id = str(uuid4())
+                self.transactions.append({
+                    "id": transaction_id, "posted_on": posting.posted_on.isoformat(),
+                    "currency": posting.currency, "description": posting.description,
+                    "splits": [{"id": f"split-{index}", "account_id": split.account_id,
+                                "memo": split.memo,
+                                "value": {"num": split.value_minor, "denom": posting.fraction}}
+                               for index, split in enumerate(posting.splits)]})
+                return NativeResult(payload + posting.command_id.encode("ascii"),
+                                    self.inspect(payload, metadata).book, transaction_id,
+                                    details={"transactions": self.transactions})
+
+        with TemporaryDirectory(dir=self.folder.name) as directory:
+            path = Path(directory) / "PaymentReversal.aera"
+            engine = PaymentEngine()
+            service = CompanyService(engine)
+            service.create(path, name="Synthetic payment reversal")
+            ar_store = SQLiteArApStore(Path(directory) / "ar.sqlite")
+            ar = ArApBook(store=ar_store, create=True)
+            ar.create_document("invoice", "INV-REVERSAL", "customer-1", "40.00")
+            ar.record_customer_payment(
+                "payment-reversal", "customer-1", "40.00",
+                ({"document_id": "INV-REVERSAL", "amount": "40.00"},), fee="1.00")
+            original = service.post_customer_payment(
+                path, ar, "payment-reversal", command_id=str(uuid4()), posted_on="2026-11-30",
+                bank_account_id="a" * 32, receivables_account_id="b" * 32,
+                fee_expense_account_id="c" * 32, expected_generation=0,
+                actor="synthetic-test", approved=True)
+            ar.record_customer_payment_reversal("payment-reversal", "reverse-customer-payment")
+
+            result = service.post_customer_payment_reversal(
+                path, ar, "payment-reversal", "reverse-customer-payment",
+                posted_on="2026-12-01", expected_generation=1,
+                actor="synthetic-test", approved=True)
+            retry = service.post_customer_payment_reversal(
+                path, ar, "payment-reversal", "reverse-customer-payment",
+                posted_on="2026-12-01", expected_generation=1,
+                actor="synthetic-test", approved=True)
+            reopened = ArApBook.open(ar_store)
+
+            self.assertEqual(result["receipt"].generation, 2)
+            self.assertEqual(retry["receipt"], result["receipt"])
+            self.assertEqual(service.inspect(path)[0].generation, 2)
+            self.assertEqual([split.value_minor for split in engine.posted[1].splits],
+                             [-3900, 4000, -100])
+            self.assertEqual(reopened.document_snapshot("INV-REVERSAL").balance, "40.00")
+            reversal = next(item for item in reopened.ledger_receipts
+                            if item["event_type"] == "customer_payment_reversal")
+            self.assertEqual(reversal["native_transaction_id"], result["receipt"].native_transaction_id)
+            self.assertEqual(reversal["reversal_source_id"], "reverse-customer-payment")
+
     def test_invoice_posting_requires_approval_and_leaves_company_and_ar_unmodified(self):
         from datetime import date
         from aera.ar_ap import ArApBook

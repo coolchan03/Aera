@@ -791,6 +791,29 @@ class ArApTests(unittest.TestCase):
         with self.assertRaises(DocumentError):
             book.reverse_settlement("payment-source", "second-reversal")
 
+    def test_customer_payment_reversal_restores_every_invoice_allocation_durably(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("invoice", "INV-REV-A", "customer-1", "50.00")
+            book.create_document("invoice", "INV-REV-B", "customer-1", "60.00")
+            book.record_customer_payment(
+                "payment-reverse", "customer-1", "100.00",
+                ({"document_id": "INV-REV-A", "amount": "40.00"},
+                 {"document_id": "INV-REV-B", "amount": "60.00"}), fee="1.00")
+
+            reversals = book.reverse_customer_payment("payment-reverse", "reversal-parent")
+            reopened = ArApBook.open(store)
+
+            self.assertEqual(len(reversals), 2)
+            self.assertEqual(reopened.document_snapshot("INV-REV-A").balance, "50.00")
+            self.assertEqual(reopened.document_snapshot("INV-REV-B").balance, "60.00")
+            tagged = [item for item in reopened.settlement_history if item["action"] == "reversed"]
+            self.assertEqual({item["payment_reversal_source_id"] for item in tagged},
+                             {"reversal-parent"})
+            self.assertEqual(reopened.reverse_customer_payment(
+                "payment-reverse", "reversal-parent"), reversals)
+
     def test_settlement_history_unifies_settlement_and_reversal_lineage(self):
         book = ArApBook()
         book.add_document("invoice", "INV-HISTORY", "customer-1", "100.00")

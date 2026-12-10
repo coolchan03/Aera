@@ -340,6 +340,53 @@ class NativeReportTests(unittest.TestCase):
             self.assertEqual(after_non_cash_credit.trial_balance, {
                 "ar": "0.00", "cash": "39.00", "cogs": "10.00", "fee": "1.00",
                 "inventory": "-10.00", "sales": "-36.00", "tax": "-4.00"})
+            ar.record_customer_payment_reversal("payment-1", "reversal-1")
+            with self.assertRaisesRegex(ValueError, "reversals lack ledger recognition"):
+                build_native_report(
+                    self.snapshot, self.native, "trial_balance", date(2026, 1, 1),
+                    date(2026, 2, 28), "cash", ar_ap_book=ar)
+            reversal = PostingCommand(
+                "payment-reversal-command", "company-1", "2026-02-28", "USD",
+                "Reversal of customer payment",
+                (SplitInput("cash", "-39.00", "cash reversal"),
+                 SplitInput("ar", "40.00", "AR reversal"),
+                 SplitInput("fee", "-1.00", "fee reversal")))
+            reversal_event_id = "customer-payment-reversal:reversal-1"
+            reversal_hash = "d" * 64
+            ar.begin_ledger_posting(
+                reversal_event_id, reversal, reversal_hash,
+                event_type="customer_payment_reversal", payment_id="payment-1",
+                reversal_source_id="reversal-1")
+            reversal_receipt = Receipt(
+                reversal.command_id, 3, "e" * 64, "payment-reversal-tx")
+            ar.record_ledger_receipt(
+                reversal_event_id, reversal, reversal_receipt,
+                request_hash=reversal_hash, event_type="customer_payment_reversal",
+                payment_id="payment-1", reversal_source_id="reversal-1")
+            self.native.details["transactions"].append({
+                "id": "payment-reversal-tx", "posted_on": "2026-02-28", "currency": "USD",
+                "splits": [
+                    {"id": "r-cash", "account_id": "cash", "memo": "cash reversal",
+                     "value": {"num": -3900, "denom": 100}},
+                    {"id": "r-ar", "account_id": "ar", "memo": "AR reversal",
+                     "value": {"num": 4000, "denom": 100}},
+                    {"id": "r-fee", "account_id": "fee", "memo": "fee reversal",
+                     "value": {"num": -100, "denom": 100}},
+                ]})
+            february_cash = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2026, 2, 1),
+                date(2026, 2, 28), "cash", ar_ap_book=ar)
+            self.assertEqual(february_cash.income_summary,
+                             {"cogs": "-10.00", "fee": "-1.00", "sales": "36.00"})
+            self.assertEqual(february_cash.trial_balance, {
+                "ar": "0.00", "cash": "-39.00", "cogs": "-10.00", "fee": "-1.00",
+                "inventory": "10.00", "sales": "36.00", "tax": "4.00"})
+            settled_and_reversed = build_native_report(
+                self.snapshot, self.native, "trial_balance", date(2026, 1, 1),
+                date(2026, 2, 28), "cash", ar_ap_book=ar)
+            self.assertEqual(settled_and_reversed.trial_balance, {
+                "ar": "0.00", "cash": "0.00", "cogs": "0.00", "fee": "0.00",
+                "inventory": "0.00", "sales": "0.00", "tax": "0.00"})
 
     def test_rejects_native_amount_that_exceeds_currency_precision(self):
         self.native.details["transactions"][0]["splits"][0]["value"] = {"num": 1, "denom": 3}

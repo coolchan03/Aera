@@ -147,13 +147,14 @@ class CompanyService:
     @staticmethod
     def _bind_ar_ap_posting(ar_book, event_id, command, validated, *, event_type,
                             expected_generation, actor, approved, permissions,
-                            document_id=None, payment_id=None):
+                            document_id=None, payment_id=None, reversal_source_id=None):
         _post_authority(approved, actor, expected_generation)
         if permissions is not None:
             permissions.authorize("post_journal", company_id=command.company_id)
         ar_book.begin_ledger_posting(
             event_id, command, validated.request_hash, event_type=event_type,
-            document_id=document_id, payment_id=payment_id)
+            document_id=document_id, payment_id=payment_id,
+            reversal_source_id=reversal_source_id)
 
     @staticmethod
     def _store(path, encryption_password=None):
@@ -539,6 +540,55 @@ class CompanyService:
             request_hash=validated.request_hash, event_type="customer_payment",
             payment_id=payment_id)
         return receipt
+
+    def post_customer_payment_reversal(
+            self, path, ar_book, payment_id, reversal_source_id, *, posted_on,
+            expected_generation, actor, approved=False, reconciliation_books=(),
+            encryption_password=None, permissions=None):
+        """Reverse a posted customer payment through the native journal boundary."""
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook) or not ar_book.is_durable:
+            raise ValueError("Customer payment reversal requires durable AR/AP records.")
+        payment_key = payment_id.strip() if isinstance(payment_id, str) else ""
+        reversal_key = reversal_source_id.strip() if isinstance(reversal_source_id, str) else ""
+        if not payment_key or not reversal_key:
+            raise ValueError("Payment and reversal source IDs are required.")
+        event_id = f"customer-payment-reversal:{reversal_key}"
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
+        original = next((record for record in ar_book.ledger_receipts
+                         if record.get("event_id") == f"customer-payment:{payment_key}" and
+                         record.get("event_type") == "customer_payment"), None)
+        if original is None:
+            raise ValueError("A successfully posted customer payment is required before reversal.")
+        original_intent = next((intent for intent in ar_book.ledger_posting_intents
+                                if intent.get("event_id") == original["event_id"]), None)
+        if (original_intent is None or
+                original_intent.get("company_id") != snapshot.metadata["company_id"] or
+                original.get("currency") != snapshot.metadata["currency"]):
+            raise ValueError("Customer payment receipt does not match this company and currency.")
+        plan = self.prepare_transaction_reversal(
+            path, original["native_transaction_id"], posted_on,
+            reconciliation_books=reconciliation_books,
+            encryption_password=encryption_password, permissions=permissions)
+        command = plan["command"]
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
+        self._bind_ar_ap_posting(
+            ar_book, event_id, command, validated,
+            event_type="customer_payment_reversal", expected_generation=expected_generation,
+            actor=actor, approved=approved, permissions=permissions,
+            payment_id=payment_key, reversal_source_id=reversal_key)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        ar_book.record_ledger_receipt(
+            event_id, command, receipt, request_hash=validated.request_hash,
+            event_type="customer_payment_reversal", payment_id=payment_key,
+            reversal_source_id=reversal_key)
+        return MappingProxyType({"receipt": receipt, "reconciliation_impacts": plan[
+            "reconciliation_impacts"], "requires_reconciliation_review": plan[
+            "requires_reconciliation_review"]})
 
     def post_bill(self, path, ar_book, bill_id, *, command_id, posted_on,
                   payables_account_id, expense_account_id=None, expense_account_ids=None,

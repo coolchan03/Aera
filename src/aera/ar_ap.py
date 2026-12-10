@@ -283,6 +283,33 @@ class ArApBook:
                         value.get("request_hash") != intent.get("request_hash") or
                         value.get("event_type") != intent.get("event_type")):
                     raise ValueError
+                if value.get("event_type") == "customer_payment_reversal":
+                    payment_id = value.get("payment_id")
+                    reversal_source = value.get("reversal_source_id")
+                    intent_reversal_source = intent.get("reversal_source_id")
+                    payment = self._payment_allocations.get(payment_id)
+                    original = self._ledger_receipts.get(f"customer-payment:{payment_id}")
+                    reversal_rows = [row for row in self._reversals.values()
+                                     if row.get("customer_payment_id") == payment_id and
+                                     row.get("payment_reversal_source_id") == reversal_source]
+                    if (not isinstance(reversal_source, str) or not reversal_source or
+                            reversal_source != intent_reversal_source or payment is None or
+                            intent.get("payment_id") != payment_id or
+                            original is None or original.get("event_type") != "customer_payment" or
+                            {row["source_id"] for row in reversal_rows} != {
+                                row["source_id"] for row in payment["receipt"]["allocations"]} or
+                            self._posting_intents[original["event_id"]].get("company_id") !=
+                                intent.get("company_id") or
+                            original.get("currency") != value.get("currency")):
+                        raise ValueError
+                    expected = sorted((item["account_id"], -Decimal(item["value"]))
+                                      for item in original["splits"])
+                    actual = sorted((item["account_id"], Decimal(item["value"]))
+                                    for item in value.get("splits", ()))
+                    if actual != expected:
+                        raise ValueError
+                elif "reversal_source_id" in value or "reversal_source_id" in intent:
+                    raise ValueError
                 if "splits" in value:
                     splits = value["splits"]
                     posted_on = value.get("posted_on")
@@ -384,6 +411,18 @@ class ArApBook:
                         not any(source == key and document_id == value.get("document_id") and amount == value.get("amount")
                                 for document_id, source, amount in self._payments)):
                     raise ValueError
+                if value.get("payment_reversal_source_id") is not None:
+                    allocation = next((row for payment in self._payment_allocations.values()
+                                       for row in payment["receipt"]["allocations"]
+                                       if row["source_id"] == key), None)
+                    if (value.get("payment_reversal_source_id") not in self._source_ids or
+                            allocation is None or
+                            allocation["document_id"] != value.get("document_id") or
+                            value.get("customer_payment_id") not in self._payment_allocations or
+                            allocation["source_id"] not in {
+                                row["source_id"] for row in
+                                self._payment_allocations[value["customer_payment_id"]]["receipt"]["allocations"]}):
+                        raise ValueError
             for key, value in self._conversions.items():
                 source = self._documents.get(key)
                 target = self._documents.get(value.get("target_document_id"))
@@ -574,6 +613,9 @@ class ArApBook:
     def record_settlement_reversal(self, source_id, reversal_source_id):
         return self._atomic(lambda: self.reverse_settlement(source_id, reversal_source_id))
 
+    def record_customer_payment_reversal(self, payment_id, reversal_source_id):
+        return self.reverse_customer_payment(payment_id, reversal_source_id)
+
     def create_taxed_invoice(self, invoice_id, customer_id, on_date, period,
                              sales_tax_book, lines, *, source_id, due_date=None):
         return self._atomic(lambda: self.add_taxed_invoice(
@@ -583,8 +625,30 @@ class ArApBook:
     def record_review_note(self, document_id, text, actor, source_id=None):
         return self._atomic(lambda: self.add_review_note(document_id, text, actor, source_id))
 
+    def _customer_payment_reversal_allocations(self, payment_id, reversal_source_id, command):
+        payment = self._payment_allocations.get(payment_id)
+        if payment is None:
+            raise DocumentError("Payment reversal must reference a saved customer payment.")
+        allocations = payment["receipt"]["allocations"]
+        reversals = [value for value in self._reversals.values()
+                     if value.get("payment_reversal_source_id") == reversal_source_id and
+                     value.get("customer_payment_id") == payment_id]
+        if {value["source_id"] for value in reversals} != {
+                value["source_id"] for value in allocations}:
+            raise DocumentError("Every customer payment allocation must be reversed before ledger posting.")
+        original = self._ledger_receipts.get(f"customer-payment:{payment_id}")
+        if original is None or original.get("event_type") != "customer_payment":
+            raise DocumentError("A posted customer payment is required before its reversal.")
+        expected_splits = sorted((item["account_id"], -Decimal(item["value"]))
+                                 for item in original["splits"])
+        actual_splits = sorted((split.account_id, Decimal(split.value)) for split in command.splits)
+        if actual_splits != expected_splits:
+            raise DocumentError("Customer payment reversal must exactly invert its original ledger splits.")
+        return allocations
+
     def record_ledger_receipt(self, event_id, command, receipt, *, request_hash,
-                              event_type, document_id=None, payment_id=None):
+                              event_type, document_id=None, payment_id=None,
+                              reversal_source_id=None):
         """Attach a verified company posting receipt to an AR/AP business event."""
         from .storage import Receipt
         if self._store is None:
@@ -595,7 +659,8 @@ class ArApBook:
                 type(receipt.generation) is not int or receipt.generation < 1 or
                 command.command_id != receipt.command_id or
                 not isinstance(event_type, str) or event_type not in {
-                    "invoice", "bill", "customer_payment", "vendor_payment"}):
+                    "invoice", "bill", "customer_payment", "vendor_payment",
+                    "customer_payment_reversal"}):
             raise DocumentError("A matching, successful ledger posting receipt is required.")
         event_key = event_id.strip()
         intent = self._posting_intents.get(event_key)
@@ -612,6 +677,10 @@ class ArApBook:
                 source == payment_id and self._settlement_types.get(source) in {"payment", "deposit"}
                 for _, source, _ in self._payments):
             raise DocumentError("Ledger payment receipt must reference a saved vendor settlement.")
+        elif event_type == "customer_payment_reversal":
+            if not isinstance(reversal_source_id, str) or not reversal_source_id.strip():
+                raise DocumentError("Customer payment reversal source ID is required.")
+            self._customer_payment_reversal_allocations(payment_id, reversal_source_id.strip(), command)
         record = {"event_id": event_key, "event_type": event_type,
                   "document_id": document_id, "payment_id": payment_id,
                   "command_id": receipt.command_id, "generation": receipt.generation,
@@ -621,6 +690,8 @@ class ArApBook:
                   "currency": command.currency,
                   "splits": [{"account_id": split.account_id, "value": split.value,
                               "memo": split.memo} for split in command.splits]}
+        if event_type == "customer_payment_reversal":
+            record["reversal_source_id"] = reversal_source_id.strip()
         existing = getattr(self, "_ledger_receipts", {}).get(event_key)
         if existing is not None:
             if existing != record:
@@ -634,7 +705,7 @@ class ArApBook:
         return self._atomic(operation)
 
     def begin_ledger_posting(self, event_id, command, request_hash, *, event_type,
-                             document_id=None, payment_id=None):
+                             document_id=None, payment_id=None, reversal_source_id=None):
         """Durably bind a business event to one journal before native mutation."""
         if self._store is None:
             raise DocumentError("Durable AR/AP storage is required for posting intents.")
@@ -642,7 +713,8 @@ class ArApBook:
                 not isinstance(command, PostingCommand) or
                 not isinstance(request_hash, str) or len(request_hash) != 64 or
                 any(character not in "0123456789abcdef" for character in request_hash) or
-                event_type not in {"invoice", "bill", "customer_payment", "vendor_payment"}):
+                event_type not in {"invoice", "bill", "customer_payment", "vendor_payment",
+                                   "customer_payment_reversal"}):
             raise DocumentError("A valid business event and canonical posting request are required.")
         event_key = event_id.strip()
         if event_type in {"invoice", "bill"}:
@@ -655,10 +727,16 @@ class ArApBook:
                 source == payment_id and self._settlement_types.get(source) in {"payment", "deposit"}
                 for _, source, _ in self._payments):
             raise DocumentError("Posting intent must reference a saved vendor settlement.")
+        elif event_type == "customer_payment_reversal":
+            if not isinstance(reversal_source_id, str) or not reversal_source_id.strip():
+                raise DocumentError("Customer payment reversal source ID is required.")
+            self._customer_payment_reversal_allocations(payment_id, reversal_source_id.strip(), command)
         intent = {"event_id": event_key, "event_type": event_type,
                   "document_id": document_id, "payment_id": payment_id,
                   "command_id": command.command_id, "request_hash": request_hash,
                   "company_id": command.company_id, "posted_on": command.posted_on}
+        if event_type == "customer_payment_reversal":
+            intent["reversal_source_id"] = reversal_source_id.strip()
         receipt = self._ledger_receipts.get(event_key)
         if receipt is not None:
             if (receipt["command_id"], receipt["request_hash"]) != (command.command_id, request_hash):
@@ -720,6 +798,8 @@ class ArApBook:
         payment_receipts = {record.get("payment_id"): record
                             for record in self._ledger_receipts.values()
                             if record.get("event_type") in {"customer_payment", "vendor_payment"}}
+        reversal_receipts = tuple(record for record in self._ledger_receipts.values()
+                                  if record.get("event_type") == "customer_payment_reversal")
         document_receipts = {record.get("document_id"): record
                              for record in self._ledger_receipts.values()
                              if record.get("event_type") in {"invoice", "bill"}}
@@ -727,6 +807,7 @@ class ArApBook:
         results = []
         cumulative_principal = {}
         cumulative_split_values = {}
+        allocations_by_payment = {}
 
         def allocated_document_splits(document_id, allocation, document, posting):
             original = Decimal(document.original_amount)
@@ -782,6 +863,7 @@ class ArApBook:
                         "document_posting": document_posting,
                         "cash_recognition_splits": recognized_splits,
                     })
+                allocations_by_payment[payment_id] = allocations
                 results.append({
                     "side": "customer", "payment_id": payment_id,
                     "amount": payment["receipt"]["amount"],
@@ -815,6 +897,45 @@ class ArApBook:
                     "payment_posting": payment_posting,
                     "cash_recognition_splits": recognized_splits,
                 })
+        for reversal in sorted(reversal_receipts,
+                              key=lambda item: (item.get("posted_on", ""), item.get("payment_id", ""))):
+            payment_id = reversal.get("payment_id")
+            original = payment_receipts.get(payment_id)
+            allocations = allocations_by_payment.get(payment_id)
+            reversal_source = reversal.get("reversal_source_id")
+            if original is None or allocations is None or not reversal_source:
+                raise DocumentError("Customer payment reversal lacks its original posted allocation.")
+            original_intent = intents[original["event_id"]]
+            reversal_intent = intents[reversal["event_id"]]
+            if (original_intent.get("company_id") != reversal_intent.get("company_id") or
+                    original_intent.get("currency") != reversal_intent.get("currency")):
+                raise DocumentError("Customer payment and reversal have mixed company or currency.")
+            history = [event for event in self.settlement_history
+                       if event.get("action") == "reversed" and
+                       event.get("payment_reversal_source_id") == reversal_source]
+            allocation_sources = {item["source_id"] for item in
+                                  self._payment_allocations[payment_id]["receipt"]["allocations"]}
+            if ({item.get("source_id") for item in history} != allocation_sources or
+                    any(item.get("customer_payment_id") != payment_id for item in history)):
+                raise DocumentError("Customer payment reversal does not cover its exact settlement allocations.")
+            reversed_allocations = []
+            for allocation in allocations:
+                reversed_splits = [{
+                    "account_id": split["account_id"],
+                    "value": _format(-Decimal(split["value"])),
+                    "memo": split["memo"],
+                    "source_id": f"cash-reversal:{reversal_source}:{split['source_id']}",
+                } for split in allocation["cash_recognition_splits"]]
+                reversed_allocations.append({
+                    "document_id": allocation["document_id"],
+                    "amount": allocation["amount"],
+                    "cash_recognition_splits": reversed_splits,
+                })
+            results.append({
+                "side": "customer", "payment_id": payment_id,
+                "reversal_source_id": reversal_source,
+                "payment_posting": reversal, "allocations": reversed_allocations,
+            })
         return tuple(_freeze(result) for result in results)
 
     @property
@@ -1913,6 +2034,44 @@ class ArApBook:
         self._payment_allocations[payment_key] = {"digest": digest, "receipt": receipt}
         self._source_ids.add(payment_key)
         return receipt
+
+    def reverse_customer_payment(self, payment_id, reversal_source_id):
+        return self._atomic(lambda: self._reverse_customer_payment(payment_id, reversal_source_id))
+
+    def _reverse_customer_payment(self, payment_id, reversal_source_id):
+        """Reverse every invoice allocation attached to one posted customer payment."""
+        payment_key = payment_id.strip() if isinstance(payment_id, str) else ""
+        reversal_key = reversal_source_id.strip() if isinstance(reversal_source_id, str) else ""
+        if not payment_key or not reversal_key:
+            raise DocumentError("Customer payment and reversal source IDs are required.")
+        payment = self._payment_allocations.get(payment_key)
+        if payment is None:
+            raise DocumentError("A saved customer payment is required for reversal.")
+        allocations = payment["receipt"]["allocations"]
+        prior = [value for value in self._reversals.values()
+                 if value.get("payment_reversal_source_id") == reversal_key]
+        if prior:
+            if ({item["source_id"] for item in prior} !=
+                    {item["source_id"] for item in allocations} or
+                    any(item.get("customer_payment_id") != payment_key for item in prior)):
+                raise DocumentError("Payment reversal source is already bound to another settlement.")
+            return tuple(MappingProxyType(dict(item)) for item in sorted(
+                prior, key=lambda value: value["document_id"]))
+        if reversal_key in self._source_ids:
+            raise DocumentError("Customer payment reversal source ID was already applied.")
+        results = []
+        for allocation in allocations:
+            settlement_source = allocation["source_id"]
+            if self._settlement_types.get(settlement_source) != "payment":
+                raise DocumentError("Only ordinary customer payments can use this reversal workflow.")
+            child_source = f"{reversal_key}:{allocation['document_id']}"
+            reversal = dict(self.reverse_settlement(settlement_source, child_source))
+            reversal["customer_payment_id"] = payment_key
+            reversal["payment_reversal_source_id"] = reversal_key
+            self._reversals[settlement_source] = reversal
+            results.append(MappingProxyType(dict(reversal)))
+        self._source_ids.add(reversal_key)
+        return tuple(results)
 
     def reverse_settlement(self, source_id, reversal_source_id):
         if not isinstance(source_id, str) or not source_id.strip():
