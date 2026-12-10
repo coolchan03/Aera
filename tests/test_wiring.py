@@ -317,6 +317,9 @@ _INTENTIONAL_BACKEND_ONLY: set[tuple[str, str]] = {
     # row-click caller belongs to the UI work (Codex). Remove this entry when
     # the A/R Aging page calls /api/reports/ar-aging/detail.
     ("GET", "/api/reports/ar-aging/detail"),
+    # Section 17 formula check (rough draft): backend only; the report UI (Codex)
+    # will call it. Remove this entry when a page posts to it.
+    ("POST", "/api/reports/formulas/evaluate"),
     ("POST", "/api/auth/reset-at-computer"),
     ("GET", "/api/auth/reset-at-computer"),  # the names, asked the same way
     # A garnishment order is ended, never deleted; DELETE stays so an API

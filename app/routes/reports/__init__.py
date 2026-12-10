@@ -12,6 +12,7 @@ from app.routes.reports import construction  # noqa: F401  registers routes (#55
 from app.routes.reports import estimates  # noqa: F401  registers routes (#795)
 from app.routes.reports import books  # noqa: F401  registers routes (#893)
 from app.routes.reports import analysis  # noqa: F401  registers Aera financial analysis
+from app.routes.reports import formulas  # noqa: F401  registers the formula check (Section 17 draft)
 
 # A Print page beside every report PDF (#683): registered last, once every
 # module above has added its routes.
