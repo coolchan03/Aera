@@ -375,7 +375,13 @@
           "id": "M10.05",
           "workflow": "Reconcile tax basis through separate overlays",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "blocker",
+              "date": "2026-12-10",
+              "detail": "Taxora tax_only proposals are correctly excluded from the financial journal, but Aera has no durable tax overlay store, approval/history workflow, or report builder that applies dated tax-only adjustments and reconciles them to book basis."
+            }
+          ]
         }
       ]
     },
@@ -394,7 +400,13 @@
           "id": "M11.02",
           "workflow": "Filter and group by each standard and custom split dimension",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "blocker",
+              "date": "2026-12-10",
+              "detail": "ReportEngine accepts arbitrary string dimension filters and groupings, but native report rows currently carry no dimensions: native splits expose account/value/memo identities and there is no durable journal dimension mapping store. Native customer/project/location/class/fund reports therefore remain unsupported."
+            }
+          ]
         },
         {
           "id": "M11.03",
@@ -412,7 +424,13 @@
           "id": "M11.05",
           "workflow": "Allocate reviewed overhead pools by versioned drivers and reconcile allocated costs per hour, item, job and customer back to source totals",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Existing OverheadAllocationBook implements in-memory reviewed pools, reviewed observations, versioned drivers (labor_hours, units, revenue, project_usage), deterministic cent allocation that reconciles to the pool, reversal, and balanced journal-command construction. It has no durable reopen; tests verify exact pool totals and commands against a synthetic BookView, not native posting or profitability rollups per hour/item/job/customer."
+            }
+          ]
         }
       ]
     },
@@ -425,13 +443,25 @@
           "id": "M12.01",
           "workflow": "Reconcile each PDF, XLSX, CSV and HTML export to the saved snapshot",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "CSV/HTML/XLSX/PDF exports all consume one immutable ReportSnapshot; export_package records basis, generation, book hash, period and SHA-256 for each export, and verify_package checks package hashes. There is no format parser/round-trip comparison independently reconciling every exported statement total and source row to the saved snapshot."
+            }
+          ]
         },
         {
           "id": "M12.02",
           "workflow": "Verify CSV Unicode and quoting and HTML escaping",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "New regression test confirms CSV round-trip for Unicode, commas, quotes and embedded newlines; HTML and XLSX escape markup-like account IDs. PDF export encodes its text as ASCII with replacement, losing non-ASCII characters, so whole-package Unicode support remains open."
+            }
+          ]
         },
         {
           "id": "M12.03",

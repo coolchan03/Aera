@@ -3,6 +3,8 @@ from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from aera.report_exports import export_csv, export_html, export_package, export_pdf, export_xlsx, verify_package
+import csv
+import io
 import json
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
@@ -170,6 +172,26 @@ class ReportExportTests(unittest.TestCase):
             target.writestr("unexpected.txt", b"unexpected")
         with self.assertRaises(ValueError):
             verify_package(rewritten.getvalue())
+
+    def test_unicode_and_delimited_values_survive_csv_and_html_is_escaped(self):
+        account = '材料,"<script>&'
+        memo_source = '日本語, "quoted"\nsecond line'
+        report = ReportEngine().build(
+            (SourcePosting(account, "ASSET", "12.34", date(2026, 1, 1),
+                           memo_source, "cash"),),
+            basis="cash", generation=5, book_hash="b" * 64)
+        csv_output = export_csv(report)
+        parsed = list(csv.reader(io.StringIO(csv_output, newline="")))
+        self.assertIn([account, "12.34"], parsed)
+        self.assertIn([memo_source, "2026-01-01", account, "12.34"], parsed)
+        html_output = export_html(report)
+        self.assertIn("材料", html_output)
+        self.assertIn("&lt;script&gt;&amp;", html_output)
+        self.assertNotIn("<script>", html_output)
+        with ZipFile(BytesIO(export_xlsx(report))) as archive:
+            sheet = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        self.assertIn("材料", sheet)
+        self.assertIn("&lt;script&gt;&amp;", sheet)
 
 
 if __name__ == "__main__":

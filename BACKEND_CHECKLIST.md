@@ -70,18 +70,18 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [x] M10.02 Drill a summary total through detailed splits to source evidence (evidence: SlowBooks-based app tests/test_m10_drill_to_source.py, branch claude/aera-ui-redesign commit d5c01c2; P&L income 345.50 = drill-down period net, both source transactions listed)
 - [ ] M10.03 Verify cash and accrual across cross-year partial settlements, credits, prepayments, inventory and fees (blocked: accrual reports use native split dates; AR/AP posting intents retain payment dates but no durable, account-level allocation maps accrual revenue/expense splits to cash events; schedule entries lack cash-source/posting linkage; inventory receipt and COGS-sale postings lack complete settlement/recognition lineage. Cash basis must remain rejected until those source mappings exist.)
 - [x] M10.04 Toggle cleared status and preserve recognition (evidence: SlowBooks-based app tests/test_m10_cleared_toggle.py, branch claude/aera-ui-redesign commit 3f45ca6; P&L and Balance Sheet unchanged across on and off)
-- [ ] M10.05 Reconcile tax basis through separate overlays
+- [ ] M10.05 Reconcile tax basis through separate overlays (blocked: Taxora `tax_only` proposals are explicitly rejected from the financial journal, but Aera has no durable tax-overlay store, approval/history flow, or report provider that applies dated tax-only adjustments and reconciles them to book basis.)
 
 ## M11 Universal report designer
 - [x] M11.01 Render annual 2022–2025, monthly, quarterly and arbitrary comparative periods (evidence: SlowBooks-based app tests/test_m11_period_columns.py, branch claude/aera-ui-redesign commit 458d69a; column totals equal the plain statement for each period)
-- [ ] M11.02 Filter and group by each standard and custom split dimension
+- [ ] M11.02 Filter and group by each standard and custom split dimension (partial: `ReportEngine` supports arbitrary string dimension filters/grouping, but `build_native_report` emits no dimensions because journal/native split data has no persisted project/customer/location/class/fund mappings; native reports therefore cannot yet satisfy this gate.)
 - [x] M11.03 Evaluate ratios and safe formulas and reject invalid formulas (evidence: SlowBooks-based app tests/test_m11_ratio_formulas.py, branch claude/aera-ui-redesign commit bdb3b34; gross margin 100% from real P&L rows, zero divisor gives null, unsafe formulas get 422)
 - [x] M11.04 Save and reopen report definitions, layouts and templates with identical results (evidence: SlowBooks-based app tests/test_m11_saved_template_reopen.py, branch claude/aera-ui-redesign commit 4ed15d5; saved P&L template reopens with the same parameters and identical tree and total)
-- [ ] M11.05 Allocate reviewed overhead pools by versioned drivers and reconcile allocated costs per hour, item, job and customer back to source totals
+- [ ] M11.05 Allocate reviewed overhead pools by versioned drivers and reconcile allocated costs per hour, item, job and customer back to source totals (partial: in-memory reviewed pools, driver observations, versioned drivers, exact cent allocations, reversals and balanced journal commands exist for labor_hours/units/revenue/project_usage; durable reopen, full four-target profitability rollup and native end-to-end allocation evidence remain open.)
 
 ## M12 Financial packages and planning
-- [ ] M12.01 Reconcile each PDF, XLSX, CSV and HTML export to the saved snapshot
-- [ ] M12.02 Verify CSV Unicode and quoting and HTML escaping
+- [ ] M12.01 Reconcile each PDF, XLSX, CSV and HTML export to the saved snapshot (partial: all formats are generated from one immutable `ReportSnapshot`; the ZIP manifest binds basis, generation, book hash, period and per-file SHA-256, but there is no format parser/round-trip check that independently compares each rendered statement total and source row to the saved snapshot.)
+- [ ] M12.02 Verify CSV Unicode and quoting and HTML escaping (partial: added regression coverage confirms CSV preserves Unicode, commas, quotes and embedded newlines and HTML/XLSX escape markup; PDF currently replaces non-ASCII characters with `?`, so whole-package Unicode support remains open.)
 - [ ] M12.03 Reproduce a package with cover, notes and statement footnotes
 - [ ] M12.04 Compare versioned budgets and forecasts including customer profitability and vendor spending
 - [ ] M12.05 Inspect source, date, unit and comparability for each benchmark

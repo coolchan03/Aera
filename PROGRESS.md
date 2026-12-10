@@ -1990,6 +1990,18 @@ Added optional effective-dated filing deadline rules by jurisdiction for monthly
 
 Verification: sales-tax suite passes (25 tests); full discovery passes (715 tests, 1 native GnuCash integration check skipped); `compileall` and `git diff --check` pass.
 
+## 2026-12-10 tax-basis reporting gate investigation
+
+M10.05 remains open. Taxora tax-only proposals are deliberately excluded from financial-book journal posting, but Aera currently has no durable tax-overlay store, approval/history flow, or report builder that applies dated tax-only adjustments independently and reconciles them against native book basis. The safe implementation must preserve that separation while adding explicit effective dates, account mappings, versioned source packages and reproducible report evidence.
+
+M11.02 remains open for native reporting. `ReportEngine` can filter and group arbitrary string dimensions supplied on `SourcePosting`, but `build_native_report` does not populate any dimensions: native split details expose no project/customer/location/class/fund fields and no durable dimension-to-journal mapping store currently exists. Existing abstract report-engine capability is insufficient evidence for native reports.
+
+M11.05 is partial. `OverheadAllocationBook` implements reviewed pools and observations, versioned labor-hours/units/revenue/project-usage drivers, deterministic cent allocation reconciled to the source pool, reversals and balanced posting commands. The book is memory-only and current tests stop at synthetic `BookView` validation; durable reopen plus native posting and profitability reconciliation for hourly, item, job and customer targets remain open.
+
+M12.01 is partial. CSV, HTML, XLSX and PDF are generated from one immutable report snapshot, and the deterministic ZIP package manifest records its basis, period, generation and book hash while SHA-256 digests bind each member. The verifier checks package integrity, but there is no parser/round-trip comparison that independently reconciles every exported statement total and source row back to the saved snapshot.
+
+M12.02 is partial. New export regression coverage round-trips Unicode, delimiters, quotes and embedded newlines through CSV and checks HTML/XLSX markup escaping. PDF currently replaces non-ASCII text with `?`, so Unicode consistency across all report formats is not yet satisfied.
+
 ## 2026-12-10 cash/accrual reporting gate investigation
 
 M10.03 remains open. Native accrual reports are based on native split dates and exact rational amounts. Durable AR/AP posting intents retain posted dates, but settlement rows do not retain a verified account-level allocation from each accrual revenue/expense split to the cash event; customer payment fee allocation and vendor payment journals do retain separate fee splits, but those do not solve the complete mapping. Schedule entry dates are available, while their native posting receipts are not attached to schedule entries. Inventory receipts have a separate posting receipt, while inventory COGS sale postings are not yet linked to native journal accounts. Therefore the requested cross-year comparison covering partial settlements, credits, prepayments, inventory and fees cannot yet be represented correctly, and cash-basis native reports continue to fail closed. This blocker requires durable source-to-account/date recognition lineage before implementation can be accepted.
