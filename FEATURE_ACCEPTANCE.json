@@ -886,31 +886,31 @@
           "id": "M23.01",
           "workflow": "Build reproducible signed Windows distributions and verify installer and uninstaller",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"blocker","date":"2026-12-10","detail":"No reproducible signed installer/uninstaller pipeline or installation verification fixture exists."}]
         },
         {
           "id": "M23.02",
           "workflow": "Upgrade, roll back and restore a synthetic company",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Encrypted backup/restore validates the complete SQLite envelope before publication and has collision/failure safety; application upgrade/rollback and end-to-end version migration evidence are absent."}]
         },
         {
           "id": "M23.03",
           "workflow": "Exercise accessibility, performance and storage stress with retained results",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"blocker","date":"2026-12-10","detail":"No retained accessibility, performance or storage stress acceptance results exist."}]
         },
         {
           "id": "M23.04",
           "workflow": "Audit source, notices, dependency pins and redacted diagnostics",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Upstream source/notice inventories, pinned-source evidence and focused redacted logging checks exist; no release audit revalidates the current full source/dependency inventory and diagnostics together."}]
         },
         {
           "id": "M23.05",
           "workflow": "Verify financial and security release gates before professional release",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"blocker","date":"2026-12-10","detail":"Financial/security gates and signed release package remain incomplete; no professional release verification evidence exists."}]
         }
       ]
     }

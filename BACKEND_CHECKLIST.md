@@ -153,9 +153,9 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M22.04 Run consented bank-feed synchronization on the server and recover safely after service or network interruption (partial: consent-scoped scheduler, persistent feed records and retry backoff exist; scheduler state is in-memory and no supervised server worker/restart recovery is integrated.)
 
 ## M23 Release and operations
-- [ ] M23.01 Build reproducible signed Windows distributions and verify installer and uninstaller
-- [ ] M23.02 Upgrade, roll back and restore a synthetic company
-- [ ] M23.03 Exercise accessibility, performance and storage stress with retained results
-- [ ] M23.04 Audit source, notices, dependency pins and redacted diagnostics
-- [ ] M23.05 Verify financial and security release gates before professional release
+- [ ] M23.01 Build reproducible signed Windows distributions and verify installer and uninstaller (open: no reproducible signed installer/uninstaller pipeline or installation verification fixture.)
+- [ ] M23.02 Upgrade, roll back and restore a synthetic company (partial: encrypted backup/restore validates the complete SQLite envelope before publishing and has collision/failure safety; application upgrade/rollback path and end-to-end version migration evidence are absent.)
+- [ ] M23.03 Exercise accessibility, performance and storage stress with retained results (open: no retained accessibility, performance or stress acceptance results.)
+- [ ] M23.04 Audit source, notices, dependency pins and redacted diagnostics (partial: upstream source/notice inventories, pinned-source evidence and redacted logging checks exist in focused areas; no single release audit revalidates current full dependency/source inventory and diagnostic redaction.)
+- [ ] M23.05 Verify financial and security release gates before professional release (open: depends on unresolved native/reporting/tax/payroll/security and release package gates; no professional release evidence.)
 
