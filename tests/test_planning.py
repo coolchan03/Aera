@@ -49,6 +49,12 @@ class PlanningTests(unittest.TestCase):
                 pool_account_id="overhead", target_account_ids={
                     "job-a": "job-expense-a", "job-b": "job-expense-b"}).splits[0].memo.startswith(
                         "Overhead pool rent; allocation run allocation-1"))
+            self.assertEqual(reopened.allocation_rates("allocation-1"), {
+                "job-a": {"driver_quantity": "3", "driver_unit": "hours",
+                          "allocated_overhead": "75.00", "cost_per_driver_unit": "25.0000"},
+                "job-b": {"driver_quantity": "1", "driver_unit": "hours",
+                          "allocated_overhead": "25.00", "cost_per_driver_unit": "25.0000"},
+            })
 
     def test_durable_overhead_book_rejects_stale_writer_and_keeps_memory_consistent(self):
         from aera.planning import SQLiteOverheadAllocationStore

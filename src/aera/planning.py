@@ -583,6 +583,30 @@ class OverheadAllocationBook:
     def observations(self):
         return tuple(self._observations[key] for key in sorted(self._observations))
 
+    def allocation_rates(self, run_id):
+        """Return allocated overhead and cost per reviewed driver unit by target."""
+        if not isinstance(run_id, str) or not run_id.strip() or run_id.strip() not in self._runs:
+            raise PlanningError("Allocation run was not found.")
+        run = self._runs[run_id.strip()]
+        if run.reverses_run_id is not None:
+            raise PlanningError("Allocation rates are available only for an original allocation run.")
+        driver = next((item for item in self._drivers[run.pool_id]
+                       if item.version == run.driver_version), None)
+        if driver is None:
+            raise PlanningError("Allocation driver version was not found.")
+        rates = {}
+        for target in sorted(run.allocations):
+            quantity = Decimal(driver.weights[target])
+            unit_cost = (Decimal(run.allocations[target]) / quantity).quantize(
+                Decimal("0.0001"), rounding=ROUND_HALF_UP)
+            rates[target] = {
+                "driver_quantity": driver.weights[target],
+                "driver_unit": run.target_units[target],
+                "allocated_overhead": run.allocations[target],
+                "cost_per_driver_unit": _format(unit_cost),
+            }
+        return _freeze(rates)
+
     def allocate(self, pool_id, *, period_start, period_end, run_id, targets):
         key = self._pool_key(pool_id)
         if type(period_start) is not date or type(period_end) is not date or period_start > period_end:
