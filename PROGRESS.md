@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-12-10 encrypted native worker staging
+
+Native GnuCash worker staging now defaults under `%LOCALAPPDATA%\Aera\native`
+on Windows. Each ephemeral stage directory is marked EFS-encrypted and checked
+by creating a probe file and verifying its encrypted attribute. Existing company
+payload and worker request are created encrypted before bytes are written; new
+files in the stage inherit encryption. Unsupported platforms/filesystems stop
+before the worker starts or company payload is staged. On this Windows NTFS host,
+the inheritance probe confirmed the EFS bit and successful readback. Encrypted
+company, attachment and backup paths were also revalidated. Focused combined
+storage, attachment, backup, CLI and staging checks pass (61 tests); an initial
+test invocation used the wrong import path for `test_storage`, then passed after
+correcting discovery. No native ledger round-trip was performed because the
+pinned GnuCash bindings remain unavailable. M04.01 is accepted with commits
+`2b780f8`, `734c783` and `33ef670`; checklist acceptance is recorded separately.
+
 ## 2026-12-09 four workstreams and native baseline retry
 
 Started four isolated Codex workstreams in this chat for core accounting,
