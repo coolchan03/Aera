@@ -2054,11 +2054,15 @@ Durable AR/AP native posting receipts now preserve the posting date, currency, n
 
 ## 2026-12-10 cash/accrual reporting gate investigation
 
-M10.03 remains open. Native accrual reports are based on native split dates and exact rational amounts. Durable AR/AP posting intents retain posted dates, but settlement rows do not retain a verified account-level allocation from each accrual revenue/expense split to the cash event; customer payment fee allocation and vendor payment journals do retain separate fee splits, but those do not solve the complete mapping. Schedule entry dates are available, while their native posting receipts are not attached to schedule entries. Inventory receipts have a separate posting receipt, while inventory COGS sale postings are not yet linked to native journal accounts. Therefore the requested cross-year comparison covering partial settlements, credits, prepayments, inventory and fees cannot yet be represented correctly, and cash-basis native reports continue to fail closed. This blocker requires durable source-to-account/date recognition lineage before implementation can be accepted.
+M10.03 remains open. At this investigation point, AR/AP lacked account-level cash allocation and schedule receipts were not attached to schedule entries; follow-up work below closes those two lineage gaps. Credit applications/prepayments, inventory COGS posting allocation, and integration of these sources into cash-basis report generation and cross-year fixtures still prevent correct end-to-end statements. Cash basis remains fail-closed.
 
 ## 2026-12-10 customer and vendor settlement source joins
 
 Added `ArApBook.cash_basis_settlement_lineage` to join durable customer and vendor settlement receipts to their posted invoice or bill source, preserving event IDs, native transaction IDs, posting dates, currencies, exact account/value/memo splits, allocated principal and fees across reopen. It rejects a settlement whose posted document source is missing or whose company/currency differs. Independent expected-value regressions verify a $100 invoice with a $40 partial receipt and $1 fee ($39 bank movement), plus a $50 bill with a $20 partial payment and $1 fee ($21 cash outflow). Full discovery passes 882 tests with 13 skipped. Implementation commit `6a50172`. This is lineage evidence only: cash recognition allocation for credits/prepayments, schedules and inventory COGS, plus cross-year report fixtures, remains open; cash basis stays rejected.
+
+## 2026-12-10 cash recognition allocations for AR/AP
+
+Settlement lineage now calculates each invoice/bill posting split's recognized share at the settlement date. The allocator rounds cumulative source amounts to cents, then records each event's delta, so three receipts of $33.33, $33.33 and $33.34 recognize exactly $100.00 without a residual penny. Expected-value coverage also verifies $20 expense recognition on a $20 partial bill payment and keeps the $1 fee on the payment posting. Full discovery passes 883 tests with 13 skipped. Implementation commit `3cfc9e3`. These amounts are source data only: cash basis remains unsupported until credits/prepayments, inventory COGS and report-provider integration are completed and cross-year statements reconcile end to end.
 
 ## 2026-12-10 durable schedule posting receipts
 

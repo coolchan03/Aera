@@ -361,7 +361,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "Durable customer/vendor settlement lineage joins posted invoice/bill and payment receipts, preserving exact native splits, dates, currencies, IDs, allocated principal and fees. Prepaid/accrual schedule entries now retain validated native receipts and recover after interrupted durable writes. Expected-value checks cover a $100 invoice/$40 receipt/$1 fee, a $50 bill/$20 payment/$1 fee, and schedule split balances/dates across reopen. Full suite 883 passed and 13 skipped; commits 6a50172 and 551677e. Cash recognition for credits/prepayments and inventory COGS remains incomplete; cash-basis reports stay explicitly rejected."
+              "detail": "Customer/vendor settlement lineage allocates native source account splits to each dated cash event with cumulative cent rounding; a $100 invoice paid as $33.33 + $33.33 + $33.34 recognizes exactly -$100.00 revenue, and $1 fees remain on the event. A $50 bill/$20 payment fixture checks $20 expense allocation and $1 fee. Prepaid/accrual entries retain validated native receipts and recover after interrupted durable writes. Full suite 883 passed and 13 skipped; commits 3cfc9e3, 551677e and 6a50172. Credit applications/prepayments, inventory COGS, report-provider integration and cross-year cash-basis statement fixtures remain open, so cash-basis reports stay explicitly rejected."
             }
           ]
         },
