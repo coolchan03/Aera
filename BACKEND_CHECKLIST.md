@@ -60,7 +60,7 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [x] M08.05 Collect an invoice through Stripe, PayPal and Square links and reconcile verified callbacks without Intuit Payments or duplicate ledger postings (three synthetic verified provider callbacks produced one native posting each; exact $75 cash / $25 AR and $100 revenue after fresh reopen; provider receipts persisted and retries were idempotent; 8 focused tests passed; evidence commit `f0e4ca0`)
 
 ## M09 Accountant controls and schedules
-- [ ] M09.01 Batch enter and reclassify with explicit approval and period locks
+- [x] M09.01 Batch enter and reclassify with explicit approval and period locks (real GnuCash 5.17 batch rejected before approval, approved reclassification posted exactly $125.25, later locked-period batch rejected with unchanged company snapshot; exact BANK/EQUITY cents independently checked; 1 native integration test passed; evidence commit `0bee3d0`)
 - [ ] M09.02 Reverse and replace an entry and disclose consequences for reconciliation
 - [ ] M09.03 Recover close checklists, workpapers, notes and historical dimension assignments
 - [ ] M09.04 Reconcile prepaid and accrual schedules across period boundaries, revisions and duplicate runs
