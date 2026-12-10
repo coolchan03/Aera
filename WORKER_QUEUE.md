@@ -6,5 +6,9 @@ Work the queue in order. When an item is finished (tests passing, independent ex
 2. [x] M04.02 Exercise application and company authentication, wrong key, tampering, key rotation and recovery
 3. [x] M09.01 Batch enter and reclassify with explicit approval and period locks
 4. [x] M09.02 Reverse and replace an entry and disclose consequences for reconciliation
-5. [ ] M09.03 Recover close checklists, workpapers, notes and historical dimension assignments
-6. [ ] M09.04 Reconcile prepaid and accrual schedules across period boundaries, revisions and duplicate runs
+5. [BLOCKED] M09.03 Recover close checklists, workpapers, notes and historical dimension assignments
+6. [BLOCKED] M09.04 Reconcile prepaid and accrual schedules across period boundaries, revisions and duplicate runs
+
+## Blockers (recorded by worker)
+- M09.03: no persisted storage exists for close checklists (app/services/closing_status.py is a pure function; reviewer ticks are not saved), workpapers, accountant notes, or dimension-assignment history (class/job on lines are overwritten; only the audit log records changes). Building these needs new models, an alembic migration and routes: a feature decision, not a test gap.
+- M09.04: no prepaid or accrual schedule model, amortization engine, revision history or run tracking exists in app/. Same class of blocker.
