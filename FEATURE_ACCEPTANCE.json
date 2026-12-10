@@ -428,7 +428,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "Existing OverheadAllocationBook implements in-memory reviewed pools, reviewed observations, versioned drivers (labor_hours, units, revenue, project_usage), deterministic cent allocation that reconciles to the pool, reversal, and balanced journal-command construction. It has no durable reopen; tests verify exact pool totals and commands against a synthetic BookView, not native posting or profitability rollups per hour/item/job/customer."
+              "detail": "OverheadAllocationBook now persists company-keyed pools, reviewed observations, versioned drivers (labor_hours, units, revenue, project_usage), allocation runs and reversals in integrity-checked SQLite snapshots with optimistic revisions. Reopen, stale-writer and balanced command tests pass; planning suite 19 passed and full suite 876 passed with 13 skipped; implementation commit a8a1cc5. Native posting/tie-out and profitability rollups per hour/item/job/customer remain open."
             }
           ]
         }
