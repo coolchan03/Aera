@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-10 source-keyed FIFO issue costs
+
+`InventoryBook.issue_costs_by_source()` now returns each issue's item, quantity,
+movement ID and FIFO cost indexed by its immutable source ID. A durable inventory
+book was reopened after two receipts (2 units at $3, 2 at $5) and a 3-unit issue;
+the independently calculated FIFO cost was $11.00 under the exact invoice-line
+source key. Inventory suite: 33 passed; complete suite: 903 passed, 13 skipped.
+This is a COGS lineage prerequisite only: invoice matching, native COGS posting
+and cash-basis recognition remain open under M10.03/M19.01. Implementation
+commit `PENDING`.
+
 # Progress
 
 ## 2026-12-10 cash-basis credit application

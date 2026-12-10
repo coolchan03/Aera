@@ -1016,6 +1016,43 @@ class InventoryBook:
         self._count_sources.add(source_key)
         return _freeze(record)
 
+    def issue_costs_by_source(self):
+        """Return each inventory issue's FIFO cost under its durable source ID."""
+        layers = {}
+        results = {}
+        for row in self._movements.values():
+            item_layers = layers.setdefault(row["item_id"], [])
+            quantity = Decimal(row["quantity"])
+            if row["kind"] == "receipt":
+                serials = row.get("serial_ids")
+                if serials:
+                    item_layers.extend([[Decimal("1"), Decimal(row["unit_cost"]),
+                                         row.get("lot_id"), serial] for serial in serials])
+                else:
+                    item_layers.append([quantity, Decimal(row["unit_cost"]),
+                                        row.get("lot_id"), None])
+                continue
+            remaining, cost = quantity, Decimal("0")
+            while remaining:
+                candidates = [layer for layer in item_layers
+                              if (row.get("serial_ids") and layer[3] in row["serial_ids"])
+                              or (not row.get("serial_ids") and
+                                  (row.get("lot_id") is None or layer[2] == row["lot_id"]))]
+                if not candidates:
+                    raise InventoryError("Inventory cost layers are unavailable.")
+                layer = candidates[0]
+                consumed = min(remaining, layer[0])
+                cost += consumed * layer[1]
+                layer[0] -= consumed
+                remaining -= consumed
+                if not layer[0]:
+                    item_layers.remove(layer)
+            source_id = row["source_id"]
+            results[source_id] = {
+                "movement_id": row["movement_id"], "item_id": row["item_id"],
+                "quantity": row["quantity"], "cost": format(cost, "f")}
+        return _freeze(results)
+
     def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None,
               job_id=None, lot_id=None, expires_on=None, occurred_on=None, serial_ids=None):
         values = (movement_id, item_id, source_id)

@@ -25,6 +25,22 @@ class InventoryTests(unittest.TestCase):
                                                  as_of=date(2026, 12, 2))["quantity_on_hand"], "3")
             self.assertEqual(reopened.job_summary("job-1")["issued_cost"], "8.50")
 
+    def test_issue_costs_are_fifo_and_keyed_by_exact_source_id_after_reopen(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteInventoryStore(f"{directory}/inventory.sqlite")
+            book = InventoryBook(store=store, create=True)
+            book.add_item("item-1", "Widget")
+            book.receive("receipt-1", "item-1", "2", "3.00", "purchase-1")
+            book.receive("receipt-2", "item-1", "2", "5.00", "purchase-2")
+            book.issue("issue-invoice-line-1", "item-1", "3", "invoice-line-1")
+
+            reopened = InventoryBook(store=store)
+
+            self.assertEqual(reopened.issue_costs_by_source(), {
+                "invoice-line-1": {
+                    "movement_id": "issue-invoice-line-1", "item_id": "item-1",
+                    "quantity": "3", "cost": "11.00"}})
+
     def test_sqlite_inventory_store_rejects_stale_writer_without_losing_newer_state(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteInventoryStore(f"{directory}/inventory.sqlite")
