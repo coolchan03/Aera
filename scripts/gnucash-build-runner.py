@@ -1,6 +1,7 @@
 """Provision or rebuild an unchanged, pinned GnuCash 5.17 native engine."""
 from __future__ import annotations
 import argparse
+import atexit
 import hashlib
 import importlib
 import json
@@ -127,7 +128,30 @@ RUNTIME_DIRECTORIES = {
     "PYTHONUSERBASE": "python",
 }
 
-def build_environment(msys, runtime, parent):
+def alias_path(path, root, alias_root):
+    """Return the short-drive spelling for a path inside the project root."""
+    return alias_root / Path(path).relative_to(root)
+
+def attach_short_alias(root):
+    """Map an unused drive letter to the workspace to avoid upstream space bugs."""
+    import ctypes
+    system_root = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    subst = system_root / "System32/subst.exe"
+    occupied = ctypes.windll.kernel32.GetLogicalDrives()
+    for code in range(ord("Z"), ord("D") - 1, -1):
+        if occupied & (1 << (code - ord("A"))):
+            continue
+        drive = chr(code) + ":"
+        result = subprocess.run([str(subst), drive, str(root)], capture_output=True, text=True)
+        if result.returncode:
+            continue
+        alias_root = Path(drive + "\\")
+        atexit.register(subprocess.run, [str(subst), drive, "/d"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return alias_root
+    raise RuntimeError("No unused drive letter is available for a space-free build path")
+
+def build_environment(msys, runtime, parent, alias_root=None, project_root=PROJECT_ROOT):
     """Construct a child environment; inherit only Windows directory identity.
 
     Do not copy host PATH, credentials, build flags, shell startup hooks, or
@@ -140,25 +164,28 @@ def build_environment(msys, runtime, parent):
     if not system_root or not Path(system_root).is_absolute():
         raise RuntimeError("A valid Windows system directory is required")
     windows = Path(system_root)
+    path_text = (lambda path: str(alias_path(path, project_root, alias_root))) if alias_root else str
+    msys_text = Path(path_text(msys))
+    runtime_text = Path(path_text(runtime))
     env = {
         "SYSTEMROOT": str(windows),
         "WINDIR": str(windows),
         "COMSPEC": str(windows / "System32/cmd.exe"),
         "PATHEXT": ".COM;.EXE;.BAT;.CMD",
         "PATH": os.pathsep.join(str(path) for path in (
-            msys / "ucrt64/bin", msys / "usr/bin", windows / "System32", windows)),
+            msys_text / "ucrt64/bin", msys_text / "usr/bin", windows / "System32", windows)),
     }
-    env.update({key: str(runtime / suffix) for key, suffix in RUNTIME_DIRECTORIES.items()})
-    msys_home = "/" + runtime.drive[0].lower() + str(runtime / "profile")[2:].replace("\\", "/")
+    env.update({key: str(runtime_text / suffix) for key, suffix in RUNTIME_DIRECTORIES.items()})
+    msys_home = "/" + runtime_text.drive[0].lower() + str(runtime_text / "profile")[2:].replace("\\", "/")
     env.update(
-        HOMEDRIVE=runtime.drive, HOMEPATH=str(runtime / "profile")[len(runtime.drive):],
+        HOMEDRIVE=runtime_text.drive, HOMEPATH=str(runtime_text / "profile")[len(runtime_text.drive):],
         HOME=msys_home, CHERE_INVOKING="1",
         PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", PYTHONUTF8="1",
         MSYSTEM="UCRT64", GUILE_AUTO_COMPILE="0", GSETTINGS_BACKEND="memory",
         GUILE_LOAD_PATH="/ucrt64/share/guile/site/3.0",
         GUILE_LOAD_COMPILED_PATH="/ucrt64/lib/guile/3.0/site-ccache",
         CTEST_OUTPUT_ON_FAILURE="1", CTEST_PARALLEL_LEVEL="2",
-        GNC_SHELL=str(msys / "usr/bin/bash.exe"),
+        GNC_SHELL=str(msys_text / "usr/bin/bash.exe"),
     )
     return env
 
@@ -173,23 +200,26 @@ def main():
     args = parser.parse_args()
     print("PREPARE_P_ONLY_RUNTIME", flush=True)
     root, evidence = confined(args.root), confined(args.evidence)
-    msys, source = confined(args.msys_root), confined(root / "upstream/gnucash")
+    msys, source = confined(args.msys_root), confined(root / "upstream/gnucash-5.17-baseline")
     build, prefix = confined(root / "build/gnucash-5.17-ucrt64"), confined(args.prefix)
     runtime, cache = confined(root / "build/gnucash-runtime-user"), confined(msys / "var/cache/pacman/pkg")
     for path in (evidence, build, prefix, runtime):
         path.mkdir(parents=True, exist_ok=True)
     for suffix in sorted(set(RUNTIME_DIRECTORIES.values())):
         confined(runtime / suffix).mkdir(exist_ok=True)
-    env = build_environment(msys, runtime, os.environ)
+    alias_root = attach_short_alias(root)
+    short_path = lambda path: alias_path(path, root, alias_root)
+    env = build_environment(msys, runtime, os.environ, alias_root, root)
     stages = {}
     def save():
         confined(evidence / "build-stages.json").write_text(json.dumps(stages, indent=2) + "\n", encoding="utf-8")
+    stages["workspace-alias"] = {"drive":str(alias_root), "target":str(root)}
     def run(label, command, allow_failure=False):
         print("START " + label, flush=True)
         started = time.monotonic()
         log_path = confined(evidence / (label + ".log"))
         with log_path.open("wb") as log:
-            result = subprocess.run(command, cwd=build, env=env, stdout=log, stderr=subprocess.STDOUT)
+            result = subprocess.run(command, cwd=short_path(build), env=env, stdout=log, stderr=subprocess.STDOUT)
         stages[label] = {"command":command, "exit_code":result.returncode,
                          "duration_seconds":round(time.monotonic() - started, 3)}
         save()
@@ -255,7 +285,7 @@ def main():
         for item in lock["cache"]:
             if digest(confined(item["path"])) != item["sha256"]:
                 raise RuntimeError("Retained package archive differs: " + item["path"])
-    ready(confined(root / "build/acquisition-state/gnucash.json"))
+    ready(confined(root / "build/acquisition-state/gnucash-5.17-baseline.json"))
     ready(confined(evidence / "gnucash-source.json"))
     source_record = json.loads((evidence / "gnucash-source.json").read_text(encoding="utf-8"))
     archive = confined(source_record["archive_path"])
@@ -265,13 +295,13 @@ def main():
     def cmake(label, arguments):
         return shell(label, shlex.join(["cmake"] + [str(a) for a in arguments]))
     try:
-        cmake("07-configure", ["-S",source, "-B",build, "-G","Ninja",
+        cmake("07-configure", ["-S",short_path(source), "-B",short_path(build), "-G","Ninja",
               "-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DWITH_GNUCASH=OFF", "-DWITH_PYTHON=ON",
               "-DWITH_SQL=ON", "-DWITH_AQBANKING=OFF", "-DWITH_OFX=OFF", "-DMINGW64=ON",
               "-DCMAKE_C_FLAGS=-fno-use-linker-plugin", "-DCMAKE_CXX_FLAGS=-fno-use-linker-plugin",
-              "-DPython3_FIND_REGISTRY=NEVER", "-DPython3_EXECUTABLE=" + str(python),
+              "-DPython3_FIND_REGISTRY=NEVER", "-DPython3_EXECUTABLE=" + str(short_path(python)),
               "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF", "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
-              "-DCMAKE_INSTALL_PREFIX=" + str(prefix)])
+              "-DCMAKE_INSTALL_PREFIX=" + str(short_path(prefix))])
         python_artifacts = {}
         artifact_names = {"Python3_INCLUDE_DIR", "_Python3_INCLUDE_DIR", "Python3_INCLUDE_DIRS",
                           "Python3_LIBRARY", "Python3_LIBRARY_RELEASE", "Python3_LIBRARY_DEBUG",
@@ -289,20 +319,20 @@ def main():
         stages["python-configure-artifacts"] = python_artifacts
         if not any("INCLUDE" in name for name in python_artifacts) or not any("LIBRARY" in name for name in python_artifacts):
             raise RuntimeError("CMake did not expose both expected Python headers and import-library evidence")
-        cmake("08-build", ["--build",build, "--parallel","2"])
+        cmake("08-build", ["--build",short_path(build), "--parallel","2"])
         try:
-            cmake("09-upstream-check", ["--build",build, "--target","check", "--parallel","2"])
+            cmake("09-upstream-check", ["--build",short_path(build), "--target","check", "--parallel","2"])
         finally:
             last_test = build / "Testing/Temporary/LastTest.log"
             if last_test.exists():
                 shutil.copyfile(last_test, confined(evidence / "LastTest.log"))
-        shell("09-test-inventory", shlex.join(["ctest", "--test-dir", str(build), "--show-only=json-v1"]))
+        shell("09-test-inventory", shlex.join(["ctest", "--test-dir", str(short_path(build)), "--show-only=json-v1"]))
         test_inventory = json.loads((evidence / "09-test-inventory.log").read_text(encoding="utf-8"))
         if not test_inventory.get("tests"):
             raise RuntimeError("Upstream check completed without discovering any tests")
         stages["test-count"] = len(test_inventory["tests"])
-        cmake("10-install", ["--install",build])
-        query = "import sysconfig; print(sysconfig.get_path('platlib', 'posix_prefix', {'platbase':" + repr(str(prefix)) + "}))"
+        cmake("10-install", ["--install",short_path(build)])
+        query = "import sysconfig; print(sysconfig.get_path('platlib', 'posix_prefix', {'platbase':" + repr(str(short_path(prefix))) + "}))"
         run("11-binding-location", [str(python), "-c", query])
         binding_dir = confined((evidence / "11-binding-location.log").read_text(encoding="utf-8").strip())
         if not binding_dir.is_relative_to(prefix) or not (binding_dir / "gnucash").is_dir():

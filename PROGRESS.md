@@ -1,4 +1,80 @@
 # Progress
+
+## 2026-12-09 four workstreams and native baseline retry
+
+Started four isolated Codex workstreams in this chat for core accounting,
+banking/payroll/tax, management accounting, and UI/integrations/QA. Each agent
+is auditing its scope and implementing the highest-priority unblocked task in
+its nonoverlapping file ownership. Initial ranked P0/P1/P2 snapshots are in
+`docs/agent-priorities/`; agents will refine their own list with audit findings,
+blockers, acceptance criteria, and week estimates. Main agent retains integration,
+native critical path and full regression responsibility.
+
+Updated current repository, workflow and build instructions from the retired
+P: location to the assigned D: checkout and D: scratch root. Remaining
+P:-specific utility-script guards are assigned to their nonoverlapping owners
+for migration or review. The packed-checkpoint helper now confines its
+temporary files to the main Aera scratch folder; its eight focused tests pass.
+
+Verified the dated MSYS2 bootstrap and all pinned source archive receipts. Kept
+the pre-existing `upstream/gnucash` checkout untouched and extracted the exact
+GnuCash 5.17 release into `upstream/gnucash-5.17-baseline`; the runner verifies
+all 2,387 archive entries byte-for-byte. MSYS2 package provisioning and package
+inventory completed, and the package/toolchain lock was recorded. The initial
+CMake configure failed in upstream Guile prefix discovery. Replaced spaceful
+project paths with a temporary `subst` drive alias and added five passing
+environment-boundary checks, but the retry still fails at the same Guile
+lookup. Direct UCRT Guile execution exits with Windows status `0xC0000409`;
+the native build, upstream tests, installation, binding import and Aera native
+round trip are not accepted. Investigation of the Guile runtime/ABI is the
+current P0.
+
+Main-checkout regression: **817 passed, 1 skipped**; the skipped check is the
+real native GnuCash integration. CLI `--help` and starter-chart output work;
+there is no interactive desktop preview. The machine-readable register still
+has 109 open checks and 0 accepted.
+
+Verification: focused build-environment checks pass (5); full unittest
+discovery passes (817 tests, 1 native skip); full release/source archive
+comparison passes (2,387 entries); Python AST parsing and `git diff --check`
+pass. No native ledger or customer data was created.
+
+## 2026-12-09 foundation status and multi-location sales tax scope
+
+Resolved the engineering direction for this checkout: keep GnuCash as Aera's
+single ledger engine and use the pinned SlowBooks project for feature/workflow
+parity only. The separate SlowBooks candidate is not merged. Its source-available
+license restricts inclusion in paid products according to the project review;
+this is not a legal opinion, and Aera's whole-product distribution review,
+including GnuCash and bundled components, remains open. Updated README and
+SlowBooks reference documentation to remove the conflicting “foundation
+unresolved” statement.
+
+The pinned native-clean Python starts as Python 3.14.10, but `import gnucash`
+fails with `ModuleNotFoundError`; native binding acceptance therefore remains
+blocked. The saved native build diagnostic also records the Guile runtime
+mismatch and binding-suite issues. Do not count controlled adapter tests or
+the skipped native test as a real GnuCash company/post/save/reopen pass.
+
+Added the user's multi-location sales-tax reporting requirement to TAX-001,
+M17, and the master requirements: for a selected period, report total sales,
+taxable sales and estimated tax by assigned sale location and jurisdiction,
+including mobile/travel sales; drill to source transactions and flag missing
+locations or unsupported tax rules.
+
+Scope accounting: `FEATURE_ACCEPTANCE.json` contains 109 gate checks; 0 are
+accepted and 109 remain open. This is the strict verified-acceptance count, not
+a measure of how much source code exists. Approximate implementation estimates
+for planning only: backend/core 25–35%, other functional code 25–35%, UI under
+5–10%, and release/foundation/verification work 15–25%. The UI estimate reflects
+that no production UI implementation was found in the integrated `src` tree;
+design references are not a working UI. These estimates are not additive or a
+test result; overall scope is roughly 25–30% implemented, with most acceptance
+gates still open.
+
+Verification for this documentation/status update: `FEATURE_ACCEPTANCE.json`
+parses; all 109 statuses are `open`; `git diff --check` reports no whitespace
+errors. No feature implementation or native integration test was performed.
 ## 2026-12-09 reviewed sales-tax remittance posting
 
 `CompanyService.post_sales_tax_payment` now validates that the filing package is current, a submission receipt exists, and cumulative remittances do not exceed the package liability, then posts a balanced sales-tax-payable/bank journal after explicit approval. A deterministic command ID makes retries return the same company receipt; the tax filing record retains the associated command and native transaction IDs, including recovery after an interrupted tax-book receipt write. Sales-tax/company suites pass **65 tests**; full regression passes **817 tests with one native GnuCash acceptance test skipped**. This orchestration is covered by a test engine, not native GnuCash acceptance; the tax book is not yet durable, and complete return maps, durable recovery, reconciliation and e-filing remain open.

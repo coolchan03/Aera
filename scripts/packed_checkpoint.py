@@ -1,4 +1,4 @@
-"""Create a verified packed checkpoint for explicitly owned Aera files on P:.
+"""Create a verified packed checkpoint for explicitly owned Aera files on D:.
 
 No push, global Git setting, credential environment, hook/signing bypass,
 worktree file replacement, or unrelated index/ref update is performed.
@@ -160,16 +160,17 @@ class Git:
             raise CheckpointError("Packed import failed; target branch was not advanced")
 
 def checkpoint(recipe_path):
-    temp = Path(r"P:\AI Projects\Aera\.tmp")
+    temp = Path(r"D:\AI Projects\_Scratch\Aera-Codex\main")
+    temp.mkdir(parents=True, exist_ok=True)
     env = runtime_environment(os.environ, temp)
     os.environ.clear()
     os.environ.update(env)
-    if os.name != "nt" or recipe_path.drive.upper() != "P:":
-        raise CheckpointError("The recipe must remain on P:")
+    if os.name != "nt" or recipe_path.drive.upper() != "D:":
+        raise CheckpointError("The recipe must remain on D:")
     recipe = json.loads(recipe_path.read_text(encoding="utf-8-sig"))
     root = Path(recipe["worktree"]).absolute()
-    if os.name != "nt" or root.drive.upper() != "P:" or recipe_path.drive.upper() != "P:":
-        raise CheckpointError("Checkpoint inputs and writes must remain on P:")
+    if os.name != "nt" or root.drive.upper() != "D:" or recipe_path.drive.upper() != "D:":
+        raise CheckpointError("Checkpoint inputs and writes must remain on D:")
     branch, parent = recipe["branch"], recipe["expected_parent"]
     if not re.fullmatch("[0-9a-f]{40}", parent):
         raise CheckpointError("An exact SHA1 parent is required")
@@ -198,8 +199,8 @@ def checkpoint(recipe_path):
     index_path = Path(git.run("rev-parse", "--git-path", "index").decode().strip())
     if not index_path.is_absolute():
         index_path = root / index_path
-    if index_path.drive.upper() != "P:" or index_path.with_name(index_path.name + ".lock").exists():
-        raise CheckpointError("Worktree index has an active lock or lies outside P:")
+    if index_path.drive.upper() != "D:" or index_path.with_name(index_path.name + ".lock").exists():
+        raise CheckpointError("Worktree index has an active lock or lies outside D:")
     if git.run("ls-files", "--unmerged"):
         raise CheckpointError("Unmerged entries must be resolved before checkpointing")
     policy = git.policy()
@@ -217,8 +218,8 @@ def checkpoint(recipe_path):
     if unexpected:
         raise CheckpointError("Unapproved tracked changes exist outside checkpoint scope")
     root_resolved = root.resolve()
-    if len(root_resolved.drive) == 2 and root_resolved.drive.upper() != "P:":
-        raise CheckpointError("The P: worktree resolves to another drive")
+    if len(root_resolved.drive) == 2 and root_resolved.drive.upper() != "D:":
+        raise CheckpointError("The D: worktree resolves to another drive")
     snapshots = {}
     for name in paths:
         if name == record_path:
@@ -253,7 +254,7 @@ def checkpoint(recipe_path):
         "mechanism": "Packed temporary ref; Git-clean blob comparison; exact tree/parent/raw-byte gates; guarded branch update; native index synchronization",
         "parent": parent, "git_policy": policy, "file_count": len(protected),
         "files": [{"path": name, "sha256": digest} for name, digest in sorted(protected.items())],
-        "environment": "Narrow Windows/Git allowlist; P: TEMP/TMP; no credential variables forwarded",
+        "environment": "Narrow Windows/Git allowlist; D: scratch TEMP/TMP; no credential variables forwarded",
         "scope": "Proof published only when the helper verifies all selected bytes and the exact imported tree."}
     if record_path:
         record_file = root / record_path

@@ -264,6 +264,17 @@ class BackupSecurityTests(unittest.TestCase):
             second = rotator.save(b"two", "password", b"company")
             self.assertNotEqual(first.name, second.name)
 
+    def test_rotator_uses_filename_timestamp_when_filesystem_times_tie(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rotator = BackupRotator(Path(folder), keep=3)
+            older = rotator.save(b"old", "password", b"company")
+            newer = rotator.save(b"new", "password", b"company")
+            same_time = 1_600_000_000_000_000_000
+            os.utime(older, ns=(same_time, same_time))
+            os.utime(newer, ns=(same_time, same_time))
+            self.assertEqual(older.stat().st_mtime_ns, newer.stat().st_mtime_ns)
+            self.assertEqual(rotator.list(), [newer, older])
+
     def test_rotator_backup_file_is_private(self):
         with tempfile.TemporaryDirectory() as folder:
             path = BackupRotator(Path(folder)).save(b"secret", "password", b"company")

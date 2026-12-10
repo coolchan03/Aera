@@ -1,0 +1,13 @@
+{
+  "name": "gnucash",
+  "url": "https://github.com/Gnucash/gnucash",
+  "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+  "ref": "5.17",
+  "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-5.17.tar.gz",
+  "archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+  "archive_path": "D:\\AI Projects\\Aera\\build\\downloads\\gnucash-0e302675fff4bf6dccf62ba876c7d306b7152d0e.tar.gz",
+  "path": "D:\\AI Projects\\Aera\\upstream\\gnucash-5.17-baseline",
+  "source_form": "release",
+  "extraction": "full",
+  "license_review": "tracked separately in upstream audit"
+}

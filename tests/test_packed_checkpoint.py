@@ -11,10 +11,10 @@ class PackedCheckpointTests(unittest.TestCase):
     def test_runtime_environment_excludes_credentials_and_unknown_values(self):
         env=packed.runtime_environment({"Path":"safe-program-path","SystemRoot":"C:/Windows",
             "CONTROL_PLANE_API_KEY":"synthetic-secret-only","OPENAI_API_KEY":"another-fake",
-            "GH_TOKEN":"fake-token","UNRELATED":"ignored","HOME":"P:/synthetic-home"}, "P:/Aera/tmp")
+            "GH_TOKEN":"fake-token","UNRELATED":"ignored","HOME":"D:/synthetic-home"}, "D:/Aera/tmp")
         self.assertEqual(env["PATH"],"safe-program-path")
-        self.assertEqual(env["TEMP"],"P:/Aera/tmp")
-        self.assertEqual(env.get("HOME"),"P:/synthetic-home")
+        self.assertEqual(env["TEMP"],"D:/Aera/tmp")
+        self.assertEqual(env.get("HOME"),"D:/synthetic-home")
         for key in ("CONTROL_PLANE_API_KEY","OPENAI_API_KEY","GH_TOKEN","UNRELATED"):
             self.assertNotIn(key,env)
         self.assertNotIn("synthetic-secret-only",env.values())
@@ -22,17 +22,17 @@ class PackedCheckpointTests(unittest.TestCase):
     def test_inherited_git_redirection_is_refused(self):
         for key in ("GIT_DIR","git_index_file","GIT_CONFIG_PARAMETERS","GIT_CONFIG_COUNT"):
             with self.subTest(key=key),self.assertRaises(packed.CheckpointError):
-                packed.runtime_environment({key:"unreviewed"},"P:/Aera/tmp")
+                packed.runtime_environment({key:"unreviewed"},"D:/Aera/tmp")
 
     def test_explicit_static_git_config_paths_are_preserved(self):
-        env=packed.runtime_environment({"GIT_CONFIG_GLOBAL":"P:/Aera/reviewed.gitconfig"},"P:/Aera/tmp")
-        self.assertEqual(env["GIT_CONFIG_GLOBAL"],"P:/Aera/reviewed.gitconfig")
-        for hook_path in (b"~/hooks",b"%(prefix)/hooks",b"P:/synthetic/hooks"):
+        env=packed.runtime_environment({"GIT_CONFIG_GLOBAL":"D:/Aera/reviewed.gitconfig"},"D:/Aera/tmp")
+        self.assertEqual(env["GIT_CONFIG_GLOBAL"],"D:/Aera/reviewed.gitconfig")
+        for hook_path in (b"~/hooks",b"%(prefix)/hooks",b"D:/synthetic/hooks"):
             git=object.__new__(packed.Git)
-            git.root=Path("P:/synthetic")
+            git.root=Path("D:/synthetic")
             def fake_run(*args,**kwargs):
                 if args==("config","--get","core.hooksPath"):return hook_path
-                if args==("rev-parse","--git-common-dir"):return b"P:/synthetic/.git"
+                if args==("rev-parse","--git-common-dir"):return b"D:/synthetic/.git"
                 return b"false"
             git.run=fake_run
             with self.subTest(hook_path=hook_path),patch("packed_checkpoint.Path.is_file",return_value=False),self.assertRaises(packed.CheckpointError):

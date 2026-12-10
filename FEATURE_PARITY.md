@@ -241,7 +241,11 @@ production workflow and applicable acceptance gate are verified and recorded.
   period: nexus, effective-dated rates, tax codes, taxable/exempt sales,
   customer exemptions, marketplace treatment, collected/paid/liability totals,
   return schedules, due dates, payment history, amendments and ledger
-  reconciliation. Help prepare filing packages and support opt-in e-file/e-pay
+  reconciliation. Location reports cover each sale's assigned location,
+  including mobile/travel sales, and show total sales, taxable sales and
+  estimated tax by location and jurisdiction for a selected period; drilldown
+  retains source transactions and visibly flags unassigned or unsupported
+  locations/rules. Help prepare filing packages and support opt-in e-file/e-pay
   integrations where available; retain user approval and filing receipts, and
   offer usable export/checklist support when electronic filing is unavailable.
   Partial source-backed reports, package export/receipts, configured

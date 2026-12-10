@@ -574,7 +574,7 @@
     {
       "id": "M17",
       "title": "Statutory forms and taxes",
-      "acceptance": "Verified jurisdiction/version matrix for W-2/W-3/W-4/W-9/1099/1096/940/941/944 and corrections; state withholding/unemployment wage/contribution; sales/use tax rates, codes, nexus, exemptions, taxable sales and liability reports by jurisdiction/period, returns, due dates, payments, amendments and ledger tie-out; assisted filing packages and supported opt-in e-file/e-pay require user approval and retain receipts; authoritative fixtures and no nationwide claim before complete verification.",
+      "acceptance": "Verified jurisdiction/version matrix for W-2/W-3/W-4/W-9/1099/1096/940/941/944 and corrections; state withholding/unemployment wage/contribution; sales/use tax rates, codes, nexus, exemptions, taxable sales and liability reports by jurisdiction/period, returns, due dates, payments, amendments and ledger tie-out; sales-tax reports by assigned sale location show total sales, taxable sales and estimated tax by location/jurisdiction, drill to source transactions, and flag missing/unsupported locations or tax rules; assisted filing packages and supported opt-in e-file/e-pay require user approval and retain receipts; authoritative fixtures and no nationwide claim before complete verification.",
       "checks": [
         {
           "id": "M17.01",
@@ -602,7 +602,7 @@
         },
         {
           "id": "M17.05",
-          "workflow": "Generate and reconcile sales-tax reports and filing packages by jurisdiction and period, retain user-approved submission/payment receipts, and support export when e-filing is unavailable",
+          "workflow": "Generate and reconcile sales-tax reports and filing packages by jurisdiction, period and assigned sale location; show total and taxable sales plus estimated tax, drill to sources, flag missing/unsupported locations or rules, retain user-approved receipts and support export when e-filing is unavailable",
           "status": "open",
           "evidence": []
         }

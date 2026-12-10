@@ -1,6 +1,6 @@
 # Aera
 
-Aera Desktop is a Windows-first accounting application under development, intended to provide the full feature scope of SlowBooks Pro 2026 and QuickBooks Desktop Enterprise Diamond. The current `D:\AI Projects\Aera` checkout uses GnuCash as its ledger foundation. A separate, pinned SlowBooks candidate exists under `D:\AI Projects\Aera-workspaces\slowbooks-candidate`; it has not been merged into this checkout, and the final product foundation remains unresolved. Aera Online and Aera Mobile are planned to use the same authoritative accounting service.
+Aera Desktop is a Windows-first accounting application under development, intended to provide the full feature scope of SlowBooks Pro 2026 and QuickBooks Desktop Enterprise Diamond. **Engineering foundation decision:** continue this Aera checkout on GnuCash as its sole ledger engine; use SlowBooks as a feature and workflow reference, not as code in this runtime. The separate, pinned SlowBooks candidate is not merged. This decision follows the existing Aera adapter and the candidate's source-available license terms; final distribution licensing for GnuCash and all bundled components remains an open release gate. Aera Online and Aera Mobile are planned to use the same authoritative accounting service.
 
 **This repository is a development foundation, not an accepted professional accounting release.** Use synthetic data. Plaintext `.aera` files remain supported for development compatibility; opt-in authenticated encrypted company files, encrypted backups, and key rotation are implemented, while professional-data security acceptance and native accounting integration remain open.
 
@@ -12,12 +12,13 @@ The company checkpoint passed six company boundary tests and twelve controlled n
 
 ## Run the verified CLI and validator checks
 
-From the integrated Aera checkout on P:, use PowerShell with Python available:
+From `D:\AI Projects\Aera`, use PowerShell with Python available:
 
 ~~~powershell
 $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:PYTHONPATH = Join-Path $PWD.Path 'src'
 
+python -B -m aera --help
 python -B -m aera templates
 
 # Or, after an editable/package installation:
@@ -31,7 +32,7 @@ The templates command returns JSON for business, HOA, nonprofit and government s
 
 ## Native-build blocker
 
-Portable MSYS2 extraction on P: was stopped incomplete after measured extreme host I/O latency. The exact owned process tree was verified absent and the source archives and partial extraction were preserved. Native configuration, compilation, upstream tests, installation, Python-binding import and the native accounting round trip were not attempted.
+The pinned MSYS2 package set and exact GnuCash 5.17 source archive are staged under D:. All 2,387 source archive entries pass byte-for-byte verification and package provisioning completed. CMake configuration still fails during upstream Guile prefix discovery; direct UCRT Guile startup exits with Windows status `0xC0000409`. The full engine build, upstream tests, installation, Python-binding import and native accounting round trip remain unverified.
 
 The reproducible next steps and pins are in [docs/GNUCASH_BASELINE.md](docs/GNUCASH_BASELINE.md), with evidence under [evidence/gnucash](evidence/gnucash). A skipped native test must not be reported as a passing integration test.
 

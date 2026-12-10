@@ -4,7 +4,7 @@
 
 The selected baseline is the unchanged GnuCash 5.17 engine with SQL and native Python bindings. A completed build/test gate requires the evidence below; source acquisition or Python script syntax checks alone do not pass it.
 
-At this preparation checkpoint, the GnuCash 5.17 engine and Windows master source archives have been downloaded and verified. The documentation archive retry uses the corrected official release URL; its completion must be checked in the archive receipt. The dated MSYS2 base archive has been SHA256-verified, but extraction has not completed in the latest observed process output. Four synthetic child-environment checks pass. Native configuration, compilation, upstream tests, installation, and Python runtime import have not run. Consult evidence/gnucash/baseline-preparation.json, archive-prefetch.json, build-stages.json, and stage logs for the latest observed evidence. Aera must fail closed while the native runtime is unavailable.
+The dated MSYS2 bootstrap and all pinned source archives are verified. GnuCash 5.17 is extracted separately at `upstream/gnucash-5.17-baseline`; all 2,387 release entries pass the byte-for-byte archive check. Package provisioning and inventory completed and the lock was recorded. CMake configuration still fails during upstream Guile prefix discovery; direct UCRT Guile execution exits with Windows status `0xC0000409`. The full build, upstream tests, installation, binding import, and Aera native create/post/save/reopen round trip remain unverified. See `evidence/gnucash/build-stages.json` and the stage logs for the latest result. Aera must fail closed while the native runtime is unavailable.
 
 This is a library-only baseline. The Windows GUI, documentation outputs, online banking, and OFX integration are outside this first build configuration.
 
@@ -27,17 +27,17 @@ The acquisition script fully extracts the core GnuCash source. It retains comple
 
 ## Independent archive prefetch
 
-scripts/gnucash-prefetch-archives.py can retain the three selected source archives independently while portable-toolchain extraction is still running. It uses the separate P:\AI Projects\Aera\build\archive-prefetch-gnucash namespace and records evidence/gnucash/archive-prefetch.json. Each record includes the exact selected repository/ref/commit, archive URL, observed byte count and SHA256, a distinct published release hash where available, and an inventory of license/copyright/notice files inside the complete archive. It does not extract source files, execute upstream content, modify the acquisition runner, or mark a native build/test gate passed.
+scripts/gnucash-prefetch-archives.py can retain the three selected source archives independently while portable-toolchain extraction is still running. It uses the separate `D:\AI Projects\Aera\build\archive-prefetch-gnucash` namespace and records `evidence/gnucash/archive-prefetch.json`. Each record includes the exact selected repository/ref/commit, archive URL, observed byte count and SHA256, a distinct published release hash where available, and an inventory of license/copyright/notice files inside the complete archive. It does not extract source files, execute upstream content, modify the acquisition runner, or mark a native build/test gate passed.
 
 The prefetch is a separate cache, not a readiness marker for a build. Its observed download evidence can update the upstream manifest; the main acquisition workflow must still verify bytes and complete its own source staging.
 
 ## Toolchain and storage
 
-All source, downloaded archives, toolchains, package caches, staging, build products, runtime profiles, logs, and synthetic test files remain on P:. The new toolchain lives at P:\AeraToolchains\msys64 and the engine install prefix is P:\AeraToolchains\gnucash-5.17. Sources, downloads, staging, build outputs, runtime profiles, and evidence remain in the assigned project/worktree. No existing directory is relocated. Existing Windows Python, Git, and tar executables on C: may be invoked; no installer or global configuration change is part of this workflow.
+All source, downloaded archives, toolchains, package caches, staging, build products, runtime profiles, logs, and synthetic test files remain under `D:\AI Projects\Aera`. The portable toolchain is `D:\AI Projects\Aera\.runtime\toolchains\msys64`; the native install prefix is `D:\AI Projects\Aera\.runtime\toolchains\gnucash-5.17`. Existing Windows Python, Git, and tar executables on C: may be invoked; no installer or global configuration change is part of this workflow.
 
 The portable base is the dated MSYS2 2026-11-20 archive. Its fixed SHA256, verified from official GitHub release asset metadata, is bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a (42,463,788 bytes). Acquisition enforces that digest before extraction and records it in toolchain-bootstrap.json. The earlier exploratory moving nightly URL is not used by the production acquisition script.
 
-Windows tar/libarchive performs extraction into a P: staging directory before the complete root is renamed into place. Archive headers are inspected first; hardlink entries are materialized as duplicate files with their exact archived content because exFAT does not support Windows hardlinks. No os.link call is used. A symlink-bearing archive fails with the exact entry rather than silently changing its semantics. Existing source directories are not silently overwritten. Incomplete exploratory clones/staging are preserved for inspection.
+Windows tar/libarchive performs extraction into a D: staging directory before the complete root is renamed into place. Archive headers are inspected first; hardlink entries are materialized as duplicate files with their exact archived content because exFAT does not support Windows hardlinks. Package hard links are similarly materialized from the verified cached package archives. No os.link call is used. A symlink-bearing source archive fails with the exact entry rather than silently changing its semantics. Existing source directories are not silently overwritten; the pinned release uses the separate `gnucash-5.17-baseline` directory. Incomplete exploratory clones/staging are preserved for inspection.
 
 Local readiness markers live under the untracked build/acquisition-state directory. Tracked source and toolchain provenance files do not serve as proof that a fresh checkout has already extracted its dependencies.
 
@@ -47,9 +47,9 @@ The first dependency provisioning uses the rolling MSYS2 and official GnuCash de
 
 ## Filesystem and path qualification
 
-The observed P: volume is the local EXTREME SSD, formatted exFAT. It had approximately 424 GB free when inspected. New-path operations were unusually slow during the initial session. A read-only System-log query found no matching storage warning/error events during its three-hour window; it did not establish a cause for the latency. No disk repair, remount, format change, or drive mapping was attempted.
+The current D: workspace volume is formatted exFAT. The latest check showed approximately 89 GB free. Package installation and small-file extraction are unusually slow; the recorded package install took about 24 minutes. No disk repair or format change was attempted. The build runner now maps the workspace temporarily to an unused drive letter so upstream tools do not parse the `AI Projects` path as separate arguments; the mapping is removed automatically at process exit.
 
-MSYS2 recommends a short ASCII path on NTFS without spaces. The new toolchain and install prefix use short ASCII paths without spaces. The assigned source/build paths still contain spaces and the volume is exFAT, so compatibility must be demonstrated by actual initialization, configuration, compilation, and tests. Quoting is necessary but is not proof that every dependency supports this layout. The runner records the precise failed stage if an upstream tool rejects it.
+MSYS2 recommends a short ASCII path on NTFS without spaces. The toolchain and source paths still reside on exFAT, so compatibility must be demonstrated by actual initialization, configuration, compilation, and tests. The temporary drive alias removes path spaces but does not establish overall filesystem compatibility. The runner records the precise failed stage if an upstream tool rejects the layout.
 
 Every Bash/CMake argument is quoted. GNC_SHELL and MINGW64 are explicit because GnuCash 5.17 otherwise uses a compiler-path heuristic containing the literal string msys2. CMake is given the portable UCRT64 Python executable and Python3_FIND_REGISTRY=NEVER, avoiding selection of the unrelated installed Windows CPython through the registry.
 
@@ -59,8 +59,8 @@ The committed acquisition entrypoint is scripts/gnucash-prepare.py. It includes 
 
 Use the existing Python with -B so bytecode caches are not written to its installation.
 
-    Set-Location -LiteralPath 'P:\AI Projects\Aera'
-    $env:TEMP = 'P:\AI Projects\Aera\build\tmp'
+    Set-Location -LiteralPath 'D:\AI Projects\Aera'
+    $env:TEMP = 'D:\AI Projects\Aera\build\tmp'
     $env:TMP = $env:TEMP
     & 'C:\Users\Alex\AppData\Local\Programs\Python\Python313\python.exe' -B '.\scripts\gnucash-prepare.py'
     & 'C:\Users\Alex\AppData\Local\Programs\Python\Python313\python.exe' -B '.\scripts\gnucash-build-runner.py' --provision
@@ -69,7 +69,7 @@ The first build may use --wait while acquisition runs. For subsequent builds, om
 
 The build configures WITH_GNUCASH=OFF, WITH_PYTHON=ON, WITH_SQL=ON, WITH_AQBANKING=OFF, and WITH_OFX=OFF. Upstream sources are not patched.
 
-The runner initializes the extracted MSYS2 base once with an isolated portable profile. It constructs each child environment from an empty mapping, retaining only the Windows system-directory identity. PATH, COMSPEC, PATHEXT, the MSYS shell, and build settings are explicit. Host service credentials, arbitrary PATH entries, shell startup hooks, compiler overrides, Python/Guile module overrides, and GnuCash scrub/development flags are not inherited. Temporary, application-data, profile, Python, GnuCash, and XDG directories point to the confined P: runtime directory; HOME is not repurposed. Guile automatic compilation is disabled and GSettings uses memory.
+The runner initializes the extracted MSYS2 base once with an isolated portable profile. It constructs each child environment from an empty mapping, retaining only the Windows system-directory identity. PATH, COMSPEC, PATHEXT, the MSYS shell, and build settings are explicit. Host service credentials, arbitrary PATH entries, shell startup hooks, compiler overrides, Python/Guile module overrides, and GnuCash scrub/development flags are not inherited. Temporary, application-data, profile, Python, GnuCash, and XDG directories point to the confined D: runtime directory through the temporary drive alias. Guile automatic compilation is disabled and GSettings uses memory.
 
 The synthetic environment checks in scripts/gnucash-test-build-environment.py do not read or print host environment values, create files, or launch native tooling. Their inputs include fixed synthetic credential-shaped sentinels. These checks establish the process-environment boundary only; they do not establish GnuCash build or runtime compatibility.
 

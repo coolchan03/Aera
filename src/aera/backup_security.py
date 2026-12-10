@@ -157,8 +157,18 @@ class BackupRotator:
         self.directory.mkdir(parents=True, exist_ok=True)
 
     def list(self):
+        def created_ns(path):
+            try:
+                prefix, timestamp, suffix = path.name.split("-", 2)
+                if prefix != "aera" or not suffix.endswith(".backup"):
+                    raise ValueError
+                return int(timestamp)
+            except ValueError:
+                # Legacy or externally named files have no embedded timestamp.
+                return path.stat().st_mtime_ns
+
         return sorted(self.directory.glob("aera-*.backup"),
-                      key=lambda path: path.stat().st_mtime_ns, reverse=True)
+                      key=created_ns, reverse=True)
 
     def verify(self, password, context=b""):
         """Authenticate every retained backup and return newest-first paths."""

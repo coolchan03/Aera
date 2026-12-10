@@ -146,8 +146,12 @@ def main():
             if cached.exists():
                 archive = confined(cached)
         actual = download(url, archive, expected)
-        target, marker = confined(root / "upstream" / name), confined(evidence / (name + "-source.json"))
-        local_state = confined(state_dir / (name + ".json"))
+        # Keep the verified release archive isolated from any pre-existing
+        # upstream checkout or developer worktree named "gnucash".
+        source_dir = "gnucash-5.17-baseline" if name == "gnucash" else name
+        state_name = "gnucash-5.17-baseline" if name == "gnucash" else name
+        target, marker = confined(root / "upstream" / source_dir), confined(evidence / (name + "-source.json"))
+        local_state = confined(state_dir / (state_name + ".json"))
         if marker.exists():
             previous = json.loads(marker.read_text(encoding="utf-8"))
             if previous["revision"] != revision or previous["archive_sha256"] != actual:

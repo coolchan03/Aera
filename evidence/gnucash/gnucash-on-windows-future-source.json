@@ -1,0 +1,13 @@
+{
+  "name": "gnucash-on-windows-future",
+  "url": "https://github.com/Gnucash/gnucash-on-windows",
+  "revision": "45354b1233ee11847d3ddc1264bc05eebea324f8",
+  "ref": "future",
+  "archive_url": "https://codeload.github.com/Gnucash/gnucash-on-windows/zip/45354b1233ee11847d3ddc1264bc05eebea324f8",
+  "archive_sha256": "0812f860ca29d405a092d96f34cc95e52ef60ff38a08af1217ffae01c5e40645",
+  "archive_path": "D:\\AI Projects\\Aera\\upstream\\gnucash-on-windows-future\\gnucash-on-windows-future-45354b1233ee11847d3ddc1264bc05eebea324f8.zip",
+  "path": "D:\\AI Projects\\Aera\\upstream\\gnucash-on-windows-future",
+  "source_form": "commit",
+  "extraction": "archive_only",
+  "license_review": "tracked separately in upstream audit"
+}

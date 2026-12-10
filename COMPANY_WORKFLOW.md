@@ -20,13 +20,13 @@ Company rename, migrations, a desktop interface, multiuser authorization, automa
 
 Use the pinned GnuCash **5.17** build from commit **0e302675fff4bf6dccf62ba876c7d306b7152d0e**, with Python bindings enabled. The parent service can run in ordinary Python 3.11+, but native workers must use the interpreter compatible with the compiled bindings:
 
-    P:\AeraToolchains\msys64\ucrt64\bin\python.exe
+    D:\AI Projects\Aera\.runtime\toolchains\msys64\ucrt64\bin\python.exe
 
 Set these environment variables before invoking the launcher:
 
-    $env:AERA_GNUCASH_PYTHON = 'P:\AeraToolchains\msys64\ucrt64\bin\python.exe'
-    $env:AERA_GNUCASH_MODULE_PATH = '<P: directory containing the installed gnucash package>'
-    $env:AERA_GNUCASH_DLL_PATH = 'P:\AeraToolchains\gnucash-5.17\bin'
+    $env:AERA_GNUCASH_PYTHON = 'D:\AI Projects\Aera\.runtime\toolchains\msys64\ucrt64\bin\python.exe'
+    $env:AERA_GNUCASH_MODULE_PATH = '<D: directory containing the installed gnucash package>'
+    $env:AERA_GNUCASH_DLL_PATH = 'D:\AI Projects\Aera\.runtime\toolchains\gnucash-5.17\bin'
 
 Module and DLL path lists use the Windows semicolon separator. Explicit --gnucash-python, --module-path, --dll-path, and --stage-root arguments are also available before the subcommand. Configure the actual installed paths; this workflow does not install or download a runtime.
 
@@ -39,10 +39,10 @@ Missing interpreter, missing bindings, an unsupported version, or a different/di
 From this worktree:
 
     .\scripts\aera.ps1 templates
-    .\scripts\aera.ps1 create 'P:\AI Projects\Aera\synthetic\Example.aera' --name 'Synthetic Example' --template business
-    .\scripts\aera.ps1 list 'P:\AI Projects\Aera\synthetic'
-    .\scripts\aera.ps1 info 'P:\AI Projects\Aera\synthetic\Example.aera'
-    .\scripts\aera.ps1 info 'P:\AI Projects\Aera\synthetic\Example.aera' --native
+    .\scripts\aera.ps1 create 'D:\AI Projects\Aera\synthetic\Example.aera' --name 'Synthetic Example' --template business
+    .\scripts\aera.ps1 list 'D:\AI Projects\Aera\synthetic'
+    .\scripts\aera.ps1 info 'D:\AI Projects\Aera\synthetic\Example.aera'
+    .\scripts\aera.ps1 info 'D:\AI Projects\Aera\synthetic\Example.aera' --native
 
 Create the destination directory explicitly before company creation. Native inspection returns account GUIDs, names, codes, types, and exact native balances as numerator/denominator pairs.
 
@@ -60,19 +60,19 @@ Posting JSON uses decimal strings and existing native account GUIDs:
       ]
     }
 
-Persist the JSON under P: and validate before approving:
+Persist the JSON under D: and validate before approving:
 
-    .\scripts\aera.ps1 validate 'P:\AI Projects\Aera\synthetic\Example.aera' 'P:\AI Projects\Aera\synthetic\posting.json'
-    .\scripts\aera.ps1 post 'P:\AI Projects\Aera\synthetic\Example.aera' 'P:\AI Projects\Aera\synthetic\posting.json' --expected-generation 0 --actor synthetic-reviewer --approve
+    .\scripts\aera.ps1 validate 'D:\AI Projects\Aera\synthetic\Example.aera' 'D:\AI Projects\Aera\synthetic\posting.json'
+    .\scripts\aera.ps1 post 'D:\AI Projects\Aera\synthetic\Example.aera' 'D:\AI Projects\Aera\synthetic\posting.json' --expected-generation 0 --actor synthetic-reviewer --approve
 
 Reuse the same command ID and exact request when retrying. Reusing an ID for changed content conflicts. A stale new command must be reloaded and reviewed against the current generation.
 
 Drafts accept incomplete form JSON; a posted draft must contain a complete posting command:
 
-    .\scripts\aera.ps1 draft-save 'P:\AI Projects\Aera\synthetic\Example.aera' receipt-draft 'P:\AI Projects\Aera\synthetic\posting.json' --expected-revision 0
-    .\scripts\aera.ps1 draft-show 'P:\AI Projects\Aera\synthetic\Example.aera' receipt-draft
-    .\scripts\aera.ps1 post 'P:\AI Projects\Aera\synthetic\Example.aera' 'P:\AI Projects\Aera\synthetic\posting.json' --expected-generation 0 --actor synthetic-reviewer --approve --draft-id receipt-draft --draft-revision 1
-    .\scripts\aera.ps1 close-period 'P:\AI Projects\Aera\synthetic\Example.aera' 2026-11-30 --expected-generation 1 --actor synthetic-reviewer --approve
+    .\scripts\aera.ps1 draft-save 'D:\AI Projects\Aera\synthetic\Example.aera' receipt-draft 'D:\AI Projects\Aera\synthetic\posting.json' --expected-revision 0
+    .\scripts\aera.ps1 draft-show 'D:\AI Projects\Aera\synthetic\Example.aera' receipt-draft
+    .\scripts\aera.ps1 post 'D:\AI Projects\Aera\synthetic\Example.aera' 'D:\AI Projects\Aera\synthetic\posting.json' --expected-generation 0 --actor synthetic-reviewer --approve --draft-id receipt-draft --draft-revision 1
+    .\scripts\aera.ps1 close-period 'D:\AI Projects\Aera\synthetic\Example.aera' 2026-11-30 --expected-generation 1 --actor synthetic-reviewer --approve
 
 The next draft save supplies its current revision. After posting consumes a draft, use a new draft ID for a new form; consumed IDs are retired. Period closing advances the company generation without altering native bytes. Reopening a period requires a future controlled workflow.
 
@@ -80,9 +80,9 @@ The next draft save supplies its current revision. After posting consumes a draf
 
 Use the draft list after restarting to find work without remembering its ID:
 
-    .\scripts\aera.ps1 draft-list 'P:\AI Projects\Aera\synthetic\Example.aera'
-    .\scripts\aera.ps1 draft-list 'P:\AI Projects\Aera\synthetic\Example.aera' --limit 50 --offset 50
-    .\scripts\aera.ps1 draft-show 'P:\AI Projects\Aera\synthetic\Example.aera' '<draft_id from draft-list>'
+    .\scripts\aera.ps1 draft-list 'D:\AI Projects\Aera\synthetic\Example.aera'
+    .\scripts\aera.ps1 draft-list 'D:\AI Projects\Aera\synthetic\Example.aera' --limit 50 --offset 50
+    .\scripts\aera.ps1 draft-show 'D:\AI Projects\Aera\synthetic\Example.aera' '<draft_id from draft-list>'
 
 Replace the placeholder with an ID returned by draft-list. The list is empty
 when no saved drafts remain, including after all drafts have been posted.

@@ -17,8 +17,9 @@ runtime_directories = namespace["RUNTIME_DIRECTORIES"]
 @unittest.skipUnless(os.name == "nt", "The baseline runner targets native Windows")
 class BuildEnvironmentTests(unittest.TestCase):
     def setUp(self):
-        self.msys = Path(r"P:\AeraToolchains\msys64")
-        self.runtime = Path(r"P:\AI Projects\Aera\build\gnucash-runtime-user")
+        self.root = Path(r"D:\AI Projects\Aera")
+        self.msys = self.root / ".runtime/toolchains/msys64"
+        self.runtime = self.root / "build/gnucash-runtime-user"
 
     def test_only_windows_identity_is_inherited(self):
         parent = {
@@ -41,7 +42,8 @@ class BuildEnvironmentTests(unittest.TestCase):
         original = dict(parent)
         child = build_environment(self.msys, self.runtime, parent)
         forbidden = set(parent) - {"SystemRoot", "WINDIR", "PATH", "GSETTINGS_BACKEND"}
-        self.assertTrue(not (set(child) & forbidden), "Host-only names reached the child")
+        self.assertTrue(all(child.get(key) != parent[key] for key in forbidden),
+                        "A host-only value reached the child unchanged")
         self.assertTrue(parent == original, "Parent environment was changed")
         self.assertTrue(child["SYSTEMROOT"] == r"C:\Windows", "Windows identity differs")
         self.assertTrue(child["WINDIR"] == r"C:\Windows", "Windows identities are inconsistent")
@@ -61,20 +63,33 @@ class BuildEnvironmentTests(unittest.TestCase):
         self.assertTrue(child["GNC_SHELL"] == str(self.msys / "usr/bin/bash.exe"),
                         "Build shell is outside the explicit toolchain")
 
-    def test_all_writable_runtime_paths_are_explicitly_on_p(self):
+    def test_all_writable_runtime_paths_are_explicitly_on_the_workspace(self):
         child = build_environment(self.msys, self.runtime, {"windir": r"C:\Windows"})
         for key, suffix in runtime_directories.items():
             self.assertTrue(child[key] == str(self.runtime / suffix),
                             "A runtime directory differs from the explicit P path")
-        self.assertTrue(child["HOMEDRIVE"] == "P:", "Profile drive differs")
+        self.assertTrue(child["HOMEDRIVE"] == "D:", "Profile drive differs")
         self.assertTrue(child["HOMEPATH"] == str(self.runtime / "profile")[2:],
                         "Profile path differs")
-        self.assertTrue("HOME" not in child, "HOME was repurposed")
+        self.assertTrue(child["HOME"] == "/d/AI Projects/Aera/build/gnucash-runtime-user/profile",
+                        "MSYS home is outside the isolated runtime")
         self.assertTrue(child["PYTHONDONTWRITEBYTECODE"] == "1", "Bytecode writes enabled")
         self.assertTrue(child["PYTHONNOUSERSITE"] == "1", "User site packages enabled")
         self.assertTrue(child["PYTHONUTF8"] == "1", "UTF-8 mode differs")
         self.assertTrue(child["GUILE_AUTO_COMPILE"] == "0", "Guile cache writes enabled")
         self.assertTrue(child["GSETTINGS_BACKEND"] == "memory", "Persistent preferences enabled")
+
+    def test_alias_removes_workspace_spaces_from_msys_paths(self):
+        alias = Path("R:/")
+        child = build_environment(self.msys, self.runtime,
+                                  {"SYSTEMROOT": r"C:\Windows"}, alias, self.root)
+        self.assertTrue(child["PATH"].split(os.pathsep)[:2] == [
+            r"R:\.runtime\toolchains\msys64\ucrt64\bin",
+            r"R:\.runtime\toolchains\msys64\usr\bin"], "Toolchain PATH retained spaces")
+        self.assertTrue(child["TEMP"] == r"R:\build\gnucash-runtime-user\tmp",
+                        "Temporary path bypasses the workspace alias")
+        self.assertTrue(child["HOME"] == "/r/build/gnucash-runtime-user/profile",
+                        "MSYS home bypasses the workspace alias")
 
     def test_missing_or_relative_windows_identity_fails_closed(self):
         for parent in ({}, {"SYSTEMROOT": "relative"}):

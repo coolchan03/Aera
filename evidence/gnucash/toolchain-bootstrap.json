@@ -1,0 +1,9 @@
+{
+  "name": "msys2-base",
+  "release": "2026-11-20",
+  "url": "https://github.com/msys2/msys2-installer/releases/download/2026-11-20/msys2-base-x86_64-20261120.tar.xz",
+  "sha256": "bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a",
+  "archive_path": "D:\\AI Projects\\Aera\\build\\downloads\\msys2-base-x86_64-20261120.tar.xz",
+  "path": "D:\\AI Projects\\Aera\\.runtime\\toolchains\\msys64",
+  "digest_source": "https://api.github.com/repos/msys2/msys2-installer/releases/tags/2026-11-20"
+}

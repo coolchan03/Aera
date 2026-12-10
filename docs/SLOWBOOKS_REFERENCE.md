@@ -14,8 +14,12 @@ The project checkpoint records SlowBooks Pro 2026 v2.32.0 at commit
 `9b7ae33a87ba53f60f84426cc2724f3b99b56637` and an eight-patch candidate. Its
 recorded source-suite results are historical and include failures; they do
 not establish that the candidate passed adoption acceptance. The current
-product foundation therefore remains unresolved between the separate
-SlowBooks candidate and this GnuCash-based branch.
+engineering foundation decision is to continue with GnuCash as this checkout's
+sole ledger engine and use SlowBooks for feature and workflow parity. The
+separate candidate is not integrated. This follows the existing Aera adapter
+and avoids incorporating source whose license terms restrict paid products;
+whole-product distribution rights for GnuCash and other bundled components
+remain a separate release gate.
 
 The [SlowBooks README](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026)
 describes the project as an independent, from-scratch implementation inspired
@@ -54,13 +58,11 @@ For each requested capability:
 5. Revisit this review when upstream behavior or licensing changes. A feature
    comparison is not proof of financial correctness or legal clearance.
 
-## Architecture decision status
+## Architecture decision
 
 This checkout's architecture specifies GnuCash as its sole ledger engine.
-Separately, `CODEX_PLAN.md` and `CODEX_PROGRESS.md` in the foundation worktree
-record the user-authorized SlowBooks foundation evaluation. That work calls
-for checking its unchanged baseline and candidate, exercising company
-creation/post/save/reopen, mapping accounting invariants, and resolving its
-license limits before adoption. Until those gates are closed, do not describe
-the GnuCash checkout and SlowBooks candidate as one integrated runtime or
-claim either foundation has completed the overall product requirements.
+The separate SlowBooks candidate remains useful for feature discovery and
+workflow comparison; its code, templates and assets are not integrated. The
+GnuCash native binding and create/post/save/reopen acceptance gates are still
+open, so this foundation choice does not mean the ledger integration or
+product is complete.

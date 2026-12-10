@@ -1,0 +1,40 @@
+{
+  "workspace-alias": {
+    "drive": "Z:\\",
+    "target": "D:\\AI Projects\\Aera"
+  },
+  "06-package-inventory": {
+    "command": [
+      "D:\\AI Projects\\Aera\\.runtime\\toolchains\\msys64\\usr\\bin\\bash.exe",
+      "--noprofile",
+      "--norc",
+      "-c",
+      "export PATH=/ucrt64/bin:/usr/bin; export MINGW_PREFIX=/ucrt64; export HOME=/z/build/gnucash-runtime-user/profile; pacman -Q"
+    ],
+    "exit_code": 0,
+    "duration_seconds": 1.096
+  },
+  "source-before": {
+    "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+    "archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+    "entries_verified": 2387,
+    "symlinks": 0
+  },
+  "07-configure": {
+    "command": [
+      "D:\\AI Projects\\Aera\\.runtime\\toolchains\\msys64\\usr\\bin\\bash.exe",
+      "--noprofile",
+      "--norc",
+      "-c",
+      "export PATH=/ucrt64/bin:/usr/bin; export MINGW_PREFIX=/ucrt64; export HOME=/z/build/gnucash-runtime-user/profile; cmake -S 'Z:\\upstream\\gnucash-5.17-baseline' -B 'Z:\\build\\gnucash-5.17-ucrt64' -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWITH_GNUCASH=OFF -DWITH_PYTHON=ON -DWITH_SQL=ON -DWITH_AQBANKING=OFF -DWITH_OFX=OFF -DMINGW64=ON -DCMAKE_C_FLAGS=-fno-use-linker-plugin -DCMAKE_CXX_FLAGS=-fno-use-linker-plugin -DPython3_FIND_REGISTRY=NEVER '-DPython3_EXECUTABLE=Z:\\.runtime\\toolchains\\msys64\\ucrt64\\bin\\python.exe' -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF '-DCMAKE_INSTALL_PREFIX=Z:\\.runtime\\toolchains\\gnucash-5.17'"
+    ],
+    "exit_code": 1,
+    "duration_seconds": 15.66
+  },
+  "source-after": {
+    "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+    "archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+    "entries_verified": 2387,
+    "symlinks": 0
+  }
+}

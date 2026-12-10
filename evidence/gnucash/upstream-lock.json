@@ -1,0 +1,57 @@
+{
+  "repositories": [
+    {
+      "name": "gnucash-docs",
+      "url": "https://github.com/Gnucash/gnucash-docs",
+      "revision": "6627658b6b47bef1e4e89afe2e2cb3af9db938cd",
+      "ref": "5.17",
+      "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-docs-5.17.tar.gz",
+      "archive_sha256": "b02c3abb7e24379ad414c43257f45e7f54b527a3862ff896d03ee1ce02633699",
+      "archive_path": "D:\\AI Projects\\Aera\\upstream\\gnucash-docs\\gnucash-docs-6627658b6b47bef1e4e89afe2e2cb3af9db938cd.tar.gz",
+      "path": "D:\\AI Projects\\Aera\\upstream\\gnucash-docs",
+      "source_form": "release",
+      "extraction": "archive_only",
+      "license_review": "tracked separately in upstream audit"
+    },
+    {
+      "name": "gnucash-on-windows-future",
+      "url": "https://github.com/Gnucash/gnucash-on-windows",
+      "revision": "45354b1233ee11847d3ddc1264bc05eebea324f8",
+      "ref": "future",
+      "archive_url": "https://codeload.github.com/Gnucash/gnucash-on-windows/zip/45354b1233ee11847d3ddc1264bc05eebea324f8",
+      "archive_sha256": "0812f860ca29d405a092d96f34cc95e52ef60ff38a08af1217ffae01c5e40645",
+      "archive_path": "D:\\AI Projects\\Aera\\upstream\\gnucash-on-windows-future\\gnucash-on-windows-future-45354b1233ee11847d3ddc1264bc05eebea324f8.zip",
+      "path": "D:\\AI Projects\\Aera\\upstream\\gnucash-on-windows-future",
+      "source_form": "commit",
+      "extraction": "archive_only",
+      "license_review": "tracked separately in upstream audit"
+    },
+    {
+      "name": "gnucash-on-windows",
+      "url": "https://github.com/Gnucash/gnucash-on-windows",
+      "revision": "9e7588894098355f432eac05e3aa8ea13df4d467",
+      "ref": "master",
+      "archive_url": "https://codeload.github.com/Gnucash/gnucash-on-windows/zip/9e7588894098355f432eac05e3aa8ea13df4d467",
+      "archive_sha256": "65bc8a506372c57efaa125b8f7886ae9d8091f40fba5b20a5d12cf2e84bbdc28",
+      "archive_path": "D:\\AI Projects\\Aera\\upstream\\gnucash-on-windows\\gnucash-on-windows-9e7588894098355f432eac05e3aa8ea13df4d467.zip",
+      "path": "D:\\AI Projects\\Aera\\upstream\\gnucash-on-windows",
+      "source_form": "commit",
+      "extraction": "archive_only",
+      "license_review": "tracked separately in upstream audit"
+    },
+    {
+      "name": "gnucash",
+      "url": "https://github.com/Gnucash/gnucash",
+      "revision": "0e302675fff4bf6dccf62ba876c7d306b7152d0e",
+      "ref": "5.17",
+      "archive_url": "https://github.com/Gnucash/gnucash/releases/download/5.17/gnucash-5.17.tar.gz",
+      "archive_sha256": "bb5a2196a6ac3a3947ad2213d3e60678a8823dd93acb9ca96b41e20168c56052",
+      "archive_path": "D:\\AI Projects\\Aera\\build\\downloads\\gnucash-0e302675fff4bf6dccf62ba876c7d306b7152d0e.tar.gz",
+      "path": "D:\\AI Projects\\Aera\\upstream\\gnucash-5.17-baseline",
+      "source_form": "release",
+      "extraction": "full",
+      "license_review": "tracked separately in upstream audit"
+    }
+  ],
+  "acquisition_status": "complete"
+}

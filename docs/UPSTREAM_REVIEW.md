@@ -4,7 +4,7 @@
 
 This review covers the 18 supplemental repositories in [upstream-lock.json](../evidence/upstream/upstream-lock.json). GnuCash core, its Windows build project, and its documentation are covered by the separate baseline review. The lock records exact commits, source URLs, archive SHA256 values, detected license/notice files, and acquisition status. The snapshot-result.json and verify-result.json files are the authoritative acquisition and integrity results. A downloaded candidate is not evidence of a successful build or production suitability.
 
-Complete source ZIPs remain isolated under P:\AI Projects\Aera\upstream\archives. Root license/notice texts are retained in evidence/upstream/licenses. Nested texts remain byte-for-byte in the archives, with detected notice files individually hashed. This inventory does not claim that every source header, dependency grant, trademark, or model license has been cleared. Source ZIPs do not obtain submodule contents or external Git LFS payloads; recorded metadata must be resolved before using those components.
+Complete source ZIPs remain isolated under D:\AI Projects\Aera\upstream\archives. Root license/notice texts are retained in evidence/upstream/licenses. Nested texts remain byte-for-byte in the archives, with detected notice files individually hashed. This inventory does not claim that every source header, dependency grant, trademark, or model license has been cleared. Source ZIPs do not obtain submodule contents or external Git LFS payloads; recorded metadata must be resolved before using those components.
 
 ## Integration decision
 
@@ -33,7 +33,7 @@ Top-level declarations are starting points for review. Bundled components, depen
 | nextlevelbuilder/ui-ux-pro-max-skill | MIT | Project-local development tool, with attribution/hashes and successful generator execution. Reviewed Aera overrides address unsuitable catalog output. |
 | morluto/rea | MIT for its own code; third-party terms | Source-only evaluation; see [REA_REVIEW.md](REA_REVIEW.md). No runtime or analysis provider installed or executed. |
 | PaddlePaddle/PaddleOCR | Apache-2.0 | Isolated OCR candidate. Dependencies, model weights, language assets, and their specific terms remain unselected. |
-| ollama/ollama | MIT for server source | Isolated local AI candidate. Model licenses are separate; no service/models installed. Future model/cache locations must remain on P:. |
+| ollama/ollama | MIT for server source | Isolated local AI candidate. Model licenses are separate; no service/models installed. Future model/cache locations must remain under D:\AI Projects\Aera. |
 | openclaw/openclaw | MIT for project source | Isolated agent candidate. Use permission-scoped operations; model output cannot authorize posting or override validation. |
 | modelcontextprotocol/python-sdk | MIT | Isolated transport candidate. Protocol compatibility does not provide authentication, audit, permissions, or financial approval. |
 
@@ -41,15 +41,15 @@ The source repository URL and immutable commit URL for every row are in the lock
 
 ## Reproduce and verify
 
-Run from a P: checkout, with PYTHONDONTWRITEBYTECODE=1 and TEMP/TMP directed to the project's P: temporary directory. No global Git configuration or software installation is required.
+Run from a D: checkout, with PYTHONDONTWRITEBYTECODE=1 and TEMP/TMP directed to the project's D: temporary directory. No global Git configuration or software installation is required.
 
-    python scripts/upstream_sources.py snapshot --manifest UPSTREAM_MANIFEST.json --source-root "P:\AI Projects\Aera\upstream" --lock evidence/upstream/upstream-lock.json
-    python scripts/upstream_sources.py fetch --source-root "P:\AI Projects\Aera\upstream" --lock evidence/upstream/upstream-lock.json
-    python scripts/upstream_sources.py verify --source-root "P:\AI Projects\Aera\upstream" --lock evidence/upstream/upstream-lock.json
+    python scripts/upstream_sources.py snapshot --manifest UPSTREAM_MANIFEST.json --source-root "D:\AI Projects\Aera\upstream" --lock evidence/upstream/upstream-lock.json
+    python scripts/upstream_sources.py fetch --source-root "D:\AI Projects\Aera\upstream" --lock evidence/upstream/upstream-lock.json
+    python scripts/upstream_sources.py verify --source-root "D:\AI Projects\Aera\upstream" --lock evidence/upstream/upstream-lock.json
 
 Snapshot explicitly creates missing pins; existing pins are reused. Fetch reconstructs missing exact-revision archives and rejects hash mismatches. Verify checks identity, archive hashes, notice inventories, and retained root texts. Incomplete or duplicated expected repository sets must fail.
 
-The helper rejects non-P: outputs and unsafe member paths. It does not execute downloaded source or install dependencies. The source-acquisition tests exercise tampering, path escape, identity mismatch, lock completeness, symlinks, and submodule disclosure without network access. Git attributes preserve hashed source/notice bytes across Windows line-ending settings.
+The helper rejects non-D: outputs and unsafe member paths. It does not execute downloaded source or install dependencies. The source-acquisition tests exercise tampering, path escape, identity mismatch, lock completeness, symlinks, and submodule disclosure without network access. Git attributes preserve hashed source/notice bytes across Windows line-ending settings.
 
 ## Before further reuse
 
