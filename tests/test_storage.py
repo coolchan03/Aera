@@ -2,7 +2,10 @@ from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
+import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import date
@@ -63,7 +66,6 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.store.read().metadata["name"], "Synthetic company")
 
     def test_creation_never_overwrites_existing_company(self):
-        before = self.path.read_bytes()
         with self.assertRaises(FileExistsError):
             CompanyStore.create(self.path, META, b"replacement")
         self.assertEqual(self.path.read_bytes(), before)
@@ -197,6 +199,73 @@ class StorageTests(unittest.TestCase):
         self.publish(draft_id="entry-1", draft_revision=1)
         self.assertIsNone(self.store.get_draft("entry-1"))
         self.assertEqual(self.store.read().generation, 1)
+
+    def test_draft_publication_commits_ledger_audit_receipt_and_consumption_together(self):
+        self.store.save_draft("atomic-entry", {"command_id": COMMAND}, 0)
+        receipt = self.publish(draft_id="atomic-entry", draft_revision=1)
+        snapshot = CompanyStore(self.path).read()
+        audit = CompanyStore(self.path).audit_events()
+        self.assertEqual(snapshot.generation, 1)
+        self.assertEqual(snapshot.native_payload, b"opaque native fixture v2")
+        self.assertIsNone(CompanyStore(self.path).get_draft("atomic-entry"))
+        self.assertEqual(audit[-1]["action"], "journal.posted")
+        self.assertEqual(json.loads(audit[-1]["details"])["command_id"], COMMAND)
+        self.assertEqual(CompanyStore(self.path).get_receipt(COMMAND, HASH), receipt)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM retired_draft_ids WHERE draft_id=?",
+                                        ("atomic-entry",)).fetchone()[0], 1)
+
+    def test_forced_exit_mid_publish_recovers_complete_old_or_new_revision(self):
+        draft_id = "interrupted-publication"
+        self.store.save_draft(draft_id, {"command_id": COMMAND}, 0)
+        script = '''
+import contextlib
+import os
+import sys
+from datetime import date
+from aera.storage import CompanyStore
+
+store = CompanyStore(sys.argv[1])
+@contextlib.contextmanager
+def interrupted_write():
+    with store._connection(write=True) as connection:
+        yield connection
+        os._exit(29)
+
+store._write = interrupted_write
+store.publish(expected_generation=0, command_id=sys.argv[2], request_hash=sys.argv[3],
+              native_payload=b"candidate payload", native_transaction_id=sys.argv[4],
+              actor="synthetic-test", posted_on=date(2026, 11, 30),
+              draft_id=sys.argv[5], draft_revision=1)
+'''
+        command_id = "44444444-4444-4444-8444-444444444444"
+        transaction_id = "55555555-5555-4555-8555-555555555555"
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
+        result = subprocess.run([sys.executable, "-c", script, str(self.path), command_id,
+                                 HASH, transaction_id, draft_id], env=environment,
+                                capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 29, result.stderr.decode("utf-8", "replace"))
+        reopened = CompanyStore(self.path)
+        snapshot = reopened.read()
+        draft = reopened.get_draft(draft_id)
+        receipt = reopened.get_receipt(command_id, HASH)
+        events = reopened.audit_events()
+        if snapshot.generation == 0:
+            self.assertEqual(snapshot.native_payload, b"opaque native fixture v1")
+            self.assertEqual(draft["revision"], 1)
+            self.assertEqual(events, [])
+            self.assertIsNone(receipt)
+        else:
+            self.assertEqual(snapshot.generation, 1)
+            self.assertEqual(snapshot.native_payload, b"candidate payload")
+            self.assertIsNone(draft)
+            self.assertEqual([event["action"] for event in events],
+                             ["company.created", "journal.posted"])
+            self.assertIsNotNone(receipt)
+            with closing(sqlite3.connect(self.path)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM retired_draft_ids WHERE draft_id=?",
+                                            (draft_id,)).fetchone()[0], 1)
 
     def test_stale_draft_prevents_publication(self):
         self.store.save_draft("entry-1", {"description": "changed"}, 0)
