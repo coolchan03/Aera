@@ -193,6 +193,16 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn("材料", sheet)
         self.assertIn("&lt;script&gt;&amp;", sheet)
 
+    def test_pdf_uses_winansi_for_common_western_european_text(self):
+        report = ReportEngine().build(
+            (SourcePosting("Café & Crème", "ASSET", "12.34", date(2026, 1, 1),
+                           "naïve résumé", "cash"),),
+            basis="cash", generation=5, book_hash="c" * 64)
+        output = export_pdf(report)
+        self.assertIn(b"/Encoding /WinAnsiEncoding", output)
+        self.assertIn(b"Caf\xe9 & Cr\xe8me 12.34", output)
+        self.assertIn(b"na\xefve r\xe9sum\xe9", output)
+
 
 if __name__ == "__main__":
     unittest.main()
