@@ -1,5 +1,23 @@
 # Progress
 
+## 2026-12-10 reversal previews and reconciliation impact
+
+Added ledger-derived reversal preparation: a source transaction is located by
+native identity, each exact rational split is inverted, and the resulting
+journal is checked against the current chart and closed-through date. Reversal
+command IDs are stable by company, source transaction and date. Reconciliation
+books now report all completed or open statements that match the source, with
+account, date, status and amount; the preview flags those statements for review
+before posting. A synthetic service workflow independently verified the $125.25
+source, opposite $125.25 reversal, $120.00 replacement and $135.25 reconciled
+statement total. Reversal and replacement use the existing separate approved
+posting boundary; they are not an atomic two-entry operation. Full test discovery
+passes **856 tests, 12 skipped**. The real GnuCash native integration remains
+unavailable and is not claimed. M09.02 is accepted based on synthetic service
+workflow evidence (`5a70586`). The same commit fixes CLI staging fallback when
+child processes have no user-profile variables and hardens EFS invalid-attribute
+detection; the complete suite caught and verified the fallback repair.
+
 ## 2026-12-10 encrypted native worker staging
 
 Native GnuCash worker staging now defaults under `%LOCALAPPDATA%\Aera\native`
