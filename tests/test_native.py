@@ -247,6 +247,35 @@ class NativeIntegrationTests(unittest.TestCase):
                 balance = reopened.details["balances"][account_id]
                 self.assertEqual(balance["num"] * 100, cents * balance["denom"], account_id)
             self.assertEqual(len(reopened.details["transactions"]), 4)
+
+    def test_estimate_and_purchase_order_leave_native_journal_unchanged(self):
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-nonposting-docs-", dir=runtime) as folder:
+            root = Path(folder)
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), root / "stage")
+            service = CompanyService(engine)
+            company = root / "nonposting.aera"
+            service.create(company, name="Synthetic nonposting documents")
+            before, before_native = service.inspect(company)
+            store = SQLiteArApStore(root / "subledger.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("estimate", "EST-NATIVE", "customer-1", "125.00",
+                                 source_id="estimate-native-source")
+            book.create_document("purchase_order", "PO-NATIVE", "vendor-1", "80.00",
+                                 source_id="po-native-source")
+            after, after_native = service.inspect(company)
+            reopened = ArApBook.open(store)
+            self.assertEqual(after.generation, before.generation)
+            self.assertEqual(after.native_payload, before.native_payload)
+            self.assertEqual(after_native.details["transactions"],
+                             before_native.details["transactions"])
+            self.assertEqual(after_native.details["balances"],
+                             before_native.details["balances"])
+            self.assertEqual(reopened.document_snapshot("EST-NATIVE").balance, "125.00")
+            self.assertEqual(reopened.document_snapshot("PO-NATIVE").balance, "80.00")
+            self.assertFalse(reopened.document_snapshot("EST-NATIVE").posting_required)
+            self.assertFalse(reopened.document_snapshot("PO-NATIVE").posting_required)
     def test_incomplete_draft_survives_forced_exit_without_changing_native_balances(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         with tempfile.TemporaryDirectory(prefix="native-draft-recovery-", dir=runtime) as folder:
