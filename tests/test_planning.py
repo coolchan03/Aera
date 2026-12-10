@@ -14,6 +14,59 @@ from aera.time_tracking import TimeEntryBook
 
 
 class PlanningTests(unittest.TestCase):
+    def test_durable_overhead_book_reopens_evidence_drivers_allocation_and_reversal(self):
+        from aera.planning import SQLiteOverheadAllocationStore
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "overhead.sqlite"
+            store = SQLiteOverheadAllocationStore(path)
+            book = OverheadAllocationBook(store=store, book_id="company-1", create=True)
+            book.define_pool("rent", "Shop rent", "100.00", "rent-invoice")
+            book.record_driver_observation(
+                observation_id="hours-a", pool_id="rent", driver="labor_hours",
+                target_id="job-a", quantity="3", occurred_on=date(2026, 1, 10),
+                source_id="time-a", reviewed_by="manager")
+            book.record_driver_observation(
+                observation_id="hours-b", pool_id="rent", driver="labor_hours",
+                target_id="job-b", quantity="1", occurred_on=date(2026, 1, 11),
+                source_id="time-b", reviewed_by="manager")
+            book.define_driver_from_observations(
+                "rent", "labor_hours", period_start=date(2026, 1, 1),
+                period_end=date(2026, 1, 31), source_id="reviewed-hours")
+            book.allocate("rent", period_start=date(2026, 1, 1),
+                          period_end=date(2026, 1, 31), run_id="allocation-1",
+                          targets={"job-a": "hours", "job-b": "hours"})
+            book.reverse("allocation-1", "reversal-1", "reversal-review")
+
+            reopened = OverheadAllocationBook(
+                store=SQLiteOverheadAllocationStore(path), book_id="company-1")
+            self.assertEqual(len(reopened.allocations), 2)
+            self.assertEqual(reopened.allocations[0].allocations,
+                             {"job-a": "75.00", "job-b": "25.00"})
+            self.assertEqual(reopened.allocations[1].reverses_run_id, "allocation-1")
+            self.assertTrue(reopened.posting_command(
+                "allocation-1", company_id="company-1", currency="USD",
+                pool_account_id="overhead", target_account_ids={
+                    "job-a": "job-expense-a", "job-b": "job-expense-b"}).splits[0].memo.startswith(
+                        "Overhead pool rent; allocation run allocation-1"))
+
+    def test_durable_overhead_book_rejects_stale_writer_and_keeps_memory_consistent(self):
+        from aera.planning import SQLiteOverheadAllocationStore
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "overhead.sqlite"
+            first = OverheadAllocationBook(
+                store=SQLiteOverheadAllocationStore(path), book_id="company-1", create=True)
+            stale = OverheadAllocationBook(
+                store=SQLiteOverheadAllocationStore(path), book_id="company-1")
+            first.define_pool("rent", "Rent", "100.00", "rent-source")
+            with self.assertRaises(PlanningError):
+                stale.define_pool("utilities", "Utilities", "25.00", "utility-source")
+            self.assertEqual(stale._pools, {})
+            reopened = OverheadAllocationBook(
+                store=SQLiteOverheadAllocationStore(path), book_id="company-1")
+            self.assertEqual(tuple(reopened._pools), ("rent",))
+
     def test_durable_planning_book_reopens_entries_benchmarks_and_goal_revisions(self):
         from aera.planning import SQLitePlanningStore
 

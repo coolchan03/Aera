@@ -80,6 +80,23 @@ class SQLitePlanningStore:
             raise PlanningError("Planning snapshot could not be saved.") from error
 
 
+class SQLiteOverheadAllocationStore:
+    """Company-scoped durable snapshots for overhead allocation workpapers."""
+
+    def __init__(self, path):
+        self._store = SQLitePlanningStore(path)
+
+    @staticmethod
+    def _key(book_id):
+        return "overhead:" + book_id
+
+    def load(self, book_id):
+        return self._store.load(self._key(book_id))
+
+    def save(self, book_id, expected_revision, payload):
+        return self._store.save(self._key(book_id), expected_revision, payload)
+
+
 def _money(value, label):
     if not isinstance(value, str):
         raise PlanningError(f"{label} must be an exact decimal string.")
@@ -224,7 +241,14 @@ class OverheadAllocationBook:
 
     _DRIVERS = {"labor_hours", "units", "revenue", "project_usage"}
 
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLiteOverheadAllocationStore):
+            raise PlanningError("Overhead allocation storage must use SQLiteOverheadAllocationStore.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PlanningError("Overhead allocation book identity is required.")
+        self._store = store
+        self._book_id = book_id.strip()
+        self._revision = 0
         self._pools = {}
         self._pool_sources = set()
         self._drivers = {}
@@ -233,6 +257,155 @@ class OverheadAllocationBook:
         self._observation_sources = set()
         self._runs = {}
         self._run_sources = set()
+        if store is not None:
+            saved = store.load(self._book_id)
+            if saved is None:
+                if create is not True:
+                    raise PlanningError("Durable overhead allocation book was not found.")
+                self._revision = store.save(self._book_id, 0, self._payload())
+            else:
+                self._revision, payload = saved
+                self._restore(payload)
+
+    @property
+    def revision(self):
+        return self._revision
+
+    def _payload(self):
+        return {
+            "pools": [{"pool_id": row.pool_id, "name": row.name,
+                       "amount": row.amount, "source_id": row.source_id}
+                      for row in sorted(self._pools.values(), key=lambda row: row.pool_id)],
+            "drivers": [{"pool_id": row.pool_id, "version": row.version,
+                         "driver": row.driver, "weights": dict(row.weights),
+                         "source_id": row.source_id,
+                         "period_start": row.period_start.isoformat() if row.period_start else None,
+                         "period_end": row.period_end.isoformat() if row.period_end else None,
+                         "evidence_source_ids": list(row.evidence_source_ids)}
+                        for pool_id in sorted(self._drivers)
+                        for row in self._drivers[pool_id]],
+            "observations": [{"observation_id": row.observation_id, "pool_id": row.pool_id,
+                              "driver": row.driver, "target_id": row.target_id,
+                              "quantity": row.quantity, "occurred_on": row.occurred_on.isoformat(),
+                              "source_id": row.source_id, "reviewed_by": row.reviewed_by}
+                             for row in sorted(self._observations.values(),
+                                               key=lambda row: row.observation_id)],
+            "runs": [{"run_id": row.run_id, "pool_id": row.pool_id,
+                      "period_start": row.period_start.isoformat(),
+                      "period_end": row.period_end.isoformat(),
+                      "driver_version": row.driver_version, "driver": row.driver,
+                      "pool_amount": row.pool_amount, "allocated_total": row.allocated_total,
+                      "allocations": dict(row.allocations), "target_units": dict(row.target_units),
+                      "source_ids": list(row.source_ids), "reverses_run_id": row.reverses_run_id}
+                     for row in self.allocations],
+        }
+
+    def _restore(self, payload):
+        try:
+            if not isinstance(payload, dict) or set(payload) != {
+                    "pools", "drivers", "observations", "runs"}:
+                raise ValueError
+            for row in payload["pools"]:
+                pool = OverheadPool(row["pool_id"], row["name"], row["amount"], row["source_id"])
+                if (not all(isinstance(value, str) and value.strip() for value in
+                            (pool.pool_id, pool.name, pool.source_id)) or
+                        pool.pool_id in self._pools or pool.source_id in self._pool_sources or
+                        _money(pool.amount, "Overhead pool amount") <= 0):
+                    raise ValueError
+                self._pools[pool.pool_id] = pool
+                self._pool_sources.add(pool.source_id)
+            for row in payload["observations"]:
+                observation = AllocationDriverObservation(
+                    row["observation_id"], row["pool_id"], row["driver"], row["target_id"],
+                    row["quantity"], date.fromisoformat(row["occurred_on"]),
+                    row["source_id"], row["reviewed_by"])
+                if (not all(isinstance(value, str) and value.strip() for value in
+                            (observation.observation_id, observation.target_id,
+                             observation.source_id, observation.reviewed_by)) or
+                        observation.pool_id not in self._pools or
+                        observation.driver not in self._DRIVERS or
+                        observation.observation_id in self._observations or
+                        observation.source_id in (self._pool_sources | self._observation_sources) or
+                        _money(observation.quantity, "Driver observation quantity") <= 0):
+                    raise ValueError
+                self._observations[observation.observation_id] = observation
+                self._observation_sources.add(observation.source_id)
+            for row in payload["drivers"]:
+                start = date.fromisoformat(row["period_start"]) if row["period_start"] else None
+                end = date.fromisoformat(row["period_end"]) if row["period_end"] else None
+                weights = row["weights"]
+                driver = AllocationDriverVersion(
+                    row["pool_id"], row["version"], row["driver"],
+                    MappingProxyType(dict(sorted(weights.items()))), row["source_id"],
+                    start, end, tuple(row["evidence_source_ids"]))
+                history = self._drivers.get(driver.pool_id, [])
+                if (driver.pool_id not in self._pools or driver.driver not in self._DRIVERS or
+                        type(driver.version) is not int or driver.version != len(history) + 1 or
+                        not isinstance(driver.source_id, str) or not driver.source_id.strip() or
+                        driver.source_id in (self._pool_sources | self._driver_sources |
+                                             self._observation_sources) or
+                        (start is None) != (end is None) or
+                        (start is not None and (start > end)) or
+                        not isinstance(weights, dict) or not weights or
+                        not isinstance(driver.evidence_source_ids, tuple)):
+                    raise ValueError
+                for target, amount in weights.items():
+                    if not isinstance(target, str) or not target.strip() or _money(amount, "Driver weight") <= 0:
+                        raise ValueError
+                for source in driver.evidence_source_ids:
+                    observation = next((item for item in self._observations.values()
+                                        if item.source_id == source), None)
+                    if (observation is None or observation.pool_id != driver.pool_id or
+                            observation.driver != driver.driver or start is None or
+                            not start <= observation.occurred_on <= end):
+                        raise ValueError
+                self._drivers.setdefault(driver.pool_id, []).append(driver)
+                self._driver_sources.add(driver.source_id)
+            for row in payload["runs"]:
+                run = AllocationRun(
+                    row["run_id"], row["pool_id"], date.fromisoformat(row["period_start"]),
+                    date.fromisoformat(row["period_end"]), row["driver_version"], row["driver"],
+                    row["pool_amount"], row["allocated_total"],
+                    MappingProxyType(dict(sorted(row["allocations"].items()))),
+                    MappingProxyType(dict(sorted(row["target_units"].items()))),
+                    tuple(row["source_ids"]), row["reverses_run_id"])
+                history = self._drivers.get(run.pool_id, [])
+                if (not isinstance(run.run_id, str) or not run.run_id.strip() or
+                        run.run_id in self._runs or not history or
+                        run.driver_version > len(history) or
+                        history[run.driver_version - 1].driver != run.driver or
+                        run.period_start > run.period_end or
+                        set(run.allocations) != set(run.target_units) or
+                        not run.allocations or
+                        sum((_signed_money(value, "Allocation amount") for value in
+                             run.allocations.values()), Decimal("0")) !=
+                        _signed_money(run.allocated_total, "Allocation total") or
+                        _signed_money(run.pool_amount, "Overhead pool amount") == 0):
+                    raise ValueError
+                self._runs[run.run_id] = run
+                if run.reverses_run_id is not None:
+                    if run.reverses_run_id not in self._runs:
+                        raise ValueError
+                    original = self._runs[run.reverses_run_id]
+                    if (original.reverses_run_id is not None or
+                            any(item.reverses_run_id == original.run_id for item in self._runs.values()
+                                if item.run_id != run.run_id) or
+                            not set(original.source_ids).issubset(run.source_ids) or
+                            len(run.source_ids) != len(original.source_ids) + 1 or
+                            dict(run.target_units) != dict(original.target_units) or
+                            any(Decimal(run.allocations[key]) != -Decimal(value)
+                                for key, value in original.allocations.items())):
+                        raise ValueError
+                    reversal_source = run.source_ids[-1]
+                    if reversal_source in self._run_sources:
+                        raise ValueError
+                    self._run_sources.add(reversal_source)
+        except (KeyError, TypeError, ValueError, InvalidOperation) as error:
+            raise PlanningError("Durable overhead allocation snapshot is malformed.") from error
+
+    def _persist(self):
+        if self._store is not None:
+            self._revision = self._store.save(self._book_id, self._revision, self._payload())
 
     def define_pool(self, pool_id, name, amount, source_id):
         values = (pool_id, name, source_id)
@@ -247,6 +420,12 @@ class OverheadAllocationBook:
         pool = OverheadPool(key, name.strip(), _format(value), source)
         self._pools[key] = pool
         self._pool_sources.add(source)
+        try:
+            self._persist()
+        except Exception:
+            self._pools.pop(key, None)
+            self._pool_sources.discard(source)
+            raise
         return pool
 
     def define_driver(self, pool_id, driver, weights, source_id, *,
@@ -290,6 +469,14 @@ class OverheadAllocationBook:
                                           tuple(sorted({item.strip() for item in evidence_source_ids})))
         self._drivers.setdefault(key, []).append(record)
         self._driver_sources.add(record.source_id)
+        try:
+            self._persist()
+        except Exception:
+            self._drivers[key].pop()
+            if not self._drivers[key]:
+                self._drivers.pop(key)
+            self._driver_sources.discard(record.source_id)
+            raise
         return record
 
     def record_driver_observation(self, *, observation_id, pool_id, driver, target_id,
@@ -314,6 +501,12 @@ class OverheadAllocationBook:
                                                   _format(amount), occurred_on, source_key, reviewer)
         self._observations[observation_key] = observation
         self._observation_sources.add(source_key)
+        try:
+            self._persist()
+        except Exception:
+            self._observations.pop(observation_key, None)
+            self._observation_sources.discard(source_key)
+            raise
         return observation
 
     def capture_time_entries(self, pool_id, time_entry_book, *, period_start, period_end):
@@ -377,6 +570,19 @@ class OverheadAllocationBook:
     def allocations(self):
         return tuple(self._runs[key] for key in sorted(self._runs))
 
+    @property
+    def pools(self):
+        return tuple(self._pools[key] for key in sorted(self._pools))
+
+    @property
+    def driver_history(self):
+        return tuple(record for key in sorted(self._drivers)
+                     for record in self._drivers[key])
+
+    @property
+    def observations(self):
+        return tuple(self._observations[key] for key in sorted(self._observations))
+
     def allocate(self, pool_id, *, period_start, period_end, run_id, targets):
         key = self._pool_key(pool_id)
         if type(period_start) is not date or type(period_end) is not date or period_start > period_end:
@@ -413,6 +619,11 @@ class OverheadAllocationBook:
                                tuple(sorted((pool.source_id, driver.source_id,
                                              *driver.evidence_source_ids))))
         self._runs[record.run_id] = record
+        try:
+            self._persist()
+        except Exception:
+            self._runs.pop(record.run_id, None)
+            raise
         return self._run_result(record)
 
     def reverse(self, run_id, reversal_id, source_id):
@@ -441,6 +652,12 @@ class OverheadAllocationBook:
                                original.run_id)
         self._runs[record.run_id] = record
         self._run_sources.add(source_id.strip())
+        try:
+            self._persist()
+        except Exception:
+            self._runs.pop(record.run_id, None)
+            self._run_sources.discard(source_id.strip())
+            raise
         return self._run_result(record)
 
     def posting_command(self, run_id, *, company_id, currency, pool_account_id,
