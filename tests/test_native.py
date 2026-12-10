@@ -317,7 +317,7 @@ class NativeInspectionBoundaryTests(unittest.TestCase):
     def fixture(*, child_currency="USD", child_fraction=100, child_scu=100,
                 child_namespace="CURRENCY", root_scu=100, transaction_namespace=None,
                 transaction_currency="USD", transaction_fraction=100,
-                orphan_split=False, transaction_values=(1, -1)):
+                orphan_split=False, transaction_values=(1, -1), lot_split=False):
         from types import SimpleNamespace
         from datetime import datetime, timezone
         kinds = ("ROOT", "BANK", "CASH", "ASSET", "LIABILITY", "CREDIT", "EQUITY",
@@ -376,7 +376,7 @@ class NativeInspectionBoundaryTests(unittest.TestCase):
             def split(identity, value, account=child):
                 return SimpleNamespace(
                     GetGUID=lambda: SimpleNamespace(to_string=lambda: identity),
-                    GetAccount=lambda: account, GetLot=lambda: None,
+                    GetAccount=lambda: account, GetLot=lambda: object() if lot_split else None,
                     GetValue=lambda: numeric(value), GetAmount=lambda: numeric(value),
                     GetMemo=lambda: "", GetAction=lambda: "", GetReconcile=lambda: "n",
                     GetDateReconciled=lambda: datetime(1970, 1, 1, tzinfo=timezone.utc))
@@ -473,6 +473,17 @@ class NativeTransactionUnitBoundaryTests(unittest.TestCase):
         from aera._gnucash_worker import NativeInvariantError, state
         for changes in ({"transaction_namespace": "CURRENCY", "transaction_values": (2, -1)},
                         {"transaction_namespace": "CURRENCY", "orphan_split": True}):
+            with self.subTest(changes=changes), self.assertRaises(NativeInvariantError):
+                gnc, book, metadata, _ = NativeInspectionBoundaryTests.fixture(**changes)
+                state(gnc, book, metadata)
+
+    def test_multicurrency_and_lot_fixtures_fail_closed_separately(self):
+        from aera._gnucash_worker import NativeInvariantError, state
+        fixtures = (
+            {"transaction_namespace": "CURRENCY", "transaction_currency": "EUR"},
+            {"transaction_namespace": "CURRENCY", "lot_split": True},
+        )
+        for changes in fixtures:
             with self.subTest(changes=changes), self.assertRaises(NativeInvariantError):
                 gnc, book, metadata, _ = NativeInspectionBoundaryTests.fixture(**changes)
                 state(gnc, book, metadata)
