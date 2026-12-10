@@ -2,12 +2,15 @@ import unittest
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from aera.report_exports import export_csv, export_html, export_package, export_pdf, export_xlsx, verify_package
+from aera.report_exports import (ReportFootnote, export_csv, export_html, export_package,
+                                 export_pdf, export_xlsx, verify_package,
+                                 verify_package_matches_report)
 import csv
 import io
 import json
 from aera.reports import ReportEngine, SourcePosting
 from datetime import date
+from pypdf import PdfReader
 
 
 class ReportExportTests(unittest.TestCase):
@@ -202,6 +205,36 @@ class ReportExportTests(unittest.TestCase):
         self.assertIn(b"/Encoding /WinAnsiEncoding", output)
         self.assertIn(b"Caf\xe9 & Cr\xe8me 12.34", output)
         self.assertIn(b"na\xefve r\xe9sum\xe9", output)
+
+    def test_report_package_reproduces_cover_notes_and_source_linked_footnotes(self):
+        report = ReportEngine().build(
+            (SourcePosting("cash", "ASSET", "12.34", date(2026, 1, 1),
+                           "bank-deposit", "cash"),),
+            basis="cash", generation=6, book_hash="d" * 64)
+        footnotes = (ReportFootnote("bank-deposit", "Deposit matches statement line 8."),)
+        package = export_package(report, notes=("Reviewed for board meeting",), footnotes=footnotes)
+        with ZipFile(BytesIO(package)) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            pdf = archive.read("report.pdf")
+        self.assertEqual(manifest["footnotes"], [{
+            "source_id": "bank-deposit", "text": "Deposit matches statement line 8."}])
+        reader = PdfReader(BytesIO(pdf))
+        self.assertEqual(len(reader.pages), 2)
+        cover_text, statement_text = (page.extract_text() for page in reader.pages)
+        self.assertIn("Reviewed for board meeting", cover_text)
+        self.assertIn("bank-deposit", statement_text)
+        self.assertIn("Deposit matches statement line 8.", statement_text)
+        self.assertEqual(verify_package_matches_report(package, report), manifest)
+        other_report = ReportEngine().build(
+            (SourcePosting("cash", "ASSET", "12.34", date(2026, 1, 1),
+                           "bank-deposit", "cash"),),
+            basis="cash", generation=7, book_hash="e" * 64)
+        with self.assertRaises(ValueError):
+            verify_package_matches_report(package, other_report)
+
+    def test_report_footnote_must_reference_a_report_source(self):
+        with self.assertRaises(ValueError):
+            export_package(self.report, footnotes=(ReportFootnote("missing", "Not a source."),))
 
 
 if __name__ == "__main__":

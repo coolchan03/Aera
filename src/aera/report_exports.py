@@ -5,8 +5,23 @@ from html import escape
 import io
 import json
 import re
+from dataclasses import dataclass
 from datetime import date
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+
+@dataclass(frozen=True)
+class ReportFootnote:
+    source_id: str
+    text: str
+
+    def __post_init__(self):
+        if not isinstance(self.source_id, str) or not self.source_id.strip():
+            raise ValueError("Footnote source ID is required.")
+        if not isinstance(self.text, str) or not self.text.strip():
+            raise ValueError("Footnote text is required.")
+        object.__setattr__(self, "source_id", self.source_id.strip())
+        object.__setattr__(self, "text", self.text.strip())
 
 
 def _package_entry(archive, name, content):
@@ -204,8 +219,18 @@ def export_xlsx(report):
     return output.getvalue()
 
 
-def export_pdf(report):
-    """Return a deterministic, single-page PDF report without external dependencies."""
+def export_pdf(report, *, notes=(), footnotes=(), include_cover=False):
+    """Return a deterministic, paginated PDF report without external dependencies."""
+    if not isinstance(notes, (tuple, list)) or any(not isinstance(note, str) for note in notes):
+        raise ValueError("Report notes must be a sequence of strings.")
+    if not isinstance(footnotes, (tuple, list)) or any(
+            not isinstance(item, ReportFootnote) for item in footnotes):
+        raise ValueError("Report footnotes must be a sequence of ReportFootnote records.")
+    if type(include_cover) is not bool:
+        raise ValueError("PDF cover selection must be a boolean.")
+    source_ids = {row["source_id"] for row in report.general_ledger}
+    if any(item.source_id not in source_ids for item in footnotes):
+        raise ValueError("Every statement footnote must reference a source in the report.")
     lines = [f"Aera Report - Basis: {report.basis}",
              f"Generation: {report.generation}",
              f"Period: {report.period_start.isoformat() if report.period_start else ''} to "
@@ -237,24 +262,45 @@ def export_pdf(report):
     lines.extend(["", "Source  Date  Account  Amount"])
     lines.extend(f"{row['source_id']} {row['posted_on']} {row['account_id']} {row['amount']}"
                  for row in report.general_ledger)
+    if footnotes:
+        lines.extend(["", "Statement footnotes"])
+        lines.extend(f"[{item.source_id}] {item.text}" for item in footnotes)
 
     def pdf_text(value):
         return value.encode("cp1252", "replace").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
-    commands = [b"BT", b"/F1 10 Tf", b"50 750 Td"]
-    for index, line in enumerate(lines):
-        if index:
-            commands.append(b"0 -16 Td")
-        commands.append(b"(" + pdf_text(line) + b") Tj")
-    commands.append(b"ET")
-    stream = b"\n".join(commands) + b"\n"
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"endstream",
-    ]
+    cover = []
+    if include_cover:
+        cover = ["Aera Financial Report Package", "", f"Basis: {report.basis}",
+                 f"Generation: {report.generation}",
+                 f"Period: {report.period_start.isoformat() if report.period_start else ''} to "
+                 f"{report.period_end.isoformat() if report.period_end else ''}",
+                 f"Book hash: {report.book_hash}", "", "Review notes"]
+        cover.extend(notes or ("No review notes supplied.",))
+    pages = ([cover] if cover else []) + [lines[index:index + 44]
+                                         for index in range(0, len(lines), 44)]
+    page_ids = [3 + index * 2 for index in range(len(pages))]
+    font_id = 3 + 2 * len(pages)
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               (f"<< /Type /Pages /Kids [{ ' '.join(f'{page_id} 0 R' for page_id in page_ids) }] "
+                f"/Count {len(pages)} >>").encode("ascii")]
+    for index, page_lines in enumerate(pages):
+        commands = [b"BT", b"/F1 10 Tf", b"50 750 Td"]
+        for line_index, line in enumerate(page_lines):
+            if line_index:
+                commands.append(b"0 -16 Td")
+            commands.append(b"(" + pdf_text(line) + b") Tj")
+        commands.append(b"ET")
+        stream = b"\n".join(commands) + b"\n"
+        page_id = page_ids[index]
+        content_id = page_id + 1
+        objects.extend([
+            (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+             f"/Resources << /Font << /F1 {font_id} 0 R >> >> "
+             f"/Contents {content_id} 0 R >>").encode("ascii"),
+            b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"endstream",
+        ])
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     output = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets = [0]
     for number, obj in enumerate(objects, start=1):
@@ -272,7 +318,7 @@ def export_pdf(report):
     return bytes(output)
 
 
-def export_package(report, *, notes=()):
+def export_package(report, *, notes=(), footnotes=()):
     """Return a deterministic ZIP package containing every report format.
 
     The manifest is the package-level source of truth for the report snapshot,
@@ -280,11 +326,18 @@ def export_package(report, *, notes=()):
     """
     if not isinstance(notes, (tuple, list)) or any(not isinstance(note, str) for note in notes):
         raise ValueError("Report notes must be a sequence of strings.")
+    if not isinstance(footnotes, (tuple, list)) or any(
+            not isinstance(item, ReportFootnote) for item in footnotes):
+        raise ValueError("Report footnotes must be a sequence of ReportFootnote records.")
+    source_ids = {row["source_id"] for row in report.general_ledger}
+    if any(item.source_id not in source_ids for item in footnotes):
+        raise ValueError("Every statement footnote must reference a source in the report.")
     files = {
         "report.csv": export_csv(report).encode("utf-8"),
         "report.html": export_html(report).encode("utf-8"),
         "report.xlsx": export_xlsx(report),
-        "report.pdf": export_pdf(report),
+        "report.pdf": export_pdf(report, notes=notes, footnotes=footnotes,
+                                 include_cover=True),
     }
     manifest = {
         "format": "aera-report-package/1",
@@ -294,6 +347,8 @@ def export_package(report, *, notes=()):
         "period_start": report.period_start.isoformat() if report.period_start else None,
         "period_end": report.period_end.isoformat() if report.period_end else None,
         "notes": list(notes),
+        "footnotes": [{"source_id": item.source_id, "text": item.text}
+                      for item in footnotes],
         "files": {name: hashlib.sha256(content).hexdigest()
                   for name, content in files.items()},
     }
@@ -316,7 +371,7 @@ def verify_package(package):
             if not isinstance(manifest, dict) or manifest.get("format") != "aera-report-package/1":
                 raise ValueError("Report package format is unsupported.")
             required = {"format", "basis", "generation", "book_hash", "period_start",
-                        "period_end", "notes", "files"}
+                        "period_end", "notes", "footnotes", "files"}
             if set(manifest) != required:
                 raise ValueError("Report package manifest is incomplete.")
             if (manifest["basis"] not in {"cash", "accrual", "tax"} or
@@ -324,7 +379,12 @@ def verify_package(package):
                     not isinstance(manifest["book_hash"], str) or
                     not re.fullmatch(r"[0-9a-f]{64}", manifest["book_hash"]) or
                     not isinstance(manifest["notes"], list) or
-                    any(not isinstance(note, str) for note in manifest["notes"])):
+                    any(not isinstance(note, str) for note in manifest["notes"]) or
+                    not isinstance(manifest["footnotes"], list) or
+                    any(not isinstance(item, dict) or set(item) != {"source_id", "text"} or
+                        not isinstance(item["source_id"], str) or not item["source_id"].strip() or
+                        not isinstance(item["text"], str) or not item["text"].strip()
+                        for item in manifest["footnotes"])):
                 raise ValueError("Report package manifest metadata is invalid.")
             for key in ("period_start", "period_end"):
                 if manifest[key] is not None and not isinstance(manifest[key], str):
@@ -361,3 +421,24 @@ def verify_package(package):
         if isinstance(error, ValueError) and str(error).startswith("Report package"):
             raise
         raise ValueError("Report package is invalid.") from error
+
+
+def verify_package_matches_report(package, report):
+    """Verify package provenance, footnote sources, and deterministic reproduction."""
+    manifest = verify_package(package)
+    expected_period_start = report.period_start.isoformat() if report.period_start else None
+    expected_period_end = report.period_end.isoformat() if report.period_end else None
+    if (manifest["basis"], manifest["generation"], manifest["book_hash"],
+            manifest["period_start"], manifest["period_end"]) != (
+            report.basis, report.generation, report.book_hash,
+            expected_period_start, expected_period_end):
+        raise ValueError("Report package provenance does not match the supplied snapshot.")
+    source_ids = {row["source_id"] for row in report.general_ledger}
+    if any(item["source_id"] not in source_ids for item in manifest["footnotes"]):
+        raise ValueError("Report package footnote source is absent from the supplied snapshot.")
+    footnotes = tuple(ReportFootnote(item["source_id"], item["text"])
+                      for item in manifest["footnotes"])
+    expected = export_package(report, notes=tuple(manifest["notes"]), footnotes=footnotes)
+    if package != expected:
+        raise ValueError("Report package contents cannot be reproduced from the supplied snapshot.")
+    return manifest
