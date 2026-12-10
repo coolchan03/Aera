@@ -459,7 +459,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "New regression test confirms CSV round-trip for Unicode, commas, quotes and embedded newlines; HTML and XLSX escape markup-like account IDs. PDF export encodes its text as ASCII with replacement, losing non-ASCII characters, so whole-package Unicode support remains open."
+              "detail": "Regression coverage confirms CSV round-trip for Unicode, commas, quotes and embedded newlines; HTML and XLSX escape markup-like account IDs. PDF now uses WinAnsi/CP1252 and preserves common Western European characters, while unsupported scripts still replace with '?'; 15 export tests and 877 full-suite tests passed; implementation commit 7d8ee1a. Full Unicode PDF support remains open."
             }
           ]
         },
