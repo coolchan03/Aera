@@ -25,6 +25,14 @@ class CompanyProfile:
     fiscal_year_start_month: int
     fraction: int = 100
 
+
+class SchedulePostingRecoveryRequired(RuntimeError):
+    """The ledger post succeeded but its schedule event needs a retry after reload."""
+
+    def __init__(self, receipt):
+        super().__init__("Ledger posting succeeded; reload the schedule and retry the same source entry.")
+        self.receipt = receipt
+
 def validate_profile(name, template="business", currency="USD", fiscal_year_start_month=1):
     if not _native_text(name) or not name.strip() or len(name) > 200:
         raise ValueError("Company name must contain 1 to 200 valid text characters.")
@@ -212,6 +220,81 @@ class CompanyService:
             "reconciliation_impacts": tuple(impacts),
             "requires_reconciliation_review": bool(impacts),
         })
+
+    def post_schedule_entry(self, path, schedule, *, entry_id, entry_date, kind, amount,
+                            source_id, schedule_account_id, counter_account_id,
+                            expected_generation, actor, approved=False, run_id=None,
+                            reverses_entry_id=None, encryption_password=None,
+                            permissions=None):
+        """Post and record one prepaid/accrual schedule event with retry-stable identity."""
+        from .schedules import AccrualSchedule, PrepaidSchedule, ScheduleError
+        if not isinstance(schedule, PrepaidSchedule):
+            raise ValueError("A prepaid or accrual schedule is required.")
+        if not schedule.is_durable:
+            raise ValueError("Ledger schedule posting requires a durable schedule store.")
+        _post_authority(approved, actor, expected_generation)
+        snapshot = self._store(path, encryption_password).read(permissions=permissions)
+        if schedule.company_id != snapshot.metadata["company_id"]:
+            raise ValueError("Schedule belongs to a different company.")
+        values = {"entry_id": entry_id, "entry_date": entry_date, "kind": kind,
+                  "amount": amount, "source_id": source_id, "run_id": run_id,
+                  "reverses_entry_id": reverses_entry_id}
+        existing = schedule.entry_by_source(source_id)
+        if existing is None:
+            entry = schedule.preview_entry(**values)
+        else:
+            try:
+                normalized_amount = format(Decimal(amount), "f")
+            except (InvalidOperation, TypeError, ValueError) as error:
+                raise ScheduleError("Schedule entry amount is invalid.") from error
+            prior_run = next((item["run_id"] for item in schedule.release_history
+                              if item["entry_id"] == existing.entry_id), None)
+            normalized_run = run_id.strip() if isinstance(run_id, str) else run_id
+            normalized_reversal = (reverses_entry_id.strip()
+                                   if isinstance(reverses_entry_id, str) else reverses_entry_id)
+            if (existing.entry_id != str(entry_id).strip()
+                    or existing.entry_date != entry_date
+                    or existing.kind != str(kind).strip()
+                    or existing.amount != normalized_amount
+                    or existing.reverses_entry_id != normalized_reversal
+                    or prior_run != normalized_run):
+                raise ValueError("Schedule source ID was reused with changed entry content.")
+            entry = existing
+        try:
+            exact_amount = Decimal(entry.amount)
+        except InvalidOperation as error:
+            raise ScheduleError("Saved schedule amount is invalid.") from error
+        if exact_amount <= 0:
+            raise ScheduleError("A ledger schedule posting must have a positive amount.")
+        value = format(exact_amount, "f")
+        if isinstance(schedule, AccrualSchedule):
+            positive_account, negative_account = (
+                (counter_account_id, schedule_account_id)
+                if entry.kind in {"addition", "reversal"}
+                else (schedule_account_id, counter_account_id))
+        else:
+            positive_account, negative_account = (
+                (schedule_account_id, counter_account_id)
+                if entry.kind in {"addition", "reversal"}
+                else (counter_account_id, schedule_account_id))
+        command_id = str(uuid5(
+            NAMESPACE_URL,
+            f"aera:schedule:{snapshot.metadata['company_id']}:{schedule.schedule_id}:{entry.source_id}"))
+        command = PostingCommand(
+            command_id, snapshot.metadata["company_id"], entry.entry_date.isoformat(),
+            snapshot.metadata["currency"],
+            f"{schedule.schedule_type.title()} schedule {entry.kind}: {schedule.schedule_id} / {entry.entry_id}",
+            (SplitInput(positive_account, value, f"Schedule source {entry.source_id}"),
+             SplitInput(negative_account, f"-{value}", f"Schedule source {entry.source_id}")))
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        if existing is None:
+            try:
+                schedule.record(**values)
+            except Exception as error:
+                raise SchedulePostingRecoveryRequired(receipt) from error
+        return receipt
 
     def rename(self, path, name, *, actor, expected_generation, encryption_password=None,
                permissions=None):

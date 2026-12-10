@@ -140,10 +140,14 @@ class PrepaidSchedule:
     schedule_type = "prepaid"
     normal_balance = "debit"
 
-    def __init__(self, schedule_id, opening_balance=None, *, store=None, create=False):
+    def __init__(self, schedule_id, opening_balance=None, *, company_id=None,
+                 store=None, create=False):
         if not isinstance(schedule_id, str) or not schedule_id.strip():
             raise ScheduleError("Schedule ID is required.")
         self.schedule_id = schedule_id.strip()
+        if company_id is not None and (not isinstance(company_id, str) or not company_id.strip()):
+            raise ScheduleError("Schedule company identity is invalid.")
+        self.company_id = company_id.strip() if isinstance(company_id, str) else None
         self._opening_balance = _money("0" if opening_balance is None else opening_balance,
                                        "Opening balance")
         self._balance = self._opening_balance
@@ -153,13 +157,17 @@ class PrepaidSchedule:
         self._release_history = []
         if store is not None and not isinstance(store, SQLitePrepaidScheduleStore):
             raise ScheduleError("Schedule storage must use SQLitePrepaidScheduleStore.")
+        if store is not None and self.company_id is None:
+            raise ScheduleError("Durable schedules require a company identity.")
+        self._storage_id = (f"{len(self.company_id)}:{self.company_id}{self.schedule_id}"
+                            if self.company_id is not None else self.schedule_id)
         self._store, self._revision = store, 0
         if store is not None:
-            saved = store.load(self.schedule_id)
+            saved = store.load(self._storage_id)
             if saved is None:
                 if create is not True:
                     raise ScheduleError("Prepaid schedule was not found.")
-                self._revision = store.save(self.schedule_id, 0, self._payload())
+                self._revision = store.save(self._storage_id, 0, self._payload())
             else:
                 self._revision, payload = saved
                 if payload.get("schedule_type") != self.schedule_type:
@@ -176,12 +184,16 @@ class PrepaidSchedule:
         return self._revision
 
     @property
+    def is_durable(self):
+        return self._store is not None
+
+    @property
     def revision_history(self):
         if self._store is None:
             return ()
         return tuple(MappingProxyType({"revision": revision,
                                        "snapshot": _freeze_schedule(payload)})
-                     for revision, payload in self._store.history(self.schedule_id))
+                     for revision, payload in self._store.history(self._storage_id))
 
     @property
     def balance(self):
@@ -190,6 +202,22 @@ class PrepaidSchedule:
     @property
     def entries(self):
         return tuple(self._entries[key] for key in sorted(self._entries))
+
+    def entry_by_source(self, source_id):
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise ScheduleError("Schedule source ID is required.")
+        return next((entry for entry in self._entries.values()
+                     if entry.source_id == source_id.strip()), None)
+
+    def preview_entry(self, **entry):
+        """Validate an entry against a copy without changing or saving this schedule."""
+        preview = object.__new__(type(self))
+        preview.__dict__ = self.__dict__.copy()
+        preview._entries = dict(self._entries)
+        preview._sources = set(self._sources)
+        preview._release_runs = set(self._release_runs)
+        preview._release_history = list(self._release_history)
+        return preview._record(**entry)
 
     @property
     def release_history(self):
@@ -267,7 +295,8 @@ class PrepaidSchedule:
          self._release_runs, self._release_history) = state
 
     def _payload(self):
-        return {"schedule_id": self.schedule_id, "schedule_type": self.schedule_type,
+        return {"schedule_id": self.schedule_id, "company_id": self.company_id,
+                "schedule_type": self.schedule_type,
                 "opening_balance": format(self._opening_balance, "f"),
                 "balance": self.balance,
                 "entries": [{"entry_id": entry.entry_id,
@@ -281,10 +310,11 @@ class PrepaidSchedule:
 
     def _persist(self):
         if self._store is not None:
-            self._revision = self._store.save(self.schedule_id, self._revision, self._payload())
+            self._revision = self._store.save(self._storage_id, self._revision, self._payload())
 
     def _install(self, payload):
         if (not isinstance(payload, dict) or payload.get("schedule_id") != self.schedule_id
+                or payload.get("company_id") != self.company_id
                 or payload.get("schedule_type") != self.schedule_type
                 or not isinstance(payload.get("entries"), list)):
             raise ScheduleError("Saved prepaid schedule has an invalid shape.")

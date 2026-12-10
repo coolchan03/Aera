@@ -9,6 +9,167 @@ from aera.templates import TEMPLATES
 from aera.storage import CompanyFormatError, CompanyStore
 
 class CompanyTests(unittest.TestCase):
+    def test_prepaid_and_accrual_schedule_entries_post_and_tie_to_ledger(self):
+        from dataclasses import asdict
+        from datetime import date
+        from uuid import uuid4
+        from aera.engine import NativeResult
+        from aera.models import AccountView, BookView
+        from aera.schedules import (AccrualSchedule, PrepaidSchedule,
+                                    SQLitePrepaidScheduleStore)
+
+        class SchedulePostingEngine:
+            def __init__(self):
+                self.postings = []
+
+            @staticmethod
+            def book(metadata):
+                company = metadata["company_id"]
+                return BookView(company, "USD", 100, tuple(
+                    AccountView(code * 32, company, "USD", 100, kind)
+                    for code, kind in (("a", "ASSET"), ("b", "BANK"),
+                                       ("c", "EXPENSE"), ("d", "LIABILITY"))))
+
+            def create(self, profile, _template):
+                return NativeResult(b"schedule-ledger-v1", self.book(asdict(profile)))
+
+            def inspect(self, payload, metadata):
+                return NativeResult(payload, self.book(metadata))
+
+            def post(self, payload, metadata, posting):
+                self.postings.append(posting)
+                return NativeResult(payload + posting.command_id.encode("ascii"),
+                                    self.book(metadata), uuid4().hex)
+
+        with tempfile.TemporaryDirectory() as folder:
+            engine = SchedulePostingEngine()
+            service = CompanyService(engine)
+            path = Path(folder) / "Schedule.aera"
+            company_store = service.create(path, name="Synthetic schedule company")
+            company_id = company_store.read().metadata["company_id"]
+            with self.assertRaisesRegex(ValueError, "durable"):
+                service.post_schedule_entry(
+                    path, PrepaidSchedule("ephemeral"), entry_id="funding",
+                    entry_date=date(2026, 12, 31), kind="addition", amount="100.00",
+                    source_id="ephemeral-funding", schedule_account_id="a" * 32,
+                    counter_account_id="b" * 32, expected_generation=0,
+                    actor="reviewer", approved=True)
+            store = SQLitePrepaidScheduleStore(Path(folder) / "schedules.sqlite")
+            prepaid = PrepaidSchedule("prepaid", company_id=company_id, store=store, create=True)
+            foreign = PrepaidSchedule("foreign", company_id="another-company",
+                                      store=store, create=True)
+            with self.assertRaisesRegex(ValueError, "company"):
+                service.post_schedule_entry(
+                    path, foreign, entry_id="funding", entry_date=date(2026, 12, 31),
+                    kind="addition", amount="100.00", source_id="foreign-funding",
+                    schedule_account_id="a" * 32, counter_account_id="b" * 32,
+                    expected_generation=0, actor="reviewer", approved=True)
+            self.assertEqual(engine.postings, [])
+            prepaid_first = service.post_schedule_entry(
+                path, prepaid, entry_id="funding", entry_date=date(2026, 12, 31),
+                kind="addition", amount="100.00", source_id="prepaid-funding",
+                schedule_account_id="a" * 32, counter_account_id="b" * 32,
+                expected_generation=0, actor="reviewer", approved=True)
+            prepaid_second = service.post_schedule_entry(
+                path, prepaid, entry_id="release", entry_date=date(2027, 1, 31),
+                kind="release", amount="25.00", source_id="prepaid-release",
+                schedule_account_id="a" * 32, counter_account_id="c" * 32,
+                expected_generation=prepaid_first.generation,
+                actor="reviewer", approved=True)
+            self.assertEqual(prepaid_second.generation, 2)
+            self.assertEqual(prepaid.reconcile_to_ledger(date(2027, 1, 31), "75.00")["tied"], True)
+            retry = service.post_schedule_entry(
+                path, prepaid, entry_id="funding", entry_date=date(2026, 12, 31),
+                kind="addition", amount="100.00", source_id="prepaid-funding",
+                schedule_account_id="a" * 32, counter_account_id="b" * 32,
+                expected_generation=0, actor="reviewer", approved=True)
+            self.assertEqual(retry, prepaid_first)
+            self.assertEqual(len(engine.postings), 2)
+
+            accrual = AccrualSchedule("accrual", company_id=company_id, store=store, create=True)
+            accrual_first = service.post_schedule_entry(
+                path, accrual, entry_id="accrue", entry_date=date(2026, 12, 31),
+                kind="addition", amount="250.00", source_id="accrual-addition",
+                schedule_account_id="d" * 32, counter_account_id="c" * 32,
+                expected_generation=prepaid_second.generation,
+                actor="reviewer", approved=True)
+            service.post_schedule_entry(
+                path, accrual, entry_id="pay", entry_date=date(2027, 1, 15),
+                kind="release", amount="100.00", source_id="accrual-payment",
+                schedule_account_id="d" * 32, counter_account_id="b" * 32,
+                expected_generation=accrual_first.generation,
+                actor="reviewer", approved=True)
+            self.assertEqual(accrual.reconcile_to_ledger(date(2027, 1, 31), "-150.00")["tied"], True)
+            self.assertEqual([split.value_minor for split in engine.postings[0].splits], [10000, -10000])
+            self.assertEqual([split.value_minor for split in engine.postings[1].splits], [2500, -2500])
+            self.assertEqual([split.value_minor for split in engine.postings[2].splits], [25000, -25000])
+            self.assertEqual([split.value_minor for split in engine.postings[3].splits], [10000, -10000])
+
+    def test_schedule_post_recovers_if_durable_schedule_write_fails_after_ledger_post(self):
+        from dataclasses import asdict
+        from datetime import date
+        from uuid import uuid4
+        from aera.company import SchedulePostingRecoveryRequired
+        from aera.engine import NativeResult
+        from aera.models import AccountView, BookView
+        from aera.schedules import PrepaidSchedule, ScheduleError, SQLitePrepaidScheduleStore
+
+        class FailOnceStore(SQLitePrepaidScheduleStore):
+            fail_next = False
+
+            def save(self, schedule_id, expected_revision, value):
+                if self.fail_next:
+                    self.fail_next = False
+                    raise ScheduleError("synthetic post-commit schedule failure")
+                return super().save(schedule_id, expected_revision, value)
+
+        class Engine:
+            def __init__(self):
+                self.postings = []
+
+            @staticmethod
+            def book(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "ASSET"),
+                    AccountView("b" * 32, identity, "USD", 100, "BANK")))
+
+            def create(self, profile, _template):
+                return NativeResult(b"recovery-company", self.book(asdict(profile)))
+
+            def inspect(self, payload, metadata):
+                return NativeResult(payload, self.book(metadata))
+
+            def post(self, payload, metadata, posting):
+                self.postings.append(posting)
+                return NativeResult(payload + posting.command_id.encode("ascii"),
+                                    self.book(metadata), uuid4().hex)
+
+        with tempfile.TemporaryDirectory() as folder:
+            engine = Engine()
+            service = CompanyService(engine)
+            path = Path(folder) / "Recovery.aera"
+            company_store = service.create(path, name="Synthetic schedule recovery")
+            company_id = company_store.read().metadata["company_id"]
+            store = FailOnceStore(Path(folder) / "schedules.sqlite")
+            schedule = PrepaidSchedule("recovery", company_id=company_id,
+                                       store=store, create=True)
+            values = {"entry_id": "fund-1", "entry_date": date(2026, 12, 31),
+                      "kind": "addition", "amount": "20.00", "source_id": "fund-source",
+                      "schedule_account_id": "a" * 32, "counter_account_id": "b" * 32,
+                      "expected_generation": 0, "actor": "reviewer", "approved": True}
+            store.fail_next = True
+            with self.assertRaises(SchedulePostingRecoveryRequired) as caught:
+                service.post_schedule_entry(path, schedule, **values)
+            self.assertEqual(caught.exception.receipt.generation, 1)
+
+            reopened = PrepaidSchedule("recovery", company_id=company_id, store=store)
+            recovered_receipt = service.post_schedule_entry(path, reopened, **values)
+
+            self.assertEqual(recovered_receipt, caught.exception.receipt)
+            self.assertEqual(reopened.balance, "20.00")
+            self.assertEqual(len(engine.postings), 1)
+
     def test_reversal_command_inverts_exact_native_splits_and_links_source(self):
         transaction = {
             "id": "11111111-2222-4333-8444-555555555555",

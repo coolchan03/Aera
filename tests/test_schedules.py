@@ -9,10 +9,26 @@ from aera.schedules import (AccrualSchedule, PrepaidSchedule, ScheduleError,
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_company_scopes_identical_schedule_ids_to_separate_durable_books(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLitePrepaidScheduleStore(Path(folder) / "schedules.sqlite")
+            first = PrepaidSchedule("shared-id", "100.00", company_id="company-a",
+                                    store=store, create=True)
+            second = PrepaidSchedule("shared-id", "200.00", company_id="company-b",
+                                     store=store, create=True)
+            first.record(entry_id="add", entry_date=date(2026, 1, 1), kind="addition",
+                         amount="10.00", source_id="source-a")
+
+            reopened_second = PrepaidSchedule("shared-id", company_id="company-b", store=store)
+
+            self.assertEqual(reopened_second.balance, "200.00")
+            self.assertEqual(second.balance, "200.00")
+
     def test_durable_schedule_reopens_across_periods_and_prevents_duplicate_release(self):
         with tempfile.TemporaryDirectory() as folder:
             store = SQLitePrepaidScheduleStore(Path(folder) / "schedules.sqlite")
-            schedule = PrepaidSchedule("prepaid-durable", "100.00", store=store, create=True)
+            schedule = PrepaidSchedule("prepaid-durable", "100.00", company_id="company-1",
+                                       store=store, create=True)
             schedule.record(entry_id="release-2026-12", entry_date=date(2026, 12, 31),
                             kind="release", amount="10.00", source_id="release-source-12",
                             run_id="2026-12")
@@ -20,7 +36,7 @@ class ScheduleTests(unittest.TestCase):
                             kind="release", amount="15.00", source_id="release-source-01",
                             run_id="2027-01")
 
-            reopened = PrepaidSchedule("prepaid-durable", store=store)
+            reopened = PrepaidSchedule("prepaid-durable", company_id="company-1", store=store)
 
             self.assertEqual(reopened.balance, "75.00")
             self.assertEqual(reopened.balance_as_of(date(2026, 12, 31)), "90.00")
@@ -41,8 +57,9 @@ class ScheduleTests(unittest.TestCase):
     def test_schedule_snapshot_rejects_stale_writers_and_retains_revision_number(self):
         with tempfile.TemporaryDirectory() as folder:
             store = SQLitePrepaidScheduleStore(Path(folder) / "schedules.sqlite")
-            first = PrepaidSchedule("prepaid-stale", "10.00", store=store, create=True)
-            stale = PrepaidSchedule("prepaid-stale", store=store)
+            first = PrepaidSchedule("prepaid-stale", "10.00", company_id="company-1",
+                                    store=store, create=True)
+            stale = PrepaidSchedule("prepaid-stale", company_id="company-1", store=store)
             first.record(entry_id="add-1", entry_date=date(2026, 1, 1), kind="addition",
                          amount="1.00", source_id="source-1")
             self.assertEqual(first.revision, 2)
@@ -50,20 +67,21 @@ class ScheduleTests(unittest.TestCase):
                 stale.record(entry_id="add-2", entry_date=date(2026, 1, 2), kind="addition",
                              amount="2.00", source_id="source-2")
             self.assertEqual(stale.balance, "10.00")
-            reopened = PrepaidSchedule("prepaid-stale", store=store)
+            reopened = PrepaidSchedule("prepaid-stale", company_id="company-1", store=store)
             self.assertEqual((reopened.revision, reopened.balance), (2, "11.00"))
 
     def test_accrual_liability_schedule_reopens_with_period_balances(self):
         with tempfile.TemporaryDirectory() as folder:
             store = SQLitePrepaidScheduleStore(Path(folder) / "schedules.sqlite")
-            schedule = AccrualSchedule("accrual-durable", store=store, create=True)
+            schedule = AccrualSchedule("accrual-durable", company_id="company-1",
+                                       store=store, create=True)
             schedule.record(entry_id="accrue-december", entry_date=date(2026, 12, 31),
                             kind="addition", amount="250.00", source_id="expense-recognition")
             schedule.record(entry_id="pay-january", entry_date=date(2027, 1, 15),
                             kind="release", amount="100.00", source_id="liability-payment",
                             run_id="2027-01")
 
-            reopened = AccrualSchedule("accrual-durable", store=store)
+            reopened = AccrualSchedule("accrual-durable", company_id="company-1", store=store)
 
             self.assertEqual(reopened.balance, "150.00")
             self.assertEqual(reopened.balance_as_of(date(2026, 12, 31)), "250.00")
