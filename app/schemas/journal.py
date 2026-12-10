@@ -145,3 +145,12 @@ class JournalListResponse(BaseModel):
     end_date: Optional[dt_date] = None
     # true when the range is the fiscal-year default, not one asked for
     default_range: bool = False
+
+
+class JournalBatchCreate(StrictModel):
+    """A batch of ordinary journal entries posted together (M09.01). Nothing
+    is written unless ``approved`` is true, and then every entry posts or
+    none does."""
+
+    approved: bool
+    entries: list[JournalEntryCreate]

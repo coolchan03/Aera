@@ -19,6 +19,7 @@ from app.models.qbo_mapping import QBOMapping
 from app.models.users import ROLE_ACCOUNTANT
 from app.routes._roles import current_role
 from app.schemas.journal import (
+    JournalBatchCreate,
     JournalEntryCreate,
     JournalEntryResponse,
     JournalEntryUpdate,
@@ -536,6 +537,72 @@ def create_manual_journal_entry(
     db.commit()
     db.refresh(txn)
     return get_journal_entry(txn.id, db, request)
+
+
+@router.post("/batch", status_code=201)
+def post_journal_batch(
+    data: JournalBatchCreate, db: Session = Depends(get_db), request: Request = None
+):
+    """Post several entries together (M09.01). Explicit approval is required,
+    every entry's date is checked against the closing date and an accountant's
+    dividing date before anything is written, and a failure in any entry
+    rolls the whole batch back."""
+    if data.approved is not True:
+        raise HTTPException(
+            status_code=400,
+            detail="A batch posts only when it is approved (approved: true). Nothing was saved.",
+        )
+    if not data.entries:
+        raise HTTPException(status_code=400, detail="The batch has no entries.")
+    from app.services.accountants_copy import check_entry_date
+
+    for number, entry in enumerate(data.entries, 1):
+        if entry.pending_attachments:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Batch entry {number}: attach files after the batch posts.",
+            )
+        check_closing_date(db, entry.date, document=f"Batch entry {number}")
+        check_entry_date(db, entry.date)
+
+    posted: list[int] = []
+    number = 0
+    try:
+        for number, entry in enumerate(data.entries, 1):
+            lines = _journal_lines(db, entry, basis=entry.basis or BASIS_BOTH)
+            if not lines:
+                raise HTTPException(
+                    status_code=400, detail=f"Batch entry {number}: No valid lines"
+                )
+            is_adjusting = (
+                entry.is_adjusting
+                if entry.is_adjusting is not None
+                else _role(request) == ROLE_ACCOUNTANT
+            )
+            txn = create_journal_entry(
+                db,
+                entry.date,
+                entry.description,
+                lines,
+                source_type="manual",
+                reference=entry.reference or "",
+                class_id=entry.class_id,
+                job_id=entry.job_id,
+                is_adjusting=is_adjusting,
+                posted_by=_acting(db),
+            )
+            db.flush()
+            posted.append(txn.id)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=400, detail=f"Batch entry {number}: {exc}. Nothing was saved."
+        )
+    return {"posted": len(posted), "ids": posted}
 
 
 def _triples(rows) -> list:
