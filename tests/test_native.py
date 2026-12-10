@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from uuid import UUID, uuid4
 from aera.company import CompanyService, list_companies
 from aera.engine import GnuCashEngine
@@ -12,6 +13,7 @@ from aera.models import PostingCommand, SplitInput
 from aera.storage import CompanyStore, RevisionConflict
 from aera.templates import TEMPLATES
 from aera.backup_security import BackupRotator
+from aera.imports import ImportDecision, ImportInbox, SQLiteImportBatchStore
 
 @unittest.skipUnless(os.environ.get("AERA_RUN_NATIVE") == "1",
     "Native GnuCash build/capability gate is not enabled; this is not a passed integration test.")
@@ -124,6 +126,55 @@ class NativeIntegrationTests(unittest.TestCase):
             self.assertEqual(restored_audit[-1]["action"], "backup.restored")
             balance = restored_native.details["balances"][cash.account_id]
             self.assertEqual(balance["num"] * 100, 7319 * balance["denom"])
+
+    def test_reviewed_import_posts_and_reverses_with_traceable_native_transactions(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-import-batch-", dir=runtime) as folder:
+            root = Path(folder)
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), root / "stage")
+            service = CompanyService(engine)
+            company = root / "imported.aera"
+            service.create(company, name="Synthetic reviewed import")
+            snapshot, native = service.inspect(company)
+            cash = next(a for a in native.book.accounts if a.account_type == "BANK" and not a.placeholder)
+            expense = next(a for a in native.book.accounts if a.account_type == "EXPENSE" and not a.placeholder)
+            inbox_path = root / "imports.sqlite"
+            inbox = ImportInbox(batch_store=SQLiteImportBatchStore(inbox_path))
+            batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n2026-12-09,-2.75\n")
+            for row in batch.rows:
+                inbox.review_row(batch.source.content_hash, row.row_hash,
+                                 ImportDecision.ACCEPT, "synthetic-reviewer")
+
+            def build(row, command_id):
+                amount = row.values["amount"]
+                return PostingCommand(command_id, snapshot.metadata["company_id"], row.values["date"],
+                                      "USD", "Imported " + row.values["date"],
+                                      (SplitInput(cash.account_id, amount),
+                                       SplitInput(expense.account_id,
+                                                  format(-Decimal(amount), "f"))))
+
+            receipts = inbox.post_approved(batch.source.content_hash, service, company,
+                                           command_builder=build, actor="synthetic-poster")
+            self.assertEqual(len(receipts), 2)
+            reopened_inbox = ImportInbox(batch_store=SQLiteImportBatchStore(inbox_path))
+            self.assertEqual(len(reopened_inbox.posting_receipts), 2)
+            before_reversal, posted = service.inspect(company)
+            self.assertEqual(before_reversal.generation, 2)
+            self.assertEqual(len(posted.details["transactions"]), 2)
+            balance = posted.details["balances"][cash.account_id]
+            self.assertEqual(balance["num"] * 100, -1000 * balance["denom"])
+            reversed_receipts = reopened_inbox.reverse_posted_batch(
+                batch.source.content_hash, "source-reversal", service, company,
+                reversal_date=date(2026, 12, 31), actor="synthetic-reviewer")
+            self.assertEqual(len(reversed_receipts), 2)
+            after_reversal, reopened_native = service.inspect(company)
+            self.assertEqual(after_reversal.generation, 4)
+            self.assertEqual(len(reopened_native.details["transactions"]), 4)
+            self.assertEqual(reopened_native.details["balances"][cash.account_id]["num"], 0)
+            source_ids = {receipt.native_transaction_id.replace("-", "") for receipt in receipts}
+            transaction_ids = {item["id"] for item in reopened_native.details["transactions"]}
+            self.assertTrue(source_ids <= transaction_ids)
+            self.assertEqual(len(reopened_inbox.reversal_receipts), 2)
 
     def test_incomplete_draft_survives_forced_exit_without_changing_native_balances(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
