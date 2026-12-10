@@ -24,13 +24,17 @@ production workflow and applicable acceptance gate are verified and recorded.
   and current payroll/service documentation. Enterprise availability varies
   by subscription and connected service; Diamond is the target for the included
   Enterprise feature tiers.
-- LedgerDesk's published [feature catalog](https://ledgerdesk.novascriptum.com/features/)
-  is an additional workflow reference, not a source-code dependency. Its public
-  scope highlights assemblies/units and serial-lot inventory; staged invoicing,
-  receiving before bills, bank-reconciliation undo, manual payroll worksheets,
-  accountant copies, file verification/rebuild and form-layout printing. These
-  workflows map into the existing Aera IDs below; no LedgerDesk implementation
-  code is incorporated or implied by this reference.
+- LedgerDesk's published [site](https://ledgerdesk.novascriptum.com/) is an
+  additional workflow reference, not a source-code dependency. Public product
+  descriptions emphasize contractor workflows: estimates with client approval
+  and conversion to invoices; card/bank-transfer/PayPal links and a client
+  portal; recurring invoices; receipt capture; time tracking converted to
+  invoice lines; expenses, receivables aging, cash-flow, profit and sales-tax
+  reports; subcontractor 1099 tracking; team access; QuickBooks Online/FreshBooks
+  import; exports; and phone/desktop sync. These map to existing Aera IDs below
+  (AR-001–AR-005, AP-001–AP-004, RPT-001–RPT-007, JOB-001–JOB-006, INT-001,
+  INT-004, INT-007, M17 and M22). Public descriptions are product references,
+  not evidence of source-code availability or implementation reuse.
 - Aera acceptance mapping: `M00`–`M23` in [`MILESTONES.md`](MILESTONES.md).
 
 ### Source-catalog crosswalk
