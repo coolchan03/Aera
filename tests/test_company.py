@@ -1,9 +1,11 @@
 from pathlib import Path
 import tempfile
 import unittest
+import sqlite3
 from aera.company import CompanyService, list_companies, validate_profile, company_path
 from aera.engine import GnuCashEngine, NativeRuntimeUnavailable
 from aera.templates import TEMPLATES
+from aera.storage import CompanyFormatError, CompanyStore
 
 class CompanyTests(unittest.TestCase):
     def test_four_templates_have_unique_codes_and_valid_parents(self):
@@ -63,6 +65,46 @@ class CompanyTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 CompanyService(NeverCalledEngine()).create(target, name="Synthetic")
             self.assertEqual(target.read_bytes(), b"existing synthetic content")
+
+    def test_setup_rejections_preserve_destinations_and_fail_closed_on_versions(self):
+        class CountingEngine:
+            calls = 0
+            def create(self, *args, **kwargs):
+                self.calls += 1
+                raise AssertionError("Rejected setup must not invoke native creation.")
+
+        root = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="company-rejections-", dir=root) as folder:
+            engine = CountingEngine()
+            service = CompanyService(engine)
+            invalid_target = Path(folder) / "invalid-fiscal.aera"
+            for options in ({"fiscal_year_start_month": 0},
+                            {"fiscal_year_start_month": 13},
+                            {"fiscal_year_start_month": True}):
+                with self.subTest(options=options), self.assertRaises(ValueError):
+                    service.create(invalid_target, name="Synthetic", **options)
+                self.assertFalse(invalid_target.exists())
+            target = Path(folder) / "existing.aera"
+            target.write_bytes(b"preserve-me")
+            with self.assertRaises(FileExistsError):
+                service.create(target, name="Synthetic")
+            self.assertEqual(engine.calls, 0)
+            with self.assertRaises((CompanyFormatError, sqlite3.DatabaseError)):
+                CompanyStore(target).read()
+            # Replace with a valid synthetic envelope, then simulate a future
+            # format version to verify readers reject without rewriting it.
+            valid = Path(folder) / "versioned.aera"
+            CompanyStore.create(valid, {
+                "company_id": "11111111-1111-4111-8111-111111111111",
+                "name": "Synthetic version gate",
+            }, b"synthetic-native-payload")
+            with sqlite3.connect(valid) as db:
+                db.execute("PRAGMA user_version=999")
+            db.close()
+            before = valid.read_bytes()
+            with self.assertRaisesRegex(CompanyFormatError, "unsupported"):
+                CompanyStore(valid).read()
+            self.assertEqual(valid.read_bytes(), before)
 
     def test_company_listing_can_read_encrypted_files_with_password(self):
         root = Path(__file__).resolve().parents[1] / ".runtime"

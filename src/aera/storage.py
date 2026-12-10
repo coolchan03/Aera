@@ -210,6 +210,8 @@ class CompanyStore:
                 replacement = self.path.with_name("." + self.path.name + "." + uuid4().hex + ".replace")
                 _write_private(replacement, encrypted)
                 os.replace(replacement, self.path)
+        except sqlite3.DatabaseError as error:
+            raise CompanyFormatError("Invalid or unreadable Aera company file.") from error
         finally:
             connection.close()
             if temporary is not None and temporary.exists():
