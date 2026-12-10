@@ -774,38 +774,38 @@
         {
           "id": "M20.01",
           "workflow": "Validate exact IDs, version, period, basis, currency and committed source hash",
-          "status": "open",
-          "evidence": []
+          "status": "accepted",
+          "evidence": [{"type":"tests","date":"2026-12-10","detail":"Taxora transfer envelope validates IDs, schema version, period, basis, currency, section shape, company generation and native payload hash; 49 transfer/proposal/company tests passed; implementation commits 3e5e45a and f940e59."}]
         },
         {
           "id": "M20.02",
           "workflow": "Tie adjusted trial balance, transactions, mappings and split provenance to the source",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Strict section schemas and source hashes validate supplied data, but supplied trial balance/transactions/mappings are not comprehensively recomputed against native transactions, accounts and tax mappings."}]
         },
         {
           "id": "M20.03",
           "workflow": "Transfer assets, depreciation, payroll, ownership, vehicles, expenses and authorized evidence",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Transfer schema covers assets, depreciation, payroll, ownership, vehicles, expenses and evidence; sections default to unavailable unless supplied, and end-to-end source extraction/access-controlled evidence transfer are incomplete."}]
         },
         {
           "id": "M20.04",
           "workflow": "Reject stale, mixed-company, unapproved and closed-period proposals",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Stale generation/hash and company mismatch reject, common posting enforces approval and closed-period checks, and proposal tests cover mixed-company/approval rejection; full native Taxora round trip remains unverified."}]
         },
         {
           "id": "M20.05",
           "workflow": "Verify retry, changed-content collision and persisted local approval",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Changed-content proposal-ID reuse rejects and common ledger posting supports idempotent retry; adjustment inbox/approval state is in-memory, not durable."}]
         },
         {
           "id": "M20.06",
           "workflow": "Apply financial adjustments through the ledger and keep tax-only overlays separate",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Financial proposals post through CompanyService; tax-only proposals are blocked from financial journals, but no separate tax-overlay storage/report exists."}]
         }
       ]
     },

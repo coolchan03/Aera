@@ -132,12 +132,12 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M19.06 Consolidate and reverse approved eliminations without altering constituent books (partial: approved source-linked eliminations/reversals work on supplied balance maps and do not mutate company files; no durable consolidation package or native multi-company evidence.)
 
 ## M20 Taxora round trip
-- [ ] M20.01 Validate exact IDs, version, period, basis, currency and committed source hash
-- [ ] M20.02 Tie adjusted trial balance, transactions, mappings and split provenance to the source
-- [ ] M20.03 Transfer assets, depreciation, payroll, ownership, vehicles, expenses and authorized evidence
-- [ ] M20.04 Reject stale, mixed-company, unapproved and closed-period proposals
-- [ ] M20.05 Verify retry, changed-content collision and persisted local approval
-- [ ] M20.06 Apply financial adjustments through the ledger and keep tax-only overlays separate
+- [x] M20.01 Validate exact IDs, version, period, basis, currency and committed source hash (Taxora envelope rejects malformed IDs/schema, invalid period/basis/currency and stale generation/native payload hash; 49 Taxora transfer/proposal/company tests passed; implementation commits `3e5e45a`, `f940e59`)
+- [ ] M20.02 Tie adjusted trial balance, transactions, mappings and split provenance to the source (partial: strict schemas and source hashes validate supplied sections, but optional transfer data is not comprehensively recomputed against native transactions/accounts/tax mappings.)
+- [ ] M20.03 Transfer assets, depreciation, payroll, ownership, vehicles, expenses and authorized evidence (partial: section schemas cover these categories, but sections default to unavailable unless supplied; end-to-end source extraction and access-controlled evidence transfer are incomplete.)
+- [ ] M20.04 Reject stale, mixed-company, unapproved and closed-period proposals (partial: stale generation/hash and company mismatch reject, and approval-gated common posting enforces period close; mixed-company/approval rejection tests pass; full native Taxora round-trip remains unverified.)
+- [ ] M20.05 Verify retry, changed-content collision and persisted local approval (partial: adjustment inbox rejects changed-content proposal-ID reuse and common ledger posting supports idempotent retries; approval/inbox state is in-memory, not durable.)
+- [ ] M20.06 Apply financial adjustments through the ledger and keep tax-only overlays separate (partial: financial proposals use common CompanyService posting; tax-only proposals are blocked from that path, but there is no separate tax-overlay report/storage.)
 
 ## M21 Optional AI and automation
 - [ ] M21.01 Complete core workflows with AI and network disabled
