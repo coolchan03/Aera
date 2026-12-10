@@ -9,7 +9,7 @@ the independently calculated FIFO cost was $11.00 under the exact invoice-line
 source key. Inventory suite: 33 passed; complete suite: 903 passed, 13 skipped.
 This is a COGS lineage prerequisite only: invoice matching, native COGS posting
 and cash-basis recognition remain open under M10.03/M19.01. Implementation
-commit `PENDING`.
+commit `e7e751d`.
 
 # Progress
 
