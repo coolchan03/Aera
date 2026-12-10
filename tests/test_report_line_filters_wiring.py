@@ -52,3 +52,35 @@ def test_balance_sheet_filters_by_customer(client, db_session, seed_accounts):
 
 def test_bad_customer_id_is_refused(client):
     assert client.get(f"{PL}&customer_id=0").status_code == 422
+
+
+def test_account_drill_down_counts_the_filtered_lines(client, db_session, seed_accounts):
+    c = Customer(name="Tenant C")
+    db_session.add(c)
+    db_session.commit()
+    _sale(db_session, seed_accounts, "100.00", customer_id=c.id)
+    _sale(db_session, seed_accounts, "40.00", customer_id=None)
+    acct = seed_accounts["4000"].id
+    base = f"/api/reports/account-transactions?account_id={acct}&start_date=2026-01-01&end_date=2026-12-31"
+    full = client.get(base).json()
+    one = client.get(f"{base}&customer_id={c.id}").json()
+    assert full["period_net"] == 140.0
+    assert one["period_net"] == 100.0
+
+
+def test_customer_filter_on_a_set_drill_down_is_refused(client):
+    r = client.get("/api/reports/account-transactions?section=income&start_date=2026-01-01&end_date=2026-12-31&customer_id=1")
+    assert r.status_code == 400
+
+
+def test_profit_loss_csv_export_follows_the_customer_filter(client, db_session, seed_accounts):
+    c = Customer(name="Tenant D")
+    db_session.add(c)
+    db_session.commit()
+    _sale(db_session, seed_accounts, "100.00", customer_id=c.id)
+    _sale(db_session, seed_accounts, "40.00", customer_id=None)
+    csv_all = client.get("/api/reports/profit-loss/csv?start_date=2026-01-01&end_date=2026-12-31").text
+    csv_one = client.get(f"/api/reports/profit-loss/csv?start_date=2026-01-01&end_date=2026-12-31&customer_id={c.id}").text
+    assert "140.00" in csv_all
+    assert "140.00" not in csv_one
+    assert "100.00" in csv_one

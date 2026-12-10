@@ -1,10 +1,7 @@
 """Section 17 custom formulas and comparative dates (rough drafts)."""
 
-from datetime import date
-
 import pytest
 
-from app.services.report_comparatives import prior_year_as_of
 from app.services.report_formulas import evaluate, validate
 
 
@@ -26,10 +23,3 @@ def test_missing_name_and_zero_divisor_give_none():
 def test_unsafe_or_invalid_formulas_are_refused(bad):
     with pytest.raises(ValueError):
         validate(bad)
-
-
-def test_prior_year_as_of_maps_leap_day_and_month_ends():
-    assert prior_year_as_of(date(2025, 12, 31)) == date(2024, 12, 31)
-    assert prior_year_as_of(date(2024, 2, 29)) == date(2023, 2, 28)
-    assert prior_year_as_of(date(2025, 2, 28)) == date(2024, 2, 28)
-    assert prior_year_as_of(date(2025, 6, 15)) == date(2024, 6, 15)

@@ -422,7 +422,13 @@ def categories_for(db: Session, account_id: int, txn_ids) -> dict[int, dict]:
     return out
 
 
-def line_scope(db: Session, class_id: int | None = None, job_id: int | None = None):
+def line_scope(
+    db: Session,
+    class_id: int | None = None,
+    job_id: int | None = None,
+    customer_id: int | None = None,
+    vendor_id: int | None = None,
+):
     """The SQL test for a posted line in the class and job asked for, or
     None for every line: the line's own class, else its transaction's, else
     Uncategorized, as P&L by Class groups them (#213); the line's own job,
@@ -444,6 +450,13 @@ def line_scope(db: Session, class_id: int | None = None, job_id: int | None = No
             job_attribution().is_(None) if job_id == 0 else job_attribution() == job_id
         )
         test = in_job if test is None else and_(test, in_job)
+    # customer / vendor filters (Section 17 drafts): the same line test the
+    # reports use, so a drill-down counts the lines its statement counts
+    from app.services.report_dimensions import line_filters
+
+    extra = line_filters(customer_id=customer_id, vendor_id=vendor_id)
+    if extra:
+        test = and_(*(([test] if test is not None else []) + extra))
     return test
 
 
@@ -468,6 +481,8 @@ def account_register(
     job_id: int | None = None,
     basis: str = "accrual",
     exclude_adjusting: bool = False,
+    customer_id: int | None = None,
+    vendor_id: int | None = None,
 ) -> dict:
     """Every ledger line on `account`, natural-balance running balance,
     period totals, and — when a start date is given — the balance carried
@@ -481,7 +496,7 @@ def account_register(
 
     reading = cash_basis.reading(basis)
     debit_normal = is_debit_normal(account)
-    in_class = line_scope(db, class_id, job_id)
+    in_class = line_scope(db, class_id, job_id, customer_id, vendor_id)
 
     opening = ZERO
     if start:

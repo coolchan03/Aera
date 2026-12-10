@@ -1408,6 +1408,8 @@ def account_transactions(
             le=BIGINT_MAX,
         ),
     ] = None,
+    customer_id: Annotated[Optional[int], Query(ge=1, le=BIGINT_MAX)] = None,
+    vendor_id: Annotated[Optional[int], Query(ge=1, le=BIGINT_MAX)] = None,
     section: Annotated[
         Optional[str],
         Query(
@@ -1457,6 +1459,10 @@ def account_transactions(
         start_date = fiscal_year_start(db, date.today())
     if not end_date:
         end_date = date.today()
+    if account_id is None and (customer_id is not None or vendor_id is not None):
+        # decision: the customer/vendor filter applies to one account's drill-down,
+        # not to a section or family set
+        raise HTTPException(status_code=400, detail="customer_id and vendor_id apply to one account")
     if account_id is None:
         return _account_set(
             db,
@@ -1488,6 +1494,7 @@ def account_transactions(
             job_name = job.name
     out = account_register(
         db, acct, start_date, end_date, class_id=class_id, job_id=job_id, basis=basis,
+        customer_id=customer_id, vendor_id=vendor_id,
         exclude_adjusting=exclude_adjusting
     )
     out["exclude_adjusting"] = exclude_adjusting
@@ -2996,6 +3003,8 @@ def profit_loss_pdf(
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
     years: Optional[str] = Query(default=None, max_length=360),
+    customer_id: Optional[int] = Query(default=None, ge=1, le=BIGINT_MAX),
+    vendor_id: Optional[int] = Query(default=None, ge=1, le=BIGINT_MAX),
 ):
     # class_id is a keyword: profit_loss takes db before it
     data = profit_loss(
@@ -3010,6 +3019,7 @@ def profit_loss_pdf(
         years=years,
         basis=basis,
         hide_zero=hide_zero,
+        customer_id=customer_id, vendor_id=vendor_id,
     )
     t = terms_from_db(db)
     if data.get("columns_by"):
@@ -3462,6 +3472,8 @@ def profit_loss_csv_route(
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
     years: Optional[str] = Query(default=None, max_length=360),
+    customer_id: Optional[int] = Query(default=None, ge=1, le=BIGINT_MAX),
+    vendor_id: Optional[int] = Query(default=None, ge=1, le=BIGINT_MAX),
 ):
     data = profit_loss(
         start_date,
@@ -3475,6 +3487,7 @@ def profit_loss_csv_route(
         years=years,
         basis=basis,
         hide_zero=hide_zero,
+        customer_id=customer_id, vendor_id=vendor_id,
     )
     text, filename = _profit_loss_export_text(data, db, layout, hide_changes, "csv")
     return _csv_download(text, filename, request)
@@ -3508,6 +3521,8 @@ def profit_loss_xlsx_route(
     basis: str = _BASIS_QUERY,
     hide_zero: bool = _HIDE_ZERO,
     years: Optional[str] = Query(default=None, max_length=360),
+    customer_id: Optional[int] = Query(default=None, ge=1, le=BIGINT_MAX),
+    vendor_id: Optional[int] = Query(default=None, ge=1, le=BIGINT_MAX),
 ):
     from fastapi.responses import Response
     from app.services.a1_report_workbook import profit_loss_workbook, MIME_XLSX
@@ -3515,7 +3530,9 @@ def profit_loss_xlsx_route(
 
     data = profit_loss(start_date, end_date, db, class_id=class_id, sort=sort,
                        exclude_adjusting=exclude_adjusting, compare=compare,
-                       columns=columns, basis=basis, hide_zero=hide_zero, years=years)
+                       columns=columns, basis=basis, hide_zero=hide_zero, years=years,
+        customer_id=customer_id, vendor_id=vendor_id,
+    )
     text, filename = _profit_loss_export_text(data, db, "wide", hide_changes, "xlsx")
     try:
         binary = profit_loss_workbook(text)
