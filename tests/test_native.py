@@ -8,7 +8,8 @@ import unittest
 from decimal import Decimal
 from uuid import UUID, uuid4
 from aera.company import CompanyService, list_companies
-from aera.engine import GnuCashEngine, NativeRuntimeUnavailable, _protect_stage_directory
+from aera.engine import (GnuCashEngine, NativeRuntimeUnavailable,
+                         _encrypted_attribute_is_set, _protect_stage_directory)
 from aera.models import PostingCommand, SplitInput
 from aera.storage import CompanyStore, RevisionConflict
 from aera.templates import TEMPLATES
@@ -829,6 +830,11 @@ class NativeEnvironmentTests(unittest.TestCase):
 
 
 class EncryptedNativeStageTests(unittest.TestCase):
+    def test_encrypted_attribute_check_rejects_windows_invalid_file_sentinel(self):
+        self.assertFalse(_encrypted_attribute_is_set(0xFFFFFFFF))
+        self.assertFalse(_encrypted_attribute_is_set(0))
+        self.assertTrue(_encrypted_attribute_is_set(0x4000))
+
     @unittest.skipUnless(os.name == "nt", "Windows EFS staging is Windows-only.")
     def test_stage_directory_encrypts_new_files(self):
         with tempfile.TemporaryDirectory(prefix="aera-efs-test-") as folder:

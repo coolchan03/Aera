@@ -175,6 +175,30 @@ class ReconciliationBook:
                                        "source_id": source_id})
                      for transaction_id, amount, source_id in self._matches[statement_id])
 
+    def transaction_change_impact(self, transaction_id):
+        """Disclose every statement whose matched ledger transaction would change."""
+        if not isinstance(transaction_id, str) or not transaction_id.strip():
+            raise ReconciliationError("Transaction identity is required for impact review.")
+        target = transaction_id.strip()
+        impacts = []
+        for statement_id in sorted(
+                self._statements,
+                key=lambda identity: (self._statements[identity].statement_date, identity)):
+            statement = self._statements[statement_id]
+            for matched_id, amount, _ in self._matches[statement_id]:
+                if matched_id != target:
+                    continue
+                result = self._finished.get(statement_id)
+                impacts.append(MappingProxyType({
+                    "statement_id": statement_id,
+                    "account_id": statement.account_id,
+                    "statement_date": statement.statement_date.isoformat(),
+                    "status": result.status if result is not None else "in_progress",
+                    "matched_amount": _fmt(amount),
+                    "requires_review": True,
+                }))
+        return tuple(impacts)
+
     def _missing_sources(self, statement_id, expected_source_ids):
         if expected_source_ids is None:
             return ()

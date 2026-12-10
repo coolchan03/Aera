@@ -6,6 +6,22 @@ from aera.reconciliation import ReconciliationBook, ReconciliationError
 
 
 class ReconciliationTests(unittest.TestCase):
+    def test_transaction_change_reports_all_completed_and_open_statement_impacts(self):
+        book = ReconciliationBook()
+        first = book.start("bank-1", date(2026, 12, 1), "100.00", "125.00")
+        book.match(first.statement_id, "txn-source", "25.00", "bank-row-1")
+        book.finish(first.statement_id)
+        second = book.start("bank-1", date(2027, 1, 1), "125.00", "120.00")
+        book.match(second.statement_id, "txn-source", "-5.00", "bank-row-2")
+
+        impacts = book.transaction_change_impact(" txn-source ")
+
+        self.assertEqual([item["statement_id"] for item in impacts],
+                         [first.statement_id, second.statement_id])
+        self.assertEqual([item["matched_amount"] for item in impacts], ["25.00", "-5.00"])
+        self.assertEqual([item["status"] for item in impacts], ["reconciled", "in_progress"])
+        self.assertTrue(all(item["requires_review"] for item in impacts))
+
     def test_zero_statement_identity_is_rejected(self):
         book = ReconciliationBook()
         with self.assertRaises(ReconciliationError):

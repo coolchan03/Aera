@@ -1,4 +1,5 @@
 """Process-isolated adapter to the pinned native GnuCash engine."""
+import ctypes
 from dataclasses import asdict, dataclass, field
 from fractions import Fraction
 from copy import deepcopy
@@ -7,7 +8,6 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-import ctypes
 
 
 class _FrozenDict(dict):
@@ -31,6 +31,17 @@ class NativeRuntimeUnavailable(RuntimeError):
 class NativeEngineError(RuntimeError):
     """The native operation failed or did not satisfy its read-back invariants."""
 
+def _has_encrypted_attribute(path: Path):
+    get_attributes = ctypes.windll.kernel32.GetFileAttributesW
+    get_attributes.argtypes = (ctypes.c_wchar_p,)
+    get_attributes.restype = ctypes.c_uint32
+    attributes = get_attributes(str(path))
+    return _encrypted_attribute_is_set(attributes)
+
+def _encrypted_attribute_is_set(attributes):
+    return (type(attributes) is int and attributes != 0xFFFFFFFF
+            and bool(attributes & 0x4000))
+
 def _protect_stage_file(path: Path):
     """Enable Windows EFS on a staging file and confirm it is encrypted."""
     if os.name != "nt":
@@ -40,8 +51,7 @@ def _protect_stage_file(path: Path):
     encrypt.restype = ctypes.c_int
     if not encrypt(str(path)):
         raise NativeRuntimeUnavailable("Native staging location does not support Windows file encryption.")
-    attributes = ctypes.windll.kernel32.GetFileAttributesW(str(path))
-    if attributes == 0xFFFFFFFF or not (attributes & 0x4000):
+    if not _has_encrypted_attribute(path):
         raise NativeRuntimeUnavailable("Native staging file encryption could not be verified.")
 
 def _protect_stage_directory(path: Path):
@@ -57,8 +67,7 @@ def _protect_stage_directory(path: Path):
     try:
         with probe.open("xb") as stream:
             stream.write(b"AERA-EFS-CHECK")
-        attributes = ctypes.windll.kernel32.GetFileAttributesW(str(probe))
-        if attributes == 0xFFFFFFFF or not (attributes & 0x4000):
+        if not _has_encrypted_attribute(probe):
             raise NativeRuntimeUnavailable("Native staging directory does not encrypt new files.")
     finally:
         probe.unlink(missing_ok=True)
@@ -70,8 +79,7 @@ def _write_stage_file(path: Path, content: bytes):
         pass
     _protect_stage_file(path)
     path.write_bytes(content)
-    attributes = ctypes.windll.kernel32.GetFileAttributesW(str(path))
-    if attributes == 0xFFFFFFFF or not (attributes & 0x4000):
+    if not _has_encrypted_attribute(path):
         path.unlink(missing_ok=True)
         raise NativeRuntimeUnavailable("Native staging file lost its encryption attribute.")
 

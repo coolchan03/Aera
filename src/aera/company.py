@@ -1,6 +1,8 @@
 """Company workflows sharing one validation and native publication boundary."""
 from dataclasses import asdict, dataclass
 from datetime import date
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from pathlib import Path
 import re
 import sqlite3
@@ -67,6 +69,52 @@ def command_from_dict(value):
                           value["currency"], value["description"], tuple(splits),
                           value.get("kind", "journal"))
 
+def reversal_command_from_transaction(transaction, *, company_id, command_id, posted_on):
+    """Build an exact, source-linked inverse journal from native read-back data."""
+    if not isinstance(transaction, dict):
+        raise ValueError("A native transaction record is required.")
+    source_id = transaction.get("id")
+    try:
+        if not isinstance(source_id, str) or not UUID(source_id).int:
+            raise ValueError
+        source_date = date.fromisoformat(transaction["posted_on"])
+        reversal_date = date.fromisoformat(posted_on)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("The source transaction identity or date is invalid.") from error
+    if reversal_date < source_date:
+        raise ValueError("A reversal cannot be dated before its source transaction.")
+    if not isinstance(transaction.get("currency"), str) or not transaction["currency"].strip():
+        raise ValueError("The source transaction currency is invalid.")
+    description = transaction.get("description")
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError("The source transaction description is invalid.")
+    native_splits = transaction.get("splits")
+    if not isinstance(native_splits, (list, tuple)) or len(native_splits) < 2:
+        raise ValueError("The source transaction must have at least two native splits.")
+    splits = []
+    for item in native_splits:
+        if not isinstance(item, dict) or not isinstance(item.get("account_id"), str):
+            raise ValueError("A native source split is invalid.")
+        value = item.get("value")
+        if (not isinstance(value, dict) or set(value) != {"num", "denom"}
+                or type(value["num"]) is not int or type(value["denom"]) is not int
+                or value["denom"] <= 0):
+            raise ValueError("A native source split has an invalid exact amount.")
+        exact = Fraction(value["num"], value["denom"])
+        try:
+            amount = Decimal(exact.numerator) / Decimal(exact.denominator)
+        except (InvalidOperation, ZeroDivisionError) as error:
+            raise ValueError("A native source split amount cannot be represented exactly.") from error
+        if Fraction(amount) != exact:
+            raise ValueError("A native source split amount cannot be represented exactly.")
+        memo = item.get("memo", "")
+        if not isinstance(memo, str):
+            raise ValueError("A native source split memo is invalid.")
+        splits.append(SplitInput(item["account_id"], format(-amount, "f"), memo))
+    return PostingCommand(command_id, company_id, reversal_date.isoformat(),
+                          transaction["currency"],
+                          f"Reversal of {source_id}: {description.strip()}", tuple(splits))
+
 def _post_authority(approved, actor, expected_generation):
     if approved is not True:
         raise PermissionError("Posting requires explicit approval.")
@@ -115,6 +163,55 @@ class CompanyService:
     def inspect(self, path, *, encryption_password=None, permissions=None):
         snapshot = self._store(path, encryption_password).read(permissions=permissions)
         return snapshot, self.engine.inspect(snapshot.native_payload, snapshot.metadata)
+
+    def prepare_transaction_reversal(self, path, transaction_id, posted_on, *,
+                                     reconciliation_books=(), encryption_password=None,
+                                     permissions=None):
+        """Preview an exact source reversal and list matched statements needing review."""
+        if not isinstance(transaction_id, str) or not transaction_id.strip():
+            raise ValueError("A source transaction identity is required.")
+        try:
+            requested_id = str(UUID(transaction_id.strip()))
+        except (TypeError, ValueError, AttributeError) as error:
+            raise ValueError("Source transaction identity is invalid.") from error
+        if not isinstance(reconciliation_books, (tuple, list)):
+            raise ValueError("Reconciliation books must be supplied as a list or tuple.")
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        transactions = native.details.get("transactions")
+        if not isinstance(transactions, (tuple, list)):
+            raise ValueError("Native read-back has no transaction history.")
+        matches = []
+        for item in transactions:
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                raise ValueError("Native transaction history contains an invalid record.")
+            try:
+                identity = str(UUID(item["id"]))
+            except (TypeError, ValueError, AttributeError) as error:
+                raise ValueError("Native transaction history contains an invalid identity.") from error
+            if identity == requested_id:
+                matches.append(item)
+        if len(matches) != 1:
+            raise ValueError("Source transaction was not found uniquely in the company ledger.")
+        command_id = str(uuid5(NAMESPACE_URL,
+                               f"aera:reversal:{snapshot.metadata['company_id']}:{requested_id}:{posted_on}"))
+        command = reversal_command_from_transaction(
+            matches[0], company_id=snapshot.metadata["company_id"],
+            command_id=command_id, posted_on=posted_on)
+        validate_posting(command, native.book, snapshot.closed_through)
+        impacts = []
+        for book in reconciliation_books:
+            impact_reader = getattr(book, "transaction_change_impact", None)
+            if not callable(impact_reader):
+                raise ValueError("A reconciliation book cannot report transaction impact.")
+            impacts.extend(impact_reader(matches[0]["id"]))
+        return MappingProxyType({
+            "source_transaction_id": matches[0]["id"],
+            "expected_generation": snapshot.generation,
+            "command": command,
+            "reconciliation_impacts": tuple(impacts),
+            "requires_reconciliation_review": bool(impacts),
+        })
 
     def rename(self, path, name, *, actor, expected_generation, encryption_password=None,
                permissions=None):

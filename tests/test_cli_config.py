@@ -21,6 +21,12 @@ class CliConfigTests(unittest.TestCase):
             args = parser().parse_args(["templates"])
         self.assertEqual(Path(args.stage_root), Path(r"C:\Synthetic\LocalAppData") / "Aera" / "native")
 
+    def test_cli_stage_fallback_works_with_a_stripped_child_environment(self):
+        with patch.dict("os.environ", {}, clear=True):
+            args = parser().parse_args(["templates"])
+        self.assertTrue(Path(args.stage_root).is_absolute())
+        self.assertEqual(Path(args.stage_root).name, "native")
+
     def test_local_mcp_command_binds_viewer_to_selected_company(self):
         class Engine:
             def create(self, profile, _template):

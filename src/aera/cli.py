@@ -58,7 +58,12 @@ def parser():
     default_runtime = (Path(__file__).resolve().parents[2] / ".runtime" / "native-clean" /
                        "toolchains" / "msys64" / "ucrt64" / "bin" / "python.exe")
     command.add_argument("--gnucash-python", default=os.environ.get("AERA_GNUCASH_PYTHON", default_runtime))
-    default_stage = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Aera" / "native"
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if not local_app_data:
+        profile = os.environ.get("USERPROFILE")
+        local_app_data = str(Path(profile) / "AppData" / "Local") if profile else str(
+            Path(__file__).resolve().parents[2] / ".runtime" / "local-app-data")
+    default_stage = Path(local_app_data) / "Aera" / "native"
     command.add_argument("--stage-root", default=str(default_stage))
     command.add_argument("--module-path", action="append",
                          default=[p for p in os.environ.get("AERA_GNUCASH_MODULE_PATH", "").split(os.pathsep) if p])

@@ -2,12 +2,106 @@ from pathlib import Path
 import tempfile
 import unittest
 import sqlite3
-from aera.company import CompanyService, list_companies, validate_profile, company_path
+from aera.company import (CompanyService, list_companies, validate_profile,
+                          company_path, reversal_command_from_transaction)
 from aera.engine import GnuCashEngine, NativeRuntimeUnavailable
 from aera.templates import TEMPLATES
 from aera.storage import CompanyFormatError, CompanyStore
 
 class CompanyTests(unittest.TestCase):
+    def test_reversal_command_inverts_exact_native_splits_and_links_source(self):
+        transaction = {
+            "id": "11111111-2222-4333-8444-555555555555",
+            "posted_on": "2026-11-30", "currency": "USD",
+            "description": "Synthetic original receipt",
+            "splits": [
+                {"account_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                 "value": {"num": 12525, "denom": 100}, "memo": "cash"},
+                {"account_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                 "value": {"num": -12525, "denom": 100}, "memo": "income"},
+            ],
+        }
+
+        reversal = reversal_command_from_transaction(
+            transaction, company_id="12345678-1234-4234-8234-123456789abc",
+            command_id="33333333-3333-4333-8333-333333333333", posted_on="2026-12-01")
+
+        self.assertEqual(reversal.description, "Reversal of 11111111-2222-4333-8444-555555555555: Synthetic original receipt")
+        self.assertEqual([split.account_id for split in reversal.splits],
+                         ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                          "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"])
+        self.assertEqual([split.value for split in reversal.splits], ["-125.25", "125.25"])
+
+    def test_reversal_preview_includes_exact_reconciliation_impact_before_posting(self):
+        from datetime import date
+        from aera.engine import NativeResult
+        from aera.models import AccountView, BookView
+        from aera.reconciliation import ReconciliationBook
+
+        class ReversalPreviewEngine:
+            def __init__(self):
+                self.postings = []
+
+            def create(self, profile, _template):
+                identity = profile.company_id
+                book = BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "BANK"),
+                    AccountView("b" * 32, identity, "USD", 100, "INCOME")))
+                return NativeResult(b"synthetic reversal fixture", book)
+
+            def inspect(self, payload, metadata):
+                identity = metadata["company_id"]
+                book = BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "BANK"),
+                    AccountView("b" * 32, identity, "USD", 100, "INCOME")))
+                return NativeResult(payload, book, details={"transactions": [{
+                    "id": "11111111-2222-4333-8444-555555555555",
+                    "posted_on": "2026-11-30", "currency": "USD",
+                    "description": "Original receipt", "splits": [
+                        {"account_id": "a" * 32, "value": {"num": 12525, "denom": 100}},
+                        {"account_id": "b" * 32, "value": {"num": -12525, "denom": 100}}]}]})
+
+            def post(self, payload, metadata, posting):
+                self.postings.append(posting)
+                return NativeResult(payload + posting.command_id.encode("ascii"),
+                                    self.inspect(payload, metadata).book, uuid4().hex)
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Synthetic.aera"
+            engine = ReversalPreviewEngine()
+            service = CompanyService(engine)
+            snapshot = service.create(path, name="Synthetic reversal preview").read()
+            reconciliations = ReconciliationBook()
+            statement = reconciliations.start("a" * 32, date(2026, 12, 1), "10.00", "135.25")
+            reconciliations.match(statement.statement_id,
+                                  "11111111-2222-4333-8444-555555555555", "125.25", "bank-row")
+            reconciliations.finish(statement.statement_id)
+
+            plan = service.prepare_transaction_reversal(
+                path, "11111111-2222-4333-8444-555555555555", "2026-12-02",
+                reconciliation_books=(reconciliations,))
+            self.assertEqual(plan["expected_generation"], snapshot.generation)
+            self.assertEqual([split.value for split in plan["command"].splits], ["-125.25", "125.25"])
+            self.assertEqual(len(plan["reconciliation_impacts"]), 1)
+            impact = plan["reconciliation_impacts"][0]
+            self.assertEqual(impact["statement_id"], statement.statement_id)
+            self.assertEqual(impact["status"], "reconciled")
+            self.assertEqual(impact["matched_amount"], "125.25")
+
+            reversal_receipt = service.post(
+                path, plan["command"], expected_generation=plan["expected_generation"],
+                actor="synthetic-reviewer", approved=True)
+            replacement = PostingCommand(
+                "44444444-4444-4444-8444-444444444444", snapshot.metadata["company_id"],
+                "2026-12-02", "USD", "Corrected replacement receipt",
+                (SplitInput("a" * 32, "120.00"), SplitInput("b" * 32, "-120.00")))
+            replacement_receipt = service.post(
+                path, replacement, expected_generation=reversal_receipt.generation,
+                actor="synthetic-reviewer", approved=True)
+            self.assertEqual((reversal_receipt.generation, replacement_receipt.generation), (1, 2))
+            self.assertEqual([split.value_minor for split in engine.postings[0].splits], [-12525, 12525])
+            self.assertEqual([split.value_minor for split in engine.postings[1].splits], [12000, -12000])
+
     def test_four_templates_have_unique_codes_and_valid_parents(self):
         self.assertEqual(set(TEMPLATES), {"business", "hoa", "nonprofit", "government"})
         for key, accounts in TEMPLATES.items():
