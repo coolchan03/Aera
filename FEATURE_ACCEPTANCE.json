@@ -428,7 +428,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "OverheadAllocationBook now persists company-keyed pools, reviewed observations, versioned drivers (labor_hours, units, revenue, project_usage), allocation runs and reversals in integrity-checked SQLite snapshots with optimistic revisions. Reopen, stale-writer and balanced command tests pass; planning suite 19 passed and full suite 876 passed with 13 skipped; implementation commit a8a1cc5. Native posting/tie-out and profitability rollups per hour/item/job/customer remain open."
+              "detail": "OverheadAllocationBook persists company-keyed pools, reviewed observations, versioned drivers (labor_hours, units, revenue, project_usage), allocation runs and reversals in integrity-checked SQLite snapshots with optimistic revisions. allocation_rates reports allocated amount and four-decimal cost per reviewed driver unit; planning suite 19 passed and full suite 877 passed with 13 skipped; implementation commits a8a1cc5 and d676e4e. Native posting/tie-out and profitability rollups per hour/item/job/customer remain open."
             }
           ]
         }

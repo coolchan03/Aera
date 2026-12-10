@@ -2034,7 +2034,7 @@ M23 review: M23.02 is partial because encrypted backup/restore validates before 
 
 ## 2026-12-10 durable overhead allocation workpapers
 
-`OverheadAllocationBook` now supports company-keyed durable snapshots for reviewed overhead pools, dated observations, versioned allocation drivers, allocation runs and reversals. Snapshot writes use the integrity-checked SQLite planning store and optimistic revisions; stale writers fail without leaving mutated in-memory state. Reopened books retain enough allocation and source evidence to rebuild the balanced posting command. The focused planning suite passes 19 tests; full discovery passes 876 tests with 13 skipped. Implementation commit `a8a1cc5`. M11.05 remains partial: native posting/tie-out and source-linked profitability rollups per hour, item, job and customer are not complete.
+`OverheadAllocationBook` now supports company-keyed durable snapshots for reviewed overhead pools, dated observations, versioned allocation drivers, allocation runs and reversals. Snapshot writes use the integrity-checked SQLite planning store and optimistic revisions; stale writers fail without leaving mutated in-memory state. Reopened books retain enough allocation and source evidence to rebuild the balanced posting command. `allocation_rates` calculates each target's allocated overhead per reviewed driver unit to four decimal places. The focused planning suite passes 19 tests; full discovery passes 877 tests with 13 skipped. Implementation commits `a8a1cc5` and `d676e4e`. M11.05 remains partial: native posting/tie-out and source-linked profitability rollups per hour, item, job and customer are not complete.
 
 ## 2026-12-10 PDF Western European text
 
