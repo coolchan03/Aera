@@ -82,6 +82,46 @@ class NativeIntegrationTests(unittest.TestCase):
             self.assertEqual(listed["first.aera"]["metadata"]["name"], "First renamed company")
             self.assertEqual(listed["second.aera"]["metadata"]["company_id"], second_id)
 
+    def test_export_restore_reopens_same_accounting_state(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-company-export-", dir=runtime) as folder:
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage")
+            service = CompanyService(engine)
+            source = Path(folder) / "source.aera"
+            restored_path = Path(folder) / "restored.aera"
+            store = service.create(source, name="Synthetic export round trip")
+            initial = store.read()
+            native = engine.inspect(initial.native_payload, initial.metadata)
+            cash = next(a for a in native.book.accounts if a.account_type == "BANK" and not a.placeholder)
+            income = next(a for a in native.book.accounts if a.account_type == "INCOME" and not a.placeholder)
+            command = PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-11-30",
+                "USD", "Synthetic export receipt", (SplitInput(cash.account_id, "73.19"),
+                                                        SplitInput(income.account_id, "-73.19")))
+            service.post(source, command, expected_generation=0, actor="synthetic-test", approved=True)
+            source_store = CompanyStore(source)
+            source_before_backup = source_store.read()
+            source_native = engine.inspect(source_before_backup.native_payload,
+                                           source_before_backup.metadata)
+            envelope = source_store.create_backup("synthetic backup password", record_audit=False)
+            restored_store = CompanyStore.restore_backup(
+                restored_path, envelope, "synthetic backup password",
+                context=source_before_backup.metadata["company_id"].encode("ascii"),
+                company_id=source_before_backup.metadata["company_id"])
+            restored, restored_native = service.inspect(restored_path)
+            self.assertEqual(restored.metadata["company_id"], source_before_backup.metadata["company_id"])
+            self.assertEqual(restored.metadata["name"], source_before_backup.metadata["name"])
+            self.assertEqual(restored.generation, source_before_backup.generation)
+            self.assertEqual(restored_native.book.company_id, source_native.book.company_id)
+            self.assertEqual(restored.native_payload, source_before_backup.native_payload)
+            self.assertEqual(restored_native.details["balances"], source_native.details["balances"])
+            self.assertEqual(restored_native.details["transactions"], source_native.details["transactions"])
+            source_audit = source_store.audit_events()
+            restored_audit = restored_store.audit_events()
+            self.assertEqual(restored_audit[:-1], source_audit)
+            self.assertEqual(restored_audit[-1]["action"], "backup.restored")
+            balance = restored_native.details["balances"][cash.account_id]
+            self.assertEqual(balance["num"] * 100, 7319 * balance["denom"])
+
     def test_create_post_save_reopen_and_invalid_post_preserve_native_book(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         with tempfile.TemporaryDirectory(prefix="native-company-", dir=runtime) as folder:
