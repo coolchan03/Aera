@@ -8,7 +8,7 @@ import unittest
 from decimal import Decimal
 from uuid import UUID, uuid4
 from aera.company import CompanyService, list_companies
-from aera.engine import GnuCashEngine
+from aera.engine import GnuCashEngine, NativeRuntimeUnavailable, _protect_stage_directory
 from aera.models import PostingCommand, SplitInput
 from aera.storage import CompanyStore, RevisionConflict
 from aera.templates import TEMPLATES
@@ -826,6 +826,35 @@ class NativeEnvironmentTests(unittest.TestCase):
         self.assertEqual(child["GSETTINGS_SCHEMA_DIR"],
                          str((root / "share" / "glib-2.0" / "schemas").absolute()))
         self.assertNotEqual(child["GNC_BUILDDIR"], "host-build")
+
+
+class EncryptedNativeStageTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows EFS staging is Windows-only.")
+    def test_stage_directory_encrypts_new_files(self):
+        with tempfile.TemporaryDirectory(prefix="aera-efs-test-") as folder:
+            stage = Path(folder) / "stage"
+            stage.mkdir()
+            _protect_stage_directory(stage)
+            probe = stage / "verified.bin"
+            probe.write_bytes(b"synthetic staging probe")
+            import ctypes
+            attributes = ctypes.windll.kernel32.GetFileAttributesW(str(probe))
+            self.assertNotEqual(attributes, 0xFFFFFFFF)
+            self.assertTrue(attributes & 0x4000)
+            self.assertEqual(probe.read_bytes(), b"synthetic staging probe")
+
+    @unittest.skipUnless(os.name == "nt", "Windows EFS staging is Windows-only.")
+    def test_stage_encryption_failure_stops_before_worker_or_payload_write(self):
+        with tempfile.TemporaryDirectory(prefix="aera-efs-fail-") as folder:
+            engine = GnuCashEngine(Path(sys.executable), Path(folder) / "stage")
+            with patch("aera.engine._protect_stage_directory",
+                       side_effect=NativeRuntimeUnavailable("synthetic unsupported filesystem")), \
+                    patch("aera.engine.subprocess.run") as run:
+                with self.assertRaisesRegex(NativeRuntimeUnavailable, "unsupported filesystem"):
+                    engine._run("inspect", {"company_id": "synthetic", "currency": "USD"},
+                                b"SYNTHETIC-SECRET-PAYLOAD")
+            run.assert_not_called()
+            self.assertEqual(list((Path(folder) / "stage").iterdir()), [])
 
 
 class NativeInspectionBoundaryTests(unittest.TestCase):

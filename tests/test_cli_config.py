@@ -16,6 +16,11 @@ class CliConfigTests(unittest.TestCase):
                     "toolchains" / "msys64" / "ucrt64" / "bin" / "python.exe")
         self.assertEqual(Path(args.gnucash_python), expected)
 
+    def test_default_native_stage_is_under_windows_local_app_data(self):
+        with patch.dict("os.environ", {"LOCALAPPDATA": r"C:\Synthetic\LocalAppData"}):
+            args = parser().parse_args(["templates"])
+        self.assertEqual(Path(args.stage_root), Path(r"C:\Synthetic\LocalAppData") / "Aera" / "native")
+
     def test_local_mcp_command_binds_viewer_to_selected_company(self):
         class Engine:
             def create(self, profile, _template):

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import ctypes
 
 
 class _FrozenDict(dict):
@@ -29,6 +30,50 @@ class NativeRuntimeUnavailable(RuntimeError):
 
 class NativeEngineError(RuntimeError):
     """The native operation failed or did not satisfy its read-back invariants."""
+
+def _protect_stage_file(path: Path):
+    """Enable Windows EFS on a staging file and confirm it is encrypted."""
+    if os.name != "nt":
+        raise NativeRuntimeUnavailable("Encrypted native staging requires Windows EFS.")
+    encrypt = ctypes.WinDLL("Advapi32.dll").EncryptFileW
+    encrypt.argtypes = (ctypes.c_wchar_p,)
+    encrypt.restype = ctypes.c_int
+    if not encrypt(str(path)):
+        raise NativeRuntimeUnavailable("Native staging location does not support Windows file encryption.")
+    attributes = ctypes.windll.kernel32.GetFileAttributesW(str(path))
+    if attributes == 0xFFFFFFFF or not (attributes & 0x4000):
+        raise NativeRuntimeUnavailable("Native staging file encryption could not be verified.")
+
+def _protect_stage_directory(path: Path):
+    """Enable EFS inheritance and prove newly created stage files are encrypted."""
+    if os.name != "nt":
+        raise NativeRuntimeUnavailable("Encrypted native staging requires Windows EFS.")
+    encrypt = ctypes.WinDLL("Advapi32.dll").EncryptFileW
+    encrypt.argtypes = (ctypes.c_wchar_p,)
+    encrypt.restype = ctypes.c_int
+    if not encrypt(str(path)):
+        raise NativeRuntimeUnavailable("Native staging location does not support Windows file encryption.")
+    probe = path / ".aera-efs-check"
+    try:
+        with probe.open("xb") as stream:
+            stream.write(b"AERA-EFS-CHECK")
+        attributes = ctypes.windll.kernel32.GetFileAttributesW(str(probe))
+        if attributes == 0xFFFFFFFF or not (attributes & 0x4000):
+            raise NativeRuntimeUnavailable("Native staging directory does not encrypt new files.")
+    finally:
+        probe.unlink(missing_ok=True)
+
+def _write_stage_file(path: Path, content: bytes):
+    # Create exclusively, encrypt the empty file before any company or request
+    # bytes are written, then verify the EFS flag on the populated file.
+    with path.open("xb"):
+        pass
+    _protect_stage_file(path)
+    path.write_bytes(content)
+    attributes = ctypes.windll.kernel32.GetFileAttributesW(str(path))
+    if attributes == 0xFFFFFFFF or not (attributes & 0x4000):
+        path.unlink(missing_ok=True)
+        raise NativeRuntimeUnavailable("Native staging file lost its encryption attribute.")
 
 @dataclass(frozen=True)
 class NativeResult:
@@ -162,19 +207,22 @@ class GnuCashEngine:
         if operation != "create" and (not isinstance(payload, bytes) or not payload):
             raise ValueError("An existing native payload is required.")
         self.stage_root.mkdir(parents=True, exist_ok=True)
+        if os.name != "nt":
+            raise NativeRuntimeUnavailable("Encrypted native staging requires Windows EFS.")
         worker = Path(__file__).with_name("_gnucash_worker.py").resolve()
         with tempfile.TemporaryDirectory(prefix="aera-native-", dir=self.stage_root) as folder:
             stage = Path(folder)
+            _protect_stage_directory(stage)
             book_path = stage / "book.gnucash"
             if payload is not None:
-                book_path.write_bytes(payload)
+                _write_stage_file(book_path, payload)
             request = {"operation": operation, "metadata": metadata,
                        "book_path": str(book_path), "dll_paths": list(self.dll_paths),
                        "expected_version": SUPPORTED_VERSION,
                        "expected_revision": SUPPORTED_REVISION, **arguments}
             request_path, response_path = stage / "request.json", stage / "response.json"
-            request_path.write_text(json.dumps(request, ensure_ascii=True, allow_nan=False),
-                                    encoding="utf-8")
+            _write_stage_file(request_path, json.dumps(
+                request, ensure_ascii=True, allow_nan=False).encode("utf-8"))
             try:
                 completed = subprocess.run(
                     [str(self.python_executable), "-B", str(worker), str(request_path), str(response_path)],
