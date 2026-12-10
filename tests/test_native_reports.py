@@ -1,5 +1,6 @@
 import unittest
 from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 
 from aera.native_reports import build_native_report
@@ -290,6 +291,93 @@ class NativeReportTests(unittest.TestCase):
             self.assertEqual(report.trial_balance,
                              {"ar": "0.00", "cash": "-11.00", "fee": "1.00",
                               "returns": "10.00"})
+
+    def test_cross_year_taxed_credit_refund_recognizes_return_and_tax_on_payout_date(self):
+        from tempfile import TemporaryDirectory
+        from uuid import uuid4
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        from aera.models import AccountView, BookView
+        from aera.sales_tax import SalesTaxBook
+        from aera.storage import Receipt
+
+        with TemporaryDirectory() as folder:
+            ar = ArApBook(store=SQLiteArApStore(f"{folder}/ar.sqlite"), create=True)
+            tax = SalesTaxBook()
+            tax.add_rule("TX", "rate", "10.00", date(2025, 1, 1), "rate-source")
+            tax.add_tax_code("standard", "TX", "sales", taxable=True,
+                             effective_on=date(2025, 1, 1), source_id="tax-code-source")
+            tax.assign_item_tax_code("widget", "standard", date(2025, 1, 1),
+                                     source_id="tax-assignment-source")
+            ar.add_taxed_invoice(
+                "INV-RETURN-YEAR", "customer-1", date(2025, 12, 30), "2025-12", tax,
+                ({"item_id": "widget", "description": "Widget", "quantity": "10",
+                  "unit_price": "10.00", "source_id": "invoice-line",
+                  "location_id": "north"},), source_id="invoice-source")
+            ar.add_taxed_credit_memo(
+                "CM-RETURN-YEAR", "INV-RETURN-YEAR", date(2025, 12, 31), "2025-12", tax,
+                ({"item_id": "widget", "quantity": "3", "source_id": "credit-line",
+                  "original_line_source_id": "invoice-line"},), source_id="credit-source")
+            ar.apply_refund("CM-RETURN-YEAR", "11.00", "refund-source", fee="1.00")
+            snapshot = SimpleNamespace(generation=0, payload_hash="a" * 64,
+                                       metadata={"company_id": "company-1", "currency": "USD"})
+            accounts = (
+                AccountView("ar", "company-1", "USD", 100, "RECEIVABLE"),
+                AccountView("sales", "company-1", "USD", 100, "INCOME"),
+                AccountView("tax", "company-1", "USD", 100, "LIABILITY"),
+                AccountView("returns", "company-1", "USD", 100, "INCOME"),
+                AccountView("cash", "company-1", "USD", 100, "BANK"),
+                AccountView("fee", "company-1", "USD", 100, "EXPENSE"),
+            )
+            self.native.book = BookView("company-1", "USD", 100, accounts)
+            self.native.details["accounts"].extend([
+                {"id": "ar", "type": "RECEIVABLE"},
+                {"id": "returns", "type": "INCOME"},
+                {"id": "fee", "type": "EXPENSE"},
+            ])
+            invoice = ar.posting_command(
+                "INV-RETURN-YEAR", command_id=str(uuid4()), company_id="company-1",
+                posted_on="2025-12-30", currency="USD", receivables_account_id="ar",
+                revenue_account_ids={"widget": "sales"}, tax_payable_account_id="tax")
+            credit = ar.credit_posting_command(
+                "CM-RETURN-YEAR", command_id=str(uuid4()), company_id="company-1",
+                posted_on="2025-12-31", currency="USD", receivables_account_id="ar",
+                returns_account_id="returns", tax_payable_account_id="tax")
+            refund = ar.refund_posting_command(
+                "refund-source", command_id=str(uuid4()), company_id="company-1",
+                posted_on="2026-01-10", currency="USD", bank_account_id="cash",
+                receivables_account_id="ar", fee_expense_account_id="fee")
+            receipt_rows = (
+                ("invoice:INV-RETURN-YEAR", invoice, "invoice", "INV-RETURN-YEAR", None),
+                ("credit:CM-RETURN-YEAR", credit, "credit", "CM-RETURN-YEAR", None),
+                ("customer-refund:refund-source", refund, "customer_refund",
+                 "CM-RETURN-YEAR", "refund-source"),
+            )
+            transactions = []
+            for generation, (event_id, command, kind, document_id, payment_id) in enumerate(
+                    receipt_rows, start=1):
+                request_hash = str(generation) * 64
+                ar.begin_ledger_posting(event_id, command, request_hash, event_type=kind,
+                                        document_id=document_id, payment_id=payment_id)
+                txn_id = f"transaction-{generation}"
+                receipt = Receipt(command.command_id, generation, "c" * 64, txn_id)
+                ar.record_ledger_receipt(event_id, command, receipt, request_hash=request_hash,
+                                         event_type=kind, document_id=document_id,
+                                         payment_id=payment_id)
+                posted = date.fromisoformat(command.posted_on)
+                transactions.append({
+                    "id": txn_id, "posted_on": posted.isoformat(), "currency": "USD",
+                    "splits": [{"id": f"split-{generation}-{index}",
+                                "account_id": split.account_id, "memo": split.memo,
+                                "value": {"num": int(Decimal(split.value) * 100), "denom": 100}}
+                               for index, split in enumerate(command.splits)]})
+            self.native.details["transactions"] = transactions
+            report = build_native_report(
+                snapshot, self.native, "income_summary", date(2026, 1, 1),
+                date(2026, 1, 31), "cash", ar_ap_book=ar)
+            self.assertEqual(report.income_summary, {"fee": "1.00", "returns": "10.00"})
+            self.assertEqual(report.trial_balance, {
+                "ar": "0.00", "cash": "-12.00", "fee": "1.00",
+                "returns": "10.00", "tax": "1.00"})
 
     @staticmethod
     def _empty_durable_ar_ap(folder):
