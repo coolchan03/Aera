@@ -118,10 +118,10 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M17.05 Generate and reconcile sales-tax reports and filing packages by jurisdiction, period and assigned sale location; show total and taxable sales plus estimated tax, drill to sources, flag missing/unsupported locations or rules, retain user-approved receipts and support export when e-filing is unavailable (partial: location report reconciles total/taxable/exempt sales and seller/marketplace tax to the jurisdiction summary, drills to activity/source IDs, flags unassigned activities, and is included in the review package; 74 focused tests pass; implementation commit `4975b45`; in-memory persistence, native ledger tie-out and official jurisdiction/package coverage remain open.)
 
 ## M18 Checks and source records
-- [ ] M18.01 Design, align and print checks, vouchers and payroll checks
-- [ ] M18.02 Preserve numbering and reprint history and reconcile positive pay
-- [ ] M18.03 Attach several receipt, bill and check images with stable hashes
-- [ ] M18.04 Enforce access and verify source links after backup, restore and export
+- [ ] M18.01 Design, align and print checks, vouchers and payroll checks (partial: payroll check issue and check register records exist; no configurable check layout, printer alignment or print output workflow.)
+- [ ] M18.02 Preserve numbering and reprint history and reconcile positive pay (partial: in-memory check numbering uniqueness, issue/void/clear history, reprint history and positive-pay export exist; durable numbering and statement-file reconciliation remain open.)
+- [x] M18.03 Attach several receipt, bill and check images with stable hashes (encrypted company-scoped attachment store supports multiple transaction-linked files, stable SHA-256, tamper checks and export; fresh reopen/access/export tests passed, 21 focused tests; implementation commit `734c783`)
+- [ ] M18.04 Enforce access and verify source links after backup, restore and export (partial: company-scoped authorization, encrypted attachment reopen, content-hash verification and authorized export pass; source links have not been verified through full company backup/restore.)
 
 ## M19 Industry/fund and group accounting
 - [ ] M19.01 Reconcile inventory and job costs to ordinary business books

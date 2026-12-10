@@ -701,25 +701,25 @@
           "id": "M18.01",
           "workflow": "Design, align and print checks, vouchers and payroll checks",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Payroll check issue and check register records exist; no configurable check layout, printer alignment or print-output workflow."}]
         },
         {
           "id": "M18.02",
           "workflow": "Preserve numbering and reprint history and reconcile positive pay",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"In-memory check numbering uniqueness, issue/void/clear history, reprint history and positive-pay listing exist; durable numbering and statement-file reconciliation remain open."}]
         },
         {
           "id": "M18.03",
           "workflow": "Attach several receipt, bill and check images with stable hashes",
-          "status": "open",
-          "evidence": []
+          "status": "accepted",
+          "evidence": [{"type":"tests","date":"2026-12-10","detail":"Encrypted company-scoped attachment store supports multiple transaction-linked files, stable SHA-256, tamper checks and authorized export. Fresh reopen/access/export tests passed; tests.test_attachments: 21 passed; implementation commit 734c783."}]
         },
         {
           "id": "M18.04",
           "workflow": "Enforce access and verify source links after backup, restore and export",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Company-scoped authorization, encrypted attachment reopen, content-hash verification and authorized export pass; source links have not been verified through full company backup/restore."}]
         }
       ]
     },
