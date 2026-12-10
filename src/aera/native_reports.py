@@ -134,9 +134,9 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
             receipt_transactions[transaction_id] = receipt
             if receipt.get("event_type") in {"invoice", "bill"}:
                 document_transaction_ids.add(transaction_id)
-        if any(item.get("type") in {"credit", "refund"} or item.get("action") == "reversed"
+        if any(item.get("type") == "refund" or item.get("action") == "reversed"
                for item in ar_ap_book.settlement_history):
-            raise ValueError("Cash reports are unavailable while credits, refunds or reversals lack ledger recognition.")
+            raise ValueError("Cash reports are unavailable while refunds or reversals lack ledger recognition.")
         native_accounts = native.details.get("accounts", ())
         control_account_ids = {account.get("id") for account in native_accounts
                                if isinstance(account, dict) and account.get("type") in {

@@ -306,13 +306,17 @@ class NativeReportTests(unittest.TestCase):
                     self.snapshot, self.native, "income_summary", date(2026, 1, 1),
                     date(2026, 1, 31), "cash", ar_ap_book=ar)
             self.native.details["transactions"][0]["splits"][1]["value"] = {
-                "num": -10000, "denom": 100}
+                "num": -9000, "denom": 100}
             ar.create_document("credit", "CR-1", "customer-1", "5.00")
             ar.record_credit_application("CR-1", "INV-1", "5.00", "credit-apply-1")
-            with self.assertRaisesRegex(ValueError, "credits, refunds or reversals"):
-                build_native_report(
-                    self.snapshot, self.native, "income_summary", date(2026, 1, 1),
-                    date(2026, 1, 31), "cash", ar_ap_book=ar)
+            after_non_cash_credit = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2026, 1, 1),
+                date(2026, 1, 31), "cash", ar_ap_book=ar)
+            self.assertEqual(after_non_cash_credit.income_summary,
+                             {"fee": "1.00", "sales": "-36.00"})
+            self.assertEqual(after_non_cash_credit.trial_balance, {
+                "ar": "0.00", "cash": "39.00", "fee": "1.00", "sales": "-36.00",
+                "tax": "-4.00"})
 
     def test_rejects_native_amount_that_exceeds_currency_precision(self):
         self.native.details["transactions"][0]["splits"][0]["value"] = {"num": 1, "denom": 3}
