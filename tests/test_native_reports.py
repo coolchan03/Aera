@@ -49,6 +49,177 @@ class NativeReportTests(unittest.TestCase):
                                 date(2026, 1, 1), date(2026, 1, 31), "cash",
                                 ar_ap_book=ArApBook())
 
+    def test_cash_basis_moves_accrual_schedule_cost_to_payment_date(self):
+        from tempfile import TemporaryDirectory
+        from aera.schedules import AccrualSchedule, SQLitePrepaidScheduleStore
+
+        with TemporaryDirectory() as folder:
+            schedule = AccrualSchedule(
+                "accrual-1", company_id="company-1",
+                store=SQLitePrepaidScheduleStore(f"{folder}/schedules.sqlite"), create=True)
+            schedule.record(
+                entry_id="accrue-december", entry_date=date(2025, 12, 31), kind="addition",
+                amount="250.00", source_id="accrual-add",
+                ledger_receipt={
+                    "command_id": "accrual-add-command", "generation": 1,
+                    "payload_hash": "a" * 64, "native_transaction_id": "accrual-add-tx",
+                    "posted_on": "2025-12-31", "currency": "USD",
+                    "splits": ({"account_id": "supplies", "value": "250.00", "memo": "expense"},
+                               {"account_id": "liability", "value": "-250.00", "memo": "liability"}),
+                })
+            schedule.record(
+                entry_id="pay-january", entry_date=date(2026, 1, 15), kind="release",
+                amount="100.00", source_id="accrual-payment",
+                ledger_receipt={
+                    "command_id": "accrual-payment-command", "generation": 2,
+                    "payload_hash": "b" * 64, "native_transaction_id": "accrual-payment-tx",
+                    "posted_on": "2026-01-15", "currency": "USD",
+                    "splits": ({"account_id": "liability", "value": "100.00", "memo": "liability"},
+                               {"account_id": "cash", "value": "-100.00", "memo": "cash"}),
+                })
+            schedule.record(
+                entry_id="reverse-january-payment", entry_date=date(2026, 1, 20), kind="reversal",
+                amount="25.00", source_id="accrual-reversal",
+                reverses_entry_id="pay-january",
+                ledger_receipt={
+                    "command_id": "accrual-reversal-command", "generation": 3,
+                    "payload_hash": "d" * 64, "native_transaction_id": "accrual-reversal-tx",
+                    "posted_on": "2026-01-20", "currency": "USD",
+                    "splits": ({"account_id": "cash", "value": "25.00", "memo": "cash"},
+                               {"account_id": "liability", "value": "-25.00", "memo": "liability"}),
+                })
+            self.snapshot.metadata = {"company_id": "company-1", "currency": "USD"}
+            self.native.details["accounts"].append({"id": "liability", "type": "LIABILITY"})
+            self.native.details["transactions"] = [
+                {"id": "accrual-add-tx", "posted_on": "2025-12-31", "currency": "USD",
+                 "description": "Accrual schedule addition: accrual-1 / accrue-december",
+                 "splits": [
+                     {"id": "add-expense", "account_id": "supplies", "memo": "expense",
+                      "value": {"num": 25000, "denom": 100}},
+                     {"id": "add-liability", "account_id": "liability", "memo": "liability",
+                      "value": {"num": -25000, "denom": 100}},
+                 ]},
+                {"id": "accrual-payment-tx", "posted_on": "2026-01-15", "currency": "USD",
+                 "description": "Accrual schedule release: accrual-1 / pay-january",
+                 "splits": [
+                     {"id": "pay-liability", "account_id": "liability", "memo": "liability",
+                      "value": {"num": 10000, "denom": 100}},
+                     {"id": "pay-cash", "account_id": "cash", "memo": "cash",
+                      "value": {"num": -10000, "denom": 100}},
+                 ]},
+                {"id": "accrual-reversal-tx", "posted_on": "2026-01-20", "currency": "USD",
+                 "description": "Accrual schedule reversal: accrual-1 / reverse-january-payment",
+                 "splits": [
+                     {"id": "reverse-cash", "account_id": "cash", "memo": "cash",
+                      "value": {"num": 2500, "denom": 100}},
+                     {"id": "reverse-liability", "account_id": "liability", "memo": "liability",
+                      "value": {"num": -2500, "denom": 100}},
+                 ]},
+            ]
+            ar_book = self._empty_durable_ar_ap(folder)
+            with self.assertRaisesRegex(ValueError, "schedule"):
+                build_native_report(
+                    self.snapshot, self.native, "income_summary", date(2026, 1, 1),
+                    date(2026, 1, 31), "cash", ar_ap_book=ar_book)
+            january = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2026, 1, 1),
+                date(2026, 1, 31), "cash", ar_ap_book=ar_book,
+                schedule_books=(schedule,))
+            december = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2025, 12, 1),
+                date(2025, 12, 31), "cash", ar_ap_book=ar_book,
+                schedule_books=(schedule,))
+            self.assertEqual(january.income_summary, {"supplies": "75.00"})
+            self.assertEqual(january.trial_balance, {"cash": "-75.00", "supplies": "75.00"})
+            self.assertEqual(december.income_summary, {})
+
+    def test_cash_basis_maps_prepaid_release_to_original_expense_account(self):
+        from tempfile import TemporaryDirectory
+        from aera.schedules import PrepaidSchedule, SQLitePrepaidScheduleStore
+
+        with TemporaryDirectory() as folder:
+            schedule = PrepaidSchedule(
+                "prepaid-1", company_id="company-1",
+                store=SQLitePrepaidScheduleStore(f"{folder}/prepaid.sqlite"), create=True)
+            schedule.record(
+                entry_id="fund-december", entry_date=date(2025, 12, 20), kind="addition",
+                amount="120.00", source_id="prepaid-add",
+                ledger_receipt={
+                    "command_id": "prepaid-add-command", "generation": 1,
+                    "payload_hash": "a" * 64, "native_transaction_id": "prepaid-add-tx",
+                    "posted_on": "2025-12-20", "currency": "USD",
+                    "splits": ({"account_id": "prepaid_asset", "value": "120.00", "memo": "asset"},
+                               {"account_id": "cash", "value": "-120.00", "memo": "cash"}),
+                })
+            schedule.record(
+                entry_id="release-january", entry_date=date(2026, 1, 10), kind="release",
+                amount="30.00", source_id="prepaid-release",
+                ledger_receipt={
+                    "command_id": "prepaid-release-command", "generation": 2,
+                    "payload_hash": "b" * 64, "native_transaction_id": "prepaid-release-tx",
+                    "posted_on": "2026-01-10", "currency": "USD",
+                    "splits": ({"account_id": "supplies", "value": "30.00", "memo": "expense"},
+                               {"account_id": "prepaid_asset", "value": "-30.00", "memo": "asset"}),
+                })
+            schedule.record(
+                entry_id="reverse-january", entry_date=date(2026, 1, 15), kind="reversal",
+                amount="10.00", source_id="prepaid-reversal",
+                reverses_entry_id="release-january",
+                ledger_receipt={
+                    "command_id": "prepaid-reversal-command", "generation": 3,
+                    "payload_hash": "c" * 64, "native_transaction_id": "prepaid-reversal-tx",
+                    "posted_on": "2026-01-15", "currency": "USD",
+                    "splits": ({"account_id": "supplies", "value": "-10.00", "memo": "expense"},
+                               {"account_id": "prepaid_asset", "value": "10.00", "memo": "asset"}),
+                })
+            self.snapshot.metadata = {"company_id": "company-1", "currency": "USD"}
+            self.native.details["accounts"].extend([
+                {"id": "prepaid_asset", "type": "ASSET"},
+            ])
+            self.native.details["transactions"] = [
+                {"id": "prepaid-add-tx", "posted_on": "2025-12-20", "currency": "USD",
+                 "description": "Prepaid schedule addition: prepaid-1 / fund-december",
+                 "splits": [
+                     {"id": "fund-asset", "account_id": "prepaid_asset", "memo": "asset",
+                      "value": {"num": 12000, "denom": 100}},
+                     {"id": "fund-cash", "account_id": "cash", "memo": "cash",
+                      "value": {"num": -12000, "denom": 100}},
+                 ]},
+                {"id": "prepaid-release-tx", "posted_on": "2026-01-10", "currency": "USD",
+                 "description": "Prepaid schedule release: prepaid-1 / release-january",
+                 "splits": [
+                     {"id": "release-expense", "account_id": "supplies", "memo": "expense",
+                      "value": {"num": 3000, "denom": 100}},
+                     {"id": "release-asset", "account_id": "prepaid_asset", "memo": "asset",
+                      "value": {"num": -3000, "denom": 100}},
+                 ]},
+                {"id": "prepaid-reversal-tx", "posted_on": "2026-01-15", "currency": "USD",
+                 "description": "Prepaid schedule reversal: prepaid-1 / reverse-january",
+                 "splits": [
+                     {"id": "reverse-expense", "account_id": "supplies", "memo": "expense",
+                      "value": {"num": -1000, "denom": 100}},
+                     {"id": "reverse-asset", "account_id": "prepaid_asset", "memo": "asset",
+                      "value": {"num": 1000, "denom": 100}},
+                 ]},
+            ]
+            ar_book = self._empty_durable_ar_ap(folder)
+            january = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2026, 1, 1),
+                date(2026, 1, 31), "cash", ar_ap_book=ar_book,
+                schedule_books=(schedule,))
+            december = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2025, 12, 1),
+                date(2025, 12, 31), "cash", ar_ap_book=ar_book,
+                schedule_books=(schedule,))
+            self.assertEqual(january.income_summary, {"supplies": "20.00"})
+            self.assertEqual(january.trial_balance, {"supplies": "20.00"})
+            self.assertEqual(december.income_summary, {})
+
+    @staticmethod
+    def _empty_durable_ar_ap(folder):
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        return ArApBook(store=SQLiteArApStore(f"{folder}/empty-ar-ap.sqlite"), create=True)
+
     def test_cash_basis_moves_cross_year_partial_receipt_to_cash_date(self):
         from tempfile import TemporaryDirectory
         from aera.ar_ap import ArApBook, SQLiteArApStore

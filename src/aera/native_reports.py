@@ -1,6 +1,6 @@
-"""Build explicitly accrual-basis reports from the verified native book view."""
+"""Build cash and accrual reports from the verified native book view."""
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from .reports import ReportEngine, SourcePosting
 
@@ -56,7 +56,7 @@ def _amount(value, currency_fraction):
 
 
 def build_native_report(snapshot, native, report_type, period_start, period_end, basis,
-                        *, ar_ap_book=None):
+                        *, ar_ap_book=None, schedule_books=()):
     """Return source-linked reports from a fresh company/native snapshot.
 
     Cash reports require durable AR/AP receipts so accrual documents can be
@@ -70,6 +70,11 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
         from .ar_ap import ArApBook
         if not isinstance(ar_ap_book, ArApBook) or not ar_ap_book.is_durable:
             raise ValueError("Cash reports require a durable AR/AP book with posting lineage.")
+        from .schedules import PrepaidSchedule
+        if not isinstance(schedule_books, (tuple, list)) or any(
+                not isinstance(book, PrepaidSchedule) or not book.is_durable
+                for book in schedule_books):
+            raise ValueError("Cash reports require durable, typed schedule books when schedules are bound.")
     if type(snapshot.generation) is not int or not isinstance(snapshot.payload_hash, str):
         raise ValueError("A versioned company snapshot is required.")
     book = getattr(native, "book", None)
@@ -84,6 +89,7 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
     receipts = ar_ap_book.ledger_receipts if basis == "cash" else ()
     receipt_transactions = {}
     document_transaction_ids = set()
+    schedule_transactions = {}
     control_account_ids = set()
     if basis == "cash":
         metadata = getattr(snapshot, "metadata", None)
@@ -109,8 +115,23 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
         control_account_ids = {account.get("id") for account in native_accounts
                                if isinstance(account, dict) and account.get("type") in {
                                    "RECEIVABLE", "PAYABLE"}}
+        for schedule in schedule_books:
+            if schedule.company_id != metadata["company_id"]:
+                raise ValueError("A schedule book does not match the company snapshot.")
+            for entry in schedule.entries:
+                receipt = entry.ledger_receipt
+                if receipt is None:
+                    continue
+                transaction_id = receipt.get("native_transaction_id")
+                if (not isinstance(transaction_id, str) or not transaction_id or
+                        receipt.get("currency") != metadata["currency"] or
+                        transaction_id in receipt_transactions or transaction_id in schedule_transactions):
+                    raise ValueError("Schedule posting receipt identity does not match the company snapshot.")
+                schedule_transactions[transaction_id] = (schedule, entry, receipt)
     seen_transactions = set()
     native_transactions = {}
+    native_account_types = {account["id"]: account["type"]
+                            for account in native.details.get("accounts", ())}
     for transaction in transactions:
         if not isinstance(transaction, dict):
             raise ValueError("Native transaction details are invalid.")
@@ -131,6 +152,25 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
             raise ValueError("Native transaction splits are invalid.")
         if any(not isinstance(split, dict) for split in splits):
             raise ValueError("Native split details are invalid.")
+        description = transaction.get("description", "")
+        is_schedule_transaction = (isinstance(description, str) and
+                                   description.startswith(("Prepaid schedule ", "Accrual schedule ")))
+        if basis == "cash" and is_schedule_transaction and transaction_id not in schedule_transactions:
+            raise ValueError("Cash report found a schedule posting without its durable schedule book.")
+        schedule_context = schedule_transactions.get(transaction_id)
+        if basis == "cash" and schedule_context is not None:
+            schedule, entry, receipt = schedule_context
+            expected_description = (f"{schedule.schedule_type.title()} schedule {entry.kind}: "
+                                    f"{schedule.schedule_id} / {entry.entry_id}")
+            if (description != expected_description or posted_on_text != receipt.get("posted_on") or
+                    transaction.get("currency") != receipt.get("currency")):
+                raise ValueError("Native schedule transaction does not match its durable receipt.")
+            receipt_splits = sorted((item.get("account_id"), item.get("value"), item.get("memo"))
+                                    for item in receipt.get("splits", ()))
+            actual_splits = sorted((item.get("account_id"), _amount(item.get("value"), fraction),
+                                    item.get("memo")) for item in splits)
+            if receipt_splits != actual_splits:
+                raise ValueError("Native schedule transaction splits differ from the durable receipt.")
         if basis == "cash" and transaction_id in receipt_transactions:
             receipt = receipt_transactions[transaction_id]
             if (posted_on_text != receipt.get("posted_on") or
@@ -145,7 +185,8 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
         if basis == "cash" and any(split.get("account_id") in control_account_ids
                                     for split in splits) and transaction_id not in receipt_transactions:
             raise ValueError("Cash report found a receivable/payable posting without AR/AP lineage.")
-        if basis == "accrual" or transaction_id not in document_transaction_ids:
+        if (basis == "accrual" or
+                (transaction_id not in document_transaction_ids and schedule_context is None)):
             for split in splits:
                 if not isinstance(split, dict):
                     raise ValueError("Native split details are invalid.")
@@ -159,6 +200,8 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
     if basis == "cash":
         if set(receipt_transactions) - set(native_transactions):
             raise ValueError("A durable AR/AP receipt references a missing native transaction.")
+        if set(schedule_transactions) - set(native_transactions):
+            raise ValueError("A durable schedule receipt references a missing native transaction.")
         for event in ar_ap_book.cash_basis_settlement_lineage:
             payment = event["payment_posting"]
             if payment["native_transaction_id"] not in native_transactions:
@@ -173,6 +216,260 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                     rows.append(SourcePosting(
                         account_id, accounts[account_id], split["value"],
                         date.fromisoformat(payment["posted_on"]), source_id, basis))
+        for schedule in schedule_books:
+            if schedule.schedule_type not in {"prepaid", "accrual"}:
+                continue
+            expense_layers = []
+            release_allocations = {}
+            reversed_release_amounts = {}
+            reversed_layer_amounts = {}
+            ordered_entries = sorted(schedule.entries, key=lambda item: (item.entry_date, item.entry_id))
+            for entry in ordered_entries:
+                receipt = entry.ledger_receipt
+                if receipt is None:
+                    continue
+                transaction = native_transactions[receipt["native_transaction_id"]]
+                native_splits = transaction["splits"]
+                if schedule.schedule_type == "prepaid":
+                    if entry.kind == "addition":
+                        asset_rows, cash_rows = [], []
+                        for index, split in enumerate(receipt["splits"]):
+                            value = Decimal(split["value"])
+                            account_type = native_account_types.get(split["account_id"])
+                            if value > 0 and account_type == "ASSET":
+                                asset_rows.append((index, split, value))
+                            elif value < 0 and account_type in {"BANK", "CASH"}:
+                                cash_rows.append((index, split, value))
+                        if (sum((value for _, _, value in asset_rows), Decimal("0")) !=
+                                Decimal(entry.amount) or
+                                -sum((value for _, _, value in cash_rows), Decimal("0")) !=
+                                Decimal(entry.amount) or len(cash_rows) != 1):
+                            raise ValueError("Prepaid-schedule addition lacks exact asset and cash splits.")
+                        for index, split, value in asset_rows:
+                            expense_layers.append({
+                                "account_id": None, "asset_account_id": split["account_id"],
+                                "remaining": value,
+                                "source_id": (f"{receipt['native_transaction_id']}:"
+                                              f"split:{native_splits[index]['id']}"),
+                                "memo": split["memo"],
+                            })
+                        for index, split, value in cash_rows:
+                            rows.append(SourcePosting(
+                                split["account_id"], accounts[split["account_id"]], format(value, "f"),
+                                entry.entry_date,
+                                f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}",
+                                basis))
+                        continue
+                    if entry.kind == "release":
+                        expense_rows, asset_rows = [], []
+                        asset_totals = {}
+                        for index, split in enumerate(receipt["splits"]):
+                            value = Decimal(split["value"])
+                            account_type = native_account_types.get(split["account_id"])
+                            if value > 0 and account_type == "EXPENSE":
+                                expense_rows.append((index, split, value))
+                            elif value < 0 and account_type == "ASSET":
+                                asset_rows.append((index, split, -value))
+                                asset_totals[split["account_id"]] = (
+                                    asset_totals.get(split["account_id"], Decimal("0")) - value)
+                        if (sum((value for _, _, value in expense_rows), Decimal("0")) !=
+                                Decimal(entry.amount) or
+                                sum((value for _, _, value in asset_rows), Decimal("0")) !=
+                                Decimal(entry.amount)):
+                            raise ValueError("Prepaid-schedule release lacks exact expense and asset splits.")
+                        remaining_by_asset = {account_id: value for account_id, value in asset_totals.items()}
+                        allocations = []
+                        for layer in expense_layers:
+                            available = min(layer["remaining"], remaining_by_asset.get(
+                                layer["asset_account_id"], Decimal("0")))
+                            if available <= 0:
+                                continue
+                            quantity = available
+                            if quantity:
+                                layer["remaining"] -= quantity
+                                remaining_by_asset[layer["asset_account_id"]] -= quantity
+                                allocations.append({
+                                    "account_id": None,
+                                    "amount": quantity, "source_id": layer["source_id"],
+                                    "asset_account_id": layer["asset_account_id"],
+                                })
+                        if any(remaining_by_asset.values()):
+                            raise ValueError("Prepaid-schedule release exceeds its funded asset layers.")
+                        expense_remaining = [[split["account_id"], value]
+                                             for _, split, value in expense_rows]
+                        for allocation in allocations:
+                            amount_left = allocation["amount"]
+                            for target in expense_remaining:
+                                quantity = min(amount_left, target[1])
+                                target[1] -= quantity
+                                amount_left -= quantity
+                                if amount_left == 0:
+                                    allocation["account_id"] = target[0]
+                                    break
+                            if amount_left:
+                                raise ValueError("Prepaid-schedule expense splits do not reconcile to funded assets.")
+                        if any(target[1] for target in expense_remaining):
+                            raise ValueError("Prepaid-schedule expense splits do not reconcile to funded assets.")
+                        release_allocations[entry.entry_id] = allocations
+                        for allocation in allocations:
+                            rows.append(SourcePosting(
+                                allocation["account_id"], accounts[allocation["account_id"]],
+                                format(allocation["amount"], "f"), entry.entry_date,
+                                f"cash-recognition:schedule:{entry.entry_id}:{allocation['source_id']}", basis))
+                        continue
+                    original_allocations = release_allocations.get(entry.reverses_entry_id)
+                    original_entry = next((item for item in ordered_entries
+                                           if item.entry_id == entry.reverses_entry_id), None)
+                    if original_allocations is None or original_entry is None:
+                        raise ValueError("Prepaid-schedule reversal lacks its recognized release source.")
+                    cumulative = reversed_release_amounts.get(entry.reverses_entry_id, Decimal("0")) + Decimal(entry.amount)
+                    if cumulative > Decimal(original_entry.amount):
+                        raise ValueError("Prepaid-schedule reversal exceeds its original release.")
+                    native_expense = {split["account_id"]: -Decimal(split["value"])
+                                      for split in receipt["splits"]
+                                      if native_account_types.get(split["account_id"]) == "EXPENSE" and
+                                      Decimal(split["value"]) < 0}
+                    native_asset = sum((-Decimal(split["value"]) for split in receipt["splits"]
+                                        if Decimal(split["value"]) < 0 and
+                                        native_account_types.get(split["account_id"]) == "ASSET"),
+                                       Decimal("0"))
+                    native_asset += sum((Decimal(split["value"]) for split in receipt["splits"]
+                                         if Decimal(split["value"]) > 0 and
+                                         native_account_types.get(split["account_id"]) == "ASSET"),
+                                        Decimal("0"))
+                    if (sum(native_expense.values(), Decimal("0")) != Decimal(entry.amount) or
+                            native_asset != Decimal(entry.amount)):
+                        raise ValueError("Prepaid-schedule reversal lacks exact expense and asset splits.")
+                    for allocation in original_allocations:
+                        key = (entry.reverses_entry_id, allocation["source_id"])
+                        previous = reversed_layer_amounts.get(key, Decimal("0"))
+                        target = (allocation["amount"] * cumulative /
+                                  Decimal(original_entry.amount)).quantize(
+                                      Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        reversal_amount = target - previous
+                        reversed_layer_amounts[key] = target
+                        expense_account = allocation["account_id"]
+                        if native_expense.get(expense_account, Decimal("0")) < reversal_amount:
+                            raise ValueError("Prepaid-schedule reversal expense split does not match its release.")
+                        native_expense[expense_account] -= reversal_amount
+                        layer = next((item for item in expense_layers
+                                      if item["source_id"] == allocation["source_id"]), None)
+                        if layer is None:
+                            raise ValueError("Prepaid-schedule reversal lost its asset source layer.")
+                        layer["remaining"] += reversal_amount
+                        if reversal_amount:
+                            rows.append(SourcePosting(
+                                allocation["account_id"], accounts[allocation["account_id"]],
+                                format(-reversal_amount, "f"), entry.entry_date,
+                                f"cash-reversal:schedule:{entry.entry_id}:{allocation['source_id']}", basis))
+                    reversed_release_amounts[entry.reverses_entry_id] = cumulative
+                    continue
+                if entry.kind == "reversal":
+                    original_entry = next((item for item in ordered_entries
+                                           if item.entry_id == entry.reverses_entry_id), None)
+                    original_allocations = release_allocations.get(entry.reverses_entry_id)
+                    if original_entry is None or original_allocations is None:
+                        raise ValueError("Accrual-schedule reversal lacks its recognized payment source.")
+                    cumulative_reversed = (reversed_release_amounts.get(entry.reverses_entry_id,
+                                                                         Decimal("0")) +
+                                           Decimal(entry.amount))
+                    if cumulative_reversed > Decimal(original_entry.amount):
+                        raise ValueError("Accrual-schedule reversal exceeds its original cash recognition.")
+                    bank_rows = []
+                    liability_total = Decimal("0")
+                    for index, split in enumerate(receipt["splits"]):
+                        value = Decimal(split["value"])
+                        account_type = native_account_types.get(split["account_id"])
+                        if value > 0 and account_type in {"BANK", "CASH"}:
+                            bank_rows.append((index, split, value))
+                        elif value < 0 and account_type == "LIABILITY":
+                            liability_total += -value
+                    if (liability_total != Decimal(entry.amount) or
+                            sum((value for _, _, value in bank_rows), Decimal("0")) !=
+                            Decimal(entry.amount) or len(bank_rows) != 1):
+                        raise ValueError("Accrual-schedule reversal lacks exact liability and cash splits.")
+                    for allocation in original_allocations:
+                        key = (entry.reverses_entry_id, allocation["source_id"])
+                        previous_amount = reversed_layer_amounts.get(key, Decimal("0"))
+                        cumulative_target = (allocation["amount"] * cumulative_reversed /
+                                             Decimal(original_entry.amount)).quantize(
+                                                 Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        reversal_amount = cumulative_target - previous_amount
+                        reversed_layer_amounts[key] = cumulative_target
+                        layer = next((item for item in expense_layers
+                                      if item["source_id"] == allocation["source_id"]), None)
+                        if layer is None:
+                            raise ValueError("Accrual-schedule reversal lost its expense source layer.")
+                        layer["remaining"] += reversal_amount
+                        if reversal_amount:
+                            source_id = (f"cash-reversal:schedule:{entry.entry_id}:"
+                                         f"{allocation['source_id']}")
+                            rows.append(SourcePosting(
+                                allocation["account_id"], accounts[allocation["account_id"]],
+                                format(-reversal_amount, "f"), entry.entry_date, source_id, basis))
+                    reversed_release_amounts[entry.reverses_entry_id] = cumulative_reversed
+                    for index, split, cash_value in bank_rows:
+                        source_id = f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}"
+                        rows.append(SourcePosting(
+                            split["account_id"], accounts[split["account_id"]], format(cash_value, "f"),
+                            entry.entry_date, source_id, basis))
+                    continue
+                if entry.kind == "addition":
+                    added_amount = Decimal("0")
+                    for index, split in enumerate(receipt["splits"]):
+                        amount = Decimal(split["value"])
+                        if amount <= 0:
+                            continue
+                        if native_account_types.get(split["account_id"]) != "EXPENSE":
+                            raise ValueError("Accrual-schedule additions must debit a supported expense account.")
+                        expense_layers.append({
+                            "account_id": split["account_id"], "remaining": amount,
+                            "source_id": f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}",
+                            "memo": split["memo"],
+                        })
+                        added_amount += amount
+                    if added_amount != Decimal(entry.amount):
+                        raise ValueError("Accrual-schedule addition has no expense source account.")
+                    continue
+                amount_due = Decimal(entry.amount)
+                cash_rows = []
+                liability_rows = []
+                for index, split in enumerate(receipt["splits"]):
+                    value = Decimal(split["value"])
+                    account_type = native_account_types.get(split["account_id"])
+                    if value > 0 and account_type == "LIABILITY":
+                        liability_rows.append((index, split, value))
+                    elif value < 0 and account_type in {"BANK", "CASH"}:
+                        cash_rows.append((index, split, value))
+                if (sum((value for _, _, value in liability_rows), Decimal("0")) != amount_due or
+                        -sum((value for _, _, value in cash_rows), Decimal("0")) != amount_due or
+                        len(cash_rows) != 1 or not liability_rows):
+                    raise ValueError("Accrual-schedule release lacks exact liability and cash splits.")
+                remaining = amount_due
+                consumed = []
+                for layer in expense_layers:
+                    if not remaining:
+                        break
+                    quantity = min(remaining, layer["remaining"])
+                    if quantity:
+                        layer["remaining"] -= quantity
+                        remaining -= quantity
+                        consumed.append({"account_id": layer["account_id"], "amount": quantity,
+                                         "source_id": layer["source_id"], "memo": layer["memo"]})
+                if remaining:
+                    raise ValueError("Accrual-schedule cash settlement exceeds posted expense funding.")
+                release_allocations[entry.entry_id] = consumed
+                for index, split, cash_value in cash_rows:
+                    source_id = f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}"
+                    rows.append(SourcePosting(
+                        split["account_id"], accounts[split["account_id"]], format(cash_value, "f"),
+                        entry.entry_date, source_id, basis))
+                for allocation in consumed:
+                    source_id = (f"cash-recognition:schedule:{entry.entry_id}:"
+                                 f"{allocation['source_id']}")
+                    rows.append(SourcePosting(
+                        allocation["account_id"], accounts[allocation["account_id"]],
+                        format(allocation["amount"], "f"), entry.entry_date, source_id, basis))
     return ReportEngine().build(
         rows, basis=basis, generation=snapshot.generation,
         book_hash=snapshot.payload_hash, period_start=period_start,
