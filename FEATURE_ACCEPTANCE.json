@@ -361,7 +361,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "AR/AP native posting receipts now retain posted date, currency, native transaction ID, and exact account/value/memo splits with durable reopen validation; full suite 882 passed and 13 skipped; implementation commit b790ce6. Account-level cash allocations across partial settlements, credits/prepayments, schedules and inventory COGS are incomplete, so cash-basis reports remain explicitly rejected pending cross-year end-to-end fixtures."
+              "detail": "Durable customer and vendor settlement lineage joins posted invoice/bill and payment receipts, retaining exact native splits, dates, currencies, IDs, allocated principal and fees across reopen. Independent expected-value checks cover a $100 invoice/$40 receipt/$1 fee and a $50 bill/$20 payment/$1 fee; full suite 882 passed and 13 skipped; implementation commit 6a50172. Cross-year recognition for credits/prepayments, scheduled postings and inventory COGS remains incomplete, so cash-basis reports stay explicitly rejected."
             }
           ]
         },
