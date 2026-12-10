@@ -69,6 +69,21 @@ class PlanningTests(unittest.TestCase):
             with self.assertRaises(PlanningError):
                 PlanningBook(store=SQLitePlanningStore(path), book_id="company-1")
 
+    def test_durable_planning_book_rejects_goal_history_without_initial_revision(self):
+        from aera.planning import SQLitePlanningStore
+
+        with TemporaryDirectory() as directory:
+            store = SQLitePlanningStore(Path(directory) / "planning.sqlite")
+            store.save("company-1", 0, {
+                "entries": [], "benchmarks": [], "goals": [{
+                    "goal_id": "profit-1", "name": "Profit", "metric": "net_profit",
+                    "target": "100.00", "unit": "currency", "period_start": "2026-01-01",
+                    "period_end": "2026-01-31", "account_ids": [], "revision": 3,
+                }],
+            })
+            with self.assertRaises(PlanningError):
+                PlanningBook(store=store, book_id="company-1")
+
     def test_overhead_labor_driver_captures_approved_time_entries(self):
         time = TimeEntryBook()
         time.record_entry("time-1", "worker-1", "job-a", "labor", "10", "25",

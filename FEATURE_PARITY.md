@@ -24,6 +24,13 @@ production workflow and applicable acceptance gate are verified and recorded.
   and current payroll/service documentation. Enterprise availability varies
   by subscription and connected service; Diamond is the target for the included
   Enterprise feature tiers.
+- LedgerDesk's published [feature catalog](https://ledgerdesk.novascriptum.com/features/)
+  is an additional workflow reference, not a source-code dependency. Its public
+  scope highlights assemblies/units and serial-lot inventory; staged invoicing,
+  receiving before bills, bank-reconciliation undo, manual payroll worksheets,
+  accountant copies, file verification/rebuild and form-layout printing. These
+  workflows map into the existing Aera IDs below; no LedgerDesk implementation
+  code is incorporated or implied by this reference.
 - Aera acceptance mapping: `M00`–`M23` in [`MILESTONES.md`](MILESTONES.md).
 
 ### Source-catalog crosswalk
@@ -40,6 +47,7 @@ production workflow and applicable acceptance gate are verified and recorded.
 | QuickBooks Enterprise Advanced Inventory, fulfillment and pricing | INV-001–INV-007 | M06–M08, M19 |
 | QuickBooks Enterprise reporting, budgets, forecasting and intercompany | RPT-001–RPT-007, CORE-005 | M10–M12, M19 |
 | QuickBooks Enterprise job costing, permissions, approvals, payroll, payments, time and industry editions | JOB-001–JOB-006, SB-003, AP-002–AP-003, PAY-001–PAY-007, AR-004, INT-004 | M08–M09, M16–M19, M22 |
+| LedgerDesk inventory, assemblies, staged sales, purchasing, bank reconciliation, payroll, accountant controls, data recovery and printing | INV-001–INV-007, AR-002, AP-001/AP-003, BANK-003/BANK-005, JOB-001–JOB-003, PAY-001/PAY-002/PAY-005/PAY-007, QB-002, SB-003/SB-004 | M03, M06–M09, M13, M16–M19, M23 |
 
 ## Status rules
 
@@ -123,11 +131,13 @@ production workflow and applicable acceptance gate are verified and recorded.
 ### Purchasing, vendors and payables — M08, M09, M17–M18
 
 - [ ] **AP-001** Vendor center, bills, credits, expenses, purchase orders,
-  item receipts, partial/multiple bill payments, aging and remittance history.
+  item receipts both with and before bill entry, partial/multiple bill
+  payments, aging and remittance history.
 - [ ] **AP-002** Purchase-order and bill approvals, configurable approvers,
   audit trail, reminders and separation of duties.
-- [ ] **AP-003** Checks, bill pay, EFT/ACH, credit-card charges, deposits,
-  vendor credits, payment batching and positive-pay exports.
+- [ ] **AP-003** Checks, bill pay with eligible discounts, EFT/ACH,
+  credit-card charges, deposits, vendor credits, payment batching and
+  positive-pay exports.
 - [ ] **AP-004** Vendor onboarding, W-9 evidence, 1099 eligibility and
   year-specific 1099/1096 preparation and correction workflows.
 
@@ -144,8 +154,8 @@ production workflow and applicable acceptance gate are verified and recorded.
   syncs, while durable feed records, service supervision and full restart/retry
   idempotency remain open. See `PROGRESS.md`, 2026-12-09.
 - [ ] **BANK-003** Bank and credit-card registers, transfers, deposits,
-  cleared/uncleared matching, complete statement checks and permanent
-  reconciliation reports/history. Bank-feed comparisons now retain references
+  cleared/uncleared matching, complete statement checks, reconciliation undo
+  with disclosed consequences, and permanent reconciliation reports/history. Bank-feed comparisons now retain references
   to tied statements and already-posted rows affected by later changed/deleted
   source activity; see `PROGRESS.md`, 2026-12-09. Approved discrepancy
   resolution, durable history and complete ledger reconciliation remain open.
@@ -162,8 +172,9 @@ production workflow and applicable acceptance gate are verified and recorded.
 
 ### Inventory, orders and fulfillment — M06, M08, M19
 
-- [ ] **INV-001** Item/service catalog, units, assemblies, purchase/sales
-  documents, perpetual quantities, valuation, COGS and inventory adjustments.
+- [ ] **INV-001** Item/service catalog, units of measure and conversions,
+  assemblies/bills of materials, purchase/sales documents, perpetual quantities,
+  valuation, COGS and inventory adjustments.
 - [ ] **INV-002** Multiple sites/warehouses, bins/pallet locations, transfers,
   multi-level categories, on-hand/on-order/available counts and stock history.
 - [ ] **INV-003** Serial and lot tracking, expiration dates, recall/traceability

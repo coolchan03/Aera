@@ -580,12 +580,26 @@ class PlanningBook:
                                      row["unit"], date.fromisoformat(row["period_start"]),
                                      date.fromisoformat(row["period_end"]),
                                      tuple(row["account_ids"]), row["revision"])
-                if (goal.metric not in {"net_profit", "cash_balance", "roi"} or
-                        type(goal.revision) is not int or goal.revision < 1 or
-                        (grouped.get(goal.goal_id) and
-                         goal.revision != grouped[goal.goal_id][-1].revision + 1)):
+                history = grouped.get(goal.goal_id, [])
+                if (not isinstance(goal.goal_id, str) or not goal.goal_id.strip() or
+                        not isinstance(goal.name, str) or not goal.name.strip() or
+                        goal.metric not in {"net_profit", "cash_balance", "roi"} or
+                        goal.unit != ("percent" if goal.metric == "roi" else "currency") or
+                        type(goal.period_start) is not date or type(goal.period_end) is not date or
+                        goal.period_start > goal.period_end or
+                        not isinstance(goal.account_ids, tuple) or
+                        any(not isinstance(account, str) or not account.strip()
+                            for account in goal.account_ids) or
+                        len(set(goal.account_ids)) != len(goal.account_ids) or
+                        (goal.metric == "cash_balance" and not goal.account_ids) or
+                        (goal.metric == "roi" and not goal.account_ids) or
+                        (goal.metric == "net_profit" and goal.account_ids) or
+                        type(goal.revision) is not int or
+                        goal.revision != (history[-1].revision + 1 if history else 1)):
                     raise ValueError
-                _signed_money(goal.target, "Goal target")
+                amount = _signed_money(goal.target, "Goal target")
+                if goal.metric == "cash_balance" and amount < 0:
+                    raise ValueError
                 grouped.setdefault(goal.goal_id, []).append(goal)
             self._goal_versions = grouped
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
