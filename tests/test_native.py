@@ -366,6 +366,54 @@ class NativeIntegrationTests(unittest.TestCase):
             self.assertEqual(len(reopened_links.receipts), 3)
             self.assertTrue(all(receipt["posting_status"] == "posted"
                                 for receipt in reopened_links.receipts))
+
+    def test_approved_reclassification_batch_posts_and_period_lock_blocks_later_batch(self):
+        from aera.accounting_controls import BatchReviewBook, ControlError
+        from aera.storage import CompanyStore
+        from aera.validation import ValidationError
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-batch-controls-", dir=runtime) as folder:
+            root = Path(folder)
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), root / "stage")
+            service = CompanyService(engine)
+            company = root / "batch-controls.aera"
+            store = service.create(company, name="Synthetic approved reclassification")
+            initial, native = service.inspect(company)
+            bank = next(a for a in native.book.accounts if a.account_type == "BANK" and not a.placeholder)
+            equity = next(a for a in native.book.accounts if a.account_type == "EQUITY" and not a.placeholder)
+            batch = BatchReviewBook()
+            batch.create("approved-batch", "reclassification", (
+                {"account_id": bank.account_id, "amount": "125.25", "memo": "Approved transfer"},
+                {"account_id": equity.account_id, "amount": "-125.25", "memo": "Approved transfer"}),
+                source_id="batch-source")
+            with self.assertRaises(ControlError):
+                batch.as_posting_command("approved-batch", command_id=str(uuid4()),
+                    company_id=initial.metadata["company_id"], posted_on="2026-12-01",
+                    currency="USD", description="Unapproved batch")
+            batch.approve("approved-batch", "reviewer-1")
+            receipt = service.post_batch(company, batch, batch_id="approved-batch",
+                command_id=str(uuid4()), posted_on="2026-12-01", description="Approved batch",
+                expected_generation=0, actor="reviewer-1", approved=True)
+            self.assertEqual(receipt.generation, 1)
+            store.close_period(date(2026, 12, 1), actor="closer", expected_generation=1)
+            closed = store.read()
+            blocked = BatchReviewBook()
+            blocked.create("locked-batch", "reclassification", (
+                {"account_id": bank.account_id, "amount": "1.00", "memo": "Late adjustment"},
+                {"account_id": equity.account_id, "amount": "-1.00", "memo": "Late adjustment"}))
+            blocked.approve("locked-batch", "reviewer-2")
+            with self.assertRaises(ValidationError):
+                service.post_batch(company, blocked, batch_id="locked-batch",
+                    command_id=str(uuid4()), posted_on="2026-12-01", description="Locked batch",
+                    expected_generation=2, actor="reviewer-2", approved=True)
+            self.assertEqual(store.read(), closed)
+            final, reopened = service.inspect(company)
+            for account, expected_cents in ((bank, 12525), (equity, -12525)):
+                balance = reopened.details["balances"][account.account_id]
+                self.assertEqual(balance["num"] * 100,
+                                 expected_cents * balance["denom"], account.account_type)
+            self.assertEqual(final.generation, 2)
+            self.assertEqual(len(reopened.details["transactions"]), 1)
     def test_incomplete_draft_survives_forced_exit_without_changing_native_balances(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         with tempfile.TemporaryDirectory(prefix="native-draft-recovery-", dir=runtime) as folder:
