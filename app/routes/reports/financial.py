@@ -3506,6 +3506,50 @@ def _profit_loss_export_text(data, db, layout, hide_changes, extension):
             _pl_filename(data, t, extension))
 
 
+@router.get("/profit-loss/html")
+def profit_loss_html_route(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    class_id: Optional[int] = Query(default=None, ge=BIGINT_MIN, le=BIGINT_MAX),
+    db: Session = Depends(get_db),
+    sort: str = _SORT_QUERY,
+    exclude_adjusting: bool = _EXCLUDE_ADJUSTING,
+    basis: str = _BASIS_QUERY,
+    hide_zero: bool = _HIDE_ZERO,
+    customer_id: Optional[int] = Query(default=None, ge=1, le=BIGINT_MAX),
+    vendor_id: Optional[int] = Query(default=None, ge=1, le=BIGINT_MAX),
+):
+    """The P&L as an HTML table. Its cells are the CSV export's cells, one
+    for one, each escaped, so the page reconciles to the CSV and the screen."""
+    import csv as _csv
+    import html as _html
+    import io as _io
+    from fastapi.responses import HTMLResponse
+
+    data = profit_loss(
+        start_date, end_date, db,
+        class_id=class_id, sort=sort, exclude_adjusting=exclude_adjusting,
+        basis=basis, hide_zero=hide_zero,
+        customer_id=customer_id, vendor_id=vendor_id,
+    )
+    text, _filename = _profit_loss_export_text(data, db, "wide", False, "csv")
+    rows = list(_csv.reader(_io.StringIO(text)))
+    cells_html = []
+    rows = [r for r in rows if any(c != "" for c in r)]
+    rows = [[c.lstrip("\ufeff") for c in r] for r in rows]
+    for i, row in enumerate(rows):
+        tag = "th" if i == 0 else "td"
+        cells = "".join(f"<{tag}>{_html.escape(c, quote=True)}</{tag}>" for c in row)
+        cells_html.append(f"<tr>{cells}</tr>")
+    title = _html.escape(_pl_filename(data, terms_from_db(db), "html").rsplit(".", 1)[0], quote=True)
+    body = (
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
+        f"<title>{title}</title></head><body>\n"
+        f"<h1>{title}</h1>\n<table>\n" + "\n".join(cells_html) + "\n</table>\n</body></html>\n"
+    )
+    return HTMLResponse(body)
+
+
 @router.get("/profit-loss/xlsx")
 def profit_loss_xlsx_route(
     request: Request,
