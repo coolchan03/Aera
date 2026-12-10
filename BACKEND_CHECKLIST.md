@@ -30,7 +30,7 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 
 ## M04 Security and backup
 - [ ] M04.01 Verify professional file, staging, attachments and backup encryption
-- [ ] M04.02 Exercise application and company authentication, wrong key, tampering, key rotation and recovery
+- [x] M04.02 Exercise application and company authentication, wrong key, tampering, key rotation and recovery (durable app sign-in, scoped role sessions, idle/absolute expiry, password rotation/admin reset and revocation; company-file wrong-key/tamper/key rotation plus encrypted backup restore; authentication/storage/permissions/recovery suite 78 passed, 12 subtests; implementation commits `9cd063a`, `7368f7e`, existing encrypted-company evidence `33ef670`)
 - [x] M04.03 Reject unauthorized actions through the service (viewer denied company rename and journal post before native engine invocation; company bytes and generation unchanged; 1 focused service test passed plus scoped permissions suites; evidence commit `33ef670`)
 - [x] M04.04 Rotate scheduled external backups and restore a live company in isolation (real GnuCash 5.17 company, two verified rotating encrypted backups, latest restored to isolated path with same company ID/generation/native balances; exact $19.37 cash independently checked; 1 native integration test passed; evidence commit `33ef670`)
 
