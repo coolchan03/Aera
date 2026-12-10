@@ -399,12 +399,12 @@
         {
           "id": "M11.02",
           "workflow": "Filter and group by each standard and custom split dimension",
-          "status": "open",
+          "status": "accepted",
           "evidence": [
             {
-              "type": "blocker",
+              "type": "accepted",
               "date": "2026-12-10",
-              "detail": "ReportEngine accepts arbitrary string dimension filters and groupings, but native report rows currently carry no dimensions: native splits expose account/value/memo identities and there is no durable journal dimension mapping store. Native customer/project/location/class/fund reports therefore remain unsupported."
+              "detail": "A company-scoped SQLite split-dimension book retains integrity-checked, effective-dated assignments by native split ID with actor/source history and accountant/admin authorization. Native report rows apply assignment values and support filters/grouping for customer, vendor, project, location, department, class, fund, and namespaced custom dimensions. Saved report definitions accept custom dimensions. Independent expected fixture filters two customers to exact $60 revenue and groups revenue/cash splits by customer and custom project after store reopen; all seven standard names and custom keys round-trip. Focused dimension/definition tests passed; full suite 898 passed, 13 skipped. Implementation commit e75e2e7."
             }
           ]
         },
