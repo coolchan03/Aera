@@ -1,5 +1,17 @@
 # Progress
 
+## 2026-12-10 durable close controls and historical dimensions
+
+Added company-keyed `SQLiteClosingControlStore` and `ClosingControlBook` for
+recoverable close checklist history, source-linked JSON workpapers with SHA-256
+content digests, period notes and immutable effective-dated transaction
+dimensions. The book rejects stale concurrent writers and modified snapshots;
+reopened dimensions reproduce the earlier and later assignments by accounting
+date, while finalized checklist history and source links remain intact. Tests
+independently compare the historical North/South assignments and preserve
+workpaper/statement source links through restart. Full suite: **859 passed, 12
+skipped**. M09.03 accepted (`3b261b8`).
+
 ## 2026-12-10 reversal previews and reconciliation impact
 
 Added ledger-derived reversal preparation: a source transaction is located by
