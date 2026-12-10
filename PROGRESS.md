@@ -1,19 +1,26 @@
 # Progress
 
-## 2026-12-10 prepaid/accrual ledger posting implementation
+## 2026-12-10 prepaid/accrual native ledger acceptance
 
 Prepaid asset and accrual liability schedules persist integrity-checked,
 company-scoped revisions and source-linked release runs. `CompanyService` now
 validates each schedule event, posts its exact journal through the approved
 company boundary, then updates the schedule. Stable source-derived command IDs
-recover a simulated interruption after ledger commit without a duplicate post;
-in-memory schedules and schedules bound to another company are rejected. Tests
-independently tie December/January entries to $75.00 prepaid debit and $150.00
-accrual credit balances and verify exact posting splits and recovery. The gate
-remains open: required real native GnuCash journal post/reopen proof is blocked
-by unavailable pinned bindings. Earlier schedule-only implementation is
-`108d16c`; posting integration is `251f1e6`. Full suite passes **865 tests, 12
-skipped**. No native posting acceptance is claimed.
+recover an interruption after ledger commit without a duplicate post; in-memory
+schedules and schedules bound to another company are rejected. The worker now
+sets the uninstalled GnuCash module path from the configured build root. A real
+GnuCash 5.17 integration posted December prepaid funding of $100 and a January
+$25 release, plus December accrual of $250 and a January $100 settlement. Fresh
+company and schedule-store reopen retained exact $75 prepaid asset and $150
+accrual liability balances. Independent rational checks verified each of the
+four balanced native entries; retry returned its original receipt and a
+duplicate release run was rejected before another post. Complete Aera suite,
+including native integration: **866 passed**. M09.04 accepted; implementation
+and evidence commit `aa7346c`. Upstream CTest in the diagnostic build ran 81/84:
+DBI and tax-module tests passed when rerun with the driver path, while the
+remaining binding test exposes a Windows year-1 timezone conversion failure
+and a test-runner path-separator issue. These upstream environment results are
+not substituted for the passing Aera native workflow evidence.
 
 ## 2026-12-10 durable close controls and historical dimensions
 
