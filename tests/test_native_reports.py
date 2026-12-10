@@ -275,6 +275,18 @@ class NativeReportTests(unittest.TestCase):
                      "value": {"num": 100, "denom": 100}},
                 ]},
             ]
+            december_accrual = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2025, 12, 1),
+                date(2025, 12, 31), "accrual")
+            january_accrual = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2026, 1, 1),
+                date(2026, 1, 31), "accrual")
+            self.assertEqual(december_accrual.income_summary, {"sales": "-90.00"})
+            self.assertEqual(december_accrual.trial_balance, {
+                "ar": "100.00", "sales": "-90.00", "tax": "-10.00"})
+            self.assertEqual(january_accrual.income_summary, {"fee": "1.00"})
+            self.assertEqual(january_accrual.trial_balance, {
+                "ar": "-40.00", "cash": "39.00", "fee": "1.00"})
             report = build_native_report(
                 self.snapshot, self.native, "income_summary", date(2026, 1, 1),
                 date(2026, 1, 31), "cash", ar_ap_book=ar)

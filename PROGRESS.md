@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-10 cross-year cash and accrual statement fixture
+
+Expanded the M10.03 cross-year partial settlement regression to verify both
+report bases from the same exact native transactions. Independent expected
+values: December accrual has $90 sales, $10 tax and $100 AR; January accrual
+contains only the $1 processor fee with $39 cash / -$40 AR. January cash basis
+contains $36 sales, $4 tax, $1 fee and $39 cash for the $40 receipt against the
+$100 taxed invoice. Applying a noncash $5 credit leaves that cash report
+unchanged. Focused test and full suite pass; full suite 903 passed, 13 skipped.
+Implementation/evidence commit `PENDING`.
+
 ## 2026-12-10 source-keyed FIFO issue costs
 
 `InventoryBook.issue_costs_by_source()` now returns each issue's item, quantity,
