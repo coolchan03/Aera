@@ -3,10 +3,115 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from datetime import date
 from types import MappingProxyType
+from contextlib import closing
+import hashlib
+import json
+import sqlite3
 
 
 class ScheduleError(ValueError):
     pass
+
+
+def _freeze_schedule(value):
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_schedule(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_schedule(item) for item in value)
+    return value
+
+
+class SQLitePrepaidScheduleStore:
+    """Integrity-checked snapshots with optimistic revision fencing."""
+
+    def __init__(self, path):
+        try:
+            self._path = str(path)
+            if not self._path.strip():
+                raise ValueError
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS prepaid_schedule_state ("
+                        "schedule_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+                        "payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS prepaid_schedule_revisions ("
+                        "schedule_id TEXT NOT NULL, revision INTEGER NOT NULL, "
+                        "payload_hash TEXT NOT NULL, payload TEXT NOT NULL, "
+                        "PRIMARY KEY(schedule_id, revision))")
+        except (OSError, sqlite3.Error, TypeError, ValueError) as error:
+            raise ScheduleError("Prepaid schedule storage could not be opened.") from error
+
+    def load(self, schedule_id):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                row = connection.execute(
+                    "SELECT revision,payload_hash,payload FROM prepaid_schedule_state WHERE schedule_id=?",
+                    (schedule_id,)).fetchone()
+            if row is None:
+                return None
+            revision, digest, payload = row
+            value = json.loads(payload)
+            if _schedule_digest(value) != digest:
+                raise ScheduleError("Prepaid schedule snapshot failed its integrity check.")
+            return revision, value
+        except ScheduleError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise ScheduleError("Prepaid schedule snapshot could not be read.") from error
+
+    def history(self, schedule_id):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                rows = connection.execute(
+                    "SELECT revision,payload_hash,payload FROM prepaid_schedule_revisions "
+                    "WHERE schedule_id=? ORDER BY revision", (schedule_id,)).fetchall()
+            history = []
+            for revision, digest, payload in rows:
+                value = json.loads(payload)
+                if _schedule_digest(value) != digest:
+                    raise ScheduleError("Prepaid schedule revision failed its integrity check.")
+                history.append((revision, value))
+            return tuple(history)
+        except ScheduleError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise ScheduleError("Prepaid schedule revision history could not be read.") from error
+
+    def save(self, schedule_id, expected_revision, value):
+        try:
+            payload = json.dumps(value, ensure_ascii=False, allow_nan=False,
+                                 sort_keys=True, separators=(",", ":"))
+            digest = _schedule_digest(value)
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT revision FROM prepaid_schedule_state WHERE schedule_id=?",
+                        (schedule_id,)).fetchone()
+                    current = row[0] if row else 0
+                    if current != expected_revision:
+                        raise ScheduleError("Prepaid schedule changed; reload before saving.")
+                    connection.execute(
+                        "INSERT INTO prepaid_schedule_state VALUES(?,?,?,?) "
+                        "ON CONFLICT(schedule_id) DO UPDATE SET revision=excluded.revision, "
+                        "payload_hash=excluded.payload_hash,payload=excluded.payload",
+                        (schedule_id, current + 1, digest, payload))
+                    connection.execute(
+                        "INSERT INTO prepaid_schedule_revisions VALUES(?,?,?,?)",
+                        (schedule_id, current + 1, digest, payload))
+            return current + 1
+        except ScheduleError:
+            raise
+        except (sqlite3.Error, TypeError, ValueError) as error:
+            raise ScheduleError("Prepaid schedule snapshot could not be saved.") from error
+
+
+def _schedule_digest(value):
+    payload = json.dumps(value, ensure_ascii=False, allow_nan=False,
+                          sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _money(value, label):
@@ -32,16 +137,51 @@ class ScheduleEntry:
 
 
 class PrepaidSchedule:
-    def __init__(self, schedule_id, opening_balance="0"):
+    schedule_type = "prepaid"
+    normal_balance = "debit"
+
+    def __init__(self, schedule_id, opening_balance=None, *, store=None, create=False):
         if not isinstance(schedule_id, str) or not schedule_id.strip():
             raise ScheduleError("Schedule ID is required.")
         self.schedule_id = schedule_id.strip()
-        self._opening_balance = _money(opening_balance, "Opening balance")
+        self._opening_balance = _money("0" if opening_balance is None else opening_balance,
+                                       "Opening balance")
         self._balance = self._opening_balance
         self._entries = {}
         self._sources = set()
         self._release_runs = set()
         self._release_history = []
+        if store is not None and not isinstance(store, SQLitePrepaidScheduleStore):
+            raise ScheduleError("Schedule storage must use SQLitePrepaidScheduleStore.")
+        self._store, self._revision = store, 0
+        if store is not None:
+            saved = store.load(self.schedule_id)
+            if saved is None:
+                if create is not True:
+                    raise ScheduleError("Prepaid schedule was not found.")
+                self._revision = store.save(self.schedule_id, 0, self._payload())
+            else:
+                self._revision, payload = saved
+                if payload.get("schedule_type") != self.schedule_type:
+                    raise ScheduleError("Saved schedule type does not match the requested type.")
+                if (opening_balance is not None and
+                        payload.get("opening_balance") != format(self._opening_balance, "f")):
+                    raise ScheduleError("Opening balance conflicts with the saved schedule.")
+                self._opening_balance = _money(payload.get("opening_balance"), "Opening balance")
+                self._balance = self._opening_balance
+                self._install(payload)
+
+    @property
+    def revision(self):
+        return self._revision
+
+    @property
+    def revision_history(self):
+        if self._store is None:
+            return ()
+        return tuple(MappingProxyType({"revision": revision,
+                                       "snapshot": _freeze_schedule(payload)})
+                     for revision, payload in self._store.history(self.schedule_id))
 
     @property
     def balance(self):
@@ -55,8 +195,8 @@ class PrepaidSchedule:
     def release_history(self):
         return tuple(MappingProxyType(dict(item)) for item in self._release_history)
 
-    def record(self, *, entry_id, entry_date, kind, amount, source_id, run_id=None,
-               reverses_entry_id=None):
+    def _record(self, *, entry_id, entry_date, kind, amount, source_id, run_id=None,
+                reverses_entry_id=None):
         if not all(isinstance(value, str) and value.strip() for value in (entry_id, kind, source_id)):
             raise ScheduleError("Entry ID, kind, and source ID are required.")
         kind_key = kind.strip()
@@ -108,29 +248,77 @@ class PrepaidSchedule:
                                           "amount": entry.amount, "source_id": entry.source_id})
         return entry
 
+    def record(self, **entry):
+        previous = self._state()
+        recorded = self._record(**entry)
+        try:
+            self._persist()
+        except Exception:
+            self._restore(previous)
+            raise
+        return recorded
+
+    def _state(self):
+        return (self._balance, dict(self._entries), set(self._sources),
+                set(self._release_runs), list(self._release_history))
+
+    def _restore(self, state):
+        (self._balance, self._entries, self._sources,
+         self._release_runs, self._release_history) = state
+
+    def _payload(self):
+        return {"schedule_id": self.schedule_id, "schedule_type": self.schedule_type,
+                "opening_balance": format(self._opening_balance, "f"),
+                "balance": self.balance,
+                "entries": [{"entry_id": entry.entry_id,
+                             "entry_date": entry.entry_date.isoformat(),
+                             "kind": entry.kind, "amount": entry.amount,
+                             "source_id": entry.source_id,
+                             "run_id": next((row["run_id"] for row in self._release_history
+                                             if row["entry_id"] == entry.entry_id), None),
+                             "reverses_entry_id": entry.reverses_entry_id}
+                            for entry in self._entries.values()]}
+
+    def _persist(self):
+        if self._store is not None:
+            self._revision = self._store.save(self.schedule_id, self._revision, self._payload())
+
+    def _install(self, payload):
+        if (not isinstance(payload, dict) or payload.get("schedule_id") != self.schedule_id
+                or payload.get("schedule_type") != self.schedule_type
+                or not isinstance(payload.get("entries"), list)):
+            raise ScheduleError("Saved prepaid schedule has an invalid shape.")
+        self._entries, self._sources, self._release_runs = {}, set(), set()
+        self._release_history = []
+        self._balance = self._opening_balance
+        try:
+            for entry in payload["entries"]:
+                self._record(entry_id=entry["entry_id"],
+                             entry_date=date.fromisoformat(entry["entry_date"]),
+                             kind=entry["kind"], amount=entry["amount"],
+                             source_id=entry["source_id"], run_id=entry.get("run_id"),
+                             reverses_entry_id=entry.get("reverses_entry_id"))
+        except (KeyError, TypeError, ValueError) as error:
+            raise ScheduleError("Saved prepaid schedule entries are invalid.") from error
+        if format(self._balance, "f") != payload.get("balance"):
+            raise ScheduleError("Saved prepaid schedule balance does not match its entries.")
+
     def record_batch(self, entries):
         """Record multiple schedule entries atomically as one reviewed batch."""
         if not isinstance(entries, (tuple, list)) or not entries:
             raise ScheduleError("A nonempty schedule entry batch is required.")
         allowed = {"entry_id", "entry_date", "kind", "amount", "source_id", "run_id",
                    "reverses_entry_id"}
-        original_balance = self._balance
-        original_entries = dict(self._entries)
-        original_sources = set(self._sources)
-        original_runs = set(self._release_runs)
-        original_history = list(self._release_history)
+        original = self._state()
         try:
             recorded = []
             for values in entries:
                 if not isinstance(values, dict) or set(values) - allowed:
                     raise ScheduleError("Schedule batch entry fields are invalid.")
-                recorded.append(self.record(**values))
+                recorded.append(self._record(**values))
+            self._persist()
         except Exception:
-            self._balance = original_balance
-            self._entries = original_entries
-            self._sources = original_sources
-            self._release_runs = original_runs
-            self._release_history = original_history
+            self._restore(original)
             raise
         return tuple(recorded)
 
@@ -138,6 +326,29 @@ class PrepaidSchedule:
         if not isinstance(as_of, date):
             raise ScheduleError("Balance date is required.")
         return format(self._balance_as_of(as_of), "f")
+
+    def reconcile_to_ledger(self, as_of, ledger_balance):
+        if not isinstance(ledger_balance, str):
+            raise ScheduleError("Ledger balance must be an exact decimal string.")
+        try:
+            signed = Decimal(ledger_balance)
+        except InvalidOperation as error:
+            raise ScheduleError("Ledger balance is invalid.") from error
+        if not signed.is_finite():
+            raise ScheduleError("Ledger balance must be finite.")
+        if self.normal_balance == "credit":
+            signed = -signed
+        scheduled = Decimal(self.balance_as_of(as_of))
+        difference = scheduled - signed
+        return MappingProxyType({
+            "schedule_id": self.schedule_id,
+            "schedule_type": self.schedule_type,
+            "as_of": as_of.isoformat(),
+            "scheduled_balance": format(scheduled, "f"),
+            "ledger_balance": format(signed, "f"),
+            "difference": format(difference, "f"),
+            "tied": difference == 0,
+        })
 
     def _balance_as_of(self, as_of):
         balance = self._opening_balance
@@ -149,3 +360,10 @@ class PrepaidSchedule:
         if balance < 0:
             raise ScheduleError("Historical schedule balance cannot be negative.")
         return balance
+
+
+class AccrualSchedule(PrepaidSchedule):
+    """Liability-side accrual schedule with the same exact addition/release math."""
+
+    schedule_type = "accrual"
+    normal_balance = "credit"
