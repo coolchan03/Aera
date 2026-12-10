@@ -415,6 +415,96 @@ class NativeIntegrationTests(unittest.TestCase):
                                  expected_cents * balance["denom"], account.account_type)
             self.assertEqual(final.generation, 2)
             self.assertEqual(len(reopened.details["transactions"]), 1)
+
+    def test_prepaid_and_accrual_schedules_reconcile_to_native_ledger_after_reopen(self):
+        from datetime import date
+        from fractions import Fraction
+        from aera.schedules import AccrualSchedule, PrepaidSchedule, SQLitePrepaidScheduleStore
+
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-schedule-ledger-", dir=runtime) as folder:
+            root = Path(folder)
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), root / "stage")
+            service = CompanyService(engine)
+            path = root / "Schedules.aera"
+            company_store = service.create(path, name="Synthetic schedule ledger company")
+            initial = company_store.read()
+            native = engine.inspect(initial.native_payload, initial.metadata)
+            accounts = {row["code"]: row["id"] for row in native.details["accounts"]}
+            schedule_store = SQLitePrepaidScheduleStore(root / "schedules.sqlite")
+            company_id = initial.metadata["company_id"]
+            prepaid = PrepaidSchedule("prepaid-2026", company_id=company_id,
+                                      store=schedule_store, create=True)
+            accrual = AccrualSchedule("accrual-2026", company_id=company_id,
+                                      store=schedule_store, create=True)
+
+            funding_receipt = service.post_schedule_entry(
+                path, prepaid, entry_id="funding", entry_date=date(2026, 12, 31),
+                kind="addition", amount="100.00", source_id="prepaid-funding",
+                schedule_account_id=accounts["1200"], counter_account_id=accounts["1010"],
+                expected_generation=0, actor="native-schedule-test", approved=True)
+            posted = funding_receipt
+            posted = service.post_schedule_entry(
+                path, prepaid, entry_id="january-release", entry_date=date(2027, 1, 31),
+                kind="release", amount="25.00", source_id="prepaid-january-release",
+                schedule_account_id=accounts["1200"], counter_account_id=accounts["5100"],
+                expected_generation=posted.generation, actor="native-schedule-test",
+                approved=True, run_id="prepaid-2027-01")
+            with self.assertRaises(ValueError):
+                service.post_schedule_entry(
+                    path, prepaid, entry_id="duplicate-run", entry_date=date(2027, 1, 31),
+                    kind="release", amount="1.00", source_id="prepaid-duplicate-run",
+                    schedule_account_id=accounts["1200"], counter_account_id=accounts["5100"],
+                    expected_generation=posted.generation, actor="native-schedule-test",
+                    approved=True, run_id="prepaid-2027-01")
+            posted = service.post_schedule_entry(
+                path, accrual, entry_id="accrue", entry_date=date(2026, 12, 31),
+                kind="addition", amount="250.00", source_id="accrual-december",
+                schedule_account_id=accounts["2200"], counter_account_id=accounts["5100"],
+                expected_generation=posted.generation, actor="native-schedule-test", approved=True)
+            service.post_schedule_entry(
+                path, accrual, entry_id="january-settlement", entry_date=date(2027, 1, 15),
+                kind="release", amount="100.00", source_id="accrual-january-settlement",
+                schedule_account_id=accounts["2200"], counter_account_id=accounts["1010"],
+                expected_generation=posted.generation, actor="native-schedule-test",
+                approved=True, run_id="accrual-2027-01")
+
+            reopened = CompanyStore(path).read()
+            native = engine.inspect(reopened.native_payload, reopened.metadata)
+            schedule_store = SQLitePrepaidScheduleStore(root / "schedules.sqlite")
+            prepaid = PrepaidSchedule("prepaid-2026", company_id=company_id, store=schedule_store)
+            accrual = AccrualSchedule("accrual-2026", company_id=company_id, store=schedule_store)
+            retry = service.post_schedule_entry(
+                path, prepaid, entry_id="funding", entry_date=date(2026, 12, 31),
+                kind="addition", amount="100.00", source_id="prepaid-funding",
+                schedule_account_id=accounts["1200"], counter_account_id=accounts["1010"],
+                expected_generation=0, actor="native-schedule-test", approved=True)
+            self.assertEqual(retry, funding_receipt)
+            reopened = CompanyStore(path).read()
+            native = engine.inspect(reopened.native_payload, reopened.metadata)
+            prepaid_balance = native.details["balances"][accounts["1200"]]
+            accrual_balance = native.details["balances"][accounts["2200"]]
+            self.assertEqual(Fraction(prepaid_balance["num"], prepaid_balance["denom"]),
+                             Fraction(75, 1))
+            self.assertEqual(Fraction(accrual_balance["num"], accrual_balance["denom"]),
+                             Fraction(-150, 1))
+            self.assertEqual(prepaid.balance_as_of(date(2027, 1, 31)), "75.00")
+            self.assertEqual(accrual.balance_as_of(date(2027, 1, 31)), "150.00")
+            self.assertTrue(prepaid.reconcile_to_ledger(date(2027, 1, 31), "75.00")["tied"])
+            self.assertTrue(accrual.reconcile_to_ledger(date(2027, 1, 31), "-150.00")["tied"])
+            transactions = native.details["transactions"]
+            self.assertEqual(len(transactions), 4)
+            amounts = []
+            for transaction in transactions:
+                values = [Fraction(split["value"]["num"], split["value"]["denom"])
+                          for split in transaction["splits"]]
+                self.assertEqual(len(values), 2)
+                self.assertEqual(sum(values), 0)
+                self.assertEqual(abs(values[0]), abs(values[1]))
+                amounts.append(abs(values[0]))
+            self.assertEqual(sorted(amounts),
+                             [Fraction(25), Fraction(100), Fraction(100), Fraction(250)])
+
     def test_incomplete_draft_survives_forced_exit_without_changing_native_balances(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         with tempfile.TemporaryDirectory(prefix="native-draft-recovery-", dir=runtime) as folder:
@@ -757,10 +847,10 @@ class NativeProtocolTests(unittest.TestCase):
 class NativeEnvironmentTests(unittest.TestCase):
     def environment(self, parent, *, module_paths=(), dll_paths=(), build_root=None):
         root = Path(__file__).parents[1] / ".runtime" / "synthetic-environment"
-        engine = GnuCashEngine(root / "python" / "python.exe", root / "stage",
-                              module_paths=module_paths, dll_paths=dll_paths,
-                              build_root=build_root)
         with patch.dict(os.environ, parent, clear=True), patch.object(Path, "mkdir"):
+            engine = GnuCashEngine(root / "python" / "python.exe", root / "stage",
+                                  module_paths=module_paths, dll_paths=dll_paths,
+                                  build_root=build_root)
             child = engine._environment(engine.stage_root)
         return engine, child
 
@@ -824,6 +914,7 @@ class NativeEnvironmentTests(unittest.TestCase):
             child = engine._environment(engine.stage_root)
         self.assertEqual(child["GNC_UNINSTALLED"], "1")
         self.assertEqual(child["GNC_BUILDDIR"], str(root.absolute()))
+        self.assertEqual(child["GNC_MODULE_PATH"], str((root / "bin").absolute()))
         self.assertEqual(child["GSETTINGS_SCHEMA_DIR"],
                          str((root / "share" / "glib-2.0" / "schemas").absolute()))
         self.assertNotEqual(child["GNC_BUILDDIR"], "host-build")

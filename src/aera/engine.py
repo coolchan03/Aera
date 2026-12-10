@@ -194,6 +194,9 @@ class GnuCashEngine:
         if self.build_root:
             env["GNC_UNINSTALLED"] = "1"
             env["GNC_BUILDDIR"] = self.build_root
+            module_dir = Path(self.build_root) / "bin"
+            if module_dir.is_dir():
+                env["GNC_MODULE_PATH"] = str(module_dir)
             schema_dir = Path(self.build_root) / "share" / "glib-2.0" / "schemas"
             if schema_dir.is_dir():
                 env["GSETTINGS_SCHEMA_DIR"] = str(schema_dir)
