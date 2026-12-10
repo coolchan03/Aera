@@ -2,6 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import sqlite3
+from decimal import Decimal
 from aera.company import (CompanyService, list_companies, validate_profile,
                           company_path, reversal_command_from_transaction)
 from aera.engine import GnuCashEngine, NativeRuntimeUnavailable
@@ -604,8 +605,8 @@ class CompanyWorkflowTests(unittest.TestCase):
             receivables_account_id="b" * 32, revenue_account_ids={"cash-item": "d" * 32},
             expected_generation=0, actor="synthetic-test", approved=True)
         ar.record_customer_payment(
-            "payment-cash", "customer-1", "40.00",
-            ({"document_id": "INV-CASH-RECEIPT", "amount": "40.00"},), fee="1.00")
+            "payment-cash", "customer-1", "33.33",
+            ({"document_id": "INV-CASH-RECEIPT", "amount": "33.33"},), fee="1.00")
         receipt = self.service.post_customer_payment(
             self.path, ar, "payment-cash", command_id=str(uuid4()), posted_on="2026-11-30",
             bank_account_id="a" * 32, receivables_account_id="b" * 32,
@@ -617,7 +618,7 @@ class CompanyWorkflowTests(unittest.TestCase):
         lineage = reopened.cash_basis_settlement_lineage
         self.assertEqual(len(lineage), 1)
         self.assertEqual(lineage[0]["payment_posting"]["posted_on"], "2026-11-30")
-        self.assertEqual(lineage[0]["allocations"][0]["amount"], "40.00")
+        self.assertEqual(lineage[0]["allocations"][0]["amount"], "33.33")
         self.assertEqual(lineage[0]["allocations"][0]["document_original_amount"], "100.00")
         self.assertEqual(lineage[0]["allocations"][0]["document_posting"]["native_transaction_id"],
                          invoice_receipt.native_transaction_id)
@@ -630,8 +631,33 @@ class CompanyWorkflowTests(unittest.TestCase):
                          receipt.native_transaction_id)
         self.assertEqual({(split["account_id"], split["value"])
                           for split in lineage[0]["payment_posting"]["splits"]},
-                         {("a" * 32, "39.00"), ("b" * 32, "-40.00"),
+                         {("a" * 32, "32.33"), ("b" * 32, "-33.33"),
                           ("c" * 32, "1.00")})
+        self.assertEqual({(split["account_id"], split["value"])
+                          for split in lineage[0]["allocations"][0]["cash_recognition_splits"]},
+                         {("b" * 32, "33.33"), ("d" * 32, "-33.33")})
+        ar.record_customer_payment(
+            "payment-cash-second", "customer-1", "33.33",
+            ({"document_id": "INV-CASH-RECEIPT", "amount": "33.33"},))
+        second = self.service.post_customer_payment(
+            self.path, ar, "payment-cash-second", command_id=str(uuid4()), posted_on="2026-12-15",
+            bank_account_id="a" * 32, receivables_account_id="b" * 32,
+            expected_generation=2, actor="synthetic-test", approved=True)
+        ar.record_customer_payment(
+            "payment-cash-final", "customer-1", "33.34",
+            ({"document_id": "INV-CASH-RECEIPT", "amount": "33.34"},))
+        self.service.post_customer_payment(
+            self.path, ar, "payment-cash-final", command_id=str(uuid4()), posted_on="2026-12-30",
+            bank_account_id="a" * 32, receivables_account_id="b" * 32,
+            expected_generation=second.generation, actor="synthetic-test", approved=True)
+        all_lineage = ArApBook.open(ar._store).cash_basis_settlement_lineage
+        self.assertEqual([item["payment_id"] for item in all_lineage],
+                         ["payment-cash", "payment-cash-second", "payment-cash-final"])
+        allocated_revenue = [item["allocations"][0]["cash_recognition_splits"][1]["value"]
+                             for item in all_lineage]
+        self.assertEqual(allocated_revenue, ["-33.33", "-33.33", "-33.34"])
+        self.assertEqual(sum((Decimal(value) for value in allocated_revenue), Decimal("0")),
+                         Decimal("-100.00"))
 
     def test_vendor_bill_routes_through_common_posting_boundary_and_persists_receipt(self):
         from tempfile import TemporaryDirectory
@@ -818,6 +844,9 @@ class CompanyWorkflowTests(unittest.TestCase):
                           for split in lineage[0]["payment_posting"]["splits"]},
                          {("b" * 32, "20.00"), ("a" * 32, "-21.00"),
                           ("c" * 32, "1.00")})
+        self.assertEqual({(split["account_id"], split["value"])
+                          for split in lineage[0]["cash_recognition_splits"]},
+                         {("c" * 32, "20.00"), ("b" * 32, "-20.00")})
 
     def test_interrupted_ar_ap_receipt_save_recovers_same_company_command_without_double_post(self):
         from datetime import date

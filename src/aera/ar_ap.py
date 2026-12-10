@@ -721,7 +721,35 @@ class ArApBook:
                              if record.get("event_type") in {"invoice", "bill"}}
         intents = self._posting_intents
         results = []
-        for payment_id, payment_posting in sorted(payment_receipts.items()):
+        cumulative_principal = {}
+        cumulative_split_values = {}
+
+        def allocated_document_splits(document_id, allocation, document, posting):
+            original = Decimal(document.original_amount)
+            previous = cumulative_principal.get(document_id, Decimal("0"))
+            cumulative = previous + Decimal(allocation)
+            if original <= 0 or cumulative > original:
+                raise DocumentError("Cash-basis allocations exceed the original posted document.")
+            values = []
+            for index, split in enumerate(posting["splits"]):
+                key = (document_id, index)
+                prior_value = cumulative_split_values.get(key, Decimal("0"))
+                full_value = Decimal(split["value"])
+                target_value = (full_value * cumulative / original).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP)
+                allocated_value = target_value - prior_value
+                cumulative_split_values[key] = target_value
+                values.append({
+                    "account_id": split["account_id"],
+                    "value": _format(allocated_value),
+                    "memo": split["memo"],
+                    "source_id": f"{posting['native_transaction_id']}:split:{index}",
+                })
+            cumulative_principal[document_id] = cumulative
+            return values
+
+        for payment_id, payment_posting in sorted(
+                payment_receipts.items(), key=lambda pair: (pair[1].get("posted_on", ""), pair[0])):
             if not payment_posting.get("splits"):
                 raise DocumentError("Settlement posting lacks exact split evidence.")
             if payment_posting["event_type"] == "customer_payment":
@@ -741,11 +769,14 @@ class ArApBook:
                     if (document_intent.get("company_id") != payment_intent.get("company_id") or
                             document_intent.get("currency") != payment_intent.get("currency")):
                         raise DocumentError("Cash-basis invoice and payment postings have mixed company or currency.")
+                    recognized_splits = allocated_document_splits(
+                        document_id, item["amount"], document, document_posting)
                     allocations.append({
                         "document_id": document_id,
                         "amount": item["amount"], "fee": item["fee"],
                         "document_original_amount": document.original_amount,
                         "document_posting": document_posting,
+                        "cash_recognition_splits": recognized_splits,
                     })
                 results.append({
                     "side": "customer", "payment_id": payment_id,
@@ -769,6 +800,8 @@ class ArApBook:
                 if (document_intent.get("company_id") != payment_intent.get("company_id") or
                         document_intent.get("currency") != payment_intent.get("currency")):
                     raise DocumentError("Cash-basis bill and payment postings have mixed company or currency.")
+                recognized_splits = allocated_document_splits(
+                    document_id, amount, document, document_posting)
                 results.append({
                     "side": "vendor", "payment_id": payment_id,
                     "document_id": document_id, "amount": amount,
@@ -776,6 +809,7 @@ class ArApBook:
                     "document_original_amount": document.original_amount,
                     "document_posting": document_posting,
                     "payment_posting": payment_posting,
+                    "cash_recognition_splits": recognized_splits,
                 })
         return tuple(_freeze(result) for result in results)
 
