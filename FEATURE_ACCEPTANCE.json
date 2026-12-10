@@ -374,12 +374,12 @@
         {
           "id": "M10.05",
           "workflow": "Reconcile tax basis through separate overlays",
-          "status": "open",
+          "status": "accepted",
           "evidence": [
             {
-              "type": "blocker",
+              "type": "accepted",
               "date": "2026-12-10",
-              "detail": "Taxora tax_only proposals are correctly excluded from the financial journal, but Aera has no durable tax overlay store, approval/history workflow, or report builder that applies dated tax-only adjustments and reconciles them to book basis."
+              "detail": "Separate company-scoped SQLite tax overlays accept only approved Taxora tax_only proposals, require accountant approval and matching source generation/book hash, persist integrity-checked approvals/history across reopen, reject stale/changed/cross-company proposals, and apply dated splits only to tax-basis reports. Independent expected values: $100 book sale plus $12 tax expense gives balanced tax-basis trial balance and $12 expense; accrual remains $100 sale with no tax-only adjustment. MCP default supports a bound overlay book. Native journal remains unchanged. Focused overlays/MCP tests passed; full suite 893 passed, 13 skipped; implementation commit 784b9de."
             }
           ]
         }
@@ -627,25 +627,49 @@
           "id": "M16.01",
           "workflow": "Create employee records and apply effective-dated pay, overtime, benefits and deductions",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Employee identity/status, earnings, deductions, payroll calculations and explicit tax-rule inputs exist; there is no complete effective-dated employee compensation/benefit election history or durable payroll storage."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Employee identity/status, earnings, deductions, payroll calculations and explicit tax-rule inputs exist; there is no complete effective-dated employee compensation/benefit election history or durable payroll storage."
+            }
+          ]
         },
         {
           "id": "M16.02",
           "workflow": "Review and approve payroll, checks and direct-deposit instructions",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Approval-gated payroll runs and consented tokenized direct-deposit instructions exist; payroll books are memory-only and check/direct-deposit execution is not integrated."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Approval-gated payroll runs and consented tokenized direct-deposit instructions exist; payroll books are memory-only and check/direct-deposit execution is not integrated."
+            }
+          ]
         },
         {
           "id": "M16.03",
           "workflow": "Reconcile journals, liabilities and payments",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Payroll runs retain source-linked payments/liabilities, but native journal posting/tie-out and durable reopen are not integrated."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Payroll runs retain source-linked payments/liabilities, but native journal posting/tie-out and durable reopen are not integrated."
+            }
+          ]
         },
         {
           "id": "M16.04",
           "workflow": "Correct a paid run without losing the original audit trail",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Run corrections preserve and link the original payroll record; native correction journal tie-out and durable correction history remain open."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Run corrections preserve and link the original payroll record; native correction journal tie-out and durable correction history remain open."
+            }
+          ]
         }
       ]
     },
@@ -658,25 +682,49 @@
           "id": "M17.01",
           "workflow": "Validate each required federal form and correction against a dated authoritative fixture",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Form 940/941/944 draft calculators and filing correction/coverage records exist with 2026-specific inputs. Official dated fixtures and complete federal form/correction coverage are not evidenced."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Form 940/941/944 draft calculators and filing correction/coverage records exist with 2026-specific inputs. Official dated fixtures and complete federal form/correction coverage are not evidenced."
+            }
+          ]
         },
         {
           "id": "M17.02",
           "workflow": "Verify withholding and unemployment wage and contribution reports by jurisdiction and period",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Source-linked jurisdiction-period withholding and unemployment workpaper builders and effective-dated tax-rule inputs exist; authoritative jurisdiction fixtures and durable histories remain open."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Source-linked jurisdiction-period withholding and unemployment workpaper builders and effective-dated tax-rule inputs exist; authoritative jurisdiction fixtures and durable histories remain open."
+            }
+          ]
         },
         {
           "id": "M17.03",
           "workflow": "Reconcile sales and use taxes, local rates, exemptions, nexus, returns and payments",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Effective-dated rates, sales/use calculations, exemptions/certificates, nexus, filing histories and approved filing receipts exist; jurisdiction-wide completeness and native ledger reconciliation remain open."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Effective-dated rates, sales/use calculations, exemptions/certificates, nexus, filing histories and approved filing receipts exist; jurisdiction-wide completeness and native ledger reconciliation remain open."
+            }
+          ]
         },
         {
           "id": "M17.04",
           "workflow": "Preserve historical rules and filing records and reject unsupported coverage",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Rules and filing amendments retain in-memory history and unsupported rates/nexus/coverage fail closed; durable reopen and broader authoritative jurisdiction coverage remain open."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Rules and filing amendments retain in-memory history and unsupported rates/nexus/coverage fail closed; durable reopen and broader authoritative jurisdiction coverage remain open."
+            }
+          ]
         },
         {
           "id": "M17.05",
@@ -701,25 +749,49 @@
           "id": "M18.01",
           "workflow": "Design, align and print checks, vouchers and payroll checks",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Payroll check issue and check register records exist; no configurable check layout, printer alignment or print-output workflow."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Payroll check issue and check register records exist; no configurable check layout, printer alignment or print-output workflow."
+            }
+          ]
         },
         {
           "id": "M18.02",
           "workflow": "Preserve numbering and reprint history and reconcile positive pay",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"In-memory check numbering uniqueness, issue/void/clear history, reprint history and positive-pay listing exist; durable numbering and statement-file reconciliation remain open."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "In-memory check numbering uniqueness, issue/void/clear history, reprint history and positive-pay listing exist; durable numbering and statement-file reconciliation remain open."
+            }
+          ]
         },
         {
           "id": "M18.03",
           "workflow": "Attach several receipt, bill and check images with stable hashes",
           "status": "accepted",
-          "evidence": [{"type":"tests","date":"2026-12-10","detail":"Encrypted company-scoped attachment store supports multiple transaction-linked files, stable SHA-256, tamper checks and authorized export. Fresh reopen/access/export tests passed; tests.test_attachments: 21 passed; implementation commit 734c783."}]
+          "evidence": [
+            {
+              "type": "tests",
+              "date": "2026-12-10",
+              "detail": "Encrypted company-scoped attachment store supports multiple transaction-linked files, stable SHA-256, tamper checks and authorized export. Fresh reopen/access/export tests passed; tests.test_attachments: 21 passed; implementation commit 734c783."
+            }
+          ]
         },
         {
           "id": "M18.04",
           "workflow": "Enforce access and verify source links after backup, restore and export",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Company-scoped authorization, encrypted attachment reopen, content-hash verification and authorized export pass; source links have not been verified through full company backup/restore."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Company-scoped authorization, encrypted attachment reopen, content-hash verification and authorized export pass; source links have not been verified through full company backup/restore."
+            }
+          ]
         }
       ]
     },
@@ -732,37 +804,73 @@
           "id": "M19.01",
           "workflow": "Reconcile inventory and job costs to ordinary business books",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Durable FIFO inventory and purchase-receipt posting/GRNI clearing plus source-backed job cost reports/cost-code budgets exist. Native item-sale/COGS recognition and native report dimensions/job-cost bridge remain open; inventory/purchase-receipt/job-cost focused suites passed (included in 88 module tests)."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Durable FIFO inventory and purchase-receipt posting/GRNI clearing plus source-backed job cost reports/cost-code budgets exist. Native item-sale/COGS recognition and native report dimensions/job-cost bridge remain open; inventory/purchase-receipt/job-cost focused suites passed (included in 88 module tests)."
+            }
+          ]
         },
         {
           "id": "M19.02",
           "workflow": "Reconcile HOA assessments, reserves and owner balances",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Source-backed HOA assessments, payments, reversals, owner balances and reserve tracking exist; HoaBook is in-memory and lacks native ledger tie-out."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Source-backed HOA assessments, payments, reversals, owner balances and reserve tracking exist; HoaBook is in-memory and lacks native ledger tie-out."
+            }
+          ]
         },
         {
           "id": "M19.03",
           "workflow": "Reconcile nonprofit restrictions, funds and donor reports",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Fund/donor restrictions, releases, reversals and source reports exist; FundBook is in-memory and lacks native ledger tie-out."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Fund/donor restrictions, releases, reversals and source reports exist; FundBook is in-memory and lacks native ledger tie-out."
+            }
+          ]
         },
         {
           "id": "M19.04",
           "workflow": "Reconcile governmental funds and government-wide results for declared treatments",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Governmental/proprietary/fiduciary fund classification and source-linked conversion reconciliation exist; GovernmentBook is in-memory and lacks native fund ledger integration."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Governmental/proprietary/fiduciary fund classification and source-linked conversion reconciliation exist; GovernmentBook is in-memory and lacks native fund ledger integration."
+            }
+          ]
         },
         {
           "id": "M19.05",
           "workflow": "Match reciprocal intercompany balances with identity, timing and currency",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Reciprocal source records reconcile by entity, exact amount, currency and dates; no native multi-company balance extraction or durable group book."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Reciprocal source records reconcile by entity, exact amount, currency and dates; no native multi-company balance extraction or durable group book."
+            }
+          ]
         },
         {
           "id": "M19.06",
           "workflow": "Consolidate and reverse approved eliminations without altering constituent books",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Approved source-linked eliminations and reversals operate on supplied balance maps without mutating constituent files; durable consolidation package and native multi-company evidence remain open."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Approved source-linked eliminations and reversals operate on supplied balance maps without mutating constituent files; durable consolidation package and native multi-company evidence remain open."
+            }
+          ]
         }
       ]
     },
@@ -775,37 +883,73 @@
           "id": "M20.01",
           "workflow": "Validate exact IDs, version, period, basis, currency and committed source hash",
           "status": "accepted",
-          "evidence": [{"type":"tests","date":"2026-12-10","detail":"Taxora transfer envelope validates IDs, schema version, period, basis, currency, section shape, company generation and native payload hash; 49 transfer/proposal/company tests passed; implementation commits 3e5e45a and f940e59."}]
+          "evidence": [
+            {
+              "type": "tests",
+              "date": "2026-12-10",
+              "detail": "Taxora transfer envelope validates IDs, schema version, period, basis, currency, section shape, company generation and native payload hash; 49 transfer/proposal/company tests passed; implementation commits 3e5e45a and f940e59."
+            }
+          ]
         },
         {
           "id": "M20.02",
           "workflow": "Tie adjusted trial balance, transactions, mappings and split provenance to the source",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Strict section schemas and source hashes validate supplied data, but supplied trial balance/transactions/mappings are not comprehensively recomputed against native transactions, accounts and tax mappings."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Strict section schemas and source hashes validate supplied data, but supplied trial balance/transactions/mappings are not comprehensively recomputed against native transactions, accounts and tax mappings."
+            }
+          ]
         },
         {
           "id": "M20.03",
           "workflow": "Transfer assets, depreciation, payroll, ownership, vehicles, expenses and authorized evidence",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Transfer schema covers assets, depreciation, payroll, ownership, vehicles, expenses and evidence; sections default to unavailable unless supplied, and end-to-end source extraction/access-controlled evidence transfer are incomplete."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Transfer schema covers assets, depreciation, payroll, ownership, vehicles, expenses and evidence; sections default to unavailable unless supplied, and end-to-end source extraction/access-controlled evidence transfer are incomplete."
+            }
+          ]
         },
         {
           "id": "M20.04",
           "workflow": "Reject stale, mixed-company, unapproved and closed-period proposals",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Stale generation/hash and company mismatch reject, common posting enforces approval and closed-period checks, and proposal tests cover mixed-company/approval rejection; full native Taxora round trip remains unverified."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Stale generation/hash and company mismatch reject, common posting enforces approval and closed-period checks, and proposal tests cover mixed-company/approval rejection; full native Taxora round trip remains unverified."
+            }
+          ]
         },
         {
           "id": "M20.05",
           "workflow": "Verify retry, changed-content collision and persisted local approval",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Changed-content proposal-ID reuse rejects and common ledger posting supports idempotent retry; adjustment inbox/approval state is in-memory, not durable."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Changed-content proposal-ID reuse rejects and common ledger posting supports idempotent retry; adjustment inbox/approval state is in-memory, not durable."
+            }
+          ]
         },
         {
           "id": "M20.06",
           "workflow": "Apply financial adjustments through the ledger and keep tax-only overlays separate",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Financial proposals post through CompanyService; tax-only proposals are blocked from financial journals, but no separate tax-overlay storage/report exists."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Financial proposals post through CompanyService; tax-only proposals are blocked from financial journals, but no separate tax-overlay storage/report exists."
+            }
+          ]
         }
       ]
     },
@@ -818,31 +962,61 @@
           "id": "M21.01",
           "workflow": "Complete core workflows with AI and network disabled",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Accounting modules do not require AI/network services, but no end-to-end offline acceptance run covers core workflows."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Accounting modules do not require AI/network services, but no end-to-end offline acceptance run covers core workflows."
+            }
+          ]
         },
         {
           "id": "M21.02",
           "workflow": "Trace OCR, categorization, review, research, journal, report and forecast proposals to evidence",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Current MCP exposes source-backed reports and validated journal proposals; OCR/category/research/forecast proposal pipeline and end-to-end evidence lineage remain incomplete."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Current MCP exposes source-backed reports and validated journal proposals; OCR/category/research/forecast proposal pipeline and end-to-end evidence lineage remain incomplete."
+            }
+          ]
         },
         {
           "id": "M21.03",
           "workflow": "Reject fabricated or invalid output deterministically",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Journal proposals parse strictly and use native validation; complete adversarial AI-output coverage across OCR/categorization/research/forecast is absent."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Journal proposals parse strictly and use native validation; complete adversarial AI-output coverage across OCR/categorization/research/forecast is absent."
+            }
+          ]
         },
         {
           "id": "M21.04",
           "workflow": "Restrict OpenClaw MCP permissions and require human authorization for sensitive actions",
           "status": "accepted",
-          "evidence": [{"type":"tests","date":"2026-12-10","detail":"Local MCP binds one company/user, exposes only read/report/validation tools, requires human posting, and does not mutate the book; 18 agent/CLI/permission tests passed; implementation commit 748bc2d. OpenClaw host-side setup remains separate."}]
+          "evidence": [
+            {
+              "type": "tests",
+              "date": "2026-12-10",
+              "detail": "Local MCP binds one company/user, exposes only read/report/validation tools, requires human posting, and does not mutate the book; 18 agent/CLI/permission tests passed; implementation commit 748bc2d. OpenClaw host-side setup remains separate."
+            }
+          ]
         },
         {
           "id": "M21.05",
           "workflow": "Connect supported Ollama, OpenClaw/MCP and Project Atlas interfaces with scoped credentials and safe no-AI fallback",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Local MCP server and OpenClaw registration instructions exist; no live Ollama/Atlas integration, scoped external credentials or fallback workflow is verified."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Local MCP server and OpenClaw registration instructions exist; no live Ollama/Atlas integration, scoped external credentials or fallback workflow is verified."
+            }
+          ]
         }
       ]
     },
@@ -855,25 +1029,49 @@
           "id": "M22.01",
           "workflow": "Exercise the same ledger commands from web and Android",
           "status": "open",
-          "evidence": [{"type":"blocker","date":"2026-12-10","detail":"No web or Android client exists to run shared command-contract acceptance."}]
+          "evidence": [
+            {
+              "type": "blocker",
+              "date": "2026-12-10",
+              "detail": "No web or Android client exists to run shared command-contract acceptance."
+            }
+          ]
         },
         {
           "id": "M22.02",
           "workflow": "Enforce roles and serialize conflicting writes at the service",
           "status": "accepted",
-          "evidence": [{"type":"tests","date":"2026-12-10","detail":"Company posting uses SQLite BEGIN IMMEDIATE, generation/revision conflict checks and company-scoped role authorization; storage/draft/permission/bank-feed regression group passed 106 tests; storage implementation commit 7368f7e."}]
+          "evidence": [
+            {
+              "type": "tests",
+              "date": "2026-12-10",
+              "detail": "Company posting uses SQLite BEGIN IMMEDIATE, generation/revision conflict checks and company-scoped role authorization; storage/draft/permission/bank-feed regression group passed 106 tests; storage implementation commit 7368f7e."
+            }
+          ]
         },
         {
           "id": "M22.03",
           "workflow": "Preserve offline draft conflicts and verify replay idempotency and recovery",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Durable revisioned drafts, stale-write rejection, consumed-draft protection and retry-stable posting have process/unit recovery coverage; client offline conflict/replay workflow is not exercised."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Durable revisioned drafts, stale-write rejection, consumed-draft protection and retry-stable posting have process/unit recovery coverage; client offline conflict/replay workflow is not exercised."
+            }
+          ]
         },
         {
           "id": "M22.04",
           "workflow": "Run consented bank-feed synchronization on the server and recover safely after service or network interruption",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Consent-scoped scheduler, persistent feed records and retry backoff exist; scheduler state is in-memory and no supervised server worker/restart recovery is integrated."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Consent-scoped scheduler, persistent feed records and retry backoff exist; scheduler state is in-memory and no supervised server worker/restart recovery is integrated."
+            }
+          ]
         }
       ]
     },
@@ -886,31 +1084,61 @@
           "id": "M23.01",
           "workflow": "Build reproducible signed Windows distributions and verify installer and uninstaller",
           "status": "open",
-          "evidence": [{"type":"blocker","date":"2026-12-10","detail":"No reproducible signed installer/uninstaller pipeline or installation verification fixture exists."}]
+          "evidence": [
+            {
+              "type": "blocker",
+              "date": "2026-12-10",
+              "detail": "No reproducible signed installer/uninstaller pipeline or installation verification fixture exists."
+            }
+          ]
         },
         {
           "id": "M23.02",
           "workflow": "Upgrade, roll back and restore a synthetic company",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Encrypted backup/restore validates the complete SQLite envelope before publication and has collision/failure safety; application upgrade/rollback and end-to-end version migration evidence are absent."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Encrypted backup/restore validates the complete SQLite envelope before publication and has collision/failure safety; application upgrade/rollback and end-to-end version migration evidence are absent."
+            }
+          ]
         },
         {
           "id": "M23.03",
           "workflow": "Exercise accessibility, performance and storage stress with retained results",
           "status": "open",
-          "evidence": [{"type":"blocker","date":"2026-12-10","detail":"No retained accessibility, performance or storage stress acceptance results exist."}]
+          "evidence": [
+            {
+              "type": "blocker",
+              "date": "2026-12-10",
+              "detail": "No retained accessibility, performance or storage stress acceptance results exist."
+            }
+          ]
         },
         {
           "id": "M23.04",
           "workflow": "Audit source, notices, dependency pins and redacted diagnostics",
           "status": "open",
-          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Upstream source/notice inventories, pinned-source evidence and focused redacted logging checks exist; no release audit revalidates the current full source/dependency inventory and diagnostics together."}]
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Upstream source/notice inventories, pinned-source evidence and focused redacted logging checks exist; no release audit revalidates the current full source/dependency inventory and diagnostics together."
+            }
+          ]
         },
         {
           "id": "M23.05",
           "workflow": "Verify financial and security release gates before professional release",
           "status": "open",
-          "evidence": [{"type":"blocker","date":"2026-12-10","detail":"Financial/security gates and signed release package remain incomplete; no professional release verification evidence exists."}]
+          "evidence": [
+            {
+              "type": "blocker",
+              "date": "2026-12-10",
+              "detail": "Financial/security gates and signed release package remain incomplete; no professional release verification evidence exists."
+            }
+          ]
         }
       ]
     }
