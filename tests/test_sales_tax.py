@@ -398,6 +398,51 @@ class SalesTaxTests(unittest.TestCase):
             book.record_filing("TX", "2026-Q4", "100.00", "100.00",
                                date(2027, 1, 31), "return-1")
 
+    def test_location_sales_report_reconciles_sales_tax_and_drills_to_sources(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        north = book.calculate("TX", "100.00", date(2026, 6, 1))
+        exempt = book.calculate("TX", "20.00", date(2026, 6, 2),
+                                exemption_reason="documented exemption")
+        marketplace = book.calculate("TX", "50.00", date(2026, 6, 3))
+        book.record_activity("north-sale", "2026-06", north, "invoice-north",
+                             location_id="north")
+        book.record_activity("south-exempt", "2026-06", exempt, "invoice-south-exempt",
+                             location_id="south")
+        book.record_activity("south-marketplace", "2026-06", marketplace,
+                             "marketplace-south", marketplace=True, location_id="south")
+        report = book.location_sales_report("TX", "2026-06")
+        self.assertTrue(report["assignment_complete"])
+        self.assertEqual(report["total_sales"], "170.00")
+        self.assertEqual(report["taxable_sales"], "150.00")
+        self.assertEqual(report["estimated_sales_tax"], "8.25")
+        self.assertEqual(report["marketplace_tax_assessed"], "4.13")
+        self.assertEqual(report["locations"]["north"]["taxable_sales"], "100.00")
+        self.assertEqual(report["locations"]["south"]["exempt_sales"], "20.00")
+        self.assertEqual(report["locations"]["south"]["marketplace_tax_assessed"], "4.13")
+        self.assertEqual(report["locations"]["north"]["source_ids"],
+                         ("invoice-north", "rate-source"))
+        package = json.loads(book.filing_package("TX", "2026-06")["content"])
+        self.assertTrue(package["location_sales"]["assignment_complete"])
+        self.assertEqual(package["location_sales"]["locations"]["south"]["taxable_sales"],
+                         "50.00")
+
+    def test_location_sales_report_flags_unassigned_sales_and_partial_totals(self):
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        located = book.calculate("TX", "100.00", date(2026, 6, 1))
+        unassigned = book.calculate("TX", "25.00", date(2026, 6, 2))
+        book.record_activity("located", "2026-06", located, "invoice-located",
+                             location_id="shop-1")
+        book.record_activity("unassigned", "2026-06", unassigned, "invoice-unassigned")
+        report = book.location_sales_report("TX", "2026-06")
+        self.assertFalse(report["assignment_complete"])
+        self.assertEqual(report["missing_location_activities"],
+                         (("unassigned", "invoice-unassigned"),))
+        self.assertEqual(report["locations"]["shop-1"]["total_sales"], "100.00")
+        package = json.loads(book.filing_package("TX", "2026-06")["content"])
+        self.assertFalse(package["location_sales"]["assignment_complete"])
+
     def test_jurisdiction_is_normalized_across_calculation_and_filing(self):
         book = SalesTaxBook()
         book.add_rule(" TX ", "2026-01", "8.25", date(2026, 1, 1))

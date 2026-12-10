@@ -172,6 +172,7 @@ class TaxActivity:
     customer_id: str | None = None
     item_id: str | None = None
     assignment_source_id: str | None = None
+    location_id: str | None = None
 
 
 class SalesTaxBook:
@@ -414,7 +415,7 @@ class SalesTaxBook:
         return tuple(recorded)
 
     def record_activity(self, activity_id, period, result, source_id, *, marketplace=False,
-                        customer_id=None):
+                        customer_id=None, location_id=None):
         values = (activity_id, period, source_id)
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise TaxRuleError("Tax activity, period, and source IDs are required.")
@@ -424,6 +425,8 @@ class SalesTaxBook:
             raise TaxRuleError("Activity must reference a calculated sales-tax result.")
         if customer_id is not None and (not isinstance(customer_id, str) or not customer_id.strip()):
             raise TaxRuleError("Activity customer ID must be nonempty when supplied.")
+        if location_id is not None and (not isinstance(location_id, str) or not location_id.strip()):
+            raise TaxRuleError("Sale location ID must be nonempty when supplied.")
         if result.customer_id is not None and (
                 not isinstance(result.customer_id, str) or not result.customer_id.strip()):
             raise TaxRuleError("Calculated customer ID must be nonempty when supplied.")
@@ -538,7 +541,8 @@ class SalesTaxBook:
             result.exemption_certificate_id, result.exemption_source_id,
             certificate.customer_id if certificate is not None else None,
             normalized_customer, result.item_id,
-            assignment.source_id if assignment is not None else None)
+            assignment.source_id if assignment is not None else None,
+            location_id.strip() if isinstance(location_id, str) else None)
         self._activities[key] = activity
         self._activity_sources.add(source_key)
         self._sources.add(source_key)
@@ -580,6 +584,71 @@ class SalesTaxBook:
                           "activity_ids": tuple(sorted(row.activity_id for row in rows))})
         return MappingProxyType(formatted)
 
+    def location_sales_report(self, jurisdiction, period):
+        """Summarize sales by explicitly assigned location with source drill-through."""
+        summary = self.filing_summary(jurisdiction, period)
+        rows = [item for item in self._activities.values()
+                if item.jurisdiction == summary["jurisdiction"] and
+                item.period == summary["period"] and item.tax_type == "sales"]
+        missing = tuple(sorted((item.activity_id, item.source_id) for item in rows
+                               if item.location_id is None))
+        groups = {}
+        for row in rows:
+            if row.location_id is None:
+                continue
+            group = groups.setdefault(row.location_id, {
+                "total_sales": Decimal("0"), "taxable_sales": Decimal("0"),
+                "exempt_sales": Decimal("0"), "estimated_sales_tax": Decimal("0"),
+                "marketplace_tax_assessed": Decimal("0"), "activity_ids": [],
+                "source_ids": []})
+            amount, tax = Decimal(row.taxable_amount), Decimal(row.tax)
+            group["total_sales"] += amount
+            if row.exemption_reason is None:
+                group["taxable_sales"] += amount
+                if row.marketplace:
+                    group["marketplace_tax_assessed"] += tax
+                else:
+                    group["estimated_sales_tax"] += tax
+            else:
+                group["exempt_sales"] += amount
+            group["activity_ids"].append(row.activity_id)
+            group["source_ids"].extend((row.source_id, row.rule_source_id,
+                                        row.tax_code_source_id, row.exemption_source_id,
+                                        row.assignment_source_id))
+        locations = {}
+        for location, group in sorted(groups.items()):
+            locations[location] = MappingProxyType({
+                name: format(group[name].quantize(Decimal("0.01")), ".2f")
+                for name in ("total_sales", "taxable_sales", "exempt_sales",
+                             "estimated_sales_tax", "marketplace_tax_assessed")}
+                | {"activity_ids": tuple(sorted(group["activity_ids"])),
+                   "source_ids": tuple(sorted({source for source in group["source_ids"]
+                                                if source is not None}))})
+        expected = {
+            "total_sales": Decimal(summary["taxable_sales"]) + Decimal(summary["exempt_sales"]),
+            "taxable_sales": Decimal(summary["taxable_sales"]),
+            "exempt_sales": Decimal(summary["exempt_sales"]),
+            "estimated_sales_tax": Decimal(summary["sales_tax_due"]),
+            "marketplace_tax_assessed": Decimal(summary["marketplace_tax_assessed"]),
+        }
+        if not missing:
+            for name, value in expected.items():
+                actual = sum((Decimal(group[name]) for group in locations.values()), Decimal("0"))
+                if actual != value:
+                    raise TaxRuleError(f"Location {name} does not reconcile to the jurisdiction filing summary.")
+        return MappingProxyType({"jurisdiction": summary["jurisdiction"],
+                                 "period": summary["period"],
+                                 "assignment_complete": not missing,
+                                 "missing_location_activities": missing,
+                                 "locations": MappingProxyType(locations),
+                                 "total_sales": format(expected["total_sales"], ".2f"),
+                                 "taxable_sales": summary["taxable_sales"],
+                                 "estimated_sales_tax": summary["sales_tax_due"],
+                                 "marketplace_tax_assessed": summary["marketplace_tax_assessed"],
+                                 "activity_ids": tuple(sorted(row.activity_id for row in rows)),
+                                 "source_ids": tuple(sorted({row.source_id for row in rows} |
+                                                             set(summary["source_ids"])))} )
+
     def filing_package(self, jurisdiction, period):
         """Build deterministic review/export content with activity-level lineage.
 
@@ -591,6 +660,7 @@ class SalesTaxBook:
             summary["jurisdiction"], period)
         rows = [row for row in self._activities.values()
                 if row.jurisdiction == summary["jurisdiction"] and row.period == summary["period"]]
+        location_report = self.location_sales_report(jurisdiction, period)
         payload = {
             "schema": "aera.sales-tax-filing.v1",
             "jurisdiction": summary["jurisdiction"], "period": summary["period"],
@@ -598,6 +668,14 @@ class SalesTaxBook:
             "filing_rule_source_id": due_source_id,
             "filing_calendar_closure_source_ids": closure_source_ids,
             "summary": {key: value for key, value in summary.items()},
+            "location_sales": {"total_sales": location_report["total_sales"],
+                               "assignment_complete": location_report["assignment_complete"],
+                               "missing_location_activities": location_report["missing_location_activities"],
+                               "taxable_sales": location_report["taxable_sales"],
+                               "estimated_sales_tax": location_report["estimated_sales_tax"],
+                               "marketplace_tax_assessed": location_report["marketplace_tax_assessed"],
+                               "locations": {location: dict(values)
+                                             for location, values in location_report["locations"].items()}},
             "activities": [
                 {"activity_id": row.activity_id, "tax_type": row.tax_type,
                  "taxable_amount": row.taxable_amount, "tax": row.tax,
@@ -611,7 +689,8 @@ class SalesTaxBook:
                  "exemption_customer_id": row.exemption_customer_id,
                  "customer_id": row.customer_id,
                  "item_id": row.item_id,
-                 "assignment_source_id": row.assignment_source_id}
+                 "assignment_source_id": row.assignment_source_id,
+                 "location_id": row.location_id}
                 for row in sorted(rows, key=lambda item: item.activity_id)
             ],
         }
