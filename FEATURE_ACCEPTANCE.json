@@ -627,25 +627,25 @@
           "id": "M16.01",
           "workflow": "Create employee records and apply effective-dated pay, overtime, benefits and deductions",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Employee identity/status, earnings, deductions, payroll calculations and explicit tax-rule inputs exist; there is no complete effective-dated employee compensation/benefit election history or durable payroll storage."}]
         },
         {
           "id": "M16.02",
           "workflow": "Review and approve payroll, checks and direct-deposit instructions",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Approval-gated payroll runs and consented tokenized direct-deposit instructions exist; payroll books are memory-only and check/direct-deposit execution is not integrated."}]
         },
         {
           "id": "M16.03",
           "workflow": "Reconcile journals, liabilities and payments",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Payroll runs retain source-linked payments/liabilities, but native journal posting/tie-out and durable reopen are not integrated."}]
         },
         {
           "id": "M16.04",
           "workflow": "Correct a paid run without losing the original audit trail",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Run corrections preserve and link the original payroll record; native correction journal tie-out and durable correction history remain open."}]
         }
       ]
     },
@@ -658,25 +658,25 @@
           "id": "M17.01",
           "workflow": "Validate each required federal form and correction against a dated authoritative fixture",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Form 940/941/944 draft calculators and filing correction/coverage records exist with 2026-specific inputs. Official dated fixtures and complete federal form/correction coverage are not evidenced."}]
         },
         {
           "id": "M17.02",
           "workflow": "Verify withholding and unemployment wage and contribution reports by jurisdiction and period",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Source-linked jurisdiction-period withholding and unemployment workpaper builders and effective-dated tax-rule inputs exist; authoritative jurisdiction fixtures and durable histories remain open."}]
         },
         {
           "id": "M17.03",
           "workflow": "Reconcile sales and use taxes, local rates, exemptions, nexus, returns and payments",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Effective-dated rates, sales/use calculations, exemptions/certificates, nexus, filing histories and approved filing receipts exist; jurisdiction-wide completeness and native ledger reconciliation remain open."}]
         },
         {
           "id": "M17.04",
           "workflow": "Preserve historical rules and filing records and reject unsupported coverage",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Rules and filing amendments retain in-memory history and unsupported rates/nexus/coverage fail closed; durable reopen and broader authoritative jurisdiction coverage remain open."}]
         },
         {
           "id": "M17.05",

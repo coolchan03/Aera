@@ -105,16 +105,16 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M15.03 Reconcile actual expenses to sources and flag duplicate deduction evidence (partial: mileage/actual expense methods are explicit and shared source IDs are rejected; there is no durable source-receipt reconciliation or complete duplicate deduction audit across expenses.)
 
 ## M16 Payroll operations
-- [ ] M16.01 Create employee records and apply effective-dated pay, overtime, benefits and deductions
-- [ ] M16.02 Review and approve payroll, checks and direct-deposit instructions
-- [ ] M16.03 Reconcile journals, liabilities and payments
-- [ ] M16.04 Correct a paid run without losing the original audit trail
+- [ ] M16.01 Create employee records and apply effective-dated pay, overtime, benefits and deductions (partial: employee identity/status, earnings, deductions, payroll calculations and explicit tax rules exist; effective-dated employee compensation/benefit election history and durable persistence remain open.)
+- [ ] M16.02 Review and approve payroll, checks and direct-deposit instructions (partial: approval-gated runs and consented tokenized direct-deposit instructions exist; payroll books are memory-only and check/direct-deposit execution is not integrated.)
+- [ ] M16.03 Reconcile journals, liabilities and payments (partial: run-linked payments/liabilities and source records exist; native journal posting/tie-out and durable re-open are not integrated.)
+- [ ] M16.04 Correct a paid run without losing the original audit trail (partial: run corrections preserve and link the original record; native correction journal tie-out and durable correction history remain open.)
 
 ## M17 Statutory forms and taxes
-- [ ] M17.01 Validate each required federal form and correction against a dated authoritative fixture
-- [ ] M17.02 Verify withholding and unemployment wage and contribution reports by jurisdiction and period
-- [ ] M17.03 Reconcile sales and use taxes, local rates, exemptions, nexus, returns and payments
-- [ ] M17.04 Preserve historical rules and filing records and reject unsupported coverage
+- [ ] M17.01 Validate each required federal form and correction against a dated authoritative fixture (partial: 940/941/944 draft calculators and filing corrections/coverage records exist with 2026-specific inputs; official dated fixtures and complete federal form/correction coverage are not evidenced.)
+- [ ] M17.02 Verify withholding and unemployment wage and contribution reports by jurisdiction and period (partial: source-linked jurisdiction-period workpaper builders and effective-dated tax rule inputs exist; jurisdictional authoritative fixtures and durable histories remain open.)
+- [ ] M17.03 Reconcile sales and use taxes, local rates, exemptions, nexus, returns and payments (partial: effective-dated rates, sales/use calculations, exemptions/certificates, nexus, filing histories and approved filing receipts exist; jurisdiction-wide completeness and native ledger reconciliation remain open.)
+- [ ] M17.04 Preserve historical rules and filing records and reject unsupported coverage (partial: rules and filing amendments retain in-memory history, unsupported rates/nexus/coverage fail closed; durable reopen and broader authoritative jurisdiction coverage remain open.)
 - [ ] M17.05 Generate and reconcile sales-tax reports and filing packages by jurisdiction, period and assigned sale location; show total and taxable sales plus estimated tax, drill to sources, flag missing/unsupported locations or rules, retain user-approved receipts and support export when e-filing is unavailable (partial: location report reconciles total/taxable/exempt sales and seller/marketplace tax to the jurisdiction summary, drills to activity/source IDs, flags unassigned activities, and is included in the review package; 74 focused tests pass; implementation commit `4975b45`; in-memory persistence, native ledger tie-out and official jurisdiction/package coverage remain open.)
 
 ## M18 Checks and source records
