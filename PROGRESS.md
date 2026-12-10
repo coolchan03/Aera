@@ -9,7 +9,7 @@ contains only the $1 processor fee with $39 cash / -$40 AR. January cash basis
 contains $36 sales, $4 tax, $1 fee and $39 cash for the $40 receipt against the
 $100 taxed invoice. Applying a noncash $5 credit leaves that cash report
 unchanged. Focused test and full suite pass; full suite 903 passed, 13 skipped.
-Implementation/evidence commit `PENDING`.
+Implementation/evidence commit `782c0a3`.
 
 ## 2026-12-10 source-keyed FIFO issue costs
 
