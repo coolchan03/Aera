@@ -2002,6 +2002,14 @@ M12.01 is partial. CSV, HTML, XLSX and PDF are generated from one immutable repo
 
 M12.02 is partial. New export regression coverage round-trips Unicode, delimiters, quotes and embedded newlines through CSV and checks HTML/XLSX markup escaping. PDF currently replaces non-ASCII text with `?`, so Unicode consistency across all report formats is not yet satisfied.
 
+M12.04 is partial: `PlanningBook` has source-backed customer profitability and a straight-line vendor spend projection, but no versioned budget/forecast objects or comparison history; it is memory-only. M12.06 is partial: versioned net-profit/cash/ROI goals calculate progress with report-source IDs and separately supplied dated balance observations, but goal storage is memory-only and goal evaluation does not integrate forecasts.
+
+M12.03 remains open: report package notes appear only in the manifest, with no cover/notes page or statement footnote model and no source-linked reproducibility fixture.
+
+M12.05 is partial: `PlanningBook.add_benchmark` requires a source, observation date, unit and comparability limits and enforces unique IDs/source identities. Benchmark records remain memory-only without durable reopen or report audit.
+
+M15.01 and M15.02 are accepted with 23 focused tests. Mileage records validate trip dates, odometer deltas, distance units, all four use categories and source uniqueness. Independent annual fixture totals verify 160.9344 km business of 289.68192 km overall = 55.56%; the mileage deduction converts 160.9344 km to 100 miles and calculates $67.00 at a $0.67/mile rate. The kilometer bug was fixed by adding unit-neutral distance fields and converting before applying the mileage rate; mile-based legacy keys remain available for compatibility. M15.03 remains partial because expense source IDs are not matched to durable receipts and complete double-deduction evidence.
+
 ## 2026-12-10 cash/accrual reporting gate investigation
 
 M10.03 remains open. Native accrual reports are based on native split dates and exact rational amounts. Durable AR/AP posting intents retain posted dates, but settlement rows do not retain a verified account-level allocation from each accrual revenue/expense split to the cash event; customer payment fee allocation and vendor payment journals do retain separate fee splits, but those do not solve the complete mapping. Schedule entry dates are available, while their native posting receipts are not attached to schedule entries. Inventory receipts have a separate posting receipt, while inventory COGS sale postings are not yet linked to native journal accounts. Therefore the requested cross-year comparison covering partial settlements, credits, prepayments, inventory and fees cannot yet be represented correctly, and cash-basis native reports continue to fail closed. This blocker requires durable source-to-account/date recognition lineage before implementation can be accepted.

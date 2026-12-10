@@ -82,10 +82,10 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 ## M12 Financial packages and planning
 - [ ] M12.01 Reconcile each PDF, XLSX, CSV and HTML export to the saved snapshot (partial: all formats are generated from one immutable `ReportSnapshot`; the ZIP manifest binds basis, generation, book hash, period and per-file SHA-256, but there is no format parser/round-trip check that independently compares each rendered statement total and source row to the saved snapshot.)
 - [ ] M12.02 Verify CSV Unicode and quoting and HTML escaping (partial: added regression coverage confirms CSV preserves Unicode, commas, quotes and embedded newlines and HTML/XLSX escape markup; PDF currently replaces non-ASCII characters with `?`, so whole-package Unicode support remains open.)
-- [ ] M12.03 Reproduce a package with cover, notes and statement footnotes
-- [ ] M12.04 Compare versioned budgets and forecasts including customer profitability and vendor spending
-- [ ] M12.05 Inspect source, date, unit and comparability for each benchmark
-- [ ] M12.06 Set profitability, minimum cash/bank-balance and ROI goals and verify source-linked progress against actuals and forecasts
+- [ ] M12.03 Reproduce a package with cover, notes and statement footnotes (open: package notes are manifest-only; no cover/notes page or statement footnote model and no source-linked reproducibility fixture exist.)
+- [ ] M12.04 Compare versioned budgets and forecasts including customer profitability and vendor spending (partial: PlanningBook supports source-backed customer profitability and a straight-line vendor spend projection; it has no versioned budget/forecast objects or comparison/revision history, and is memory-only.)
+- [ ] M12.05 Inspect source, date, unit and comparability for each benchmark (partial: `PlanningBook.add_benchmark` requires and retains source, observed date, unit, and comparability limits with duplicate ID/source checks; benchmarks are memory-only and have no durable reopen/report audit.)
+- [ ] M12.06 Set profitability, minimum cash/bank-balance and ROI goals and verify source-linked progress against actuals and forecasts (partial: versioned net-profit/cash/ROI goals and source IDs exist; balance observations must be supplied separately, goals/evaluations are memory-only, and forecasts are not integrated into goal progress.)
 
 ## M13 Loan manager
 - [ ] M13.01 Reconcile simple and compound schedules with fixed and variable rates
@@ -100,9 +100,9 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M14.04 Reconcile lease commencement, payments, modifications and termination to declared terms
 
 ## M15 Vehicles and mileage
-- [ ] M15.01 Record dated vehicle trips, odometers, units, purpose and all four categories
-- [ ] M15.02 Verify annual business use against independently totaled distances
-- [ ] M15.03 Reconcile actual expenses to sources and flag duplicate deduction evidence
+- [x] M15.01 Record dated vehicle trips, odometers, units, purpose and all four categories (dated trips, odometer delta checks, mile/kilometer units, business/personal/commuting/other classifications and source uniqueness; 23 focused tests passed; implementation commit `9bd8014`)
+- [x] M15.02 Verify annual business use against independently totaled distances (annual purpose totals and business-use percent independently checked; 160.9344 km business / 289.68192 km total = 55.56%; 160.9344 km converts to 100 miles for a $67.00 deduction at $0.67/mile; 23 focused tests passed; implementation commit `9bd8014`)
+- [ ] M15.03 Reconcile actual expenses to sources and flag duplicate deduction evidence (partial: mileage/actual expense methods are explicit and shared source IDs are rejected; there is no durable source-receipt reconciliation or complete duplicate deduction audit across expenses.)
 
 ## M16 Payroll operations
 - [ ] M16.01 Create employee records and apply effective-dated pay, overtime, benefits and deductions

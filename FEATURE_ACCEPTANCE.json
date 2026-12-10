@@ -467,25 +467,49 @@
           "id": "M12.03",
           "workflow": "Reproduce a package with cover, notes and statement footnotes",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "blocker",
+              "date": "2026-12-10",
+              "detail": "Report package notes are stored only in manifest metadata; no cover/notes page or statement footnote data model and source-linked reproduction fixture exist."
+            }
+          ]
         },
         {
           "id": "M12.04",
           "workflow": "Compare versioned budgets and forecasts including customer profitability and vendor spending",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "PlanningBook has source-backed customer profitability and a straight-line vendor spend projection. It has no versioned budget/forecast objects or comparison/revision history and is memory-only."
+            }
+          ]
         },
         {
           "id": "M12.05",
           "workflow": "Inspect source, date, unit and comparability for each benchmark",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "PlanningBook requires benchmark source, observed date, unit and comparability limits and prevents duplicate benchmark/source identities. Records are memory-only and lack durable reopen/report audit."
+            }
+          ]
         },
         {
           "id": "M12.06",
           "workflow": "Set profitability, minimum cash/bank-balance and ROI goals and verify source-linked progress against actuals and forecasts",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Versioned net-profit, cash-balance and ROI goals calculate source-linked progress from ReportSnapshot rows and separately supplied dated balance observations. Goals/evaluations are memory-only and do not integrate forecasts."
+            }
+          ]
         }
       ]
     },
@@ -559,20 +583,38 @@
         {
           "id": "M15.01",
           "workflow": "Record dated vehicle trips, odometers, units, purpose and all four categories",
-          "status": "open",
-          "evidence": []
+          "status": "accepted",
+          "evidence": [
+            {
+              "type": "tests",
+              "date": "2026-12-10",
+              "detail": "MileageRegister supports dated trips, odometer delta checks, mile/kilometer units, all four purpose categories, business purpose and globally unique source records; tests.test_assets_mileage: 23 passed."
+            }
+          ]
         },
         {
           "id": "M15.02",
           "workflow": "Verify annual business use against independently totaled distances",
-          "status": "open",
-          "evidence": []
+          "status": "accepted",
+          "evidence": [
+            {
+              "type": "tests",
+              "date": "2026-12-10",
+              "detail": "Independent annual fixture totals 160.9344 km business of 289.68192 km overall = 55.56% business use. Mileage deduction converts 160.9344 km to 100 miles exactly and computes $67.00 at $0.67/mile; tests.test_assets_mileage: 23 passed."
+            }
+          ]
         },
         {
           "id": "M15.03",
           "workflow": "Reconcile actual expenses to sources and flag duplicate deduction evidence",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "Mileage and actual expense deduction methods are explicit and shared source IDs are rejected, but there is no durable source-receipt reconciliation or complete duplicate deduction audit across expense records."
+            }
+          ]
         }
       ]
     },
