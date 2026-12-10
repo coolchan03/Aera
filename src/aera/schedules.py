@@ -21,6 +21,14 @@ def _freeze_schedule(value):
     return value
 
 
+def _plain_schedule(value):
+    if isinstance(value, MappingProxyType):
+        return {key: _plain_schedule(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_plain_schedule(item) for item in value]
+    return value
+
+
 class SQLitePrepaidScheduleStore:
     """Integrity-checked snapshots with optimistic revision fencing."""
 
@@ -134,6 +142,7 @@ class ScheduleEntry:
     amount: str
     source_id: str
     reverses_entry_id: str | None = None
+    ledger_receipt: object | None = None
 
 
 class PrepaidSchedule:
@@ -224,7 +233,7 @@ class PrepaidSchedule:
         return tuple(MappingProxyType(dict(item)) for item in self._release_history)
 
     def _record(self, *, entry_id, entry_date, kind, amount, source_id, run_id=None,
-                reverses_entry_id=None):
+                reverses_entry_id=None, ledger_receipt=None):
         if not all(isinstance(value, str) and value.strip() for value in (entry_id, kind, source_id)):
             raise ScheduleError("Entry ID, kind, and source ID are required.")
         kind_key = kind.strip()
@@ -259,6 +268,44 @@ class PrepaidSchedule:
                  if item.reverses_entry_id == reversal_key), Decimal("0"))
             if already_reversed + value > Decimal(original.amount):
                 raise ScheduleError("Reversal cannot exceed the original release amount.")
+        receipt = None
+        if ledger_receipt is not None:
+            required = {"command_id", "generation", "payload_hash", "native_transaction_id",
+                        "posted_on", "currency", "splits"}
+            if (not isinstance(ledger_receipt, dict) or set(ledger_receipt) != required or
+                    not isinstance(ledger_receipt.get("command_id"), str) or
+                    not ledger_receipt["command_id"].strip() or
+                    type(ledger_receipt.get("generation")) is not int or
+                    ledger_receipt["generation"] < 1 or
+                    not isinstance(ledger_receipt.get("payload_hash"), str) or
+                    len(ledger_receipt["payload_hash"]) != 64 or
+                    any(char not in "0123456789abcdef" for char in ledger_receipt["payload_hash"]) or
+                    not isinstance(ledger_receipt.get("native_transaction_id"), str) or
+                    not ledger_receipt["native_transaction_id"].strip() or
+                    ledger_receipt.get("posted_on") != entry_date.isoformat() or
+                    not isinstance(ledger_receipt.get("currency"), str) or
+                    not ledger_receipt["currency"].strip() or
+                    not isinstance(ledger_receipt.get("splits"), (list, tuple)) or
+                    len(ledger_receipt["splits"]) != 2):
+                raise ScheduleError("Schedule ledger receipt is invalid or does not match its entry.")
+            split_total = Decimal("0")
+            split_values = []
+            for split in ledger_receipt["splits"]:
+                if (not isinstance(split, dict) or set(split) != {"account_id", "value", "memo"} or
+                        not isinstance(split["account_id"], str) or not split["account_id"].strip() or
+                        not isinstance(split["value"], str) or not isinstance(split["memo"], str)):
+                    raise ScheduleError("Schedule ledger receipt split is invalid.")
+                try:
+                    split_value = Decimal(split["value"])
+                except InvalidOperation as error:
+                    raise ScheduleError("Schedule ledger receipt split is invalid.") from error
+                if not split_value.is_finite():
+                    raise ScheduleError("Schedule ledger receipt split is non-finite.")
+                split_total += split_value
+                split_values.append(split_value)
+            if split_total != 0 or sorted(split_values) != sorted((value, -value)):
+                raise ScheduleError("Schedule ledger receipt splits do not match the scheduled amount.")
+            receipt = _freeze_schedule(ledger_receipt)
         delta = value if kind_key == "addition" or kind_key == "reversal" else -value
         if self._balance + delta < 0:
             raise ScheduleError("Schedule release exceeds available balance.")
@@ -266,7 +313,7 @@ class PrepaidSchedule:
             raise ScheduleError("Schedule entry would make its effective-date balance negative.")
         self._balance += delta
         entry = ScheduleEntry(entry_key, entry_date, kind_key, format(value, "f"), source_key,
-                              reversal_key)
+                              reversal_key, receipt)
         self._entries[entry.entry_id] = entry
         self._sources.add(source_key)
         if kind_key == "release" and run_key is not None:
@@ -305,7 +352,9 @@ class PrepaidSchedule:
                              "source_id": entry.source_id,
                              "run_id": next((row["run_id"] for row in self._release_history
                                              if row["entry_id"] == entry.entry_id), None),
-                             "reverses_entry_id": entry.reverses_entry_id}
+                             "reverses_entry_id": entry.reverses_entry_id,
+                             "ledger_receipt": (_plain_schedule(entry.ledger_receipt)
+                                                if entry.ledger_receipt is not None else None)}
                             for entry in self._entries.values()]}
 
     def _persist(self):
@@ -327,7 +376,8 @@ class PrepaidSchedule:
                              entry_date=date.fromisoformat(entry["entry_date"]),
                              kind=entry["kind"], amount=entry["amount"],
                              source_id=entry["source_id"], run_id=entry.get("run_id"),
-                             reverses_entry_id=entry.get("reverses_entry_id"))
+                             reverses_entry_id=entry.get("reverses_entry_id"),
+                             ledger_receipt=entry.get("ledger_receipt"))
         except (KeyError, TypeError, ValueError) as error:
             raise ScheduleError("Saved prepaid schedule entries are invalid.") from error
         if format(self._balance, "f") != payload.get("balance"):

@@ -78,6 +78,18 @@ class CompanyTests(unittest.TestCase):
                 actor="reviewer", approved=True)
             self.assertEqual(prepaid_second.generation, 2)
             self.assertEqual(prepaid.reconcile_to_ledger(date(2027, 1, 31), "75.00")["tied"], True)
+            self.assertEqual(prepaid.entry_by_source("prepaid-release").ledger_receipt["posted_on"],
+                             "2027-01-31")
+            self.assertEqual(prepaid.entry_by_source("prepaid-release").ledger_receipt["native_transaction_id"],
+                             prepaid_second.native_transaction_id)
+            self.assertEqual(prepaid.entry_by_source("prepaid-release").ledger_receipt["splits"],
+                             ({"account_id": "c" * 32, "value": "25.00",
+                               "memo": "Schedule source prepaid-release"},
+                              {"account_id": "a" * 32, "value": "-25.00",
+                               "memo": "Schedule source prepaid-release"}))
+            reopened_prepaid = PrepaidSchedule("prepaid", company_id=company_id, store=store)
+            self.assertEqual(reopened_prepaid.entry_by_source("prepaid-release").ledger_receipt,
+                             prepaid.entry_by_source("prepaid-release").ledger_receipt)
             retry = service.post_schedule_entry(
                 path, prepaid, entry_id="funding", entry_date=date(2026, 12, 31),
                 kind="addition", amount="100.00", source_id="prepaid-funding",
@@ -168,6 +180,8 @@ class CompanyTests(unittest.TestCase):
 
             self.assertEqual(recovered_receipt, caught.exception.receipt)
             self.assertEqual(reopened.balance, "20.00")
+            self.assertEqual(reopened.entries[0].ledger_receipt["native_transaction_id"],
+                             recovered_receipt.native_transaction_id)
             self.assertEqual(len(engine.postings), 1)
 
     def test_reversal_command_inverts_exact_native_splits_and_links_source(self):

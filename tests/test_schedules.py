@@ -239,6 +239,22 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(tuple(entry.entry_id for entry in entries), ("add-1", "release-1"))
         self.assertEqual(schedule.balance, "12.00")
 
+    def test_schedule_posting_receipts_must_match_scheduled_amount(self):
+        schedule = PrepaidSchedule("prepaid-receipt", "10.00")
+        invalid = {
+            "command_id": "command-1", "generation": 1, "payload_hash": "a" * 64,
+            "native_transaction_id": "native-1", "posted_on": "2026-01-01",
+            "currency": "USD",
+            "splits": ({"account_id": "cash", "value": "10.00", "memo": "cash"},
+                       {"account_id": "income", "value": "-10.00", "memo": "income"}),
+        }
+        with self.assertRaises(ScheduleError):
+            schedule.record(entry_id="funding", entry_date=date(2026, 1, 1),
+                            kind="addition", amount="5.00", source_id="fund-source",
+                            ledger_receipt=invalid)
+        self.assertEqual(schedule.balance, "10.00")
+        self.assertEqual(schedule.entries, ())
+
 
 if __name__ == "__main__":
     unittest.main()

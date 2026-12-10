@@ -289,11 +289,21 @@ class CompanyService:
         receipt = self.post(path, command, expected_generation=expected_generation,
                             actor=actor, approved=approved,
                             encryption_password=encryption_password, permissions=permissions)
+        schedule_receipt = {
+            "command_id": receipt.command_id, "generation": receipt.generation,
+            "payload_hash": receipt.payload_hash,
+            "native_transaction_id": receipt.native_transaction_id,
+            "posted_on": command.posted_on, "currency": command.currency,
+            "splits": tuple({"account_id": split.account_id, "value": split.value,
+                             "memo": split.memo} for split in command.splits),
+        }
         if existing is None:
             try:
-                schedule.record(**values)
+                schedule.record(**values, ledger_receipt=schedule_receipt)
             except Exception as error:
                 raise SchedulePostingRecoveryRequired(receipt) from error
+        elif existing.ledger_receipt != schedule_receipt:
+            raise ScheduleError("Saved schedule entry lacks the matching durable ledger receipt.")
         return receipt
 
     def rename(self, path, name, *, actor, expected_generation, encryption_password=None,
