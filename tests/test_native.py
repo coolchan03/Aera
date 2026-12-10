@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 from aera.company import CompanyService, list_companies
 from aera.engine import GnuCashEngine
 from aera.models import PostingCommand, SplitInput
-from aera.storage import CompanyStore
+from aera.storage import CompanyStore, RevisionConflict
 from aera.templates import TEMPLATES
 
 @unittest.skipUnless(os.environ.get("AERA_RUN_NATIVE") == "1",
@@ -154,6 +154,47 @@ class NativeIntegrationTests(unittest.TestCase):
             self.assertEqual(after.native_payload, before.native_payload)
             self.assertEqual(after_native.details["transactions"], before_native.details["transactions"])
             self.assertEqual(after_native.details["balances"], before_native.details["balances"])
+
+    def test_stale_draft_edit_and_consumed_draft_resurrection_are_rejected(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-draft-revision-", dir=runtime) as folder:
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage")
+            service = CompanyService(engine)
+            path = Path(folder) / "draft-revisions.aera"
+            store = service.create(path, name="Synthetic draft revision")
+            initial = store.read()
+            native = engine.inspect(initial.native_payload, initial.metadata)
+            cash = next(a for a in native.book.accounts if a.account_type == "BANK" and not a.placeholder)
+            income = next(a for a in native.book.accounts if a.account_type == "INCOME" and not a.placeholder)
+            stale_payload = {"description": "old incomplete version", "splits": []}
+            current_payload = {"description": "current incomplete version", "splits": []}
+            store.save_draft("reviewed-entry", stale_payload, 0)
+            store.save_draft("reviewed-entry", current_payload, 1)
+            with self.assertRaises(RevisionConflict):
+                store.save_draft("reviewed-entry", stale_payload, 1)
+            self.assertEqual(store.get_draft("reviewed-entry")["payload"], current_payload)
+            command = PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-12-10",
+                "USD", "Synthetic reviewed draft", (SplitInput(cash.account_id, "8.42"),
+                                                       SplitInput(income.account_id, "-8.42")))
+            payload = {"command_id": command.command_id, "company_id": command.company_id,
+                       "posted_on": command.posted_on, "currency": command.currency,
+                       "description": command.description,
+                       "splits": [{"account_id": split.account_id, "value": split.value}
+                                  for split in command.splits]}
+            current = store.get_draft("reviewed-entry")
+            store.save_draft("reviewed-entry", payload, current["revision"])
+            draft = store.get_draft("reviewed-entry")
+            service.post(path, command, expected_generation=0, actor="synthetic-test", approved=True,
+                         draft_id="reviewed-entry", draft_revision=draft["revision"])
+            self.assertIsNone(store.get_draft("reviewed-entry"))
+            with self.assertRaises(RevisionConflict):
+                store.save_draft("reviewed-entry", stale_payload, 0)
+            reopened = CompanyStore(path)
+            self.assertIsNone(reopened.get_draft("reviewed-entry"))
+            self.assertEqual(reopened.read().generation, 1)
+            checked = engine.inspect(reopened.read().native_payload, reopened.read().metadata)
+            balance = checked.details["balances"][cash.account_id]
+            self.assertEqual(balance["num"] * 100, 842 * balance["denom"])
 
     def test_create_post_save_reopen_and_invalid_post_preserve_native_book(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
