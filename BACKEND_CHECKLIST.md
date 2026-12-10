@@ -147,10 +147,10 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M21.05 Connect supported Ollama, OpenClaw/MCP and Project Atlas interfaces with scoped credentials and safe no-AI fallback (partial: local MCP server and OpenClaw registration instructions exist; no live Ollama/Atlas integration, scoped external credentials, or fallback workflow is verified.)
 
 ## M22 Online/mobile and multiuser
-- [ ] M22.01 Exercise the same ledger commands from web and Android
-- [ ] M22.02 Enforce roles and serialize conflicting writes at the service
-- [ ] M22.03 Preserve offline draft conflicts and verify replay idempotency and recovery
-- [ ] M22.04 Run consented bank-feed synchronization on the server and recover safely after service or network interruption
+- [ ] M22.01 Exercise the same ledger commands from web and Android (open: no web or Android client exists to run shared command-contract acceptance.)
+- [x] M22.02 Enforce roles and serialize conflicting writes at the service (company posting uses SQLite `BEGIN IMMEDIATE`, generation/revision conflicts and company-scoped role checks; storage/permissions/feed regression group passed 106 tests; storage implementation commit `7368f7e`)
+- [ ] M22.03 Preserve offline draft conflicts and verify replay idempotency and recovery (partial: durable revisioned drafts, stale-write rejection, consumed-draft protection and retry-stable posting exist and unit/process recovery tests pass; client offline conflict/replay workflow is not exercised.)
+- [ ] M22.04 Run consented bank-feed synchronization on the server and recover safely after service or network interruption (partial: consent-scoped scheduler, persistent feed records and retry backoff exist; scheduler state is in-memory and no supervised server worker/restart recovery is integrated.)
 
 ## M23 Release and operations
 - [ ] M23.01 Build reproducible signed Windows distributions and verify installer and uninstaller

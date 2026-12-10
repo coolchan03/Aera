@@ -855,25 +855,25 @@
           "id": "M22.01",
           "workflow": "Exercise the same ledger commands from web and Android",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"blocker","date":"2026-12-10","detail":"No web or Android client exists to run shared command-contract acceptance."}]
         },
         {
           "id": "M22.02",
           "workflow": "Enforce roles and serialize conflicting writes at the service",
-          "status": "open",
-          "evidence": []
+          "status": "accepted",
+          "evidence": [{"type":"tests","date":"2026-12-10","detail":"Company posting uses SQLite BEGIN IMMEDIATE, generation/revision conflict checks and company-scoped role authorization; storage/draft/permission/bank-feed regression group passed 106 tests; storage implementation commit 7368f7e."}]
         },
         {
           "id": "M22.03",
           "workflow": "Preserve offline draft conflicts and verify replay idempotency and recovery",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Durable revisioned drafts, stale-write rejection, consumed-draft protection and retry-stable posting have process/unit recovery coverage; client offline conflict/replay workflow is not exercised."}]
         },
         {
           "id": "M22.04",
           "workflow": "Run consented bank-feed synchronization on the server and recover safely after service or network interruption",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Consent-scoped scheduler, persistent feed records and retry backoff exist; scheduler state is in-memory and no supervised server worker/restart recovery is integrated."}]
         }
       ]
     },
