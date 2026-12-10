@@ -1,5 +1,19 @@
 # Progress
 
+# Progress
+
+## 2026-12-10 cash-basis credit application
+
+Cash-basis reporting now permits noncash customer credit applications when
+calculating cash recognized from actual posted receipts. A cross-year $100
+invoice with $40 collected, $1 processor fee and a later $5 credit application
+still independently yields January cash-basis sales of $36, tax liability $4,
+fee expense $1 and net cash $39. The credit does not create a cash receipt, and
+no refund or reversal behavior is inferred. Focused native-report/AR/AP checks:
+66 passed; complete suite: 902 passed, 13 skipped. M10.03 remains open for
+refund/reversal ledger recognition, inventory COGS and broader reconciliation.
+Implementation commit `07c0d13`.
+
 ## 2026-12-10 prepaid/accrual native ledger acceptance
 
 Prepaid asset and accrual liability schedules persist integrity-checked,
