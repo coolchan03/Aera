@@ -4,7 +4,7 @@ from typing import Annotated, Optional
 
 from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
-from sqlalchemy import BigInteger, cast, func as sqlfunc, or_
+from sqlalchemy import BigInteger, and_, cast, func as sqlfunc, or_
 from sqlalchemy.exc import OperationalError
 
 from app.database import get_db
@@ -59,6 +59,17 @@ def _in_class(db, class_id):
         raise HTTPException(status_code=404, detail="Class not found")
     uncat_id = find_uncategorized_class_id(db)
     return cls, class_attribution(uncat_id) == class_id
+
+
+def _with_line_filters(in_class, customer_id=None, vendor_id=None):
+    """The class test (or None) and the customer / vendor line filters
+    (Section 17 drafts) as one SQL test, for the totals query."""
+    from app.services.report_dimensions import line_filters
+
+    extra = line_filters(customer_id=customer_id, vendor_id=vendor_id)
+    if not extra:
+        return in_class
+    return and_(*(([in_class] if in_class is not None else []) + extra))
 
 
 ACCOUNT_ORDERS = ("number", "name")
@@ -321,6 +332,8 @@ def profit_loss(
     hide_zero: bool = _HIDE_ZERO,
     years: Annotated[Optional[str], Query(max_length=360,
         description="Comma-separated whole calendar years for selected_years columns")] = None,
+    customer_id: Annotated[Optional[int], Query(ge=1, le=BIGINT_MAX)] = None,
+    vendor_id: Annotated[Optional[int], Query(ge=1, le=BIGINT_MAX)] = None,
 ):
     _check_compare(compare)
     basis = cash_basis.resolve_basis(db, basis if isinstance(basis, str) else None)
@@ -353,6 +366,7 @@ def profit_loss(
     if not end_date:
         end_date = date.today()
     cls, in_class = _in_class(db, class_id) if class_id is not None else (None, None)
+    in_class = _with_line_filters(in_class, customer_id, vendor_id)
     chart = _chart_index(db)
 
     def period(start, end):
@@ -922,6 +936,8 @@ def balance_sheet(
     hide_zero: bool = _HIDE_ZERO,
     years: Annotated[Optional[str], Query(max_length=360,
         description="Comma-separated calendar year-end snapshots")] = None,
+    customer_id: Annotated[Optional[int], Query(ge=1, le=BIGINT_MAX)] = None,
+    vendor_id: Annotated[Optional[int], Query(ge=1, le=BIGINT_MAX)] = None,
 ):
     _check_compare(compare)
     basis = cash_basis.resolve_basis(db, basis if isinstance(basis, str) else None)
@@ -931,9 +947,10 @@ def balance_sheet(
     if not as_of_date:
         as_of_date = date.today()
     chart = _chart_index(db)
+    line_filter = _with_line_filters(None, customer_id, vendor_id)
 
     def period(as_of):
-        return _bs_period(db, as_of, sort, t, chart, basis, hide_zero)
+        return _bs_period(db, as_of, sort, t, chart, basis, hide_zero, line_filter=line_filter)
 
     if isinstance(years, str):
         if compare:
@@ -1012,7 +1029,8 @@ def _name_prior_years(data: dict, t) -> dict:
 
 
 def _bs_period(
-    db, as_of_date, sort, t, chart, basis="accrual", hide_zero=False, exact_amounts=False
+    db, as_of_date, sort, t, chart, basis="accrual", hide_zero=False, exact_amounts=False,
+    line_filter=None,
 ) -> dict:
     """One date's Balance Sheet figures, before the layout. `hide_zero`
     (#625) leaves out an account that stands at zero on the date, after
@@ -1022,8 +1040,8 @@ def _bs_period(
 
     def totals(acct_type, order="number"):
         return _totals_by_account(
-            db, acct_type, date_end=as_of_date, sort=order, chart=chart, basis=basis,
-            exact_amounts=exact_amounts,
+            db, acct_type, date_end=as_of_date, in_class=line_filter, sort=order,
+            chart=chart, basis=basis, exact_amounts=exact_amounts,
         )
 
     # a default-typed sub-account prints in its parent's group (2.28.0):
