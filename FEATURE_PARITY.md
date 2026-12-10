@@ -24,17 +24,19 @@ production workflow and applicable acceptance gate are verified and recorded.
   and current payroll/service documentation. Enterprise availability varies
   by subscription and connected service; Diamond is the target for the included
   Enterprise feature tiers.
-- LedgerDesk's published [site](https://ledgerdesk.novascriptum.com/) is an
-  additional workflow reference, not a source-code dependency. Public product
-  descriptions emphasize contractor workflows: estimates with client approval
-  and conversion to invoices; card/bank-transfer/PayPal links and a client
-  portal; recurring invoices; receipt capture; time tracking converted to
-  invoice lines; expenses, receivables aging, cash-flow, profit and sales-tax
-  reports; subcontractor 1099 tracking; team access; QuickBooks Online/FreshBooks
-  import; exports; and phone/desktop sync. These map to existing Aera IDs below
-  (AR-001–AR-005, AP-001–AP-004, RPT-001–RPT-007, JOB-001–JOB-006, INT-001,
-  INT-004, INT-007, M17 and M22). Public descriptions are product references,
-  not evidence of source-code availability or implementation reuse.
+- LedgerDesk's [feature catalog](https://ledgerdesk.novascriptum.com/features/)
+  is an additional product/workflow reference. Its Windows desktop scope includes
+  assemblies and units (FIFO/average costing, sites/bins, lots/serials, reorder
+  points, landed cost); contractor jobs, time/mileage/billable costs and staged
+  progress invoices; sales orders, pending invoices and collections; receiving
+  before bills, vendor credits, prepayments and Pay Bills discounts; OFX/QFX/CSV
+  import and reconciliation undo; report customization, memorized reports,
+  budgets/forecasts; manual payroll and 940/941/W-2 worksheets; Accountant's
+  Copy, audit/close controls, local backups/verify/rebuild, named roles, and
+  form/check printing. The site's open-source page says the public source is
+  coming to GitHub; I could not find a repository to inspect or reuse today.
+  These workflows map into the existing Aera IDs below. Treat feature
+  descriptions as parity targets, not proof of implementation or code reuse.
 - Aera acceptance mapping: `M00`–`M23` in [`MILESTONES.md`](MILESTONES.md).
 
 ### Source-catalog crosswalk
@@ -51,7 +53,7 @@ production workflow and applicable acceptance gate are verified and recorded.
 | QuickBooks Enterprise Advanced Inventory, fulfillment and pricing | INV-001–INV-007 | M06–M08, M19 |
 | QuickBooks Enterprise reporting, budgets, forecasting and intercompany | RPT-001–RPT-007, CORE-005 | M10–M12, M19 |
 | QuickBooks Enterprise job costing, permissions, approvals, payroll, payments, time and industry editions | JOB-001–JOB-006, SB-003, AP-002–AP-003, PAY-001–PAY-007, AR-004, INT-004 | M08–M09, M16–M19, M22 |
-| LedgerDesk inventory, assemblies, staged sales, purchasing, bank reconciliation, payroll, accountant controls, data recovery and printing | INV-001–INV-007, AR-002, AP-001/AP-003, BANK-003/BANK-005, JOB-001–JOB-003, PAY-001/PAY-002/PAY-005/PAY-007, QB-002, SB-003/SB-004 | M03, M06–M09, M13, M16–M19, M23 |
+| LedgerDesk assemblies/units, contractor jobs and progress invoicing, purchasing, reconciliation undo, reports/planning, manual payroll, Accountant's Copy, file recovery, roles and form printing | INV-001–INV-007, AR-002, AP-001/AP-003, BANK-003/BANK-005, JOB-001–JOB-003, PAY-001/PAY-002/PAY-005/PAY-007, QB-002, SB-003/SB-004, RPT-001–RPT-007 | M03, M06–M09, M11–M19, M23 |
 
 ## Status rules
 
