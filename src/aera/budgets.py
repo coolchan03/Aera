@@ -1,12 +1,79 @@
 """Versioned budget records and exact actual-versus-budget comparisons."""
 from dataclasses import dataclass
+from contextlib import closing
 from decimal import Decimal, InvalidOperation
 from datetime import date
+from hashlib import sha256
+import json
+import sqlite3
 from types import MappingProxyType
 
 
 class BudgetError(ValueError):
     pass
+
+
+class SQLiteBudgetStore:
+    """Integrity-checked SQLite snapshots for company budget versions."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        try:
+            with closing(sqlite3.connect(self.path)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS budget_state ("
+                        "book_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+                        "payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
+        except sqlite3.Error as error:
+            raise BudgetError("Budget storage could not be initialized.") from error
+
+    @staticmethod
+    def _canonical(payload):
+        return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    def load(self, book_id):
+        try:
+            with closing(sqlite3.connect(self.path)) as connection:
+                row = connection.execute(
+                    "SELECT revision,payload_hash,payload FROM budget_state WHERE book_id=?",
+                    (book_id,)).fetchone()
+            if row is None:
+                return None
+            revision, digest, encoded = row
+            payload = json.loads(encoded)
+            if (type(revision) is not int or revision < 1 or
+                    sha256(self._canonical(payload).encode("utf-8")).hexdigest() != digest):
+                raise BudgetError("Budget snapshot failed its integrity check.")
+            return revision, payload
+        except BudgetError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise BudgetError("Budget snapshot could not be read.") from error
+
+    def save(self, book_id, expected_revision, payload):
+        encoded = self._canonical(payload)
+        digest = sha256(encoded.encode("utf-8")).hexdigest()
+        try:
+            with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT revision FROM budget_state WHERE book_id=?", (book_id,)).fetchone()
+                current = row[0] if row else 0
+                if current != expected_revision:
+                    raise BudgetError("Budget book changed; reload before saving.")
+                revision = current + 1
+                connection.execute(
+                    "INSERT INTO budget_state(book_id,revision,payload_hash,payload) VALUES(?,?,?,?) "
+                    "ON CONFLICT(book_id) DO UPDATE SET revision=excluded.revision, "
+                    "payload_hash=excluded.payload_hash,payload=excluded.payload",
+                    (book_id, revision, digest, encoded))
+                connection.commit()
+            return revision
+        except BudgetError:
+            raise
+        except sqlite3.Error as error:
+            raise BudgetError("Budget snapshot could not be saved.") from error
 
 
 def _money(value, label):
@@ -49,9 +116,72 @@ class BudgetVersion:
 
 
 class BudgetBook:
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLiteBudgetStore):
+            raise BudgetError("Budget storage must use SQLiteBudgetStore.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise BudgetError("Budget book identity is required.")
+        self._store = store
+        self._book_id = book_id.strip()
+        self._revision = 0
+        self._batching = False
         self._versions = {}
         self._sources = set()
+        if store is not None:
+            saved = store.load(self._book_id)
+            if saved is None:
+                if create is not True:
+                    raise BudgetError("Durable budget book was not found.")
+                self._revision = store.save(self._book_id, 0, self._payload())
+            else:
+                self._revision, payload = saved
+                self._restore(payload)
+
+    @property
+    def revision(self):
+        return self._revision
+
+    def _payload(self):
+        return {"versions": [{"budget_id": row.budget_id, "version": row.version,
+                              "period_start": row.period_start.isoformat(),
+                              "period_end": row.period_end.isoformat(),
+                              "amounts": dict(row.amounts), "source_id": row.source_id}
+                             for key in sorted(self._versions)
+                             for row in self._versions[key]]}
+
+    def _restore(self, payload):
+        try:
+            if not isinstance(payload, dict) or set(payload) != {"versions"}:
+                raise ValueError
+            for row in payload["versions"]:
+                record = BudgetVersion(row["budget_id"], row["version"],
+                                       date.fromisoformat(row["period_start"]),
+                                       date.fromisoformat(row["period_end"]),
+                                       row["amounts"], row["source_id"])
+                history = self._versions.get(record.budget_id, [])
+                if (not isinstance(record.budget_id, str) or not record.budget_id.strip() or
+                        type(record.version) is not int or record.version != len(history) + 1 or
+                        type(record.period_start) is not date or type(record.period_end) is not date or
+                        record.period_start > record.period_end or
+                        not isinstance(record.source_id, str) or not record.source_id.strip() or
+                        record.source_id in self._sources or not record.amounts):
+                    raise ValueError
+                amounts = {}
+                for account, amount in record.amounts.items():
+                    if not isinstance(account, str) or not account.strip() or account.strip() in amounts:
+                        raise ValueError
+                    amounts[account.strip()] = _format(_money(amount, "Budget amount"))
+                record = BudgetVersion(record.budget_id.strip(), record.version,
+                                       record.period_start, record.period_end,
+                                       MappingProxyType(amounts), record.source_id.strip())
+                self._versions.setdefault(record.budget_id, []).append(record)
+                self._sources.add(record.source_id)
+        except (KeyError, TypeError, ValueError) as error:
+            raise BudgetError("Durable budget snapshot is malformed.") from error
+
+    def _persist(self):
+        if self._store is not None and not self._batching:
+            self._revision = self._store.save(self._book_id, self._revision, self._payload())
 
     @staticmethod
     def _budget_key(budget_id):
@@ -85,6 +215,14 @@ class BudgetBook:
                                MappingProxyType(normalized), source)
         self._versions.setdefault(record.budget_id, []).append(record)
         self._sources.add(source)
+        try:
+            self._persist()
+        except Exception:
+            self._versions[record.budget_id].pop()
+            if not self._versions[record.budget_id]:
+                self._versions.pop(record.budget_id)
+            self._sources.discard(source)
+            raise
         return record
 
     def save_batch(self, budgets):
@@ -94,7 +232,9 @@ class BudgetBook:
         allowed = {"budget_id", "period_start", "period_end", "amounts", "source_id"}
         original_versions = {key: list(value) for key, value in self._versions.items()}
         original_sources = set(self._sources)
+        original_revision = self._revision
         try:
+            self._batching = True
             saved = []
             for values in budgets:
                 if not isinstance(values, dict) or set(values) != allowed:
@@ -102,9 +242,13 @@ class BudgetBook:
                 saved.append(self.save(values["budget_id"], values["period_start"],
                                        values["period_end"], values["amounts"],
                                        values["source_id"]))
+            self._batching = False
+            self._persist()
         except Exception:
+            self._batching = False
             self._versions = original_versions
             self._sources = original_sources
+            self._revision = original_revision
             raise
         return tuple(saved)
 

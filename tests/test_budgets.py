@@ -1,12 +1,59 @@
 import unittest
 from types import MappingProxyType
 from datetime import date
-from types import MappingProxyType
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from aera.budgets import BudgetBook, BudgetError, BudgetVersion
+from aera.budgets import BudgetBook, BudgetError, BudgetVersion, SQLiteBudgetStore
 
 
 class BudgetTests(unittest.TestCase):
+    def test_durable_budget_book_reopens_versions_and_forecast_inputs(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "budgets.sqlite"
+            book = BudgetBook(store=SQLiteBudgetStore(path), book_id="company-1", create=True)
+            book.save("2026", date(2026, 1, 1), date(2026, 1, 31),
+                      {"sales": "1000.00"}, "budget-v1")
+            book.save("2026", date(2026, 1, 1), date(2026, 1, 31),
+                      {"sales": "1200.00", "supplies": "100.00"}, "budget-v2")
+            reopened = BudgetBook(store=SQLiteBudgetStore(path), book_id="company-1")
+            self.assertEqual(tuple(version.version for version in reopened.versions("2026")), (1, 2))
+            self.assertEqual(reopened.compare_versions("2026", 1, 2)["accounts"]["sales"]["change"],
+                             "200.00")
+            forecast = reopened.forecast("2026", date(2026, 1, 15), {"sales": "600.00"})
+            self.assertEqual(forecast["accounts"]["sales"]["projected"], "1240.00")
+
+    def test_durable_budget_book_rejects_stale_writer_without_partial_state(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "budgets.sqlite"
+            first = BudgetBook(store=SQLiteBudgetStore(path), book_id="company-1", create=True)
+            stale = BudgetBook(store=SQLiteBudgetStore(path), book_id="company-1")
+            first.save("2026", date(2026, 1, 1), date(2026, 1, 31),
+                       {"sales": "1000.00"}, "budget-v1")
+            with self.assertRaises(BudgetError):
+                stale.save("2026", date(2026, 1, 1), date(2026, 1, 31),
+                           {"sales": "1200.00"}, "budget-v2")
+            self.assertEqual(stale.budgets, ())
+            reopened = BudgetBook(store=SQLiteBudgetStore(path), book_id="company-1")
+            self.assertEqual(reopened.latest("2026").amounts["sales"], "1000.00")
+
+    def test_durable_budget_batch_rolls_back_as_one_snapshot(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "budgets.sqlite"
+            book = BudgetBook(store=SQLiteBudgetStore(path), book_id="company-1", create=True)
+            with self.assertRaises(BudgetError):
+                book.save_batch((
+                    {"budget_id": "2026", "period_start": date(2026, 1, 1),
+                     "period_end": date(2026, 1, 31), "amounts": {"sales": "1000.00"},
+                     "source_id": "same-source"},
+                    {"budget_id": "2027", "period_start": date(2027, 1, 1),
+                     "period_end": date(2027, 1, 31), "amounts": {"sales": "2000.00"},
+                     "source_id": "same-source"},
+                ))
+            reopened = BudgetBook(store=SQLiteBudgetStore(path), book_id="company-1")
+            self.assertEqual(reopened.budgets, ())
+            self.assertEqual(reopened.revision, 1)
+
     def test_budget_calculation_outputs_are_immutable(self):
         book = BudgetBook()
         book.save("2026", date(2026, 1, 1), date(2026, 12, 31),
