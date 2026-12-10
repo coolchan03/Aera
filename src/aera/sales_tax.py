@@ -3,14 +3,78 @@ from dataclasses import dataclass, replace
 from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from contextlib import closing
 import hashlib
 import json
 import re
+import sqlite3
 from types import MappingProxyType
+from .provenance import content_hash
 
 
 class TaxRuleError(ValueError):
     pass
+
+
+class SQLiteSalesTaxActivityStore:
+    """Persist signed activity history with integrity and optimistic revision checks."""
+
+    def __init__(self, path):
+        try:
+            self._path = str(path)
+            if not self._path.strip():
+                raise ValueError
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS sales_tax_activity_state ("
+                        "book_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+                        "payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
+        except (OSError, sqlite3.Error, TypeError, ValueError) as error:
+            raise TaxRuleError("Durable sales-tax activity storage could not be opened.") from error
+
+    def load(self, book_id):
+        try:
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                row = connection.execute(
+                    "SELECT revision,payload_hash,payload FROM sales_tax_activity_state WHERE book_id=?",
+                    (book_id,)).fetchone()
+            if row is None:
+                return None
+            revision, digest, payload = row
+            value = json.loads(payload)
+            if content_hash(value) != digest:
+                raise TaxRuleError("Durable sales-tax activity snapshot failed its integrity check.")
+            return revision, value
+        except TaxRuleError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise TaxRuleError("Durable sales-tax activity snapshot could not be read.") from error
+
+    def save(self, book_id, expected_revision, value):
+        try:
+            payload = json.dumps(value, ensure_ascii=False, allow_nan=False,
+                                 sort_keys=True, separators=(",", ":"))
+            digest = content_hash(value)
+            with closing(sqlite3.connect(self._path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT revision FROM sales_tax_activity_state WHERE book_id=?",
+                        (book_id,)).fetchone()
+                    current = row[0] if row else 0
+                    if current != expected_revision:
+                        raise TaxRuleError("Sales-tax activity history changed; reload before saving.")
+                    connection.execute(
+                        "INSERT INTO sales_tax_activity_state VALUES(?,?,?,?) "
+                        "ON CONFLICT(book_id) DO UPDATE SET revision=excluded.revision, "
+                        "payload_hash=excluded.payload_hash,payload=excluded.payload",
+                        (book_id, current + 1, digest, payload))
+            return current + 1
+        except TaxRuleError:
+            raise
+        except (sqlite3.Error, TypeError, ValueError) as error:
+            raise TaxRuleError("Durable sales-tax activity snapshot could not be saved.") from error
 
 
 def _decimal(value, label):
@@ -177,7 +241,15 @@ class TaxActivity:
 
 
 class SalesTaxBook:
-    def __init__(self):
+    def __init__(self, *, activity_store=None, book_id="default", create=False):
+        if activity_store is not None and not isinstance(activity_store, SQLiteSalesTaxActivityStore):
+            raise TaxRuleError("Sales-tax activity storage must use SQLiteSalesTaxActivityStore.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise TaxRuleError("Sales-tax book identity is required.")
+        self._activity_store = activity_store
+        self._book_id = book_id.strip()
+        self._revision = 0
+        self._batching_activities = False
         self._rules = {}
         self._filings = {}
         self._nexus = {}
@@ -192,6 +264,77 @@ class SalesTaxBook:
         self._tax_codes = {}
         self._tax_certificates = {}
         self._item_tax_assignments = {}
+        if activity_store is not None:
+            saved = activity_store.load(self._book_id)
+            if saved is None:
+                if not create:
+                    raise TaxRuleError("Durable sales-tax activity book was not found.")
+                self._revision = activity_store.save(self._book_id, 0, {"activities": []})
+            else:
+                self._revision, payload = saved
+                self._restore_activity_payload(payload)
+
+    @classmethod
+    def open(cls, store, book_id="default", *, create=False):
+        return cls(activity_store=store, book_id=book_id, create=create)
+
+    @property
+    def has_durable_activity_history(self):
+        return self._activity_store is not None
+
+    @property
+    def book_id(self):
+        return self._book_id
+
+    def _activity_payload(self):
+        return {"activities": [
+            {name: getattr(row, name) for name in TaxActivity.__dataclass_fields__}
+            for row in sorted(self._activities.values(), key=lambda item: item.activity_id)]}
+
+    def _persist_activities(self):
+        if self._activity_store is not None and not self._batching_activities:
+            self._revision = self._activity_store.save(
+                self._book_id, self._revision, self._activity_payload())
+
+    def _restore_activity_payload(self, payload):
+        if not isinstance(payload, dict) or set(payload) != {"activities"} or not isinstance(payload["activities"], list):
+            raise TaxRuleError("Durable sales-tax activity snapshot has an unsupported shape.")
+        try:
+            for value in payload["activities"]:
+                if not isinstance(value, dict) or set(value) != set(TaxActivity.__dataclass_fields__):
+                    raise ValueError
+                row = TaxActivity(**value)
+                if (not row.activity_id or row.activity_id in self._activities or
+                        not row.source_id or row.source_id in self._activity_sources or
+                        row.tax_type not in {"sales", "use"}):
+                    raise ValueError
+                base, tax = Decimal(row.taxable_amount), Decimal(row.tax)
+                if not base.is_finite() or not tax.is_finite() or base.quantize(Decimal("0.01")) != base or tax.quantize(Decimal("0.01")) != tax:
+                    raise ValueError
+                if row.reverses_activity_id is None:
+                    if base < 0 or tax < 0:
+                        raise ValueError
+                elif base >= 0 or tax > 0 or row.tax_type != "sales":
+                    raise ValueError
+                self._activities[row.activity_id] = row
+                self._activity_sources.add(row.source_id)
+                self._sources.add(row.source_id)
+                self._sources.update(source for source in (
+                    row.rule_source_id, row.tax_code_source_id, row.exemption_source_id,
+                    row.assignment_source_id) if source is not None)
+            for row in self._activities.values():
+                if row.reverses_activity_id is not None:
+                    original = self._activities.get(row.reverses_activity_id)
+                    if (original is None or original.reverses_activity_id is not None or
+                            original.jurisdiction != row.jurisdiction or
+                            original.tax_code_id != row.tax_code_id or
+                            original.location_id != row.location_id):
+                        raise ValueError
+        except (TypeError, ValueError, InvalidOperation) as error:
+            self._activities.clear()
+            self._activity_sources.clear()
+            self._sources.clear()
+            raise TaxRuleError("Durable sales-tax activity snapshot failed validation.") from error
 
     @property
     def filings(self):
@@ -398,6 +541,7 @@ class SalesTaxBook:
         original_activities = dict(self._activities)
         original_activity_sources = set(self._activity_sources)
         original_sources = set(self._sources)
+        self._batching_activities = True
         recorded = []
         try:
             for values in activities:
@@ -409,7 +553,10 @@ class SalesTaxBook:
                     values["activity_id"], values["period"], values["result"],
                     values["source_id"], marketplace=values.get("marketplace", False),
                     customer_id=values.get("customer_id"), location_id=values.get("location_id")))
+            self._batching_activities = False
+            self._persist_activities()
         except Exception:
+            self._batching_activities = False
             self._activities = original_activities
             self._activity_sources = original_activity_sources
             self._sources = original_sources
@@ -423,6 +570,7 @@ class SalesTaxBook:
         prior_activities = dict(self._activities)
         prior_activity_sources = set(self._activity_sources)
         prior_sources = set(self._sources)
+        self._batching_activities = True
         try:
             recorded = []
             for values in activities:
@@ -482,7 +630,10 @@ class SalesTaxBook:
                 self._activity_sources.add(source_id)
                 self._sources.add(source_id)
                 recorded.append(row)
+            self._batching_activities = False
+            self._persist_activities()
         except Exception:
+            self._batching_activities = False
             self._activities = prior_activities
             self._activity_sources = prior_activity_sources
             self._sources = prior_sources
@@ -621,6 +772,13 @@ class SalesTaxBook:
         self._activities[key] = activity
         self._activity_sources.add(source_key)
         self._sources.add(source_key)
+        try:
+            self._persist_activities()
+        except Exception:
+            self._activities.pop(key, None)
+            self._activity_sources.discard(source_key)
+            self._sources.discard(source_key)
+            raise
         return activity
 
     def filing_summary(self, jurisdiction, period):

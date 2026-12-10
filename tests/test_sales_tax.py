@@ -1,5 +1,7 @@
 import unittest
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from dataclasses import replace
 from datetime import date
 from types import MappingProxyType
@@ -426,6 +428,35 @@ class SalesTaxTests(unittest.TestCase):
         self.assertTrue(package["location_sales"]["assignment_complete"])
         self.assertEqual(package["location_sales"]["locations"]["south"]["taxable_sales"],
                          "50.00")
+
+    def test_signed_tax_activity_reopens_with_location_and_source_lineage(self):
+        from aera.sales_tax import SQLiteSalesTaxActivityStore
+        with TemporaryDirectory() as folder:
+            store = SQLiteSalesTaxActivityStore(Path(folder) / "tax.sqlite")
+            book = SalesTaxBook(activity_store=store, book_id="company-1", create=True)
+            book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+            sale = book.calculate("TX", "100.00", date(2026, 6, 1))
+            book.record_activity("sale", "2026-06", sale, "sale-source", location_id="north")
+            stale = SalesTaxBook.open(store, "company-1")
+            return_event = {
+                "activity_id": "return", "period": "2026-07",
+                "occurred_on": date(2026, 7, 1), "original_source_id": "sale-source",
+                "source_id": "return-source", "taxable_amount": "25.00", "tax": "2.06",
+            }
+            book.record_return_activities_batch((return_event,))
+            with self.assertRaises(TaxRuleError):
+                stale.record_return_activities_batch(({**return_event,
+                    "activity_id": "stale-return", "source_id": "stale-source"},))
+            self.assertEqual(tuple(row.activity_id for row in stale.activities), ("sale",))
+            reopened = SalesTaxBook.open(store, "company-1")
+            self.assertTrue(reopened.has_durable_activity_history)
+            self.assertEqual(reopened.filing_summary("TX", "2026-06")["taxable_sales"], "100.00")
+            self.assertEqual(reopened.location_sales_report("TX", "2026-06")[
+                "locations"]["north"]["source_ids"], ("rate-source", "sale-source"))
+            self.assertEqual(reopened.activities[0].location_id, "north")
+            self.assertEqual(reopened.filing_summary("TX", "2026-07")["total_tax_due"], "-2.06")
+            self.assertEqual(reopened.location_sales_report("TX", "2026-07")[
+                "locations"]["north"]["total_sales"], "-25.00")
 
     def test_location_sales_report_flags_unassigned_sales_and_partial_totals(self):
         book = SalesTaxBook()
