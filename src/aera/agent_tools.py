@@ -51,7 +51,8 @@ def _parse_date(value, label):
 
 
 def create_aera_mcp_server(*, company_service, company_path, permissions,
-                           report_provider=None, encryption_password=None):
+                           report_provider=None, ar_ap_book=None,
+                           encryption_password=None):
     """Build a local MCP server bound to one authorized company/user context.
 
     The server exposes scoped reads and validates proposed journals. It has no
@@ -66,7 +67,9 @@ def create_aera_mcp_server(*, company_service, company_path, permissions,
     if not isinstance(permissions, UserPermissions):
         raise ValueError("An explicit bound user permission record is required.")
     if report_provider is None:
-        report_provider = build_native_report
+        def report_provider(snapshot, native, kind, start, end, basis):
+            return build_native_report(snapshot, native, kind, start, end, basis,
+                                       ar_ap_book=ar_ap_book)
     if not callable(report_provider):
         raise ValueError("A source-backed report provider is required.")
 

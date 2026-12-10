@@ -131,6 +131,26 @@ class AgentToolTests(unittest.TestCase):
 
         asyncio.run(exercise())
 
+    def test_default_native_report_provider_uses_bound_durable_ar_ap_for_cash_reports(self):
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        ar_store = SQLiteArApStore(Path(self.folder.name) / "AgentArAp.sqlite")
+        ar_book = ArApBook(store=ar_store, create=True)
+        server = create_aera_mcp_server(
+            company_service=self.service, company_path=self.path,
+            permissions=UserPermissions("agent-user", Role.VIEWER, (self.company_id,)),
+            ar_ap_book=ar_book)
+
+        async def exercise():
+            async with Client(server) as client:
+                result = await client.call_tool("get_financial_report", {
+                    "report_type": "income_summary", "period_start": "2026-01-01",
+                    "period_end": "2026-01-31", "basis": "cash"})
+                data = self.tool_data(result)
+                self.assertEqual(data["basis"], "cash")
+                self.assertEqual(data["data"], {})
+
+        asyncio.run(exercise())
+
     def test_stale_report_snapshot_is_not_exposed_to_the_agent(self):
         permissions = UserPermissions("agent-user", Role.VIEWER, (self.company_id,))
         server = create_aera_mcp_server(

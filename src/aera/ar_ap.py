@@ -679,6 +679,10 @@ class ArApBook:
         return cls(store=store, book_id=book_id, create=create)
 
     @property
+    def is_durable(self):
+        return self._store is not None
+
+    @property
     def settlements(self):
         return tuple(MappingProxyType({"document_id": document_id, "source_id": source_id,
                                        "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0"))),
