@@ -44,6 +44,9 @@ class ArApTests(unittest.TestCase):
         self.assertEqual((second.subtotal, second.tax_amount, second.original_amount),
                          ("0.10", "0.01", "0.11"))
         self.assertEqual(first.lines[0]["original_line_source_id"], "invoice-line")
+        reopened_ar = ArApBook.open(book._store)
+        self.assertEqual(reopened_ar.document_snapshot("CM-TAX-2").original_amount, "0.11")
+        self.assertEqual(reopened_ar.document_snapshot("CM-TAX-2").tax_amount, "0.01")
         command = book.credit_posting_command(
             "CM-TAX-2", command_id="tax-credit-command", company_id="company-1",
             posted_on="2026-02-02", currency="USD", receivables_account_id="ar",

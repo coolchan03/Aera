@@ -1470,6 +1470,12 @@ class ArApBook:
 
     def add_taxed_credit_memo(self, credit_id, invoice_id, on_date, period,
                               sales_tax_book, lines, *, source_id):
+        return self._atomic(lambda: self._add_taxed_credit_memo(
+            credit_id, invoice_id, on_date, period, sales_tax_book, lines,
+            source_id=source_id))
+
+    def _add_taxed_credit_memo(self, credit_id, invoice_id, on_date, period,
+                               sales_tax_book, lines, *, source_id):
         """Create a source-linked return credit using the original invoice tax evidence."""
         from .sales_tax import SalesTaxBook
         if not isinstance(sales_tax_book, SalesTaxBook):
@@ -1551,7 +1557,7 @@ class ArApBook:
             self._documents.pop(document.document_id, None)
             self._source_ids.discard(credit_source)
             self._source_ids.difference_update(seen)
-            raise DocumentError("Credit memo and sales-tax return activities could not be recorded atomically.") from error
+            raise DocumentError("Credit memo and sales-tax return activities could not both be recorded.") from error
         return document
 
     def add_itemized_bill(self, bill_id, vendor_id, lines, *, source_id, due_date=None,
