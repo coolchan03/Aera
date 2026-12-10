@@ -77,7 +77,7 @@ def _snapshot_value(value):
 
 class GnuCashEngine:
     def __init__(self, python_executable: Path, stage_root: Path, *,
-                 module_paths=None, dll_paths=None, timeout=90):
+                 module_paths=None, dll_paths=None, build_root=None, timeout=90):
         self.python_executable = Path(python_executable).absolute()
         self.stage_root = Path(stage_root).absolute()
         if module_paths is None:
@@ -86,6 +86,8 @@ class GnuCashEngine:
             dll_paths = [p for p in os.environ.get("AERA_GNUCASH_DLL_PATH", "").split(os.pathsep) if p]
         self.module_paths = tuple(str(Path(p).absolute()) for p in module_paths)
         self.dll_paths = tuple(str(Path(p).absolute()) for p in dll_paths)
+        configured_build = build_root or os.environ.get("AERA_GNUCASH_BUILD_ROOT")
+        self.build_root = str(Path(configured_build).absolute()) if configured_build else None
         if type(timeout) not in (int, float) or timeout <= 0:
             raise ValueError("Native worker timeout must be positive.")
         self.timeout = timeout
@@ -136,6 +138,12 @@ class GnuCashEngine:
         env["PYTHONUTF8"] = "1"
         env["GSETTINGS_BACKEND"] = "memory"
         env["GUILE_AUTO_COMPILE"] = "0"
+        if self.build_root:
+            env["GNC_UNINSTALLED"] = "1"
+            env["GNC_BUILDDIR"] = self.build_root
+            schema_dir = Path(self.build_root) / "share" / "glib-2.0" / "schemas"
+            if schema_dir.is_dir():
+                env["GSETTINGS_SCHEMA_DIR"] = str(schema_dir)
         if self.module_paths:
             env["PYTHONPATH"] = os.pathsep.join(self.module_paths)
         native_path = [str(self.python_executable.parent), *self.dll_paths]

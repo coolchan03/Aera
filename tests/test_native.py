@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from uuid import uuid4
+from uuid import UUID, uuid4
 from aera.company import CompanyService
 from aera.engine import GnuCashEngine
 from aera.models import PostingCommand, SplitInput
@@ -30,7 +30,8 @@ class NativeIntegrationTests(unittest.TestCase):
             reopened = CompanyStore(path).read()
             self.assertEqual(reopened.generation, 1)
             details = engine.inspect(reopened.native_payload, reopened.metadata)
-            self.assertIn(result.native_transaction_id, {t["id"] for t in details.details["transactions"]})
+            self.assertIn(UUID(result.native_transaction_id).hex,
+                          {t["id"] for t in details.details["transactions"]})
             cash_balance = details.details["balances"][cash.account_id]
             self.assertEqual(cash_balance["num"] * 100, 12525 * cash_balance["denom"])
             self.assertEqual(len(native.book.accounts), len(details.book.accounts))
@@ -205,10 +206,11 @@ class NativeProtocolTests(unittest.TestCase):
 
 
 class NativeEnvironmentTests(unittest.TestCase):
-    def environment(self, parent, *, module_paths=(), dll_paths=()):
+    def environment(self, parent, *, module_paths=(), dll_paths=(), build_root=None):
         root = Path(__file__).parents[1] / ".runtime" / "synthetic-environment"
         engine = GnuCashEngine(root / "python" / "python.exe", root / "stage",
-                              module_paths=module_paths, dll_paths=dll_paths)
+                              module_paths=module_paths, dll_paths=dll_paths,
+                              build_root=build_root)
         with patch.dict(os.environ, parent, clear=True), patch.object(Path, "mkdir"):
             child = engine._environment(engine.stage_root)
         return engine, child
@@ -260,6 +262,22 @@ class NativeEnvironmentTests(unittest.TestCase):
         self.assertEqual(child["PYTHONNOUSERSITE"], "1")
         self.assertEqual(child["PYTHONDONTWRITEBYTECODE"], "1")
         self.assertEqual(child["PYTHONUTF8"], "1")
+
+    def test_worker_environment_uses_only_explicit_uninstalled_build_root(self):
+        root = Path(__file__).parents[1] / ".runtime" / "synthetic-build"
+        engine, child = self.environment({
+            "SYSTEMROOT": "C:/Windows",
+            "GNC_UNINSTALLED": "host-value",
+            "GNC_BUILDDIR": "host-build",
+            "GSETTINGS_SCHEMA_DIR": "host-schemas",
+        }, build_root=root)
+        with patch.object(Path, "mkdir"), patch.object(Path, "is_dir", return_value=True):
+            child = engine._environment(engine.stage_root)
+        self.assertEqual(child["GNC_UNINSTALLED"], "1")
+        self.assertEqual(child["GNC_BUILDDIR"], str(root.absolute()))
+        self.assertEqual(child["GSETTINGS_SCHEMA_DIR"],
+                         str((root / "share" / "glib-2.0" / "schemas").absolute()))
+        self.assertNotEqual(child["GNC_BUILDDIR"], "host-build")
 
 
 class NativeInspectionBoundaryTests(unittest.TestCase):
