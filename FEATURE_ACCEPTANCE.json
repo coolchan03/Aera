@@ -357,7 +357,13 @@
           "id": "M10.03",
           "workflow": "Verify cash and accrual across cross-year partial settlements, credits, prepayments, inventory and fees",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "blocker",
+              "date": "2026-12-10",
+              "detail": "Native accrual reports use native split dates. Durable AR/AP posting intents retain payment dates, but there is no complete durable account-level map from accrual revenue/expense splits to cash events; schedule events lack linked native posting receipts; inventory receipt/COGS sale events lack complete settlement and recognition lineage. Cash basis remains explicitly rejected until these mappings are implemented and cross-year mixed-source evidence passes."
+            }
+          ]
         },
         {
           "id": "M10.04",

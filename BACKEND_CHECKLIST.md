@@ -68,7 +68,7 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 ## M10 Core reports and basis
 - [x] M10.01 Reconcile each core statement to the same committed ledger (evidence: SlowBooks-based app tests/test_m10_statement_reconciliation.py, branch claude/aera-ui-redesign commit 5c8d55d; P&L net income = Balance Sheet equity = Cash Flow net income = 460.00)
 - [x] M10.02 Drill a summary total through detailed splits to source evidence (evidence: SlowBooks-based app tests/test_m10_drill_to_source.py, branch claude/aera-ui-redesign commit d5c01c2; P&L income 345.50 = drill-down period net, both source transactions listed)
-- [ ] M10.03 Verify cash and accrual across cross-year partial settlements, credits, prepayments, inventory and fees
+- [ ] M10.03 Verify cash and accrual across cross-year partial settlements, credits, prepayments, inventory and fees (blocked: accrual reports use native split dates; AR/AP posting intents retain payment dates but no durable, account-level allocation maps accrual revenue/expense splits to cash events; schedule entries lack cash-source/posting linkage; inventory receipt and COGS-sale postings lack complete settlement/recognition lineage. Cash basis must remain rejected until those source mappings exist.)
 - [x] M10.04 Toggle cleared status and preserve recognition (evidence: SlowBooks-based app tests/test_m10_cleared_toggle.py, branch claude/aera-ui-redesign commit 3f45ca6; P&L and Balance Sheet unchanged across on and off)
 - [ ] M10.05 Reconcile tax basis through separate overlays
 
