@@ -1,6 +1,8 @@
 """Real native tests. These are not replaced by a fake accounting backend."""
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from uuid import UUID, uuid4
@@ -121,6 +123,37 @@ class NativeIntegrationTests(unittest.TestCase):
             self.assertEqual(restored_audit[-1]["action"], "backup.restored")
             balance = restored_native.details["balances"][cash.account_id]
             self.assertEqual(balance["num"] * 100, 7319 * balance["denom"])
+
+    def test_incomplete_draft_survives_forced_exit_without_changing_native_balances(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-draft-recovery-", dir=runtime) as folder:
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage")
+            service = CompanyService(engine)
+            path = Path(folder) / "draft-recovery.aera"
+            store = service.create(path, name="Synthetic interrupted draft")
+            before = store.read()
+            before_native = engine.inspect(before.native_payload, before.metadata)
+            draft_payload = {"description": "Incomplete synthetic receipt",
+                             "posted_on": "2026-12-10", "splits": [{"amount": "12."}]}
+            script = (
+                "import os,sys; from aera.storage import CompanyStore; "
+                "CompanyStore(sys.argv[1]).save_draft('interrupted-entry', "
+                "{'description':'Incomplete synthetic receipt','posted_on':'2026-12-10',"
+                "'splits':[{'amount':'12.'}]}, 0); os._exit(23)"
+            )
+            environment = dict(os.environ)
+            result = subprocess.run([sys.executable, "-c", script, str(path)],
+                                    env=environment, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 23, result.stderr.decode("utf-8", "replace"))
+            reopened = CompanyStore(path)
+            recovered = reopened.get_draft("interrupted-entry")
+            after, after_native = service.inspect(path)
+            self.assertEqual(recovered["revision"], 1)
+            self.assertEqual(recovered["payload"], draft_payload)
+            self.assertEqual(after.generation, before.generation)
+            self.assertEqual(after.native_payload, before.native_payload)
+            self.assertEqual(after_native.details["transactions"], before_native.details["transactions"])
+            self.assertEqual(after_native.details["balances"], before_native.details["balances"])
 
     def test_create_post_save_reopen_and_invalid_post_preserve_native_book(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
