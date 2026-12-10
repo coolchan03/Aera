@@ -516,6 +516,27 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(aging["current"]["documents"][0]["document_id"], "INV-CURRENT")
         self.assertEqual(aging["61_90"]["documents"][0]["counterparty_id"], "vendor-1")
 
+    def test_customer_collection_contact_is_durable_and_keeps_overdue_balance_open(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteArApStore(f"{directory}/ar-ap.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.create_document("invoice", "INV-COLLECT", "customer-1", "240.00",
+                                 due_date=date(2026, 11, 1), source_id="invoice-collect-source")
+            book.apply_payment("INV-COLLECT", "40.00", "collect-partial-payment")
+            event = book.record_collection_contact(
+                "INV-COLLECT", contacted_on=date(2026, 12, 7), actor_id="collector-1",
+                method="email", outcome="promise_to_pay", source_id="collection-contact-1",
+                next_follow_up_on=date(2026, 12, 14))
+
+            reopened = ArApBook.open(store)
+            self.assertEqual(reopened.collection_history("INV-COLLECT"), (event,))
+            queue = reopened.collection_queue(date(2026, 12, 10))
+            self.assertEqual(len(queue), 1)
+            self.assertEqual((queue[0]["balance"], queue[0]["days_overdue"],
+                              queue[0]["next_follow_up_on"]), ("200.00", 39, "2026-12-14"))
+            self.assertEqual(reopened.document_snapshot("INV-COLLECT").balance, "200.00")
+            self.assertEqual(len(reopened.ledger_receipts), 0)
+
     def test_invoice_supports_partial_and_multiple_payments(self):
         book = ArApBook()
         document = book.add_document("invoice", "INV-1", "customer-1", "100.00")

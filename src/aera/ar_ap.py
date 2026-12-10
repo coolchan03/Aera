@@ -170,6 +170,7 @@ class ArApBook:
         self._posting_intents = {}
         self._approval_policies = {}
         self._document_approvals = {}
+        self._collection_events = {}
         if store is not None:
             saved = store.load(self._book_id)
             if saved is None and not create:
@@ -202,6 +203,8 @@ class ArApBook:
                 "posting_intents": {key: _plain(value) for key, value in self._posting_intents.items()},
                 "approval_policies": {key: _plain(value) for key, value in self._approval_policies.items()},
                 "document_approvals": {key: _plain(value) for key, value in self._document_approvals.items()},
+                "collection_events": {key: [_plain(event) for event in events]
+                                      for key, events in self._collection_events.items()},
                 "payment_allocations": {
                     key: {"digest": value["digest"], "receipt": _plain(value["receipt"])}
                     for key, value in self._payment_allocations.items()}}
@@ -209,10 +212,10 @@ class ArApBook:
     def _restore(self, payload):
         expected = {"documents", "payments", "fees", "settlement_types", "review_notes",
                     "reversals", "source_ids", "payment_allocations", "ledger_receipts"}
-        if not isinstance(payload, dict) or set(payload) not in (
-                expected, expected | {"conversions"},
-                expected | {"conversions", "posting_intents"},
-                expected | {"conversions", "posting_intents", "approval_policies", "document_approvals"}):
+        optional = {"conversions", "posting_intents", "approval_policies",
+                    "document_approvals", "collection_events"}
+        if (not isinstance(payload, dict) or not expected <= set(payload) or
+                set(payload) - expected - optional):
             raise DocumentError("Durable AR/AP snapshot has an unsupported shape.")
         try:
             for value in payload["documents"]:
@@ -253,6 +256,9 @@ class ArApBook:
                                        for key, value in payload.get("approval_policies", {}).items()}
             self._document_approvals = {key: dict(value)
                                         for key, value in payload.get("document_approvals", {}).items()}
+            self._collection_events = {
+                key: [dict(event) for event in events]
+                for key, events in payload.get("collection_events", {}).items()}
             self._payment_allocations = {
                 key: {"digest": value["digest"],
                       "receipt": _freeze(value["receipt"])}
@@ -268,6 +274,7 @@ class ArApBook:
                     any(key != value.get("event_id") for key, value in self._posting_intents.items()) or
                     set(self._ledger_receipts) - set(self._posting_intents) or
                     set(self._document_approvals) - set(self._documents) or
+                    set(self._collection_events) - set(self._documents) or
                     any(key != value.get("kind") for key, value in self._approval_policies.items())):
                 raise ValueError
             for key, value in self._ledger_receipts.items():
@@ -293,6 +300,8 @@ class ArApBook:
                         for event in approval["history"] if event.get("source_id") is not None)
             used.update(event["source_id"] for approval in self._document_approvals.values()
                         for event in approval.get("reminders", []))
+            used.update(event["source_id"] for events in self._collection_events.values()
+                        for event in events)
             if len(line_sources) != len(set(line_sources)):
                 raise ValueError
             if not used <= self._source_ids:
@@ -316,6 +325,25 @@ class ArApBook:
                 if any(note.get("document_id") != document_id or not note.get("text") or
                        not note.get("actor") or note.get("sequence") != index
                        for index, note in enumerate(notes, start=1)):
+                    raise ValueError
+            for document_id, events in self._collection_events.items():
+                document = self._documents[document_id]
+                if (document.kind != "invoice" or not events or
+                        any(set(event) != {"source_id", "contacted_on", "actor_id", "method",
+                                           "outcome", "next_follow_up_on"} or
+                            not isinstance(event["source_id"], str) or not event["source_id"].strip() or
+                            not isinstance(event["actor_id"], str) or not event["actor_id"].strip() or
+                            event["method"] not in {"email", "phone", "letter", "portal"} or
+                            event["outcome"] not in {"reached", "left_message", "no_response",
+                                                     "dispute", "promise_to_pay"} or
+                            type(date.fromisoformat(event["contacted_on"])) is not date or
+                            (document.due_date is None or
+                             date.fromisoformat(event["contacted_on"]) <= document.due_date) or
+                            (event["next_follow_up_on"] is not None and
+                             date.fromisoformat(event["next_follow_up_on"]) <
+                             date.fromisoformat(event["contacted_on"]))
+                            for event in events) or
+                        len({event["source_id"] for event in events}) != len(events)):
                     raise ValueError
             for document_id, document in self._documents.items():
                 if document.source_id is not None and document.source_id in {
@@ -442,6 +470,7 @@ class ArApBook:
             self._posting_intents = {}
             self._approval_policies = {}
             self._document_approvals = {}
+            self._collection_events = {}
             self._revision = backup[1]
             self._restore(backup[0])
             raise
@@ -1442,6 +1471,72 @@ class ArApBook:
                                        "due_date": document.due_date.isoformat(),
                                        "source_id": document.source_id})
         return _freeze(buckets)
+
+    def record_collection_contact(self, document_id, *, contacted_on, actor_id, method,
+                                  outcome, source_id, next_follow_up_on=None):
+        """Durably record a sourced customer collection contact without posting a journal."""
+        key = document_id.strip() if isinstance(document_id, str) else ""
+        document = self._documents.get(key)
+        if document is None or document.kind != "invoice" or not document.posting_required:
+            raise DocumentError("Collection contacts require a saved customer invoice.")
+        if Decimal(document.balance) <= 0:
+            raise DocumentError("A paid invoice cannot receive a collection contact.")
+        if (type(contacted_on) is not date or document.due_date is None or
+                contacted_on <= document.due_date or not isinstance(actor_id, str) or
+                not actor_id.strip()):
+            raise DocumentError("Collection date and actor are required.")
+        if not isinstance(method, str) or method not in {"email", "phone", "letter", "portal"}:
+            raise DocumentError("Collection contact method is unsupported.")
+        if (not isinstance(outcome, str) or
+                outcome not in {"reached", "left_message", "no_response", "dispute", "promise_to_pay"}):
+            raise DocumentError("Collection contact outcome is unsupported.")
+        if next_follow_up_on is not None and (
+                type(next_follow_up_on) is not date or next_follow_up_on < contacted_on):
+            raise DocumentError("Collection follow-up date cannot precede the contact date.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise DocumentError("Collection contact source ID is required.")
+        source_key = source_id.strip()
+        if source_key in self._source_ids:
+            raise DocumentError("Collection contact source ID was already recorded.")
+        event = {"source_id": source_key, "contacted_on": contacted_on.isoformat(),
+                 "actor_id": actor_id.strip(), "method": method, "outcome": outcome,
+                 "next_follow_up_on": (next_follow_up_on.isoformat()
+                                       if next_follow_up_on is not None else None)}
+
+        def operation():
+            self._collection_events.setdefault(key, []).append(event)
+            self._source_ids.add(source_key)
+            return _freeze(event)
+        return self._atomic(operation)
+
+    def collection_history(self, document_id):
+        key = document_id.strip() if isinstance(document_id, str) else ""
+        if key not in self._documents:
+            raise DocumentError("Collection invoice was not found.")
+        return tuple(_freeze(event) for event in self._collection_events.get(key, ()))
+
+    def collection_queue(self, as_of):
+        if not isinstance(as_of, date):
+            raise DocumentError("Collection queue date must be a date.")
+        queue = []
+        for document in self._documents.values():
+            if (document.kind != "invoice" or not document.posting_required or
+                    document.due_date is None or document.due_date >= as_of or
+                    Decimal(document.balance) <= 0):
+                continue
+            events = self._collection_events.get(document.document_id, ())
+            latest = events[-1] if events else None
+            queue.append({"document_id": document.document_id,
+                          "counterparty_id": document.counterparty_id,
+                          "balance": document.balance,
+                          "due_date": document.due_date.isoformat(),
+                          "days_overdue": (as_of - document.due_date).days,
+                          "source_id": document.source_id,
+                          "last_contacted_on": latest["contacted_on"] if latest else None,
+                          "last_outcome": latest["outcome"] if latest else None,
+                          "next_follow_up_on": latest["next_follow_up_on"] if latest else None})
+        return tuple(_freeze(item) for item in sorted(
+            queue, key=lambda item: (item["due_date"], item["document_id"])))
 
     def forecast(self, start_date, horizon_days):
         if not isinstance(start_date, date) or type(horizon_days) is not int or horizon_days < 0:
