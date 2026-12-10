@@ -293,8 +293,8 @@ class PaymentLinkBook:
                     raise PaymentLinkError("Existing AR settlement conflicts with durable payment evidence.")
             else:
                 try:
-                    self._ar.apply_payment(event["document_id"], format(amount, "f"), source_id,
-                                           fee=format(fee, "f"))
+                    self._ar.receive_payment(event["document_id"], format(amount, "f"), source_id,
+                                             fee=format(fee, "f"))
                 except DocumentError as error:
                     raise PaymentLinkError("Durable payment could not be restored to the invoice.") from error
             totals[event["link_id"]] += amount
@@ -414,7 +414,7 @@ class PaymentLinkBook:
                         or Decimal(existing["fee"]) != fee):
                     raise PaymentLinkError("Existing AR settlement conflicts with verified payment details.")
             else:
-                self._ar.apply_payment(event.document_id, event.amount, source_id, fee=event.fee)
+                self._ar.receive_payment(event.document_id, event.amount, source_id, fee=event.fee)
         except DocumentError as error:
             raise PaymentLinkError("Payment cannot be applied to the current invoice balance.") from error
         link["collected"] += amount

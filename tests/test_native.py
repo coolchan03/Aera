@@ -276,6 +276,96 @@ class NativeIntegrationTests(unittest.TestCase):
             self.assertEqual(reopened.document_snapshot("PO-NATIVE").balance, "80.00")
             self.assertFalse(reopened.document_snapshot("EST-NATIVE").posting_required)
             self.assertFalse(reopened.document_snapshot("PO-NATIVE").posting_required)
+
+    def test_verified_stripe_paypal_and_square_payments_post_once_to_native_ledger(self):
+        from datetime import datetime, timedelta, timezone
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        from aera.payment_links import (PaymentLinkBook, SQLitePaymentLinkStore,
+                                        VerifiedPaymentEvent)
+        from aera.sales_tax import SalesTaxBook
+
+        class ProviderAdapter:
+            def __init__(self, provider):
+                self.provider = provider
+
+            def create_checkout(self, *, token, link_id, document_id, amount, currency, expires_at):
+                return f"https://{self.provider}.example/checkout/{link_id}"
+
+            def verify_webhook(self, payload, signature):
+                if signature != "verified-synthetic-signature":
+                    raise ValueError("invalid synthetic signature")
+                return VerifiedPaymentEvent(**payload)
+
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-payment-links-", dir=runtime) as folder:
+            root = Path(folder)
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), root / "stage")
+            service = CompanyService(engine)
+            company = root / "payment-links.aera"
+            created = service.create(company, name="Synthetic provider settlements")
+            initial, native = service.inspect(company)
+            accounts = {a.account_type: a.account_id for a in native.book.accounts
+                        if not a.placeholder}
+            ar_store = SQLiteArApStore(root / "ar-ap.sqlite")
+            ar = ArApBook(store=ar_store, create=True)
+            tax = SalesTaxBook()
+            tax.add_rule("TX", "zero", "0", date(2026, 1, 1), "provider-tax-rule")
+            tax.add_tax_code("provider-zero", "TX", "sales", taxable=True,
+                             effective_on=date(2026, 1, 1), source_id="provider-tax-code")
+            tax.assign_item_tax_code("provider-item", "provider-zero", date(2026, 1, 1),
+                                     source_id="provider-tax-assignment")
+            ar.create_taxed_invoice("INV-PROVIDERS", "customer-1", date(2026, 12, 9),
+                "2026-12", tax, ({"item_id": "provider-item", "description": "Service",
+                "quantity": "1", "unit_price": "100.00", "source_id": "provider-line"},),
+                source_id="provider-invoice-source")
+            service.post_invoice(company, ar, "INV-PROVIDERS", command_id=str(uuid4()),
+                posted_on="2026-12-09", receivables_account_id=accounts["RECEIVABLE"],
+                revenue_account_ids={"provider-item": accounts["INCOME"]}, expected_generation=0,
+                actor="synthetic-poster", approved=True)
+            providers = ("stripe", "paypal", "square")
+            adapters = {provider: ProviderAdapter(provider) for provider in providers}
+            link_store = SQLitePaymentLinkStore(root / "payment-links.sqlite")
+            links = PaymentLinkBook(ar, adapters, link_store=link_store)
+            now = datetime(2026, 12, 9, 12, tzinfo=timezone.utc)
+            posted = []
+            for index, provider in enumerate(providers, start=1):
+                link = links.create_link(f"link-{provider}", "INV-PROVIDERS", provider,
+                                         now + timedelta(days=7), now=now)
+                event = {"event_id": f"event-{provider}", "token": link["token"],
+                         "document_id": "INV-PROVIDERS", "amount": "25.00",
+                         "currency": "USD", "fee": "0.00", "status": "succeeded",
+                         "provider_reference": f"reference-{provider}"}
+                links.record_webhook(provider, event, "verified-synthetic-signature", now=now)
+                self.assertEqual(ar.document_snapshot("INV-PROVIDERS").balance,
+                                 format(100 - 25 * index, ".2f"))
+                command = links.posting_command(
+                    provider, event["event_id"], company_id=initial.metadata["company_id"],
+                    currency="USD", posted_on=now.date(),
+                    clearing_account_id=accounts["BANK"],
+                    receivable_account_id=accounts["RECEIVABLE"], fee_account_id=None)
+                receipt = service.post(company, command, expected_generation=index,
+                                       actor="synthetic-poster", approved=True)
+                posted.append(links.mark_posted(provider, event["event_id"], command=command,
+                    native_receipt=receipt, company_id=initial.metadata["company_id"]))
+                self.assertIs(links.mark_posted(provider, event["event_id"], command=command,
+                    native_receipt=receipt, company_id=initial.metadata["company_id"]), posted[-1])
+
+            final, reopened = service.inspect(company)
+            self.assertEqual(final.generation, 4)
+            self.assertEqual(ArApBook.open(ar_store).document_snapshot("INV-PROVIDERS").balance,
+                             "25.00")
+            self.assertEqual(len(ArApBook.open(ar_store).ledger_receipts), 1)
+            self.assertEqual(len(reopened.details["transactions"]), 4)
+            expected = {"BANK": 7500, "RECEIVABLE": 2500, "INCOME": -10000}
+            for kind, cents in expected.items():
+                balance = reopened.details["balances"][accounts[kind]]
+                self.assertEqual(balance["num"] * 100, cents * balance["denom"], kind)
+            self.assertEqual(tuple(receipt["provider"] for receipt in posted), providers)
+            reopened_links = PaymentLinkBook(ArApBook.open(ar_store), adapters,
+                                             link_store=SQLitePaymentLinkStore(root / "payment-links.sqlite"))
+            self.assertEqual(len(reopened_links.receipts), 3)
+            self.assertTrue(all(receipt["posting_status"] == "posted"
+                                for receipt in reopened_links.receipts))
     def test_incomplete_draft_survives_forced_exit_without_changing_native_balances(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         with tempfile.TemporaryDirectory(prefix="native-draft-recovery-", dir=runtime) as folder:
