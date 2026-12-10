@@ -124,12 +124,12 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M18.04 Enforce access and verify source links after backup, restore and export (partial: company-scoped authorization, encrypted attachment reopen, content-hash verification and authorized export pass; source links have not been verified through full company backup/restore.)
 
 ## M19 Industry/fund and group accounting
-- [ ] M19.01 Reconcile inventory and job costs to ordinary business books
-- [ ] M19.02 Reconcile HOA assessments, reserves and owner balances
-- [ ] M19.03 Reconcile nonprofit restrictions, funds and donor reports
-- [ ] M19.04 Reconcile governmental funds and government-wide results for declared treatments
-- [ ] M19.05 Match reciprocal intercompany balances with identity, timing and currency
-- [ ] M19.06 Consolidate and reverse approved eliminations without altering constituent books
+- [ ] M19.01 Reconcile inventory and job costs to ordinary business books (partial: durable FIFO inventory and purchase-receipt posting/GRNI clearing, with source-backed job cost reports and cost-code budgets, exist; native item-sale/COGS recognition and native report dimensions/job-cost bridge remain open.)
+- [ ] M19.02 Reconcile HOA assessments, reserves and owner balances (partial: source-backed assessments, payments, reversals and reserve tracking exist; HOA book is in-memory and lacks native ledger tie-out.)
+- [ ] M19.03 Reconcile nonprofit restrictions, funds and donor reports (partial: donor/fund restrictions, releases, reversals and source reports exist; fund book is in-memory and lacks native ledger tie-out.)
+- [ ] M19.04 Reconcile governmental funds and government-wide results for declared treatments (partial: fund type/basis classification and source-linked conversion reconciliation exist; government book is in-memory and lacks native fund ledger integration.)
+- [ ] M19.05 Match reciprocal intercompany balances with identity, timing and currency (partial: source-backed reciprocal records reconcile by entities, exact amount, currency and dates; no native multi-company balance extraction or durable group book.)
+- [ ] M19.06 Consolidate and reverse approved eliminations without altering constituent books (partial: approved source-linked eliminations/reversals work on supplied balance maps and do not mutate company files; no durable consolidation package or native multi-company evidence.)
 
 ## M20 Taxora round trip
 - [ ] M20.01 Validate exact IDs, version, period, basis, currency and committed source hash

@@ -732,37 +732,37 @@
           "id": "M19.01",
           "workflow": "Reconcile inventory and job costs to ordinary business books",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Durable FIFO inventory and purchase-receipt posting/GRNI clearing plus source-backed job cost reports/cost-code budgets exist. Native item-sale/COGS recognition and native report dimensions/job-cost bridge remain open; inventory/purchase-receipt/job-cost focused suites passed (included in 88 module tests)."}]
         },
         {
           "id": "M19.02",
           "workflow": "Reconcile HOA assessments, reserves and owner balances",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Source-backed HOA assessments, payments, reversals, owner balances and reserve tracking exist; HoaBook is in-memory and lacks native ledger tie-out."}]
         },
         {
           "id": "M19.03",
           "workflow": "Reconcile nonprofit restrictions, funds and donor reports",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Fund/donor restrictions, releases, reversals and source reports exist; FundBook is in-memory and lacks native ledger tie-out."}]
         },
         {
           "id": "M19.04",
           "workflow": "Reconcile governmental funds and government-wide results for declared treatments",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Governmental/proprietary/fiduciary fund classification and source-linked conversion reconciliation exist; GovernmentBook is in-memory and lacks native fund ledger integration."}]
         },
         {
           "id": "M19.05",
           "workflow": "Match reciprocal intercompany balances with identity, timing and currency",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Reciprocal source records reconcile by entity, exact amount, currency and dates; no native multi-company balance extraction or durable group book."}]
         },
         {
           "id": "M19.06",
           "workflow": "Consolidate and reverse approved eliminations without altering constituent books",
           "status": "open",
-          "evidence": []
+          "evidence": [{"type":"partial","date":"2026-12-10","detail":"Approved source-linked eliminations and reversals operate on supplied balance maps without mutating constituent files; durable consolidation package and native multi-company evidence remain open."}]
         }
       ]
     },
