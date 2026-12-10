@@ -173,6 +173,26 @@ class AgentToolTests(unittest.TestCase):
 
         asyncio.run(exercise())
 
+    def test_default_native_report_provider_uses_bound_tax_overlay_book(self):
+        from aera.tax_overlays import SQLiteTaxOverlayStore, TaxOverlayBook
+        overlay_book = TaxOverlayBook(
+            self.company_id,
+            store=SQLiteTaxOverlayStore(Path(self.folder.name) / "TaxOverlays.sqlite"), create=True)
+        server = create_aera_mcp_server(
+            company_service=self.service, company_path=self.path,
+            permissions=UserPermissions("agent-user", Role.VIEWER, (self.company_id,)),
+            tax_overlay_book=overlay_book)
+
+        async def exercise():
+            async with Client(server) as client:
+                result = await client.call_tool("get_financial_report", {
+                    "report_type": "income_summary", "period_start": "2026-01-01",
+                    "period_end": "2026-01-31", "basis": "tax"})
+                self.assertEqual(self.tool_data(result)["basis"], "tax")
+                self.assertEqual(self.tool_data(result)["data"], {})
+
+        asyncio.run(exercise())
+
     def test_stale_report_snapshot_is_not_exposed_to_the_agent(self):
         permissions = UserPermissions("agent-user", Role.VIEWER, (self.company_id,))
         server = create_aera_mcp_server(

@@ -56,7 +56,7 @@ def _amount(value, currency_fraction):
 
 
 def build_native_report(snapshot, native, report_type, period_start, period_end, basis,
-                        *, ar_ap_book=None, schedule_books=()):
+                        *, ar_ap_book=None, schedule_books=(), tax_overlay_book=None):
     """Return source-linked reports from a fresh company/native snapshot.
 
     Cash reports require durable AR/AP receipts so accrual documents can be
@@ -64,8 +64,12 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
     """
     if report_type not in _REPORT_TYPES:
         raise ValueError("Unsupported native report type.")
-    if basis not in {"accrual", "cash"}:
-        raise ValueError("Native report provider supports accrual and evidenced cash basis only.")
+    if basis not in {"accrual", "cash", "tax"}:
+        raise ValueError("Native report provider supports accrual, tax and evidenced cash basis only.")
+    if basis == "tax":
+        from .tax_overlays import TaxOverlayBook
+        if not isinstance(tax_overlay_book, TaxOverlayBook) or not tax_overlay_book.is_durable:
+            raise ValueError("Tax-basis reports require a durable tax overlay book.")
     if basis == "cash":
         from .ar_ap import ArApBook
         if not isinstance(ar_ap_book, ArApBook) or not ar_ap_book.is_durable:
@@ -128,6 +132,11 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                         transaction_id in receipt_transactions or transaction_id in schedule_transactions):
                     raise ValueError("Schedule posting receipt identity does not match the company snapshot.")
                 schedule_transactions[transaction_id] = (schedule, entry, receipt)
+    if basis == "tax":
+        metadata = getattr(snapshot, "metadata", None)
+        if (not isinstance(metadata, dict) or metadata.get("company_id") != tax_overlay_book.company_id or
+                not metadata.get("currency")):
+            raise ValueError("Tax overlay book does not match the company snapshot.")
     seen_transactions = set()
     native_transactions = {}
     native_account_types = {account["id"]: account["type"]
@@ -470,6 +479,27 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                     rows.append(SourcePosting(
                         allocation["account_id"], accounts[allocation["account_id"]],
                         format(allocation["amount"], "f"), entry.entry_date, source_id, basis))
+    if basis == "tax":
+        from .taxora import TaxoraContractError, validate_adjustment_proposal
+        from hashlib import sha256
+        from .tax_overlays import SQLiteTaxOverlayStore
+        for approval in tax_overlay_book.approvals:
+            proposal = validate_adjustment_proposal(approval["proposal"])
+            canonical = SQLiteTaxOverlayStore._canonical(proposal)
+            if (proposal["scope"] != "tax_only" or proposal["company_id"] != tax_overlay_book.company_id or
+                    proposal["source_company_generation"] != snapshot.generation or
+                    proposal["source_book_sha256"] != snapshot.payload_hash or
+                    proposal["journal"]["currency"] != snapshot.metadata["currency"] or
+                    approval.get("proposal_hash") != sha256(canonical.encode("utf-8")).hexdigest()):
+                raise ValueError("Tax overlay is stale or does not match its approved source book.")
+            for index, split in enumerate(proposal["journal"]["splits"]):
+                account_id = split["account_id"]
+                if account_id not in accounts or accounts[account_id] is None:
+                    raise ValueError("Tax overlay references an unsupported native account.")
+                rows.append(SourcePosting(
+                    account_id, accounts[account_id], split["value"],
+                    date.fromisoformat(proposal["journal"]["posted_on"]),
+                    f"tax-overlay:{proposal['proposal_id']}:{index}", "tax"))
     return ReportEngine().build(
         rows, basis=basis, generation=snapshot.generation,
         book_hash=snapshot.payload_hash, period_start=period_start,

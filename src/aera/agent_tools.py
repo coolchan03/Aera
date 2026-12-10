@@ -52,6 +52,7 @@ def _parse_date(value, label):
 
 def create_aera_mcp_server(*, company_service, company_path, permissions,
                            report_provider=None, ar_ap_book=None, schedule_books=(),
+                           tax_overlay_book=None,
                            encryption_password=None):
     """Build a local MCP server bound to one authorized company/user context.
 
@@ -69,7 +70,8 @@ def create_aera_mcp_server(*, company_service, company_path, permissions,
     if report_provider is None:
         def report_provider(snapshot, native, kind, start, end, basis):
             return build_native_report(snapshot, native, kind, start, end, basis,
-                                       ar_ap_book=ar_ap_book, schedule_books=schedule_books)
+                                       ar_ap_book=ar_ap_book, schedule_books=schedule_books,
+                                       tax_overlay_book=tax_overlay_book)
     if not callable(report_provider):
         raise ValueError("A source-backed report provider is required.")
 
