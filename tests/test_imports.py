@@ -1,4 +1,5 @@
 import unittest
+import hashlib
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,9 +20,55 @@ from aera.models import PostingCommand, SplitInput
 from aera.storage import Receipt
 from aera.models import AccountView, BookView
 from aera.validation import validate_posting
+from aera.provenance import content_hash
 
 
 class ImportInboxTests(unittest.TestCase):
+    def test_supported_format_source_hashes_and_locations_survive_restart(self):
+        with TemporaryDirectory() as directory:
+            store_path = Path(directory) / "imports.sqlite"
+            store = SQLiteImportBatchStore(store_path)
+            inbox = ImportInbox(batch_store=store)
+            workbook = BytesIO()
+            with ZipFile(workbook, "w", ZIP_DEFLATED) as archive:
+                archive.writestr("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c r='A1' t='inlineStr'><is><t>date</t></is></c><c r='B1' t='inlineStr'><is><t>amount</t></is></c></row><row><c r='A2' t='inlineStr'><is><t>2026-12-01</t></is></c><c r='B2'><v>-4.25</v></c></row></sheetData></worksheet>")
+            report = ReportEngine().build(
+                (SourcePosting("cash", "ASSET", "4.25", date(2026, 12, 1),
+                               "synthetic-source", "cash"),),
+                basis="cash", generation=1, book_hash="a" * 64)
+            pdf_content = export_pdf(report)
+            sources = (
+                ("bank.csv", b"date,amount\n2026-12-01,-4.25\n"),
+                ("bank.qif", b"!Type:Bank\nD12/01/2026\nT-4.25\nPCoffee\n^"),
+                ("bank.ofx", b"<OFX><BANKTRANLIST><STMTTRN><DTPOSTED>20261201</DTPOSTED>"
+                 b"<TRNAMT>-4.25</TRNAMT><FITID>fit-1</FITID></STMTTRN></BANKTRANLIST></OFX>"),
+                ("bank.iif", b"!TRNS\tDATE\tAMOUNT\nTRNS\t12/01/2026\t-4.25\n"),
+                ("bank.xlsx", workbook.getvalue()),
+                ("statement.pdf", pdf_content),
+            )
+            for name, content in sources:
+                batch = (inbox.import_xlsx(name, content) if name.endswith(".xlsx") else
+                         inbox.import_pdf(name, content) if name.endswith(".pdf") else
+                         inbox.import_content(name, content))
+                expected_hash = (content_hash(content.hex())
+                                 if name.endswith((".xlsx", ".pdf")) else
+                                 content_hash(content.decode("utf-8")))
+                self.assertEqual(batch.source.content_hash, expected_hash, name)
+                self.assertTrue(batch.rows)
+                self.assertGreaterEqual(batch.rows[0].row_number, 1)
+                if name.endswith(".pdf"):
+                    self.assertEqual(batch.rows[0].values["page"], "1")
+            restarted = ImportInbox(batch_store=SQLiteImportBatchStore(store_path))
+            self.assertEqual(len(restarted.batches), len(sources))
+            for source, batch in zip(sources, restarted.batches):
+                expected_hash = (content_hash(source[1].hex())
+                                 if source[0].endswith((".xlsx", ".pdf")) else
+                                 content_hash(source[1].decode("utf-8")))
+                self.assertEqual(batch.source.content_hash, expected_hash, source[0])
+                self.assertGreaterEqual(batch.rows[0].row_number, 1)
+                if source[0].endswith(".pdf"):
+                    self.assertEqual(batch.rows[0].values["page"], "1")
+
     def test_import_rows_expose_ambiguous_existing_transaction_matches(self):
         inbox = ImportInbox()
         batch = inbox.import_csv("bank.csv", "date,amount\n2026-12-08,-7.25\n")
