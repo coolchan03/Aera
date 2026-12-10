@@ -98,6 +98,27 @@ class StorageTests(unittest.TestCase):
             CompanyStore(encrypted_path, "old password").read()
         self.assertEqual(CompanyStore(encrypted_path, "new password").read().native_payload, before)
 
+    def test_company_password_rejects_tampering_and_rotates_authenticated_access(self):
+        encrypted_path = Path(self.tmp.name) / "authenticated-company.aera"
+        store = CompanyStore.create(encrypted_path, META, b"synthetic authenticated native bytes",
+                                    encryption_password="first secure password")
+        original = encrypted_path.read_bytes()
+        for password in (None, "incorrect secure password"):
+            with self.subTest(password=password), self.assertRaises(CompanyEncryptionError):
+                CompanyStore(encrypted_path, password).read()
+        tampered = bytearray(original)
+        tampered[-1] ^= 0x01
+        encrypted_path.write_bytes(tampered)
+        with self.assertRaises(CompanyEncryptionError):
+            CompanyStore(encrypted_path, "first secure password").read()
+        encrypted_path.write_bytes(original)
+        store.rotate_encryption_key("second secure password")
+        self.assertNotEqual(encrypted_path.read_bytes(), original)
+        self.assertEqual(CompanyStore(encrypted_path, "second secure password").read().native_payload,
+                         b"synthetic authenticated native bytes")
+        with self.assertRaises(CompanyEncryptionError):
+            CompanyStore(encrypted_path, "first secure password").read()
+
     def test_company_store_rotates_backup_key_without_changing_company_payload(self):
         envelope = self.store.create_backup("old-password", b"company-1")
         rotated = CompanyStore.rotate_backup(envelope, "old-password", "new-password", b"company-1")

@@ -11,6 +11,7 @@ from aera.engine import GnuCashEngine
 from aera.models import PostingCommand, SplitInput
 from aera.storage import CompanyStore, RevisionConflict
 from aera.templates import TEMPLATES
+from aera.backup_security import BackupRotator
 
 @unittest.skipUnless(os.environ.get("AERA_RUN_NATIVE") == "1",
     "Native GnuCash build/capability gate is not enabled; this is not a passed integration test.")
@@ -195,6 +196,50 @@ class NativeIntegrationTests(unittest.TestCase):
             checked = engine.inspect(reopened.read().native_payload, reopened.read().metadata)
             balance = checked.details["balances"][cash.account_id]
             self.assertEqual(balance["num"] * 100, 842 * balance["denom"])
+
+    def test_rotating_backup_restores_live_native_company_in_isolation(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-rotating-backup-", dir=runtime) as folder:
+            root = Path(folder)
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), root / "stage")
+            service = CompanyService(engine)
+            source = root / "live.aera"
+            isolated = root / "isolated-restore.aera"
+            store = service.create(source, name="Synthetic rotating backup")
+            initial = store.read()
+            native = engine.inspect(initial.native_payload, initial.metadata)
+            cash = next(a for a in native.book.accounts if a.account_type == "BANK" and not a.placeholder)
+            income = next(a for a in native.book.accounts if a.account_type == "INCOME" and not a.placeholder)
+            command = PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-12-10",
+                "USD", "Synthetic backup receipt", (SplitInput(cash.account_id, "19.37"),
+                                                       SplitInput(income.account_id, "-19.37")))
+            service.post(source, command, expected_generation=0, actor="synthetic-test", approved=True)
+            source_snapshot = CompanyStore(source).read()
+            rotator = BackupRotator(root / "external-backups", keep=2)
+            older = rotator.save(b"synthetic prior backup", "synthetic backup password",
+                                 source_snapshot.metadata["company_id"].encode("ascii"))
+            latest = rotator.save(source.read_bytes(), "synthetic backup password",
+                                  source_snapshot.metadata["company_id"].encode("ascii"))
+            self.assertTrue(older.exists())
+            self.assertEqual(rotator.verify("synthetic backup password",
+                                            source_snapshot.metadata["company_id"].encode("ascii")),
+                             tuple(rotator.list()))
+            newest_bytes = rotator.restore_latest(
+                "synthetic backup password", source_snapshot.metadata["company_id"].encode("ascii"))
+            self.assertEqual(newest_bytes, source.read_bytes())
+            restored_store = CompanyStore.restore_backup(
+                isolated, latest.read_bytes(), "synthetic backup password",
+                context=source_snapshot.metadata["company_id"].encode("ascii"),
+                company_id=source_snapshot.metadata["company_id"])
+            restored, restored_native = service.inspect(isolated)
+            self.assertEqual(restored.metadata["company_id"], source_snapshot.metadata["company_id"])
+            self.assertEqual(restored.generation, source_snapshot.generation)
+            self.assertEqual(restored_native.details["balances"],
+                             engine.inspect(source_snapshot.native_payload,
+                                            source_snapshot.metadata).details["balances"])
+            balance = restored_native.details["balances"][cash.account_id]
+            self.assertEqual(balance["num"] * 100, 1937 * balance["denom"])
+            self.assertEqual(restored_store.audit_events()[-1]["action"], "backup.restored")
 
     def test_create_post_save_reopen_and_invalid_post_preserve_native_book(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"

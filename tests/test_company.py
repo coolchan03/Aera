@@ -117,6 +117,35 @@ class CompanyTests(unittest.TestCase):
             listed = list_companies(folder, encryption_password="company password")
             self.assertEqual(listed[0]["metadata"]["name"], "Encrypted")
 
+    def test_unauthorized_service_post_and_rename_leave_company_unchanged(self):
+        from aera.permissions import Role, UserPermissions, PermissionDenied
+
+        class NeverCalledEngine:
+            def inspect(self, *args, **kwargs):
+                raise AssertionError("Unauthorized operation reached the native engine.")
+
+        root = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="company-service-denial-", dir=root) as folder:
+            target = Path(folder) / "company.aera"
+            company_id = "11111111-1111-4111-8111-111111111111"
+            store = CompanyStore.create(target, {"company_id": company_id, "name": "Synthetic"}, b"native")
+            before = target.read_bytes()
+            service = CompanyService(NeverCalledEngine())
+            viewer = UserPermissions("viewer", Role.VIEWER, (company_id,))
+            with self.assertRaises(PermissionDenied):
+                service.rename(target, "Unauthorized rename", actor="viewer",
+                               expected_generation=0, permissions=viewer)
+            from aera.models import PostingCommand, SplitInput
+            command = PostingCommand("22222222-2222-4222-8222-222222222222", company_id,
+                                     "2026-12-10", "USD", "Unauthorized entry",
+                                     (SplitInput("a" * 32, "1.00"),
+                                      SplitInput("b" * 32, "-1.00")))
+            with self.assertRaises(PermissionDenied):
+                service.post(target, command, expected_generation=0, actor="viewer",
+                             approved=True, permissions=viewer)
+            self.assertEqual(target.read_bytes(), before)
+            self.assertEqual(store.read().generation, 0)
+
 
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict, replace, FrozenInstanceError
