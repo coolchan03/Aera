@@ -707,6 +707,79 @@ class ArApBook:
                      for key in sorted(self._ledger_receipts))
 
     @property
+    def cash_basis_settlement_lineage(self):
+        """Join posted customer/vendor settlements to their exact native splits.
+
+        This is source evidence for cash-basis reporting, not itself a cash-basis
+        statement. An invoice without a posted source receipt fails closed.
+        """
+        payment_receipts = {record.get("payment_id"): record
+                            for record in self._ledger_receipts.values()
+                            if record.get("event_type") in {"customer_payment", "vendor_payment"}}
+        document_receipts = {record.get("document_id"): record
+                             for record in self._ledger_receipts.values()
+                             if record.get("event_type") in {"invoice", "bill"}}
+        intents = self._posting_intents
+        results = []
+        for payment_id, payment_posting in sorted(payment_receipts.items()):
+            if not payment_posting.get("splits"):
+                raise DocumentError("Settlement posting lacks exact split evidence.")
+            if payment_posting["event_type"] == "customer_payment":
+                payment = self._payment_allocations.get(payment_id)
+                if payment is None:
+                    raise DocumentError("Customer payment posting lacks durable allocation details.")
+                allocations = []
+                for item in payment["receipt"]["allocations"]:
+                    document_id = item["document_id"]
+                    document = self._documents.get(document_id)
+                    document_posting = document_receipts.get(document_id)
+                    if (document is None or document.kind != "invoice" or
+                            document_posting is None or not document_posting.get("splits")):
+                        raise DocumentError("Cash-basis payment allocation lacks its posted invoice source.")
+                    document_intent = intents[document_posting["event_id"]]
+                    payment_intent = intents[payment_posting["event_id"]]
+                    if (document_intent.get("company_id") != payment_intent.get("company_id") or
+                            document_intent.get("currency") != payment_intent.get("currency")):
+                        raise DocumentError("Cash-basis invoice and payment postings have mixed company or currency.")
+                    allocations.append({
+                        "document_id": document_id,
+                        "amount": item["amount"], "fee": item["fee"],
+                        "document_original_amount": document.original_amount,
+                        "document_posting": document_posting,
+                    })
+                results.append({
+                    "side": "customer", "payment_id": payment_id,
+                    "amount": payment["receipt"]["amount"],
+                    "fee": payment["receipt"]["fee"],
+                    "payment_posting": payment_posting,
+                    "allocations": allocations,
+                })
+            else:
+                settlements = [item for item in self._payments if item[1] == payment_id]
+                if len(settlements) != 1:
+                    raise DocumentError("Cash-basis vendor posting lacks one unambiguous settlement.")
+                document_id, _, amount = settlements[0]
+                document = self._documents.get(document_id)
+                document_posting = document_receipts.get(document_id)
+                if (document is None or document.kind != "bill" or
+                        document_posting is None or not document_posting.get("splits")):
+                    raise DocumentError("Cash-basis vendor settlement lacks its posted bill source.")
+                document_intent = intents[document_posting["event_id"]]
+                payment_intent = intents[payment_posting["event_id"]]
+                if (document_intent.get("company_id") != payment_intent.get("company_id") or
+                        document_intent.get("currency") != payment_intent.get("currency")):
+                    raise DocumentError("Cash-basis bill and payment postings have mixed company or currency.")
+                results.append({
+                    "side": "vendor", "payment_id": payment_id,
+                    "document_id": document_id, "amount": amount,
+                    "fee": _format(self._fees.get(payment_id, Decimal("0"))),
+                    "document_original_amount": document.original_amount,
+                    "document_posting": document_posting,
+                    "payment_posting": payment_posting,
+                })
+        return tuple(_freeze(result) for result in results)
+
+    @property
     def ledger_posting_intents(self):
         return tuple(MappingProxyType(dict(self._posting_intents[key]))
                      for key in sorted(self._posting_intents))

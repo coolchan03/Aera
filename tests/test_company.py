@@ -564,6 +564,7 @@ class CompanyWorkflowTests(unittest.TestCase):
                     AccountView("a" * 32, identity, "USD", 100, "ASSET"),
                     AccountView("b" * 32, identity, "USD", 100, "ASSET"),
                     AccountView("c" * 32, identity, "USD", 100, "EXPENSE"),
+                    AccountView("d" * 32, identity, "USD", 100, "INCOME"),
                 ))
         self.path = Path(self.folder.name) / "PaymentWorkflow.aera"
         self.service = CompanyService(PaymentEngine())
@@ -571,17 +572,52 @@ class CompanyWorkflowTests(unittest.TestCase):
         ar_folder = TemporaryDirectory()
         self.addCleanup(ar_folder.cleanup)
         ar = ArApBook(store=SQLiteArApStore(f"{ar_folder.name}/ar.sqlite"), create=True)
-        ar.create_document("invoice", "INV-CASH-RECEIPT", "customer-1", "100.00")
+        from datetime import date
+        from aera.sales_tax import SalesTaxBook
+        tax = SalesTaxBook()
+        tax.add_rule("TX", "rate", "0", date(2026, 1, 1), "cash-rate")
+        tax.add_tax_code("cash-code", "TX", "sales", taxable=True,
+                         effective_on=date(2026, 1, 1), source_id="cash-code-source")
+        tax.assign_item_tax_code("cash-item", "cash-code", date(2026, 1, 1),
+                                 source_id="cash-assignment-source")
+        ar.create_taxed_invoice("INV-CASH-RECEIPT", "customer-1", date(2026, 11, 1),
+                                "2026-11", tax, ({"item_id": "cash-item", "description": "Sale",
+                                                   "quantity": "1", "unit_price": "100.00",
+                                                   "source_id": "cash-line-source"},),
+                                source_id="cash-invoice-source")
+        invoice_receipt = self.service.post_invoice(
+            self.path, ar, "INV-CASH-RECEIPT", command_id=str(uuid4()), posted_on="2026-11-01",
+            receivables_account_id="b" * 32, revenue_account_ids={"cash-item": "d" * 32},
+            expected_generation=0, actor="synthetic-test", approved=True)
         ar.record_customer_payment(
             "payment-cash", "customer-1", "40.00",
             ({"document_id": "INV-CASH-RECEIPT", "amount": "40.00"},), fee="1.00")
         receipt = self.service.post_customer_payment(
             self.path, ar, "payment-cash", command_id=str(uuid4()), posted_on="2026-11-30",
             bank_account_id="a" * 32, receivables_account_id="b" * 32,
-            fee_expense_account_id="c" * 32, expected_generation=0,
+            fee_expense_account_id="c" * 32, expected_generation=1,
             actor="synthetic-test", approved=True)
-        self.assertEqual(receipt.generation, 1)
+        self.assertEqual(receipt.generation, 2)
         self.assertEqual(ar.ledger_receipts[0]["event_id"], "customer-payment:payment-cash")
+        reopened = ArApBook.open(ar._store)
+        lineage = reopened.cash_basis_settlement_lineage
+        self.assertEqual(len(lineage), 1)
+        self.assertEqual(lineage[0]["payment_posting"]["posted_on"], "2026-11-30")
+        self.assertEqual(lineage[0]["allocations"][0]["amount"], "40.00")
+        self.assertEqual(lineage[0]["allocations"][0]["document_original_amount"], "100.00")
+        self.assertEqual(lineage[0]["allocations"][0]["document_posting"]["native_transaction_id"],
+                         invoice_receipt.native_transaction_id)
+        self.assertEqual(lineage[0]["allocations"][0]["document_posting"]["posted_on"],
+                         "2026-11-01")
+        self.assertEqual({(split["account_id"], split["value"])
+                          for split in lineage[0]["allocations"][0]["document_posting"]["splits"]},
+                         {("b" * 32, "100.00"), ("d" * 32, "-100.00")})
+        self.assertEqual(lineage[0]["payment_posting"]["native_transaction_id"],
+                         receipt.native_transaction_id)
+        self.assertEqual({(split["account_id"], split["value"])
+                          for split in lineage[0]["payment_posting"]["splits"]},
+                         {("a" * 32, "39.00"), ("b" * 32, "-40.00"),
+                          ("c" * 32, "1.00")})
 
     def test_vendor_bill_routes_through_common_posting_boundary_and_persists_receipt(self):
         from tempfile import TemporaryDirectory
@@ -729,17 +765,45 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.addCleanup(ar_folder.cleanup)
         ar_store = SQLiteArApStore(f"{ar_folder.name}/ar.sqlite")
         ar = ArApBook(store=ar_store, create=True)
+        from aera.permissions import Role, UserPermissions
+        permissions = UserPermissions("synthetic-test", Role.ACCOUNTANT,
+                                      (self.store.read().metadata["company_id"],))
         ar.create_document("bill", "BILL-VENDOR-PAY", "vendor-1", "50.00")
         ar.request_document_approval("BILL-VENDOR-PAY", "bookkeeper")
         ar.approve_document("BILL-VENDOR-PAY", "controller")
+        bill_receipt = self.service.post_bill(
+            self.path, ar, "BILL-VENDOR-PAY", command_id=str(uuid4()),
+            posted_on="2026-11-01", payables_account_id="b" * 32,
+            expense_account_id="c" * 32, expected_generation=0,
+            actor="synthetic-test", approved=True, permissions=permissions)
         ar.receive_payment("BILL-VENDOR-PAY", "20.00", "vendor-payment-source", fee="1.00")
         receipt = self.service.post_vendor_payment(
             self.path, ar, "BILL-VENDOR-PAY", "vendor-payment-source",
             command_id=str(uuid4()), posted_on="2026-11-30", bank_account_id="a" * 32,
             payables_account_id="b" * 32, fee_expense_account_id="c" * 32,
-            expected_generation=0, actor="synthetic-test", approved=True)
-        self.assertEqual(receipt.generation, 1)
-        self.assertEqual(ArApBook.open(ar_store).ledger_receipts[0]["event_type"], "vendor_payment")
+            expected_generation=1, actor="synthetic-test", approved=True,
+            permissions=permissions)
+        self.assertEqual(receipt.generation, 2)
+        reopened = ArApBook.open(ar_store)
+        self.assertEqual({item["event_type"] for item in reopened.ledger_receipts},
+                         {"bill", "vendor_payment"})
+        lineage = reopened.cash_basis_settlement_lineage
+        self.assertEqual(len(lineage), 1)
+        self.assertEqual(lineage[0]["side"], "vendor")
+        self.assertEqual(lineage[0]["amount"], "20.00")
+        self.assertEqual(lineage[0]["fee"], "1.00")
+        self.assertEqual(lineage[0]["document_id"], "BILL-VENDOR-PAY")
+        self.assertEqual(lineage[0]["document_original_amount"], "50.00")
+        self.assertEqual(lineage[0]["document_posting"]["posted_on"], "2026-11-01")
+        self.assertEqual({(split["account_id"], split["value"])
+                          for split in lineage[0]["document_posting"]["splits"]},
+                         {("c" * 32, "50.00"), ("b" * 32, "-50.00")})
+        self.assertEqual(lineage[0]["document_posting"]["native_transaction_id"],
+                         bill_receipt.native_transaction_id)
+        self.assertEqual({(split["account_id"], split["value"])
+                          for split in lineage[0]["payment_posting"]["splits"]},
+                         {("b" * 32, "20.00"), ("a" * 32, "-21.00"),
+                          ("c" * 32, "1.00")})
 
     def test_interrupted_ar_ap_receipt_save_recovers_same_company_command_without_double_post(self):
         from datetime import date
