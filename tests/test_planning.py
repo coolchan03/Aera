@@ -14,6 +14,60 @@ from aera.time_tracking import TimeEntryBook
 
 
 class PlanningTests(unittest.TestCase):
+    def test_overhead_native_posting_receipt_reopens_and_reconciles_exact_splits(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from aera.models import PostingCommand, SplitInput
+        from aera.planning import OverheadAllocationBook, SQLiteOverheadAllocationStore
+
+        with TemporaryDirectory() as folder:
+            store = SQLiteOverheadAllocationStore(Path(folder) / "overhead.sqlite")
+            company_id = "12345678-1234-4234-8234-123456789abc"
+            book = OverheadAllocationBook(store=store, book_id=company_id, create=True)
+            book.define_pool("rent", "Rent", "100.00", "rent-source")
+            book.define_driver("rent", "labor_hours", {"job-a": "3", "job-b": "1"}, "hours-review")
+            book.allocate("rent", period_start=date(2026, 1, 1), period_end=date(2026, 1, 31),
+                          run_id="run-1", targets={"job-a": "hour", "job-b": "hour"})
+            command = book.posting_command(
+                "run-1", company_id=company_id, currency="USD", pool_account_id="c" * 32,
+                target_account_ids={"job-a": "a" * 32, "job-b": "b" * 32})
+            splits = tuple({"account_id": split.account_id, "value": split.value,
+                            "memo": split.memo} for split in command.splits)
+            receipt = {"command_id": command.command_id, "generation": 1,
+                       "payload_hash": "d" * 64, "native_transaction_id": "native-run"}
+            book.record_posting_receipt("run-1", receipt, splits)
+            reopened = OverheadAllocationBook(store=store, book_id=company_id)
+            transaction = {"id": "native-run", "posted_on": "2026-01-31", "splits": [
+                {"account_id": split["account_id"], "memo": split["memo"],
+                 "value": {"num": int(float(split["value"]) * 100), "denom": 100}}
+                for split in splits]}
+            result = reopened.reconcile_posting("run-1", transaction)
+            self.assertEqual(result["allocated_total"], "100.00")
+            self.assertEqual(result["native_transaction_id"], "native-run")
+            transaction["splits"][0]["value"]["num"] += 1
+            with self.assertRaisesRegex(PlanningError, "differ"):
+                reopened.reconcile_posting("run-1", transaction)
+
+    def test_profitability_rollup_subtracts_direct_and_allocated_overhead_costs(self):
+        overhead = OverheadAllocationBook(book_id="company-1")
+        overhead.define_pool("rent", "Rent", "100.00", "rent-source")
+        overhead.define_driver("rent", "labor_hours", {"job-a": "3", "job-b": "1"},
+                               "reviewed-hours")
+        overhead.allocate("rent", period_start=date(2026, 1, 1), period_end=date(2026, 1, 31),
+                          run_id="run-1", targets={"job-a": "hour", "job-b": "hour"})
+        planning = PlanningBook(book_id="company-1")
+        planning.add("revenue-a", "job-a", "customer_revenue", "300.00", date(2026, 1, 8), "sale-a")
+        planning.add("cost-a", "job-a", "customer_cost", "100.00", date(2026, 1, 9), "cost-a")
+        planning.add("revenue-b", "job-b", "customer_revenue", "150.00", date(2026, 1, 10), "sale-b")
+        planning.add("cost-b", "job-b", "customer_cost", "50.00", date(2026, 1, 11), "cost-b")
+        report = planning.customer_profitability_with_overhead(
+            date(2026, 1, 1), date(2026, 1, 31), overhead, ("run-1",))
+        self.assertEqual(dict(report["job-a"]), {
+            "revenue": "300.00", "direct_cost": "100.00", "allocated_overhead": "75.00",
+            "profit": "125.00", "overhead_cost_per_unit": "25.0000", "unit": "hour",
+            "source_ids": ("cost-a", "overhead-run:run-1", "rent-source", "reviewed-hours", "sale-a")})
+        self.assertEqual(report["job-b"]["profit"], "75.00")
+
     def test_durable_overhead_book_reopens_evidence_drivers_allocation_and_reversal(self):
         from aera.planning import SQLiteOverheadAllocationStore
 

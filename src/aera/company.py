@@ -33,6 +33,14 @@ class SchedulePostingRecoveryRequired(RuntimeError):
         super().__init__("Ledger posting succeeded; reload the schedule and retry the same source entry.")
         self.receipt = receipt
 
+
+class OverheadPostingRecoveryRequired(RuntimeError):
+    """The native allocation posted but its planning receipt needs a retry."""
+
+    def __init__(self, receipt):
+        super().__init__("Overhead journal posted; reload the allocation book and retry to link its receipt.")
+        self.receipt = receipt
+
 def validate_profile(name, template="business", currency="USD", fiscal_year_start_month=1):
     if not _native_text(name) or not name.strip() or len(name) > 200:
         raise ValueError("Company name must contain 1 to 200 valid text characters.")
@@ -399,6 +407,33 @@ class CompanyService:
         return self.post(path, command, expected_generation=expected_generation,
                          actor=actor, approved=approved, encryption_password=encryption_password,
                          permissions=permissions)
+
+    def post_overhead_allocation(self, path, allocation_book, run_id, *, pool_account_id,
+                                 target_account_ids, expected_generation, actor, approved=False,
+                                 encryption_password=None, permissions=None):
+        """Post a reviewed durable overhead run through the common journal boundary."""
+        from .planning import OverheadAllocationBook
+        if not isinstance(allocation_book, OverheadAllocationBook) or not allocation_book.is_durable:
+            raise ValueError("Overhead posting requires a durable allocation book.")
+        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+                                   permissions=permissions)
+        if allocation_book.book_id != snapshot.metadata["company_id"]:
+            raise ValueError("Overhead allocation book does not match the company.")
+        command = allocation_book.posting_command(
+            run_id, company_id=snapshot.metadata["company_id"],
+            currency=snapshot.metadata["currency"], pool_account_id=pool_account_id,
+            target_account_ids=target_account_ids)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        try:
+            allocation_book.record_posting_receipt(
+                run_id, asdict(receipt), tuple({"account_id": split.account_id,
+                                                "value": split.value, "memo": split.memo}
+                                               for split in command.splits))
+        except Exception as error:
+            raise OverheadPostingRecoveryRequired(receipt) from error
+        return receipt
 
     def post_invoice(self, path, ar_book, invoice_id, *, command_id, posted_on,
                      receivables_account_id, revenue_account_ids,

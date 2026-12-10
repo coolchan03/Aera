@@ -1,10 +1,12 @@
 """Source-backed customer profitability and vendor spending planning."""
 from dataclasses import dataclass
 from contextlib import closing
+from copy import deepcopy
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from hashlib import sha256
 import json
+import re
 import sqlite3
 from types import MappingProxyType
 from uuid import NAMESPACE_URL, uuid5
@@ -257,6 +259,7 @@ class OverheadAllocationBook:
         self._observation_sources = set()
         self._runs = {}
         self._run_sources = set()
+        self._ledger_receipts = {}
         if store is not None:
             saved = store.load(self._book_id)
             if saved is None:
@@ -270,6 +273,14 @@ class OverheadAllocationBook:
     @property
     def revision(self):
         return self._revision
+
+    @property
+    def is_durable(self):
+        return self._store is not None
+
+    @property
+    def book_id(self):
+        return self._book_id
 
     def _payload(self):
         return {
@@ -298,12 +309,17 @@ class OverheadAllocationBook:
                       "allocations": dict(row.allocations), "target_units": dict(row.target_units),
                       "source_ids": list(row.source_ids), "reverses_run_id": row.reverses_run_id}
                      for row in self.allocations],
+            "ledger_receipts": deepcopy(self._ledger_receipts),
         }
 
     def _restore(self, payload):
         try:
-            if not isinstance(payload, dict) or set(payload) != {
-                    "pools", "drivers", "observations", "runs"}:
+            if not isinstance(payload, dict) or set(payload) not in ({
+                    "pools", "drivers", "observations", "runs"},
+                    {"pools", "drivers", "observations", "runs", "ledger_receipts"}):
+                raise ValueError
+            receipts = payload.get("ledger_receipts", {})
+            if not isinstance(receipts, dict):
                 raise ValueError
             for row in payload["pools"]:
                 pool = OverheadPool(row["pool_id"], row["name"], row["amount"], row["source_id"])
@@ -400,6 +416,11 @@ class OverheadAllocationBook:
                     if reversal_source in self._run_sources:
                         raise ValueError
                     self._run_sources.add(reversal_source)
+            for run_id, receipt in receipts.items():
+                self._validate_ledger_receipt(run_id, receipt)
+                if run_id not in self._runs or run_id in self._ledger_receipts:
+                    raise ValueError
+                self._ledger_receipts[run_id] = deepcopy(receipt)
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise PlanningError("Durable overhead allocation snapshot is malformed.") from error
 
@@ -725,6 +746,87 @@ class OverheadAllocationBook:
                               f"Overhead allocation {run.run_id}", splits)
 
     @staticmethod
+    def _validate_ledger_receipt(run_id, receipt):
+        if (not isinstance(run_id, str) or not run_id.strip() or not isinstance(receipt, dict) or
+                set(receipt) != {"command_id", "generation", "payload_hash",
+                                 "native_transaction_id", "splits"} or
+                any(not isinstance(receipt[key], str) or not receipt[key].strip()
+                    for key in ("command_id", "payload_hash", "native_transaction_id")) or
+                type(receipt["generation"]) is not int or receipt["generation"] < 1 or
+                not re.fullmatch(r"[0-9a-f]{64}", receipt["payload_hash"]) or
+                not isinstance(receipt["splits"], list) or len(receipt["splits"]) < 2):
+            raise PlanningError("Overhead ledger posting receipt is invalid.")
+        total = Decimal("0")
+        for split in receipt["splits"]:
+            if (not isinstance(split, dict) or set(split) != {"account_id", "value", "memo"} or
+                    not isinstance(split["account_id"], str) or not split["account_id"].strip() or
+                    not isinstance(split["value"], str) or not isinstance(split["memo"], str)):
+                raise PlanningError("Overhead ledger receipt split is invalid.")
+            amount = _signed_money(split["value"], "Overhead ledger split")
+            if amount == 0:
+                raise PlanningError("Overhead ledger receipt cannot contain a zero split.")
+            total += amount
+        if total != 0:
+            raise PlanningError("Overhead ledger posting receipt must balance.")
+
+    @property
+    def ledger_receipts(self):
+        return _freeze(deepcopy(self._ledger_receipts))
+
+    def record_posting_receipt(self, run_id, receipt, expected_splits):
+        if not isinstance(run_id, str) or run_id.strip() not in self._runs:
+            raise PlanningError("Overhead allocation run was not found.")
+        value = dict(receipt) if isinstance(receipt, dict) else receipt
+        if not isinstance(value, dict) or not isinstance(expected_splits, (tuple, list)):
+            raise PlanningError("Overhead posting receipt and splits are required.")
+        value["splits"] = [dict(split) for split in expected_splits]
+        self._validate_ledger_receipt(run_id.strip(), value)
+        prior = self._ledger_receipts.get(run_id.strip())
+        if prior is not None:
+            if prior != value:
+                raise PlanningError("Overhead allocation run has a conflicting ledger receipt.")
+            return MappingProxyType(deepcopy(prior))
+        if any(item["native_transaction_id"] == value["native_transaction_id"]
+               for item in self._ledger_receipts.values()):
+            raise PlanningError("Native overhead transaction is already linked to another run.")
+        self._ledger_receipts[run_id.strip()] = value
+        try:
+            self._persist()
+        except Exception:
+            self._ledger_receipts.pop(run_id.strip(), None)
+            raise
+        return MappingProxyType(deepcopy(value))
+
+    def reconcile_posting(self, run_id, native_transaction):
+        if not isinstance(run_id, str) or run_id.strip() not in self._runs:
+            raise PlanningError("Overhead allocation run was not found.")
+        receipt = self._ledger_receipts.get(run_id.strip())
+        if (receipt is None or not isinstance(native_transaction, dict) or
+                native_transaction.get("id") != receipt["native_transaction_id"] or
+                native_transaction.get("posted_on") != self._runs[run_id.strip()].period_end.isoformat()):
+            raise PlanningError("Native overhead transaction does not match its saved receipt.")
+        splits = native_transaction.get("splits")
+        if not isinstance(splits, (tuple, list)):
+            raise PlanningError("Native overhead transaction splits are invalid.")
+        expected = sorted((row["account_id"], Decimal(row["value"]), row["memo"])
+                          for row in receipt["splits"])
+        actual = []
+        for split in splits:
+            amount = split.get("value") if isinstance(split, dict) else None
+            if (not isinstance(split, dict) or not isinstance(amount, dict) or
+                    type(amount.get("num")) is not int or type(amount.get("denom")) is not int or
+                    amount["denom"] <= 0):
+                raise PlanningError("Native overhead transaction amount is invalid.")
+            actual.append((split.get("account_id"), Decimal(amount["num"]) /
+                           Decimal(amount["denom"]), split.get("memo")))
+        if sorted(actual) != expected:
+            raise PlanningError("Native overhead transaction splits differ from the reviewed allocation.")
+        run = self._runs[run_id.strip()]
+        return _freeze({"run_id": run.run_id, "native_transaction_id": receipt["native_transaction_id"],
+                        "allocated_total": run.allocated_total, "allocations": dict(run.allocations),
+                        "source_ids": run.source_ids, "tied": True})
+
+    @staticmethod
     def _run_result(record):
         return _freeze({"run_id": record.run_id, "pool_id": record.pool_id,
                         "period_start": record.period_start.isoformat(),
@@ -894,6 +996,69 @@ class PlanningBook:
                                    "profit": _format(row["revenue"] - row["cost"]),
                                    "source_ids": tuple(sorted(row["source_ids"]))}
                        for entity_id, row in sorted(result.items())})
+
+    def customer_profitability_with_overhead(self, period_start, period_end,
+                                             overhead_book, run_ids):
+        """Reconcile source-backed customer/job profit after reviewed overhead runs."""
+        self._validate_period(period_start, period_end)
+        if (not isinstance(overhead_book, OverheadAllocationBook) or
+                overhead_book.book_id != self._book_id):
+            raise PlanningError("Profitability and overhead books must share a company identity.")
+        if (not isinstance(run_ids, (tuple, list)) or
+                any(not isinstance(item, str) or not item.strip() for item in run_ids) or
+                len({item.strip() for item in run_ids}) != len(run_ids)):
+            raise PlanningError("Overhead run IDs must be a unique sequence.")
+        result = {}
+
+        def target_row(target_id):
+            return result.setdefault(target_id, {
+                "revenue": Decimal("0"), "direct_cost": Decimal("0"),
+                "allocated_overhead": Decimal("0"), "units": Decimal("0"),
+                "unit": None, "source_ids": set()})
+
+        for entry in self._in_period(period_start, period_end):
+            if entry.kind not in {"customer_revenue", "customer_cost"}:
+                continue
+            row = target_row(entry.entity_id)
+            row["revenue" if entry.kind == "customer_revenue" else "direct_cost"] += Decimal(entry.amount)
+            row["source_ids"].add(entry.source_id)
+        runs = {run.run_id: run for run in overhead_book.allocations}
+        for run_id in (item.strip() for item in run_ids):
+            run = runs.get(run_id)
+            if run is None:
+                raise PlanningError("Overhead allocation run was not found.")
+            if run.period_start < period_start or run.period_end > period_end:
+                continue
+            if run.reverses_run_id is None:
+                rates = overhead_book.allocation_rates(run_id)
+            else:
+                original_rates = overhead_book.allocation_rates(run.reverses_run_id)
+                rates = {target: {**dict(rate),
+                                  "allocated_overhead": format(-Decimal(rate["allocated_overhead"]), "f")}
+                         for target, rate in original_rates.items()}
+            for target, amount in run.allocations.items():
+                row = target_row(target)
+                row["allocated_overhead"] += Decimal(amount)
+                rate = rates[target]
+                if row["unit"] is not None and row["unit"] != rate["driver_unit"]:
+                    raise PlanningError("Overhead runs use incomparable driver units for this target.")
+                row["unit"] = rate["driver_unit"]
+                if run.reverses_run_id is None:
+                    row["units"] += Decimal(rate["driver_quantity"])
+                row["source_ids"].update(run.source_ids)
+                row["source_ids"].add(f"overhead-run:{run.run_id}")
+        summary = {}
+        for target, row in sorted(result.items()):
+            rate = (row["allocated_overhead"] / row["units"]).quantize(
+                Decimal("0.0001"), rounding=ROUND_HALF_UP) if row["units"] else Decimal("0")
+            summary[target] = {
+                "revenue": _format(row["revenue"]), "direct_cost": _format(row["direct_cost"]),
+                "allocated_overhead": _format(row["allocated_overhead"]),
+                "profit": _format(row["revenue"] - row["direct_cost"] - row["allocated_overhead"]),
+                "overhead_cost_per_unit": _format(rate), "unit": row["unit"],
+                "source_ids": tuple(sorted(row["source_ids"])),
+            }
+        return _freeze(summary)
 
     def vendor_spending_forecast(self, period_start, period_end, as_of):
         self._validate_period(period_start, period_end)

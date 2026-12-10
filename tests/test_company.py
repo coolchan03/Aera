@@ -2,6 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import sqlite3
+from datetime import date
 from decimal import Decimal
 from aera.company import (CompanyService, list_companies, validate_profile,
                           company_path, reversal_command_from_transaction)
@@ -10,6 +11,69 @@ from aera.templates import TEMPLATES
 from aera.storage import CompanyFormatError, CompanyStore
 
 class CompanyTests(unittest.TestCase):
+    def test_durable_overhead_allocation_posts_exact_company_scoped_journal(self):
+        from pathlib import Path
+        from uuid import uuid4
+        from aera.engine import NativeResult
+        from aera.models import AccountView, BookView
+        from aera.permissions import Role, UserPermissions
+        from aera.planning import (OverheadAllocationBook, SQLiteOverheadAllocationStore)
+
+        class AllocationEngine:
+            def __init__(self):
+                self.postings = []
+
+            @staticmethod
+            def make_book(company_id):
+                return BookView(company_id, "USD", 100, tuple(
+                    AccountView(account_id, company_id, "USD", 100, "EXPENSE")
+                    for account_id in ("a" * 32, "b" * 32, "c" * 32)))
+
+            def create(self, profile, _template):
+                return NativeResult(b"allocation-company", self.make_book(profile.company_id))
+
+            def inspect(self, payload, metadata):
+                return NativeResult(payload, self.make_book(metadata["company_id"]))
+
+            def post(self, payload, metadata, posting):
+                self.postings.append(posting)
+                return NativeResult(payload + posting.command_id.encode("ascii"),
+                                    self.make_book(metadata["company_id"]), uuid4().hex)
+
+        with tempfile.TemporaryDirectory() as folder:
+            engine = AllocationEngine()
+            service = CompanyService(engine)
+            path = Path(folder) / "Allocation.aera"
+            company = service.create(path, name="Allocation test")
+            company_id = company.read().metadata["company_id"]
+            book = OverheadAllocationBook(
+                store=SQLiteOverheadAllocationStore(Path(folder) / "overhead.sqlite"),
+                book_id=company_id, create=True)
+            book.define_pool("rent", "Rent", "100.00", "rent-invoice")
+            book.define_driver("rent", "labor_hours", {"job-a": "3", "job-b": "1"},
+                               "reviewed-hours")
+            book.allocate("rent", period_start=date(2026, 1, 1),
+                          period_end=date(2026, 1, 31), run_id="jan-rent",
+                          targets={"job-a": "hour", "job-b": "hour"})
+            receipt = service.post_overhead_allocation(
+                path, book, "jan-rent", pool_account_id="c" * 32,
+                target_account_ids={"job-a": "a" * 32, "job-b": "b" * 32},
+                expected_generation=0, actor="reviewer", approved=True,
+                permissions=UserPermissions("reviewer", Role.ACCOUNTANT, (company_id,)))
+            self.assertEqual(receipt.generation, 1)
+            self.assertEqual(sorted((split.account_id, split.value_minor)
+                                    for split in engine.postings[0].splits),
+                             [("a" * 32, 7500), ("b" * 32, 2500), ("c" * 32, -10000)])
+            retried = service.post_overhead_allocation(
+                path, book, "jan-rent", pool_account_id="c" * 32,
+                target_account_ids={"job-a": "a" * 32, "job-b": "b" * 32},
+                expected_generation=0, actor="reviewer", approved=True,
+                permissions=UserPermissions("reviewer", Role.ACCOUNTANT, (company_id,)))
+            self.assertEqual(retried, receipt)
+            self.assertEqual(len(engine.postings), 1)
+            self.assertEqual(book.ledger_receipts["jan-rent"]["native_transaction_id"],
+                             receipt.native_transaction_id)
+
     def test_prepaid_and_accrual_schedule_entries_post_and_tie_to_ledger(self):
         from dataclasses import asdict
         from datetime import date
