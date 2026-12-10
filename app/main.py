@@ -1966,6 +1966,8 @@ app.include_router(auth_routes.router)
 
 # Original API routes
 app.include_router(dashboard.router)
+from app.routes import closing as closing_routes  # spec 19 closing-center status draft
+app.include_router(closing_routes.router)
 app.include_router(accounts.router)
 app.include_router(classes_routes.router)
 app.include_router(jobs_routes.router)

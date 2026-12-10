@@ -320,6 +320,9 @@ _INTENTIONAL_BACKEND_ONLY: set[tuple[str, str]] = {
     # Section 17 formula check (rough draft): backend only; the report UI (Codex)
     # will call it. Remove this entry when a page posts to it.
     ("POST", "/api/reports/formulas/evaluate"),
+    # Closing-center status (spec 19, rough draft): backend only; Codex builds the
+    # closing UI. Remove this entry when a page posts to it.
+    ("POST", "/api/closing/status"),
     ("POST", "/api/auth/reset-at-computer"),
     ("GET", "/api/auth/reset-at-computer"),  # the names, asked the same way
     # A garnishment order is ended, never deleted; DELETE stays so an API
