@@ -49,3 +49,20 @@ def test_bad_values_are_refused(bad):
 def test_options_must_be_an_object():
     with pytest.raises(ValueError):
         normalize(["start_date"])
+
+
+from app.services.report_options import dimension_status, to_query  # noqa: E402
+
+
+def test_dimension_status_marks_modelled_and_missing_dimensions():
+    status = dimension_status({"customer_id": 1, "vendor_id": 2, "location_id": 3, "department_id": 4, "class_id": 5, "zzz": 6})
+    assert status == {
+        "customer_id": "column", "vendor_id": "column", "class_id": "column",
+        "location_id": "missing", "department_id": "missing",
+    }
+
+
+def test_to_query_turns_applied_options_into_endpoint_params():
+    q = to_query({"start_date": "2025-01-01", "end_date": "2025-06-30", "basis": "", "accounts": [7, 9], "hide_zero": True, "compare": None, "class_id": 4})
+    assert q == {"start_date": "2025-01-01", "end_date": "2025-06-30", "accounts": "7,9", "hide_zero": "true", "class_id": "4"}
+    assert to_query({"hide_zero": False}) == {}

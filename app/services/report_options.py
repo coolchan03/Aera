@@ -81,3 +81,47 @@ def normalize(options: dict) -> dict:
 
     planned = sorted(k for k in options if k in PLANNED)
     return {"applied": applied, "planned": planned}
+
+
+# Dimensions the ledger can already filter on, and the transaction-line
+# column each uses. Location and department have no model yet.
+DIMENSION_COLUMNS = {
+    "class_id": "class_id",
+    "job_id": "job_id",
+    "customer_id": "customer_id",
+    "vendor_id": "vendor_id",
+}
+NOT_MODELLED = {"location_id", "department_id"}
+
+
+def dimension_status(options: dict) -> dict:
+    """For each dimension the caller named: "column" (a ledger column exists,
+    a future filter can read it), "missing" (no model yet), or "unknown"."""
+    out = {}
+    for key in ("class_id", "job_id", "customer_id", "vendor_id", "location_id", "department_id"):
+        if key not in options:
+            continue
+        if key in DIMENSION_COLUMNS:
+            out[key] = "column"
+        elif key in NOT_MODELLED:
+            out[key] = "missing"
+        else:
+            out[key] = "unknown"
+    return out
+
+
+def to_query(applied: dict) -> dict:
+    """The applied options as endpoint query parameters, as the report
+    endpoints read them. Lists are comma-separated; booleans are "true"."""
+    params = {}
+    for key, value in applied.items():
+        if value is None or value == "":
+            continue
+        if key == "accounts":
+            params[key] = ",".join(str(a) for a in value)
+        elif key == "hide_zero":
+            if value:
+                params[key] = "true"
+        else:
+            params[key] = str(value)
+    return params
