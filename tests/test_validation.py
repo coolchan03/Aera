@@ -71,10 +71,13 @@ class ValidationTests(unittest.TestCase):
         self.assert_code("account.company", snapshot=book(accounts=(foreign, book().accounts[1])))
         self.assert_code("entry.company", command(company_id=OTHER))
 
-    def test_nonpostable_accounts_rejected(self):
+    def test_receivable_and_payable_are_postable_but_other_control_accounts_are_not(self):
+        for account_type in ("RECEIVABLE", "PAYABLE"):
+            account = replace(book().accounts[0], account_type=account_type)
+            validated = validate_posting(command(), book(accounts=(account, book().accounts[1])))
+            self.assertEqual(validated.splits[0].account_id, CASH)
         for field in ({"placeholder": True}, {"inactive": True}, {"account_type": "ROOT"},
-                      {"account_type": "STOCK"}, {"account_type": "RECEIVABLE"},
-                      {"account_type": "PAYABLE"}, {"account_type": "TRADING"}):
+                      {"account_type": "STOCK"}, {"account_type": "TRADING"}):
             with self.subTest(field=field):
                 account = replace(book().accounts[0], **field)
                 self.assert_code("account.nonpostable",

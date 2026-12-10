@@ -8,7 +8,7 @@ from .models import (AccountView, BookView, PostingCommand, SplitInput,
 
 MAX_NATIVE_NUMERATOR = (1 << 63) - 1
 POSTABLE_TYPES = frozenset({"BANK", "CASH", "ASSET", "LIABILITY", "CREDIT",
-                            "EQUITY", "INCOME", "EXPENSE"})
+                            "EQUITY", "INCOME", "EXPENSE", "RECEIVABLE", "PAYABLE"})
 AMOUNT = re.compile(r"(-?)([0-9]{1,19})(?:\.([0-9]{1,18}))?\Z")
 ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 

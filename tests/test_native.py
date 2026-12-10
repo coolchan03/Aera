@@ -176,6 +176,77 @@ class NativeIntegrationTests(unittest.TestCase):
             self.assertTrue(source_ids <= transaction_ids)
             self.assertEqual(len(reopened_inbox.reversal_receipts), 2)
 
+    def test_customer_vendor_documents_and_settlements_match_native_ledger(self):
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        from aera.permissions import Role, UserPermissions
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-ar-ap-", dir=runtime) as folder:
+            root = Path(folder)
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), root / "stage")
+            service = CompanyService(engine)
+            company = root / "ar-ap.aera"
+            service.create(company, name="Synthetic AR AP lifecycle")
+            initial, native = service.inspect(company)
+            bank = next(a for a in native.book.accounts if a.account_type == "BANK" and not a.placeholder)
+            income = next(a for a in native.book.accounts if a.account_type == "INCOME" and not a.placeholder)
+            expense = next(a for a in native.book.accounts if a.account_type == "EXPENSE" and not a.placeholder)
+            receivable = next(a for a in native.book.accounts if a.account_type == "RECEIVABLE" and not a.placeholder)
+            payable = next(a for a in native.book.accounts if a.account_type == "PAYABLE" and not a.placeholder)
+            ar_store = SQLiteArApStore(root / "subledger.sqlite")
+            ar = ArApBook(store=ar_store, create=True)
+            from aera.sales_tax import SalesTaxBook
+            tax = SalesTaxBook()
+            tax.add_rule("TX", "zero", "0", date(2026, 1, 1), "native-ar-tax-rule")
+            tax.add_tax_code("zero-sales", "TX", "sales", taxable=True,
+                             effective_on=date(2026, 1, 1), source_id="native-ar-tax-code")
+            tax.assign_item_tax_code("item-1", "zero-sales", date(2026, 1, 1),
+                                     source_id="native-ar-tax-assignment")
+            ar.create_taxed_invoice("INV-NATIVE", "customer-1", date(2026, 12, 1),
+                "2026-12", tax, ({"item_id": "item-1", "description": "Synthetic service",
+                "quantity": "1", "unit_price": "100.00", "source_id": "invoice-line"},),
+                source_id="invoice-source")
+            ar.create_document("bill", "BILL-NATIVE", "vendor-1", "50.00", source_id="bill-source")
+            company_id = initial.metadata["company_id"]
+            bookkeeper = UserPermissions("bookkeeper", Role.BOOKKEEPER, (company_id,))
+            accountant = UserPermissions("accountant", Role.ACCOUNTANT, (company_id,))
+            service.request_ap_approval(company, ar, "BILL-NATIVE", permissions=bookkeeper,
+                                        source_id="bill-submit", submitted_on=date(2026, 12, 1))
+            service.approve_ap_document(company, ar, "BILL-NATIVE", permissions=accountant,
+                                        source_id="bill-approve")
+            invoice = service.post_invoice(company, ar, "INV-NATIVE", command_id=str(uuid4()),
+                posted_on="2026-12-01", receivables_account_id=receivable.account_id,
+                revenue_account_ids={"item-1": income.account_id}, expected_generation=0,
+                actor="synthetic-poster", approved=True)
+            bill = service.post_bill(company, ar, "BILL-NATIVE", command_id=str(uuid4()),
+                posted_on="2026-12-01", payables_account_id=payable.account_id,
+                expense_account_id=expense.account_id, expected_generation=1,
+                actor="accountant", approved=True, permissions=accountant)
+            ar.record_customer_payment("cust-payment", "customer-1", "40.00",
+                ({"document_id": "INV-NATIVE", "amount": "40.00"},), fee="1.25")
+            cash_receipt = service.post_customer_payment(company, ar, "cust-payment",
+                command_id=str(uuid4()), posted_on="2026-12-02", bank_account_id=bank.account_id,
+                receivables_account_id=receivable.account_id, fee_expense_account_id=expense.account_id,
+                expected_generation=2, actor="synthetic-poster", approved=True)
+            ar.receive_payment("BILL-NATIVE", "20.00", "vendor-payment", fee="1.00")
+            vendor_payment = service.post_vendor_payment(company, ar, "BILL-NATIVE", "vendor-payment",
+                command_id=str(uuid4()), posted_on="2026-12-03", bank_account_id=bank.account_id,
+                payables_account_id=payable.account_id, fee_expense_account_id=expense.account_id,
+                expected_generation=3, actor="synthetic-poster", approved=True)
+            final, reopened = service.inspect(company)
+            subledger = ArApBook.open(ar_store)
+            self.assertEqual((invoice.generation, bill.generation, cash_receipt.generation,
+                              vendor_payment.generation), (1, 2, 3, 4))
+            self.assertEqual(final.generation, 4)
+            self.assertEqual(subledger.document_snapshot("INV-NATIVE").balance, "60.00")
+            self.assertEqual(subledger.document_snapshot("BILL-NATIVE").balance, "30.00")
+            self.assertEqual(len(subledger.ledger_receipts), 4)
+            expected = {bank.account_id: 1775, receivable.account_id: 6000,
+                        payable.account_id: -3000, income.account_id: -10000,
+                        expense.account_id: 5225}
+            for account_id, cents in expected.items():
+                balance = reopened.details["balances"][account_id]
+                self.assertEqual(balance["num"] * 100, cents * balance["denom"], account_id)
+            self.assertEqual(len(reopened.details["transactions"]), 4)
     def test_incomplete_draft_survives_forced_exit_without_changing_native_balances(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         with tempfile.TemporaryDirectory(prefix="native-draft-recovery-", dir=runtime) as folder:

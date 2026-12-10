@@ -1381,6 +1381,8 @@ class ArApBook:
             accounts.add(fee_account)
         if len(accounts) != (3 if fee > 0 else 2):
             raise DocumentError("Bank, payable, and fee-expense accounts must be distinct.")
+        # The vendor payment reduces AP by the settlement amount; processor
+        # fees are an additional expense and cash outflow.
         splits = [SplitInput(bank, format(-(amount + fee), ".2f"),
                              f"Vendor payment {source_key} cash including fee"),
                   SplitInput(payable, format(amount, ".2f"),
