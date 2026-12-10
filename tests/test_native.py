@@ -4,14 +4,84 @@ from pathlib import Path
 import tempfile
 import unittest
 from uuid import UUID, uuid4
-from aera.company import CompanyService
+from aera.company import CompanyService, list_companies
 from aera.engine import GnuCashEngine
 from aera.models import PostingCommand, SplitInput
 from aera.storage import CompanyStore
+from aera.templates import TEMPLATES
 
 @unittest.skipUnless(os.environ.get("AERA_RUN_NATIVE") == "1",
     "Native GnuCash build/capability gate is not enabled; this is not a passed integration test.")
 class NativeIntegrationTests(unittest.TestCase):
+    def test_each_starter_chart_creates_without_opening_entries_or_balances(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        expected_codes = {
+            "business": ("1000", "1010", "1020", "1100", "1200", "2000", "2010",
+                         "2100", "2200", "3000", "3100", "3200", "4000", "4100",
+                         "4200", "5000", "5100", "5200"),
+            "hoa": ("1000", "1010", "1020", "1030", "1100", "1200", "2000", "2010",
+                    "2100", "2200", "3000", "3100", "3200", "4000", "4100", "4200",
+                    "5000", "5100", "5200"),
+            "nonprofit": ("1000", "1010", "1020", "1100", "1200", "2000", "2010",
+                          "2100", "2200", "3000", "3100", "3200", "4000", "4100",
+                          "4200", "5000", "5100", "5200"),
+            "government": ("1000", "1010", "1020", "1100", "1200", "2000", "2010",
+                           "2100", "2200", "3000", "3100", "3200", "4000", "4100",
+                           "4200", "5000", "5100", "5200"),
+        }
+        with tempfile.TemporaryDirectory(prefix="native-charts-", dir=runtime) as folder:
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage")
+            service = CompanyService(engine)
+            for template, codes in expected_codes.items():
+                with self.subTest(template=template):
+                    self.assertIn(template, TEMPLATES)
+                    path = Path(folder) / f"{template}.aera"
+                    service.create(path, name=f"Synthetic {template}", template=template)
+                    snapshot = CompanyStore(path).read()
+                    result = engine.inspect(snapshot.native_payload, snapshot.metadata)
+                    self.assertEqual(snapshot.generation, 0)
+                    self.assertEqual(tuple(result.details["transactions"]), ())
+                    account_codes = tuple(sorted(item["code"] for item in result.details["accounts"]
+                                                 if item["code"]))
+                    self.assertEqual(account_codes, tuple(sorted(codes)))
+                    for account_id, balance in result.details["balances"].items():
+                        self.assertEqual(balance["num"], 0, account_id)
+
+    def test_two_companies_keep_ids_through_open_and_rename(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-company-pair-", dir=runtime) as folder:
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage")
+            service = CompanyService(engine)
+            first_path, second_path = Path(folder) / "first.aera", Path(folder) / "second.aera"
+            first_store = service.create(first_path, name="First synthetic company")
+            second_store = service.create(second_path, name="Second synthetic company", template="hoa")
+            first_id = first_store.read().metadata["company_id"]
+            second_id = second_store.read().metadata["company_id"]
+            self.assertNotEqual(first_id, second_id)
+
+            # Opening/selecting is path-based; each native book must report its
+            # own stable identity when reopened through a fresh worker.
+            first_snapshot, first_native = service.inspect(first_path)
+            second_snapshot, second_native = service.inspect(second_path)
+            self.assertEqual(first_snapshot.metadata["company_id"], first_id)
+            self.assertEqual(second_snapshot.metadata["company_id"], second_id)
+            self.assertEqual(first_native.book.company_id, first_id)
+            self.assertEqual(second_native.book.company_id, second_id)
+
+            service.rename(first_path, "First renamed company", actor="synthetic-test",
+                           expected_generation=0)
+            renamed, reopened = service.inspect(first_path)
+            still_second, second_reopened = service.inspect(second_path)
+            self.assertEqual(renamed.metadata["company_id"], first_id)
+            self.assertEqual(renamed.metadata["name"], "First renamed company")
+            self.assertEqual(reopened.book.company_id, first_id)
+            self.assertEqual(still_second.metadata["company_id"], second_id)
+            self.assertEqual(second_reopened.book.company_id, second_id)
+            listed = {Path(item["path"]).name: item for item in list_companies(folder)}
+            self.assertEqual(listed["first.aera"]["metadata"]["company_id"], first_id)
+            self.assertEqual(listed["first.aera"]["metadata"]["name"], "First renamed company")
+            self.assertEqual(listed["second.aera"]["metadata"]["company_id"], second_id)
+
     def test_create_post_save_reopen_and_invalid_post_preserve_native_book(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         with tempfile.TemporaryDirectory(prefix="native-company-", dir=runtime) as folder:
