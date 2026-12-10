@@ -224,6 +224,73 @@ class NativeReportTests(unittest.TestCase):
                              {"insurance": "13.33", "supplies": "6.67"})
             self.assertEqual(december.income_summary, {})
 
+    def test_cash_basis_recognizes_refund_on_refund_date_from_posted_credit_memo(self):
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        from aera.models import PostingCommand, SplitInput
+        from aera.storage import Receipt
+
+        with TemporaryDirectory() as folder:
+            ar = ArApBook(store=SQLiteArApStore(f"{folder}/refund-ar.sqlite"), create=True)
+            ar.create_document("credit", "CM-1", "customer-1", "30.00")
+            ar.apply_refund("CM-1", "10.00", "refund-1", fee="1.00")
+            self.snapshot.metadata = {"company_id": "company-1", "currency": "USD"}
+            with self.assertRaisesRegex(ValueError, "refunds lack ledger recognition"):
+                build_native_report(
+                    self.snapshot, self.native, "income_summary", date(2026, 12, 1),
+                    date(2026, 12, 31), "cash", ar_ap_book=ar)
+            credit = PostingCommand(
+                "credit-command", "company-1", "2026-12-01", "USD", "credit memo",
+                (SplitInput("ar", "-30.00", "credit AR"),
+                 SplitInput("returns", "30.00", "sales returns")))
+            refund = PostingCommand(
+                "refund-command", "company-1", "2026-12-10", "USD", "refund",
+                (SplitInput("ar", "10.00", "credit balance"),
+                 SplitInput("cash", "-11.00", "refund cash"),
+                 SplitInput("fee", "1.00", "refund fee")))
+            for event_id, command, kind, txn_id, generation, document_id, payment_id in (
+                    ("credit:CM-1", credit, "credit", "credit-tx", 1, "CM-1", None),
+                    ("customer-refund:refund-1", refund, "customer_refund", "refund-tx", 2,
+                     "CM-1", "refund-1")):
+                request_hash = str(generation) * 64
+                ar.begin_ledger_posting(event_id, command, request_hash, event_type=kind,
+                                        document_id=document_id, payment_id=payment_id)
+                receipt = Receipt(command.command_id, generation, "c" * 64, txn_id)
+                ar.record_ledger_receipt(
+                    event_id, command, receipt, request_hash=request_hash, event_type=kind,
+                    document_id=document_id, payment_id=payment_id)
+
+            self.native.details["accounts"].extend([
+                {"id": "ar", "type": "RECEIVABLE"},
+                {"id": "returns", "type": "INCOME"},
+                {"id": "fee", "type": "EXPENSE"},
+            ])
+            self.native.details["transactions"] = [
+                {"id": "credit-tx", "posted_on": "2026-12-01", "currency": "USD",
+                 "splits": [
+                     {"id": "credit-ar", "account_id": "ar", "memo": "credit AR",
+                      "value": {"num": -3000, "denom": 100}},
+                     {"id": "credit-returns", "account_id": "returns", "memo": "sales returns",
+                      "value": {"num": 3000, "denom": 100}},
+                 ]},
+                {"id": "refund-tx", "posted_on": "2026-12-10", "currency": "USD",
+                 "splits": [
+                     {"id": "refund-ar", "account_id": "ar", "memo": "credit balance",
+                      "value": {"num": 1000, "denom": 100}},
+                     {"id": "refund-cash", "account_id": "cash", "memo": "refund cash",
+                      "value": {"num": -1100, "denom": 100}},
+                     {"id": "refund-fee", "account_id": "fee", "memo": "refund fee",
+                      "value": {"num": 100, "denom": 100}},
+                 ]},
+            ]
+            report = build_native_report(
+                self.snapshot, self.native, "income_summary", date(2026, 12, 1),
+                date(2026, 12, 31), "cash", ar_ap_book=ar)
+            self.assertEqual(report.income_summary, {"fee": "1.00", "returns": "10.00"})
+            self.assertEqual(report.trial_balance,
+                             {"ar": "0.00", "cash": "-11.00", "fee": "1.00",
+                              "returns": "10.00"})
+
     @staticmethod
     def _empty_durable_ar_ap(folder):
         from aera.ar_ap import ArApBook, SQLiteArApStore

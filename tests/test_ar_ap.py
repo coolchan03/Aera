@@ -691,10 +691,26 @@ class ArApTests(unittest.TestCase):
 
     def test_refund_retains_typed_settlement_lineage(self):
         book = ArApBook()
-        document = book.add_document("invoice", "INV-REFUND", "customer-1", "100.00")
-        book.apply_refund("INV-REFUND", "15.00", "refund-source")
+        document = book.add_document("credit", "CM-REFUND", "customer-1", "100.00")
+        book.apply_refund("CM-REFUND", "15.00", "refund-source")
         self.assertEqual(document.balance, "85.00")
         self.assertEqual(book.settlements[0]["type"], "refund")
+
+    def test_credit_memo_posting_debits_returns_and_credits_receivables(self):
+        book = ArApBook()
+        book.add_document("credit", "CM-POST", "customer-1", "18.25")
+        command = book.credit_posting_command(
+            "CM-POST", command_id="credit-command", company_id="company-1",
+            posted_on="2026-12-10", currency="USD", receivables_account_id="ar",
+            returns_account_id="returns")
+        self.assertEqual([(split.account_id, split.value) for split in command.splits],
+                         [("ar", "-18.25"), ("returns", "18.25")])
+
+    def test_refund_must_settle_a_credit_memo(self):
+        book = ArApBook()
+        book.add_document("invoice", "INV-REFUND-INVALID", "customer-1", "100.00")
+        with self.assertRaises(DocumentError):
+            book.apply_refund("INV-REFUND-INVALID", "15.00", "refund-source")
 
     def test_deposit_retains_typed_settlement_lineage(self):
         book = ArApBook()
@@ -817,7 +833,8 @@ class ArApTests(unittest.TestCase):
     def test_settlement_history_unifies_settlement_and_reversal_lineage(self):
         book = ArApBook()
         book.add_document("invoice", "INV-HISTORY", "customer-1", "100.00")
-        book.apply_refund("INV-HISTORY", "10.00", "refund-source", fee="1.00")
+        book.create_document("credit", "CM-HISTORY", "customer-1", "10.00")
+        book.apply_refund("CM-HISTORY", "10.00", "refund-source", fee="1.00")
         book.reverse_settlement("refund-source", "refund-reversal")
         self.assertEqual([event["action"] for event in book.settlement_history],
                          ["settled", "reversed"])
@@ -851,13 +868,15 @@ class ArApTests(unittest.TestCase):
     def test_settlement_batch_supports_typed_fees(self):
         book = ArApBook()
         book.add_document("invoice", "INV-BATCH-TYPES", "customer-1", "100.00")
+        book.add_document("credit", "CM-BATCH-TYPES", "customer-1", "30.00")
         book.apply_settlements((
             {"document_id": "INV-BATCH-TYPES", "amount": "20.00", "source_id": "deposit-1",
              "type": "deposit"},
-            {"document_id": "INV-BATCH-TYPES", "amount": "30.00", "source_id": "refund-1",
+            {"document_id": "CM-BATCH-TYPES", "amount": "30.00", "source_id": "refund-1",
              "type": "refund", "fee": "1.25"},
         ))
-        self.assertEqual(book.document_snapshot("INV-BATCH-TYPES").balance, "50.00")
+        self.assertEqual(book.document_snapshot("INV-BATCH-TYPES").balance, "80.00")
+        self.assertEqual(book.document_snapshot("CM-BATCH-TYPES").balance, "0.00")
         self.assertEqual(tuple(item["type"] for item in book.settlements), ("deposit", "refund"))
         self.assertEqual(book.settlements[1]["fee"], "1.25")
 

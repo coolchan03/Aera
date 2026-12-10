@@ -541,6 +541,83 @@ class CompanyService:
             payment_id=payment_id)
         return receipt
 
+    def post_credit_memo(self, path, ar_book, credit_id, *, command_id, posted_on,
+                         receivables_account_id, returns_account_id,
+                         expected_generation, actor, approved=False,
+                         encryption_password=None, permissions=None):
+        """Post a customer credit memo to receivables and sales returns."""
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook) or not ar_book.is_durable:
+            raise ValueError("Customer credit memo posting requires durable AR/AP records.")
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        account_types = {account.account_id: account.account_type for account in native.book.accounts}
+        if (account_types.get(receivables_account_id) != "RECEIVABLE" or
+                account_types.get(returns_account_id) != "INCOME"):
+            raise ValueError("Credit memos require a native receivables account and sales-returns income account.")
+        command = ar_book.credit_posting_command(
+            credit_id, command_id=command_id, company_id=snapshot.metadata["company_id"],
+            posted_on=posted_on, currency=snapshot.metadata["currency"],
+            receivables_account_id=receivables_account_id,
+            returns_account_id=returns_account_id)
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
+        self._bind_ar_ap_posting(
+            ar_book, f"credit:{credit_id}", command, validated, event_type="credit",
+            expected_generation=expected_generation, actor=actor, approved=approved,
+            permissions=permissions, document_id=credit_id)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        ar_book.record_ledger_receipt(
+            f"credit:{credit_id}", command, receipt, request_hash=validated.request_hash,
+            event_type="credit", document_id=credit_id)
+        return receipt
+
+    def post_customer_refund(self, path, ar_book, refund_source_id, *, command_id, posted_on,
+                             bank_account_id, receivables_account_id,
+                             fee_expense_account_id=None, expected_generation, actor,
+                             approved=False, encryption_password=None, permissions=None):
+        """Pay a saved customer credit memo through the native journal boundary."""
+        from .ar_ap import ArApBook
+        if not isinstance(ar_book, ArApBook) or not ar_book.is_durable:
+            raise ValueError("Customer refund posting requires durable AR/AP records.")
+        source = refund_source_id.strip() if isinstance(refund_source_id, str) else ""
+        settlement = next((item for item in ar_book.settlements
+                           if item.get("source_id") == source and item.get("type") == "refund"), None)
+        if settlement is None:
+            raise ValueError("A saved customer refund settlement is required.")
+        credit = ar_book.document_snapshot(settlement["document_id"])
+        if credit.kind != "credit":
+            raise ValueError("Customer refunds must settle a customer credit memo.")
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        account_types = {account.account_id: account.account_type for account in native.book.accounts}
+        if (account_types.get(bank_account_id) not in {"BANK", "CASH"} or
+                account_types.get(receivables_account_id) != "RECEIVABLE" or
+                (fee_expense_account_id is not None and
+                 account_types.get(fee_expense_account_id) != "EXPENSE")):
+            raise ValueError("Customer refunds require native bank, receivables and optional fee accounts.")
+        command = ar_book.refund_posting_command(
+            source, command_id=command_id, company_id=snapshot.metadata["company_id"],
+            posted_on=posted_on, currency=snapshot.metadata["currency"],
+            bank_account_id=bank_account_id, receivables_account_id=receivables_account_id,
+            fee_expense_account_id=fee_expense_account_id)
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
+        event_id = f"customer-refund:{source}"
+        self._bind_ar_ap_posting(
+            ar_book, event_id, command, validated, event_type="customer_refund",
+            expected_generation=expected_generation, actor=actor, approved=approved,
+            permissions=permissions, document_id=credit.document_id, payment_id=source)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        ar_book.record_ledger_receipt(
+            event_id, command, receipt, request_hash=validated.request_hash,
+            event_type="customer_refund", document_id=credit.document_id, payment_id=source)
+        return receipt
+
     def post_customer_payment_reversal(
             self, path, ar_book, payment_id, reversal_source_id, *, posted_on,
             expected_generation, actor, approved=False, reconciliation_books=(),

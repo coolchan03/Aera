@@ -132,14 +132,16 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                     transaction_id in receipt_transactions):
                 raise ValueError("AR/AP posting receipt identity does not match the company snapshot.")
             receipt_transactions[transaction_id] = receipt
-            if receipt.get("event_type") in {"invoice", "bill"}:
+            if receipt.get("event_type") in {"invoice", "bill", "credit"}:
                 document_transaction_ids.add(transaction_id)
         posted_payment_reversals = {
             (item.get("payment_id"), item.get("reversal_source_id"))
             for item in ar_ap_book.ledger_receipts
             if item.get("event_type") == "customer_payment_reversal"}
+        posted_refunds = {item.get("payment_id") for item in ar_ap_book.ledger_receipts
+                          if item.get("event_type") == "customer_refund"}
         for item in ar_ap_book.settlement_history:
-            if item.get("type") == "refund":
+            if item.get("type") == "refund" and item.get("source_id") not in posted_refunds:
                 raise ValueError("Cash reports are unavailable while refunds lack ledger recognition.")
             if item.get("action") == "reversed" and (
                     item.get("customer_payment_id"),

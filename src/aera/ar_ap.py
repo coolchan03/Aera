@@ -308,6 +308,31 @@ class ArApBook:
                                     for item in value.get("splits", ()))
                     if actual != expected:
                         raise ValueError
+                elif value.get("event_type") == "credit":
+                    document = self._documents.get(value.get("document_id"))
+                    if (document is None or document.kind != "credit" or
+                            intent.get("document_id") != document.document_id or
+                            value.get("event_id") != f"credit:{document.document_id}"):
+                        raise ValueError
+                elif value.get("event_type") == "customer_refund":
+                    payment_id = value.get("payment_id")
+                    settlement = next((row for row in self._payments if row[1] == payment_id), None)
+                    document = self._documents.get(settlement[0]) if settlement else None
+                    credit_receipt = (self._ledger_receipts.get(f"credit:{document.document_id}")
+                                      if document is not None else None)
+                    credit_intent = (self._posting_intents.get(credit_receipt.get("event_id"))
+                                     if credit_receipt is not None else None)
+                    if (not isinstance(payment_id, str) or not payment_id or settlement is None or
+                            self._settlement_types.get(payment_id) != "refund" or
+                            document is None or document.kind != "credit" or
+                            credit_receipt is None or credit_intent is None or
+                            credit_intent.get("company_id") != intent.get("company_id") or
+                            credit_receipt.get("currency") != value.get("currency") or
+                            intent.get("payment_id") != payment_id or
+                            intent.get("document_id") != document.document_id or
+                            value.get("document_id") != document.document_id or
+                            value.get("event_id") != f"customer-refund:{payment_id}"):
+                        raise ValueError
                 elif "reversal_source_id" in value or "reversal_source_id" in intent:
                     raise ValueError
                 if "splits" in value:
@@ -396,7 +421,7 @@ class ArApBook:
                         source for _, source, _ in self._payments}:
                     raise ValueError
                 if document.lines:
-                    if (document.kind not in {"invoice", "bill", "purchase_order"} or
+                    if (document.kind not in {"invoice", "bill", "credit", "purchase_order"} or
                             sum((Decimal(line["subtotal"]) for line in document.lines), Decimal("0")) !=
                             Decimal(document.subtotal) or
                             sum((Decimal(line["tax"]) for line in document.lines), Decimal("0")) !=
@@ -646,6 +671,22 @@ class ArApBook:
             raise DocumentError("Customer payment reversal must exactly invert its original ledger splits.")
         return allocations
 
+    def _customer_refund_document(self, payment_id, document_id, command):
+        settlement = next((row for row in self._payments if row[1] == payment_id), None)
+        document = self._documents.get(document_id)
+        if (settlement is None or settlement[0] != document_id or
+                self._settlement_types.get(payment_id) != "refund" or
+                document is None or document.kind != "credit"):
+            raise DocumentError("Customer refund must reference a saved settlement on a credit memo.")
+        credit_receipt = self._ledger_receipts.get(f"credit:{document_id}")
+        if credit_receipt is None or credit_receipt.get("event_type") != "credit":
+            raise DocumentError("Customer refunds require a previously posted credit memo.")
+        credit_intent = self._posting_intents.get(credit_receipt["event_id"])
+        if (credit_intent is None or credit_intent.get("company_id") != command.company_id or
+                credit_receipt.get("currency") != command.currency):
+            raise DocumentError("Customer refund and credit memo must match company and currency.")
+        return document
+
     def record_ledger_receipt(self, event_id, command, receipt, *, request_hash,
                               event_type, document_id=None, payment_id=None,
                               reversal_source_id=None):
@@ -659,24 +700,38 @@ class ArApBook:
                 type(receipt.generation) is not int or receipt.generation < 1 or
                 command.command_id != receipt.command_id or
                 not isinstance(event_type, str) or event_type not in {
-                    "invoice", "bill", "customer_payment", "vendor_payment",
-                    "customer_payment_reversal"}):
+                    "invoice", "bill", "credit", "customer_payment", "customer_refund",
+                    "vendor_payment", "customer_payment_reversal"}):
             raise DocumentError("A matching, successful ledger posting receipt is required.")
         event_key = event_id.strip()
         intent = self._posting_intents.get(event_key)
-        if intent is None or (intent["command_id"], intent["request_hash"]) != (
-                command.command_id, request_hash):
+        if (intent is None or
+                (intent["command_id"], intent["request_hash"]) !=
+                (command.command_id, request_hash) or
+                intent.get("event_type") != event_type or
+                intent.get("document_id") != document_id or
+                intent.get("payment_id") != payment_id or
+                (event_type == "customer_payment_reversal" and
+                 (not isinstance(reversal_source_id, str) or
+                  intent.get("reversal_source_id") != reversal_source_id.strip())) or
+                (event_type != "customer_payment_reversal" and
+                 "reversal_source_id" in intent)):
             raise DocumentError("Native ledger receipt has no matching durable posting intent.")
         if event_type in {"invoice", "bill"}:
             expected_kind = event_type
             if document_id not in self._documents or self._documents[document_id].kind != expected_kind:
                 raise DocumentError(f"Ledger {event_type} receipt must reference a saved {event_type}.")
+        elif event_type == "credit":
+            if document_id not in self._documents or self._documents[document_id].kind != "credit":
+                raise DocumentError("Ledger credit receipt must reference a saved customer credit memo.")
         elif event_type == "customer_payment" and payment_id not in self._payment_allocations:
             raise DocumentError("Ledger payment receipt must reference a saved customer payment.")
         elif event_type == "vendor_payment" and not any(
                 source == payment_id and self._settlement_types.get(source) in {"payment", "deposit"}
                 for _, source, _ in self._payments):
             raise DocumentError("Ledger payment receipt must reference a saved vendor settlement.")
+        elif event_type == "customer_refund":
+            self._customer_refund_document(payment_id, document_id, command)
         elif event_type == "customer_payment_reversal":
             if not isinstance(reversal_source_id, str) or not reversal_source_id.strip():
                 raise DocumentError("Customer payment reversal source ID is required.")
@@ -713,20 +768,25 @@ class ArApBook:
                 not isinstance(command, PostingCommand) or
                 not isinstance(request_hash, str) or len(request_hash) != 64 or
                 any(character not in "0123456789abcdef" for character in request_hash) or
-                event_type not in {"invoice", "bill", "customer_payment", "vendor_payment",
-                                   "customer_payment_reversal"}):
+                event_type not in {"invoice", "bill", "credit", "customer_payment",
+                                   "customer_refund", "vendor_payment", "customer_payment_reversal"}):
             raise DocumentError("A valid business event and canonical posting request are required.")
         event_key = event_id.strip()
         if event_type in {"invoice", "bill"}:
             document = self._documents.get(document_id)
             if document is None or document.kind != event_type:
                 raise DocumentError(f"Posting intent must reference a saved {event_type}.")
+        elif event_type == "credit":
+            if document_id not in self._documents or self._documents[document_id].kind != "credit":
+                raise DocumentError("Posting intent must reference a saved customer credit memo.")
         elif event_type == "customer_payment" and payment_id not in self._payment_allocations:
             raise DocumentError("Posting intent must reference a saved customer payment.")
         elif event_type == "vendor_payment" and not any(
                 source == payment_id and self._settlement_types.get(source) in {"payment", "deposit"}
                 for _, source, _ in self._payments):
             raise DocumentError("Posting intent must reference a saved vendor settlement.")
+        elif event_type == "customer_refund":
+            self._customer_refund_document(payment_id, document_id, command)
         elif event_type == "customer_payment_reversal":
             if not isinstance(reversal_source_id, str) or not reversal_source_id.strip():
                 raise DocumentError("Customer payment reversal source ID is required.")
@@ -797,17 +857,20 @@ class ArApBook:
         """
         payment_receipts = {record.get("payment_id"): record
                             for record in self._ledger_receipts.values()
-                            if record.get("event_type") in {"customer_payment", "vendor_payment"}}
+                            if record.get("event_type") in {"customer_payment", "customer_refund",
+                                                             "vendor_payment"}}
         reversal_receipts = tuple(record for record in self._ledger_receipts.values()
                                   if record.get("event_type") == "customer_payment_reversal")
         document_receipts = {record.get("document_id"): record
                              for record in self._ledger_receipts.values()
-                             if record.get("event_type") in {"invoice", "bill"}}
+                             if record.get("event_type") in {"invoice", "bill", "credit"}}
         intents = self._posting_intents
         results = []
         cumulative_principal = {}
         cumulative_split_values = {}
         allocations_by_payment = {}
+        refunded_credit_amounts = {}
+        refunded_credit_splits = {}
 
         def allocated_document_splits(document_id, allocation, document, posting):
             original = Decimal(document.original_amount)
@@ -870,6 +933,52 @@ class ArApBook:
                     "fee": payment["receipt"]["fee"],
                     "payment_posting": payment_posting,
                     "allocations": allocations,
+                })
+            elif payment_posting["event_type"] == "customer_refund":
+                settlements = [item for item in self._payments if item[1] == payment_id]
+                if len(settlements) != 1:
+                    raise DocumentError("Customer refund lacks one unambiguous credit settlement.")
+                document_id, _, amount = settlements[0]
+                credit = self._documents.get(document_id)
+                credit_posting = document_receipts.get(document_id)
+                if (credit is None or credit.kind != "credit" or credit_posting is None or
+                        credit_posting.get("event_type") != "credit"):
+                    raise DocumentError("Cash-basis refund lacks its posted credit memo source.")
+                credit_intent = intents[credit_posting["event_id"]]
+                refund_intent = intents[payment_posting["event_id"]]
+                if (credit_intent.get("company_id") != refund_intent.get("company_id") or
+                        credit_intent.get("currency") != refund_intent.get("currency")):
+                    raise DocumentError("Credit memo and refund postings have mixed company or currency.")
+                cumulative = refunded_credit_amounts.get(document_id, Decimal("0")) + Decimal(amount)
+                original_amount = Decimal(credit.original_amount)
+                if original_amount <= 0 or cumulative > original_amount:
+                    raise DocumentError("Refund allocations exceed the posted credit memo amount.")
+                cash_recognition = []
+                for index, split in enumerate(credit_posting["splits"]):
+                    value = Decimal(split["value"])
+                    if value == 0:
+                        continue
+                    key = (document_id, index)
+                    target = (value * cumulative / original_amount).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    previous = refunded_credit_splits.get(key, Decimal("0"))
+                    allocated = target - previous
+                    refunded_credit_splits[key] = target
+                    if allocated:
+                        cash_recognition.append({
+                            "account_id": split["account_id"], "value": _format(allocated),
+                            "memo": split["memo"],
+                            "source_id": f"{credit_posting['native_transaction_id']}:split:{index}",
+                        })
+                refunded_credit_amounts[document_id] = cumulative
+                results.append({
+                    "side": "customer_refund", "payment_id": payment_id,
+                    "document_id": document_id, "amount": amount,
+                    "fee": _format(self._fees.get(payment_id, Decimal("0"))),
+                    "document_original_amount": credit.original_amount,
+                    "document_posting": credit_posting,
+                    "payment_posting": payment_posting,
+                    "cash_recognition_splits": cash_recognition,
                 })
             else:
                 settlements = [item for item in self._payments if item[1] == payment_id]
@@ -1577,6 +1686,70 @@ class ArApBook:
         return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
                               currency.strip(), f"Invoice {document.document_id}", tuple(splits))
 
+    def credit_posting_command(self, credit_id, *, command_id, company_id, posted_on,
+                               currency, receivables_account_id, returns_account_id):
+        """Build a balanced sales-return credit memo journal."""
+        key = credit_id.strip() if isinstance(credit_id, str) else ""
+        document = self._documents.get(key)
+        if document is None or document.kind != "credit" or not document.posting_required:
+            raise DocumentError("A saved customer credit memo is required for journal preparation.")
+        required = (command_id, company_id, posted_on, currency,
+                    receivables_account_id, returns_account_id)
+        if any(not isinstance(value, str) or not value.strip() for value in required):
+            raise DocumentError("Command, company, date, currency and credit memo accounts are required.")
+        try:
+            if date.fromisoformat(posted_on).isoformat() != posted_on:
+                raise ValueError
+        except ValueError as error:
+            raise DocumentError("Posting date must use canonical YYYY-MM-DD format.") from error
+        receivables, returns = receivables_account_id.strip(), returns_account_id.strip()
+        if receivables == returns:
+            raise DocumentError("Receivables and sales-return accounts must be distinct.")
+        amount = Decimal(document.original_amount)
+        splits = (SplitInput(receivables, format(-amount, ".2f"),
+                             f"Credit memo {key} receivables"),
+                  SplitInput(returns, format(amount, ".2f"),
+                             f"Credit memo {key} sales returns"))
+        return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
+                              currency.strip(), f"Credit memo {key}", splits)
+
+    def refund_posting_command(self, refund_source_id, *, command_id, company_id, posted_on,
+                               currency, bank_account_id, receivables_account_id,
+                               fee_expense_account_id=None):
+        """Build a balanced cash payout against an issued customer credit memo."""
+        source = refund_source_id.strip() if isinstance(refund_source_id, str) else ""
+        settlement = next((row for row in self._payments if row[1] == source), None)
+        if (settlement is None or self._settlement_types.get(source) != "refund" or
+                self._documents[settlement[0]].kind != "credit"):
+            raise DocumentError("A refund applied to a customer credit memo is required.")
+        if any(not isinstance(value, str) or not value.strip() for value in
+               (command_id, company_id, posted_on, currency, bank_account_id,
+                receivables_account_id)):
+            raise DocumentError("Command, company, date, currency, bank and receivables account are required.")
+        try:
+            if date.fromisoformat(posted_on).isoformat() != posted_on:
+                raise ValueError
+        except ValueError as error:
+            raise DocumentError("Posting date must use canonical YYYY-MM-DD format.") from error
+        amount = Decimal(settlement[2])
+        fee = self._fees.get(source, Decimal("0"))
+        bank, receivables = bank_account_id.strip(), receivables_account_id.strip()
+        fee_id = fee_expense_account_id.strip() if fee else None
+        if fee and (not isinstance(fee_expense_account_id, str) or not fee_id):
+            raise DocumentError("A refund processor-fee expense account is required when fees were charged.")
+        account_ids = {bank, receivables} | ({fee_id} if fee_id else set())
+        if len(account_ids) != (3 if fee else 2):
+            raise DocumentError("Bank, receivables and fee-expense accounts must be distinct.")
+        splits = [SplitInput(receivables, format(amount, ".2f"),
+                             f"Customer refund {source} credit balance"),
+                  SplitInput(bank, format(-(amount + fee), ".2f"),
+                             f"Customer refund {source} cash payout")]
+        if fee:
+            splits.append(SplitInput(fee_id, format(fee, ".2f"),
+                                     f"Customer refund {source} processor fee"))
+        return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),
+                              currency.strip(), f"Customer refund {source}", tuple(splits))
+
     def payment_posting_command(self, payment_id, *, command_id, company_id, posted_on,
                                 currency, bank_account_id, receivables_account_id,
                                 fee_expense_account_id=None):
@@ -1908,6 +2081,14 @@ class ArApBook:
         return document
 
     def apply_refund(self, document_id, amount, source_id, *, fee="0.00"):
+        return self._atomic(lambda: self._apply_refund(
+            document_id, amount, source_id, fee=fee))
+
+    def _apply_refund(self, document_id, amount, source_id, *, fee="0.00"):
+        key = document_id.strip() if isinstance(document_id, str) else ""
+        document = self._documents.get(key)
+        if document is None or document.kind != "credit":
+            raise DocumentError("Customer refunds must settle a saved credit memo.")
         document = self.apply_payment(document_id, amount, source_id, fee=fee)
         self._settlement_types[source_id.strip()] = "refund"
         return document
@@ -1942,6 +2123,12 @@ class ArApBook:
                 settlement_type = values.get("type", "payment")
                 if settlement_type not in {"payment", "deposit", "refund"}:
                     raise DocumentError("Batch settlement type is unsupported.")
+                if settlement_type == "refund":
+                    document_id = (values.get("document_id").strip()
+                                   if isinstance(values.get("document_id"), str) else "")
+                    document = self._documents.get(document_id)
+                    if document is None or document.kind != "credit":
+                        raise DocumentError("Customer refund settlements must apply to a credit memo.")
                 document = self.apply_payment(values.get("document_id"), values.get("amount"),
                                               values.get("source_id"), fee=values.get("fee", "0.00"))
                 source_key = values["source_id"].strip()

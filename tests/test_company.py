@@ -875,6 +875,50 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(sum((Decimal(value) for value in allocated_revenue), Decimal("0")),
                          Decimal("-100.00"))
 
+    def test_customer_credit_memo_and_refund_post_and_reopen_as_cash_lineage(self):
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+
+        class CreditEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "BANK"),
+                    AccountView("b" * 32, identity, "USD", 100, "RECEIVABLE"),
+                    AccountView("c" * 32, identity, "USD", 100, "INCOME"),
+                    AccountView("d" * 32, identity, "USD", 100, "EXPENSE"),
+                ))
+
+        self.path = Path(self.folder.name) / "CustomerRefund.aera"
+        self.service = CompanyService(CreditEngine())
+        company = self.service.create(self.path, name="Synthetic customer refund")
+        with TemporaryDirectory() as ar_folder:
+            ar = ArApBook(store=SQLiteArApStore(f"{ar_folder}/ar.sqlite"), create=True)
+            ar.create_document("credit", "CM-REFUND", "customer-1", "30.00")
+            credit_receipt = self.service.post_credit_memo(
+                self.path, ar, "CM-REFUND", command_id=str(uuid4()), posted_on="2026-12-01",
+                receivables_account_id="b" * 32, returns_account_id="c" * 32,
+                expected_generation=0, actor="synthetic-test", approved=True)
+            ar.apply_refund("CM-REFUND", "10.00", "refund-1", fee="1.00")
+            refund_receipt = self.service.post_customer_refund(
+                self.path, ar, "refund-1", command_id=str(uuid4()), posted_on="2026-12-10",
+                bank_account_id="a" * 32, receivables_account_id="b" * 32,
+                fee_expense_account_id="d" * 32, expected_generation=1,
+                actor="synthetic-test", approved=True)
+            self.assertEqual((credit_receipt.generation, refund_receipt.generation), (1, 2))
+            reopened = ArApBook.open(ar._store)
+            lineage = reopened.cash_basis_settlement_lineage
+            self.assertEqual(len(lineage), 1)
+            self.assertEqual(lineage[0]["document_posting"]["native_transaction_id"],
+                             credit_receipt.native_transaction_id)
+            self.assertEqual(lineage[0]["payment_posting"]["native_transaction_id"],
+                             refund_receipt.native_transaction_id)
+            self.assertEqual([(split["account_id"], split["value"])
+                              for split in lineage[0]["cash_recognition_splits"]],
+                             [("b" * 32, "-10.00"), ("c" * 32, "10.00")])
+            self.assertEqual(reopened.document_snapshot("CM-REFUND").balance, "20.00")
+
     def test_vendor_bill_routes_through_common_posting_boundary_and_persists_receipt(self):
         from tempfile import TemporaryDirectory
         from aera.ar_ap import ArApBook, SQLiteArApStore
