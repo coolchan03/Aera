@@ -483,7 +483,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "PlanningBook customer profitability and vendor-spend inputs persist in company-keyed integrity-checked SQLite snapshots with optimistic revisions. Straight-line projections exist, but versioned forecast/budget comparisons and revision history are incomplete; 17 planning tests and 874 full-suite tests passed; implementation commits 79d949e and b3c077c."
+              "detail": "BudgetBook now durably stores versioned plans and supports exact version comparisons and run-rate forecasts; PlanningBook customer profitability/vendor-spend inputs are durable. Unified versioned customer/vendor forecast comparison/history remains open; 14 budget tests and 882 full-suite tests passed; implementation commit 5204386."
             }
           ]
         },
