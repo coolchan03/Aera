@@ -359,9 +359,9 @@
           "status": "open",
           "evidence": [
             {
-              "type": "blocker",
+              "type": "partial",
               "date": "2026-12-10",
-              "detail": "Native accrual reports use native split dates. Durable AR/AP posting intents retain payment dates, but there is no complete durable account-level map from accrual revenue/expense splits to cash events; schedule events lack linked native posting receipts; inventory receipt/COGS sale events lack complete settlement and recognition lineage. Cash basis remains explicitly rejected until these mappings are implemented and cross-year mixed-source evidence passes."
+              "detail": "AR/AP native posting receipts now retain posted date, currency, native transaction ID, and exact account/value/memo splits with durable reopen validation; full suite 882 passed and 13 skipped; implementation commit b790ce6. Account-level cash allocations across partial settlements, credits/prepayments, schedules and inventory COGS are incomplete, so cash-basis reports remain explicitly rejected pending cross-year end-to-end fixtures."
             }
           ]
         },
