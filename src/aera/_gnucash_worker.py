@@ -40,9 +40,12 @@ def runtime(request):
         raise RuntimeUnavailable("The interpreter cannot load the required GnuCash Python bindings.") from error
     if version != request["expected_version"]:
         raise RuntimeUnavailable("Unsupported GnuCash version; this adapter requires pinned GnuCash 5.17.")
+    expected_revision = request["expected_revision"]
     matching_hash = (isinstance(revision, str) and re.fullmatch(r"[0-9a-fA-F]{7,40}", revision)
-                     and request["expected_revision"].startswith(revision.lower()))
-    if revision != request["expected_version"] and not matching_hash:
+                     and expected_revision.startswith(revision.lower()))
+    matching_build_id = (isinstance(build_id, str)
+                         and build_id.lower() == expected_revision.lower())
+    if revision != request["expected_version"] and not matching_hash and not matching_build_id:
         raise RuntimeUnavailable("GnuCash source revision does not match the pinned adapter revision.")
     return gnc, {"name": "GnuCash", "version": version, "revision": revision,
                  "build_id": build_id}, handles
