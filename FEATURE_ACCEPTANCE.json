@@ -428,7 +428,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "OverheadAllocationBook persists company-keyed pools, reviewed observations, versioned drivers (labor_hours, units, revenue, project_usage), allocation runs and reversals in integrity-checked SQLite snapshots with optimistic revisions. allocation_rates reports allocated amount and four-decimal cost per reviewed driver unit; planning suite 19 passed and full suite 877 passed with 13 skipped; implementation commits a8a1cc5 and d676e4e. Native posting/tie-out and profitability rollups per hour/item/job/customer remain open."
+              "detail": "OverheadAllocationBook retains reviewed pools, source observations, versioned labor_hours/units/revenue/project_usage drivers, allocation runs and reversals. CompanyService posts a durable company-matched run through the journal boundary and records an idempotent native receipt with expected splits; reopened workpapers reconcile posted split accounts/values/memos and date exactly. Source-backed target profitability rollups combine revenue/direct cost with allocated overhead and report cost per driver unit across hour, item, job and customer targets. Independent checks: $300 revenue - $100 direct cost - $75 overhead = $125 job profit; each of four driver families independently returns $160 profit and $20.0000 overhead/unit. Focused tests pass; full suite 902 passed, 13 skipped; implementation commits 799b948 and b071c12. Real GnuCash native runtime integration and evidence from actual company-ledger reports remain open."
             }
           ]
         }
