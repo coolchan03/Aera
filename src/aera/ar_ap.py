@@ -283,6 +283,25 @@ class ArApBook:
                         value.get("request_hash") != intent.get("request_hash") or
                         value.get("event_type") != intent.get("event_type")):
                     raise ValueError
+                if "splits" in value:
+                    splits = value["splits"]
+                    posted_on = value.get("posted_on")
+                    if (not isinstance(posted_on, str) or
+                            date.fromisoformat(posted_on).isoformat() != posted_on or
+                            posted_on != intent.get("posted_on") or
+                            not isinstance(value.get("currency"), str) or
+                            not value["currency"].strip() or
+                            not isinstance(splits, list) or len(splits) < 2 or
+                            any(not isinstance(split, dict) or set(split) != {
+                                "account_id", "value", "memo"} or
+                                not isinstance(split["account_id"], str) or
+                                not split["account_id"].strip() or
+                                not isinstance(split["memo"], str) or
+                                not isinstance(split["value"], str) or
+                                not Decimal(split["value"]).is_finite()
+                                for split in splits) or
+                            sum((Decimal(split["value"]) for split in splits), Decimal("0")) != 0):
+                        raise ValueError
             used = {document.source_id for document in self._documents.values()
                     if document.source_id is not None}
             used.update(source for _, source, _ in self._payments)
@@ -598,7 +617,10 @@ class ArApBook:
                   "command_id": receipt.command_id, "generation": receipt.generation,
                   "payload_hash": receipt.payload_hash,
                   "native_transaction_id": receipt.native_transaction_id,
-                  "request_hash": request_hash}
+                  "request_hash": request_hash, "posted_on": command.posted_on,
+                  "currency": command.currency,
+                  "splits": [{"account_id": split.account_id, "value": split.value,
+                              "memo": split.memo} for split in command.splits]}
         existing = getattr(self, "_ledger_receipts", {}).get(event_key)
         if existing is not None:
             if existing != record:

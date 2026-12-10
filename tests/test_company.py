@@ -789,7 +789,12 @@ class CompanyWorkflowTests(unittest.TestCase):
         receipt = self.service.post_invoice(
             self.path, recovered, "INV-RECOVER", command_id=command_id, **args)
         self.assertEqual(receipt.generation, 1)
-        self.assertEqual(len(ArApBook.open(ar_store).ledger_receipts), 1)
+        ledger_receipts = ArApBook.open(ar_store).ledger_receipts
+        self.assertEqual(len(ledger_receipts), 1)
+        self.assertEqual(ledger_receipts[0]["posted_on"], "2026-11-30")
+        self.assertEqual({(split["account_id"], split["value"])
+                          for split in ledger_receipts[0]["splits"]},
+                         {("a" * 32, "10.00"), ("b" * 32, "-10.00")})
 
     def test_retry_survives_stale_generation_and_period_close(self):
         receipt = self.post()
