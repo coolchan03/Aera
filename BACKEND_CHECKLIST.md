@@ -115,7 +115,7 @@ Scope note: these gates cover the whole product (M00-M23), not only the redesign
 - [ ] M17.02 Verify withholding and unemployment wage and contribution reports by jurisdiction and period
 - [ ] M17.03 Reconcile sales and use taxes, local rates, exemptions, nexus, returns and payments
 - [ ] M17.04 Preserve historical rules and filing records and reject unsupported coverage
-- [ ] M17.05 Generate and reconcile sales-tax reports and filing packages by jurisdiction, period and assigned sale location; show total and taxable sales plus estimated tax, drill to sources, flag missing/unsupported locations or rules, retain user-approved receipts and support export when e-filing is unavailable
+- [ ] M17.05 Generate and reconcile sales-tax reports and filing packages by jurisdiction, period and assigned sale location; show total and taxable sales plus estimated tax, drill to sources, flag missing/unsupported locations or rules, retain user-approved receipts and support export when e-filing is unavailable (partial: location report reconciles total/taxable/exempt sales and seller/marketplace tax to the jurisdiction summary, drills to activity/source IDs, flags unassigned activities, and is included in the review package; 74 focused tests pass; implementation commit `4975b45`; in-memory persistence, native ledger tie-out and official jurisdiction/package coverage remain open.)
 
 ## M18 Checks and source records
 - [ ] M18.01 Design, align and print checks, vouchers and payroll checks

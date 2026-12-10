@@ -682,7 +682,13 @@
           "id": "M17.05",
           "workflow": "Generate and reconcile sales-tax reports and filing packages by jurisdiction, period and assigned sale location; show total and taxable sales plus estimated tax, drill to sources, flag missing/unsupported locations or rules, retain user-approved receipts and support export when e-filing is unavailable",
           "status": "open",
-          "evidence": []
+          "evidence": [
+            {
+              "type": "partial",
+              "date": "2026-12-10",
+              "detail": "SalesTaxBook.location_sales_report aggregates total/taxable/exempt sales, seller-estimated tax and marketplace-assessed tax by assigned location; it reconciles fully assigned totals to filing_summary, retains source/activity drill-through, and flags missing activity locations. Filing package includes the location report. 74 sales-tax/company/posting-route tests passed; implementation commit 4975b45. Durable persistence, native ledger tie-out and official jurisdiction/return coverage remain open."
+            }
+          ]
         }
       ]
     },
