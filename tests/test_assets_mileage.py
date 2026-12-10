@@ -147,6 +147,29 @@ class AssetMileageTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             summary["business_miles"] = "tampered"
 
+    def test_kilometer_totals_are_unit_neutral_and_deduction_converts_to_miles(self):
+        register = MileageRegister()
+        vehicle = str(uuid4())
+        trips = (("business", "160.9344", "km-business"),
+                 ("personal", "80.4672", "km-personal"),
+                 ("commuting", "32.18688", "km-commute"),
+                 ("other", "16.09344", "km-other"))
+        for index, (purpose, distance, source) in enumerate(trips, start=1):
+            register.record_trip(trip_id=str(uuid4()), vehicle_id=vehicle,
+                                 trip_date=date(2026, 6, index), purpose=purpose,
+                                 distance=distance, distance_unit="kilometer",
+                                 business_purpose="Work travel" if purpose == "business" else purpose,
+                                 source_record_ids=(source,))
+        summary = register.annual_summary(vehicle, 2026)
+        self.assertEqual(summary["business_distance"], "160.9344")
+        self.assertEqual(summary["total_distance"], "289.68192")
+        self.assertEqual(summary["business_use_percent"], "55.56")
+        self.assertNotIn("business_miles", summary)
+        deduction = register.deduction_summary(vehicle, 2026, method="mileage",
+                                               mileage_rate="0.67")
+        self.assertEqual(deduction["business_miles"], "100")
+        self.assertEqual(deduction["amount"], "67.00")
+
     def test_mileage_trip_retains_valid_odometer_readings(self):
         register = MileageRegister()
         trip = register.record_trip(

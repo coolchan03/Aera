@@ -321,10 +321,15 @@ class MileageRegister:
             raise ValidationError("A mileage rate is required for mileage deductions.")
         rate = Decimal(_decimal(mileage_rate, "Mileage rate", minimum=Decimal("0")))
         summary = self.annual_summary(vehicle_id, year)
-        amount = (Decimal(summary["business_miles"]) * rate).quantize(Decimal("0.01"))
+        business_distance = Decimal(summary["business_distance"])
+        # Convert kilometers to statute miles before applying a per-mile rate.
+        business_miles = (business_distance / Decimal("1.609344")
+                          if summary["distance_unit"] == "kilometer" else business_distance)
+        amount = (business_miles * rate).quantize(Decimal("0.01"))
         return _freeze({"vehicle_id": summary["vehicle_id"], "year": year, "method": method,
                         "amount": format(amount, "f"), "distance_unit": summary["distance_unit"],
-                        "business_distance": summary["business_miles"],
+                        "business_distance": summary["business_distance"],
+                        "business_miles": format(business_miles, "f"),
                         "source_ids": summary["source_ids"]})
 
     def record_trip(self, *, trip_id, vehicle_id, trip_date, purpose, distance,
@@ -385,12 +390,20 @@ class MileageRegister:
             totals[trip.purpose] += Decimal(trip.distance)
         total = sum(totals.values(), Decimal("0"))
         business_percent = (totals["business"] / total * Decimal("100")).quantize(Decimal("0.01")) if total else Decimal("0")
-        return _freeze({"vehicle_id": vehicle_id, "year": year, "distance_unit": next(iter(units)),
-                        "business_miles": format(totals["business"], "f"),
-                        "personal_miles": format(totals["personal"], "f"),
-                        "commuting_miles": format(totals["commuting"], "f"),
-                        "other_miles": format(totals["other"], "f"),
-                        "total_miles": format(total, "f"),
+        unit = next(iter(units))
+        result = {"vehicle_id": vehicle_id, "year": year, "distance_unit": unit,
+                        "business_distance": format(totals["business"], "f"),
+                        "personal_distance": format(totals["personal"], "f"),
+                        "commuting_distance": format(totals["commuting"], "f"),
+                        "other_distance": format(totals["other"], "f"),
+                        "total_distance": format(total, "f"),
                         "business_use_percent": format(business_percent, "f"),
                         "source_ids": tuple(sorted(source for trip in trips
-                                                    for source in trip.source_record_ids))})
+                                                    for source in trip.source_record_ids))}
+        if unit == "mile":
+            result.update({"business_miles": result["business_distance"],
+                           "personal_miles": result["personal_distance"],
+                           "commuting_miles": result["commuting_distance"],
+                           "other_miles": result["other_distance"],
+                           "total_miles": result["total_distance"]})
+        return _freeze(result)
