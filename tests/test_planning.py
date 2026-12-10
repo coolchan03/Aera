@@ -1,5 +1,9 @@
 import unittest
+import sqlite3
+from contextlib import closing
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import MappingProxyType
 
 from aera.planning import AccountBalanceObservation, OverheadAllocationBook, PlanningBook, PlanningError
@@ -10,6 +14,61 @@ from aera.time_tracking import TimeEntryBook
 
 
 class PlanningTests(unittest.TestCase):
+    def test_durable_planning_book_reopens_entries_benchmarks_and_goal_revisions(self):
+        from aera.planning import SQLitePlanningStore
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "planning.sqlite"
+            store = SQLitePlanningStore(path)
+            book = PlanningBook(store=store, book_id="company-1", create=True)
+            book.add("sale-1", "customer-1", "customer_revenue", "125.00",
+                     date(2026, 1, 10), "invoice-1")
+            book.add_benchmark("benchmark-1", "gross-margin", "42.5", "industry-report",
+                               date(2026, 1, 1), "%", "manufacturing only")
+            book.define_goal("profit-1", "Profit", "net_profit", "100.00",
+                             date(2026, 1, 1), date(2026, 1, 31))
+            book.revise_goal("profit-1", target="150.00", name="Revised profit")
+
+            reopened = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1")
+            self.assertEqual(reopened.entries[0].source_id, "invoice-1")
+            self.assertEqual(reopened.benchmarks(metric="gross-margin")[0].comparability_limits,
+                             "manufacturing only")
+            self.assertEqual(reopened.goals[0].target, "150.00")
+            self.assertEqual(tuple(goal.target for goal in reopened.goal_history),
+                             ("100.00", "150.00"))
+
+    def test_durable_planning_book_rejects_stale_writers_without_losing_snapshot(self):
+        from aera.planning import SQLitePlanningStore
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "planning.sqlite"
+            store = SQLitePlanningStore(path)
+            first = PlanningBook(store=store, book_id="company-1", create=True)
+            stale = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1")
+            first.add("entry-1", "customer-1", "customer_revenue", "10.00",
+                      date(2026, 1, 1), "source-1")
+            with self.assertRaises(PlanningError):
+                stale.add("entry-stale", "customer-1", "customer_revenue", "20.00",
+                          date(2026, 1, 2), "source-stale")
+            self.assertEqual(stale.entries, ())
+            reopened = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1")
+            self.assertEqual(tuple(entry.source_id for entry in reopened.entries), ("source-1",))
+
+    def test_durable_planning_book_rejects_tampered_snapshot(self):
+        from aera.planning import SQLitePlanningStore
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "planning.sqlite"
+            book = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1", create=True)
+            book.add("entry-1", "customer-1", "customer_revenue", "10.00",
+                     date(2026, 1, 1), "source-1")
+            with closing(sqlite3.connect(path)) as connection:
+                with connection:
+                    connection.execute("UPDATE planning_state SET payload=? WHERE book_id=?",
+                                       ('{"entries":[],"benchmarks":[],"goals":[]}', "company-1"))
+            with self.assertRaises(PlanningError):
+                PlanningBook(store=SQLitePlanningStore(path), book_id="company-1")
+
     def test_overhead_labor_driver_captures_approved_time_entries(self):
         time = TimeEntryBook()
         time.record_entry("time-1", "worker-1", "job-a", "labor", "10", "25",

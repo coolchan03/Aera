@@ -1,8 +1,11 @@
 """Source-backed customer profitability and vendor spending planning."""
 from dataclasses import dataclass
+from contextlib import closing
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from hashlib import sha256
 import json
+import sqlite3
 from types import MappingProxyType
 from uuid import NAMESPACE_URL, uuid5
 from .models import PostingCommand, SplitInput
@@ -11,6 +14,70 @@ from .reports import ReportSnapshot
 
 class PlanningError(ValueError):
     pass
+
+
+class SQLitePlanningStore:
+    """Integrity-checked, optimistic SQLite snapshots for planning records."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        try:
+            with closing(sqlite3.connect(self.path)) as connection:
+                with connection:
+                    connection.execute(
+                        "CREATE TABLE IF NOT EXISTS planning_state ("
+                        "book_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+                        "payload_hash TEXT NOT NULL, payload TEXT NOT NULL)")
+        except sqlite3.Error as error:
+            raise PlanningError("Planning storage could not be initialized.") from error
+
+    @staticmethod
+    def _canonical(payload):
+        return json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                          separators=(",", ":"))
+
+    def load(self, book_id):
+        try:
+            with closing(sqlite3.connect(self.path)) as connection:
+                row = connection.execute(
+                    "SELECT revision,payload_hash,payload FROM planning_state WHERE book_id=?",
+                    (book_id,)).fetchone()
+            if row is None:
+                return None
+            revision, digest, encoded = row
+            payload = json.loads(encoded)
+            if (type(revision) is not int or revision < 1 or
+                    sha256(self._canonical(payload).encode("utf-8")).hexdigest() != digest):
+                raise PlanningError("Planning snapshot failed its integrity check.")
+            return revision, payload
+        except PlanningError:
+            raise
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise PlanningError("Planning snapshot could not be read.") from error
+
+    def save(self, book_id, expected_revision, payload):
+        encoded = self._canonical(payload)
+        digest = sha256(encoded.encode("utf-8")).hexdigest()
+        try:
+            with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT revision FROM planning_state WHERE book_id=?", (book_id,)).fetchone()
+                current = row[0] if row else 0
+                if current != expected_revision:
+                    raise PlanningError("Planning book changed; reload before saving.")
+                revision = current + 1
+                connection.execute(
+                    "INSERT INTO planning_state(book_id,revision,payload_hash,payload) VALUES(?,?,?,?) "
+                    "ON CONFLICT(book_id) DO UPDATE SET revision=excluded.revision, "
+                    "payload_hash=excluded.payload_hash,payload=excluded.payload",
+                    (book_id, revision, digest, encoded))
+                connection.commit()
+            return revision
+        except PlanningError:
+            raise
+        except sqlite3.Error as error:
+            raise PlanningError("Planning snapshot could not be saved.") from error
 
 
 def _money(value, label):
@@ -435,13 +502,98 @@ class OverheadAllocationBook:
 class PlanningBook:
     """Retain source-backed planning entries and derive deterministic summaries."""
 
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLitePlanningStore):
+            raise PlanningError("Planning storage must use SQLitePlanningStore.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PlanningError("Planning book identity is required.")
+        self._store = store
+        self._book_id = book_id.strip()
+        self._revision = 0
         self._entries = {}
         self._sources = set()
         self._benchmarks = {}
         self._benchmark_sources = set()
         self._goal_versions = {}
         self._goal_evaluations = {}
+        if store is not None:
+            saved = store.load(self._book_id)
+            if saved is None:
+                if create is not True:
+                    raise PlanningError("Durable planning book was not found.")
+                self._revision = store.save(self._book_id, 0, self._payload())
+            else:
+                self._revision, payload = saved
+                self._restore(payload)
+
+    @property
+    def revision(self):
+        return self._revision
+
+    def _payload(self):
+        return {
+            "entries": [{"entry_id": row.entry_id, "entity_id": row.entity_id,
+                         "kind": row.kind, "amount": row.amount,
+                         "occurred_on": row.occurred_on.isoformat(), "source_id": row.source_id}
+                        for row in self.entries],
+            "benchmarks": [{"benchmark_id": row.benchmark_id, "metric": row.metric,
+                            "value": row.value, "source": row.source,
+                            "observed_on": row.observed_on.isoformat(), "unit": row.unit,
+                            "comparability_limits": row.comparability_limits}
+                           for row in self.benchmarks()],
+            "goals": [{"goal_id": row.goal_id, "name": row.name, "metric": row.metric,
+                       "target": row.target, "unit": row.unit,
+                       "period_start": row.period_start.isoformat(),
+                       "period_end": row.period_end.isoformat(),
+                       "account_ids": list(row.account_ids), "revision": row.revision}
+                      for row in self.goal_history],
+        }
+
+    def _restore(self, payload):
+        try:
+            if not isinstance(payload, dict) or set(payload) != {"entries", "benchmarks", "goals"}:
+                raise ValueError
+            for row in payload["entries"]:
+                entry = PlanningEntry(row["entry_id"], row["entity_id"], row["kind"],
+                                      row["amount"], date.fromisoformat(row["occurred_on"]),
+                                      row["source_id"])
+                if (entry.entry_id in self._entries or entry.source_id in self._sources or
+                        entry.kind not in {"customer_revenue", "customer_cost", "vendor_spend"}):
+                    raise ValueError
+                _money(entry.amount, "Planning amount")
+                self._entries[entry.entry_id] = entry
+                self._sources.add(entry.source_id)
+            for row in payload["benchmarks"]:
+                benchmark = IndustryBenchmark(
+                    row["benchmark_id"], row["metric"], row["value"], row["source"],
+                    date.fromisoformat(row["observed_on"]), row["unit"], row["comparability_limits"])
+                if (benchmark.benchmark_id in self._benchmarks or
+                        benchmark.source in self._benchmark_sources or benchmark.source in self._sources):
+                    raise ValueError
+                _money(benchmark.value, "Benchmark value")
+                self._benchmarks[benchmark.benchmark_id] = benchmark
+                self._benchmark_sources.add(benchmark.source)
+                self._sources.add(benchmark.source)
+            grouped = {}
+            for row in payload["goals"]:
+                goal = FinancialGoal(row["goal_id"], row["name"], row["metric"], row["target"],
+                                     row["unit"], date.fromisoformat(row["period_start"]),
+                                     date.fromisoformat(row["period_end"]),
+                                     tuple(row["account_ids"]), row["revision"])
+                if (goal.metric not in {"net_profit", "cash_balance", "roi"} or
+                        type(goal.revision) is not int or goal.revision < 1 or
+                        (grouped.get(goal.goal_id) and
+                         goal.revision != grouped[goal.goal_id][-1].revision + 1)):
+                    raise ValueError
+                _signed_money(goal.target, "Goal target")
+                grouped.setdefault(goal.goal_id, []).append(goal)
+            self._goal_versions = grouped
+        except (KeyError, TypeError, ValueError, InvalidOperation) as error:
+            raise PlanningError("Durable planning snapshot is malformed.") from error
+
+    def _persist(self):
+        if self._store is not None:
+            self._revision = self._store.save(self._book_id, self._revision, self._payload())
 
     def add(self, entry_id, entity_id, kind, amount, occurred_on, source_id):
         values = (entry_id, entity_id, source_id)
@@ -461,6 +613,12 @@ class PlanningBook:
         entry = PlanningEntry(entry_key, entity_key, kind_key, value, occurred_on, source_key)
         self._entries[entry.entry_id] = entry
         self._sources.add(source_key)
+        try:
+            self._persist()
+        except Exception:
+            self._entries.pop(entry.entry_id, None)
+            self._sources.discard(source_key)
+            raise
         return entry
 
     @property
@@ -508,13 +666,21 @@ class PlanningBook:
         if benchmark_id.strip() in self._benchmarks:
             raise PlanningError("Benchmark ID already exists.")
         source_key = source.strip()
-        if source_key in self._benchmark_sources:
+        if source_key in self._benchmark_sources or source_key in self._sources:
             raise PlanningError("Benchmark source was already recorded.")
         benchmark = IndustryBenchmark(benchmark_id.strip(), metric.strip(),
                                       _format(_money(value, "Benchmark value")), source_key,
                                       observed_on, unit.strip(), comparability_limits.strip())
         self._benchmarks[benchmark.benchmark_id] = benchmark
         self._benchmark_sources.add(source_key)
+        self._sources.add(source_key)
+        try:
+            self._persist()
+        except Exception:
+            self._benchmarks.pop(benchmark.benchmark_id, None)
+            self._benchmark_sources.discard(source_key)
+            self._sources.discard(source_key)
+            raise
         return benchmark
 
     def define_goal(self, goal_id, name, metric, target, period_start, period_end, *, account_ids=()):
@@ -546,6 +712,11 @@ class PlanningBook:
                              "percent" if metric_key == "roi" else "currency",
                              period_start, period_end, accounts, 1)
         self._goal_versions[key] = [goal]
+        try:
+            self._persist()
+        except Exception:
+            self._goal_versions.pop(key, None)
+            raise
         return goal
 
     def revise_goal(self, goal_id, *, target, name=None):
@@ -565,6 +736,11 @@ class PlanningBook:
                                 prior.metric, _format(amount), prior.unit, prior.period_start,
                                 prior.period_end, prior.account_ids, prior.revision + 1)
         versions.append(revised)
+        try:
+            self._persist()
+        except Exception:
+            versions.pop()
+            raise
         return revised
 
     @property
