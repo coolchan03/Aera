@@ -53,6 +53,36 @@ class NativeIntegrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 service.post(path, bad, expected_generation=1, actor="synthetic-test", approved=True)
             self.assertEqual(CompanyStore(path).read().payload_hash, reopened.payload_hash)
+            invalid = (
+                PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-02-30",
+                    "USD", "Invalid date", (SplitInput(cash.account_id, "1"),
+                                              SplitInput(income.account_id, "-1"))),
+                PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-12-01",
+                    "USD", "Invalid precision", (SplitInput(cash.account_id, "1.001"),
+                                                   SplitInput(income.account_id, "-1.001"))),
+                PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-12-01",
+                    "USD", "Invalid account reference", (SplitInput("f" * 32, "1"),
+                                                           SplitInput(income.account_id, "-1"))),
+                PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-12-01",
+                    "USD", "Unbalanced receipt", (SplitInput(cash.account_id, "1"),
+                                                   SplitInput(income.account_id, "-2"))),
+            )
+            for invalid_command in invalid:
+                before = path.read_bytes()
+                with self.assertRaises(ValueError):
+                    service.post(path, invalid_command, expected_generation=1,
+                                 actor="synthetic-test", approved=True)
+                self.assertEqual(path.read_bytes(), before)
+            store = CompanyStore(path)
+            store.close_period(date(2026, 11, 30), actor="synthetic-test", expected_generation=1)
+            locked = PostingCommand(str(uuid4()), initial.metadata["company_id"], "2026-11-30",
+                "USD", "Locked-period receipt", (SplitInput(cash.account_id, "1"),
+                                                  SplitInput(income.account_id, "-1")))
+            before = path.read_bytes()
+            with self.assertRaises(ValueError):
+                service.post(path, locked, expected_generation=2,
+                             actor="synthetic-test", approved=True)
+            self.assertEqual(path.read_bytes(), before)
 
 
 # These protocol tests use controlled worker responses. They do not replace the
