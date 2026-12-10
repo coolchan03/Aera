@@ -1,16 +1,19 @@
 # Progress
 
-## 2026-12-10 durable prepaid and accrual schedules
+## 2026-12-10 prepaid/accrual ledger posting implementation
 
-Prepaid asset and accrual liability schedules now persist integrity-checked
-snapshots and every revision, fence stale writers, and retain source IDs and
-period release-run IDs across restarts. As-of balances reconcile to the
-account-normalized ledger balance; a year-end example tied prepaid debit
-$75.00 and accrual credit $150.00, with exact period cutoffs checked
-independently. Duplicate release runs reject after reopen. Full suite passes
-**862 tests, 12 skipped**. M09.04 accepted (`108d16c`). These tests validate the
-schedule and expected ledger balance contract; real native GnuCash posting and
-reopen proof remains part of the native dependency gate.
+Prepaid asset and accrual liability schedules persist integrity-checked,
+company-scoped revisions and source-linked release runs. `CompanyService` now
+validates each schedule event, posts its exact journal through the approved
+company boundary, then updates the schedule. Stable source-derived command IDs
+recover a simulated interruption after ledger commit without a duplicate post;
+in-memory schedules and schedules bound to another company are rejected. Tests
+independently tie December/January entries to $75.00 prepaid debit and $150.00
+accrual credit balances and verify exact posting splits and recovery. The gate
+remains open: required real native GnuCash journal post/reopen proof is blocked
+by unavailable pinned bindings. Earlier schedule-only implementation is
+`108d16c`; posting integration is `251f1e6`. Full suite passes **865 tests, 12
+skipped**. No native posting acceptance is claimed.
 
 ## 2026-12-10 durable close controls and historical dimensions
 
