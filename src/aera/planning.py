@@ -901,7 +901,8 @@ class PlanningBook:
                                       row["amount"], date.fromisoformat(row["occurred_on"]),
                                       row["source_id"])
                 if (entry.entry_id in self._entries or entry.source_id in self._sources or
-                        entry.kind not in {"customer_revenue", "customer_cost", "vendor_spend"}):
+                        entry.kind not in {"customer_revenue", "customer_cost", "target_revenue",
+                                           "target_cost", "vendor_spend"}):
                     raise ValueError
                 _money(entry.amount, "Planning amount")
                 self._entries[entry.entry_id] = entry
@@ -957,7 +958,8 @@ class PlanningBook:
         if any(not isinstance(value, str) or not value.strip() for value in values):
             raise PlanningError("Entry, entity, and source IDs are required.")
         kind_key = kind.strip() if isinstance(kind, str) else kind
-        if kind_key not in {"customer_revenue", "customer_cost", "vendor_spend"}:
+        if kind_key not in {"customer_revenue", "customer_cost", "target_revenue",
+                            "target_cost", "vendor_spend"}:
             raise PlanningError("Planning entry kind is unsupported.")
         if not isinstance(occurred_on, date):
             raise PlanningError("Planning entry date is required.")
@@ -997,9 +999,9 @@ class PlanningBook:
                                    "source_ids": tuple(sorted(row["source_ids"]))}
                        for entity_id, row in sorted(result.items())})
 
-    def customer_profitability_with_overhead(self, period_start, period_end,
-                                             overhead_book, run_ids):
-        """Reconcile source-backed customer/job profit after reviewed overhead runs."""
+    def target_profitability_with_overhead(self, period_start, period_end,
+                                           overhead_book, run_ids):
+        """Reconcile source-backed target profit after reviewed overhead runs."""
         self._validate_period(period_start, period_end)
         if (not isinstance(overhead_book, OverheadAllocationBook) or
                 overhead_book.book_id != self._book_id):
@@ -1017,10 +1019,11 @@ class PlanningBook:
                 "unit": None, "source_ids": set()})
 
         for entry in self._in_period(period_start, period_end):
-            if entry.kind not in {"customer_revenue", "customer_cost"}:
+            if entry.kind not in {"customer_revenue", "customer_cost", "target_revenue", "target_cost"}:
                 continue
             row = target_row(entry.entity_id)
-            row["revenue" if entry.kind == "customer_revenue" else "direct_cost"] += Decimal(entry.amount)
+            row["revenue" if entry.kind in {"customer_revenue", "target_revenue"}
+                else "direct_cost"] += Decimal(entry.amount)
             row["source_ids"].add(entry.source_id)
         runs = {run.run_id: run for run in overhead_book.allocations}
         for run_id in (item.strip() for item in run_ids):
@@ -1059,6 +1062,12 @@ class PlanningBook:
                 "source_ids": tuple(sorted(row["source_ids"])),
             }
         return _freeze(summary)
+
+    def customer_profitability_with_overhead(self, period_start, period_end,
+                                             overhead_book, run_ids):
+        """Customer-named compatibility entry point for target profitability."""
+        return self.target_profitability_with_overhead(
+            period_start, period_end, overhead_book, run_ids)
 
     def vendor_spending_forecast(self, period_start, period_end, as_of):
         self._validate_period(period_start, period_end)

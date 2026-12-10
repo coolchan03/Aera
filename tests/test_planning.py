@@ -68,6 +68,35 @@ class PlanningTests(unittest.TestCase):
             "source_ids": ("cost-a", "overhead-run:run-1", "rent-source", "reviewed-hours", "sale-a")})
         self.assertEqual(report["job-b"]["profit"], "75.00")
 
+    def test_profitability_rollup_supports_hour_item_job_and_customer_targets(self):
+        overhead = OverheadAllocationBook(book_id="company-1")
+        targets = {
+            "labor_hours": ("worker-a", "hour"), "units": ("item-a", "item"),
+            "project_usage": ("job-a", "project"), "revenue": ("customer-a", "dollar"),
+        }
+        run_ids = []
+        for index, (driver, (target, unit)) in enumerate(targets.items(), start=1):
+            pool_id = f"pool-{index}"
+            run_id = f"run-{index}"
+            overhead.define_pool(pool_id, pool_id, "40.00", f"pool-source-{index}")
+            overhead.define_driver(pool_id, driver, {target: "2"}, f"driver-source-{index}")
+            overhead.allocate(pool_id, period_start=date(2026, 1, 1),
+                              period_end=date(2026, 1, 31), run_id=run_id,
+                              targets={target: unit})
+            run_ids.append(run_id)
+        planning = PlanningBook(book_id="company-1")
+        for index, target in enumerate((item[0] for item in targets.values()), start=1):
+            planning.add(f"revenue-{index}", target, "target_revenue", "300.00",
+                         date(2026, 1, 10), f"sale-{index}")
+            planning.add(f"cost-{index}", target, "target_cost", "100.00",
+                         date(2026, 1, 11), f"cost-source-{index}")
+        result = planning.target_profitability_with_overhead(
+            date(2026, 1, 1), date(2026, 1, 31), overhead, run_ids)
+        for target, unit in targets.values():
+            self.assertEqual(result[target]["profit"], "160.00")
+            self.assertEqual(result[target]["overhead_cost_per_unit"], "20.0000")
+            self.assertEqual(result[target]["unit"], unit)
+
     def test_durable_overhead_book_reopens_evidence_drivers_allocation_and_reversal(self):
         from aera.planning import SQLiteOverheadAllocationStore
 
