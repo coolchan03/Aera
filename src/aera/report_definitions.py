@@ -23,6 +23,18 @@ def _freeze(value):
     return value
 
 
+_STANDARD_DIMENSIONS = frozenset({"customer", "vendor", "project", "location", "department", "class", "fund"})
+
+
+def _dimension_name(value):
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip().lower()
+    if normalized in _STANDARD_DIMENSIONS or re.fullmatch(r"custom:[a-z][a-z0-9_]{0,63}", normalized):
+        return normalized
+    return None
+
+
 @dataclass(frozen=True)
 class ReportDefinition:
     definition_id: str
@@ -91,17 +103,18 @@ class ReportDefinitionBook:
             raise ReportDefinitionError("Report period is invalid.")
         if not isinstance(filters, dict):
             raise ReportDefinitionError("Report filters must be an object.")
-        allowed = {"customer", "vendor", "project", "location", "department", "class", "fund"}
-        if any(not isinstance(key, str) or key.strip() not in allowed for key in filters):
+        if any(_dimension_name(key) is None for key in filters):
             raise ReportDefinitionError("Report filter dimension is unsupported.")
         normalized_filters = {}
         for key, value in filters.items():
-            normalized_key = key.strip()
+            normalized_key = _dimension_name(key)
             if normalized_key in normalized_filters:
                 raise ReportDefinitionError("Report filter dimensions collide after normalization.")
             normalized_filters[normalized_key] = value.strip() if isinstance(value, str) else value
-        normalized_group_by = tuple(value.strip() for value in group_by) if isinstance(group_by, (tuple, list)) and all(isinstance(value, str) for value in group_by) else None
-        if normalized_group_by is None or any(value not in allowed for value in normalized_group_by):
+        normalized_group_by = (tuple(_dimension_name(value) for value in group_by)
+                               if isinstance(group_by, (tuple, list)) and
+                               all(_dimension_name(value) is not None for value in group_by) else None)
+        if normalized_group_by is None:
             raise ReportDefinitionError("Report grouping dimension is unsupported.")
         if len(set(normalized_group_by)) != len(normalized_group_by):
             raise ReportDefinitionError("Report grouping dimensions must be unique.")

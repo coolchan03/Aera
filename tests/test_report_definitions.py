@@ -71,6 +71,13 @@ class ReportDefinitionTests(unittest.TestCase):
                 "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),
                 {"unsupported": "value"})
 
+    def test_custom_split_dimensions_can_be_saved_as_filters_and_groups(self):
+        definition = ReportDefinitionBook().save(
+            "project margin", "accrual", date(2026, 1, 1), date(2026, 12, 31),
+            {"custom:grant_code": "G-17"}, group_by=("custom:grant_code", "class"))
+        self.assertEqual(definition.filters["custom:grant_code"], "G-17")
+        self.assertEqual(definition.group_by, ("custom:grant_code", "class"))
+
     def test_string_filter_values_are_canonicalized(self):
         definition = ReportDefinitionBook().save(
             "sales", "accrual", date(2026, 1, 1), date(2026, 12, 31),

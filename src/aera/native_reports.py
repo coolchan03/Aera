@@ -56,7 +56,8 @@ def _amount(value, currency_fraction):
 
 
 def build_native_report(snapshot, native, report_type, period_start, period_end, basis,
-                        *, ar_ap_book=None, schedule_books=(), tax_overlay_book=None):
+                        *, ar_ap_book=None, schedule_books=(), tax_overlay_book=None,
+                        dimension_book=None, filters=None, group_by=()):
     """Return source-linked reports from a fresh company/native snapshot.
 
     Cash reports require durable AR/AP receipts so accrual documents can be
@@ -70,6 +71,27 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
         from .tax_overlays import TaxOverlayBook
         if not isinstance(tax_overlay_book, TaxOverlayBook) or not tax_overlay_book.is_durable:
             raise ValueError("Tax-basis reports require a durable tax overlay book.")
+    if dimension_book is not None:
+        from .report_dimensions import ReportDimensionBook
+        if not isinstance(dimension_book, ReportDimensionBook) or not dimension_book.is_durable:
+            raise ValueError("Native report dimensions require a durable, typed dimension book.")
+        if dimension_book.company_id != getattr(snapshot, "metadata", {}).get("company_id"):
+            raise ValueError("Report dimension book does not match the company snapshot.")
+    elif filters or group_by:
+        raise ValueError("Report filters and grouping require a durable dimension book.")
+    if filters is not None and not isinstance(filters, dict):
+        raise ValueError("Report dimension filters must be a mapping.")
+    if not isinstance(group_by, (tuple, list)):
+        raise ValueError("Report grouping must be a sequence.")
+
+    def split_dimensions(split_id, on_date):
+        return (dimension_book.dimensions_for_split(split_id, on_date)
+                if dimension_book is not None else {})
+
+    def source_dimensions(source_id, on_date):
+        marker = ":split:"
+        split_id = source_id.rsplit(marker, 1)[-1] if marker in source_id else source_id
+        return split_dimensions(split_id, on_date)
     if basis == "cash":
         from .ar_ap import ArApBook
         if not isinstance(ar_ap_book, ArApBook) or not ar_ap_book.is_durable:
@@ -205,7 +227,8 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                     raise ValueError("Native split source or account identity is invalid.")
                 rows.append(SourcePosting(
                     account_id, accounts[account_id], _amount(split.get("value"), fraction),
-                    posted_on, f"{transaction_id}:{split_id}", basis))
+                    posted_on, f"{transaction_id}:{split_id}", basis,
+                    dimensions=split_dimensions(split_id, posted_on)))
     if basis == "cash":
         if set(receipt_transactions) - set(native_transactions):
             raise ValueError("A durable AR/AP receipt references a missing native transaction.")
@@ -224,7 +247,9 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                                  f"{split['source_id']}")
                     rows.append(SourcePosting(
                         account_id, accounts[account_id], split["value"],
-                        date.fromisoformat(payment["posted_on"]), source_id, basis))
+                        date.fromisoformat(payment["posted_on"]), source_id, basis,
+                        dimensions=source_dimensions(split["source_id"],
+                                                     date.fromisoformat(payment["posted_on"]))))
         for schedule in schedule_books:
             if schedule.schedule_type not in {"prepaid", "accrual"}:
                 continue
@@ -267,7 +292,8 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                                 split["account_id"], accounts[split["account_id"]], format(value, "f"),
                                 entry.entry_date,
                                 f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}",
-                                basis))
+                                basis, dimensions=split_dimensions(native_splits[index]["id"],
+                                                                   entry.entry_date)))
                         continue
                     if entry.kind == "release":
                         expense_rows, asset_rows = [], []
@@ -324,7 +350,8 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                             rows.append(SourcePosting(
                                 allocation["account_id"], accounts[allocation["account_id"]],
                                 format(allocation["amount"], "f"), entry.entry_date,
-                                f"cash-recognition:schedule:{entry.entry_id}:{allocation['source_id']}", basis))
+                                f"cash-recognition:schedule:{entry.entry_id}:{allocation['source_id']}", basis,
+                                dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
                         continue
                     original_allocations = release_allocations.get(entry.reverses_entry_id)
                     original_entry = next((item for item in ordered_entries
@@ -370,7 +397,8 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                             rows.append(SourcePosting(
                                 allocation["account_id"], accounts[allocation["account_id"]],
                                 format(-reversal_amount, "f"), entry.entry_date,
-                                f"cash-reversal:schedule:{entry.entry_id}:{allocation['source_id']}", basis))
+                                f"cash-reversal:schedule:{entry.entry_id}:{allocation['source_id']}", basis,
+                                dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
                     reversed_release_amounts[entry.reverses_entry_id] = cumulative
                     continue
                 if entry.kind == "reversal":
@@ -415,13 +443,15 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                                          f"{allocation['source_id']}")
                             rows.append(SourcePosting(
                                 allocation["account_id"], accounts[allocation["account_id"]],
-                                format(-reversal_amount, "f"), entry.entry_date, source_id, basis))
+                                format(-reversal_amount, "f"), entry.entry_date, source_id, basis,
+                                dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
                     reversed_release_amounts[entry.reverses_entry_id] = cumulative_reversed
                     for index, split, cash_value in bank_rows:
                         source_id = f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}"
                         rows.append(SourcePosting(
                             split["account_id"], accounts[split["account_id"]], format(cash_value, "f"),
-                            entry.entry_date, source_id, basis))
+                            entry.entry_date, source_id, basis,
+                            dimensions=split_dimensions(native_splits[index]["id"], entry.entry_date)))
                     continue
                 if entry.kind == "addition":
                     added_amount = Decimal("0")
@@ -472,15 +502,17 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                     source_id = f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}"
                     rows.append(SourcePosting(
                         split["account_id"], accounts[split["account_id"]], format(cash_value, "f"),
-                        entry.entry_date, source_id, basis))
+                        entry.entry_date, source_id, basis,
+                        dimensions=split_dimensions(native_splits[index]["id"], entry.entry_date)))
                 for allocation in consumed:
                     source_id = (f"cash-recognition:schedule:{entry.entry_id}:"
                                  f"{allocation['source_id']}")
                     rows.append(SourcePosting(
                         allocation["account_id"], accounts[allocation["account_id"]],
-                        format(allocation["amount"], "f"), entry.entry_date, source_id, basis))
+                        format(allocation["amount"], "f"), entry.entry_date, source_id, basis,
+                        dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
     if basis == "tax":
-        from .taxora import TaxoraContractError, validate_adjustment_proposal
+        from .taxora import validate_adjustment_proposal
         from hashlib import sha256
         from .tax_overlays import SQLiteTaxOverlayStore
         for approval in tax_overlay_book.approvals:
@@ -496,11 +528,12 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                 account_id = split["account_id"]
                 if account_id not in accounts or accounts[account_id] is None:
                     raise ValueError("Tax overlay references an unsupported native account.")
+                source_id = f"tax-overlay:{proposal['proposal_id']}:{index}"
+                posted_on = date.fromisoformat(proposal["journal"]["posted_on"])
                 rows.append(SourcePosting(
-                    account_id, accounts[account_id], split["value"],
-                    date.fromisoformat(proposal["journal"]["posted_on"]),
-                    f"tax-overlay:{proposal['proposal_id']}:{index}", "tax"))
+                    account_id, accounts[account_id], split["value"], posted_on,
+                    source_id, "tax", dimensions=split_dimensions(source_id, posted_on)))
     return ReportEngine().build(
         rows, basis=basis, generation=snapshot.generation,
         book_hash=snapshot.payload_hash, period_start=period_start,
-        period_end=period_end)
+        period_end=period_end, filters=filters, group_by=group_by)
