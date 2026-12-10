@@ -361,7 +361,7 @@
             {
               "type": "partial",
               "date": "2026-12-10",
-              "detail": "Native reports now support AR/AP cash basis when supplied a durable, company-matched book. Invoice/bill accrual entries are replaced with cumulative-cent allocated source splits on payment dates; the cross-year fixture moves a Dec 2025 $100 invoice to Jan 2026 recognition of $40 revenue, $1 fee and $39 net cash. MCP's default provider accepts the bound durable AR/AP book. It rejects receipt/native mismatches, unlinked receivable/payable journals and credit applications. Full suite 885 passed and 13 skipped; report slice commit ee3ccde. Credit/refund/reversal handling, prepayment schedules, inventory COGS, broader cross-year statements and full reconciliation remain open; this is not full M10.03 acceptance."
+              "detail": "Native reports now support AR/AP cash basis when supplied a durable, company-matched book. Invoice/bill accrual entries are replaced with cumulative-cent allocated source splits on payment dates; a Dec 2025 taxed $100 invoice with a Jan 2026 $40 receipt yields $36 revenue, $4 tax liability, $1 fee and $39 net cash. MCP's default provider accepts the bound durable AR/AP book. It rejects receipt/native mismatches, unlinked receivable/payable journals and credit applications. Full suite 885 passed and 13 skipped; commits ee3ccde and bf0c358. Credit/refund/reversal handling, prepayment schedules, inventory COGS, broader cross-year statements and full reconciliation remain open; this is not full M10.03 acceptance."
             }
           ]
         },
