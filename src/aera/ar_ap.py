@@ -1342,8 +1342,9 @@ class ArApBook:
 
     def posting_command(self, invoice_id, *, command_id, company_id, posted_on,
                         currency, receivables_account_id, revenue_account_ids,
-                        tax_payable_account_id=None):
-        """Build the balanced native journal for an invoice's AR, revenue, and tax."""
+                        tax_payable_account_id=None, inventory_book=None,
+                        cogs_account_ids=None, inventory_asset_account_id=None):
+        """Build a balanced invoice journal, optionally relieving matched FIFO inventory."""
         if not isinstance(invoice_id, str) or not invoice_id.strip():
             raise DocumentError("Invoice ID is required.")
         document = self._documents.get(invoice_id.strip())
@@ -1380,6 +1381,41 @@ class ArApBook:
         tax_total = Decimal(document.tax_amount)
         if tax_total > 0 and (not tax_account or not tax_account.strip()):
             raise DocumentError("A tax-payable account is required for a taxed invoice.")
+        inventory_arguments = (inventory_book, cogs_account_ids, inventory_asset_account_id)
+        inventory_enabled = any(value is not None for value in inventory_arguments)
+        cogs_totals = {}
+        if inventory_enabled:
+            from .inventory import InventoryBook
+            if (not isinstance(inventory_book, InventoryBook) or not inventory_book.is_durable or
+                    inventory_book.book_id != company_id.strip() or
+                    not isinstance(cogs_account_ids, Mapping) or
+                    not isinstance(inventory_asset_account_id, str) or
+                    not inventory_asset_account_id.strip()):
+                raise DocumentError("Invoice COGS requires durable company-matched inventory and account mappings.")
+            normalized_cogs_accounts = {}
+            for item_id, account_id in cogs_account_ids.items():
+                if (not isinstance(item_id, str) or not item_id.strip() or
+                        not isinstance(account_id, str) or not account_id.strip() or
+                        item_id.strip() in normalized_cogs_accounts):
+                    raise DocumentError("Item COGS mappings must have unique nonempty IDs.")
+                normalized_cogs_accounts[item_id.strip()] = account_id.strip()
+            if set(normalized_cogs_accounts) != item_ids:
+                raise DocumentError("COGS mappings must exactly cover the invoice items.")
+            issue_costs = inventory_book.issue_costs_by_source()
+            for line in document.lines:
+                issue = issue_costs.get(line["source_id"])
+                if (issue is None or issue["item_id"] != line["item_id"] or
+                        Decimal(issue["quantity"]) != Decimal(line["quantity"]) or
+                        issue["occurred_on"] is None or issue["occurred_on"] > posted_on):
+                    raise DocumentError("Each invoice line must match one dated inventory issue by source, item and quantity.")
+                cost = Decimal(issue["cost"])
+                rounded_cost = cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                if cost <= 0 or rounded_cost != cost:
+                    raise DocumentError("FIFO issue cost must be positive and exact to currency cents.")
+                account_id = normalized_cogs_accounts[line["item_id"]]
+                cogs_totals[account_id] = cogs_totals.get(account_id, Decimal("0")) + cost
+        elif cogs_account_ids is not None or inventory_asset_account_id is not None:
+            raise DocumentError("Inventory COGS account mappings require a durable inventory book.")
         revenue_totals = {}
         revenue_items = {}
         for line in document.lines:
@@ -1402,6 +1438,19 @@ class ArApBook:
         if tax_total > 0:
             splits.append(SplitInput(tax_account, format(-tax_total, ".2f"),
                                      f"Invoice {document.document_id} sales-tax liability"))
+        if inventory_enabled:
+            inventory_asset = inventory_asset_account_id.strip()
+            reserved_accounts = set(revenue_totals) | set(cogs_totals) | {receivable_account}
+            if tax_account is not None:
+                reserved_accounts.add(tax_account)
+            if inventory_asset in reserved_accounts:
+                raise DocumentError("Inventory asset, receivable, revenue, COGS and tax accounts must be distinct.")
+            for account_id in sorted(cogs_totals):
+                splits.append(SplitInput(account_id, format(cogs_totals[account_id], ".2f"),
+                                         f"Invoice {document.document_id} FIFO cost of goods sold"))
+            splits.append(SplitInput(inventory_asset,
+                                     format(-sum(cogs_totals.values(), Decimal("0")), ".2f"),
+                                     f"Invoice {document.document_id} inventory relieved"))
         if len(splits) < 2 or sum((Decimal(split.value) for split in splits), Decimal("0")) != 0:
             raise DocumentError("Invoice journal splits do not balance exactly.")
         return PostingCommand(command_id.strip(), company_id.strip(), posted_on.strip(),

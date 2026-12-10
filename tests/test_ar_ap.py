@@ -9,7 +9,7 @@ from uuid import uuid4
 from aera.ar_ap import ArApBook, DocumentError, SQLiteArApStore
 from aera.models import AccountView, BookView
 from aera.sales_tax import SalesTaxBook, TaxRuleError
-from aera.inventory import InventoryBook
+from aera.inventory import InventoryBook, SQLiteInventoryStore
 from aera.validation import validate_posting
 
 
@@ -308,6 +308,53 @@ class ArApTests(unittest.TestCase):
         self.assertEqual(sum(split.value_minor for split in validated.splits), 0)
         self.assertEqual([(split.account_id, split.value_minor) for split in validated.splits], [
             (ar_id, 2165), (revenue_id, -2000), (tax_id, -165)])
+
+    def test_invoice_journal_posts_fifo_cogs_from_exact_durable_inventory_issue(self):
+        inventory_folder = tempfile.TemporaryDirectory()
+        self.addCleanup(inventory_folder.cleanup)
+        inventory = InventoryBook(
+            store=SQLiteInventoryStore(f"{inventory_folder.name}/inventory.sqlite"),
+            book_id="company-inventory", create=True)
+        inventory.add_item("item-1", "Widget")
+        inventory.receive("receipt-1", "item-1", "2", "3.00", "purchase-1")
+        inventory.receive("receipt-2", "item-1", "2", "5.00", "purchase-2")
+        inventory.issue("issue-1", "item-1", "3", "line-source",
+                        occurred_on=date(2026, 6, 10))
+        inventory = InventoryBook(store=inventory._store, book_id="company-inventory")
+        tax = SalesTaxBook()
+        tax.add_rule("TX", "rate", "0", date(2026, 1, 1), "cogs-rate-source")
+        tax.add_tax_code("cogs-code", "TX", "sales", taxable=True,
+                         effective_on=date(2026, 1, 1), source_id="cogs-code-source")
+        tax.assign_item_tax_code("item-1", "cogs-code", date(2026, 1, 1),
+                                 source_id="cogs-assignment-source")
+        ar = ArApBook()
+        ar.add_taxed_invoice(
+            "INV-COGS", "customer-1", date(2026, 6, 10), "2026-06", tax,
+            ({"item_id": "item-1", "description": "Widget", "quantity": "3",
+              "unit_price": "20.00", "source_id": "line-source"},),
+            source_id="invoice-source")
+        company_id = "company-inventory"
+        command = ar.posting_command(
+            "INV-COGS", command_id=str(uuid4()), company_id=company_id,
+            posted_on="2026-06-10", currency="USD", receivables_account_id="ar",
+            revenue_account_ids={"item-1": "sales"}, inventory_book=inventory,
+            cogs_account_ids={"item-1": "cogs"}, inventory_asset_account_id="inventory")
+        self.assertEqual([(split.account_id, split.value) for split in command.splits], [
+            ("ar", "60.00"), ("sales", "-60.00"), ("cogs", "11.00"),
+            ("inventory", "-11.00")])
+        self.assertEqual(sum((Decimal(split.value) for split in command.splits), Decimal("0")), 0)
+        with self.assertRaisesRegex(DocumentError, "company-matched inventory"):
+            ar.posting_command(
+                "INV-COGS", command_id=str(uuid4()), company_id="other-company",
+                posted_on="2026-06-10", currency="USD", receivables_account_id="ar",
+                revenue_account_ids={"item-1": "sales"}, inventory_book=inventory,
+                cogs_account_ids={"item-1": "cogs"}, inventory_asset_account_id="inventory")
+        with self.assertRaisesRegex(DocumentError, "dated inventory issue"):
+            ar.posting_command(
+                "INV-COGS", command_id=str(uuid4()), company_id=company_id,
+                posted_on="2026-06-09", currency="USD", receivables_account_id="ar",
+                revenue_account_ids={"item-1": "sales"}, inventory_book=inventory,
+                cogs_account_ids={"item-1": "cogs"}, inventory_asset_account_id="inventory")
 
     def test_taxed_invoice_journal_rejects_missing_item_revenue_account_mapping(self):
         ar = ArApBook()

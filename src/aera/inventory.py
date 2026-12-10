@@ -160,6 +160,7 @@ class InventoryBook:
         self._price_quotes = {}
         self._item_vendors = {}
         self._reorder_policies = {}
+        self._invoice_cogs_claims = {}
         if store is not None:
             saved = store.load(self._book_id)
             if saved is None and not create:
@@ -184,6 +185,7 @@ class InventoryBook:
             "price_rules": _jsonable(self._price_rules), "price_quotes": _jsonable(self._price_quotes),
             "item_vendors": _jsonable(self._item_vendors),
             "reorder_policies": _jsonable(self._reorder_policies),
+            "invoice_cogs_claims": _jsonable(self._invoice_cogs_claims),
             "counts_sources": sorted(self._count_sources)}
 
     def _restore(self, payload):
@@ -191,8 +193,11 @@ class InventoryBook:
             required_fields = {
                     "items", "movements", "counts", "categories", "item_categories",
                     "price_rules", "price_quotes", "item_vendors", "reorder_policies", "counts_sources"}
-            if (not isinstance(payload, dict) or set(payload) not in
-                    (required_fields, required_fields | {"item_tax_assignments"})):
+            optional_fields = {"item_tax_assignments", "invoice_cogs_claims"}
+            accepted_shapes = {frozenset(required_fields)}
+            accepted_shapes.update(frozenset(required_fields | {field}) for field in optional_fields)
+            accepted_shapes.add(frozenset(required_fields | optional_fields))
+            if not isinstance(payload, dict) or frozenset(payload) not in accepted_shapes:
                 raise ValueError
             for key, item in payload["items"].items():
                 if not isinstance(item["name"], str) or type(item["lot_tracked"]) is not bool or type(item["serial_tracked"]) is not bool:
@@ -305,6 +310,26 @@ class InventoryBook:
                     self._item_vendors[item_id][vendor_id] = restored
             self._reorder_policies = {key: {field: Decimal(value) for field, value in policy.items()}
                                       for key, policy in payload["reorder_policies"].items()}
+            self._invoice_cogs_claims = {}
+            claimed_sources = set()
+            issue_sources = {row["source_id"] for row in self._movements.values()
+                             if row["kind"] == "issue"}
+            for invoice_id, claim in payload.get("invoice_cogs_claims", {}).items():
+                if (not isinstance(claim, dict) or set(claim) != {"request_hash", "source_ids"} or
+                        not isinstance(claim["request_hash"], str) or
+                        len(claim["request_hash"]) != 64 or
+                        any(char not in "0123456789abcdef" for char in claim["request_hash"]) or
+                        not isinstance(claim["source_ids"], list) or not claim["source_ids"]):
+                    raise ValueError
+                normalized_invoice = _identifier(invoice_id, "Invoice ID")
+                sources = tuple(_identifier(source, "Inventory issue source ID")
+                                for source in claim["source_ids"])
+                if (len(set(sources)) != len(sources) or not set(sources) <= issue_sources or
+                        claimed_sources.intersection(sources)):
+                    raise ValueError
+                claimed_sources.update(sources)
+                self._invoice_cogs_claims[normalized_invoice] = {
+                    "request_hash": claim["request_hash"], "source_ids": sources}
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise InventoryError("Durable inventory snapshot is malformed.") from error
 
@@ -319,6 +344,14 @@ class InventoryBook:
             self._stale = True
             raise
 
+
+    @property
+    def is_durable(self):
+        return self._store is not None
+
+    @property
+    def book_id(self):
+        return self._book_id
 
     @property
     def items(self):
@@ -1050,8 +1083,50 @@ class InventoryBook:
             source_id = row["source_id"]
             results[source_id] = {
                 "movement_id": row["movement_id"], "item_id": row["item_id"],
-                "quantity": row["quantity"], "cost": format(cost, "f")}
+                "quantity": row["quantity"], "cost": format(cost, "f"),
+                "occurred_on": row.get("occurred_on")}
         return _freeze(results)
+
+    def validate_invoice_cogs_claim(self, invoice_id, source_ids, request_hash):
+        """Check a posting claim without reserving or mutating the inventory book."""
+        invoice_key = _identifier(invoice_id, "Invoice ID")
+        if (not isinstance(source_ids, (tuple, list)) or not source_ids or
+                any(not isinstance(source, str) or not source.strip() for source in source_ids)):
+            raise InventoryError("Invoice COGS requires nonempty inventory issue source IDs.")
+        normalized_sources = tuple(source.strip() for source in source_ids)
+        if len(set(normalized_sources)) != len(normalized_sources):
+            raise InventoryError("Invoice COGS issue sources must be unique.")
+        if (not isinstance(request_hash, str) or len(request_hash) != 64 or
+                any(char not in "0123456789abcdef" for char in request_hash)):
+            raise InventoryError("Invoice COGS posting hash is invalid.")
+        if self._store is None:
+            raise InventoryError("Invoice COGS source claims require durable inventory storage.")
+        issue_sources = {row["source_id"] for row in self._movements.values()
+                         if row["kind"] == "issue"}
+        if not set(normalized_sources) <= issue_sources:
+            raise InventoryError("Invoice COGS references an unknown inventory issue source.")
+        candidate = {"request_hash": request_hash, "source_ids": normalized_sources}
+        existing = self._invoice_cogs_claims.get(invoice_key)
+        if existing is not None and existing != candidate:
+            raise InventoryError("Invoice COGS is already bound to a different posting.")
+        claimed_elsewhere = {source for other_invoice, claim in self._invoice_cogs_claims.items()
+                             if other_invoice != invoice_key for source in claim["source_ids"]}
+        if claimed_elsewhere.intersection(normalized_sources):
+            raise InventoryError("Inventory issue source is already claimed by another invoice.")
+        return MappingProxyType({"invoice_id": invoice_key,
+                                 "request_hash": request_hash,
+                                 "source_ids": normalized_sources})
+
+    def claim_invoice_cogs(self, invoice_id, source_ids, request_hash):
+        """Exclusively bind issued FIFO layers to one durable invoice posting."""
+        candidate = self.validate_invoice_cogs_claim(invoice_id, source_ids, request_hash)
+        invoice_key = candidate["invoice_id"]
+        existing = self._invoice_cogs_claims.get(invoice_key)
+        if existing is not None:
+            return candidate
+        self._invoice_cogs_claims[invoice_key] = {
+            "request_hash": request_hash, "source_ids": candidate["source_ids"]}
+        return candidate
 
     def _move(self, movement_id, item_id, quantity, source_id, kind, *, unit_cost=None,
               job_id=None, lot_id=None, expires_on=None, occurred_on=None, serial_ids=None):
@@ -1163,6 +1238,7 @@ def _persist_mutation(method):
 
 for _method_name in ("add_item", "add_category", "assign_category", "assign_tax_code", "add_price_rule",
                      "quote_price", "set_item_vendor", "set_reorder_policy", "receive",
-                     "issue", "record_batch", "start_count", "complete_count"):
+                     "issue", "record_batch", "start_count", "complete_count",
+                     "claim_invoice_cogs"):
     setattr(InventoryBook, _method_name,
             _persist_mutation(getattr(InventoryBook, _method_name)))

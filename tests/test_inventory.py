@@ -39,7 +39,27 @@ class InventoryTests(unittest.TestCase):
             self.assertEqual(reopened.issue_costs_by_source(), {
                 "invoice-line-1": {
                     "movement_id": "issue-invoice-line-1", "item_id": "item-1",
-                    "quantity": "3", "cost": "11.00"}})
+                    "quantity": "3", "cost": "11.00", "occurred_on": None}})
+
+    def test_invoice_cogs_issue_claim_is_durable_idempotent_and_exclusive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteInventoryStore(f"{directory}/inventory.sqlite")
+            book = InventoryBook(store=store, book_id="company-1", create=True)
+            book.add_item("item-1", "Widget")
+            book.receive("receipt-1", "item-1", "1", "4.00", "purchase-1")
+            book.issue("issue-1", "item-1", "1", "invoice-line-1",
+                       occurred_on=date(2026, 6, 10))
+            first = book.claim_invoice_cogs("INV-1", ("invoice-line-1",), "a" * 64)
+            self.assertEqual(book.claim_invoice_cogs(
+                "INV-1", ("invoice-line-1",), "a" * 64), first)
+
+            reopened = InventoryBook(store=store, book_id="company-1")
+            self.assertEqual(reopened.claim_invoice_cogs(
+                "INV-1", ("invoice-line-1",), "a" * 64), first)
+            with self.assertRaisesRegex(InventoryError, "already claimed"):
+                reopened.claim_invoice_cogs("INV-2", ("invoice-line-1",), "b" * 64)
+            with self.assertRaisesRegex(InventoryError, "different posting"):
+                reopened.claim_invoice_cogs("INV-1", ("invoice-line-1",), "c" * 64)
 
     def test_sqlite_inventory_store_rejects_stale_writer_without_losing_newer_state(self):
         with tempfile.TemporaryDirectory() as directory:

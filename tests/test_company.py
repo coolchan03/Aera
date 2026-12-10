@@ -606,6 +606,87 @@ class CompanyWorkflowTests(unittest.TestCase):
             tax_payable_account_id="c" * 32, expected_generation=0,
             actor="synthetic-test", approved=True), receipt)
 
+    def test_invoice_cogs_posts_exact_fifo_issue_through_company_service(self):
+        from datetime import date
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        from aera.inventory import InventoryBook, SQLiteInventoryStore
+        from aera.sales_tax import SalesTaxBook
+
+        class InventoryInvoiceEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "ASSET"),
+                    AccountView("b" * 32, identity, "USD", 100, "INCOME"),
+                    AccountView("c" * 32, identity, "USD", 100, "LIABILITY"),
+                    AccountView("d" * 32, identity, "USD", 100, "EXPENSE"),
+                    AccountView("e" * 32, identity, "USD", 100, "ASSET"),
+                ))
+
+        service = CompanyService(InventoryInvoiceEngine())
+        path = Path(self.folder.name) / "InventoryInvoice.aera"
+        service.create(path, name="Synthetic inventory invoice")
+        snapshot, _ = service.inspect(path)
+        ar_folder = TemporaryDirectory(dir=self.folder.name)
+        inventory_folder = TemporaryDirectory(dir=self.folder.name)
+        self.addCleanup(ar_folder.cleanup)
+        self.addCleanup(inventory_folder.cleanup)
+        ar = ArApBook(store=SQLiteArApStore(f"{ar_folder.name}/ar.sqlite"), create=True)
+        inventory = InventoryBook(
+            store=SQLiteInventoryStore(f"{inventory_folder.name}/inventory.sqlite"),
+            book_id=snapshot.metadata["company_id"], create=True)
+        inventory.add_item("item-1", "Widget")
+        inventory.assign_tax_code("item-1", "taxable", date(2026, 1, 1),
+                                  source_id="tax-assignment-source")
+        inventory.receive("stock-receipt", "item-1", "2", "4.00", "purchase-receipt")
+        inventory.issue("stock-issue", "item-1", "1", "invoice-line-1",
+                        occurred_on=date(2026, 6, 10))
+        tax = SalesTaxBook()
+        tax.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        tax.add_tax_code("taxable", "TX", "sales", taxable=True,
+                         effective_on=date(2026, 1, 1), source_id="code-source")
+        tax.assign_item_tax_code("item-1", "taxable", date(2026, 1, 1),
+                                 source_id="tax-assignment-source")
+        ar.add_taxed_invoice(
+            "INV-COGS-SERVICE", "customer-1", date(2026, 6, 10), "2026-06", tax,
+            ({"item_id": "item-1", "description": "Widget", "quantity": "1",
+              "unit_price": "10.00", "source_id": "invoice-line-1"},),
+            source_id="invoice-source", inventory_book=inventory)
+
+        with self.assertRaisesRegex(ValueError, "native expense account"):
+            service.post_invoice(
+                path, ar, "INV-COGS-SERVICE", command_id=str(uuid4()), posted_on="2026-06-10",
+                receivables_account_id="a" * 32, revenue_account_ids={"item-1": "b" * 32},
+                tax_payable_account_id="c" * 32, inventory_book=inventory,
+                cogs_account_ids={"item-1": "b" * 32}, inventory_asset_account_id="e" * 32,
+                expected_generation=0, actor="synthetic-test", approved=True)
+        self.assertEqual(service.inspect(path)[0].generation, 0)
+        command_id = str(uuid4())
+        receipt = service.post_invoice(
+            path, ar, "INV-COGS-SERVICE", command_id=command_id, posted_on="2026-06-10",
+            receivables_account_id="a" * 32, revenue_account_ids={"item-1": "b" * 32},
+            tax_payable_account_id="c" * 32, inventory_book=inventory,
+            cogs_account_ids={"item-1": "d" * 32}, inventory_asset_account_id="e" * 32,
+            expected_generation=0, actor="synthetic-test", approved=True)
+
+        self.assertEqual(receipt.generation, 1)
+        posted_splits = ar.ledger_receipts[0]["splits"]
+        self.assertEqual([(item["account_id"], item["value"]) for item in posted_splits], [
+            ("a" * 32, "10.83"), ("b" * 32, "-10.00"), ("c" * 32, "-0.83"),
+            ("d" * 32, "4.00"), ("e" * 32, "-4.00")])
+        reopened_inventory = InventoryBook(
+            store=inventory._store, book_id=snapshot.metadata["company_id"])
+        retry = service.post_invoice(
+            path, ar, "INV-COGS-SERVICE", command_id=command_id, posted_on="2026-06-10",
+            receivables_account_id="a" * 32, revenue_account_ids={"item-1": "b" * 32},
+            tax_payable_account_id="c" * 32, inventory_book=reopened_inventory,
+            cogs_account_ids={"item-1": "d" * 32}, inventory_asset_account_id="e" * 32,
+            expected_generation=0, actor="synthetic-test", approved=True)
+        self.assertEqual(retry, receipt)
+        self.assertEqual(service.inspect(path)[0].generation, 1)
+
     def test_invoice_posting_requires_approval_and_leaves_company_and_ar_unmodified(self):
         from datetime import date
         from aera.ar_ap import ArApBook

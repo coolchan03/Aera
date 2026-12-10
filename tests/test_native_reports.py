@@ -236,7 +236,9 @@ class NativeReportTests(unittest.TestCase):
                 "invoice-command", "company-1", "2025-12-31", "USD", "invoice",
                 (SplitInput("ar", "100.00", "invoice AR"),
                  SplitInput("sales", "-90.00", "invoice sales"),
-                 SplitInput("tax", "-10.00", "invoice tax")))
+                 SplitInput("tax", "-10.00", "invoice tax"),
+                 SplitInput("cogs", "25.00", "FIFO COGS"),
+                 SplitInput("inventory", "-25.00", "inventory relieved")))
             payment = PostingCommand(
                 "payment-command", "company-1", "2026-01-31", "USD", "receipt",
                 (SplitInput("cash", "39.00", "cash"),
@@ -257,6 +259,8 @@ class NativeReportTests(unittest.TestCase):
             self.snapshot.metadata = {"company_id": "company-1", "currency": "USD"}
             self.native.details["accounts"].append({"id": "ar", "type": "RECEIVABLE"})
             self.native.details["accounts"].append({"id": "fee", "type": "EXPENSE"})
+            self.native.details["accounts"].append({"id": "cogs", "type": "EXPENSE"})
+            self.native.details["accounts"].append({"id": "inventory", "type": "ASSET"})
             self.native.details["transactions"] = [
                 {"id": "invoice-tx", "posted_on": "2025-12-31", "currency": "USD", "splits": [
                     {"id": "i-ar", "account_id": "ar", "memo": "invoice AR",
@@ -265,6 +269,10 @@ class NativeReportTests(unittest.TestCase):
                      "value": {"num": -9000, "denom": 100}},
                     {"id": "i-tax", "account_id": "tax", "memo": "invoice tax",
                      "value": {"num": -1000, "denom": 100}},
+                    {"id": "i-cogs", "account_id": "cogs", "memo": "FIFO COGS",
+                     "value": {"num": 2500, "denom": 100}},
+                    {"id": "i-inventory", "account_id": "inventory", "memo": "inventory relieved",
+                     "value": {"num": -2500, "denom": 100}},
                 ]},
                 {"id": "payment-tx", "posted_on": "2026-01-31", "currency": "USD", "splits": [
                     {"id": "p-cash", "account_id": "cash", "memo": "cash",
@@ -281,19 +289,22 @@ class NativeReportTests(unittest.TestCase):
             january_accrual = build_native_report(
                 self.snapshot, self.native, "income_summary", date(2026, 1, 1),
                 date(2026, 1, 31), "accrual")
-            self.assertEqual(december_accrual.income_summary, {"sales": "-90.00"})
+            self.assertEqual(december_accrual.income_summary,
+                             {"cogs": "25.00", "sales": "-90.00"})
             self.assertEqual(december_accrual.trial_balance, {
-                "ar": "100.00", "sales": "-90.00", "tax": "-10.00"})
+                "ar": "100.00", "cogs": "25.00", "inventory": "-25.00",
+                "sales": "-90.00", "tax": "-10.00"})
             self.assertEqual(january_accrual.income_summary, {"fee": "1.00"})
             self.assertEqual(january_accrual.trial_balance, {
                 "ar": "-40.00", "cash": "39.00", "fee": "1.00"})
             report = build_native_report(
                 self.snapshot, self.native, "income_summary", date(2026, 1, 1),
                 date(2026, 1, 31), "cash", ar_ap_book=ar)
-            self.assertEqual(report.income_summary, {"fee": "1.00", "sales": "-36.00"})
+            self.assertEqual(report.income_summary, {
+                "cogs": "10.00", "fee": "1.00", "sales": "-36.00"})
             self.assertEqual(report.trial_balance, {
-                "ar": "0.00", "cash": "39.00", "fee": "1.00", "sales": "-36.00",
-                "tax": "-4.00"})
+                "ar": "0.00", "cash": "39.00", "cogs": "10.00", "fee": "1.00",
+                "inventory": "-10.00", "sales": "-36.00", "tax": "-4.00"})
             self.assertIn("cash-recognition:payment-1:INV-1:invoice-tx:split:1",
                           {row["source_id"] for row in report.general_ledger})
             unlinked_transaction = {
@@ -324,11 +335,11 @@ class NativeReportTests(unittest.TestCase):
             after_non_cash_credit = build_native_report(
                 self.snapshot, self.native, "income_summary", date(2026, 1, 1),
                 date(2026, 1, 31), "cash", ar_ap_book=ar)
-            self.assertEqual(after_non_cash_credit.income_summary,
-                             {"fee": "1.00", "sales": "-36.00"})
+            self.assertEqual(after_non_cash_credit.income_summary, {
+                "cogs": "10.00", "fee": "1.00", "sales": "-36.00"})
             self.assertEqual(after_non_cash_credit.trial_balance, {
-                "ar": "0.00", "cash": "39.00", "fee": "1.00", "sales": "-36.00",
-                "tax": "-4.00"})
+                "ar": "0.00", "cash": "39.00", "cogs": "10.00", "fee": "1.00",
+                "inventory": "-10.00", "sales": "-36.00", "tax": "-4.00"})
 
     def test_rejects_native_amount_that_exceeds_currency_precision(self):
         self.native.details["transactions"][0]["splits"][0]["value"] = {"num": 1, "denom": 3}

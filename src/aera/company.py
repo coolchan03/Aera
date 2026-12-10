@@ -1,4 +1,5 @@
 """Company workflows sharing one validation and native publication boundary."""
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -437,27 +438,70 @@ class CompanyService:
 
     def post_invoice(self, path, ar_book, invoice_id, *, command_id, posted_on,
                      receivables_account_id, revenue_account_ids,
-                     tax_payable_account_id=None, expected_generation, actor,
+                     tax_payable_account_id=None, inventory_book=None,
+                     cogs_account_ids=None, inventory_asset_account_id=None,
+                     expected_generation, actor,
                      approved=False, encryption_password=None, permissions=None):
-        """Post a saved invoice through the common company journal boundary."""
+        """Post an invoice, with optional source-matched FIFO COGS, through the journal boundary."""
         from .ar_ap import ArApBook
         if not isinstance(ar_book, ArApBook):
             raise ValueError("Invoice posting requires an AR/AP book.")
-        snapshot, _ = self.inspect(path, encryption_password=encryption_password,
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
                                    permissions=permissions)
+        if inventory_book is not None:
+            from .inventory import InventoryBook
+            if not isinstance(inventory_book, InventoryBook) or not inventory_book.is_durable:
+                raise ValueError("Invoice COGS requires a durable inventory book.")
+            if inventory_book.book_id != snapshot.metadata["company_id"]:
+                raise ValueError("Invoice COGS inventory book does not match the company.")
+            if (not isinstance(cogs_account_ids, Mapping) or
+                    not isinstance(inventory_asset_account_id, str) or
+                    not inventory_asset_account_id.strip()):
+                raise ValueError("Invoice COGS requires item account mappings and an inventory asset account.")
+            account_types = {account.account_id: account.account_type
+                             for account in native.book.accounts}
+            cogs_accounts = set()
+            for account_id in cogs_account_ids.values():
+                if not isinstance(account_id, str) or not account_id.strip():
+                    raise ValueError("Every COGS account ID must be a nonempty string.")
+                cogs_accounts.add(account_id.strip())
+            if any(account_types.get(account_id) != "EXPENSE" for account_id in cogs_accounts):
+                raise ValueError("Every COGS account must be a native expense account.")
+            if account_types.get(inventory_asset_account_id.strip()) != "ASSET":
+                raise ValueError("Inventory relief requires a native asset account.")
+        elif cogs_account_ids is not None or inventory_asset_account_id is not None:
+            raise ValueError("Invoice COGS mappings require a durable inventory book.")
         command = ar_book.posting_command(
             invoice_id, command_id=command_id,
             company_id=snapshot.metadata["company_id"], posted_on=posted_on,
             currency=snapshot.metadata["currency"],
             receivables_account_id=receivables_account_id,
             revenue_account_ids=revenue_account_ids,
-            tax_payable_account_id=tax_payable_account_id)
+            tax_payable_account_id=tax_payable_account_id,
+            inventory_book=inventory_book, cogs_account_ids=cogs_account_ids,
+            inventory_asset_account_id=inventory_asset_account_id)
         validated = self.validate(path, command, encryption_password=encryption_password,
                                   permissions=permissions)
+        if inventory_book is not None:
+            from aera.inventory import InventoryError
+            document = ar_book.document_snapshot(invoice_id)
+            try:
+                inventory_book.validate_invoice_cogs_claim(
+                    invoice_id, tuple(line["source_id"] for line in document.lines),
+                    validated.request_hash)
+            except InventoryError as error:
+                raise ValueError(f"Invoice COGS source claim failed: {error}") from error
         self._bind_ar_ap_posting(
             ar_book, f"invoice:{invoice_id}", command, validated, event_type="invoice",
             expected_generation=expected_generation, actor=actor, approved=approved,
             permissions=permissions, document_id=invoice_id)
+        if inventory_book is not None:
+            try:
+                inventory_book.claim_invoice_cogs(
+                    invoice_id, tuple(line["source_id"] for line in document.lines),
+                    validated.request_hash)
+            except InventoryError as error:
+                raise ValueError(f"Invoice COGS source claim failed: {error}") from error
         receipt = self.post(path, command, expected_generation=expected_generation,
                             actor=actor, approved=approved,
                             encryption_password=encryption_password, permissions=permissions)
