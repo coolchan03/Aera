@@ -313,6 +313,10 @@ _INTENTIONAL_BACKEND_ONLY: set[tuple[str, str]] = {
     # Forgot your password (#719): the desktop launcher posts this for its
     # own window with a secret the page never sees; the page only calls
     # window.pywebview.api.reset_admin_password.
+    # A/R Aging customer drill-down (3.5, 110f0c6): the backend is done; the
+    # row-click caller belongs to the UI work (Codex). Remove this entry when
+    # the A/R Aging page calls /api/reports/ar-aging/detail.
+    ("GET", "/api/reports/ar-aging/detail"),
     ("POST", "/api/auth/reset-at-computer"),
     ("GET", "/api/auth/reset-at-computer"),  # the names, asked the same way
     # A garnishment order is ended, never deleted; DELETE stays so an API
