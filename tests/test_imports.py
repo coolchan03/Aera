@@ -24,6 +24,27 @@ from aera.provenance import content_hash
 
 
 class ImportInboxTests(unittest.TestCase):
+    def test_uncertain_layout_is_corrected_with_saved_mapping_after_restart(self):
+        with TemporaryDirectory() as directory:
+            batch_path = Path(directory) / "batches.sqlite"
+            mapping_path = Path(directory) / "mappings.sqlite"
+            content = b"POSTED,NET\n2026-12-01,-4.25\n"
+            first = ImportInbox(batch_store=SQLiteImportBatchStore(batch_path),
+                                mapping_store=SQLiteImportMappingStore(mapping_path))
+            imported = first.import_content("statement.data", content)
+            self.assertTrue(imported.recognition["review_required"])
+            self.assertEqual(imported.recognition["confidence"], "content")
+            first.save_mapping("bank-layout", {"date": "POSTED", "amount": "NET"})
+            restarted = ImportInbox(batch_store=SQLiteImportBatchStore(batch_path),
+                                    mapping_store=SQLiteImportMappingStore(mapping_path))
+            recovered = restarted.batches[0]
+            mapped = restarted.apply_mapping(recovered.source.content_hash, "bank-layout")
+            self.assertEqual(mapped.rows[0].values, {"date": "2026-12-01", "amount": "-4.25"})
+            self.assertEqual(mapped.rows[0].row_number, recovered.rows[0].row_number)
+            self.assertEqual(mapped.original_source_hash, recovered.source.content_hash)
+            self.assertTrue(restarted.mappings[0]["fields"] ==
+                            {"amount": "NET", "date": "POSTED"})
+
     def test_supported_format_source_hashes_and_locations_survive_restart(self):
         with TemporaryDirectory() as directory:
             store_path = Path(directory) / "imports.sqlite"
