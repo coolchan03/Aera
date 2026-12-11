@@ -38,6 +38,14 @@ from app.models.vehicle_mileage import (  # noqa: F401
     Vehicle, VehicleTrip, VehicleAnnualOdometer, VehicleExpenseLink,
 )
 from app.models.in_kind import InKindGift, InKindGiftLine  # noqa: F401
+from app.models.draft_payroll import (  # noqa: F401 — registers the tables
+    DraftEmployee,
+    DraftFilingRecord,
+    DraftPayRate,
+    DraftPayrollAudit,
+    DraftPayrollLine,
+    DraftPayrollRun,
+)
 from app.models.schedules import (  # noqa: F401 — registers the tables
     AmortSchedule,
     AmortScheduleRevision,
