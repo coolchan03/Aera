@@ -185,6 +185,13 @@
         );
     }
 
+    function secondaryButtonStyle() {
+        return (
+            "width:100%;padding:11px;font-size:15px;font-weight:600;" +
+            "background:#fff;color:#0066cc;border:1px solid #0066cc;border-radius:4px;cursor:pointer;"
+        );
+    }
+
     function errorBoxStyle() {
         return "color:#c00;font-size:13px;margin-top:10px;min-height:18px;";
     }
@@ -221,10 +228,14 @@
             if (c.current) e.setAttribute("selected", "");
             return e.outerHTML;
         }).join("");
+        // Restyled with the Aera tokens (aera-tokens.css, loaded before this
+        // script): the label reads as text, the list as a control with the
+        // token border, radius and focus ring. Still a native select, so the
+        // keyboard and screen readers already know it.
         return (
-            '<label for="auth-company" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Company</label>' +
-            '<select id="auth-company" style="' + inputStyle() + '">' + opts + "</select>" +
-            '<div style="height:10px"></div>'
+            '<label for="auth-company" style="display:block;font-size:var(--aera-font-body-size, 14px);font-weight:600;color:var(--aera-text);margin-bottom:var(--aera-space-4, 4px);">Company</label>' +
+            '<select id="auth-company" style="width:100%;padding:var(--aera-space-8, 8px) var(--aera-space-12, 12px);font-size:var(--aera-font-body-size, 14px);color:var(--aera-text);background:var(--aera-surface);border:1px solid var(--aera-control-border);border-radius:var(--aera-radius-control, 4px);box-sizing:border-box;min-height:var(--aera-touch-min, 44px);">' + opts + "</select>" +
+            '<div style="height:var(--aera-space-12, 12px)"></div>'
         );
     }
 
@@ -768,18 +779,24 @@
             ]) +
             "</div>" +
             existingNotice +
+            // The setup is four steps (redesign spec 22). Every field stays in
+            // the form, so collectSetupPayload reads the same ids on any step;
+            // a step that is not showing is hidden, never removed.
+            '<nav aria-label="Setup steps" style="margin:0 0 14px;">' +
+            '<ol id="setup-steps" style="list-style:none;display:flex;gap:6px;margin:0;padding:0;font-size:12px;color:#555;">' +
+            window.SetupWizard.STEPS.map(function (s, i) {
+                return '<li id="setup-tab-' + i + '" data-step-tab="' + i + '" style="flex:1;padding:6px 4px 0;border-top:3px solid #c6ccd4;">' +
+                    (i + 1) + ". " + s.title + "</li>";
+            }).join("") +
+            "</ol></nav>" +
+            // Step 1: company
+            '<div id="setup-step-0" data-wizard-step="0">' +
             // On a served host the setup form is one choice among the
             // companies, like the sign-in: a company nobody has set up yet,
             // chosen by the wrong person, held the browser on this form
             // with no way back (2.25.0 gate, skytech W-28, #369). Empty on
             // a server with one company, and on the desktop.
             companySelectHTML() +
-            field("operator_name", "Your name", { required: true }) +
-            field("operator_email", "Your email", {
-                type: "email",
-                required: true,
-                autocomplete: "email",
-            }) +
             field("company_name", "Company name", {
                 required: true,
                 placeholder: "My Company",
@@ -790,13 +807,24 @@
                 placeholder: "Leave blank if same as yours",
             }) +
             entityField() +
-
-            // Account numbers on the chart (#567): on unless unticked; the
-            // seeded chart keeps its numbers either way
-            '<label style="display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;font-size:13px;color:#333;line-height:1.5;">' +
+            field("operator_name", "Your name", { required: true }) +
+            field("operator_email", "Your email", {
+                type: "email",
+                required: true,
+                autocomplete: "email",
+            }) +
+            "</div>" +
+            // Step 2: accounting. Fiscal year-end, currency and reporting basis
+            // are not in the setup endpoint yet; they stay under Settings.
+            '<div id="setup-step-1" data-wizard-step="1" hidden>' +
+            '<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 0;font-size:13px;color:#333;line-height:1.5;">' +
             '<input type="checkbox" id="use_account_numbers" checked style="margin-top:3px;">' +
             '<span><strong>Use account numbers.</strong> Accounts read "6100 - Name" and list by number. ' +
             'Untick it if your business does not number its accounts; you can change this under Settings.</span></label>' +
+            '<p style="margin:12px 0 0;font-size:13px;color:#555;line-height:1.5;">Fiscal year-end, currency and reporting basis are set under Settings after you sign in.</p>' +
+            "</div>" +
+            // Step 3: storage and security
+            '<div id="setup-step-2" data-wizard-step="2" hidden>' +
             field("auth-password", "Password", {
                 type: "password",
                 required: true,
@@ -820,10 +848,18 @@
                   'and a recovery key shown once opens them if every password is lost. Recommended where the customer list is private ' +
                   '(a clinic, a law office).</span></label>'
                 : '') +
+            "</div>" +
+            // Step 4: review and create
+            '<div id="setup-step-3" data-wizard-step="3" hidden>' +
+            '<p style="margin:0 0 8px;font-size:13px;color:#333;">Check these settings. Creating the company opens its books.</p>' +
+            '<dl id="setup-review" style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:13px;"></dl>' +
+            "</div>" +
             '<div style="height:18px"></div>' +
-            '<button type="submit" id="auth-submit" style="' +
-            primaryButtonStyle() +
-            '">Set up & continue</button>' +
+            '<div style="display:flex;gap:8px;">' +
+            '<button type="button" id="setup-back" hidden style="' + secondaryButtonStyle() + '">Back</button>' +
+            '<button type="button" id="setup-next" style="' + primaryButtonStyle() + '">Continue</button>' +
+            '<button type="submit" id="auth-submit" hidden style="' + primaryButtonStyle() + '">Create company</button>' +
+            "</div>" +
             '<div id="auth-error" style="' +
             errorBoxStyle() +
             '"></div>' +
@@ -895,29 +931,105 @@
         return out;
     }
 
+    // Field ids the wizard's checks name, where they differ from the answer keys.
+    var SETUP_FIELD_IDS = { password: "auth-password", password_confirm: "auth-password-confirm" };
+
     function wireSetup(overlay, onSuccess) {
         const form = overlay.querySelector("#auth-form");
         const pw = overlay.querySelector("#auth-password");
         const pw2 = overlay.querySelector("#auth-password-confirm");
         const errBox = overlay.querySelector("#auth-error");
         const btn = overlay.querySelector("#auth-submit");
-        const firstField = overlay.querySelector("#operator_name");
+        const next = overlay.querySelector("#setup-next");
+        const back = overlay.querySelector("#setup-back");
+        // one query per step: the same lookups on any DOM the probes fake
+        const panels = window.SetupWizard.STEPS.map(function (s, i) {
+            return overlay.querySelector("#setup-step-" + i);
+        });
+        const tabs = window.SetupWizard.STEPS.map(function (s, i) {
+            return overlay.querySelector("#setup-tab-" + i);
+        });
+        const last = panels.length - 1;
+        let current = 0;
 
         wireCompanySelect(overlay, onSuccess);
-        if (firstField) firstField.focus();
+
+        // The answers as the wizard's checks read them.
+        function wizardValues() {
+            const val = function (id) {
+                const el = overlay.querySelector("#" + id);
+                return el ? String(el.value || "") : "";
+            };
+            const entity = overlay.querySelector("#entity_choice");
+            const numbers = overlay.querySelector("#use_account_numbers");
+            const encrypt = overlay.querySelector("#auth-encrypt");
+            return {
+                company_name: val("company_name").trim(),
+                company_email: val("company_email").trim(),
+                operator_name: val("operator_name").trim(),
+                operator_email: val("operator_email").trim(),
+                entity_label: entity && entity.selectedIndex >= 0 ? entity.options[entity.selectedIndex].text : "",
+                use_account_numbers: numbers ? numbers.checked : true,
+                password: pw.value,
+                password_confirm: pw2.value,
+                encrypt: !!(encrypt && encrypt.checked),
+            };
+        }
+
+        function fillReview() {
+            const dl = overlay.querySelector("#setup-review");
+            if (!dl) return;
+            dl.innerHTML = window.SetupWizard.summary(wizardValues()).map(function (row) {
+                return "<dt style=\"color:#555;\">" + escapeText(row[0]) + "</dt>" +
+                    "<dd style=\"margin:0;color:#111;\">" + escapeText(row[1]) + "</dd>";
+            }).join("");
+        }
+
+        function showStep(n) {
+            current = Math.max(0, Math.min(last, n));
+            panels.forEach(function (p, i) { p.hidden = i !== current; });
+            tabs.forEach(function (t, i) {
+                if (i === current) t.setAttribute("aria-current", "step");
+                else t.removeAttribute("aria-current");
+                t.style.fontWeight = i === current ? "700" : "400";
+                t.style.borderTopColor = i <= current ? "#2563eb" : "#c6ccd4";
+            });
+            back.hidden = current === 0;
+            next.hidden = current === last;
+            btn.hidden = current !== last;
+            errBox.textContent = "";
+            if (current === last) fillReview();
+            const first = panels[current].querySelector("input, select");
+            if (first) first.focus();
+        }
+
+        function showError(check) {
+            errBox.textContent = check.message;
+            const el = overlay.querySelector("#" + (SETUP_FIELD_IDS[check.field] || check.field));
+            if (el) el.focus();
+        }
+
+        function goNext() {
+            const check = window.SetupWizard.validateStep(current, wizardValues());
+            if (!check.ok) return showError(check);
+            showStep(current + 1);
+        }
+
+        next.addEventListener("click", goNext);
+        back.addEventListener("click", function () { showStep(current - 1); });
 
         form.addEventListener("submit", async function (e) {
             e.preventDefault();
             errBox.textContent = "";
 
-            if (pw.value.length < MIN_PASSWORD_LEN) {
-                errBox.textContent =
-                    "Password must be at least " + MIN_PASSWORD_LEN + " characters.";
-                return;
-            }
-            if (pw.value !== pw2.value) {
-                errBox.textContent = "Passwords do not match.";
-                return;
+            // Enter on an earlier step moves on, it does not post.
+            if (current !== last) return goNext();
+            // Every step must pass, not only the last one shown.
+            const values = wizardValues();
+            const bad = window.SetupWizard.firstInvalidStep(values);
+            if (bad >= 0) {
+                showStep(bad);
+                return showError(window.SetupWizard.validateStep(bad, values));
             }
 
             btn.disabled = true;
@@ -951,9 +1063,11 @@
                 }
                 errBox.textContent = err.message;
                 btn.disabled = false;
-                btn.textContent = "Set up & continue";
+                btn.textContent = "Create company";
             }
         });
+
+        showStep(0);
     }
 
     // The recovery key, shown once after setup encrypted the file (#290):

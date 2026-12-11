@@ -42,3 +42,26 @@ def test_registry_pages_are_unique():
     registry = json.loads((ROOT / "app" / "static" / "js" / "nav_registry.json").read_text(encoding="utf-8"))
     pages = [i["page"] for i in registry]
     assert len(pages) == len(set(pages))
+
+
+def test_index_nav_markup_is_generated_from_registry():
+    """index.html's sidebar block is the generator's output for the registry (scripts/build_nav_markup.py)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_nav_markup", ROOT / "scripts" / "build_nav_markup.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    registry = json.loads((ROOT / "app" / "static" / "js" / "nav_registry.json").read_text(encoding="utf-8"))
+    text = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert mod.rebuild(text, registry) == text
+
+
+def test_hidden_kind_items_keep_hidden_attribute():
+    s = (ROOT / "index.html").read_text(encoding="utf-8")
+    registry = json.loads((ROOT / "app" / "static" / "js" / "nav_registry.json").read_text(encoding="utf-8"))
+    hidden = [i for i in registry if i["hidden_kind"]]
+    assert hidden, "registry should contain hidden-kind items"
+    for item in hidden:
+        assert f'data-page="{item["page"]}">' in s
+        li = s[: s.index(f'data-page="{item["page"]}"')].rsplit("<li", 1)[1]
+        assert 'data-hidden-kind="1" hidden' in li
