@@ -134,6 +134,9 @@ def create_saved_report(data: SavedReportCreate, db: Session = Depends(get_db)):
     _validate_params_size(data.parameters or {})
     if data.report_type == "financial_statements":
         financial_statement_notes(data.parameters or {})
+        from app.services.report_notes import financial_statement_cover
+
+        financial_statement_cover(data.parameters or {})
 
     parameters = data.parameters or {}
     if data.report_type == "financial_analysis":

@@ -3714,10 +3714,8 @@ def financial_statements_pdf(
     same `basis` the screens do, so a P&L switched to cash saves a cash pack."""
     # Resolve notes in this company's DB. Only the ID goes in the export
     # URL; user-authored disclosure text stays in the saved template.
-    notes = ""
     if template_id is not None:
         from app.models.saved_reports import SavedReport
-        from app.services.report_notes import financial_statement_notes
 
         template = db.get(SavedReport, template_id)
         if template is None:
@@ -3726,7 +3724,9 @@ def financial_statements_pdf(
             raise HTTPException(
                 status_code=400, detail="Choose a financial statements template"
             )
-        notes = financial_statement_notes(template.parameters or {})
+        template_params = template.parameters or {}
+    else:
+        template_params = None
     pl = profit_loss(start_date, end_date, db, basis=basis)
     bs = balance_sheet(date.fromisoformat(pl["end_date"]), db, basis=basis)
     tb = trial_balance(
@@ -3747,16 +3747,10 @@ def financial_statements_pdf(
         ) + [_tb_section(tb)]
     else:
         sections = [_pl_section(pl, t), _bs_section(bs, t), _tb_section(tb)]
-    if notes.strip():
-        sections.append(
-            {
-                "title": "Notes to the Financial Statements",
-                "period": f"{pl['start_date']} – {pl['end_date']} ({pl['basis']} basis)",
-                "columns": [],
-                "rows": [],
-                "disclosure": notes,
-            }
-        )
+    if template_params is not None:
+        from app.services.report_notes import apply_statement_template
+
+        sections = apply_statement_template(sections, template_params, pl)
     return _pdf_response(
         sections, db, f"financial-statements_{pl['start_date']}_{pl['end_date']}.pdf"
     )

@@ -18,12 +18,15 @@ import re
 import zipfile
 from datetime import date, datetime, timezone
 
-from fastapi import Depends, Query, Request
+from typing import Optional
+
+from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app import __version__
 from app.database import get_db
+from app.schemas.common import BIGINT_MAX
 from app.models.audit import AuditLog
 from app.models.banking import Reconciliation, ReconciliationStatus
 from app.routes.reports._router import router
@@ -108,7 +111,11 @@ def audit_csv(
 
 
 def build_package(
-    db: Session, start_date: date, end_date: date, tz_offset: int = 0
+    db: Session,
+    start_date: date,
+    end_date: date,
+    tz_offset: int = 0,
+    template_parameters: dict | None = None,
 ) -> tuple[bytes, dict]:
     """The zip and its manifest (what went in, what did not and why)."""
     from app.routes.reports.financial import (
@@ -164,6 +171,10 @@ def build_package(
             ]
         else:
             sections = [_pl_section(pl, t), _bs_section(bs, t), _tb_section(tb)]
+        if template_parameters is not None:
+            from app.services.report_notes import apply_statement_template
+
+            sections = apply_statement_template(sections, template_parameters, pl)
         pdf = generate_report_pdf(sections, get_all_settings(db))
         files.append(
             (
@@ -330,12 +341,27 @@ def build_package(
     return buf.getvalue(), manifest
 
 
+def _statement_template_parameters(db: Session, template_id):
+    """The saved statements template's parameters, or None (M12.03)."""
+    if template_id is None:
+        return None
+    from app.models.saved_reports import SavedReport
+
+    template = db.get(SavedReport, template_id)
+    if template is None:
+        raise HTTPException(status_code=404, detail="Statement template not found")
+    if template.report_type != "financial_statements":
+        raise HTTPException(status_code=400, detail="Choose a financial statements template")
+    return template.parameters or {}
+
+
 @router.get("/accountants-package")
 def accountants_package(
     request: Request,
     start_date: date = Query(default=None),
     end_date: date = Query(default=None),
     tz_offset: int = Query(default=0, ge=-900, le=900),
+    template_id: Optional[int] = Query(default=None, gt=0, le=BIGINT_MAX),
     db: Session = Depends(get_db),
 ):
     """One zip for the period (#343): the statements pack, the General
@@ -347,7 +373,10 @@ def accountants_package(
     from app.routes.reports.financial import _company_name, _range_or_year
 
     start_date, end_date = _range_or_year(db, start_date, end_date)
-    content, manifest = build_package(db, start_date, end_date, tz_offset)
+    template_parameters = _statement_template_parameters(db, template_id)
+    content, manifest = build_package(
+        db, start_date, end_date, tz_offset, template_parameters=template_parameters
+    )
     name = f"accountants-package_{_slug(_company_name(db))}_{manifest['start_date']}_{manifest['end_date']}.zip"
     disposition = "inline" if request.headers.get(_DESKTOP_HEADER) else "attachment"
     return Response(
