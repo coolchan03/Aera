@@ -127,7 +127,7 @@ from app.models.invoice_messages import InvoiceMessage
 
 # Phase 11: Inventory + Saved Reports
 from app.models.items import InventoryAdjustment, InventoryMovement
-from app.models.saved_reports import SavedReport
+from app.models.saved_reports import ReportSnapshot, SavedReport
 
 # Possible Duplicates report (#414): groups kept as "not a duplicate"
 from app.models.duplicate_dismissals import DuplicateDismissal  # noqa: F401

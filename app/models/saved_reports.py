@@ -6,7 +6,7 @@
 # the stored params. Nothing is cached — reports stay live.
 # ============================================================================
 
-from sqlalchemy import Column, Integer, String, DateTime, JSON, func
+from sqlalchemy import Column, ForeignKey, Integer, String, DateTime, JSON, func
 
 from app.database import Base
 
@@ -25,3 +25,21 @@ class SavedReport(Base):
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ReportSnapshot(Base):
+    """A saved report's figures at one moment (M12.01): the payload the
+    report produced from its saved parameters, and a SHA-256 of that payload
+    so a later export can be reconciled to exactly these numbers."""
+
+    __tablename__ = "report_snapshots"
+
+    id = Column(Integer, primary_key=True, index=True)
+    saved_report_id = Column(
+        Integer, ForeignKey("saved_reports.id"), nullable=False, index=True
+    )
+    report_type = Column(String(50), nullable=False)
+    parameters = Column(JSON, nullable=False, default=dict)
+    payload = Column(JSON, nullable=False, default=dict)
+    digest = Column(String(64), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

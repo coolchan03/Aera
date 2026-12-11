@@ -193,3 +193,70 @@ def delete_saved_report(
     db.delete(report)
     db.commit()
     return {"message": "deleted"}
+
+
+@router.post("/{report_id}/snapshots", status_code=201)
+def create_report_snapshot(
+    report_id: int = Path(ge=BIGINT_MIN, le=BIGINT_MAX), db: Session = Depends(get_db)
+):
+    """Record the saved profit & loss's figures now, with a digest of them (M12.01)."""
+    import hashlib
+    from datetime import date as _date
+    from decimal import Decimal as _D
+    from app.models.saved_reports import ReportSnapshot
+    from app.routes.reports.financial import profit_loss
+
+    report = get_or_404(db, SavedReport, report_id)
+    if report.report_type != "profit_loss":
+        raise HTTPException(status_code=400, detail="Only profit & loss reports take snapshots")
+    p = report.parameters or {}
+    try:
+        start = _date.fromisoformat(p["start_date"])
+        end = _date.fromisoformat(p["end_date"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Saved report needs start_date and end_date")
+    data = profit_loss(
+        start, end, db,
+        basis=p.get("basis", "accrual"), hide_zero=bool(p.get("hide_zero", False)),
+    )
+
+    def cents(v):
+        return str(_D(str(v or 0)).quantize(_D("0.01")))
+
+    noi = cents(data["net_operating_income"])
+    other = cents(data["net_other_income"])
+    payload = {
+        "total_operating_income": cents(data["total_operating_income"]),
+        "total_cogs": cents(data["total_cogs"]),
+        "net_operating_income": noi,
+        "net_other_income": other,
+        "net_income": str(_D(noi) + _D(other)),
+    }
+    digest = hashlib.sha256(
+        __import__("json").dumps(payload, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    snap = ReportSnapshot(
+        saved_report_id=report.id, report_type=report.report_type,
+        parameters=p, payload=payload, digest=digest,
+    )
+    db.add(snap)
+    db.commit()
+    db.refresh(snap)
+    return {"id": snap.id, "saved_report_id": report.id, "digest": digest, "payload": payload}
+
+
+@router.get("/{report_id}/snapshots/{snapshot_id}")
+def get_report_snapshot(
+    report_id: int = Path(ge=BIGINT_MIN, le=BIGINT_MAX),
+    snapshot_id: int = Path(ge=BIGINT_MIN, le=BIGINT_MAX),
+    db: Session = Depends(get_db),
+):
+    from app.models.saved_reports import ReportSnapshot
+
+    get_or_404(db, SavedReport, report_id)
+    snap = db.query(ReportSnapshot).filter(
+        ReportSnapshot.id == snapshot_id, ReportSnapshot.saved_report_id == report_id
+    ).first()
+    if snap is None:
+        raise HTTPException(status_code=404, detail="Snapshot not found")
+    return {"id": snap.id, "saved_report_id": report_id, "digest": snap.digest, "payload": snap.payload}
