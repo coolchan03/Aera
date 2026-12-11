@@ -32,7 +32,7 @@ def validate(form: dict, fixture: dict) -> dict:
         problems.append("missing lines: " + ", ".join(missing))
     if unknown:
         problems.append("unknown lines: " + ", ".join(unknown))
-    if form.get("correction_of"):
+    if form.get("correction_of") is not None:  # "" is a correction with no original named
         if not isinstance(form["correction_of"], str) or not form["correction_of"].strip():
             problems.append("a correction names the original it corrects")
         fd = form.get("form_date")
