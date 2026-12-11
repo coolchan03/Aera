@@ -1,5 +1,7 @@
 import re
-from datetime import date
+import hashlib
+import json
+from datetime import date, datetime, timezone
 from datetime import date as dt_date
 from decimal import Decimal
 from typing import Optional
@@ -13,7 +15,16 @@ from app.database import get_db
 from app.services.accounting import _q, taxable_subtotal
 from app.models.accounts import Account
 from app.models.invoices import Invoice, InvoiceStatus
-from app.models.contacts import Vendor
+from app.models.sales_tax_filing import SalesTaxFiling
+from app.models.sales_tax import (
+    SalesTaxExemptionCertificate,
+    SalesTaxLocation,
+    SalesTaxRule,
+)
+from app.models.sales_tax_return import SalesTaxReturn, SalesTaxReturnPayment
+from app.models.classes import TxnClass
+from app.models.contacts import Customer, Vendor
+from app.models.attachments import Attachment
 from app.routes.reports._router import router
 from app.services.payment_terms import document_due_date
 from app.services import cash_basis
@@ -35,6 +46,343 @@ class SalesTaxPaymentRequest(StrictModel):
     pay_from_account_id: int
     check_number: Optional[str] = ""
     reference: Optional[str] = None
+
+
+class SalesTaxFilingCreate(StrictModel):
+    start_date: date
+    end_date: date
+
+
+class SalesTaxLocationCreate(StrictModel):
+    name: str
+    class_id: int
+    jurisdiction_code: str
+    state: str
+    county: Optional[str] = None
+    city: Optional[str] = None
+    nexus_registered: bool = False
+
+
+class SalesTaxNexusUpdate(StrictModel):
+    nexus_registered: bool
+
+
+class SalesTaxRuleCreate(StrictModel):
+    component: str
+    rate: Decimal
+    effective_from: date
+    effective_to: Optional[date] = None
+    rule_version: str
+    source: Optional[str] = None
+
+
+class SalesTaxRuleClose(StrictModel):
+    effective_to: date
+
+
+class SalesTaxExemptionCreate(StrictModel):
+    customer_id: int
+    location_id: int
+    certificate_number: str
+    valid_from: date
+    valid_to: Optional[date] = None
+
+
+class SalesTaxExemptionRevoke(StrictModel):
+    effective_date: date
+    reason: str
+
+
+class SalesTaxReturnCreate(StrictModel):
+    filing_id: int
+    location_id: int
+    taxable_sales: Decimal
+    tax_due: Decimal
+    filed_on: date
+    confirmation_number: Optional[str] = None
+
+
+class SalesTaxReturnPaymentCreate(StrictModel):
+    date: Optional[dt_date] = None
+    amount: Decimal
+    pay_from_account_id: int
+    reference: Optional[str] = None
+
+
+def _sales_tax_location_out(location: SalesTaxLocation) -> dict:
+    return {
+        "id": location.id,
+        "name": location.name,
+        "class_id": location.class_id,
+        "jurisdiction_code": location.jurisdiction_code,
+        "state": location.state,
+        "county": location.county,
+        "city": location.city,
+        "nexus_registered": location.nexus_registered,
+        "is_active": location.is_active,
+    }
+
+
+def _sales_tax_rule_out(rule: SalesTaxRule) -> dict:
+    return {
+        "id": rule.id,
+        "location_id": rule.location_id,
+        "component": rule.component,
+        "rate": str(rule.rate),
+        "effective_from": rule.effective_from.isoformat(),
+        "effective_to": rule.effective_to.isoformat() if rule.effective_to else None,
+        "rule_version": rule.rule_version,
+        "source": rule.source,
+    }
+
+
+def _sales_tax_exemption_out(certificate: SalesTaxExemptionCertificate) -> dict:
+    return {
+        "id": certificate.id,
+        "customer_id": certificate.customer_id,
+        "location_id": certificate.location_id,
+        "certificate_number": certificate.certificate_number,
+        "valid_from": certificate.valid_from.isoformat(),
+        "valid_to": certificate.valid_to.isoformat() if certificate.valid_to else None,
+        "status": certificate.status,
+        "approved_by": certificate.approved_by,
+        "approved_at": certificate.approved_at.isoformat() if certificate.approved_at else None,
+        "revoked_on": certificate.revoked_on.isoformat() if certificate.revoked_on else None,
+        "revoked_by": certificate.revoked_by,
+        "revocation_note": certificate.revocation_note,
+    }
+
+
+@router.post("/sales-tax/exemption-certificates", status_code=201)
+def create_sales_tax_exemption(
+    data: SalesTaxExemptionCreate, db: Session = Depends(get_db)
+):
+    number = data.certificate_number.strip()
+    if not number or len(number) > 100:
+        raise HTTPException(status_code=422, detail="Certificate number must be 1 to 100 characters.")
+    if data.valid_to is not None and data.valid_to < data.valid_from:
+        raise HTTPException(status_code=422, detail="valid_to must be on or after valid_from.")
+    if db.get(Customer, data.customer_id) is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    if db.get(SalesTaxLocation, data.location_id) is None:
+        raise HTTPException(status_code=404, detail="Sales-tax location not found")
+    certificate = SalesTaxExemptionCertificate(
+        customer_id=data.customer_id,
+        location_id=data.location_id,
+        certificate_number=number,
+        valid_from=data.valid_from,
+        valid_to=data.valid_to,
+        status="draft",
+    )
+    db.add(certificate)
+    db.commit()
+    db.refresh(certificate)
+    return _sales_tax_exemption_out(certificate)
+
+
+@router.get("/sales-tax/exemption-certificates")
+def list_sales_tax_exemptions(
+    customer_id: Optional[int] = None,
+    location_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+):
+    query = db.query(SalesTaxExemptionCertificate)
+    if customer_id is not None:
+        query = query.filter(SalesTaxExemptionCertificate.customer_id == customer_id)
+    if location_id is not None:
+        query = query.filter(SalesTaxExemptionCertificate.location_id == location_id)
+    rows = query.order_by(
+        SalesTaxExemptionCertificate.customer_id,
+        SalesTaxExemptionCertificate.location_id,
+        SalesTaxExemptionCertificate.valid_from.desc(),
+        SalesTaxExemptionCertificate.id.desc(),
+    ).all()
+    return [_sales_tax_exemption_out(row) for row in rows]
+
+
+@router.post("/sales-tax/exemption-certificates/{certificate_id}/approve")
+def approve_sales_tax_exemption(certificate_id: int, db: Session = Depends(get_db)):
+    certificate = db.get(SalesTaxExemptionCertificate, certificate_id)
+    if certificate is None:
+        raise HTTPException(status_code=404, detail="Sales-tax exemption certificate not found")
+    if certificate.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft exemption certificate can be approved")
+    evidence = (
+        db.query(Attachment)
+        .filter(
+            Attachment.entity_type == "sales_tax_exemption",
+            Attachment.entity_id == certificate_id,
+            Attachment.employee_id.is_(None),
+        )
+        .all()
+    )
+    if not any(not attachment.missing for attachment in evidence):
+        raise HTTPException(status_code=409, detail="Attach the exemption certificate before approval.")
+    certificate.status = "approved"
+    certificate.approved_by = db.info.get("acting_username") or "operator"
+    certificate.approved_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(certificate)
+    return _sales_tax_exemption_out(certificate)
+
+
+@router.post("/sales-tax/exemption-certificates/{certificate_id}/revoke")
+def revoke_sales_tax_exemption(
+    certificate_id: int,
+    data: SalesTaxExemptionRevoke,
+    db: Session = Depends(get_db),
+):
+    certificate = db.get(SalesTaxExemptionCertificate, certificate_id)
+    if certificate is None:
+        raise HTTPException(status_code=404, detail="Sales-tax exemption certificate not found")
+    reason = data.reason.strip()
+    if certificate.status != "approved":
+        raise HTTPException(status_code=409, detail="Only an approved exemption certificate can be revoked")
+    if not reason or len(reason) > 300:
+        raise HTTPException(status_code=422, detail="Revocation reason must be 1 to 300 characters.")
+    if data.effective_date < certificate.valid_from:
+        raise HTTPException(status_code=422, detail="Revocation cannot predate the certificate validity period.")
+    certificate.status = "revoked"
+    certificate.revoked_on = data.effective_date
+    certificate.revoked_by = db.info.get("acting_username") or "operator"
+    certificate.revocation_note = reason
+    db.commit()
+    db.refresh(certificate)
+    return _sales_tax_exemption_out(certificate)
+
+
+@router.get("/sales-tax/locations")
+def list_sales_tax_locations(db: Session = Depends(get_db)):
+    rows = db.query(SalesTaxLocation).order_by(SalesTaxLocation.name, SalesTaxLocation.id).all()
+    return [_sales_tax_location_out(row) for row in rows]
+
+
+@router.post("/sales-tax/locations", status_code=201)
+def create_sales_tax_location(data: SalesTaxLocationCreate, db: Session = Depends(get_db)):
+    name = data.name.strip()
+    code = data.jurisdiction_code.strip()
+    state = data.state.strip().upper()
+    if not name or not code or not re.fullmatch(r"[A-Z]{2}", state):
+        raise HTTPException(status_code=422, detail="Enter a location, jurisdiction code and two-letter state.")
+    if len(name) > 120 or len(code) > 120:
+        raise HTTPException(status_code=422, detail="Location and jurisdiction code must be 120 characters or fewer.")
+    if len((data.county or "").strip()) > 100 or len((data.city or "").strip()) > 100:
+        raise HTTPException(status_code=422, detail="County and city must be 100 characters or fewer.")
+    if db.get(TxnClass, data.class_id) is None:
+        raise HTTPException(status_code=404, detail="Class/location not found")
+    if db.query(SalesTaxLocation.id).filter_by(class_id=data.class_id).first():
+        raise HTTPException(status_code=409, detail="This class is already assigned to a sales-tax location")
+    location = SalesTaxLocation(
+        name=name,
+        class_id=data.class_id,
+        jurisdiction_code=code,
+        state=state,
+        county=(data.county or "").strip() or None,
+        city=(data.city or "").strip() or None,
+        nexus_registered=data.nexus_registered,
+    )
+    db.add(location)
+    db.commit()
+    db.refresh(location)
+    return _sales_tax_location_out(location)
+
+
+@router.patch("/sales-tax/locations/{location_id}/nexus")
+def update_sales_tax_nexus(
+    location_id: int,
+    data: SalesTaxNexusUpdate,
+    db: Session = Depends(get_db),
+):
+    location = db.get(SalesTaxLocation, location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Sales-tax location not found")
+    location.nexus_registered = data.nexus_registered
+    db.commit()
+    db.refresh(location)
+    return _sales_tax_location_out(location)
+
+
+@router.get("/sales-tax/locations/{location_id}/rules")
+def list_sales_tax_rules(location_id: int, db: Session = Depends(get_db)):
+    if db.get(SalesTaxLocation, location_id) is None:
+        raise HTTPException(status_code=404, detail="Sales-tax location not found")
+    rows = (
+        db.query(SalesTaxRule)
+        .filter_by(location_id=location_id)
+        .order_by(SalesTaxRule.component, SalesTaxRule.effective_from)
+        .all()
+    )
+    return [_sales_tax_rule_out(row) for row in rows]
+
+
+@router.post("/sales-tax/locations/{location_id}/rules", status_code=201)
+def create_sales_tax_rule(
+    location_id: int,
+    data: SalesTaxRuleCreate,
+    db: Session = Depends(get_db),
+):
+    if db.get(SalesTaxLocation, location_id) is None:
+        raise HTTPException(status_code=404, detail="Sales-tax location not found")
+    component = data.component.strip().lower()
+    version = data.rule_version.strip()
+    if not re.fullmatch(r"[a-z0-9_-]{1,64}", component) or not version:
+        raise HTTPException(status_code=422, detail="Enter a valid tax component and rule version.")
+    if len(version) > 64 or len(data.source or "") > 500:
+        raise HTTPException(status_code=422, detail="Rule version must be at most 64 characters and source at most 500.")
+    if data.rate < 0 or data.rate > 1:
+        raise HTTPException(status_code=422, detail="Tax rate must be between 0 and 1.")
+    if data.rate != data.rate.quantize(Decimal("0.000001")):
+        raise HTTPException(status_code=422, detail="Tax rate supports at most six decimal places.")
+    if data.effective_to is not None and data.effective_to < data.effective_from:
+        raise HTTPException(status_code=422, detail="effective_to must be on or after effective_from")
+    existing = (
+        db.query(SalesTaxRule)
+        .filter_by(location_id=location_id, component=component)
+        .all()
+    )
+    for rule in existing:
+        overlap = (
+            (rule.effective_to is None or rule.effective_to >= data.effective_from)
+            and (data.effective_to is None or data.effective_to >= rule.effective_from)
+        )
+        if overlap:
+            raise HTTPException(
+                status_code=409,
+                detail=f"The {component} rule overlaps rule version {rule.rule_version}; close the earlier period first.",
+            )
+    rule = SalesTaxRule(
+        location_id=location_id,
+        component=component,
+        rate=data.rate,
+        effective_from=data.effective_from,
+        effective_to=data.effective_to,
+        rule_version=version,
+        source=(data.source or "").strip() or None,
+    )
+    db.add(rule)
+    db.commit()
+    db.refresh(rule)
+    return _sales_tax_rule_out(rule)
+
+
+@router.post("/sales-tax/locations/{location_id}/rules/{rule_id}/close")
+def close_sales_tax_rule(
+    location_id: int,
+    rule_id: int,
+    data: SalesTaxRuleClose,
+    db: Session = Depends(get_db),
+):
+    rule = db.query(SalesTaxRule).filter_by(id=rule_id, location_id=location_id).first()
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Sales-tax rule not found")
+    if rule.effective_to is not None:
+        raise HTTPException(status_code=409, detail="This historical rule is already closed")
+    if data.effective_to < rule.effective_from:
+        raise HTTPException(status_code=422, detail="effective_to must be on or after effective_from")
+    rule.effective_to = data.effective_to
+    db.commit()
+    db.refresh(rule)
+    return _sales_tax_rule_out(rule)
 
 
 @router.get("/sales-tax")
@@ -144,6 +492,325 @@ def sales_tax_report(
         "use_tax": _use_tax_section(db, start_date, end_date),
         "basis": "accrual",
         "basis_note": None,
+    }
+
+
+@router.get("/sales-tax/by-location")
+def sales_tax_by_location(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Accrual sales-tax filing totals by the Classes used as locations."""
+    from app.services.sales_tax_locations import report
+
+    start_date = start_date or date(date.today().year, 1, 1)
+    end_date = end_date or date.today()
+    if start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
+    return report(db, start_date, end_date)
+
+
+@router.get("/sales-tax/by-location/csv")
+def sales_tax_by_location_csv(
+    request: Request,
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Export a spreadsheet-safe sales-tax filing package grouped by location."""
+    from app.routes.reports.financial import _company_name, _csv_download
+    from app.services.sales_tax_locations import package_csv, report
+
+    start_date = start_date or date(date.today().year, 1, 1)
+    end_date = end_date or date.today()
+    if start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
+    data = report(db, start_date, end_date)
+    return _csv_download(
+        package_csv(data, _company_name(db)),
+        f"sales-tax-by-location_{start_date}_{end_date}.csv",
+        request,
+    )
+
+
+def _filing_json_value(value):
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, dict):
+        return {key: _filing_json_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_filing_json_value(item) for item in value]
+    return value
+
+
+def _filing_out(filing: SalesTaxFiling) -> dict:
+    return {
+        "id": filing.id,
+        "start_date": filing.start_date.isoformat(),
+        "end_date": filing.end_date.isoformat(),
+        "company_name": filing.company_name,
+        "digest": filing.digest,
+        "status": filing.status,
+        "approved_by": filing.approved_by,
+        "approved_at": filing.approved_at.isoformat() if filing.approved_at else None,
+        "payload": json.loads(filing.payload_json),
+    }
+
+
+@router.post("/sales-tax/by-location/filings", status_code=201)
+def create_sales_tax_filing(data: SalesTaxFilingCreate, db: Session = Depends(get_db)):
+    """Freeze a dated location report so review and filing receipts use stable figures."""
+    if data.start_date > data.end_date:
+        raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
+    from app.routes.reports.financial import _company_name
+    from app.services.sales_tax_locations import report
+
+    payload = _filing_json_value(report(db, data.start_date, data.end_date))
+    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    filing = SalesTaxFiling(
+        start_date=data.start_date,
+        end_date=data.end_date,
+        company_name=_company_name(db),
+        payload_json=serialized,
+        digest=hashlib.sha256(serialized.encode("utf-8")).hexdigest(),
+        status="draft",
+    )
+    db.add(filing)
+    db.commit()
+    db.refresh(filing)
+    return _filing_out(filing)
+
+
+@router.get("/sales-tax/filings/{filing_id}")
+def get_sales_tax_filing(filing_id: int, db: Session = Depends(get_db)):
+    filing = db.get(SalesTaxFiling, filing_id)
+    if filing is None:
+        raise HTTPException(status_code=404, detail="Sales-tax filing package not found")
+    return _filing_out(filing)
+
+
+@router.post("/sales-tax/filings/{filing_id}/approve")
+def approve_sales_tax_filing(
+    filing_id: int,
+    db: Session = Depends(get_db),
+):
+    filing = db.get(SalesTaxFiling, filing_id)
+    if filing is None:
+        raise HTTPException(status_code=404, detail="Sales-tax filing package not found")
+    if filing.status != "draft":
+        raise HTTPException(status_code=409, detail="Only a draft filing package can be approved")
+    payload = json.loads(filing.payload_json)
+    exceptions = payload.get("exceptions") or []
+    if exceptions:
+        raise HTTPException(
+            status_code=409,
+            detail="This filing package has unresolved location, nexus or tax-rule exceptions. Correct them and create a fresh package before approval.",
+        )
+    from app.services.request_context import acting_username
+
+    filing.status = "approved"
+    filing.approved_by = acting_username.get() or "system"
+    filing.approved_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(filing)
+    return _filing_out(filing)
+
+
+@router.get("/sales-tax/filings/{filing_id}/csv")
+def export_sales_tax_filing(filing_id: int, request: Request, db: Session = Depends(get_db)):
+    filing = db.get(SalesTaxFiling, filing_id)
+    if filing is None:
+        raise HTTPException(status_code=404, detail="Sales-tax filing package not found")
+    if filing.status != "approved":
+        raise HTTPException(status_code=409, detail="Approve the filing package before exporting")
+    from app.routes.reports.financial import _csv_download
+    from app.services.sales_tax_locations import package_csv
+
+    payload = json.loads(filing.payload_json)
+    return _csv_download(
+        package_csv(payload, filing.company_name),
+        f"sales-tax-filing_{filing.start_date}_{filing.end_date}.csv",
+        request,
+    )
+
+
+def _sales_tax_return_out(db: Session, tax_return: SalesTaxReturn) -> dict:
+    filing = db.get(SalesTaxFiling, tax_return.filing_id)
+    payload = json.loads(filing.payload_json) if filing else {}
+    report_row = next(
+        (
+            row
+            for row in payload.get("locations", [])
+            if row.get("class_id")
+            == getattr(db.get(SalesTaxLocation, tax_return.location_id), "class_id", None)
+        ),
+        {},
+    )
+    estimated = _q(report_row.get("estimated_tax", 0))
+    payments = (
+        db.query(SalesTaxReturnPayment)
+        .filter(SalesTaxReturnPayment.return_id == tax_return.id)
+        .order_by(SalesTaxReturnPayment.paid_on, SalesTaxReturnPayment.id)
+        .all()
+    )
+    paid = _q(sum((Decimal(str(row.amount)) for row in payments), Decimal("0")))
+    due = _q(tax_return.reported_tax)
+    return {
+        "id": tax_return.id,
+        "filing_id": tax_return.filing_id,
+        "location_id": tax_return.location_id,
+        "jurisdiction_code": tax_return.jurisdiction_code,
+        "period_start": tax_return.period_start.isoformat(),
+        "period_end": tax_return.period_end.isoformat(),
+        "taxable_sales": format(_q(tax_return.taxable_sales), "f"),
+        "estimated_tax": format(estimated, "f"),
+        "reported_tax": format(due, "f"),
+        "variance_from_estimate": format(_q(due - estimated), "f"),
+        "filed_on": tax_return.filed_on.isoformat(),
+        "confirmation_number": tax_return.confirmation_number,
+        "filed_by": tax_return.filed_by,
+        "paid": format(paid, "f"),
+        "balance_due": format(_q(due - paid), "f"),
+        "payments": [
+            {
+                "id": row.id,
+                "transaction_id": row.transaction_id,
+                "paid_on": row.paid_on.isoformat(),
+                "amount": format(_q(row.amount), "f"),
+            }
+            for row in payments
+        ],
+    }
+
+
+@router.post("/sales-tax/returns", status_code=201)
+def create_sales_tax_return(data: SalesTaxReturnCreate, db: Session = Depends(get_db)):
+    filing = db.get(SalesTaxFiling, data.filing_id)
+    if filing is None:
+        raise HTTPException(status_code=404, detail="Sales-tax filing package not found")
+    if filing.status != "approved":
+        raise HTTPException(status_code=409, detail="Approve a clean filing package before recording the filed return")
+    location = db.get(SalesTaxLocation, data.location_id)
+    if location is None:
+        raise HTTPException(status_code=404, detail="Sales-tax location not found")
+    payload = json.loads(filing.payload_json)
+    report_row = next(
+        (row for row in payload.get("locations", []) if row.get("class_id") == location.class_id),
+        None,
+    )
+    if report_row is None or report_row.get("jurisdiction") != location.jurisdiction_code:
+        raise HTTPException(status_code=422, detail="The selected jurisdiction is not in the approved filing package")
+    if data.taxable_sales < 0 or data.tax_due < 0:
+        raise HTTPException(status_code=422, detail="Filed taxable sales and tax due cannot be negative")
+    if data.filed_on < filing.end_date:
+        raise HTTPException(status_code=422, detail="The return cannot be filed before its reporting period ends")
+    confirmation = (data.confirmation_number or "").strip() or None
+    if confirmation and len(confirmation) > 100:
+        raise HTTPException(status_code=422, detail="Confirmation number must be 100 characters or fewer")
+    if db.query(SalesTaxReturn.id).filter_by(filing_id=filing.id, location_id=location.id).first():
+        raise HTTPException(status_code=409, detail="A return is already recorded for this location and filing package")
+    tax_return = SalesTaxReturn(
+        filing_id=filing.id,
+        location_id=location.id,
+        period_start=filing.start_date,
+        period_end=filing.end_date,
+        jurisdiction_code=location.jurisdiction_code,
+        taxable_sales=_q(data.taxable_sales),
+        reported_tax=_q(data.tax_due),
+        filed_on=data.filed_on,
+        confirmation_number=confirmation,
+        filed_by=db.info.get("acting_username") or "operator",
+    )
+    db.add(tax_return)
+    db.commit()
+    db.refresh(tax_return)
+    return _sales_tax_return_out(db, tax_return)
+
+
+@router.get("/sales-tax/returns")
+def list_sales_tax_returns(
+    filing_id: Optional[int] = None,
+    location_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+):
+    query = db.query(SalesTaxReturn)
+    if filing_id is not None:
+        query = query.filter(SalesTaxReturn.filing_id == filing_id)
+    if location_id is not None:
+        query = query.filter(SalesTaxReturn.location_id == location_id)
+    rows = query.order_by(SalesTaxReturn.period_end.desc(), SalesTaxReturn.id.desc()).all()
+    return [_sales_tax_return_out(db, row) for row in rows]
+
+
+@router.get("/sales-tax/returns/{return_id}")
+def get_sales_tax_return(return_id: int, db: Session = Depends(get_db)):
+    tax_return = db.get(SalesTaxReturn, return_id)
+    if tax_return is None:
+        raise HTTPException(status_code=404, detail="Sales-tax return not found")
+    return _sales_tax_return_out(db, tax_return)
+
+
+@router.post("/sales-tax/returns/{return_id}/payments", status_code=201)
+def pay_sales_tax_return(
+    return_id: int,
+    data: SalesTaxReturnPaymentCreate,
+    db: Session = Depends(get_db),
+):
+    tax_return = db.get(SalesTaxReturn, return_id)
+    if tax_return is None:
+        raise HTTPException(status_code=404, detail="Sales-tax return not found")
+    amount = _q(data.amount)
+    if amount <= 0:
+        raise HTTPException(status_code=422, detail="Payment amount must be positive")
+    existing_paid = _q(
+        db.query(sqlfunc.coalesce(sqlfunc.sum(SalesTaxReturnPayment.amount), 0))
+        .filter(SalesTaxReturnPayment.return_id == return_id)
+        .scalar()
+    )
+    outstanding = _q(Decimal(str(tax_return.reported_tax)) - existing_paid)
+    if amount > outstanding:
+        raise HTTPException(status_code=409, detail="Payment exceeds the remaining reported tax due")
+    pay_date = data.date or date.today()
+    if pay_date < tax_return.filed_on:
+        raise HTTPException(status_code=422, detail="Payment date cannot predate the filed return")
+    bank = db.get(Account, data.pay_from_account_id)
+    if bank is None:
+        raise HTTPException(status_code=404, detail="Bank account not found")
+    if not bank.bank_kind:
+        raise HTTPException(status_code=400, detail="Pick a bank or credit card account the tax was paid from")
+    from app.services.accounting import create_journal_entry, get_sales_tax_account_id
+
+    tax_account_id = get_sales_tax_account_id(db)
+    if not tax_account_id:
+        raise HTTPException(status_code=400, detail="Sales Tax Payable account (2200) not found")
+    txn = create_journal_entry(
+        db,
+        pay_date,
+        "Sales Tax Return Payment",
+        [
+            {"account_id": tax_account_id, "debit": amount, "credit": 0, "description": "Sales tax return payment"},
+            {"account_id": bank.id, "debit": 0, "credit": amount, "description": "Sales tax return payment"},
+        ],
+        source_type="sales_tax_payment",
+        source_id=tax_return.id,
+        reference=(data.reference or "").strip() or None,
+    )
+    payment = SalesTaxReturnPayment(
+        return_id=tax_return.id,
+        transaction_id=txn.id,
+        amount=amount,
+        paid_on=pay_date,
+    )
+    db.add(payment)
+    db.commit()
+    db.refresh(payment)
+    return {
+        "id": payment.id,
+        "return_id": payment.return_id,
+        "transaction_id": payment.transaction_id,
+        "paid_on": payment.paid_on.isoformat(),
+        "amount": format(amount, "f"),
     }
 
 

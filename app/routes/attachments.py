@@ -24,6 +24,8 @@ from app.models.estimates import Estimate
 from app.models.field_tickets import FieldTicket
 from app.models.invoices import Invoice
 from app.models.purchase_orders import PurchaseOrder
+from app.models.sales_tax_filing import SalesTaxFiling
+from app.models.sales_tax import SalesTaxExemptionCertificate
 from app.models.vendor_credits import VendorCredit
 from app.models.transactions import Transaction
 from app.schemas.attachments import AttachmentResponse, PendingAttachmentResponse
@@ -60,6 +62,8 @@ _ENTITY_TYPE_DIRS = {
     # A field ticket's photo of the signed paper (construction mode): v1's
     # signature is the typed name and date plus this.
     "field_ticket": "field_ticket",
+    "sales_tax_filing": "sales_tax_filing",
+    "sales_tax_exemption": "sales_tax_exemption",
 }
 
 # Whitelist of MIME types we accept for attachments. An attachment is served
@@ -138,6 +142,8 @@ _RECORD_TABLES = {
     "vendor": (Vendor, "Vendor"),
     "customer": (Customer, "Customer"),
     "field_ticket": (FieldTicket, "Field ticket"),
+    "sales_tax_filing": (SalesTaxFiling, "Sales-tax filing package"),
+    "sales_tax_exemption": (SalesTaxExemptionCertificate, "Sales-tax exemption certificate"),
 }
 
 
@@ -171,6 +177,20 @@ def _check_upload_record(db: Session, entity_type: str, entity_id: int) -> None:
     still takes a file. An expense or a journal entry is a transaction of
     its kind."""
     _check_record(db, entity_type, entity_id)
+    if entity_type == "sales_tax_filing":
+        filing = db.get(SalesTaxFiling, entity_id)
+        if filing is not None and filing.status != "approved":
+            raise HTTPException(
+                status_code=409,
+                detail="Approve the sales-tax filing package before attaching its filing receipt.",
+            )
+    if entity_type == "sales_tax_exemption":
+        certificate = db.get(SalesTaxExemptionCertificate, entity_id)
+        if certificate is not None and certificate.status != "draft":
+            raise HTTPException(
+                status_code=409,
+                detail="Certificate evidence cannot be changed after approval.",
+            )
     if entity_type in _TRANSACTION_LABELS:
         query = db.query(Transaction.id).filter(Transaction.id == entity_id)
         if entity_type in ("expense", "cc_charge"):
@@ -318,6 +338,20 @@ def delete_attachment(attachment_id: int, db: Session = Depends(get_db)):
     attachment = _record_attachment(db, attachment_id)
     if not attachment:
         raise HTTPException(status_code=404, detail="Attachment not found")
+    if attachment.entity_type == "sales_tax_filing":
+        filing = db.get(SalesTaxFiling, attachment.entity_id)
+        if filing is not None and filing.status == "approved":
+            raise HTTPException(
+                status_code=409,
+                detail="A receipt attached to an approved sales-tax filing package is retained with its approval record.",
+            )
+    if attachment.entity_type == "sales_tax_exemption":
+        certificate = db.get(SalesTaxExemptionCertificate, attachment.entity_id)
+        if certificate is not None and certificate.status != "draft":
+            raise HTTPException(
+                status_code=409,
+                detail="Certificate evidence is retained with its approval record.",
+            )
     # The bytes go with the row: nothing is left behind anywhere.
     file_store.delete_attachment(db, attachment)
     db.commit()

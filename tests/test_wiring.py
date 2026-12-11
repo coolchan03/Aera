@@ -388,6 +388,47 @@ _INTENTIONAL_BACKEND_ONLY: set[tuple[str, str]] = {
     # payment history (#569) now; the route stays for API readers and the
     # feed tests.
     ("GET", "/api/vendors/{vendor_id}/bank-entries"),
+    # Backend lanes merged before their screens are wired. These endpoints
+    # are intentionally API-only until the planned UI pass; remove each entry
+    # as its caller is implemented.
+    ("GET", "/api/close-records/ticks"),
+    ("POST", "/api/close-records/ticks"),
+    ("GET", "/api/close-records/workpapers"),
+    ("POST", "/api/close-records/workpapers"),
+    ("POST", "/api/close-records/workpapers/{workpaper_id}/notes"),
+    ("POST", "/api/close-records/dimensions"),
+    ("GET", "/api/close-records/dimensions/as-of"),
+    ("POST", "/api/payroll-drafts/employees"),
+    ("GET", "/api/payroll-drafts/employees/{employee_id}"),
+    ("POST", "/api/payroll-drafts/employees/{employee_id}/rates"),
+    ("POST", "/api/payroll-drafts/employees/{employee_id}/deductions"),
+    ("GET", "/api/reports/cash-flow/html"),
+    ("GET", "/api/reports/profit-loss/html"),
+    ("GET", "/api/reports/balance-sheet/html"),
+    ("GET", "/api/reports/sales-tax/by-location"),
+    ("GET", "/api/reports/sales-tax/by-location/csv"),
+    ("GET", "/api/reports/sales-tax/locations"),
+    ("POST", "/api/reports/sales-tax/locations"),
+    ("PATCH", "/api/reports/sales-tax/locations/{location_id}/nexus"),
+    ("GET", "/api/reports/sales-tax/locations/{location_id}/rules"),
+    ("POST", "/api/reports/sales-tax/locations/{location_id}/rules"),
+    ("POST", "/api/reports/sales-tax/locations/{location_id}/rules/{rule_id}/close"),
+    ("POST", "/api/reports/sales-tax/by-location/filings"),
+    ("GET", "/api/reports/sales-tax/filings/{filing_id}"),
+    ("POST", "/api/reports/sales-tax/filings/{filing_id}/approve"),
+    ("GET", "/api/reports/sales-tax/filings/{filing_id}/csv"),
+    ("POST", "/api/reports/sales-tax/exemption-certificates"),
+    ("GET", "/api/reports/sales-tax/exemption-certificates"),
+    ("POST", "/api/reports/sales-tax/exemption-certificates/{certificate_id}/approve"),
+    ("POST", "/api/reports/sales-tax/exemption-certificates/{certificate_id}/revoke"),
+    ("POST", "/api/reports/sales-tax/returns"),
+    ("GET", "/api/reports/sales-tax/returns"),
+    ("GET", "/api/reports/sales-tax/returns/{return_id}"),
+    ("POST", "/api/reports/sales-tax/returns/{return_id}/payments"),
+    ("POST", "/api/saved-reports/{report_id}/snapshots"),
+    ("GET", "/api/saved-reports/{report_id}/snapshots/{snapshot_id}"),
+    ("POST", "/api/goals"),
+    ("GET", "/api/goals/{goal_id}/progress"),
 }
 
 

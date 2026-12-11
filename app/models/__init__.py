@@ -148,6 +148,16 @@ from app.models.invoice_messages import InvoiceMessage
 # Phase 11: Inventory + Saved Reports
 from app.models.items import InventoryAdjustment, InventoryMovement
 from app.models.saved_reports import ReportSnapshot, SavedReport
+from app.models.sales_tax_filing import SalesTaxFiling  # noqa: F401 — registers the table
+from app.models.sales_tax import (  # noqa: F401 — registers the tables
+    SalesTaxExemptionCertificate,
+    SalesTaxLocation,
+    SalesTaxRule,
+)
+from app.models.sales_tax_return import (  # noqa: F401 — registers the tables
+    SalesTaxReturn,
+    SalesTaxReturnPayment,
+)
 from app.models.goals import FinancialGoal
 
 # Possible Duplicates report (#414): groups kept as "not a duplicate"
@@ -230,6 +240,12 @@ __all__ = [
     "InventoryMovement",
     "InventoryAdjustment",
     "SavedReport",
+    "SalesTaxFiling",
+    "SalesTaxLocation",
+    "SalesTaxRule",
+    "SalesTaxExemptionCertificate",
+    "SalesTaxReturn",
+    "SalesTaxReturnPayment",
     # Auth audit
     "LoginAttempt",
     # Document audit (tax forms, regulated PDFs)
