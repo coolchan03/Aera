@@ -4,9 +4,10 @@
 # ============================================================================
 
 from contextlib import contextmanager
+from datetime import date as dt_date
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.services.terminology import said
@@ -172,6 +173,26 @@ def list_payments(
         .all()
     )
     return [_response(p) for p in payments]
+
+
+@router.get("/processor-reconciliation")
+def processor_reconciliation(
+    provider: str,
+    start_date: dt_date,
+    end_date: dt_date,
+    reported_gross: Decimal = Query(ge=0),
+    db: Session = Depends(get_db),
+):
+    """Compare a processor's reported gross with the recorded gross receipts
+    for the period. A difference is an exception; nothing is adjusted."""
+    from app.services.payments.processor_reconciliation import processor_gross_check
+
+    if start_date > end_date:
+        raise HTTPException(status_code=400, detail="start_date is after end_date")
+    try:
+        return processor_gross_check(db, provider, start_date, end_date, reported_gross)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/{payment_id}", response_model=PaymentResponse)

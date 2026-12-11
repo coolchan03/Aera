@@ -355,6 +355,28 @@ deposit itself (Dr bank / Cr 2210, `both`) is a liability on both bases until
 it is applied (QuickBooks' reading; the invariant above lists customer
 deposits among the liabilities).
 
+**Merchant fees (processor payments).** When a customer pays through a
+processor (Stripe, PayPal, Square), the gross amount is income at the invoice's
+face value, recognised as the invoice's own lines are prorated (above). The
+processor's fee is not netted into that revenue. It is a separate merchant-fee
+expense (account 6210, "Merchant Account Fees"), booked in the same entry as the
+payout that takes the money to the bank, so it falls in the payout's period.
+Capture posts the gross to the provider's clearing account only.
+
+Reason: the fee is incurred when the processor settles the money, and it is
+reported against the settlement, not the sale. Netting it into revenue would
+understate income on the sale's date, make the invoice's face value disagree
+with the customer's statement, and hide the fee from the processor's own
+statement. Booking it at capture would also put the expense in the capture's
+period, which is wrong on the cash basis when the payout falls in a later
+period.
+
+Reconciliation check: a processor's reported gross for a period (for example a
+1099-K gross) is compared with the gross receipts recorded for that provider in
+the period (non-voided payments). A difference is reported as an exception with
+status `exception`; neither the processor's figure nor the ledger is adjusted.
+The check is `GET /api/payments/processor-reconciliation`.
+
 **Inventory and cost of goods.** The stock movement an invoice posts (Dr
 cost of goods / Cr inventory, under the invoice's own source) is among
 the invoice's recognition lines, so on the cash basis the cost of a sale

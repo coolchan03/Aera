@@ -119,26 +119,11 @@ def record_provider_payment(
                 "description": f"{provider_display_name} payment from {customer_name}",
             },
         ]
-        # A capped overpayment means the reported fee was charged on a larger
-        # gross than we posted; booking it here would push the clearing
-        # balance negative. Leave the fee to the payout step (#584), which
-        # reconciles against the real net, and post the gross only.
-        if fee is not None and fee > 0 and not capped:
-            fee_id = fee_account_id(db, provider_name)
-            journal_lines += [
-                {
-                    "account_id": fee_id,
-                    "debit": fee,
-                    "credit": Decimal("0"),
-                    "description": fee_line_memo(provider_name),
-                },
-                {
-                    "account_id": clearing_id,
-                    "debit": Decimal("0"),
-                    "credit": fee,
-                    "description": fee_line_memo(provider_name),
-                },
-            ]
+        # The processing fee is NOT booked here (cash-basis rule, see
+        # docs/design/cash-basis.md "Merchant fees"): it is an expense of the
+        # payout's period, booked by the payout step (#584) as gross less the
+        # net the processor paid. Booking it at capture would put it in the
+        # capture's period and net it against the clearing balance.
         # the cash-basis reading of the payment (#483), same as clearing off
         from app.services import cash_basis
 

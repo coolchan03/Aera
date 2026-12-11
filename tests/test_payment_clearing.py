@@ -91,7 +91,7 @@ def test_clearing_off_posts_to_undeposited_funds(db_session, invoice):
         ("square", "Square", "sq_on"),
     ],
 )
-def test_clearing_on_with_fee_posts_gross_and_fee(
+def test_clearing_on_capture_posts_gross_and_leaves_the_fee_for_the_payout(
     db_session, invoice, provider, display, ref
 ):
     _enable_clearing(db_session, provider)
@@ -113,11 +113,12 @@ def test_clearing_on_with_fee_posts_gross_and_fee(
     fee_id = fee_account_id(db_session, provider)
     uf_id = get_undeposited_funds_id(db_session)
 
-    # Four lines: gross DR clearing / CR A/R, fee DR fee / CR clearing.
-    assert len(lines) == 4
+    # Two lines: gross DR clearing / CR A/R. The fee is not booked at capture
+    # (cash-basis rule: it is the payout period's expense), so it is 0 here.
+    assert len(lines) == 2
     assert _net(lines, ar_id) == Decimal("-200.00")
-    assert _net(lines, clearing_id) == Decimal("193.70")  # gross − fee
-    assert _net(lines, fee_id) == Decimal("6.30")
+    assert _net(lines, clearing_id) == Decimal("200.00")
+    assert _net(lines, fee_id) == Decimal("0")
     # Nothing lands in Undeposited Funds.
     assert _net(lines, uf_id) == Decimal("0")
     # The entry balances.
@@ -324,10 +325,10 @@ def test_make_deposits_excludes_a_clearing_payment(client, db_session, seed_acco
     payment = db_session.query(Payment).filter_by(reference="ORDER-DEP").one()
     pending = client.get("/api/deposits/pending").json()
     assert all(row["transaction_id"] != payment.transaction_id for row in pending)
-    # And the fee was booked with the gross (verifies the webhook fed the fee).
+    # The fee waits for the payout: nothing on the fee account at capture.
     lines = _lines(db_session, payment)
     fee_id = fee_account_id(db_session, "square")
-    assert _net(lines, fee_id) == Decimal("3.88")
+    assert _net(lines, fee_id) == Decimal("0")
 
 
 # ── Settings save validates the chosen clearing and fee accounts ─────────
@@ -785,9 +786,9 @@ def test_stripe_webhook_route_posts_fee(client, db_session, seed_accounts, monke
     assert resp.json()["status"] == "payment_recorded"
     payment = db_session.query(Payment).filter_by(reference="cs_wh_1").one()
     lines = _lines(db_session, payment)
-    assert len(lines) == 4
-    assert _net(lines, fee_account_id(db_session, "stripe")) == Decimal("6.30")
-    assert _net(lines, clearing_account_id(db_session, "stripe")) == Decimal("193.70")
+    assert len(lines) == 2
+    assert _net(lines, fee_account_id(db_session, "stripe")) == Decimal("0")
+    assert _net(lines, clearing_account_id(db_session, "stripe")) == Decimal("200.00")
 
 
 def test_stripe_check_status_route_posts_fee(
@@ -833,7 +834,7 @@ def test_stripe_check_status_route_posts_fee(
     assert resp.status_code == 200
     assert resp.json()["status"] == "payment_recorded"
     payment = db_session.query(Payment).filter_by(reference="cs_poll_1").one()
-    assert len(_lines(db_session, payment)) == 4
+    assert len(_lines(db_session, payment)) == 2  # gross only; the fee waits for the payout
 
 
 def test_check_status_skips_poll_when_already_recorded(
@@ -921,8 +922,8 @@ def test_paypal_webhook_route_posts_fee(client, db_session, seed_accounts, monke
     assert resp.json()["status"] == "payment_recorded"
     payment = db_session.query(Payment).filter_by(reference="ORDER-PP").one()
     lines = _lines(db_session, payment)
-    assert len(lines) == 4
-    assert _net(lines, fee_account_id(db_session, "paypal")) == Decimal("6.30")
+    assert len(lines) == 2
+    assert _net(lines, fee_account_id(db_session, "paypal")) == Decimal("0")
 
 
 def test_voiding_a_clearing_payment_keeps_the_fee_the_provider_kept(
@@ -951,8 +952,8 @@ def test_voiding_a_clearing_payment_keeps_the_fee_the_provider_kept(
     resp = client.post(f"/api/payments/{pid}/void")
     assert resp.status_code == 200, resp.text
 
-    # The gross reverses; the fee the provider kept stays as an expense (and
-    # clearing runs 6.30 short) unless the provider refunded it (#584).
+    # The gross reverses. The fee was never booked at capture, so voiding
+    # leaves no fee behind; the payout step books it when the payout lands.
     def _net_all(account_id):
         rows = (
             db_session.query(TransactionLine)
@@ -962,6 +963,6 @@ def test_voiding_a_clearing_payment_keeps_the_fee_the_provider_kept(
         return _net(rows, account_id)
 
     db_session.expire_all()
-    assert _net_all(clearing_id) == Decimal("-6.30")
-    assert _net_all(fee_id) == Decimal("6.30")
+    assert _net_all(clearing_id) == Decimal("0")
+    assert _net_all(fee_id) == Decimal("0")
     assert _net_all(ar_id) == Decimal("0")

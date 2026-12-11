@@ -134,14 +134,15 @@ def test_payout_books_the_fee_when_it_was_unknown_at_capture(
     assert _net(db_session, bank_id) == Decimal("96.80")
 
 
-# ── The same, fee already booked at capture ──────────────────────────────
+# ── The fee reported at capture still waits for the payout ──────────────
 
 
-def test_payout_with_no_fee_when_it_was_booked_at_capture(
+def test_payout_books_the_fee_when_it_was_reported_at_capture(
     client, db_session, seed_accounts, invoice
 ):
     _enable(db_session, "stripe")
-    # Step 1: the 3.20 fee was known, so clearing already nets to 96.80.
+    # Step 1: the processor reported a 3.20 fee at capture, but the fee is the
+    # payout period's expense, so capture posts the gross only.
     record_provider_payment(
         db_session,
         "stripe",
@@ -153,31 +154,30 @@ def test_payout_with_no_fee_when_it_was_booked_at_capture(
     )
     clearing_id = clearing_account_id(db_session, "stripe")
     fee_id = fee_account_id(db_session, "stripe")
-    assert _net(db_session, clearing_id) == Decimal("96.80")
-    assert _net(db_session, fee_id) == Decimal("3.20")
+    assert _net(db_session, clearing_id) == Decimal("100.00")
+    assert _net(db_session, fee_id) == Decimal("0")
 
     feed = _feed(client, seed_accounts)
     bt = _deposit_line(db_session, feed, "96.80", "STRIPE PAYOUT")
     row = _review_row(client, feed, bt.id)
     sp = row["suggested_payout"]
-    assert Decimal(str(sp["clearing_balance"])) == Decimal("96.80")
+    assert Decimal(str(sp["clearing_balance"])) == Decimal("100.00")
 
-    # Gross equals net: one clearing split, no fee.
+    # The payout books the fee: CR clearing 100, DR fee 3.20, DR bank 96.80.
     r = client.post(
         f"/api/banking/transactions/{bt.id}/payout",
-        json={"provider": "stripe", "gross": "96.80"},
+        json={"provider": "stripe", "gross": "100.00"},
     )
     assert r.status_code == 200, r.text
     txn_id = r.json()["transaction_id"]
-    # One clearing split + the bank line.
     lines = (
         db_session.query(TransactionLine)
         .filter(TransactionLine.transaction_id == txn_id)
         .all()
     )
-    assert len(lines) == 2
+    assert len(lines) == 3
     assert _net(db_session, clearing_id) == Decimal("0.00")
-    assert _net(db_session, fee_id) == Decimal("3.20")  # unchanged from step 1
+    assert _net(db_session, fee_id) == Decimal("3.20")
     assert _net(db_session, seed_accounts["1000"].id) == Decimal("96.80")
 
 
@@ -507,7 +507,7 @@ def test_late_feed_line_after_a_manual_payout_offers_match_not_payout(
     assert len(cands) == 1
 
 
-def test_void_comes_out_of_clearing_and_keeps_the_fee(
+def test_void_comes_out_of_clearing_with_no_fee_booked(
     client, db_session, seed_accounts, invoice
 ):
     _enable(db_session, "stripe")
@@ -517,9 +517,10 @@ def test_void_comes_out_of_clearing_and_keeps_the_fee(
     r = client.post(f"/api/payments/{p.id}/void")
     assert r.status_code == 200, r.text
     assert r.json()["warning"] is None
-    # the gross left clearing, never touching the bank; the provider kept its fee
-    assert _net(db_session, clearing_id) == Decimal("-3.20")
-    assert _net(db_session, fee_id) == Decimal("3.20")
+    # the gross left clearing, never touching the bank; no fee was booked at
+    # capture, so the void leaves no fee behind (the payout books it)
+    assert _net(db_session, clearing_id) == Decimal("0")
+    assert _net(db_session, fee_id) == Decimal("0")
     assert _net(db_session, seed_accounts["1000"].id) == Decimal("0")
 
 
@@ -537,16 +538,13 @@ def test_void_with_fee_refunded_reverses_the_fee_too(
 def test_payment_read_says_whether_a_provider_fee_is_booked(
     client, db_session, seed_accounts, invoice
 ):
-    # The Void confirm offers "the provider refunded its fee" only then (#597)
+    # The fee is not on the payment entry (it is the payout's expense), so the
+    # flag reads False even when the processor reported a fee at capture.
     _enable(db_session, "stripe")
     with_fee = _pay(db_session, invoice, "cs_597a", "50.00", fee="1.75")
     no_fee = _pay(db_session, invoice, "cs_597b", "20.00")
-    assert client.get(f"/api/payments/{with_fee.id}").json()["has_provider_fee"] is True
+    assert client.get(f"/api/payments/{with_fee.id}").json()["has_provider_fee"] is False
     assert client.get(f"/api/payments/{no_fee.id}").json()["has_provider_fee"] is False
-    client.post(f"/api/payments/{with_fee.id}/void")
-    assert (
-        client.get(f"/api/payments/{with_fee.id}").json()["has_provider_fee"] is False
-    )
 
 
 def test_void_button_sends_fee_refunded_only_when_ticked():
@@ -580,9 +578,10 @@ def test_refund_after_payout_comes_out_of_clearing(
     r = client.post(f"/api/payments/{p.id}/void")
     assert r.status_code == 200, r.text
     assert _net(db_session, seed_accounts["1000"].id) == bank_before
-    # 96.80 held, 96.80 paid out, then the 100 gross reversed (fee lines stay)
+    # 100 held, 96.80 paid out (the fee stays in clearing until its payout),
+    # then the 100 gross reversed: 100 - 96.80 - 100
     assert _net(db_session, clearing_account_id(db_session, "stripe")) == Decimal(
-        "-100.00"
+        "-96.80"
     )
 
 
@@ -617,11 +616,11 @@ def test_clearing_off_with_a_balance_warns_and_keeps_payouts(
     client, db_session, seed_accounts, invoice
 ):
     _enable(db_session, "stripe")
-    _pay(db_session, invoice, "cs_586j", "100.00", fee="3.20")  # holds 96.80
+    _pay(db_session, invoice, "cs_586j", "100.00", fee="3.20")  # holds the gross 100
     r = client.put("/api/settings", json={"stripe_clearing_enabled": "false"})
     assert r.status_code == 200, r.text
     warnings = r.json()["clearing_warnings"]
-    assert len(warnings) == 1 and "Stripe Clearing still holds 96.80" in warnings[0]
+    assert len(warnings) == 1 and "Stripe Clearing still holds 100.00" in warnings[0]
 
     # payouts still work: manual and from the review queue
     feed = _feed(client, seed_accounts)
@@ -638,7 +637,7 @@ def test_clearing_off_with_a_balance_warns_and_keeps_payouts(
             "date": "2026-07-20",
             "bank_account_id": seed_accounts["1000"].id,
             "net": "56.80",
-            "fee": "0",
+            "fee": "3.20",
         },
     )
     assert r.status_code == 200, r.text
