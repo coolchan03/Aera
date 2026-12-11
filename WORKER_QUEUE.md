@@ -18,3 +18,5 @@ Work the queue in order. When an item is finished (tests passing, independent ex
 - [~] M08.02 partial: partial and multiple payments, unapplied credit applied later, settlement lineage (test_m08_02_settlements.py). OPEN: credit memos, refunds, deposits and merchant-fee lineage are not tested yet.
 - [x] M08.03 estimates and purchase orders leave journals and balances unchanged (test_m08_03_nonposting.py)
 - [x] M08.04 customer collections and credit (existing: test_credit_limit_api.py, test_collections_statements.py, test_collections_reminders.py: 56 passed) and vendor W-9/1099 eligibility (test_m08_04_1099_eligibility.py: 2 passed)
+- [~] M10.03 partial: cash vs accrual across a year-end partial settlement (test_m10_03_cross_year_basis.py). OPEN: cross-year credits, prepayments, inventory and fees.
+- [!] M08.05 blocked: Stripe/PayPal/Square collection needs provider test credentials, which the worker cannot enter; no test keys are in the repo.
