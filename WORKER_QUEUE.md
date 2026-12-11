@@ -17,3 +17,4 @@ Work the queue in order. When an item is finished (tests passing, independent ex
 - [x] M08.01 open balances tie to the GL (test_m08_01_open_balances.py; commit added with this line)
 - [~] M08.02 partial: partial and multiple payments, unapplied credit applied later, settlement lineage (test_m08_02_settlements.py). OPEN: credit memos, refunds, deposits and merchant-fee lineage are not tested yet.
 - [x] M08.03 estimates and purchase orders leave journals and balances unchanged (test_m08_03_nonposting.py)
+- [x] M08.04 customer collections and credit (existing: test_credit_limit_api.py, test_collections_statements.py, test_collections_reminders.py: 56 passed) and vendor W-9/1099 eligibility (test_m08_04_1099_eligibility.py: 2 passed)
