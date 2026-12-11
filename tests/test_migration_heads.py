@@ -9,5 +9,5 @@ def test_setup_and_reporting_migrations_have_one_head():
     config.set_main_option("script_location", "migrations")
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["b8d1e5a2c640"]
+    assert script.get_heads() == ["c3e8a1f6d420"]
 

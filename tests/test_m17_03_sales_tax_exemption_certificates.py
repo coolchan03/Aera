@@ -17,6 +17,8 @@ def test_customer_exemption_is_reported_only_with_an_approved_certificate(
             "jurisdiction_code": "OH-EXEMPT-TEST",
             "state": "OH",
             "nexus_registered": True,
+            "nexus_effective_from": "2026-01-01",
+            "nexus_source": "Ohio registration certificate",
         },
     )
     location_id = tax_location.json()["id"]
@@ -53,6 +55,8 @@ def test_customer_exemption_is_reported_only_with_an_approved_certificate(
             "jurisdiction_code": "OH-OTHER-TEST",
             "state": "OH",
             "nexus_registered": True,
+            "nexus_effective_from": "2026-01-01",
+            "nexus_source": "Ohio registration certificate",
         },
     )
     assert other_location.status_code == 201, other_location.text

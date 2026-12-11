@@ -1,7 +1,7 @@
 import re
 import hashlib
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from datetime import date as dt_date
 from decimal import Decimal
 from typing import Optional
@@ -19,6 +19,7 @@ from app.models.sales_tax_filing import SalesTaxFiling
 from app.models.sales_tax import (
     SalesTaxExemptionCertificate,
     SalesTaxLocation,
+    SalesTaxNexusPeriod,
     SalesTaxRule,
 )
 from app.models.sales_tax_return import SalesTaxReturn, SalesTaxReturnPayment
@@ -61,10 +62,14 @@ class SalesTaxLocationCreate(StrictModel):
     county: Optional[str] = None
     city: Optional[str] = None
     nexus_registered: bool = False
+    nexus_effective_from: Optional[date] = None
+    nexus_source: Optional[str] = None
 
 
 class SalesTaxNexusUpdate(StrictModel):
     nexus_registered: bool
+    effective_from: Optional[date] = None
+    source: Optional[str] = None
 
 
 class SalesTaxRuleCreate(StrictModel):
@@ -121,6 +126,29 @@ def _sales_tax_location_out(location: SalesTaxLocation) -> dict:
         "nexus_registered": location.nexus_registered,
         "is_active": location.is_active,
     }
+
+
+def _sales_tax_nexus_out(period: SalesTaxNexusPeriod) -> dict:
+    return {
+        "id": period.id,
+        "location_id": period.location_id,
+        "nexus_registered": period.nexus_registered,
+        "effective_from": period.effective_from.isoformat(),
+        "effective_to": period.effective_to.isoformat() if period.effective_to else None,
+        "source": period.source,
+        "created_by": period.created_by,
+        "created_at": period.created_at.isoformat() if period.created_at else None,
+    }
+
+
+_SUPPORTED_US_JURISDICTIONS = {
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA",
+    "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD",
+    "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ",
+    "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC",
+    "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+    "DC", "AS", "GU", "MP", "PR", "VI",
+}
 
 
 def _sales_tax_rule_out(rule: SalesTaxRule) -> dict:
@@ -262,12 +290,17 @@ def create_sales_tax_location(data: SalesTaxLocationCreate, db: Session = Depend
     name = data.name.strip()
     code = data.jurisdiction_code.strip()
     state = data.state.strip().upper()
-    if not name or not code or not re.fullmatch(r"[A-Z]{2}", state):
+    if not name or not code or state not in _SUPPORTED_US_JURISDICTIONS:
         raise HTTPException(status_code=422, detail="Enter a location, jurisdiction code and two-letter state.")
     if len(name) > 120 or len(code) > 120:
         raise HTTPException(status_code=422, detail="Location and jurisdiction code must be 120 characters or fewer.")
     if len((data.county or "").strip()) > 100 or len((data.city or "").strip()) > 100:
         raise HTTPException(status_code=422, detail="County and city must be 100 characters or fewer.")
+    nexus_source = (data.nexus_source or "").strip() or None
+    if data.nexus_registered and nexus_source is None:
+        raise HTTPException(status_code=422, detail="Provide the source supporting this nexus registration.")
+    if nexus_source and len(nexus_source) > 500:
+        raise HTTPException(status_code=422, detail="Nexus source must be 500 characters or fewer.")
     if db.get(TxnClass, data.class_id) is None:
         raise HTTPException(status_code=404, detail="Class/location not found")
     if db.query(SalesTaxLocation.id).filter_by(class_id=data.class_id).first():
@@ -279,9 +312,23 @@ def create_sales_tax_location(data: SalesTaxLocationCreate, db: Session = Depend
         state=state,
         county=(data.county or "").strip() or None,
         city=(data.city or "").strip() or None,
-        nexus_registered=data.nexus_registered,
+        nexus_registered=(
+            data.nexus_registered
+            if (data.nexus_effective_from or date.today()) <= date.today()
+            else False
+        ),
     )
     db.add(location)
+    db.flush()
+    db.add(
+        SalesTaxNexusPeriod(
+            location_id=location.id,
+            nexus_registered=data.nexus_registered,
+            effective_from=data.nexus_effective_from or date.today(),
+            source=nexus_source,
+            created_by=db.info.get("acting_username") or "operator",
+        )
+    )
     db.commit()
     db.refresh(location)
     return _sales_tax_location_out(location)
@@ -296,10 +343,52 @@ def update_sales_tax_nexus(
     location = db.get(SalesTaxLocation, location_id)
     if location is None:
         raise HTTPException(status_code=404, detail="Sales-tax location not found")
-    location.nexus_registered = data.nexus_registered
+    effective_from = data.effective_from or date.today()
+    source = (data.source or "").strip() or None
+    if data.nexus_registered and source is None:
+        raise HTTPException(status_code=422, detail="Provide the source supporting this nexus registration.")
+    if source and len(source) > 500:
+        raise HTTPException(status_code=422, detail="Nexus source must be 500 characters or fewer.")
+    history = (
+        db.query(SalesTaxNexusPeriod)
+        .filter(SalesTaxNexusPeriod.location_id == location_id)
+        .order_by(SalesTaxNexusPeriod.effective_from.desc(), SalesTaxNexusPeriod.id.desc())
+        .all()
+    )
+    if history and effective_from <= history[0].effective_from:
+        raise HTTPException(
+            status_code=409,
+            detail="Add nexus changes after the latest saved effective date; past history is preserved and cannot be rewritten.",
+        )
+    if history:
+        history[0].effective_to = effective_from - timedelta(days=1)
+    db.add(
+        SalesTaxNexusPeriod(
+            location_id=location.id,
+            nexus_registered=data.nexus_registered,
+            effective_from=effective_from,
+            source=source,
+            created_by=db.info.get("acting_username") or "operator",
+        )
+    )
+    if effective_from <= date.today():
+        location.nexus_registered = data.nexus_registered
     db.commit()
     db.refresh(location)
     return _sales_tax_location_out(location)
+
+
+@router.get("/sales-tax/locations/{location_id}/nexus-history")
+def list_sales_tax_nexus_history(location_id: int, db: Session = Depends(get_db)):
+    if db.get(SalesTaxLocation, location_id) is None:
+        raise HTTPException(status_code=404, detail="Sales-tax location not found")
+    periods = (
+        db.query(SalesTaxNexusPeriod)
+        .filter(SalesTaxNexusPeriod.location_id == location_id)
+        .order_by(SalesTaxNexusPeriod.effective_from, SalesTaxNexusPeriod.id)
+        .all()
+    )
+    return [_sales_tax_nexus_out(period) for period in periods]
 
 
 @router.get("/sales-tax/locations/{location_id}/rules")

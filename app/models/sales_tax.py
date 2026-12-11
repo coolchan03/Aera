@@ -57,6 +57,29 @@ class SalesTaxRule(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
+class SalesTaxNexusPeriod(Base):
+    __tablename__ = "sales_tax_nexus_periods"
+    __table_args__ = (
+        UniqueConstraint(
+            "location_id", "effective_from", name="uq_sales_tax_nexus_location_start"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    location_id = Column(
+        Integer,
+        ForeignKey("sales_tax_locations.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    nexus_registered = Column(Boolean, nullable=False)
+    effective_from = Column(Date, nullable=False)
+    effective_to = Column(Date, nullable=True)
+    source = Column(String(500), nullable=True)
+    created_by = Column(String(100), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class SalesTaxExemptionCertificate(Base):
     __tablename__ = "sales_tax_exemption_certificates"
 

@@ -410,6 +410,7 @@ _INTENTIONAL_BACKEND_ONLY: set[tuple[str, str]] = {
     ("GET", "/api/reports/sales-tax/locations"),
     ("POST", "/api/reports/sales-tax/locations"),
     ("PATCH", "/api/reports/sales-tax/locations/{location_id}/nexus"),
+    ("GET", "/api/reports/sales-tax/locations/{location_id}/nexus-history"),
     ("GET", "/api/reports/sales-tax/locations/{location_id}/rules"),
     ("POST", "/api/reports/sales-tax/locations/{location_id}/rules"),
     ("POST", "/api/reports/sales-tax/locations/{location_id}/rules/{rule_id}/close"),

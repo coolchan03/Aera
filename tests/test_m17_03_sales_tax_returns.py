@@ -18,6 +18,8 @@ def test_filed_return_reconciles_estimate_and_partial_ledger_payments(
             "jurisdiction_code": "OH-RETURN",
             "state": "OH",
             "nexus_registered": True,
+            "nexus_effective_from": "2026-01-01",
+            "nexus_source": "Ohio registration certificate",
         },
     )
     assert location.status_code == 201, location.text
@@ -30,6 +32,7 @@ def test_filed_return_reconciles_estimate_and_partial_ledger_payments(
                 "rate": rate,
                 "effective_from": "2026-01-01",
                 "rule_version": "OH-RETURN-2026",
+                "source": "Ohio tax authority rate notice",
             },
         )
         assert response.status_code == 201, response.text

@@ -14,6 +14,7 @@ def test_location_setup_and_effective_rate_history_reject_overlaps(client):
             "county": "Cuyahoga",
             "city": "Cleveland",
             "nexus_registered": False,
+            "nexus_effective_from": "2026-01-01",
         },
     )
     assert location_response.status_code == 201, location_response.text
@@ -23,7 +24,7 @@ def test_location_setup_and_effective_rate_history_reject_overlaps(client):
 
     enabled = client.patch(
         f"/api/reports/sales-tax/locations/{location['id']}/nexus",
-        json={"nexus_registered": True},
+        json={"nexus_registered": True, "effective_from": "2026-02-01", "source": "Registration lookup"},
     )
     assert enabled.status_code == 200, enabled.text
     assert enabled.json()["nexus_registered"] is True
@@ -132,6 +133,7 @@ def test_report_flags_unregistered_nexus_and_a_mismatched_historical_rate(
             "jurisdiction_code": "OH-AUDIT-CITY",
             "state": "OH",
             "nexus_registered": False,
+            "nexus_effective_from": "2026-01-01",
         },
     )
     tax_location_id = location.json()["id"]
@@ -157,7 +159,7 @@ def test_report_flags_unregistered_nexus_and_a_mismatched_historical_rate(
 
     enabled = client.patch(
         f"/api/reports/sales-tax/locations/{tax_location_id}/nexus",
-        json={"nexus_registered": True},
+        json={"nexus_registered": True, "effective_from": "2026-07-01", "source": "Registration certificate"},
     )
     assert enabled.status_code == 200
     rule = client.post(
@@ -167,6 +169,7 @@ def test_report_flags_unregistered_nexus_and_a_mismatched_historical_rate(
             "rate": "0.075",
             "effective_from": "2026-01-01",
             "rule_version": "OH-AUDIT-2026",
+            "source": "Ohio tax authority rate notice",
         },
     )
     assert rule.status_code == 201, rule.text

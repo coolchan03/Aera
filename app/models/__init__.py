@@ -152,6 +152,7 @@ from app.models.sales_tax_filing import SalesTaxFiling  # noqa: F401 — registe
 from app.models.sales_tax import (  # noqa: F401 — registers the tables
     SalesTaxExemptionCertificate,
     SalesTaxLocation,
+    SalesTaxNexusPeriod,
     SalesTaxRule,
 )
 from app.models.sales_tax_return import (  # noqa: F401 — registers the tables
@@ -242,6 +243,7 @@ __all__ = [
     "SavedReport",
     "SalesTaxFiling",
     "SalesTaxLocation",
+    "SalesTaxNexusPeriod",
     "SalesTaxRule",
     "SalesTaxExemptionCertificate",
     "SalesTaxReturn",

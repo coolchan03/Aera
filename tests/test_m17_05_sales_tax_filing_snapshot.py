@@ -44,6 +44,8 @@ def test_clean_package_is_snapshotted_approved_exported_and_keeps_receipt(
             "county": "Example County",
             "city": "Example City",
             "nexus_registered": True,
+            "nexus_effective_from": "2026-01-01",
+            "nexus_source": "Ohio registration certificate",
         },
     )
     assert configured.status_code == 201, configured.text

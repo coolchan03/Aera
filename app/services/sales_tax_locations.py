@@ -20,6 +20,7 @@ from app.models.invoices import Invoice, InvoiceStatus
 from app.models.sales_tax import (
     SalesTaxExemptionCertificate,
     SalesTaxLocation,
+    SalesTaxNexusPeriod,
     SalesTaxRule,
 )
 from app.services.csv_export import _SafeWriter
@@ -50,6 +51,7 @@ def _add_document(
     classes: dict[int, TxnClass],
     locations_by_class: dict[int, SalesTaxLocation],
     rules_by_location: dict[int, list[SalesTaxRule]],
+    nexus_by_location: dict[int, list[SalesTaxNexusPeriod]],
     exemptions_by_customer_location: dict[tuple[int, int], list[SalesTaxExemptionCertificate]],
 ) -> None:
     exchange_rate = Decimal(str(getattr(doc, "exchange_rate", None) or 1))
@@ -111,8 +113,22 @@ def _add_document(
             flag("missing_location" if name == "Unassigned" else "unsupported_location", amount)
         elif tax_location is None:
             flag("unsupported_jurisdiction", amount)
-        elif not tax_location.nexus_registered:
-            flag("no_nexus_registration", amount)
+        else:
+            nexus_period = next(
+                (
+                    period
+                    for period in nexus_by_location.get(tax_location.id, [])
+                    if period.effective_from <= doc.date
+                    and (period.effective_to is None or doc.date <= period.effective_to)
+                ),
+                None,
+            )
+            if nexus_period is None:
+                flag("missing_nexus_history", amount)
+            elif not nexus_period.nexus_registered:
+                flag("no_nexus_registration", amount)
+            elif not (nexus_period.source or "").strip():
+                flag("missing_nexus_source", amount)
 
         if customer_exempt:
             certificates = exemptions_by_customer_location.get(
@@ -140,6 +156,8 @@ def _add_document(
             if not applicable:
                 flag("missing_tax_rule", taxable_base)
             else:
+                if any(not (rule.source or "").strip() for rule in applicable):
+                    flag("missing_tax_rule_source", taxable_base)
                 configured_rate = sum((Decimal(str(rule.rate)) for rule in applicable), ZERO)
                 if configured_rate != Decimal(str(doc.tax_rate or 0)):
                     flag("recorded_rate_mismatch", taxable_base)
@@ -166,6 +184,15 @@ def report(db, start_date: date, end_date: date) -> dict:
             .all()
         ):
             rules_by_location[rule.location_id].append(rule)
+    nexus_by_location: dict[int, list[SalesTaxNexusPeriod]] = defaultdict(list)
+    if tax_locations:
+        for period in (
+            db.query(SalesTaxNexusPeriod)
+            .filter(SalesTaxNexusPeriod.location_id.in_([loc.id for loc in tax_locations]))
+            .order_by(SalesTaxNexusPeriod.location_id, SalesTaxNexusPeriod.effective_from)
+            .all()
+        ):
+            nexus_by_location[period.location_id].append(period)
     exemptions_by_customer_location: dict[
         tuple[int, int], list[SalesTaxExemptionCertificate]
     ] = defaultdict(list)
@@ -196,7 +223,7 @@ def report(db, start_date: date, end_date: date) -> dict:
     for invoice in invoices:
         _add_document(
             rows, exceptions, invoice, "invoice", classes, locations_by_class, rules_by_location,
-            exemptions_by_customer_location,
+            nexus_by_location, exemptions_by_customer_location,
         )
 
     memos = (
@@ -214,7 +241,7 @@ def report(db, start_date: date, end_date: date) -> dict:
     for memo in memos:
         _add_document(
             rows, exceptions, memo, "credit_memo", classes, locations_by_class, rules_by_location,
-            exemptions_by_customer_location,
+            nexus_by_location, exemptions_by_customer_location,
         )
 
     locations = []

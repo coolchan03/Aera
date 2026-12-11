@@ -22,6 +22,8 @@ def _tax_location(client, name, class_id, jurisdiction, state):
             "jurisdiction_code": jurisdiction,
             "state": state,
             "nexus_registered": True,
+            "nexus_effective_from": "2026-01-01",
+            "nexus_source": "State registration records",
         },
     )
     assert response.status_code == 201, response.text
@@ -33,6 +35,7 @@ def _tax_location(client, name, class_id, jurisdiction, state):
             "rate": "0.0825",
             "effective_from": "2026-01-01",
             "rule_version": f"{state}-2026-A",
+            "source": f"{state} tax authority rate notice",
         },
     )
     assert rule.status_code == 201, rule.text
