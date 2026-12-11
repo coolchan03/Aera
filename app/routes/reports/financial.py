@@ -1886,6 +1886,80 @@ def cash_flow(
     )
 
 
+def _cash_flow_for_export(db, start_date, end_date):
+    from app.services.cash_flow import statement_of_cash_flows
+
+    if not start_date:
+        start_date = fiscal_year_start(db, date.today())
+    if not end_date:
+        end_date = date.today()
+    return statement_of_cash_flows(db, start_date, end_date, terms_from_db(db)("Net Income"))
+
+
+def _cash_flow_filename(data, ext):
+    return f"cash-flow_{data['start_date']}_{data['end_date']}.{ext}"
+
+
+@router.get("/cash-flow/csv")
+def cash_flow_csv_route(
+    request: Request,
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    from app.services.cash_flow_exports import cash_flow_csv
+
+    data = _cash_flow_for_export(db, start_date, end_date)
+    return _csv_download(cash_flow_csv(data, _company_name(db)), _cash_flow_filename(data, "csv"), request)
+
+
+@router.get("/cash-flow/html")
+def cash_flow_html_route(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import HTMLResponse
+    from app.services.cash_flow_exports import cash_flow_csv, csv_text_to_html
+
+    data = _cash_flow_for_export(db, start_date, end_date)
+    title = "Statement of Cash Flows " + data["start_date"] + " to " + data["end_date"]
+    return HTMLResponse(csv_text_to_html(cash_flow_csv(data, _company_name(db)), title))
+
+
+@router.get("/cash-flow/xlsx")
+def cash_flow_xlsx_route(
+    request: Request,
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import Response
+    from app.services.a1_report_workbook import MIME_XLSX
+    from app.services.cash_flow_exports import cash_flow_xlsx
+    from app.services.request_utils import content_disposition
+
+    data = _cash_flow_for_export(db, start_date, end_date)
+    disposition = "inline" if request.headers.get("X-Slowbooks-Desktop") else "attachment"
+    return Response(
+        content=cash_flow_xlsx(data, _company_name(db)),
+        media_type=MIME_XLSX,
+        headers={"Content-Disposition": content_disposition(_cash_flow_filename(data, "xlsx"), disposition)},
+    )
+
+
+@router.get("/cash-flow/pdf")
+def cash_flow_pdf_route(
+    start_date: date = Query(default=None),
+    end_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    from app.services.cash_flow_exports import cash_flow_pdf_section
+
+    data = _cash_flow_for_export(db, start_date, end_date)
+    return _pdf_response([cash_flow_pdf_section(data)], db, _cash_flow_filename(data, "pdf"))
+
+
 _PL_TYPES = (AccountType.INCOME, AccountType.COGS, AccountType.EXPENSE)
 # the grids' sections (#390): the P&L's, so the three reports tie line for
 # line (the owner's answer 3)
