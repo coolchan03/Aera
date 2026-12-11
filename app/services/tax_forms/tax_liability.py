@@ -10,6 +10,8 @@ import calendar
 from datetime import date
 from decimal import Decimal
 
+from sqlalchemy.orm import joinedload
+
 from app.models.payroll import PayRun, PayStub, PayRunStatus
 from app.services.accounting import _q
 
@@ -47,6 +49,7 @@ def compute_tax_liability(db, year: int, quarter: int) -> dict:
     stubs = (
         db.query(PayStub)
         .join(PayRun, PayStub.pay_run_id == PayRun.id)
+        .options(joinedload(PayStub.employee))
         .filter(
             PayRun.status == PayRunStatus.PROCESSED,
             PayRun.pay_date >= start,
@@ -67,6 +70,91 @@ def compute_tax_liability(db, year: int, quarter: int) -> dict:
         (_q(s.state_other_employee) + _q(s.state_other_employer) for s in stubs),
         Decimal("0"),
     )
+
+    # State withholding follows the frozen withholding jurisdiction; SUI
+    # follows the work jurisdiction. Reciprocity can make these different.
+    withholding_rows: dict[str | None, dict[str, Decimal]] = {}
+    unemployment_rows: dict[str | None, dict[str, Decimal]] = {}
+    from app.services.payroll_service import stub_taxable_wages
+
+    for stub in stubs:
+        work_state = (stub.work_state or "").strip().upper() or None
+        withholding_state = (stub.withholding_state or "").strip().upper() or None
+        wh_values = withholding_rows.setdefault(
+            withholding_state,
+            {"taxable_wages": Decimal("0"), "withholding": Decimal("0")},
+        )
+        wh_values["taxable_wages"] += _q(stub_taxable_wages(stub)["state"])
+        wh_values["withholding"] += _q(stub.state_tax)
+        sui_values = unemployment_rows.setdefault(
+            work_state,
+            {"gross_wages": Decimal("0"), "sui_contribution": Decimal("0")},
+        )
+        sui_values["gross_wages"] += _q(stub.gross_pay)
+        sui_values["sui_contribution"] += _q(stub.suta_tax)
+
+    # Legacy/opening payroll contributes to the same quarter and jurisdiction
+    # totals, but is labeled separately in the overall liability schedule.
+    from app.services.payroll_opening import openings_for_year
+
+    for opening in openings_for_year(db, year).values():
+        for row in opening.states:
+            if row.quarter != quarter:
+                continue
+            state = (row.state or "").strip().upper() or None
+            wh_values = withholding_rows.setdefault(
+                state,
+                {"taxable_wages": Decimal("0"), "withholding": Decimal("0")},
+            )
+            wh_values["taxable_wages"] += _q(row.wages)
+            wh_values["withholding"] += _q(row.withholding)
+            sui_values = unemployment_rows.setdefault(
+                state,
+                {"gross_wages": Decimal("0"), "sui_taxable_wages": Decimal("0"), "sui_contribution": Decimal("0")},
+            )
+            sui_values["gross_wages"] += _q(row.wages)
+            sui_values["sui_taxable_wages"] += _q(row.suta_wages)
+            sui_values["sui_contribution"] += _q(row.suta_tax)
+
+    from app.services.tax_forms.state_sui import compute_sui
+
+    state_codes = {state for state in unemployment_rows if state}
+    for state in state_codes:
+        sui_report = compute_sui(db, year, quarter, state)
+        unemployment_rows[state]["sui_taxable_wages"] = _q(sui_report["total_suta_taxable_wages"])
+    for values in unemployment_rows.values():
+        values.setdefault("sui_taxable_wages", Decimal("0"))
+
+    state_withholding_by_state = [
+        {
+            "state": state,
+            **{key: float(_q(value)) for key, value in values.items()},
+        }
+        for state, values in sorted(withholding_rows.items(), key=lambda item: item[0] or "ZZ")
+    ]
+    unemployment_by_state = [
+        {
+            "state": state,
+            **{key: float(_q(value)) for key, value in values.items()},
+        }
+        for state, values in sorted(unemployment_rows.items(), key=lambda item: item[0] or "ZZ")
+    ]
+    warnings = []
+    if None in withholding_rows and any(
+        withholding_rows[None][key] for key in ("taxable_wages", "withholding")
+    ):
+        warnings.append(
+            "Some state withholding has no recorded withholding jurisdiction; "
+            "review the affected pay stubs before filing."
+        )
+    if None in unemployment_rows and any(
+        unemployment_rows[None][key]
+        for key in ("gross_wages", "sui_contribution", "sui_taxable_wages")
+    ):
+        warnings.append(
+            "Some unemployment wages or contributions have no recorded work "
+            "state; review the affected pay stubs before filing."
+        )
 
     # Opening balances (#433): the old system's share of this quarter. The
     # 941 for the quarter reports it (line 12), so the schedule carries it
@@ -142,6 +230,9 @@ def compute_tax_liability(db, year: int, quarter: int) -> dict:
         "quarter_end": end.isoformat(),
         "num_stubs": len(stubs),
         "liabilities": liabilities,
+        "state_withholding_by_state": state_withholding_by_state,
+        "unemployment_by_state": unemployment_by_state,
+        "warnings": warnings,
         # what is left to deposit through SlowBooks
         "total_due": float(total_due),
         # the old payroll's share of the quarter (#433), and both together

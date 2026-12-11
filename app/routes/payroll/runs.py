@@ -660,6 +660,7 @@ def create_pay_run(data: PayRunCreate, db: Session = Depends(get_db)):
             garnishments=garnish_total,
             reimbursements=reimbursements,
             work_state=work_state or None,
+            withholding_state=wh_state or None,
             net_pay=net,
             employer_ss_tax=result["employer_ss"],
             employer_medicare_tax=result["employer_medicare"],

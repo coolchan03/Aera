@@ -296,6 +296,10 @@ class PayStub(Base):
     # Work-location state for this stub (multi-state employees) — drives SUTA
     # situs and state withholding independently of the employee's home state.
     work_state = Column(String(2), nullable=True)
+    # The jurisdiction that actually received income-tax withholding. It may
+    # differ from work_state under a reciprocity agreement and is frozen so
+    # later employee profile edits cannot rewrite prior-period reports.
+    withholding_state = Column(String(2), nullable=True)
 
     # Employer-side taxes (not withheld from the employee — company expense)
     employer_ss_tax = Column(Numeric(15, 2), default=0)
