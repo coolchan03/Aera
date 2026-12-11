@@ -101,6 +101,7 @@ from app.routes import fx as fx_routes
 from app.routes import fixed_assets as fixed_assets_routes
 from app.routes import vehicle_mileage as vehicle_mileage_routes
 from app.routes import close_records as close_records_routes
+from app.routes import payroll_drafts as payroll_drafts_routes
 from app.routes import loan_planning as loan_planning_routes
 from app.routes import migration as migration_routes
 from app.routes import opening_balances as opening_balances_routes
@@ -1988,6 +1989,7 @@ app.include_router(fx_routes.router)
 app.include_router(fixed_assets_routes.router)
 app.include_router(vehicle_mileage_routes.router)
 app.include_router(close_records_routes.router)
+app.include_router(payroll_drafts_routes.router)
 app.include_router(loan_planning_routes.router)
 app.include_router(migration_routes.router)
 app.include_router(opening_balances_routes.router)

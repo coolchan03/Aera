@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.models.draft_payroll import DraftEmployee, DraftPayRate, DraftPayrollAudit, DraftPayrollLine, DraftPayrollRun
+from app.models.draft_payroll import DraftDeduction, DraftEmployee, DraftPayRate, DraftPayrollAudit, DraftPayrollLine, DraftPayrollRun
 from app.services.drafts import payroll as P
 
 
@@ -37,6 +37,34 @@ def set_rate(db: Session, employee_id: int, effective: date, hourly: Decimal) ->
     db.add(row)
     db.flush()
     return row
+
+
+def set_deduction(db: Session, employee_id: int, name: str, amount, effective: date) -> DraftDeduction:
+    if db.get(DraftEmployee, employee_id) is None:
+        raise LookupError("Employee not found")
+    if not (name or "").strip():
+        raise ValueError("A deduction needs a name")
+    if Decimal(str(amount)) < 0:
+        raise ValueError("A deduction is zero or positive")
+    if db.query(DraftDeduction).filter_by(employee_id=employee_id, name=name.strip(), effective_date=effective).first():
+        raise ValueError("That deduction already takes effect that day")
+    row = DraftDeduction(employee_id=employee_id, name=name.strip(), amount=Decimal(str(amount)), effective_date=effective)
+    db.add(row)
+    db.flush()
+    return row
+
+
+def deductions_on(db: Session, employee_id: int, on: date) -> list[dict]:
+    """Standing deductions in force on a date: per name, the latest row effective on or before it."""
+    latest: dict[str, DraftDeduction] = {}
+    for row in db.query(DraftDeduction).filter_by(employee_id=employee_id).all():
+        if row.effective_date > on:
+            continue
+        cur = latest.get(row.name)
+        if cur is None or row.effective_date > cur.effective_date:
+            latest[row.name] = row
+    return [{"name": r.name, "amount": str(r.amount)} for r in sorted(latest.values(), key=lambda r: r.name)
+            if Decimal(r.amount) > 0]
 
 
 def _employee_dict(db: Session, employee_id: int, deductions: list | None = None) -> dict:
@@ -65,9 +93,12 @@ def _audit(db: Session, run: DraftPayrollRun, event: str, actor: str, detail: st
 def add_pay(db: Session, run: DraftPayrollRun, employee_id: int, period_start: date,
             regular_hours, overtime_hours, *, overtime_multiplier, withholding_pct, employer_pct,
             deductions: list | None = None) -> DraftPayrollLine:
-    """deductions: [{name, amount}] taken from this run's pay for the employee."""
+    """deductions: [{name, amount}] taken from this run's pay. When not given, the employee's
+    standing deductions in force on the period start are used."""
     if run.status != "draft":
         raise ValueError("Only a draft run changes")
+    if deductions is None:
+        deductions = deductions_on(db, employee_id, period_start)
     pay = P.compute_pay(_employee_dict(db, employee_id, deductions), period_start, regular_hours, overtime_hours,
                         overtime_multiplier=overtime_multiplier, withholding_pct=withholding_pct, employer_pct=employer_pct)
     line = DraftPayrollLine(run_id=run.id, employee_id=employee_id, period_start=period_start,

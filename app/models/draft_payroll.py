@@ -82,3 +82,16 @@ class DraftLedgerLink(Base):
     transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="RESTRICT"), nullable=False, index=True)
     kind = Column(String(16), nullable=False)  # post, pay, reverse_post, reverse_pay, remit
     spec = Column(Text, nullable=False)
+
+
+class DraftDeduction(Base):
+    """A standing employee-paid benefit or deduction (for example a health premium), effective-dated.
+    A later row with the same name and a later date supersedes the earlier one; amount 0 stops it."""
+
+    __tablename__ = "draft_deductions"
+    __table_args__ = (UniqueConstraint("employee_id", "name", "effective_date", name="uq_draft_deduction_date"),)
+    id = Column(Integer, primary_key=True)
+    employee_id = Column(Integer, ForeignKey("draft_employees.id", ondelete="RESTRICT"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    amount = Column(Numeric(15, 2), nullable=False)
+    effective_date = Column(Date, nullable=False)
