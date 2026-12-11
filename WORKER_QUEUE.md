@@ -20,3 +20,4 @@ Work the queue in order. When an item is finished (tests passing, independent ex
 - [x] M08.04 customer collections and credit (existing: test_credit_limit_api.py, test_collections_statements.py, test_collections_reminders.py: 56 passed) and vendor W-9/1099 eligibility (test_m08_04_1099_eligibility.py: 2 passed)
 - [~] M10.03 partial: cash vs accrual across a year-end partial settlement (test_m10_03_cross_year_basis.py). OPEN: cross-year credits, prepayments, inventory and fees.
 - [!] M08.05 blocked: Stripe/PayPal/Square collection needs provider test credentials, which the worker cannot enter; no test keys are in the repo.
+- [x] M12.02 CSV Unicode, quoting and formula guard (test_m12_02_csv_and_html_escaping.py, 2 passed) and HTML escaping (existing test_jinja_autoescape_audit.py and test_inline_handler_escape_xss.py, 4 passed)
