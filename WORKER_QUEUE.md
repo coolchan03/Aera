@@ -12,3 +12,6 @@ Work the queue in order. When an item is finished (tests passing, independent ex
 ## Blockers (recorded earlier, resolved by building the models: user approval)
 - M09.03: no persisted storage exists for close checklists (app/services/closing_status.py is a pure function; reviewer ticks are not saved), workpapers, accountant notes, or dimension-assignment history (class/job on lines are overwritten; only the audit log records changes). Building these needs new models, an alembic migration and routes: a feature decision, not a test gap.
 - M09.04: no prepaid or accrual schedule model, amortization engine, revision history or run tracking exists in app/. Same class of blocker.
+
+## Backend checklist items completed after the M09 lane (worker)
+- [x] M08.01 open balances tie to the GL (test_m08_01_open_balances.py; commit added with this line)
