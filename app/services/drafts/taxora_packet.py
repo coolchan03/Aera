@@ -83,3 +83,23 @@ def tie_out(atb: dict[str, Decimal], transactions: list[dict], mappings: dict[st
         if dst not in accounts:
             problems.append(f"mapping {src} points to missing account {dst}")
     return {"ok": not problems, "problems": problems}
+
+
+SECTIONS = ("assets", "depreciation", "payroll", "ownership", "vehicles", "expenses", "evidence")
+
+
+def transfer_check(payload: dict, authorized: set[str]) -> dict:
+    """M20.03: every transferred section is present, counted, and evidence is authorized.
+    payload: {section: {"count": n, "total": x, "items": [...]}}. Missing sections are named."""
+    problems = []
+    for s in SECTIONS:
+        if s not in payload:
+            problems.append(f"section {s} is missing")
+            continue
+        sec = payload[s]
+        if len(sec.get("items", [])) != sec.get("count"):
+            problems.append(f"section {s} count does not match its items")
+    for item in payload.get("evidence", {}).get("items", []):
+        if item.get("id") not in authorized:
+            problems.append(f"evidence {item.get('id')} is not authorized for transfer")
+    return {"ok": not problems, "problems": problems}
