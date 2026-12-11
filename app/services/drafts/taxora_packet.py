@@ -103,3 +103,18 @@ def transfer_check(payload: dict, authorized: set[str]) -> dict:
         if item.get("id") not in authorized:
             problems.append(f"evidence {item.get('id')} is not authorized for transfer")
     return {"ok": not problems, "problems": problems}
+
+
+def screen_proposal(proposal: dict, ledger: dict) -> list[str]:
+    """M20.04: refuse stale, mixed-company, unapproved and closed-period proposals.
+    ledger: {company_id, latest_version, closed_through (date)}."""
+    reasons = []
+    if proposal["header"]["company_id"] != ledger["company_id"]:
+        reasons.append("mixed company: proposal belongs to another company")
+    if int(proposal["header"]["packet_version"]) < int(ledger["latest_version"]):
+        reasons.append("stale: a newer packet version exists")
+    if not proposal.get("approved"):
+        reasons.append("unapproved proposal")
+    if date.fromisoformat(proposal["header"]["period_end"]) <= ledger["closed_through"]:
+        reasons.append("closed period: the period end is on or before the closed-through date")
+    return reasons
