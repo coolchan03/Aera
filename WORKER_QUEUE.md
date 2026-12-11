@@ -21,3 +21,9 @@ Work the queue in order. When an item is finished (tests passing, independent ex
 - [~] M10.03 partial: cash vs accrual across a year-end partial settlement (test_m10_03_cross_year_basis.py). OPEN: cross-year credits, prepayments, inventory and fees.
 - [!] M08.05 blocked: Stripe/PayPal/Square collection needs provider test credentials, which the worker cannot enter; no test keys are in the repo.
 - [x] M12.02 CSV Unicode, quoting and formula guard (test_m12_02_csv_and_html_escaping.py, 2 passed) and HTML escaping (existing test_jinja_autoescape_audit.py and test_inline_handler_escape_xss.py, 4 passed)
+
+## AERA_REMAINING status (worker, latest)
+- [x] M16.04 correct a paid run without losing the audit trail: test_draft_payroll_store.py (audit events, original lines kept) and test_draft_payroll_ledger_tie.py (ledger reversal, balances tie). Gate met as worded for the payroll runs in scope.
+- [~] M16.03 ledger tie for runs, payments and filing remittance: test_draft_payroll_ledger_tie.py (2 passed). Left draft: direct deposit and tax-payment flows not tied.
+- [~] M17.04 filing records persisted (test_draft_filing_store.py). Left draft: historical rule tables are not persisted.
+- [ ] M16.01, M16.02, M17.02, M17.03, M17.05(a): still draft.
