@@ -133,6 +133,7 @@ from app.routes import support as support_routes
 
 # Phase 11: Inventory tracking + drill-down reports + saved reports
 from app.routes import saved_reports
+from app.routes import goals as goals_routes
 
 # Tier 1: Full payroll / HR system (onboarding, time entries, PTO)
 from app.routes import time_entries, pto, tax_forms
@@ -2073,6 +2074,7 @@ app.include_router(invoice_messages_routes.router)
 app.include_router(payment_terms_routes.router)
 # Phase 11: Saved Reports (inventory endpoints live on the items router)
 app.include_router(saved_reports.router)
+app.include_router(goals_routes.router)
 
 # Tier 1: Onboarding, time entries, PTO management
 app.include_router(time_entries.router)
