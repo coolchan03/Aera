@@ -69,3 +69,16 @@ class DraftFilingRecord(Base):
     rule_version = Column(String(32), nullable=False)
     filed_on = Column(Date, nullable=False)
     replaces_id = Column(Integer, ForeignKey("draft_filing_records.id", ondelete="RESTRICT"), nullable=True)
+
+
+class DraftLedgerLink(Base):
+    """A journal entry posted for a run or filing. spec is the line list as posted (JSON),
+    so a reversal can invert exactly what was posted."""
+
+    __tablename__ = "draft_ledger_links"
+    id = Column(Integer, primary_key=True)
+    run_id = Column(Integer, ForeignKey("draft_payroll_runs.id", ondelete="RESTRICT"), nullable=True, index=True)
+    filing_id = Column(Integer, ForeignKey("draft_filing_records.id", ondelete="RESTRICT"), nullable=True, index=True)
+    transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="RESTRICT"), nullable=False, index=True)
+    kind = Column(String(16), nullable=False)  # post, pay, reverse_post, reverse_pay, remit
+    spec = Column(Text, nullable=False)
