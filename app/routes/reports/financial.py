@@ -3695,6 +3695,29 @@ def _bs_export_filename(data, t, extension):
     return f"{name}_{data['as_of_date']}.{extension}"
 
 
+@router.get("/balance-sheet/html")
+def balance_sheet_html_route(
+    as_of_date: date = Query(default=None),
+    db: Session = Depends(get_db),
+    sort: str = _SORT_QUERY,
+    compare: Optional[str] = Query(default=None),
+    hide_changes: bool = Query(default=False),
+    basis: str = _BASIS_QUERY,
+    hide_zero: bool = _HIDE_ZERO,
+):
+    """The Balance Sheet as an HTML table, cell for cell the CSV export's
+    rows, each escaped (M12.01), so the page reconciles like the P&L's."""
+    from fastapi.responses import HTMLResponse
+    from app.services.cash_flow_exports import csv_text_to_html
+    from app.services.ledger_exports import balance_sheet_csv
+
+    data = balance_sheet(as_of_date, db, sort=sort, compare=compare, basis=basis, hide_zero=hide_zero)
+    t = terms_from_db(db)
+    text = balance_sheet_csv(data, _company_name(db), t, show_changes=not hide_changes)
+    title = _bs_export_filename(data, t, "html").rsplit(".", 1)[0]
+    return HTMLResponse(csv_text_to_html(text, title))
+
+
 @router.get("/balance-sheet/xlsx")
 def balance_sheet_xlsx_route(
     request: Request,
