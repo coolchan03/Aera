@@ -52,3 +52,34 @@ def validate_ids(packet: dict, expected: dict) -> list[str]:
         if recomputed != packet.get("source_hash") or packet.get("source_hash") != expected["source_hash"]:
             problems.append("source hash does not match the committed hash")
     return problems
+
+
+def tie_out(atb: dict[str, Decimal], transactions: list[dict], mappings: dict[str, str], accounts: set[str]) -> dict:
+    """M20.02: the adjusted trial balance, the transactions behind it, the account mappings
+    and each split's source link must all tie.
+
+    atb: {account_number: balance}. transactions: [{id, splits: [{account, amount, source_id}]}].
+    mappings: {source_account: target_account}. accounts: every account that exists in the ledger.
+    """
+    problems = []
+    sums: dict[str, Decimal] = {}
+    for t in transactions:
+        if not t.get("splits"):
+            problems.append(f"transaction {t['id']} has no splits")
+        net = Decimal("0")
+        for s in t.get("splits", []):
+            if not s.get("source_id"):
+                problems.append(f"split in {t['id']} has no source link")
+            sums[s["account"]] = sums.get(s["account"], Decimal("0")) + Decimal(s["amount"])
+            net += Decimal(s["amount"])
+        if net != 0:
+            problems.append(f"transaction {t['id']} does not balance by {net}")
+    for acct, bal in atb.items():
+        if acct not in accounts:
+            problems.append(f"ATB account {acct} is not in the ledger")
+        if Decimal(bal) != sums.get(acct, Decimal("0")):
+            problems.append(f"ATB {acct} is {bal} but its transactions sum to {sums.get(acct, Decimal('0'))}")
+    for src, dst in mappings.items():
+        if dst not in accounts:
+            problems.append(f"mapping {src} points to missing account {dst}")
+    return {"ok": not problems, "problems": problems}
