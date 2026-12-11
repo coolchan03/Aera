@@ -15,3 +15,5 @@ Work the queue in order. When an item is finished (tests passing, independent ex
 
 ## Backend checklist items completed after the M09 lane (worker)
 - [x] M08.01 open balances tie to the GL (test_m08_01_open_balances.py; commit added with this line)
+- [~] M08.02 partial: partial and multiple payments, unapplied credit applied later, settlement lineage (test_m08_02_settlements.py). OPEN: credit memos, refunds, deposits and merchant-fee lineage are not tested yet.
+- [x] M08.03 estimates and purchase orders leave journals and balances unchanged (test_m08_03_nonposting.py)
