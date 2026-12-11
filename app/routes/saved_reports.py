@@ -198,49 +198,84 @@ def delete_saved_report(
     return {"message": "deleted"}
 
 
-@router.post("/{report_id}/snapshots", status_code=201)
-def create_report_snapshot(
-    report_id: int = Path(ge=BIGINT_MIN, le=BIGINT_MAX), db: Session = Depends(get_db)
-):
-    """Record the saved profit & loss's figures now, with a digest of them (M12.01)."""
-    import hashlib
+SNAPSHOT_TYPES = ("profit_loss", "balance_sheet", "cash_flow")
+
+
+def _snapshot_payload(report, db: Session) -> dict:
+    """The figures a saved statement produces from its parameters, as cent
+    strings, so a digest of them is exact (M12.01)."""
     from datetime import date as _date
     from decimal import Decimal as _D
-    from app.models.saved_reports import ReportSnapshot
-    from app.routes.reports.financial import profit_loss
 
-    report = get_or_404(db, SavedReport, report_id)
-    if report.report_type != "profit_loss":
-        raise HTTPException(status_code=400, detail="Only profit & loss reports take snapshots")
     p = report.parameters or {}
-    try:
-        start = _date.fromisoformat(p["start_date"])
-        end = _date.fromisoformat(p["end_date"])
-    except (KeyError, TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="Saved report needs start_date and end_date")
-    data = profit_loss(
-        start, end, db,
-        basis=p.get("basis", "accrual"), hide_zero=bool(p.get("hide_zero", False)),
-    )
 
     def cents(v):
         return str(_D(str(v or 0)).quantize(_D("0.01")))
 
-    noi = cents(data["net_operating_income"])
-    other = cents(data["net_other_income"])
-    payload = {
-        "total_operating_income": cents(data["total_operating_income"]),
-        "total_cogs": cents(data["total_cogs"]),
-        "net_operating_income": noi,
-        "net_other_income": other,
-        "net_income": str(_D(noi) + _D(other)),
+    def dates(*keys):
+        try:
+            return [_date.fromisoformat(p[k]) for k in keys]
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Saved report needs " + ", ".join(keys))
+
+    if report.report_type == "profit_loss":
+        from app.routes.reports.financial import profit_loss
+
+        start, end = dates("start_date", "end_date")
+        data = profit_loss(start, end, db, basis=p.get("basis", "accrual"), hide_zero=bool(p.get("hide_zero", False)))
+        noi = cents(data["net_operating_income"])
+        other = cents(data["net_other_income"])
+        return {
+            "total_operating_income": cents(data["total_operating_income"]),
+            "total_cogs": cents(data["total_cogs"]),
+            "net_operating_income": noi,
+            "net_other_income": other,
+            "net_income": str(_D(noi) + _D(other)),
+        }
+    if report.report_type == "balance_sheet":
+        from app.routes.reports.financial import balance_sheet
+
+        (as_of,) = dates("as_of_date")
+        data = balance_sheet(as_of, db, basis=p.get("basis", "accrual"))
+        return {
+            "total_assets": cents(data["total_assets"]),
+            "total_liabilities": cents(data["total_liabilities"]),
+            "total_equity": cents(data["total_equity"]),
+            "balanced": "true" if data["equation"]["balanced"] else "false",
+        }
+    # cash_flow
+    from app.services.cash_flow import statement_of_cash_flows
+
+    start, end = dates("start_date", "end_date")
+    data = statement_of_cash_flows(db, start, end, "Net Income")
+    return {
+        "net_income": cents(data["net_income"]),
+        "net_change": cents(data["net_change"]),
+        "beginning_cash": cents(data["beginning_cash"]),
+        "ending_cash": cents(data["ending_cash"]),
     }
-    digest = hashlib.sha256(
-        __import__("json").dumps(payload, sort_keys=True).encode("utf-8")
-    ).hexdigest()
+
+
+@router.post("/{report_id}/snapshots", status_code=201)
+def create_report_snapshot(
+    report_id: int = Path(ge=BIGINT_MIN, le=BIGINT_MAX), db: Session = Depends(get_db)
+):
+    """Record a saved statement's figures now, with a digest of them (M12.01)."""
+    import hashlib
+    import json as _json
+    from app.models.saved_reports import ReportSnapshot
+
+    report = get_or_404(db, SavedReport, report_id)
+    if report.report_type not in SNAPSHOT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Only profit & loss, balance sheet and cash flow reports take snapshots",
+        )
+    payload = _snapshot_payload(report, db)
+    digest = hashlib.sha256(_json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
     snap = ReportSnapshot(
         saved_report_id=report.id, report_type=report.report_type,
-        parameters=p, payload=payload, digest=digest,
+        parameters=report.parameters or {}, payload=payload, digest=digest,
     )
     db.add(snap)
     db.commit()
