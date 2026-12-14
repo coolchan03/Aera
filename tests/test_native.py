@@ -16,7 +16,13 @@ class NativeIntegrationTests(unittest.TestCase):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         runtime.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="native-company-", dir=runtime) as folder:
-            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage")
+            pin = {}
+            if os.environ.get("AERA_GNUCASH_EXPECTED_VERSION"):
+                # Explicit verification against another installed release.
+                pin = {"expected_version": os.environ["AERA_GNUCASH_EXPECTED_VERSION"],
+                       "expected_revision": os.environ.get("AERA_GNUCASH_EXPECTED_REVISION",
+                                                           os.environ["AERA_GNUCASH_EXPECTED_VERSION"])}
+            engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage", **pin)
             service = CompanyService(engine)
             path = Path(folder) / "Native company.aera"
             service.create(path, name="Native synthetic company")

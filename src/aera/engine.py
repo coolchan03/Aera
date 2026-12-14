@@ -48,7 +48,8 @@ def _snapshot_value(value):
 
 class GnuCashEngine:
     def __init__(self, python_executable: Path, stage_root: Path, *,
-                 module_paths=None, dll_paths=None, timeout=90):
+                 module_paths=None, dll_paths=None, timeout=90,
+                 expected_version=SUPPORTED_VERSION, expected_revision=SUPPORTED_REVISION):
         self.python_executable = Path(python_executable).absolute()
         self.stage_root = Path(stage_root).absolute()
         if module_paths is None:
@@ -60,6 +61,14 @@ class GnuCashEngine:
         if type(timeout) not in (int, float) or timeout <= 0:
             raise ValueError("Native worker timeout must be positive.")
         self.timeout = timeout
+        # The pin defaults to the supported release. A verification run may name
+        # another installed release explicitly; the runtime is recorded either way.
+        if not isinstance(expected_version, str) or not expected_version:
+            raise ValueError("Expected native version must be named.")
+        if not isinstance(expected_revision, str) or not expected_revision:
+            raise ValueError("Expected native revision must be named.")
+        self.expected_version = expected_version
+        self.expected_revision = expected_revision
 
     def create(self, profile, template):
         metadata = asdict(profile)
@@ -133,8 +142,8 @@ class GnuCashEngine:
                 book_path.write_bytes(payload)
             request = {"operation": operation, "metadata": metadata,
                        "book_path": str(book_path), "dll_paths": list(self.dll_paths),
-                       "expected_version": SUPPORTED_VERSION,
-                       "expected_revision": SUPPORTED_REVISION, **arguments}
+                       "expected_version": self.expected_version,
+                       "expected_revision": self.expected_revision, **arguments}
             request_path, response_path = stage / "request.json", stage / "response.json"
             request_path.write_text(json.dumps(request, ensure_ascii=True, allow_nan=False),
                                     encoding="utf-8")
