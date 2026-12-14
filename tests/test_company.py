@@ -3,11 +3,13 @@ import tempfile
 import unittest
 from aera.company import CompanyService, validate_profile, company_path
 from aera.engine import GnuCashEngine, NativeRuntimeUnavailable
-from aera.templates import TEMPLATES
+from aera.templates import ROLES, TEMPLATES
 
 class CompanyTests(unittest.TestCase):
-    def test_four_templates_have_unique_codes_and_valid_parents(self):
-        self.assertEqual(set(TEMPLATES), {"business", "hoa", "nonprofit", "government"})
+    def test_templates_have_unique_codes_and_valid_parents(self):
+        self.assertEqual(set(TEMPLATES), {"business", "sole_proprietorship", "partnership",
+                                          "s_corporation", "c_corporation", "hoa", "nonprofit",
+                                          "government"})
         for key, accounts in TEMPLATES.items():
             with self.subTest(template=key):
                 seen = set()
@@ -19,6 +21,22 @@ class CompanyTests(unittest.TestCase):
                 self.assertTrue(any(a.account_type == "BANK" and not a.placeholder for a in accounts))
                 self.assertTrue(any(a.account_type == "INCOME" and not a.placeholder for a in accounts))
                 self.assertFalse(any("imbalance" in a.name.lower() for a in accounts))
+                self.assertTrue(all(a.role is None or a.role in ROLES for a in accounts))
+                land = [a for a in accounts if a.role == "land"]
+                self.assertEqual(len(land), 1)
+
+    def test_owner_money_out_is_named_for_the_tax_type(self):
+        def distribution(template):
+            return next(a.name for a in TEMPLATES[template] if a.role == "owner_distribution")
+        self.assertEqual(distribution("sole_proprietorship"), "Owner's draw")
+        self.assertEqual(distribution("partnership"), "Partner distributions")
+        self.assertEqual(distribution("s_corporation"), "Shareholder distributions")
+        self.assertEqual(distribution("c_corporation"), "Dividends paid")
+        for template in ("nonprofit", "government", "hoa"):
+            self.assertFalse(any(a.role in ("owner_distribution", "federal_income_tax")
+                                 for a in TEMPLATES[template]))
+        self.assertTrue(any("donor restrictions" in a.name for a in TEMPLATES["nonprofit"]))
+        self.assertTrue(any(a.name == "Unassigned fund balance" for a in TEMPLATES["government"]))
 
     def test_profile_validates_settings_without_inventing_balances(self):
         profile = validate_profile("  Example HOA  ", "hoa", "USD", 7)

@@ -21,12 +21,23 @@ def _reject_nonfinite(value):
 def _json_file(path):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"), parse_constant=_reject_nonfinite)
 
+def _date(text):
+    if not isinstance(text, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+        raise ValueError("Use a YYYY-MM-DD date.")
+    return date.fromisoformat(text)
+
 def _print(value, stream=None):
     print(json.dumps(value, ensure_ascii=True, allow_nan=False, indent=2), file=stream or sys.stdout)
 
 def _engine(args):
+    pin = {}
+    version = os.environ.get("AERA_GNUCASH_EXPECTED_VERSION")
+    if version:
+        # Explicit verification against another installed GnuCash release.
+        pin = {"expected_version": version,
+               "expected_revision": os.environ.get("AERA_GNUCASH_EXPECTED_REVISION", version)}
     return GnuCashEngine(Path(args.gnucash_python), Path(args.stage_root),
-                         module_paths=args.module_path, dll_paths=args.dll_path)
+                         module_paths=args.module_path, dll_paths=args.dll_path, **pin)
 
 def parser():
     command = argparse.ArgumentParser(
@@ -69,6 +80,21 @@ def parser():
     draft_show = actions.add_parser("draft-show", help="Read an autosaved draft.")
     draft_show.add_argument("path")
     draft_show.add_argument("draft_id")
+    report = actions.add_parser("report", help="Profit and loss or balance sheet from the native book.")
+    report.add_argument("path")
+    report.add_argument("kind", choices=("pl", "bs"))
+    report.add_argument("--start")
+    report.add_argument("--end", required=True)
+    report.add_argument("--basis", choices=("management", "tax"), default="management")
+    report.add_argument("--tax-depreciation")
+    report.add_argument("--tax-accumulated-depreciation")
+    backup = actions.add_parser("backup", help="Make a hidden backup copy if one is due, and prune old copies.")
+    backup.add_argument("path")
+    backup.add_argument("--force", action="store_true")
+    restore = actions.add_parser("restore", help="Restore a backup copy to a new company file.")
+    restore.add_argument("path")
+    restore.add_argument("backup")
+    restore.add_argument("destination")
     close = actions.add_parser("close-period", help="Close posting dates through an inclusive date.")
     close.add_argument("path")
     close.add_argument("closed_through")
@@ -117,6 +143,32 @@ def main(argv=None):
             result = CompanyStore(company_path(args.path)).get_draft(args.draft_id)
             if result is None:
                 raise ValueError("Draft was not found.")
+        elif args.action == "report":
+            from .reports import balance_sheet, profit_and_loss
+            service = CompanyService(_engine(args))
+            ledger = service.ledger(args.path)
+            entity = CompanyStore(company_path(args.path)).read().metadata.get("template", "business")
+            end = _date(args.end)
+            if args.kind == "pl":
+                if not args.start:
+                    raise ValueError("A profit and loss report needs --start.")
+                result = profit_and_loss(ledger, _date(args.start), end, basis=args.basis,
+                                         entity_type=entity, tax_depreciation=args.tax_depreciation).as_dict()
+            else:
+                result = balance_sheet(ledger, end, basis=args.basis, entity_type=entity,
+                                       tax_accumulated_depreciation=args.tax_accumulated_depreciation).as_dict()
+        elif args.action == "backup":
+            from .backups import BackupManager
+            manager = BackupManager(company_path(args.path))
+            made = manager.create() if args.force else manager.autosave_tick()
+            if args.force:
+                manager.prune()
+            result = {"created": str(made) if made else None,
+                      "backups": [{"created_at": c.isoformat(), "path": str(p)} for c, p in manager.backups()]}
+        elif args.action == "restore":
+            from .backups import BackupManager
+            restored = BackupManager(company_path(args.path)).restore(Path(args.backup), company_path(args.destination))
+            result = {"restored": str(restored)}
         elif args.action == "close-period":
             if not args.approve:
                 raise PermissionError("Closing a period requires explicit approval.")
