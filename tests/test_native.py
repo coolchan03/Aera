@@ -14,6 +14,7 @@ from aera.storage import CompanyStore
 class NativeIntegrationTests(unittest.TestCase):
     def test_create_post_save_reopen_and_invalid_post_preserve_native_book(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        runtime.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="native-company-", dir=runtime) as folder:
             engine = GnuCashEngine(Path(os.environ["AERA_GNUCASH_PYTHON"]), Path(folder) / "stage")
             service = CompanyService(engine)
