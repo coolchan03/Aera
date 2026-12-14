@@ -120,7 +120,9 @@
     .check-top .check-company { position: absolute; top: 0.1in; left: 0.1in; margin: 0; }
     .check-top .check-company-addr { position: absolute; top: 0.3in; left: 0.1in; margin: 0; }
     .check-top .check-number { top: 0.1in; right: 0.1in; }
-    .check-top .check-date { top: 0.57in; right: 0.4in; text-align: right; }
+    /* Anchor the date at its left edge: changing its weight must not move
+       the text left or right as a right-aligned run changes width. */
+    .check-top .check-date { top: 0.57in; left: 5.6665in; right: auto; text-align: left; }
     .check-top .pay-to { position: absolute; top: 1.07in; left: 0; margin: 0; }
     .check-top .pay-to-label { position: absolute; top: 0; left: 0.05in; width: 0.6in; font-size: 6.5pt; line-height: 1.1; }
     /* The payee is one line, as the stock's own line is: a name longer than

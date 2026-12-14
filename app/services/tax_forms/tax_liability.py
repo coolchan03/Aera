@@ -88,7 +88,11 @@ def compute_tax_liability(db, year: int, quarter: int) -> dict:
         wh_values["withholding"] += _q(stub.state_tax)
         sui_values = unemployment_rows.setdefault(
             work_state,
-            {"gross_wages": Decimal("0"), "sui_contribution": Decimal("0")},
+            {
+                "gross_wages": Decimal("0"),
+                "sui_taxable_wages": Decimal("0"),
+                "sui_contribution": Decimal("0"),
+            },
         )
         sui_values["gross_wages"] += _q(stub.gross_pay)
         sui_values["sui_contribution"] += _q(stub.suta_tax)

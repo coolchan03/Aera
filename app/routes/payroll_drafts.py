@@ -5,28 +5,28 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.draft_payroll import DraftDeduction, DraftEmployee, DraftPayRate
 from app.models.users import ROLE_READONLY
 from app.routes._roles import current_role
+from app.schemas.common import StrictModel
 from app.services.drafts import payroll_store as PS
 
 router = APIRouter(prefix="/api/payroll-drafts", tags=["payroll drafts"])
 
 
-class EmployeeIn(BaseModel):
+class EmployeeIn(StrictModel):
     name: str
 
 
-class RateIn(BaseModel):
+class RateIn(StrictModel):
     effective_date: date
     hourly_rate: str
 
 
-class DeductionIn(BaseModel):
+class DeductionIn(StrictModel):
     name: str
     amount: str
     effective_date: date

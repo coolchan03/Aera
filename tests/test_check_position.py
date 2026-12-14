@@ -142,7 +142,7 @@ def test_top_places_the_fields_as_quickbooks_voucher_stock_does():
     # the date at the top right; the payee and the amount on one line with
     # the amount at the right edge; words below; the address under, at left
     assert (
-        ".check-top .check-date { top: 0.57in; right: 0.4in; text-align: right; }"
+        ".check-top .check-date { top: 0.57in; left: 5.6665in; right: auto; text-align: left; }"
         in html
     )
     assert ".check-top .pay-to { position: absolute; top: 1.07in;" in html

@@ -10,14 +10,14 @@
  * except column sums, which the server's own amounts feed. */
 const ReportingWorkspace = {
     REPORTS: {
-        'profit-loss': { label: 'Profit & Loss', endpoint: '/reports/profit-loss', csv: '/reports/profit-loss/csv', xlsx: '/reports/profit-loss/xlsx', columns: true },
-        'balance-sheet': { label: 'Balance Sheet', endpoint: '/reports/balance-sheet', csv: '/reports/balance-sheet/csv', xlsx: '/reports/balance-sheet/xlsx', columns: false },
+        'profit-loss': { label: () => Terms.text('Profit & Loss'), endpoint: '/reports/profit-loss', csv: '/reports/profit-loss/csv', xlsx: '/reports/profit-loss/xlsx', columns: true },
+        'balance-sheet': { label: () => Terms.text('Balance Sheet'), endpoint: '/reports/balance-sheet', csv: '/reports/balance-sheet/csv', xlsx: '/reports/balance-sheet/xlsx', columns: false },
     },
     PL_SECTIONS: [
         ['income', 'Revenue'],
         ['cogs', 'Cost of Goods Sold'],
         ['expenses', 'Expenses'],
-        ['other_income', 'Other Income'],
+        ['other_income', () => Terms.text('Other Income')],
         ['other_expense', 'Other Expense'],
     ],
     BASES: [['', 'Company default'], ['accrual', 'Accrual'], ['cash', 'Cash']],
@@ -98,14 +98,14 @@ const ReportingWorkspace = {
     sectionsOf(data) {
         if (!data) return [];
         if (!data.groups) {
-            return this.PL_SECTIONS.map(([key, title]) => ({ key, title, rows: (data.tree || {})[key] || [] }));
+            return this.PL_SECTIONS.map(([key, title]) => ({ key, title: typeof title === 'function' ? title() : title, rows: (data.tree || {})[key] || [] }));
         }
         const sections = [];
         const groups = data.groups || {};
         for (const side of ['assets', 'liabilities']) {
             (groups[side] || []).forEach((g, i) => sections.push({ key: `${side}-${i}`, title: g.heading, rows: g.tree || [] }));
         }
-        sections.push({ key: 'equity', title: 'Equity', rows: (data.tree || {}).equity || [] });
+        sections.push({ key: 'equity', title: Terms.text('Equity'), rows: (data.tree || {}).equity || [] });
         return sections;
     },
 
@@ -136,7 +136,7 @@ const ReportingWorkspace = {
         const amount = this.money(row.amount);
         if (row.kind === 'heading') {
             const open = !this.collapsed.has(key);
-            return `<tr class="rw-heading" data-group="${escapeHtml(key)}"><td style="${indent}"><button type="button" class="rw-toggle" aria-expanded="${open}" onclick="ReportingWorkspace.toggleGroup('${escapeHtml(key)}')">${open ? '&#9662;' : '&#9656;'}</button> ${label}</td><td class="num"></td></tr>`;
+            return `<tr class="rw-heading" data-group="${escapeHtml(key)}"><td style="${indent}"><button type="button" class="rw-toggle" data-action="toggle-group" data-group="${escapeHtml(key)}" aria-expanded="${open}">${open ? '&#9662;' : '&#9656;'}</button> ${label}</td><td class="num"></td></tr>`;
         }
         if (row.kind === 'total') {
             return `<tr class="rw-total"><td style="${indent}">${label}</td><td class="num">${amount}</td></tr>`;
@@ -149,11 +149,11 @@ const ReportingWorkspace = {
         const sections = this.sectionsOf(data);
         const body = sections.map(section => {
             const rows = this.visibleRows(section.rows, section.key).map(item => this.rowHtml(item, section.key)).join('');
-            return `<tbody class="rw-section" data-section="${escapeHtml(section.key)}"><tr class="rw-section-title"><th colspan="2">${escapeHtml(section.title)}</th></tr>${rows}</tbody>`;
+            return `<tbody class="rw-section" data-section="${escapeHtml(section.key)}"><tr class="rw-section-title"><th scope="rowgroup" colspan="2">${escapeHtml(Terms.text(section.title))}</th></tr>${rows}</tbody>`;
         }).join('');
         const totals = state.report === 'profit-loss' ? this.plTotalsHtml(data) : this.bsTotalsHtml(data);
         const note = data.basis_note ? `<p class="rw-note">${escapeHtml(data.basis_note)}</p>` : '';
-        return `${note}<table class="rw-statement"><thead><tr><th>Account</th><th class="num">${escapeHtml(this.periodLabel(data, state))}</th></tr></thead>${body}<tbody class="rw-totals">${totals}</tbody></table>`;
+        return `${note}<table class="rw-statement"><thead><tr><th scope="col">Account</th><th scope="col" class="num">${escapeHtml(this.periodLabel(data, state))}</th></tr></thead>${body}<tbody class="rw-totals">${totals}</tbody></table>`;
     },
 
     periodLabel(data, state) {
@@ -185,11 +185,12 @@ const ReportingWorkspace = {
     // totals are sums of those amounts, so they tie to the account rows.
     columnGridHtml(data, state = this.state) {
         const columns = data.columns || [];
-        const head = columns.map(c => `<th class="num">${escapeHtml(c.label || c.key || '')}</th>`).join('');
+        const head = columns.map(c => `<th scope="col" class="num">${escapeHtml(c.label || c.key || '')}</th>`).join('');
         const cents = x => Math.round(x * 100) / 100;
         const sectionTotals = {};
         let body = '';
-        for (const [key, title] of this.PL_SECTIONS) {
+        for (const [key, titleValue] of this.PL_SECTIONS) {
+            const title = typeof titleValue === 'function' ? titleValue() : titleValue;
             const accounts = (data.accounts || {})[key] || [];
             const sums = columns.map((_c, i) => cents(accounts.reduce((s, a) => s + Number((a.amounts || [])[i] || 0), 0)));
             sectionTotals[key] = sums;
@@ -199,16 +200,16 @@ const ReportingWorkspace = {
             }).join('');
             const total = sums.map(v => `<td class="num">${this.money(v)}</td>`).join('');
             const totalAll = cents(sums.reduce((s, v) => s + v, 0));
-            body += `<tbody class="rw-section" data-section="${key}"><tr class="rw-section-title"><th colspan="${columns.length + 2}">${escapeHtml(title)}</th></tr>${rows}<tr class="rw-total"><td>Total ${escapeHtml(title)}</td>${total}<td class="num">${this.money(totalAll)}</td></tr></tbody>`;
+            body += `<tbody class="rw-section" data-section="${key}"><tr class="rw-section-title"><th scope="rowgroup" colspan="${columns.length + 2}">${escapeHtml(Terms.text(title))}</th></tr>${rows}<tr class="rw-total"><td>Total ${escapeHtml(Terms.text(title))}</td>${total}<td class="num">${this.money(totalAll)}</td></tr></tbody>`;
         }
         const operating = columns.map((_c, i) => cents(sectionTotals.income[i] - sectionTotals.cogs[i] - sectionTotals.expenses[i]));
         const net = columns.map((_c, i) => cents(operating[i] + sectionTotals.other_income[i] - sectionTotals.other_expense[i]));
         const netRow = `<tr class="rw-grand-total"><td>Net income</td>${net.map(v => `<td class="num">${this.money(v)}</td>`).join('')}<td class="num">${this.money(cents(net.reduce((s, v) => s + v, 0)))}</td></tr>`;
-        return `<table class="rw-statement rw-grid"><thead><tr><th>Account</th>${head}<th class="num">Total</th></tr></thead>${body}<tbody class="rw-totals">${netRow}</tbody></table>`;
+        return `<table class="rw-statement rw-grid"><thead><tr><th scope="col">Account</th>${head}<th scope="col" class="num">Total</th></tr></thead>${body}<tbody class="rw-totals">${netRow}</tbody></table>`;
     },
 
     controlsHtml(state = this.state) {
-        const report = Object.entries(this.REPORTS).map(([k, r]) => `<option value="${k}"${k === state.report ? ' selected' : ''}>${escapeHtml(r.label)}</option>`).join('');
+        const report = Object.entries(this.REPORTS).map(([k, r]) => `<option value="${k}"${k === state.report ? ' selected' : ''}>${escapeHtml(r.label())}</option>`).join('');
         const basis = this.BASES.map(([v, l]) => `<option value="${v}"${v === state.basis ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('');
         const dates = state.report === 'balance-sheet'
             ? `<label>As of <input type="date" id="rw-as-of" value="${escapeHtml(state.as_of)}"></label>`
@@ -218,10 +219,10 @@ const ReportingWorkspace = {
             : '';
         const custom = this.customizeOpen ? `<div class="rw-customize" id="rw-customize">
                 <label>Accounting basis <select id="rw-basis">${basis}</select></label>
-                ${state.report === 'profit-loss' ? `<label>Class ID <input type="number" min="1" id="rw-class" value="${escapeHtml(state.class_id)}"></label>
+                ${state.report === 'profit-loss' ? `<label>${escapeHtml(Terms.text('Class ID'))} <input type="number" min="1" id="rw-class" value="${escapeHtml(state.class_id)}"></label>
                 <label>Comparative <select id="rw-compare"><option value="">None</option><option value="prior_year"${state.compare === 'prior_year' ? ' selected' : ''}>Same period last year</option></select></label>` : ''}
                 <label class="rw-check"><input type="checkbox" id="rw-hide-zero"${state.hide_zero ? ' checked' : ''}> Hide zero lines</label>
-                <p class="rw-muted">Customer, vendor, project, location, department, formulas and notes are not yet part of this workspace.</p>
+                <p class="rw-muted">${escapeHtml(Terms.text('Customer, vendor, project, location, department, formulas and notes are not yet part of this workspace.'))}</p>
             </div>` : '';
         return `<div class="rw-toolbar" role="toolbar" aria-label="Report settings">
             <label>Report <select id="rw-report">${report}</select></label>
@@ -240,7 +241,7 @@ const ReportingWorkspace = {
         if (this.error) return `<div class="rw-error" role="alert">${escapeHtml(this.error)}</div>`;
         if (!this.data) return '<p class="rw-muted">Choose the settings above and run the report.</p>';
         const state = this.state;
-        const heading = `<h3 class="rw-title">${escapeHtml(this.REPORTS[state.report].label)}</h3><p class="rw-muted">${escapeHtml(this.periodLabel(this.data, state))}</p>`;
+        const heading = `<h3 class="rw-title">${escapeHtml(this.REPORTS[state.report].label())}</h3><p class="rw-muted">${escapeHtml(this.periodLabel(this.data, state))}</p>`;
         const body = state.report === 'profit-loss' && state.columns && this.data.columns
             ? this.columnGridHtml(this.data, state)
             : this.statementHtml(this.data, state);
@@ -259,8 +260,18 @@ const ReportingWorkspace = {
                 <div id="rw-controls">${this.controlsHtml()}</div>
                 <div class="rw-paper" id="rw-paper">${this.paperHtml()}</div>
             </div>`;
-        setTimeout(() => this.run(), 0);
+        setTimeout(() => { this.bindPaperActions(); this.run(); }, 0);
         return page;
+    },
+
+    bindPaperActions() {
+        const paper = document.getElementById('rw-paper');
+        if (!paper || paper.dataset.actionsBound) return;
+        paper.dataset.actionsBound = 'true';
+        paper.addEventListener('click', event => {
+            const button = event.target.closest('[data-action="toggle-group"]');
+            if (button && paper.contains(button)) this.toggleGroup(button.dataset.group);
+        });
     },
 
     readControls() {

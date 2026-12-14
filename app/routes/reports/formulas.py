@@ -8,15 +8,16 @@ nothing is stored and no ledger figure is read here.
 from typing import Optional
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.routes.reports._router import router
+from app.schemas.common import StrictModel
 from app.services.report_formulas import evaluate, validate
 
 MAX_ROWS = 100
 
 
-class FormulaRequest(BaseModel):
+class FormulaRequest(StrictModel):
     formula: str = Field(max_length=200)
     rows: dict[str, Optional[float]] = Field(default_factory=dict)
 

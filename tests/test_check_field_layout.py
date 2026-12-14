@@ -299,10 +299,10 @@ def _words(settings, checks=None):
                 y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
                 bold = "Bold" in str((font or {}).get("/BaseFont", ""))
                 points = size * tm[0] * cm[0]
-                # where the first letter is: a run may start with the space
-                # before it (the date after DATE), as one run or as two,
-                # and the face's fonts are monospaced (0.6 em a letter)
-                x += (len(text) - len(text.lstrip())) * 0.6 * points
+                # pypdf may synthesize leading spaces between separately
+                # positioned PDF text runs. Keep the text-matrix origin;
+                # counting those inferred spaces makes field offsets appear
+                # short when a transform causes pypdf to split the run.
                 words.append(
                     (text.strip(), round(x, 2), round(y, 2), round(points, 2), bold)
                 )

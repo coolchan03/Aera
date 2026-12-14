@@ -62,6 +62,7 @@ class CreditMemoLineResponse(BaseModel):
     quantity: Decimal = Decimal("0")
     rate: RateOut = Decimal("0")
     amount: Decimal = Decimal("0")
+    is_taxable: bool = True
     class_id: Optional[int] = None
     job_id: Optional[int] = None
     cost_code_id: Optional[int] = None

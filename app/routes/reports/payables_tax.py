@@ -29,6 +29,7 @@ from app.models.attachments import Attachment
 from app.routes.reports._router import router
 from app.services.payment_terms import document_due_date
 from app.services import cash_basis
+from app.services.terminology import said
 from app.routes._helpers import refuse_unknown_filters
 
 # accrual, cash, or the company default (#483), as the statements take it
@@ -437,7 +438,11 @@ def create_sales_tax_rule(
         if overlap:
             raise HTTPException(
                 status_code=409,
-                detail=f"The {component} rule overlaps rule version {rule.rule_version}; close the earlier period first.",
+                detail=said(
+                    "The {} rule overlaps rule version {}; close the earlier period first.",
+                    component,
+                    rule.rule_version,
+                ),
             )
     rule = SalesTaxRule(
         location_id=location_id,

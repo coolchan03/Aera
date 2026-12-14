@@ -26,6 +26,7 @@ RECON = "/api/banking/reconciliations/{recon_id}/print"
 TITLES = {
     "/api/reports/profit-loss-by-job/print": "P&amp;L by Job",
     "/api/reports/profit-loss/print": "Profit &amp; Loss",
+    "/api/reports/cash-flow/print": "Statement of Cash Flows",
     "/api/reports/profit-loss-by-class/print": "P&amp;L by Class",
     "/api/reports/trial-balance/print": "Trial Balance",
     "/api/reports/general-ledger/print": "General Ledger",

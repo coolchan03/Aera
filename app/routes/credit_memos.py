@@ -230,6 +230,7 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
                 quantity=line_data.quantity,
                 rate=line_data.rate,
                 amount=amt,
+                is_taxable=line_data.is_taxable is not False,
                 class_id=line_data.class_id,
                 job_id=line_data.job_id,
                 cost_code_id=line_data.cost_code_id,

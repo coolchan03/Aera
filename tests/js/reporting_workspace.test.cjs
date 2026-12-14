@@ -54,6 +54,7 @@ function harness({reply} = {}) {
         console, URLSearchParams,
         todayISO: () => '2026-12-09',
         escapeHtml: esc,
+        Terms: {text: value => value},
         Store: {get: () => company},
         App: {get _navSeq() { return nav; }, _overtaken: n => n !== nav},
         API: {get: async p => { requests.push(p); return reply ? reply(p) : plData; }},
@@ -153,7 +154,7 @@ test('columns: each account sums to its total, section totals and net income tie
     const {rw} = harness();
     rw.state = rw.defaultState({report: 'profit-loss', start_date: '2025-01-01', end_date: '2025-06-30', columns: 'month'});
     const html = rw.columnGridHtml(columnData, rw.state);
-    assert.match(html, /<th class="num">Jan 2025<\/th><th class="num">Feb 2025<\/th><th class="num">Total<\/th>/);
+    assert.match(html, /<th scope="col" class="num">Jan 2025<\/th><th scope="col" class="num">Feb 2025<\/th><th scope="col" class="num">Total<\/th>/);
     assert.match(html, /<td class="num">100.10<\/td><td class="num">50.20<\/td><td class="num">150.30<\/td>/);
     // Net income per column: income 150.30 less rent 60 in total; Jan 100.10-30, Feb 50.20-30
     assert.match(html, /Net income<\/td><td class="num">70.10<\/td><td class="num">20.20<\/td><td class="num">90.30<\/td>/);

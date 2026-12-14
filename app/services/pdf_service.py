@@ -1926,6 +1926,16 @@ def check_field_layout_css(company_settings: dict) -> tuple:
             rules.append(f"    .check-area {target} {{ {' '.join(look)} }}")
             if wrap:
                 wrapped.add(field)
+                if field == "date":
+                    # On top stock the date follows its DATE label in one
+                    # inline run. Wrapping the value for size/weight starts
+                    # a new run and drops the 10pt font's leading space;
+                    # keep the value at the same x as the unwrapped run.
+                    advance_in = Decimal("10") * Decimal("0.6") / Decimal(72)
+                    rules.append(
+                        "    .check-area.check-top .check-field-date "
+                        f"{{ margin-left: -{advance_in:g}in; }}"
+                    )
     if wrapped:
         # a value kept on one line may run past the face; the face keeps its
         # width (a flex item is otherwise as wide as its widest line)

@@ -215,6 +215,8 @@ def test_may_switch_941_by_quarter_and_the_liability_schedule_agrees(
         assert D(str(line["amount"])) == form["total_tax_liability"], q
     q2_sched = compute_tax_liability(db_session, 2026, 2)
     line = next(x for x in q2_sched["liabilities"] if x["form"] == "941")
+    unemployment = {row["state"]: row for row in q2_sched["unemployment_by_state"]}
+    assert unemployment["GA"]["sui_taxable_wages"] == 0.0
     assert line["prior_system"] == 2238.16  # 930 + 2 x 530.10 + 2 x 123.98
     assert D(str(line["due"])) == _m(june["federal_tax"]) + 2 * _m(june["ss_tax"]) + _m(
         june["medicare_tax"]

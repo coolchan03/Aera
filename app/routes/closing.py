@@ -7,7 +7,8 @@ the books is not done yet.
 """
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import Field
+from app.schemas.common import StrictModel
 
 from app.services.closing_status import (
     ACTIVITIES,
@@ -20,13 +21,13 @@ from app.services.closing_status import (
 router = APIRouter(prefix="/api/closing", tags=["closing"])
 
 
-class ActivityFactsIn(BaseModel):
+class ActivityFactsIn(StrictModel):
     has_data: bool = False
     open_items: int = Field(default=0, ge=0, le=1_000_000)
     reviewed: bool = False
 
 
-class ClosingStatusRequest(BaseModel):
+class ClosingStatusRequest(StrictModel):
     facts: dict[str, ActivityFactsIn] = Field(default_factory=dict)
 
 

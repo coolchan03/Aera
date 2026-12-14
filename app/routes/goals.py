@@ -2,18 +2,18 @@ from datetime import date as dt_date
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Path
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.goals import FinancialGoal
-from app.schemas.common import BIGINT_MAX, BIGINT_MIN
+from app.schemas.common import BIGINT_MAX, BIGINT_MIN, StrictModel
 from app.services import goals as goal_service
 
 router = APIRouter(prefix="/api/goals", tags=["goals"])
 
 
-class GoalCreate(BaseModel):
+class GoalCreate(StrictModel):
     name: str = Field(min_length=1, max_length=200)
     goal_type: str
     entity: str = Field(min_length=1, max_length=200)

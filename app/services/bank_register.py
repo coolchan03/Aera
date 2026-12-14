@@ -173,6 +173,7 @@ _LINKS = {
     "sales_tax_payment": "/#/journal/{txn}",
     "iif_import": "/#/journal/{txn}",
     "depreciation": "/#/journal/{txn}",
+    "amort_schedule_run": "/#/journal/{txn}",
     "asset_acquisition": "/#/journal/{txn}",
     "asset_disposal": "/#/journal/{txn}",
 }

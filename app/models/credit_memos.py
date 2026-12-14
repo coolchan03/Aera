@@ -16,8 +16,10 @@ from sqlalchemy import (
     Text,
     Enum,
     ForeignKey,
+    Boolean,
     false,
     func,
+    true,
 )
 from sqlalchemy.orm import relationship
 
@@ -107,6 +109,9 @@ class CreditMemoLine(Base):
     # The line amount is still rounded to the cent (accounting._q).
     rate = Column(Numeric(17, 4), default=0)
     amount = Column(Numeric(15, 2), default=0)
+    # Preserve the tax decision made when the credit memo was issued; the
+    # current item flag may change later and must not rewrite filing history.
+    is_taxable = Column(Boolean, nullable=False, default=True, server_default=true())
     # The line's own class and job (#640); NULL falls back to the memo's
     # header, as an invoice line's does, so a memo that credits work in two
     # divisions reverses each division's income on the P&L by Class.

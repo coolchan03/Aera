@@ -5,34 +5,34 @@ from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.users import ROLE_READONLY
 from app.routes._roles import current_role
+from app.schemas.common import StrictModel
 from app.services import close_records as cr
 
 router = APIRouter(prefix="/api/close-records", tags=["close records"])
 
 
-class TickIn(BaseModel):
+class TickIn(StrictModel):
     period_end: date
     activity: str
     ticked: bool
     note: Optional[str] = None
 
 
-class WorkpaperIn(BaseModel):
+class WorkpaperIn(StrictModel):
     period_end: date
     name: str
 
 
-class NoteIn(BaseModel):
+class NoteIn(StrictModel):
     body: str
 
 
-class DimensionIn(BaseModel):
+class DimensionIn(StrictModel):
     line_id: int
     dimension: str
     value_id: Optional[int] = None
