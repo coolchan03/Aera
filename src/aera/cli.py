@@ -30,14 +30,10 @@ def _print(value, stream=None):
     print(json.dumps(value, ensure_ascii=True, allow_nan=False, indent=2), file=stream or sys.stdout)
 
 def _engine(args):
-    pin = {}
-    version = os.environ.get("AERA_GNUCASH_EXPECTED_VERSION")
-    if version:
-        # Explicit verification against another installed GnuCash release.
-        pin = {"expected_version": version,
-               "expected_revision": os.environ.get("AERA_GNUCASH_EXPECTED_REVISION", version)}
+    # Company books are written only by the pinned GnuCash release. Verifying
+    # against another release is done in the native test harness, never here.
     return GnuCashEngine(Path(args.gnucash_python), Path(args.stage_root),
-                         module_paths=args.module_path, dll_paths=args.dll_path, **pin)
+                         module_paths=args.module_path, dll_paths=args.dll_path)
 
 def parser():
     command = argparse.ArgumentParser(

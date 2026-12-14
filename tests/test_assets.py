@@ -348,6 +348,35 @@ class RegisterStorageTests(unittest.TestCase):
                 Valuation("van", D(2026, 6, 30), "1", "ai_research", status="accepted",
                           accepted_by="assistant"), actor="assistant")
 
+    def test_same_valuation_id_on_two_assets_never_collides(self):
+        for asset_id in ("a", "b"):
+            self.register.save_asset(Asset(asset_id, f"Asset {asset_id}", "vehicle", D(2026, 1, 1),
+                                           "10000.00"), expected_revision=0, actor="t")
+        a = self.register.record_valuation(
+            Valuation("a", D(2026, 6, 30), "9000.00", "ai_research", "listing sites", valuation_id="v1"),
+            actor="assistant")
+        b = self.register.record_valuation(
+            Valuation("b", D(2026, 6, 30), "8000.00", "ai_research", "listing sites", valuation_id="v1"),
+            actor="assistant")
+        values = self.register.valuations()
+        self.assertEqual(sorted((v.asset_id, v.valuation_id, v.status) for v in values),
+                         [("a", "v1", "proposed"), ("b", "v1", "proposed")])
+        accepted = self.register.accept_valuation("b", "v1", actor="owner")
+        self.assertEqual((accepted.asset_id, accepted.value), ("b", Fraction(8000)))
+        found = {v.asset_id: v for v in self.register.valuations()}
+        self.assertEqual(found["a"], a)
+        self.assertEqual((found["b"].status, found["b"].accepted_by), ("accepted", "owner"))
+        self.assertEqual(found["a"].status, "proposed")
+        self.assertEqual(self.register.valuations("a"), [a])
+        self.assertEqual(latest_value("a", self.register.valuations(), D(2026, 12, 31)), None)
+        self.assertEqual(b.status, "proposed")
+        # The id is still unique within one asset, and acceptance stays per asset.
+        with self.assertRaisesRegex(ValueError, "already recorded"):
+            self.register.record_valuation(Valuation("a", D(2026, 7, 1), "1", "manual", valuation_id="v1"),
+                                           actor="t")
+        with self.assertRaisesRegex(ValueError, "not found for this asset"):
+            self.register.accept_valuation("a", "v2", actor="owner")
+
 
 if __name__ == "__main__":
     unittest.main()

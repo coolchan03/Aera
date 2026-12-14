@@ -140,9 +140,11 @@ def normalize_description(text):
 
 
 def _nested_repeat(pattern):
-    """True when a repeated group contains a repeat, such as (a+)+ or ((a*)b)*.
+    """True when a repeated group contains a repeat or an alternation.
 
-    Such patterns can take exponential time on some text, so they are refused.
+    Examples are (a+)+, ((a*)b)* and (a|ab)+. Such patterns can take
+    exponential time on some text, so they are refused. A character class
+    such as [ab]+ does the same job as (a|b)+ safely.
     """
     stack, i, n = [False], 0, len(pattern)
 
@@ -175,6 +177,8 @@ def _nested_repeat(pattern):
             continue
         if ch == "(":
             stack.append(False)
+        elif ch == "|" and len(stack) > 1:
+            stack[-1] = True
         elif ch == ")" and len(stack) > 1:
             inner = stack.pop()
             if repeat_at(i + 1):
@@ -195,8 +199,8 @@ def _check_regex(pattern):
     if re.search(r"\\[1-9]|\(\?P=", pattern):
         raise ValueError("A rule's pattern may not use back-references.")
     if _nested_repeat(pattern):
-        raise ValueError("A rule's pattern repeats a group that already repeats; "
-                         "simplify it so it cannot run away.")
+        raise ValueError("A rule's pattern repeats a group that already repeats or holds "
+                         "a choice (|); simplify it, for example [ab]+ instead of (a|b)+.")
     try:
         return re.compile(pattern, re.IGNORECASE)
     except re.error as error:

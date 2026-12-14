@@ -139,7 +139,7 @@ class RuleTests(unittest.TestCase):
             rule_from_dict({k: v for k, v in good.items() if k != "actions"})
 
     def test_regex_safety(self):
-        for pattern in ["[unclosed", "(a+)+$", "((a+))+", "(?:\\w*)*x", "(.+){2,}", "(a)\\1", "(?P<x>a)(?P=x)",
+        for pattern in ["[unclosed", "(a+)+$", "(a|a)*$", "(a|ab)+$", "((x|y)z)*", "((a+))+", "(?:\\w*)*x", "(.+){2,}", "(a)\\1", "(?P<x>a)(?P=x)",
                         "a" * 201]:
             with self.subTest(pattern=pattern[:20]), self.assertRaises(ValueError):
                 rule("x", 1, [{"field": "description", "operator": "regex", "value": pattern}], {"vendor": "V"})

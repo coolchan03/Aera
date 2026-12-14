@@ -29,19 +29,35 @@ class RecordStoreTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], FORMAT_VERSION)
 
-    def test_format_2_file_upgrades_once_and_keeps_native_bytes(self):
+    def test_format_2_file_is_read_without_change_and_upgraded_only_on_write(self):
         with sqlite3.connect(self.path) as db:
             for name in ("app_records", "app_history", "reconciliations", "attachment_links", "attachments"):
                 db.execute(f"DROP TABLE {name}")
             db.execute("PRAGMA user_version=2")
         snapshot = self.store.read()
         self.assertEqual(snapshot.native_payload, b"opaque native fixture")
+        self.assertEqual(self.store.list_records("rule"), [])
+        self.assertIsNone(self.store.get_record("rule", "r1"))
+        self.assertEqual(self.store.attachment_links(), [])
+        with sqlite3.connect(self.path) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.store.put_record("rule", "r1", {"a": 1}, expected_revision=0, actor="t")
         with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], FORMAT_VERSION)
+        kept = list(self.path.parent.glob(".aera-backups/*/*.format2-before-upgrade.aera-backup"))
+        self.assertEqual(len(kept), 1)
+        with sqlite3.connect(kept[0]) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
         actions = [e["action"] for e in self.store.audit_events()]
         self.assertEqual(actions.count("format.upgraded"), 1)
-        self.store.read()
+        self.store.put_record("rule", "r2", {"a": 1}, expected_revision=0, actor="t")
         self.assertEqual([e["action"] for e in self.store.audit_events()].count("format.upgraded"), 1)
+        # The upgraded file carries the per-link kind and file name.
+        doc, _ = self.store.add_attachment(b"%PDF upgraded", filename="a.pdf", media_type="application/pdf",
+                                           kind="other", actor="t")
+        self.store.link_attachment(doc, "transaction", "t1", kind="receipt", filename="b.pdf", actor="t")
+        row, = self.store.attachment_links()
+        self.assertEqual((row["kind"], row["filename"]), ("receipt", "b.pdf"))
 
     def test_unknown_future_format_is_refused(self):
         with sqlite3.connect(self.path) as db:
@@ -104,14 +120,39 @@ class RecordStoreTests(unittest.TestCase):
         again, created = self.store.add_attachment(b"%PDF synthetic loan terms", filename="copy.pdf",
                                                    media_type="application/pdf", kind="loan_terms", actor="t")
         self.assertEqual((again, created), (doc, False))
-        link = self.store.link_attachment(doc, "loan", "loan-1", actor="t")
-        self.assertEqual(self.store.link_attachment(doc, "loan", "loan-1", actor="t"), link)
+        link = self.store.link_attachment(doc, "loan", "loan-1", kind="loan_terms", filename="loan.pdf",
+                                          actor="t")
+        self.assertEqual(self.store.link_attachment(doc, "loan", "loan-1", kind="loan_terms",
+                                                    filename="loan.pdf", actor="t"), link)
         self.assertEqual(len(self.store.attachment_links(entity_type="loan", entity_id="loan-1")), 1)
         self.store.unlink_attachment(link, actor="t")
         self.assertEqual(self.store.attachment_links(entity_type="loan", entity_id="loan-1"), [])
         self.assertEqual(self.store.get_attachment(doc)["content"], b"%PDF synthetic loan terms")
         with sqlite3.connect(self.path) as db, self.assertRaises(sqlite3.DatabaseError):
             db.execute("DELETE FROM attachments")
+
+    def test_link_carries_its_own_kind_and_file_name(self):
+        doc, _ = self.store.add_attachment(b"%PDF synthetic scan", filename="scan.pdf",
+                                           media_type="application/pdf", kind="other", actor="t")
+        first = self.store.link_attachment(doc, "transaction", "t1", kind="other", filename="scan.pdf",
+                                           actor="t")
+        second = self.store.link_attachment(doc, "transaction", "t1", kind="receipt", filename="receipt.pdf",
+                                            actor="t")
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.store.link_attachment(doc, "transaction", "t1", kind="receipt",
+                                                    filename="other-name.pdf", actor="t"), second)
+        rows = {r["link_id"]: r for r in self.store.attachment_links(entity_type="transaction", entity_id="t1")}
+        self.assertEqual(len(rows), 2)
+        self.assertEqual((rows[first]["kind"], rows[first]["filename"]), ("other", "scan.pdf"))
+        self.assertEqual((rows[second]["kind"], rows[second]["filename"]), ("receipt", "receipt.pdf"))
+        # The stored file keeps its first-upload kind and name for the audit trail.
+        self.assertEqual((rows[second]["stored_kind"], rows[second]["stored_filename"]), ("other", "scan.pdf"))
+        self.assertEqual(self.store.get_attachment(doc)["kind"], "other")
+        for kind, name in (("", "a.pdf"), ("k" * 41, "a.pdf"), ("receipt", ""), ("receipt", "bad\nname"),
+                           (None, "a.pdf"), ("receipt", "n" * 256)):
+            with self.subTest(kind=kind, name=name), self.assertRaises(ValueError):
+                self.store.link_attachment(doc, "transaction", "t2", kind=kind, filename=name, actor="t")
+        self.assertEqual(self.store.attachment_links(entity_type="transaction", entity_id="t2"), [])
 
     def test_document_limits(self):
         for content, name in ((b"", "a.pdf"), (b"x", ""), (b"x", "bad\nname")):

@@ -3,7 +3,10 @@
 Documents are supporting evidence stored inside the .aera file. They never
 change the ledger: attaching, detaching or reading a document posts nothing and
 alters no balance. Stored files are immutable and deduplicated by SHA-256, so
-attaching the same bytes twice keeps one file with two links. Detaching only
+attaching the same bytes twice keeps one file with two links. Each link has
+its own kind and file name, so the same file can be a receipt on one link and
+something else on another; the stored file's first name and kind are kept only
+for the audit trail. Detaching only
 soft-removes the link; the file and its link history stay in the company file.
 
 ``missing_documents`` only makes suggestions. It never blocks posting.
@@ -184,8 +187,8 @@ class DocumentLibrary:
 
         The media type is taken from the file name when not given and must
         agree with the file's opening bytes. Only the base file name is kept.
-        Identical bytes are stored once: the stored file keeps the name and
-        kind it was first stored with.
+        Identical bytes are stored once, but the kind and file name given
+        here belong to the new link, so they are what this document reports.
         """
         _check_kind(kind)
         _check_entity_type(entity_type)
@@ -208,7 +211,8 @@ class DocumentLibrary:
             raise ValueError(f"The file's contents do not look like {media_type}; it was not stored.")
         attachment_id, _ = self.store.add_attachment(content, filename=name, media_type=media_type,
                                                      kind=kind, actor=actor)
-        link_id = self.store.link_attachment(attachment_id, entity_type, entity_id, actor=actor, note=note)
+        link_id = self.store.link_attachment(attachment_id, entity_type, entity_id, kind=kind,
+                                             filename=name, actor=actor, note=note)
         rows = self.store.attachment_links(attachment_id=attachment_id, entity_type=entity_type,
                                            entity_id=entity_id)
         return _document(next(row for row in rows if row["link_id"] == link_id))
@@ -234,14 +238,18 @@ class DocumentLibrary:
         self.store.unlink_attachment(link_id, actor=actor)
 
     def missing_documents(self, ledger, *, receipt_threshold=DEFAULT_RECEIPT_THRESHOLD,
-                          start=None, end=None):
+                          start=None, end=None, assets=None):
         """Suggest documents worth adding. Suggestions only; nothing is blocked.
 
         - Transactions in the range whose spending (debits to expense, fixed
           asset or inventory accounts) is at or above ``receipt_threshold``
           with no receipt-like document linked to the transaction.
         - Fixed asset accounts with activity and no purchase document linked to
-          the account, the asset, or any transaction that bought into it.
+          the account, to any register asset whose ``account_id`` is that
+          account, or to any transaction that bought into it. ``assets`` is an
+          optional iterable of register assets (``assets.Asset`` or anything
+          with ``asset_id`` and ``account_id``); documents attached to an asset
+          are linked under its register id.
         - Loan accounts with activity and no loan_terms document linked to the
           account or loan. A loan account is one with the loan role, or a
           liability whose name contains loan, mortgage or note.
@@ -256,6 +264,9 @@ class DocumentLibrary:
         def has(kind_set, *entities):
             return any(kinds.get(entity, set()) & kind_set for entity in entities)
 
+        register = {}
+        for asset in assets or ():
+            register.setdefault(asset.account_id, []).append(("asset", asset.asset_id))
         accounts = ledger.accounts
         fixed = {a.account_id for a in accounts.values() if a.roles & FIXED_ASSET_ROLES}
         spend_ids = fixed | ledger.role_ids("inventory") | {
@@ -283,8 +294,8 @@ class DocumentLibrary:
             label = ledger.path(account.account_id) or account.name
             if account.account_id in fixed:
                 buys = [("transaction", t.transaction_id) for t, s in pairs if s.value > 0]
-                if not has(PURCHASE_KINDS, ("account", account.account_id), ("asset", account.account_id),
-                           *buys):
+                if not has(PURCHASE_KINDS, ("account", account.account_id),
+                           *register.get(account.account_id, ()), *buys):
                     found.append({"code": "asset_purchase_document_missing",
                                   "entity": {"entity_type": "account", "entity_id": account.account_id},
                                   "message": f"{label} has no purchase document (receipt, invoice, "

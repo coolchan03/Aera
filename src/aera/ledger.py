@@ -90,18 +90,26 @@ class LedgerView:
 
     @classmethod
     def from_native(cls, details, *, template=None, role_overrides=None):
-        """Build from inspection details. Roles come from the chart's codes."""
+        """Build from inspection details.
+
+        A role is inferred from the starter chart only when an account's code,
+        type and name all match the chart's account. A renamed account, an
+        account a user added under a chart code, or a company made with an
+        older chart gets no inferred role; set one with role_overrides.
+        """
         if not isinstance(details, dict):
             raise LedgerError("Native details must be an object.")
-        roles_by_code = {}
+        roles_by_key = {}
         if template is not None:
             for account in TEMPLATES[template]:
                 if account.role:
-                    roles_by_code.setdefault(account.code, set()).add(account.role)
+                    key = (account.code, account.account_type, account.name.casefold())
+                    roles_by_key.setdefault(key, set()).add(account.role)
         overrides = role_overrides or {}
         accounts = {}
         for raw in details.get("accounts", ()):
-            roles = set(roles_by_code.get(raw.get("code") or "", ()))
+            key = (raw.get("code") or "", raw.get("type"), (raw.get("name") or "").casefold())
+            roles = set(roles_by_key.get(key, ()))
             roles.update(overrides.get(raw["id"], ()))
             accounts[raw["id"]] = LedgerAccount(raw["id"], raw.get("name") or "", raw.get("code") or "",
                                                 raw["type"], raw.get("parent_id"),

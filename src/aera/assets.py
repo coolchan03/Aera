@@ -832,7 +832,8 @@ class AssetRegister:
         if self.get_asset(valuation.asset_id) is None:
             raise ValueError(f"Asset {valuation.asset_id} is not in the register.")
         valuation_id = valuation.valuation_id or str(uuid4())
-        if any(v.valuation_id == valuation_id for v in self.valuations(valuation.asset_id)):
+        if any(v.asset_id == valuation.asset_id and v.valuation_id == valuation_id
+               for v in self.valuations(valuation.asset_id)):
             raise ValueError("That valuation id is already recorded.")
         valuation = replace(valuation, valuation_id=valuation_id)
         self.store.append_history(VALUATION_HISTORY, valuation.asset_id,
@@ -841,24 +842,29 @@ class AssetRegister:
         return valuation
 
     def valuations(self, asset_id=None):
-        """Valuations in the order recorded, with acceptances applied."""
+        """Valuations in the order recorded, with acceptances applied.
+
+        A valuation id is unique only within its asset, so valuations are keyed
+        by (asset_id, valuation_id), and an acceptance applies only to the
+        valuation of the asset it was recorded under.
+        """
         found = {}
         for entry in self.store.list_history(VALUATION_HISTORY, asset_id):
             payload = entry["payload"]
             if payload.get("event") == "recorded":
                 valuation = valuation_from_dict(payload["valuation"])
-                found[valuation.valuation_id] = valuation
+                found[(valuation.asset_id, valuation.valuation_id)] = valuation
             elif payload.get("event") == "accepted":
-                current = found.get(payload.get("valuation_id"))
+                key = (entry["record_id"], payload.get("valuation_id"))
+                current = found.get(key)
                 if current is not None and current.status == "proposed":
-                    found[current.valuation_id] = replace(current, status="accepted",
-                                                          accepted_by=entry["actor"])
+                    found[key] = replace(current, status="accepted", accepted_by=entry["actor"])
         return list(found.values())
 
     def accept_valuation(self, asset_id, valuation_id, *, actor):
         """A person accepts a proposed valuation. Appends an event; nothing is changed."""
-        current = next((v for v in self.valuations(asset_id) if v.valuation_id == valuation_id),
-                       None)
+        current = next((v for v in self.valuations(asset_id)
+                        if v.asset_id == asset_id and v.valuation_id == valuation_id), None)
         if current is None:
             raise ValueError("That valuation was not found for this asset.")
         if current.status != "proposed":

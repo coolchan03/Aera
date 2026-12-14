@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import zipfile
 
+from aera.assets import Asset
 from aera.documents import DOCUMENT_KINDS, DocumentLibrary, base_name
 from aera.storage import CompanyStore
 from ledger_fixture import Book
@@ -76,7 +77,21 @@ class DocumentLibraryTests(unittest.TestCase):
         self.assertEqual(first.attachment_id, second.attachment_id)
         self.assertNotEqual(first.link_id, second.link_id)
         self.assertEqual(len(self.store.attachment_links(attachment_id=first.attachment_id)), 2)
-        self.assertEqual(second.filename, "receipt.pdf")  # stored once, first name kept
+        self.assertEqual(second.filename, "copy.pdf")  # stored once; the link keeps its own name
+        self.assertEqual(self.store.get_attachment(first.attachment_id)["filename"], "receipt.pdf")
+
+    def test_kind_and_name_belong_to_the_link_not_the_stored_file(self):
+        first = self.attach(filename="scan.pdf", kind="other")
+        second = self.attach(filename="receipt.pdf", kind="receipt")
+        self.assertEqual(first.attachment_id, second.attachment_id)
+        self.assertNotEqual(first.link_id, second.link_id)
+        self.assertEqual((second.kind, second.filename), ("receipt", "receipt.pdf"))
+        self.assertEqual((first.kind, first.filename), ("other", "scan.pdf"))
+        kinds = sorted(d.kind for d in self.library.documents_for("transaction", "t1"))
+        self.assertEqual(kinds, ["other", "receipt"])
+        self.assertEqual([d.link_id for d in self.library.documents_of_kind("receipt")], [second.link_id])
+        # Attaching again with the same kind returns the existing active link.
+        self.assertEqual(self.attach(filename="receipt.pdf", kind="receipt").link_id, second.link_id)
 
     def test_path_is_stripped_from_file_name(self):
         document = self.attach(b"plain text", "../../etc/passwd", kind="other", media_type="text/plain")
@@ -175,6 +190,33 @@ class MissingDocumentTests(unittest.TestCase):
         lib.attach(b"%PDF-loan terms", filename="terms.pdf", kind="loan_terms", entity_type="account",
                    entity_id=self.loan_account, actor="t")
         self.assertEqual(self.codes(), [])
+
+    def test_reattached_bytes_count_as_the_new_kind(self):
+        lib = self.library
+        lib.attach(PDF, filename="scan.pdf", kind="other", entity_type="transaction",
+                   entity_id=self.at_limit, actor="t")
+        self.assertIn(("receipt_missing", self.at_limit), self.codes())
+        second = lib.attach(PDF, filename="ink.pdf", kind="receipt", entity_type="transaction",
+                            entity_id=self.at_limit, actor="t")
+        self.assertEqual(second.kind, "receipt")
+        self.assertNotIn(("receipt_missing", self.at_limit), self.codes())
+
+    def test_document_on_register_asset_clears_asset_suggestion(self):
+        buildings = self.book.by_code["1520"]
+        self.book.post("2026-04-01", "Shop building", ("1520", 9_000_000), ("1010", -9_000_000))
+        self.ledger = self.book.view()
+        self.assertIn(("asset_purchase_document_missing", buildings), self.codes())
+        self.library.attach(b"%PDF-closing statement", filename="closing.pdf", kind="closing_statement",
+                            entity_type="asset", entity_id="lot1-building", actor="t")
+        # Without the register the asset link cannot be tied to the account.
+        self.assertIn(("asset_purchase_document_missing", buildings), self.codes())
+        register = [Asset("lot1-building", "Shop building", "building", date(2026, 4, 1),
+                          "90000.00", account_id=buildings),
+                    Asset("lot1-land", "Shop land", "land", date(2026, 4, 1), "10000.00",
+                          account_id=self.book.by_code["1510"])]
+        found = self.codes(assets=register)
+        self.assertNotIn(("asset_purchase_document_missing", buildings), found)
+        self.assertIn(("asset_purchase_document_missing", self.truck_account), found)
 
     def test_bank_statement_is_not_a_receipt(self):
         self.library.attach(b"date,amount\n", filename="feb.csv", kind="bank_statement",

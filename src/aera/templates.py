@@ -183,7 +183,9 @@ TEMPLATES = MappingProxyType({
 
 # Organizations whose owners are taxed on business income themselves, so
 # federal income tax paid from the business is an owner distribution.
-PASS_THROUGH = frozenset({"business", "sole_proprietorship", "partnership", "s_corporation"})
+# "business" has no tax type, so it is neither pass-through nor a C corporation;
+# reports leave its federal tax unchanged and say a tax type is needed.
+PASS_THROUGH = frozenset({"sole_proprietorship", "partnership", "s_corporation"})
 
 
 def roles_for(template):

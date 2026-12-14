@@ -75,13 +75,18 @@ def _check_basis(basis, entity_type):
         raise ValueError("Name the organization type so tax treatment is explicit.")
 
 
-def _optional_money(value, label):
+def _optional_money(value, label, basis):
     if value is None:
         return None
+    if basis != "tax":
+        raise ValueError(f"{label} is used only on the tax basis.")
     try:
-        return parse_money(value)
+        amount = parse_money(value)
     except ValueError as error:
         raise ValueError(f"{label} must be an exact decimal amount.") from error
+    if amount < 0 or (amount * 100).denominator != 1:
+        raise ValueError(f"{label} must be zero or more, in whole cents.")
+    return amount
 
 
 def _activity_line(ledger, account, start, end):
@@ -101,7 +106,7 @@ def profit_and_loss(ledger: LedgerView, start: date, end: date, *, basis="manage
     _check_basis(basis, entity_type)
     if type(start) is not date or type(end) is not date or end < start:
         raise ValueError("Use a valid inclusive date range.")
-    tax_depreciation = _optional_money(tax_depreciation, "Tax depreciation")
+    tax_depreciation = _optional_money(tax_depreciation, "Tax depreciation", basis)
     income, cogs, expenses, below = [], [], [], []
     adjustments, issues = [], []
     federal_tax = ledger.role_ids("federal_income_tax")
@@ -135,6 +140,11 @@ def profit_and_loss(ledger: LedgerView, start: date, end: date, *, basis="manage
                                               "Federal income tax is not deducted from taxable income.",
                                               fed_total, Fraction(0),
                                               tuple(l.account_id for l in federal_lines)))
+            elif entity_type == "business":
+                expenses.extend(federal_lines)
+                issues.append("tax_type.missing: choose a tax type (sole proprietorship, partnership, "
+                              "S corporation or C corporation) so federal income tax is treated "
+                              "correctly; it is shown unchanged as an expense.")
             else:
                 if entity_type not in PASS_THROUGH:
                     issues.append("federal_tax.unexpected: this organization type is usually exempt; "
@@ -185,7 +195,7 @@ def balance_sheet(ledger: LedgerView, as_of: date, *, basis="management", entity
     _check_basis(basis, entity_type)
     if type(as_of) is not date:
         raise ValueError("Use a calendar date.")
-    tax_accumulated = _optional_money(tax_accumulated_depreciation, "Tax accumulated depreciation")
+    tax_accumulated = _optional_money(tax_accumulated_depreciation, "Tax accumulated depreciation", basis)
     assets, liabilities, equity = [], [], []
     adjustments, issues = [], []
     accumulated = ledger.role_ids("accumulated_depreciation")
@@ -228,6 +238,11 @@ def balance_sheet(ledger: LedgerView, as_of: date, *, basis="management", entity
         adjustments.append(Adjustment("federal_tax.to_equity", "Federal income tax shown as an owner "
                                       "withholding or distribution.", Fraction(0), fed_paid,
                                       tuple(sorted(federal))))
+    if basis == "tax" and entity_type == "business" and any(
+            ledger.splits(a, None, as_of) for a in federal):
+        issues.append("tax_type.missing: choose a tax type (sole proprietorship, partnership, "
+                      "S corporation or C corporation) so federal income tax is treated "
+                      "correctly; it is left in net income unchanged.")
     if basis == "tax":
         book_accumulated = sum((l.amount for l in accumulated_lines), Fraction(0))
         if tax_accumulated is None:

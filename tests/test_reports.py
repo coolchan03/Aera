@@ -29,6 +29,17 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(len(view.with_role("land")), 1)
         self.assertEqual(view.accounts[next(iter(view.role_ids("owner_distribution")))].name, "Owner's draw")
 
+    def test_roles_need_code_type_and_name_to_match(self):
+        book = sample()
+        for account in book.accounts:
+            if account["code"] == "6400":
+                account["name"] = "Landscaping"
+        view = book.view()
+        self.assertEqual(view.with_role("depreciation_expense"), [])
+        override = {book.by_code["6400"]: ["depreciation_expense"]}
+        view = LedgerView.from_native(book.details(), template=book.template, role_overrides=override)
+        self.assertEqual(len(view.with_role("depreciation_expense")), 1)
+
     def test_money_is_exact(self):
         self.assertEqual(money(Fraction(12525, 100)), "125.25")
         self.assertEqual(parse_money("10.10"), Fraction(1010, 100))
@@ -96,6 +107,22 @@ class ReportTests(unittest.TestCase):
         self.assertTrue(any(label.startswith("Federal income tax paid for owners (Owner's draw)")
                             for label in labels))
         self.assertIn("federal_tax.to_equity", {a.code for a in tax.adjustments})
+
+    def test_business_without_tax_type_keeps_federal_tax_and_says_so(self):
+        book = sample("business")
+        report = profit_and_loss(book.view(), date(2026, 1, 1), date(2026, 12, 31), basis="tax",
+                                 entity_type="business", tax_depreciation="1000.00")
+        self.assertTrue(any(i.startswith("tax_type.missing") for i in report.issues))
+        self.assertFalse(any(a.code.startswith("federal_tax") for a in report.adjustments))
+        sheet = balance_sheet(book.view(), date(2026, 12, 31), basis="tax", entity_type="business")
+        self.assertTrue(any(i.startswith("tax_type.missing") for i in sheet.issues))
+
+    def test_tax_figures_must_be_whole_cents_on_the_tax_basis(self):
+        view = sample().view()
+        for basis, figure in (("tax", "-5000"), ("tax", "12.345"), ("management", "100.00")):
+            with self.subTest(basis=basis, figure=figure), self.assertRaises(ValueError):
+                balance_sheet(view, date(2026, 12, 31), basis=basis, entity_type="sole_proprietorship",
+                              tax_accumulated_depreciation=figure)
 
     def test_bad_inputs(self):
         view = sample().view()

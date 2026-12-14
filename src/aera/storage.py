@@ -37,14 +37,17 @@ V3_SCHEMA = (
         reconciliation_id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
         statement_date TEXT NOT NULL, created_at TEXT NOT NULL, actor TEXT NOT NULL,
         content TEXT NOT NULL, content_hash TEXT NOT NULL, previous_hash TEXT)""",
+    # A stored file keeps the name and kind it was first uploaded with, for the
+    # audit trail. Each link carries its own kind and file name: identical
+    # bytes are stored once but may be attached as different kinds of document.
     """CREATE TABLE IF NOT EXISTS attachments (
         attachment_id TEXT PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE, filename TEXT NOT NULL,
         media_type TEXT NOT NULL, size INTEGER NOT NULL, kind TEXT NOT NULL,
         content BLOB NOT NULL, created_at TEXT NOT NULL, actor TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS attachment_links (
         link_id TEXT PRIMARY KEY, attachment_id TEXT NOT NULL REFERENCES attachments(attachment_id),
-        entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, note TEXT NOT NULL,
-        created_at TEXT NOT NULL, actor TEXT NOT NULL, removed_at TEXT, removed_by TEXT)""",
+        entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, kind TEXT NOT NULL,
+        filename TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL, actor TEXT NOT NULL, removed_at TEXT, removed_by TEXT)""",
     # Finished reconciliation reports and stored documents can never change.
     """CREATE TRIGGER IF NOT EXISTS reconciliations_no_update BEFORE UPDATE ON reconciliations
         BEGIN SELECT RAISE(ABORT, 'Reconciliation reports are immutable.'); END""",
@@ -114,6 +117,11 @@ def _revision(value):
 def _actor(value):
     if not isinstance(value, str) or not value.strip() or len(value) > 200:
         raise ValueError("An explicit actor is required.")
+
+def _label(label, value, limit):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit \
+            or any(ord(ch) < 32 for ch in value):
+        raise ValueError(f"{label} must be 1 to {limit} printable characters.")
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
@@ -197,7 +205,9 @@ class CompanyStore:
         return store
 
     @contextmanager
-    def _connection(self):
+    def _connection(self, *, upgrade=False):
+        """Open the file. Reads never change it; a format-2 file is upgraded
+        only for a write, after a verified copy of the old file is kept."""
         if not self.path.is_file():
             raise FileNotFoundError(self.path)
         uri = self.path.resolve().as_uri() + "?mode=rw"
@@ -210,12 +220,40 @@ class CompanyStore:
             connection.execute("PRAGMA foreign_keys=ON")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version in UPGRADABLE_VERSIONS:
-                self._upgrade(connection)
+                if upgrade:
+                    self._backup_before_upgrade(version)
+                    self._upgrade(connection)
             elif version != FORMAT_VERSION:
                 raise CompanyFormatError("Unknown or unsupported Aera company format.")
             yield connection
         finally:
             connection.close()
+
+    def _backup_before_upgrade(self, version):
+        """Keep one verified copy of the file as it was before the upgrade.
+
+        It sits in the hidden backup folder under a name that rotation never
+        prunes, so the older Aera release can still open it.
+        """
+        from .backups import BackupManager, _copy_database
+        manager = BackupManager(self.path)
+        manager._ensure_folder()
+        target = manager.folder / f"{self.path.stem}.format{version}-before-upgrade.aera-backup"
+        if target.exists():
+            return target
+        staged = manager.folder / f".{uuid4().hex}.partial"
+        try:
+            _copy_database(self.path, staged)
+            os.replace(staged, target)
+        finally:
+            if staged.exists():
+                staged.unlink()
+        return target
+
+    @staticmethod
+    def _has_records(connection):
+        """False for a format-2 file that has not been upgraded yet."""
+        return connection.execute("PRAGMA user_version").fetchone()[0] == FORMAT_VERSION
 
     def _upgrade(self, connection):
         """Additive, transactional upgrade. A failure leaves the old format intact."""
@@ -262,7 +300,7 @@ class CompanyStore:
 
     @contextmanager
     def _write(self):
-        with self._connection() as connection:
+        with self._connection(upgrade=True) as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
                 yield connection
@@ -456,6 +494,8 @@ class CompanyStore:
     def get_record(self, record_type, record_id):
         self._record_key(record_type, record_id)
         with self._connection() as connection:
+            if not self._has_records(connection):
+                return None
             row = connection.execute("SELECT * FROM app_records WHERE record_type=? AND record_id=?",
                                      (record_type, record_id)).fetchone()
             return None if row is None else self._record_row(row)
@@ -463,6 +503,8 @@ class CompanyStore:
     def list_records(self, record_type, *, include_retired=False):
         self._record_key(record_type, "x")
         with self._connection() as connection:
+            if not self._has_records(connection):
+                return []
             rows = connection.execute("SELECT * FROM app_records WHERE record_type=? ORDER BY record_id",
                                       (record_type,)).fetchall()
             return [self._record_row(r) for r in rows if include_retired or not r["retired"]]
@@ -482,6 +524,8 @@ class CompanyStore:
     def list_history(self, record_type, record_id=None):
         self._record_key(record_type, record_id or "x")
         with self._connection() as connection:
+            if not self._has_records(connection):
+                return []
             if record_id is None:
                 rows = connection.execute("SELECT * FROM app_history WHERE record_type=? ORDER BY sequence",
                                           (record_type,)).fetchall()
@@ -527,6 +571,8 @@ class CompanyStore:
 
     def list_reconciliations(self, account_id=None):
         with self._connection() as connection:
+            if not self._has_records(connection):
+                return []
             if account_id is None:
                 rows = connection.execute("SELECT * FROM reconciliations ORDER BY account_id, statement_date").fetchall()
             else:
@@ -548,9 +594,7 @@ class CompanyStore:
             raise ValueError("A nonempty document of at most 50 MB is required.")
         for label, value, limit in (("File name", filename, 255), ("Media type", media_type, 127),
                                     ("Document kind", kind, 40)):
-            if not isinstance(value, str) or not value.strip() or len(value) > limit \
-                    or any(ord(ch) < 32 for ch in value):
-                raise ValueError(f"{label} must be 1 to {limit} printable characters.")
+            _label(label, value, limit)
         digest = hashlib.sha256(content).hexdigest()
         with self._write() as connection:
             row = connection.execute("SELECT attachment_id FROM attachments WHERE sha256=?", (digest,)).fetchone()
@@ -566,6 +610,8 @@ class CompanyStore:
 
     def get_attachment(self, attachment_id):
         with self._connection() as connection:
+            if not self._has_records(connection):
+                return None
             row = connection.execute("SELECT * FROM attachments WHERE attachment_id=?", (attachment_id,)).fetchone()
             if row is None:
                 return None
@@ -576,25 +622,34 @@ class CompanyStore:
                     "media_type": row["media_type"], "size": row["size"], "kind": row["kind"],
                     "content": content, "created_at": row["created_at"], "actor": row["actor"]}
 
-    def link_attachment(self, attachment_id, entity_type, entity_id, *, actor, note=""):
+    def link_attachment(self, attachment_id, entity_type, entity_id, *, kind, filename, actor, note=""):
+        """Link a stored document to an entity as a given kind, under a given name.
+
+        An active link of the same document to the same entity with the same
+        kind is returned as is; a different kind makes a new link.
+        """
         _actor(actor)
         self._record_key(entity_type, entity_id)
+        _label("Document kind", kind, 40)
+        _label("File name", filename, 255)
         if not isinstance(note, str) or len(note) > 500:
             raise ValueError("Link note must be text of at most 500 characters.")
         with self._write() as connection:
             if connection.execute("SELECT 1 FROM attachments WHERE attachment_id=?", (attachment_id,)).fetchone() is None:
                 raise ValueError("Document was not found.")
             active = connection.execute("SELECT link_id FROM attachment_links WHERE attachment_id=? AND entity_type=? "
-                                        "AND entity_id=? AND removed_at IS NULL",
-                                        (attachment_id, entity_type, entity_id)).fetchone()
+                                        "AND entity_id=? AND kind=? AND removed_at IS NULL",
+                                        (attachment_id, entity_type, entity_id, kind)).fetchone()
             if active is not None:
                 return active["link_id"]
             link_id = str(uuid4())
-            connection.execute("INSERT INTO attachment_links VALUES(?,?,?,?,?,?,?,NULL,NULL)",
-                               (link_id, attachment_id, entity_type, entity_id, note, _now(), actor))
+            connection.execute("INSERT INTO attachment_links(link_id,attachment_id,entity_type,entity_id,"
+                               "kind,filename,note,created_at,actor) VALUES(?,?,?,?,?,?,?,?,?)",
+                               (link_id, attachment_id, entity_type, entity_id, kind, filename, note,
+                                _now(), actor))
             self._audit(connection, "attachment.linked", actor,
                         {"link_id": link_id, "attachment_id": attachment_id,
-                         "entity_type": entity_type, "entity_id": entity_id})
+                         "entity_type": entity_type, "entity_id": entity_id, "kind": kind})
             return link_id
 
     def unlink_attachment(self, link_id, *, actor):
@@ -608,6 +663,8 @@ class CompanyStore:
             self._audit(connection, "attachment.unlinked", actor, {"link_id": link_id})
 
     def attachment_links(self, *, entity_type=None, entity_id=None, attachment_id=None, include_removed=False):
+        """Links with their own kind and filename. The stored file's first-upload
+        name and kind are given as stored_filename and stored_kind, for audit only."""
         clauses, values = [], []
         for column, value in (("l.entity_type", entity_type), ("l.entity_id", entity_id),
                               ("l.attachment_id", attachment_id)):
@@ -618,7 +675,10 @@ class CompanyStore:
             clauses.append("l.removed_at IS NULL")
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         with self._connection() as connection:
-            rows = connection.execute("SELECT l.*, a.filename, a.kind, a.media_type, a.size, a.sha256 "
+            if not self._has_records(connection):
+                return []
+            rows = connection.execute("SELECT l.*, a.media_type, a.size, a.sha256, a.filename AS stored_filename, "
+                                      "a.kind AS stored_kind "
                                       "FROM attachment_links l JOIN attachments a USING(attachment_id)" + where +
                                       " ORDER BY l.created_at, l.link_id", values).fetchall()
             return [dict(row) for row in rows]
