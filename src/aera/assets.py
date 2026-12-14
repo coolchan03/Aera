@@ -805,8 +805,31 @@ class AssetRegister:
         return self.store.put_record(GROUP_RECORD, group.group_id, group.as_dict(),
                                      expected_revision=expected_revision, actor=actor)
 
+    def get_group(self, group_id):
+        """(RealPropertyGroup, revision) or None."""
+        record = self.store.get_record(GROUP_RECORD, group_id)
+        if record is None or record["retired"]:
+            return None
+        return group_from_dict(record["payload"]), record["revision"]
+
     def groups(self):
         return [group_from_dict(r["payload"]) for r in self.store.list_records(GROUP_RECORD)]
+
+    def save_property(self, assets, *, actor, group=None, group_expected_revision=0):
+        """Save new assets, and optionally their property group, in one transaction.
+
+        Every asset is new (expected revision 0). Either everything is saved
+        or, on any conflict, nothing is.
+        """
+        if group is not None and not isinstance(group, RealPropertyGroup):
+            raise ValueError("A real property group is required.")
+        if not assets or not all(isinstance(asset, Asset) for asset in assets):
+            raise ValueError("Fixed assets are required.")
+        records = []
+        if group is not None:
+            records.append((GROUP_RECORD, group.group_id, group.as_dict(), group_expected_revision))
+        records.extend((ASSET_RECORD, asset.asset_id, asset.as_dict(), 0) for asset in assets)
+        return self.store.put_records(records, actor=actor)
 
     # tax schedules
     def save_tax_schedule(self, schedule, *, expected_revision, actor):

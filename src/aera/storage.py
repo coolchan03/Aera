@@ -469,6 +469,56 @@ class CompanyStore:
                          "content_hash": hashlib.sha256(encoded.encode("utf-8")).hexdigest()})
             return revision
 
+    def put_records(self, records, *, actor):
+        """Save several application records in one transaction: all or none.
+
+        ``records`` is a sequence of (record_type, record_id, payload,
+        expected_revision). Every revision is checked before anything is
+        written; any conflict rolls the whole write back. Returns the new
+        revisions in the same order.
+        """
+        _actor(actor)
+        if not isinstance(records, (list, tuple)) or not records:
+            raise ValueError("At least one record is required.")
+        prepared, keys = [], set()
+        for entry in records:
+            if not isinstance(entry, (list, tuple)) or len(entry) != 4:
+                raise ValueError("Each record is (record_type, record_id, payload, expected_revision).")
+            record_type, record_id, payload, expected_revision = entry
+            self._record_key(record_type, record_id)
+            _revision(expected_revision)
+            if (record_type, record_id) in keys:
+                raise ValueError(f"Record {record_type} {record_id} is given twice.")
+            keys.add((record_type, record_id))
+            prepared.append((record_type, record_id, self._record_payload(payload), expected_revision))
+        with self._write() as connection:
+            for record_type, record_id, _, expected_revision in prepared:
+                row = connection.execute("SELECT revision,retired FROM app_records WHERE record_type=? "
+                                         "AND record_id=?", (record_type, record_id)).fetchone()
+                if row is not None and row["retired"]:
+                    raise RevisionConflict(f"Record {record_type} {record_id} was retired; "
+                                           "create a new record ID. Nothing was saved.")
+                current = row["revision"] if row else 0
+                if current != expected_revision:
+                    if expected_revision == 0:
+                        raise RevisionConflict(f"Record {record_type} {record_id} already exists; "
+                                               "nothing was saved.")
+                    raise RevisionConflict(f"Record {record_type} {record_id} changed; reload before "
+                                           "saving. Nothing was saved.")
+            revisions = []
+            for record_type, record_id, encoded, expected_revision in prepared:
+                revision = expected_revision + 1
+                connection.execute("INSERT INTO app_records VALUES(?,?,?,?,0,?,?) "
+                                   "ON CONFLICT(record_type,record_id) DO UPDATE SET "
+                                   "revision=excluded.revision,payload=excluded.payload,"
+                                   "updated_at=excluded.updated_at,actor=excluded.actor",
+                                   (record_type, record_id, revision, encoded, _now(), actor))
+                self._audit(connection, "record.saved", actor,
+                            {"record_type": record_type, "record_id": record_id, "revision": revision,
+                             "content_hash": hashlib.sha256(encoded.encode("utf-8")).hexdigest()})
+                revisions.append(revision)
+            return revisions
+
     def retire_record(self, record_type, record_id, *, expected_revision, actor):
         """Hide a record from active use. Its content and history are kept."""
         self._record_key(record_type, record_id)
