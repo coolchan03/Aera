@@ -1,4 +1,4 @@
-"""Independently retain the three selected upstream source archives on P:."""
+"""Independently retain the three selected upstream source archives on D:."""
 from pathlib import Path, PurePosixPath
 import hashlib
 import json
@@ -10,7 +10,7 @@ import time
 import urllib.request
 import zipfile
 
-ROOT = Path(r"P:\AI Projects\Aera\build\archive-prefetch-gnucash")
+ROOT = Path(r"D:\AI Projects\Aera\build\archive-prefetch-gnucash")
 REPORT = Path(__file__).resolve().parents[1] / "evidence" / "gnucash" / "archive-prefetch.json"
 SOURCES = [
     ("gnucash-on-windows", "Gnucash/gnucash-on-windows", "master",
@@ -30,7 +30,7 @@ SOURCES = [
 def confined(path):
     path = path.resolve()
     allowed = (ROOT.resolve(), REPORT.parent.resolve())
-    if os.name != "nt" or path.drive.upper() != "P:" or not any(path.is_relative_to(base) for base in allowed):
+    if os.name != "nt" or path.drive.upper() != "D:" or not any(path.is_relative_to(base) for base in allowed):
         raise ValueError("Prefetch output must stay in its assigned P namespaces")
     return path
 

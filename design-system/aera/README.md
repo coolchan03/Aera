@@ -9,13 +9,13 @@ The UI UX Pro Max generator was run from project-local, pinned source assets. Th
 
 The generator returned a valid Financial Dashboard style match but a marketing landing-page pattern. The application navigation and financial interaction rules are explicit Aera requirements. The generator's dark palette/light-mode label and light-default restriction were reviewed and overridden. These are design artifacts; they do not claim an implemented or tested application interface.
 
-Reproduce the seed from the project root with Python (bytecode disabled and TEMP/TMP directed to P:):
+Reproduce the seed from the project root with Python (bytecode disabled and TEMP/TMP directed to D:):
 
-    python .agents/skills/ui-ux-pro-max/scripts/search.py "accounting dashboard" --design-system --density 8 --variance 2 -p Aera --persist -f markdown --output-dir "<absolute P: project root>"
+    python .agents/skills/ui-ux-pro-max/scripts/search.py "accounting dashboard" --design-system --density 8 --variance 2 -p Aera --persist -f markdown --output-dir "<absolute D: project root>"
 
 Existing generated files are retained by default; do not use --force to overwrite later design decisions. Run scripts/check_design_tokens.py to recalculate the token checks. A selected UI framework should use a separate stack-specific skill query when implementation begins.
 
-## Persistence on this P: volume
+## Persistence on the former P: volume
 
 The first attempt to persist the generated master failed with WinError 1 because the upstream create-if-absent path used a hard link unsupported by this filesystem. The current session explicitly authorized a --force retry for the missing, owned MASTER.md target. That retry created the master without changing the installed skill files. The original failure and successful retry are retained in ../../evidence/upstream/design-system-generation.log and ../../evidence/upstream/design-system-generation-retry.log; completion-result.json records the final result.
 

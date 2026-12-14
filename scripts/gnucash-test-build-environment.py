@@ -17,8 +17,8 @@ runtime_directories = namespace["RUNTIME_DIRECTORIES"]
 @unittest.skipUnless(os.name == "nt", "The baseline runner targets native Windows")
 class BuildEnvironmentTests(unittest.TestCase):
     def setUp(self):
-        self.msys = Path(r"P:\AeraToolchains\msys64")
-        self.runtime = Path(r"P:\AI Projects\Aera\build\gnucash-runtime-user")
+        self.msys = Path(r"D:\AeraToolchains\msys64")
+        self.runtime = Path(r"D:\AI Projects\Aera\build\gnucash-runtime-user")
 
     def test_only_windows_identity_is_inherited(self):
         parent = {
@@ -66,7 +66,7 @@ class BuildEnvironmentTests(unittest.TestCase):
         for key, suffix in runtime_directories.items():
             self.assertTrue(child[key] == str(self.runtime / suffix),
                             "A runtime directory differs from the explicit P path")
-        self.assertTrue(child["HOMEDRIVE"] == "P:", "Profile drive differs")
+        self.assertTrue(child["HOMEDRIVE"] == "D:", "Profile drive differs")
         self.assertTrue(child["HOMEPATH"] == str(self.runtime / "profile")[2:],
                         "Profile path differs")
         self.assertTrue("HOME" not in child, "HOME was repurposed")

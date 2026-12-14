@@ -28,10 +28,10 @@ SOURCES = [
 
 def confined(value):
     path = Path(value).resolve()
-    allowed = (Path(r"P:\AI Projects\Aera"), Path(__file__).resolve().parents[1],
-               Path(r"P:\AeraToolchains"))
-    if os.name != "nt" or path.drive.upper() != "P:" or not any(path.is_relative_to(base) for base in allowed):
-        raise ValueError("Mutable paths must remain in the assigned P: project/worktree/toolchain roots")
+    allowed = (Path(r"D:\AI Projects\Aera"), Path(__file__).resolve().parents[1],
+               Path(r"D:\AeraToolchains"))
+    if os.name != "nt" or path.drive.upper() != "D:" or not any(path.is_relative_to(base) for base in allowed):
+        raise ValueError("Mutable paths must remain in the assigned D: project/worktree/toolchain roots")
     return path
 
 def sha256(path):
@@ -99,9 +99,9 @@ def unpack(archive, destination, staging, log_path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--root", default=r"P:\AI Projects\Aera")
+    parser.add_argument("--root", default=r"D:\AI Projects\Aera")
     parser.add_argument("--evidence", default=Path(__file__).resolve().parents[1] / "evidence" / "gnucash")
-    parser.add_argument("--msys-root", default=r"P:\AeraToolchains\msys64")
+    parser.add_argument("--msys-root", default=r"D:\AeraToolchains\msys64")
     parser.add_argument("--only", choices=("all", "toolchain", "sources"), default="all")
     args = parser.parse_args()
     print("START_PINNED_ACQUISITION", flush=True)

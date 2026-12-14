@@ -25,8 +25,8 @@ def luminance(color):
     return sum(value * weight for value, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
 
 def main():
-    if ROOT.drive.upper() != "P:":
-        raise ValueError("Project evidence must remain on P:")
+    if ROOT.drive.upper() != "D:":
+        raise ValueError("Project evidence must remain on D:")
     source = ROOT / "design-system/aera/aera-tokens.json"
     raw = source.read_bytes()
     tokens = json.loads(raw)

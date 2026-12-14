@@ -9,7 +9,7 @@ $env:TEMP = $AeraTemp
 $env:TMP = $AeraTemp
 $env:AERA_RUN_NATIVE = if ($Native) { '1' } else { '0' }
 if ($Native -and -not $env:AERA_GNUCASH_PYTHON) {
-    throw 'Set AERA_GNUCASH_PYTHON to the supported P: native interpreter before enabling native tests.'
+    throw 'Set AERA_GNUCASH_PYTHON to the supported D: native interpreter before enabling native tests.'
 }
 Push-Location $AeraRepo
 try {

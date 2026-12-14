@@ -1,6 +1,6 @@
 """Acquire and verify isolated Aera upstream references without installing them.
 
-All disk writes must remain on P:. Snapshot is an explicit new pin operation;
+All disk writes must remain on D:. Snapshot is an explicit new pin operation;
 fetch/verify consume recorded exact commits and never silently advance a pin.
 Sources are retained as complete GitHub ZIP archives. Nested license/notice
 texts remain in those archives and are individually hashed in the lock.
@@ -32,11 +32,11 @@ def utc_now():
 
 def p_path(value):
     path = Path(os.path.abspath(value))
-    if os.name != "nt" or path.drive.upper() != "P:":
-        raise ValueError(f"Project artifacts must stay on P:, refused {path}")
+    if os.name != "nt" or path.drive.upper() != "D:":
+        raise ValueError(f"Project artifacts must stay on D:, refused {path}")
     resolved_drive = path.resolve().drive.upper()
-    if len(resolved_drive) == 2 and resolved_drive != "P:":
-        raise ValueError(f"P: path resolves to a different drive: {path}")
+    if len(resolved_drive) == 2 and resolved_drive != "D:":
+        raise ValueError(f"D: path resolves to a different drive: {path}")
     return path
 
 def digest_file(path):
@@ -238,7 +238,7 @@ def main():
         if args.command != "snapshot":
             raise ValueError("fetch/verify require an existing reviewed lock")
         lock = {"schema_version": SCHEMA_VERSION, "scope": "18 supplemental candidate repositories",
-            "created_at_utc": utc_now(), "storage_policy": "P: only",
+            "created_at_utc": utc_now(), "storage_policy": "D: only",
             "source_storage": "complete pinned source archives; root licenses retained separately",
             "submodules_and_lfs": "Archives do not include submodule contents or LFS payloads; review recorded metadata before use.",
             "repositories": []}

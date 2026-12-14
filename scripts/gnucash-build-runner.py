@@ -1,4 +1,4 @@
-"""Provision or rebuild an unchanged, pinned GnuCash 5.17 native engine on P:."""
+"""Provision or rebuild an unchanged, pinned GnuCash 5.17 native engine on D:."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -19,10 +19,10 @@ REPO_URL = "https://github.com/Gnucash/gnucash-windows-deps-repo/releases/downlo
 
 def confined(value):
     path = Path(value).resolve()
-    allowed = (Path(r"P:\AI Projects\Aera"), Path(__file__).resolve().parents[1],
-               Path(r"P:\AeraToolchains"))
-    if os.name != "nt" or path.drive.upper() != "P:" or not any(path.is_relative_to(base) for base in allowed):
-        raise ValueError("Mutable paths must remain in the assigned P: project/worktree/toolchain roots")
+    allowed = (Path(r"D:\AI Projects\Aera"), Path(__file__).resolve().parents[1],
+               Path(r"D:\AeraToolchains"))
+    if os.name != "nt" or path.drive.upper() != "D:" or not any(path.is_relative_to(base) for base in allowed):
+        raise ValueError("Mutable paths must remain in the assigned D: project/worktree/toolchain roots")
     return path
 
 def digest(path):
@@ -103,7 +103,7 @@ def build_environment(msys, runtime, parent):
     }
     env.update({key: str(runtime / suffix) for key, suffix in RUNTIME_DIRECTORIES.items()})
     env.update(
-        HOMEDRIVE="P:", HOMEPATH=str(runtime / "profile")[2:], CHERE_INVOKING="1",
+        HOMEDRIVE="D:", HOMEPATH=str(runtime / "profile")[2:], CHERE_INVOKING="1",
         PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", PYTHONUTF8="1",
         MSYSTEM="UCRT64", GUILE_AUTO_COMPILE="0", GSETTINGS_BACKEND="memory",
         CTEST_OUTPUT_ON_FAILURE="1", CTEST_PARALLEL_LEVEL="2",
@@ -113,10 +113,10 @@ def build_environment(msys, runtime, parent):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--root", default=r"P:\AI Projects\Aera")
+    parser.add_argument("--root", default=r"D:\AI Projects\Aera")
     parser.add_argument("--evidence", default=Path(__file__).resolve().parents[1] / "evidence" / "gnucash")
-    parser.add_argument("--msys-root", default=r"P:\AeraToolchains\msys64")
-    parser.add_argument("--prefix", default=r"P:\AeraToolchains\gnucash-5.17")
+    parser.add_argument("--msys-root", default=r"D:\AeraToolchains\msys64")
+    parser.add_argument("--prefix", default=r"D:\AeraToolchains\gnucash-5.17")
     parser.add_argument("--provision", action="store_true", help="First-time rolling package provisioning; creates a lock")
     parser.add_argument("--wait", action="store_true", help="Wait up to four hours for acquisition")
     args = parser.parse_args()

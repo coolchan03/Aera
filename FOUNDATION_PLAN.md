@@ -2,7 +2,7 @@
 Date: 2026-11-30. Spec: MASTER_PLAN.md, INTEGRATION_SPEC.md, ARCHITECTURE.md and the user master assignment.
 
 ## Constraints and interfaces
-All files, caches, sources, worktrees and test data stay on P:. Synthetic fixtures only. Native GnuCash owns accounting. UI UX Pro Max is mandatory for interfaces. The user authorized direct implementation and isolated worktrees without further routine design approval.
+All files, caches, sources, worktrees and test data stay on D: (moved from P: on 2026-12-14). Synthetic fixtures only. Native GnuCash owns accounting. UI UX Pro Max is mandatory for interfaces. The user authorized direct implementation and isolated worktrees without further routine design approval.
 
 PostingCommand + native-derived BookView -> validate_posting -> ValidatedPosting.
 CompanyStore holds only opaque native payload, metadata, drafts, audit and receipts.

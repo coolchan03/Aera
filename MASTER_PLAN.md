@@ -111,7 +111,7 @@ Keep source evidence and confidence with proposals. Deterministic checks must re
 
 Use [FOUNDATION_PLAN.md](FOUNDATION_PLAN.md) for the immediate execution sequence, [MILESTONES.md](MILESTONES.md) for observable acceptance and [PROGRESS.md](PROGRESS.md) for actual results. Preserve the distinction between pure tests, synthetic SQLite tests, controlled native-API fixtures, real native round trips and upstream build/test evidence.
 
-Keep development files, sources, caches, toolchains and synthetic company data on P:. Use isolated worktrees and preserve concurrent work. Never commit client data, credentials or proprietary reference material. REA is limited to authorized interoperability research, with no copied proprietary code or assets.
+Keep development files, sources, caches, toolchains and synthetic company data on D:. Use isolated worktrees and preserve concurrent work. Never commit client data, credentials or proprietary reference material. REA is limited to authorized interoperability research, with no copied proprietary code or assets.
 
 The unchanged native baseline is documented in [GNUCash baseline notes](docs/GNUCASH_BASELINE.md). The [upstream review](docs/UPSTREAM_REVIEW.md) records pins, retained notices, isolated references and unresolved compatibility questions; it is not blanket clearance to combine or distribute their code. The whole-Aera distribution license and final packaging model remain decisions to resolve before release, including compatibility of the exact GnuCash component/distribution and bundled dependencies. Do not infer a combined application license from a development tool or a repository label.
 

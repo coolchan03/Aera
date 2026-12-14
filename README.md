@@ -12,7 +12,7 @@ The company checkpoint passed six company boundary tests and twelve controlled n
 
 ## Run the verified CLI and validator checks
 
-From the integrated Aera checkout on P:, use PowerShell with Python available:
+From the integrated Aera checkout on D:, use PowerShell with Python available:
 
 ~~~powershell
 $env:PYTHONDONTWRITEBYTECODE = '1'

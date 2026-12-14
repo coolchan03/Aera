@@ -1,4 +1,4 @@
-"""Install pinned UI UX Pro Max assets locally in the Aera project, on P: only."""
+"""Install pinned UI UX Pro Max assets locally in the Aera project, on D: only."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -10,8 +10,8 @@ import zipfile
 
 def p_path(value):
     path = Path(os.path.abspath(value))
-    if os.name != "nt" or path.drive.upper() != "P:":
-        raise ValueError("All project outputs must remain on P:")
+    if os.name != "nt" or path.drive.upper() != "D:":
+        raise ValueError("All project outputs must remain on D:")
     return path
 
 def main():

@@ -15,7 +15,7 @@ NATIVE_ID = "cccccccccccccccccccccccccccccccc"
 class MemoryEnvelope(CompanyStore):
     """Test-only connection adapter; production still requires a disk company file."""
     def __init__(self):
-        super().__init__("P:/synthetic-memory-only.aera")
+        super().__init__("D:/synthetic-memory-only.aera")
         self.db = sqlite3.connect(":memory:", isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
