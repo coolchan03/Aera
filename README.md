@@ -22,9 +22,20 @@ python -B -m aera templates
 python -B -m unittest discover -s tests -p 'test_validation*.py' -v
 ~~~
 
-The templates command returns JSON for business, HOA, nonprofit and government starter charts. The verified output contains 18, 19, 18 and 18 chart accounts respectively, with no opening balances. The validator suite has 17 passing tests. These two commands do not require GnuCash bindings.
+The templates command returns JSON for eight starter charts: general business, sole proprietorship, partnership, S corporation and C corporation (35 accounts each), HOA (30), nonprofit (31) and government (34), with no opening balances. Owner money taken out is named for the tax type: owner's draw, partner distributions, shareholder distributions or dividends. The validator suite has 17 passing tests. These two commands do not require GnuCash bindings.
 
 [COMPANY_WORKFLOW.md](COMPANY_WORKFLOW.md) describes the company service, CLI contracts and guarded integration harness. Native company creation/posting require the pinned GnuCash interpreter and bindings; unavailable runtime support fails without producing a fake book. The CLI's explicit approval flag is an application boundary, not a claim of completed authenticated role-based authorization.
+
+## Bookkeeping features on the core-bookkeeping branch
+
+These are application-level modules over the GnuCash ledger. None of them posts by itself; each returns figures or proposals that a person reviews and posts through the journal boundary. They are covered by synthetic-data unit tests (232 passing, one native test skipped unless enabled).
+
+- **Reports:** profit and loss and balance sheet on a management or tax basis. On the tax basis, federal income tax becomes an owner withholding for pass-through types (or nondeductible for a C corporation), and book depreciation is replaced by the user's tax schedule. A missing figure or tax type is reported, never invented.
+- **Reconciliation:** finished reconciliations are permanent and hash-chained per account. Changes to reconciled items are listed as errors or warnings at the next reconciliation.
+- **Documents:** receipts, loan terms and statements, vehicle and home purchase or sale papers are stored inside the .aera file and linked to transactions, accounts, assets and loans.
+- **Fixed assets:** land/building split prompt (land is not depreciable), straight-line book depreciation, user-entered tax schedules, and market values from stock quotes, tax rolls, vehicle listings or AI research that stays proposed until a person accepts it.
+- **Checks and automation:** repairs-and-maintenance share warning, inventory costing (FIFO, LIFO, weighted average), transaction rules, category and vendor suggestions from history, and recurring transaction labels.
+- **Backups:** autosave copies in a hidden folder keeping the newest copy plus one from each of the previous four days. A format-2 company file is upgraded only on its first write, after a verified copy of the old file is kept.
 
 ## Native-build blocker
 

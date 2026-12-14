@@ -37,7 +37,7 @@ class MemoryEnvelope(CompanyStore):
             (json.dumps({"company_id": COMPANY}), payload, hashlib.sha256(payload).hexdigest()))
 
     @contextmanager
-    def _connection(self):
+    def _connection(self, *, upgrade=False):
         yield self.db
 
 class DraftMemoryTests(unittest.TestCase):

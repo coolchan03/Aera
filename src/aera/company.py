@@ -23,7 +23,7 @@ def validate_profile(name, template="business", currency="USD", fiscal_year_star
     if not _native_text(name) or not name.strip() or len(name) > 200:
         raise ValueError("Company name must contain 1 to 200 valid text characters.")
     if not isinstance(template, str) or template not in TEMPLATES:
-        raise ValueError("Choose business, hoa, nonprofit, or government.")
+        raise ValueError("Choose one of: " + ", ".join(TEMPLATES) + ".")
     if currency != "USD":
         raise ValueError("This foundation supports USD companies only.")
     if type(fiscal_year_start_month) is not int or not 1 <= fiscal_year_start_month <= 12:
@@ -94,6 +94,15 @@ class CompanyService:
     def inspect(self, path):
         snapshot = CompanyStore(company_path(path)).read()
         return snapshot, self.engine.inspect(snapshot.native_payload, snapshot.metadata)
+
+    def ledger(self, path):
+        """Read-only view of the native book for reports and checks."""
+        from .ledger import LedgerView
+        snapshot, native = self.inspect(path)
+        store = CompanyStore(company_path(path))
+        overrides = {r["record_id"]: r["payload"].get("roles", []) for r in store.list_records("account_role")}
+        return LedgerView.from_native(native.details, template=snapshot.metadata.get("template"),
+                                      role_overrides=overrides)
 
     def validate(self, path, command):
         snapshot, native = self.inspect(path)

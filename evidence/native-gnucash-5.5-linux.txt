@@ -1,0 +1,23 @@
+Command: AERA_RUN_NATIVE=1 AERA_GNUCASH_PYTHON=/usr/bin/python3.12 AERA_GNUCASH_EXPECTED_VERSION=5.5 AERA_GNUCASH_EXPECTED_REVISION=5.5+ PYTHONPATH=src python3 -B -m unittest tests.test_native -v
+Host: Ubuntu 24.04 cloud container, distro packages gnucash and python3-gnucash 1:5.5-1.2build1 (GnuCash 5.5, rev 5.5+, build 5.5+(2023-12-16)).
+Scope: real GnuCash create/post/save/fresh-process reopen and invalid-post preservation. This is NOT the pinned 5.17 Windows build; that gate remains open.
+Date: 2026-12-14
+
+test_worker_environment_excludes_control_plane_api_key (tests.test_native.NativeEnvironmentTests.test_worker_environment_excludes_control_plane_api_key) ... ok
+test_worker_environment_preserves_only_explicit_runtime_paths_and_settings (tests.test_native.NativeEnvironmentTests.test_worker_environment_preserves_only_explicit_runtime_paths_and_settings) ... ok
+test_inspection_preserves_structural_root_and_uses_effective_scu (tests.test_native.NativeInspectionBoundaryTests.test_inspection_preserves_structural_root_and_uses_effective_scu) ... ok
+test_inspection_rejects_commodity_fraction_or_effective_scu_mismatch (tests.test_native.NativeInspectionBoundaryTests.test_inspection_rejects_commodity_fraction_or_effective_scu_mismatch) ... ok
+test_inspection_rejects_foreign_currency_and_unsupported_namespace (tests.test_native.NativeInspectionBoundaryTests.test_inspection_rejects_foreign_currency_and_unsupported_namespace) ... ok
+test_create_post_save_reopen_and_invalid_post_preserve_native_book (tests.test_native.NativeIntegrationTests.test_create_post_save_reopen_and_invalid_post_preserve_native_book) ... ok
+test_create_rejects_changed_saved_snapshot_before_returning (tests.test_native.NativeProtocolTests.test_create_rejects_changed_saved_snapshot_before_returning) ... ok
+test_post_accepts_equivalent_rationals_and_returns_reopened_state (tests.test_native.NativeProtocolTests.test_post_accepts_equivalent_rationals_and_returns_reopened_state) ... ok
+test_post_rejects_changed_root_transaction_or_balance (tests.test_native.NativeProtocolTests.test_post_rejects_changed_root_transaction_or_balance) ... ok
+test_worker_environment_removes_host_lot_scrubbing_opt_in (tests.test_native.NativeProtocolTests.test_worker_environment_removes_host_lot_scrubbing_opt_in) ... ok
+test_matching_transaction_units_are_accepted_at_both_call_sites (tests.test_native.NativeTransactionUnitBoundaryTests.test_matching_transaction_units_are_accepted_at_both_call_sites) ... ok
+test_precommit_readback_rejects_transaction_commodity_mismatches (tests.test_native.NativeTransactionUnitBoundaryTests.test_precommit_readback_rejects_transaction_commodity_mismatches) ... ok
+test_state_rejects_transaction_commodity_mismatches (tests.test_native.NativeTransactionUnitBoundaryTests.test_state_rejects_transaction_commodity_mismatches) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.810s
+
+OK
