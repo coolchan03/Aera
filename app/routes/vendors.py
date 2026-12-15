@@ -204,6 +204,7 @@ def vendor_summary(vendor_id: int, db: Session = Depends(get_db)):
         "balance": str(vendor_balances(db, [vendor_id]).get(vendor_id, ZERO)),
         "notes": vendor.notes,
         "is_1099_vendor": bool(vendor.is_1099_vendor),
+        "is_1099_eligible": bool(vendor.is_1099_eligible),
         "bills": [
             {
                 "id": b.id,
