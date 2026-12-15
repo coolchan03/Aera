@@ -14,6 +14,38 @@ from aera.validation import validate_posting
 
 
 class ArApTests(unittest.TestCase):
+    def test_credit_application_and_reversal_restore_both_sides_after_reopen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLiteArApStore(folder + "/book.sqlite")
+            book = ArApBook(store=store, create=True)
+            book.add_document("invoice", "inv", "buyer", "100.00")
+            book.add_document("credit", "cm", "buyer", "40.00")
+            book.add_document("credit", "other", "buyer", "40.00")
+            book.record_credit_application("cm", "inv", "25.00", "first")
+            book = ArApBook(store=store)
+            book.record_credit_application("cm", "inv", "15.00", "second")
+            book = ArApBook(store=store)
+            self.assertEqual(book.document_snapshot("inv").balance, "60.00")
+            self.assertEqual(book.document_snapshot("cm").status, "paid")
+            self.assertEqual(book.settlements[0]["credit_id"], "cm")
+            book.record_settlement_reversal("first", "undo")
+            book = ArApBook(store=store)
+            self.assertEqual(book.document_snapshot("inv").balance, "85.00")
+            self.assertEqual(book.document_snapshot("cm").balance, "25.00")
+            self.assertEqual(book.document_snapshot("cm").status, "partially_paid")
+            self.assertEqual(book.document_snapshot("other").balance, "40.00")
+            self.assertEqual([row["credit_id"] for row in book.settlement_history], ["cm"] * 3)
+            with self.assertRaises(DocumentError):
+                book.record_settlement_reversal("first", "duplicate")
+            for links in ({}, {"first": "cm", "second": "other"},
+                          {"first": "other", "second": "cm"}):
+                with self.subTest(links=links):
+                    revision, payload = store.load()
+                    payload["credit_sources"] = links
+                    store.save("default", revision, payload)
+                    with self.assertRaisesRegex(DocumentError, "semantic validation"):
+                        ArApBook(store=store)
+
     def test_deposit_and_batch_persist_once_with_exact_balances(self):
         with tempfile.TemporaryDirectory() as folder:
             path = folder + "/book.sqlite"

@@ -161,6 +161,7 @@ class ArApBook:
         self._payments = []
         self._fees = {}
         self._settlement_types = {}
+        self._credit_sources = {}
         self._review_notes = {}
         self._reversals = {}
         self._source_ids = set()
@@ -194,6 +195,7 @@ class ArApBook:
                 "payments": [list(item) for item in self._payments],
                 "fees": {key: _format(value) for key, value in self._fees.items()},
                 "settlement_types": dict(self._settlement_types),
+                "credit_sources": dict(self._credit_sources),
                 "review_notes": {key: [dict(note) for note in notes]
                                  for key, notes in self._review_notes.items()},
                 "reversals": {key: dict(value) for key, value in self._reversals.items()},
@@ -213,7 +215,7 @@ class ArApBook:
         expected = {"documents", "payments", "fees", "settlement_types", "review_notes",
                     "reversals", "source_ids", "payment_allocations", "ledger_receipts"}
         optional = {"conversions", "posting_intents", "approval_policies",
-                    "document_approvals", "collection_events"}
+                    "document_approvals", "collection_events", "credit_sources"}
         if (not isinstance(payload, dict) or not expected <= set(payload) or
                 set(payload) - expected - optional):
             raise DocumentError("Durable AR/AP snapshot has an unsupported shape.")
@@ -242,6 +244,10 @@ class ArApBook:
             self._payments = [tuple(item) for item in payload["payments"]]
             self._fees = {key: Decimal(value) for key, value in payload["fees"].items()}
             self._settlement_types = dict(payload["settlement_types"])
+            self._credit_sources = dict(payload.get("credit_sources", {}))
+            if set(self._credit_sources) != {
+                    key for key, kind in self._settlement_types.items() if kind == "credit"}:
+                raise ValueError
             self._review_notes = {key: [dict(note) for note in notes]
                                   for key, notes in payload["review_notes"].items()}
             self._reversals = {key: dict(value) for key, value in payload["reversals"].items()}
@@ -377,13 +383,21 @@ class ArApBook:
                 raise ValueError
             if not used <= self._source_ids:
                 raise ValueError
+            for target_id, source, _ in self._payments:
+                if source in self._credit_sources:
+                    credit = self._documents[self._credit_sources[source]]
+                    target = self._documents[target_id]
+                    if (credit.kind != "credit" or target.kind not in {"invoice", "bill"} or
+                            credit.counterparty_id != target.counterparty_id or self._fees[source] != 0):
+                        raise ValueError
             for document in self._documents.values():
                 original = Decimal(document.original_amount)
                 settled = sum((Decimal(amount) for doc_id, source_id, amount in self._payments
-                               if doc_id == document.document_id and source_id not in self._reversals),
+                               if source_id not in self._reversals and
+                               document.document_id in (doc_id, self._credit_sources.get(source_id))),
                               Decimal("0"))
                 expected_balance = original - settled
-                if (expected_balance != Decimal(document.balance) or
+                if (expected_balance < 0 or expected_balance != Decimal(document.balance) or
                         document.status != ("open" if settled == 0 else
                                             "paid" if expected_balance == 0 else "partially_paid")):
                     raise ValueError
@@ -439,6 +453,8 @@ class ArApBook:
                             Decimal(document.tax_amount)):
                         raise ValueError
             for key, value in self._reversals.items():
+                if value.get("credit_id") != self._credit_sources.get(key):
+                    raise ValueError
                 if (value.get("source_id") != key or value.get("reversal_source_id") not in self._source_ids or
                         not any(source == key and document_id == value.get("document_id") and amount == value.get("amount")
                                 for document_id, source, amount in self._payments)):
@@ -551,6 +567,7 @@ class ArApBook:
             self._payments = []
             self._fees = {}
             self._settlement_types = {}
+            self._credit_sources = {}
             self._review_notes = {}
             self._reversals = {}
             self._source_ids = set()
@@ -831,17 +848,15 @@ class ArApBook:
     def settlements(self):
         return tuple(MappingProxyType({"document_id": document_id, "source_id": source_id,
                                        "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0"))),
-                                       "type": self._settlement_types.get(source_id, "payment")})
+                                       "type": self._settlement_types.get(source_id, "payment"),
+                                       **({"credit_id": self._credit_sources[source_id]}
+                                          if source_id in self._credit_sources else {})})
                      for document_id, source_id, amount in self._payments)
 
     @property
     def settlement_history(self):
         """Return settlement and reversal lineage for review/export consumers."""
-        events = [{"action": "settled", "document_id": document_id,
-                   "source_id": source_id, "amount": amount,
-                   "fee": _format(self._fees.get(source_id, Decimal("0"))),
-                   "type": self._settlement_types.get(source_id, "payment")}
-                  for document_id, source_id, amount in self._payments]
+        events = [{"action": "settled", **row} for row in self.settlements]
         events.extend({"action": "reversed", **dict(self._reversals[key])}
                       for key in self._reversals)
         return tuple(MappingProxyType(dict(event)) for event in events)
@@ -2400,12 +2415,22 @@ class ArApBook:
         restored = Decimal(document.balance) + Decimal(amount)
         if restored > Decimal(document.original_amount):
             raise DocumentError("Settlement reversal exceeds the original document amount.")
+        credit_id = self._credit_sources.get(source_key)
+        if credit_id is not None:
+            credit = self._documents[credit_id]
+            available = Decimal(credit.balance) + Decimal(amount)
+            if available > Decimal(credit.original_amount):
+                raise DocumentError("Reversal exceeds the original credit.")
+            credit.balance = _format(available)
+            credit.status = "open" if available == Decimal(credit.original_amount) else "partially_paid"
         document.balance = _format(restored)
         document.status = "open" if restored == Decimal(document.original_amount) else "partially_paid"
         reversal = {"document_id": document_id, "source_id": source_key,
                     "reversal_source_id": reversal_key, "amount": amount,
                     "fee": _format(self._fees.get(source_key, Decimal("0"))),
                     "type": self._settlement_types.get(source_key, "payment")}
+        if credit_id is not None:
+            reversal["credit_id"] = credit_id
         self._reversals[source_key] = reversal
         self._source_ids.add(reversal_key)
         return MappingProxyType(dict(reversal))
@@ -2461,5 +2486,6 @@ class ArApBook:
         self._payments.append((target_key, source_key, _format(value)))
         self._fees[source_key] = Decimal("0")
         self._settlement_types[source_key] = "credit"
+        self._credit_sources[source_key] = credit_key
         self._source_ids.add(source_key)
         return target
