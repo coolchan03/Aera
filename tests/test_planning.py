@@ -674,6 +674,45 @@ class PlanningTests(unittest.TestCase):
             self.assertIsNone(not_comparable.variance)
             self.assertIsNone(not_comparable.variance_percent)
 
+    def test_benchmark_actual_is_derived_from_report_source_rows(self):
+        from aera.planning import SQLitePlanningStore
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "planning.sqlite"
+            book = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1", create=True)
+            book.add_benchmark("gross-margin", "gross_margin", "60.00", "industry-study",
+                               date(2025, 12, 1), "%", "COGS definitions differ by industry")
+            report = ReportEngine().build((
+                SourcePosting("sales", "INCOME", "-200.00", date(2026, 3, 5),
+                              "sales-ledger-source", "accrual"),
+                SourcePosting("cogs", "EXPENSE", "70.00", date(2026, 3, 10),
+                              "cogs-ledger-source", "accrual"),
+                SourcePosting("rent", "EXPENSE", "30.00", date(2026, 3, 15),
+                              "rent-ledger-source", "accrual"),
+            ), basis="accrual", generation=17, book_hash="1" * 64,
+                period_start=date(2026, 3, 1), period_end=date(2026, 3, 31))
+            review = book.review_benchmark_from_report(
+                "gross-margin-review", "gross-margin", report, cogs_account_ids=("cogs",),
+                reviewed_by="controller", reviewed_on=date(2026, 4, 2), comparable=True,
+                comparability_assessment="Same gross-margin definition; source periods reviewed.")
+            self.assertEqual(review.actual_value, "65.00")
+            self.assertEqual(review.variance, "5.00")
+            self.assertEqual(review.variance_percent, "8.33")
+            self.assertEqual(review.actual_source_ids,
+                             ("cogs-ledger-source", "sales-ledger-source"))
+            self.assertEqual(review.calculation_account_ids, ("cogs",))
+            self.assertEqual(review.report_basis, "accrual")
+            self.assertEqual(review.report_generation, 17)
+            reopened = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1")
+            self.assertEqual(reopened.benchmark_reviews[0], review)
+            reopened.add_benchmark("bad-unit", "gross_margin", "60.00", "industry-study-bad-unit",
+                                   date(2025, 12, 1), "currency", "wrong unit fixture")
+            with self.assertRaises(PlanningError):
+                reopened.review_benchmark_from_report(
+                    "wrong-unit-review", "bad-unit", report, cogs_account_ids=("cogs",),
+                    reviewed_by="controller", reviewed_on=date(2026, 4, 2), comparable=True,
+                    comparability_assessment="This should fail because units differ.")
+
 
 if __name__ == "__main__":
     unittest.main()

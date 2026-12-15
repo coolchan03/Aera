@@ -165,7 +165,7 @@ class BenchmarkReview:
     benchmark_source: str
     benchmark_observed_on: date
     actual_value: str
-    actual_source_id: str
+    actual_source_ids: tuple
     actual_observed_on: date
     unit: str
     reviewed_by: str
@@ -174,6 +174,15 @@ class BenchmarkReview:
     comparability_assessment: str
     variance: str | None
     variance_percent: str | None
+    report_basis: str | None = None
+    report_generation: int | None = None
+    report_book_hash: str | None = None
+    calculation_account_ids: tuple = ()
+
+    @property
+    def actual_source_id(self):
+        """Compatibility accessor for reviews containing exactly one actual source."""
+        return self.actual_source_ids[0] if len(self.actual_source_ids) == 1 else None
 
 
 @dataclass(frozen=True)
@@ -945,12 +954,15 @@ class PlanningBook:
                 "metric": row.metric, "benchmark_value": row.benchmark_value,
                 "benchmark_source": row.benchmark_source,
                 "benchmark_observed_on": row.benchmark_observed_on.isoformat(),
-                "actual_value": row.actual_value, "actual_source_id": row.actual_source_id,
+                "actual_value": row.actual_value, "actual_source_ids": list(row.actual_source_ids),
                 "actual_observed_on": row.actual_observed_on.isoformat(), "unit": row.unit,
                 "reviewed_by": row.reviewed_by, "reviewed_on": row.reviewed_on.isoformat(),
                 "comparable": row.comparable,
                 "comparability_assessment": row.comparability_assessment,
                 "variance": row.variance, "variance_percent": row.variance_percent,
+                "report_basis": row.report_basis, "report_generation": row.report_generation,
+                "report_book_hash": row.report_book_hash,
+                "calculation_account_ids": list(row.calculation_account_ids),
             } for row in self.benchmark_reviews],
             "goals": [{"goal_id": row.goal_id, "name": row.name, "metric": row.metric,
                        "target": row.target, "unit": row.unit,
@@ -1013,35 +1025,64 @@ class PlanningBook:
                 self._benchmark_sources.add(benchmark.source)
                 self._sources.add(benchmark.source)
             for row in payload.get("benchmark_reviews", []):
+                actual_sources = row.get("actual_source_ids")
+                if actual_sources is None:
+                    actual_sources = [row["actual_source_id"]]
                 review = BenchmarkReview(
                     row["review_id"], row["benchmark_id"], row["metric"],
                     row["benchmark_value"], row["benchmark_source"],
                     date.fromisoformat(row["benchmark_observed_on"]), row["actual_value"],
-                    row["actual_source_id"], date.fromisoformat(row["actual_observed_on"]),
+                    tuple(actual_sources), date.fromisoformat(row["actual_observed_on"]),
                     row["unit"], row["reviewed_by"], date.fromisoformat(row["reviewed_on"]),
                     row["comparable"], row["comparability_assessment"], row["variance"],
-                    row["variance_percent"])
+                    row["variance_percent"], row.get("report_basis"),
+                    row.get("report_generation"), row.get("report_book_hash"),
+                    tuple(row.get("calculation_account_ids", ())))
                 benchmark = self._benchmarks.get(review.benchmark_id)
                 if (not isinstance(review.review_id, str) or not review.review_id.strip() or
                         review.review_id in self._benchmark_reviews or benchmark is None or
                         review.metric != benchmark.metric or review.benchmark_value != benchmark.value or
                         review.benchmark_source != benchmark.source or
                         review.benchmark_observed_on != benchmark.observed_on or
-                        review.unit != benchmark.unit or review.actual_source_id not in self._sources or
+                        review.unit != benchmark.unit or not review.actual_source_ids or
+                        len(set(review.actual_source_ids)) != len(review.actual_source_ids) or
+                        any(not isinstance(source, str) or not source.strip()
+                            for source in review.actual_source_ids) or
+                        (review.report_basis is None and
+                         not set(review.actual_source_ids) <= self._sources) or
+                        not isinstance(review.calculation_account_ids, tuple) or
+                        any(not isinstance(account, str) or not account.strip()
+                            for account in review.calculation_account_ids) or
+                        (review.report_basis is None) != (review.report_generation is None) or
+                        (review.report_basis is None) != (review.report_book_hash is None) or
+                        (review.report_basis is not None and
+                         (review.report_basis not in {"cash", "accrual", "tax"} or
+                          type(review.report_generation) is not int or review.report_generation < 0 or
+                          not isinstance(review.report_book_hash, str) or
+                          not re.fullmatch(r"[0-9a-f]{64}", review.report_book_hash))) or
                         type(review.comparable) is not bool or
                         any(type(value) is not date for value in
                             (review.benchmark_observed_on, review.actual_observed_on, review.reviewed_on)) or
                         any(not isinstance(value, str) or not value.strip() for value in
-                            (review.actual_source_id, review.reviewed_by, review.comparability_assessment))):
+                            (review.reviewed_by, review.comparability_assessment))):
                     raise ValueError
                 _money(review.benchmark_value, "Benchmark value")
-                _money(review.actual_value, "Benchmark actual")
-                if review.comparable != (review.variance is not None):
+                actual = _signed_money(review.actual_value, "Benchmark actual")
+                expected_variance = (actual - Decimal(review.benchmark_value)
+                                     if review.comparable else None)
+                if (review.comparable != (review.variance is not None) or
+                        (expected_variance is None) != (review.variance is None)):
                     raise ValueError
                 if review.variance is not None:
-                    _signed_money(review.variance, "Benchmark variance")
+                    if _signed_money(review.variance, "Benchmark variance") != expected_variance:
+                        raise ValueError
                 if review.variance_percent is not None:
-                    _signed_money(review.variance_percent, "Benchmark variance percentage")
+                    percentage = _signed_money(review.variance_percent,
+                                               "Benchmark variance percentage")
+                    if not Decimal(review.benchmark_value) or percentage != (
+                            expected_variance / Decimal(review.benchmark_value) *
+                            Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP):
+                        raise ValueError
                 self._benchmark_reviews[review.review_id] = review
             grouped = {}
             for row in payload["goals"]:
@@ -1733,7 +1774,7 @@ class PlanningBook:
                       if variance is not None and expected else None)
         review = BenchmarkReview(
             key, benchmark.benchmark_id, benchmark.metric, benchmark.value, benchmark.source,
-            benchmark.observed_on, _format(actual), source, actual_observed_on, unit_key,
+            benchmark.observed_on, _format(actual), (source,), actual_observed_on, unit_key,
             reviewed_by.strip(), reviewed_on, comparable, comparability_assessment.strip(),
             _format(variance) if variance is not None else None,
             _format(percentage) if percentage is not None and comparable else None)
@@ -1742,6 +1783,89 @@ class PlanningBook:
             self._persist()
         except Exception:
             self._benchmark_reviews.pop(key, None)
+            raise
+        return review
+
+    def review_benchmark_from_report(self, review_id, benchmark_id, report, *,
+                                     reviewed_by, reviewed_on, comparable,
+                                     comparability_assessment, cogs_account_ids=()):
+        """Derive supported benchmark actuals from exact report ledger rows."""
+        if not isinstance(report, ReportSnapshot):
+            raise PlanningError("Benchmark comparison requires a report snapshot.")
+        if (report.period_start is None or report.period_end is None or
+                type(reviewed_on) is not date):
+            raise PlanningError("Benchmark comparison requires a dated report and review date.")
+        if not isinstance(reviewed_by, str) or not reviewed_by.strip() or not isinstance(
+                comparability_assessment, str) or not comparability_assessment.strip():
+            raise PlanningError("Benchmark reviewer and comparability assessment are required.")
+        if type(comparable) is not bool:
+            raise PlanningError("Benchmark comparability decision must be explicit.")
+        key = benchmark_id.strip() if isinstance(benchmark_id, str) else ""
+        benchmark = self._benchmarks.get(key)
+        if benchmark is None:
+            raise PlanningError("Benchmark was not found.")
+        metric = benchmark.metric.casefold().replace("-", "_").replace(" ", "_")
+        ledger_rows = tuple(report.general_ledger)
+        if metric == "net_profit":
+            selected = [row for row in ledger_rows
+                        if row["account_type"] in {"INCOME", "EXPENSE"}]
+            actual = -sum((Decimal(row["amount"]) for row in selected), Decimal("0"))
+            expected_unit = "currency"
+        elif metric == "revenue":
+            selected = [row for row in ledger_rows if row["account_type"] == "INCOME"]
+            actual = -sum((Decimal(row["amount"]) for row in selected), Decimal("0"))
+            expected_unit = "currency"
+        elif metric == "expenses":
+            selected = [row for row in ledger_rows if row["account_type"] == "EXPENSE"]
+            actual = sum((Decimal(row["amount"]) for row in selected), Decimal("0"))
+            expected_unit = "currency"
+        elif metric in {"gross_margin", "gross_margin_percent"}:
+            if not isinstance(cogs_account_ids, (tuple, list, set, frozenset)) or not cogs_account_ids or any(
+                    not isinstance(account, str) or not account.strip() for account in cogs_account_ids):
+                raise PlanningError("Gross-margin comparison requires selected cost-of-goods accounts.")
+            cogs_accounts = {account.strip() for account in cogs_account_ids}
+            revenue_rows = [row for row in ledger_rows if row["account_type"] == "INCOME"]
+            cogs_rows = [row for row in ledger_rows
+                         if row["account_type"] == "EXPENSE" and row["account_id"] in cogs_accounts]
+            if ({row["account_id"] for row in cogs_rows} != cogs_accounts or not revenue_rows):
+                raise PlanningError("Gross-margin report must contain revenue and every selected cost account.")
+            revenue = -sum((Decimal(row["amount"]) for row in revenue_rows), Decimal("0"))
+            cogs = sum((Decimal(row["amount"]) for row in cogs_rows), Decimal("0"))
+            if revenue <= 0:
+                raise PlanningError("Gross margin requires positive report revenue.")
+            actual = ((revenue - cogs) / revenue * Decimal("100")).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP)
+            selected = revenue_rows + cogs_rows
+            expected_unit = "%"
+        else:
+            raise PlanningError("Benchmark metric cannot be derived from a report snapshot.")
+        if benchmark.unit != expected_unit:
+            raise PlanningError("Benchmark unit does not match its report metric.")
+        if not selected:
+            raise PlanningError("Benchmark report contains no source rows for its metric.")
+        source_ids = tuple(sorted({row["source_id"] for row in selected}))
+        if len(source_ids) != len(selected):
+            raise PlanningError("Benchmark metric source rows must have unique source IDs.")
+        variance = actual - Decimal(benchmark.value) if comparable else None
+        percentage = ((variance / Decimal(benchmark.value) * Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP)
+                      if variance is not None and Decimal(benchmark.value) else None)
+        review = BenchmarkReview(
+            review_id.strip() if isinstance(review_id, str) else "", benchmark.benchmark_id,
+            benchmark.metric, benchmark.value, benchmark.source, benchmark.observed_on,
+            _format(actual), source_ids, report.period_end, benchmark.unit, reviewed_by.strip(),
+            reviewed_on, comparable, comparability_assessment.strip(),
+            _format(variance) if variance is not None else None,
+            _format(percentage) if percentage is not None else None,
+            report.basis, report.generation, report.book_hash,
+            tuple(sorted(cogs_accounts)) if metric in {"gross_margin", "gross_margin_percent"} else ())
+        if not review.review_id or review.review_id in self._benchmark_reviews:
+            raise PlanningError("Benchmark review ID is missing or already exists.")
+        self._benchmark_reviews[review.review_id] = review
+        try:
+            self._persist()
+        except Exception:
+            self._benchmark_reviews.pop(review.review_id, None)
             raise
         return review
 
