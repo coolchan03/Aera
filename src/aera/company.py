@@ -42,6 +42,14 @@ class OverheadPostingRecoveryRequired(RuntimeError):
         super().__init__("Overhead journal posted; reload the allocation book and retry to link its receipt.")
         self.receipt = receipt
 
+
+class PayrollPostingRecoveryRequired(RuntimeError):
+    """The payroll journal posted; durable payment/liability links need a retry."""
+
+    def __init__(self, receipt):
+        super().__init__("Payroll journal posted; reload payroll records and retry the same run.")
+        self.receipt = receipt
+
 def validate_profile(name, template="business", currency="USD", fiscal_year_start_month=1):
     if not _native_text(name) or not name.strip() or len(name) > 200:
         raise ValueError("Company name must contain 1 to 200 valid text characters.")
@@ -905,6 +913,111 @@ class CompanyService:
                 external_reference=external_reference, ledger_receipt=receipt)
         except TaxRuleError as error:
             raise ValueError("Ledger payment posted, but its tax-book receipt needs recovery.") from error
+        return receipt
+
+    def post_payroll_run(self, path, payroll_book, run_id, *, posted_on,
+                         cash_account_id, earnings_account_ids,
+                         deduction_account_ids, employer_expense_account_ids,
+                         employer_liability_account_ids, expected_generation, actor,
+                         approved=False, encryption_password=None, permissions=None):
+        """Post an approved payroll run with explicit, company-scoped accounts."""
+        from .payroll import PayrollError, PayrollRunBook
+        if not isinstance(payroll_book, PayrollRunBook) or not payroll_book.is_durable:
+            raise ValueError("Payroll posting requires a durable payroll run book.")
+        _post_authority(approved, actor, expected_generation)
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if payroll_book.book_id != company_id:
+            raise ValueError("Payroll run book belongs to a different company.")
+        if permissions is None:
+            raise PermissionError("Payroll posting requires company-scoped role permissions.")
+        permissions.authorize("post_journal", company_id=company_id)
+        if permissions.user_id != actor.strip():
+            raise PermissionError("Payroll posting actor must match the authenticated user.")
+        run = payroll_book.get(run_id)
+        if run.status != "approved":
+            raise ValueError("Only approved payroll runs can be posted.")
+        if run.pay_date is None or posted_on != run.pay_date.isoformat():
+            raise ValueError("Payroll journal date must match the saved run pay date.")
+        if snapshot.metadata["currency"] != "USD":
+            raise ValueError("Payroll posting currently requires a USD company.")
+        if (not run.earnings or
+                sum((Decimal(value) for value in run.earnings.values()), Decimal("0")) != Decimal(run.gross) or
+                sum((Decimal(value) for value in run.deductions.values()), Decimal("0")) !=
+                Decimal(run.gross) - Decimal(run.net)):
+            raise ValueError("Payroll run needs complete earning and deduction breakdowns.")
+        maps = {
+            "earning": (earnings_account_ids, set(run.earnings)),
+            "deduction": (deduction_account_ids, set(run.deductions)),
+            "employer expense": (employer_expense_account_ids, set(run.employer_liabilities)),
+            "employer liability": (employer_liability_account_ids, set(run.employer_liabilities)),
+        }
+        normalized_maps = {}
+        for label, (account_map, expected) in maps.items():
+            if not isinstance(account_map, Mapping):
+                raise ValueError("Payroll account mappings must be explicit mappings.")
+            normalized = {}
+            for key, value in account_map.items():
+                if (not isinstance(key, str) or not key.strip() or
+                        not isinstance(value, str) or not value.strip() or key.strip() in normalized):
+                    raise ValueError(f"Payroll {label} account mappings are invalid.")
+                normalized[key.strip()] = value.strip()
+            if set(normalized) != expected:
+                raise ValueError(f"Payroll {label} mappings must exactly cover saved run lines.")
+            normalized_maps[label] = normalized
+        if not isinstance(cash_account_id, str) or not cash_account_id.strip():
+            raise ValueError("Payroll cash account is required.")
+        cash_account_id = cash_account_id.strip()
+        account_types = {account.account_id: account.account_type
+                         for account in native.book.accounts}
+        if account_types.get(cash_account_id) not in {"BANK", "CASH"}:
+            raise ValueError("Payroll cash account must be a native bank or cash account.")
+        for key, account_id in normalized_maps["earning"].items():
+            if account_types.get(account_id) != "EXPENSE":
+                raise ValueError(f"Payroll earnings account for {key} must be an expense account.")
+        for key, account_id in normalized_maps["deduction"].items():
+            if account_types.get(account_id) not in {"LIABILITY", "CREDIT"}:
+                raise ValueError(f"Payroll deduction account for {key} must be a liability account.")
+        for key, account_id in normalized_maps["employer expense"].items():
+            if account_types.get(account_id) != "EXPENSE":
+                raise ValueError(f"Employer payroll cost account for {key} must be an expense account.")
+        for key, account_id in normalized_maps["employer liability"].items():
+            if account_types.get(account_id) not in {"LIABILITY", "CREDIT"}:
+                raise ValueError(f"Employer liability account for {key} must be a liability account.")
+        memo = f"Payroll run {run.run_id}"
+        splits = [SplitInput(normalized_maps["earning"][key], amount,
+                             f"{memo} earnings: {key}")
+                  for key, amount in sorted(run.earnings.items())]
+        splits.extend(SplitInput(normalized_maps["deduction"][key], "-" + amount,
+                                 f"{memo} deduction: {key}")
+                      for key, amount in sorted(run.deductions.items()))
+        for key, amount in sorted(run.employer_liabilities.items()):
+            splits.append(SplitInput(normalized_maps["employer expense"][key], amount,
+                                     f"{memo} employer cost: {key}"))
+            splits.append(SplitInput(normalized_maps["employer liability"][key], "-" + amount,
+                                     f"{memo} employer liability: {key}"))
+        splits.append(SplitInput(cash_account_id, "-" + run.net, f"{memo} net pay"))
+        command_id = str(uuid5(NAMESPACE_URL,
+                               f"aera:payroll:{company_id}:{run.run_id}"))
+        command = PostingCommand(command_id, company_id, posted_on, "USD",
+                                 f"Payroll run {run.run_id}", tuple(splits))
+        self.validate(path, command, encryption_password=encryption_password,
+                      permissions=permissions)
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        try:
+            payroll_book.record_payment(
+                run.run_id, run.net, f"payroll-payment:{company_id}:{run.run_id}")
+            liability_records = tuple({
+                "run_id": run.run_id, "kind": key, "amount": amount,
+                "source_id": f"payroll-liability:{company_id}:{run.run_id}:{key}"}
+                for key, amount in sorted(run.employer_liabilities.items()))
+            if liability_records:
+                payroll_book.record_liability_batch(liability_records)
+        except PayrollError as error:
+            raise PayrollPostingRecoveryRequired(receipt) from error
         return receipt
 
     def post(self, path, command, *, expected_generation, actor, approved=False,

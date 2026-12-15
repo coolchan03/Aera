@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import sqlite3
 from datetime import date
+from datetime import date
 from decimal import Decimal
 from aera.company import (CompanyService, list_companies, validate_profile,
                           company_path, reversal_command_from_transaction)
@@ -11,6 +12,83 @@ from aera.templates import TEMPLATES
 from aera.storage import CompanyFormatError, CompanyStore
 
 class CompanyTests(unittest.TestCase):
+    def test_approved_durable_payroll_run_posts_and_recovers_exact_ledger_journal(self):
+        from uuid import uuid4
+        from unittest.mock import patch
+        from aera.engine import NativeResult
+        from aera.models import AccountView, BookView
+        from aera.payroll import (PayrollError, PayrollRunBook,
+                                  SQLitePayrollRunStore)
+        from aera.company import PayrollPostingRecoveryRequired
+        from aera.permissions import Role, UserPermissions
+
+        class PayrollEngine:
+            def __init__(self):
+                self.postings = []
+
+            @staticmethod
+            def book(company_id):
+                accounts = (("a", "EXPENSE"), ("b", "LIABILITY"),
+                            ("c", "EXPENSE"), ("d", "LIABILITY"),
+                            ("e", "BANK"))
+                return BookView(company_id, "USD", 100, tuple(
+                    AccountView(code * 32, company_id, "USD", 100, kind)
+                    for code, kind in accounts))
+
+            def create(self, profile, _template):
+                return NativeResult(b"payroll-ledger", self.book(profile.company_id))
+
+            def inspect(self, payload, metadata):
+                return NativeResult(payload, self.book(metadata["company_id"]))
+
+            def post(self, payload, metadata, posting):
+                self.postings.append(posting)
+                return NativeResult(payload + posting.command_id.encode("ascii"),
+                                    self.book(metadata["company_id"]), uuid4().hex)
+
+        with tempfile.TemporaryDirectory() as folder:
+            engine = PayrollEngine()
+            service = CompanyService(engine)
+            path = Path(folder) / "Payroll.aera"
+            store = service.create(path, name="Payroll company")
+            company_id = store.read().metadata["company_id"]
+            payroll = PayrollRunBook.open(
+                SQLitePayrollRunStore(Path(folder) / "payroll.sqlite"),
+                book_id=company_id, create=True)
+            payroll.record("run-2026-12", "employee-1", "1000.00", "900.00",
+                "rules-2026", source_id="calculation-source",
+                tax_source_ids=("withholding-rule",), pay_date=date(2026, 12, 15),
+                earnings={"regular": "1000.00"}, deductions={"withholding": "100.00"},
+                employer_liabilities={"fica": "76.00"})
+            payroll.approve("run-2026-12", "approver")
+            permissions = UserPermissions("poster", Role.ACCOUNTANT, (company_id,))
+            args = dict(posted_on="2026-12-15", cash_account_id="e" * 32,
+                earnings_account_ids={"regular": "a" * 32},
+                deduction_account_ids={"withholding": "b" * 32},
+                employer_expense_account_ids={"fica": "c" * 32},
+                employer_liability_account_ids={"fica": "d" * 32},
+                expected_generation=0, actor="poster", approved=True,
+                permissions=permissions)
+            with patch.object(payroll, "record_payment",
+                              side_effect=PayrollError("simulated interrupted save")):
+                with self.assertRaises(PayrollPostingRecoveryRequired) as caught:
+                    service.post_payroll_run(path, payroll, "run-2026-12", **args)
+            self.assertEqual(caught.exception.receipt.generation, 1)
+            receipt = service.post_payroll_run(path, payroll, "run-2026-12", **args)
+            retry = service.post_payroll_run(path, payroll, "run-2026-12", **args)
+            self.assertEqual(receipt, retry)
+            self.assertEqual(len(engine.postings), 1)
+            self.assertEqual(sorted((split.account_id, split.value_minor)
+                                    for split in engine.postings[0].splits),
+                [("a" * 32, 100000), ("b" * 32, -10000),
+                 ("c" * 32, 7600), ("d" * 32, -7600), ("e" * 32, -90000)])
+            reopened = PayrollRunBook.open(
+                SQLitePayrollRunStore(Path(folder) / "payroll.sqlite"), book_id=company_id)
+            summary = reopened.statutory_summary(date(2026, 12, 1), date(2026, 12, 31))
+            self.assertEqual(summary["net_pay"], "900.00")
+            self.assertEqual(summary["recorded_liabilities"], {"fica": "76.00"})
+            self.assertTrue(summary["liabilities_reconciled"])
+
     def test_durable_overhead_allocation_posts_exact_company_scoped_journal(self):
         from pathlib import Path
         from uuid import uuid4
