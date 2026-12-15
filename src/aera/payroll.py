@@ -1772,7 +1772,7 @@ class PayrollRunBook:
                     and run.run_id not in superseded]
         selected_ids = {run.run_id for run in selected}
         earnings, deductions, calculated_liabilities = {}, {}, {}
-        expected_by_run = {}
+        expected_by_run, expected_withholdings_by_run = {}, {}
         sources = set()
         gross, net = Decimal("0"), Decimal("0")
         for run in selected:
@@ -1784,6 +1784,9 @@ class PayrollRunBook:
                     target[label] = target.get(label, Decimal("0")) + Decimal(amount)
             expected_by_run[run.run_id] = {kind: Decimal(amount)
                                            for kind, amount in run.employer_liabilities.items()}
+            expected_withholdings_by_run[run.run_id] = {
+                f"employee withholding: {kind}": Decimal(amount)
+                for kind, amount in run.deductions.items() if Decimal(amount) > 0}
             if run.source_id:
                 sources.add(run.source_id)
             sources.update(run.tax_source_ids)
@@ -1799,15 +1802,24 @@ class PayrollRunBook:
         for payment in self._payments.values():
             if payment.run_id in selected_ids:
                 sources.add(payment.source_id)
-        recorded_liabilities, actual_by_run = {}, {run_id: {} for run_id in selected_ids}
+        recorded_liabilities, recorded_withholdings = {}, {}
+        actual_by_run = {run_id: {} for run_id in selected_ids}
+        actual_withholdings_by_run = {run_id: {} for run_id in selected_ids}
         for (run_id, kind), liability in self._liabilities.items():
             if run_id not in selected_ids:
                 continue
-            recorded_liabilities[kind] = recorded_liabilities.get(kind, Decimal("0")) + Decimal(liability.amount)
-            actual_by_run[run_id][kind] = Decimal(liability.amount)
+            if kind.startswith("employee withholding: "):
+                recorded_withholdings[kind] = recorded_withholdings.get(kind, Decimal("0")) + Decimal(liability.amount)
+                actual_withholdings_by_run[run_id][kind] = Decimal(liability.amount)
+            else:
+                recorded_liabilities[kind] = recorded_liabilities.get(kind, Decimal("0")) + Decimal(liability.amount)
+                actual_by_run[run_id][kind] = Decimal(liability.amount)
             sources.add(liability.source_id)
         reconciled = all(expected_by_run[run_id] == actual_by_run[run_id]
                          for run_id in selected_ids)
+        withholdings_reconciled = all(
+            expected_withholdings_by_run[run_id] == actual_withholdings_by_run[run_id]
+            for run_id in selected_ids)
         breakdown_complete = bool(selected) and all(
             sum((Decimal(value) for value in run.earnings.values()), Decimal("0")) == Decimal(run.gross)
             and sum((Decimal(value) for value in run.deductions.values()), Decimal("0")) ==
@@ -1827,6 +1839,9 @@ class PayrollRunBook:
             "recorded_liabilities": MappingProxyType({
                 key: _format_money(value) for key, value in sorted(recorded_liabilities.items())}),
             "liabilities_reconciled": reconciled, "source_ids": tuple(sorted(sources)),
+            "recorded_employee_withholdings": MappingProxyType({
+                key: _format_money(value) for key, value in sorted(recorded_withholdings.items())}),
+            "employee_withholdings_reconciled": withholdings_reconciled,
         })
 
     def reverse_liability(self, run_id, kind, reversal_id, source_id):

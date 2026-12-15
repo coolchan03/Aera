@@ -1010,10 +1010,16 @@ class CompanyService:
         try:
             payroll_book.record_payment(
                 run.run_id, run.net, f"payroll-payment:{company_id}:{run.run_id}")
-            liability_records = tuple({
+            employee_withholding_records = tuple({
+                "run_id": run.run_id, "kind": f"employee withholding: {key}",
+                "amount": amount,
+                "source_id": f"payroll-withholding:{company_id}:{run.run_id}:{key}"}
+                for key, amount in sorted(run.deductions.items()) if Decimal(amount) > 0)
+            employer_liability_records = tuple({
                 "run_id": run.run_id, "kind": key, "amount": amount,
                 "source_id": f"payroll-liability:{company_id}:{run.run_id}:{key}"}
                 for key, amount in sorted(run.employer_liabilities.items()))
+            liability_records = employee_withholding_records + employer_liability_records
             if liability_records:
                 payroll_book.record_liability_batch(liability_records)
         except PayrollError as error:

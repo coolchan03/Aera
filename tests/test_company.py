@@ -88,6 +88,9 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(summary["net_pay"], "900.00")
             self.assertEqual(summary["recorded_liabilities"], {"fica": "76.00"})
             self.assertTrue(summary["liabilities_reconciled"])
+            self.assertEqual(summary["recorded_employee_withholdings"],
+                             {"employee withholding: withholding": "100.00"})
+            self.assertTrue(summary["employee_withholdings_reconciled"])
 
     def test_durable_overhead_allocation_posts_exact_company_scoped_journal(self):
         from pathlib import Path
