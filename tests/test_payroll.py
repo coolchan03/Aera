@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 import tempfile
 from aera.payroll import (SQLitePayrollRunStore, SQLiteEmployeeStore,
-                          SQLitePayrollRuleStore, Employee)
+                          SQLitePayrollRuleStore, SQLitePayrollFilingStore, Employee)
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
@@ -844,6 +844,32 @@ class PayrollTests(unittest.TestCase):
                          ("filing-1", "filing-2"))
         self.assertEqual(tuple(item.filing_id for item in book.history("filing-2")),
                          ("filing-1", "filing-2"))
+
+    def test_payroll_filing_history_persists_and_rejects_stale_correction_writer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLitePayrollFilingStore(folder + "/filings.sqlite")
+            book = PayrollFilingBook.open(store, book_id="company-1", create=True)
+            coverage = StatutoryCoverageBook()
+            coverage.register(form="941", jurisdiction="US-Federal", version="2026-Q4",
+                effective_on=date(2026, 10, 1), source_id="coverage-source")
+            book.prepare(filing_id="filing-1", form="941", jurisdiction="US-Federal",
+                period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                rule_id="2026-Q4", supported=True, source_id="original-source",
+                coverage_book=coverage)
+            stale = PayrollFilingBook.open(store, book_id="company-1")
+            book.prepare(filing_id="filing-2", form="941", jurisdiction="US-Federal",
+                period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                rule_id="2026-Q4", supported=True, source_id="correction-source",
+                corrects_filing_id="filing-1", coverage_book=coverage)
+            with self.assertRaisesRegex(PayrollError, "changed"):
+                stale.prepare(filing_id="filing-alt", form="941", jurisdiction="US-Federal",
+                    period_start=date(2026, 10, 1), period_end=date(2026, 12, 31),
+                    rule_id="2026-Q4", supported=True, source_id="stale-source",
+                    corrects_filing_id="filing-1", coverage_book=coverage)
+            reopened = PayrollFilingBook.open(store, book_id="company-1")
+            self.assertEqual(tuple(item.filing_id for item in reopened.history("filing-2")),
+                             ("filing-1", "filing-2"))
+            self.assertEqual(reopened.filings[-1].coverage_source_id, "coverage-source")
 
     def test_payroll_run_corrections_require_existing_same_employee_and_unique_lineage(self):
         book = PayrollRunBook()

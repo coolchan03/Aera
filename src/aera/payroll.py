@@ -123,6 +123,10 @@ class SQLitePayrollRuleStore:
             raise PayrollError("Payroll rules could not be saved.") from error
 
 
+class SQLitePayrollFilingStore(SQLitePayrollRuleStore):
+    """Revision-checked persistence for payroll filing and correction history."""
+
+
 @dataclass(frozen=True)
 class Employee:
     employee_id: str
@@ -1208,14 +1212,85 @@ class StatutoryCoverageBook:
 class PayrollFilingBook:
     _FORMS = {"W-2", "W-3", "W-4", "W-9", "1099", "1096", "940", "941", "944"}
 
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLitePayrollFilingStore):
+            raise PayrollError("Payroll filing history requires a supported durable store.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PayrollError("Payroll filing book ID is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
         self._filings = {}
         self._filing_keys = set()
         self._sources = set()
+        if store is not None:
+            storage_key = "filings:" + self._book_id
+            loaded = store.load(storage_key)
+            if loaded is None:
+                if not create:
+                    raise PayrollError("Payroll filing book was not found.")
+                self._revision = self._save()
+            else:
+                self._revision, payload = loaded
+                try:
+                    if not isinstance(payload, dict) or set(payload) != {"filings"}:
+                        raise ValueError
+                    for row in payload["filings"]:
+                        if not isinstance(row, list) or len(row) != 11:
+                            raise ValueError
+                        values = list(row)
+                        values[3] = date.fromisoformat(values[3])
+                        values[4] = date.fromisoformat(values[4])
+                        filing = PayrollFiling(*values)
+                        self._restore_filing(filing)
+                except (TypeError, ValueError, IndexError, PayrollError) as error:
+                    raise PayrollError("Stored payroll filing history failed semantic validation.") from error
+
+    def _save(self):
+        if self._store is not None:
+            payload = {"filings": [[item.filing_id, item.form, item.jurisdiction,
+                item.period_start.isoformat(), item.period_end.isoformat(), item.rule_id,
+                item.status, item.reason, item.source_id, item.corrects_filing_id,
+                item.coverage_source_id] for item in self._filings.values()]}
+            return self._store.save("filings:" + self._book_id, self._revision, payload)
+        return self._revision
+
+    def _restore_filing(self, filing):
+        identity = (filing.form, filing.jurisdiction,
+                    filing.period_start, filing.period_end)
+        if (not filing.filing_id or filing.filing_id in self._filings or
+                filing.form not in self._FORMS or not filing.jurisdiction or
+                type(filing.period_start) is not date or type(filing.period_end) is not date or
+                filing.period_end < filing.period_start or
+                filing.status not in {"prepared", "unavailable"}):
+            raise ValueError("Filing identity or status is invalid.")
+        if filing.status == "prepared":
+            if (not filing.rule_id or not filing.coverage_source_id or filing.reason is not None):
+                raise ValueError("Prepared filing is missing evidenced rule coverage.")
+        elif (filing.rule_id is not None or filing.coverage_source_id is not None or
+              not filing.reason):
+            raise ValueError("Unavailable filing must retain its reason and omit rule coverage.")
+        if filing.source_id is not None:
+            if filing.source_id in self._sources:
+                raise ValueError("Filing source ID is duplicated.")
+            self._sources.add(filing.source_id)
+        if filing.corrects_filing_id is not None:
+            original = self._filings.get(filing.corrects_filing_id)
+            if original is None or (original.form, original.jurisdiction,
+                    original.period_start, original.period_end) != identity or any(
+                    item.corrects_filing_id == original.filing_id
+                    for item in self._filings.values()):
+                raise ValueError("Filing correction lineage is invalid.")
+        elif identity in self._filing_keys:
+            raise ValueError("Duplicate original filing period.")
+        self._filings[filing.filing_id] = filing
+        self._filing_keys.add(identity)
 
     @property
     def filings(self):
         return tuple(self._filings[key] for key in sorted(self._filings))
+
+    @classmethod
+    def open(cls, store, book_id="default", *, create=False):
+        return cls(store=store, book_id=book_id, create=create)
 
     def history(self, filing_id):
         if not isinstance(filing_id, str) or not filing_id.strip():
@@ -1302,6 +1377,15 @@ class PayrollFilingBook:
         self._filing_keys.add(filing_identity)
         if source_key is not None:
             self._sources.add(source_key)
+        try:
+            self._revision = self._save()
+        except Exception:
+            del self._filings[filing.filing_id]
+            if corrects_filing_id is None:
+                self._filing_keys.discard(filing_identity)
+            if source_key is not None:
+                self._sources.discard(source_key)
+            raise
         return filing
 
 
