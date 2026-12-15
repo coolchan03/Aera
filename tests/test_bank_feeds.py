@@ -221,6 +221,20 @@ class BankFeedTests(unittest.TestCase):
         self.assertEqual(pending[0]["status"], "needs_review")
         self.assertEqual(pending[0]["source_transaction"]["payee"], "Office Supply Co")
         self.assertIsNone(pending[0]["vendor_id"])
+        from aera.rules import rule_from_dict
+        rule = rule_from_dict({
+            "rule_id": "office", "name": "Office purchases", "priority": 1,
+            "conditions": [{"field": "description", "operator": "contains", "value": "office"},
+                           {"field": "direction", "operator": "equals", "value": "out"}],
+            "actions": {"vendor": "Office Supply Co", "category_account_id": "expense-1"}})
+        queue = dict(provider="simplefin", account_id="bank-1", sync_id="sync-1")
+        suggestion = book.review_queue(**queue, rules=(rule,))[0]
+        self.assertEqual(suggestion["matched_rule_ids"], ("office",))
+        self.assertEqual(suggestion["proposal"], {"vendor": "Office Supply Co",
+                                                  "category_account_id": "expense-1"})
+        self.assertEqual(suggestion["status"], "needs_review")
+        self.assertIsNone(suggestion["ledger_account_id"])
+        self.assertEqual(book.review_queue(**queue), pending)
         reviewed = book.review_transaction(
             provider="simplefin", account_id="bank-1",
             sync_id="sync-1", transaction_id="tx-1", vendor_id="vendor-1",
@@ -229,6 +243,14 @@ class BankFeedTests(unittest.TestCase):
 
         self.assertEqual(reviewed["status"], "reviewed")
         self.assertEqual(reviewed["source_transaction"]["amount"], "-42.5")
+        self.assertEqual(book.review_queue(**queue, rules=(rule,)), (reviewed,))
+        book.sync(provider="simplefin", account_id="bank-1", consent_id="consent-1",
+                  sync_id="missing-details", transactions=({"id": "tx-blank", "amount": "-1"},))
+        manual = book.review_queue(provider="simplefin", account_id="bank-1",
+                                   sync_id="missing-details", rules=(rule,))[0]
+        self.assertEqual(manual["status"], "needs_review")
+        self.assertNotIn("proposal", manual)
+        self.assertIn("Review manually", manual["rule_explanation"])
         self.assertEqual(reviewed["category_id"], "office-supplies")
         self.assertEqual(reviewed["ledger_account_id"], "expense-1")
         self.assertEqual(reviewed["posting_status"], "not_posted")

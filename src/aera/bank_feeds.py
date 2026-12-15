@@ -834,7 +834,8 @@ class BankFeedBook:
         self._syncs[key] = record
         return record
 
-    def review_queue(self, *, provider, account_id, sync_id, permissions=None, company_id=None):
+    def review_queue(self, *, provider, account_id, sync_id, permissions=None, company_id=None,
+                     rules=()):
         """List immutable bank rows with user classification kept separate from bank data."""
         if permissions is not None:
             permissions.authorize("view_bank_feed", company_id=company_id)
@@ -845,6 +846,7 @@ class BankFeedBook:
         sync = self._syncs.get(key)
         if sync is None:
             raise BankFeedError("Sync was not found.")
+        rules = tuple(rules)
         rows = []
         for transaction in sync.transactions:
             transaction_id = transaction["id"]
@@ -861,7 +863,26 @@ class BankFeedBook:
                     reused["sync_id"] = sync.sync_id
                     rows.append(_freeze(reused))
             else:
+                suggestions = {}
+                if rules:
+                    from .rules import apply_rules, bank_line_from_dict
+                    try:
+                        line = bank_line_from_dict({
+                            "line_id": transaction_id, "account_id": sync.account_id,
+                            "description": transaction.get("description") or transaction.get("payee"),
+                            "vendor": transaction.get("payee") or "",
+                            "memo": transaction.get("memo") or "",
+                            "on": transaction.get("date"), "amount": transaction.get("amount"),
+                        })
+                    except ValueError:
+                        suggestions["rule_explanation"] = "Incomplete bank data. Review manually."
+                    else:
+                        result = apply_rules(rules, line)
+                        suggestions.update(proposal=result.proposal,
+                                           matched_rule_ids=result.matched_rule_ids,
+                                           rule_explanation=result.explanation)
                 rows.append(_freeze({
+                    **suggestions,
                     "provider": sync.provider, "account_id": sync.account_id,
                     "sync_id": sync.sync_id, "transaction_id": transaction_id,
                     "source_hash": source_digest, "source_transaction": transaction,
