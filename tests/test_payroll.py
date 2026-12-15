@@ -188,7 +188,9 @@ class PayrollTests(unittest.TestCase):
             book.record("run-1", "employee-1", "100.00", "70.00", "rule-1",
                         source_id="run-source", pay_date=date(2026, 12, 1),
                         earnings={"regular": "100.00"}, deductions={"withholding": "30.00"},
-                        employer_liabilities={"fica": "7.65"})
+                        employer_liabilities={"fica": "7.65"},
+                        jurisdictional_wages={"US-CA": {"taxable_wages": "80.00",
+                                                          "source_ids": ("state-wage-source",)}})
             book.approve("run-1", "controller")
             book.record_payment("run-1", "70.00", "payment-source")
             book.record_liability("run-1", "fica", "7.65", "liability-source")
@@ -197,6 +199,8 @@ class PayrollTests(unittest.TestCase):
                                    "liability-reversal-source")
             reopened = PayrollRunBook.open(store)
             self.assertEqual(reopened.runs[0].status, "approved")
+            self.assertEqual(reopened.runs[0].jurisdictional_wages["US-CA"], {
+                "taxable_wages": "80.00", "source_ids": ("state-wage-source",)})
             self.assertEqual([r.status for r in reopened.history("run-1")], ["draft", "approved"])
             self.assertEqual(reopened.payments[0].amount, "70.00")
             self.assertEqual(reopened.liabilities[0].amount, "7.65")
@@ -225,6 +229,8 @@ class PayrollTests(unittest.TestCase):
             "source_coverage_complete": True, "breakdown_complete": True,
             "liabilities_reconciled": True, "gross_wages": "12000.00",
             "employee_withholdings": {"state_ca": "510.00"},
+            "jurisdictional_wages": {"US-CA": {"taxable_wages": "10000.00",
+                                                  "source_ids": ("payroll-run-1", "ca-withholding-ledger")}},
             "source_ids": ("payroll-run-1", "ca-procedure", "ca-withholding-ledger"),
         }
         report = prepare_withholding_period_report(
@@ -251,6 +257,8 @@ class PayrollTests(unittest.TestCase):
             "source_coverage_complete": True, "breakdown_complete": True,
             "liabilities_reconciled": True, "gross_wages": "12000.00",
             "employee_withholdings": {"state_ca": "510.00"},
+            "jurisdictional_wages": {"US-CA": {"taxable_wages": "10000.00",
+                                                  "source_ids": ("payroll-run-1", "ca-withholding-ledger")}},
             "source_ids": ("payroll-run-1", "ca-procedure", "ca-withholding-ledger"),
         }
         ca = {"jurisdiction": "US-CA", "withholding_label": "state_ca",
@@ -280,6 +288,8 @@ class PayrollTests(unittest.TestCase):
             "source_coverage_complete": True, "breakdown_complete": True,
             "liabilities_reconciled": True, "gross_wages": "1000.00",
             "employee_withholdings": {"state_ca": "10.00"},
+            "jurisdictional_wages": {"US-CA": {"taxable_wages": "1000.00",
+                                                  "source_ids": ("payroll-run",)}},
             "source_ids": ("payroll-run", "ca-v1", "ca-v2"),
         }
         row = {"jurisdiction": "US-CA", "withholding_label": "state_ca",
@@ -299,6 +309,8 @@ class PayrollTests(unittest.TestCase):
             "liabilities_reconciled": True,
             "calculated_employer_liabilities": {"ca_sui": "340.00"},
             "recorded_liabilities": {"ca_sui": "340.00"},
+            "jurisdictional_wages": {"US-CA": {"taxable_wages": "10000.00",
+                                                  "source_ids": ("state-wage-export",)}},
             "source_ids": ("payroll-run", "ca-sui-payment"),
         }
         report = prepare_unemployment_period_report(
@@ -321,6 +333,8 @@ class PayrollTests(unittest.TestCase):
                    "liabilities_reconciled": True,
                    "calculated_employer_liabilities": {"ca_sui": "340.00"},
                    "recorded_liabilities": {"ca_sui": "340.00"},
+                   "jurisdictional_wages": {"US-CA": {"taxable_wages": "10000.00",
+                                                         "source_ids": ("wage-source",)}},
                    "source_ids": ("payroll-run",)}
         jurisdiction = {"jurisdiction": "US-CA", "liability_label": "ca_sui",
                         "taxable_wages": "10000.00", "source_ids": ("wage-source",)}
@@ -347,6 +361,8 @@ class PayrollTests(unittest.TestCase):
                    "liabilities_reconciled": True,
                    "calculated_employer_liabilities": {"ca_sui": "360.00"},
                    "recorded_liabilities": {"ca_sui": "360.00"},
+                   "jurisdictional_wages": {"US-CA": {"taxable_wages": "10000.00",
+                                                         "source_ids": ("state-wage-source",)}},
                    "source_ids": ("payroll-run", "ca-rate-v1", "ca-rate-v2")}
         with self.assertRaisesRegex(PayrollError, "changed during"):
             prepare_unemployment_period_report(summary, rules, jurisdictions=({
@@ -533,6 +549,73 @@ class PayrollTests(unittest.TestCase):
                                                    "payroll-source"))
         self.assertEqual(run.pay_date, date(2026, 12, 15))
 
+    def test_period_summary_aggregates_source_backed_jurisdiction_wages_from_run_records(self):
+        book = PayrollCalculator().runs()
+        first = book.record(
+            "run-ca-1", "employee-1", "1000.00", "900.00", "rules-2026",
+            source_id="payroll-1", pay_date=date(2026, 10, 15),
+            earnings={"regular": "1000.00"}, deductions={"state_ca": "100.00"},
+            employer_liabilities={}, jurisdictional_wages={"US-CA": {
+                "taxable_wages": "800.00", "source_ids": ("wage-ca-1",)}})
+        book.approve(first.run_id, "approver")
+        second = book.record(
+            "run-ca-2", "employee-2", "500.00", "450.00", "rules-2026",
+            source_id="payroll-2", pay_date=date(2026, 11, 15),
+            earnings={"regular": "500.00"}, deductions={"state_ca": "50.00"},
+            employer_liabilities={}, jurisdictional_wages={"US-CA": {
+                "taxable_wages": "400.00", "source_ids": ("wage-ca-2",)}})
+        book.approve(second.run_id, "approver")
+        report = book.statutory_summary(date(2026, 10, 1), date(2026, 12, 31))
+        self.assertEqual(report["jurisdictional_wages"]["US-CA"], {
+            "taxable_wages": "1200.00", "source_ids": ("wage-ca-1", "wage-ca-2")})
+        with self.assertRaisesRegex(PayrollError, "already recorded"):
+            book.record("run-ca-3", "employee-3", "100.00", "90.00", "rules-2026",
+                        source_id="payroll-3", pay_date=date(2026, 11, 20),
+                        earnings={"regular": "100.00"}, deductions={"state_ca": "10.00"},
+                        employer_liabilities={}, jurisdictional_wages={"US-CA": {
+                            "taxable_wages": "80.00", "source_ids": ("wage-ca-1",)}})
+
+    def test_withholding_report_rejects_taxable_wage_amount_not_matching_run_bases(self):
+        rules = PayrollTaxRuleBook()
+        rules.register(kind="withholding", jurisdiction="US-CA", version="2026",
+                       rate_percent="0", effective_on=date(2026, 1, 1),
+                       source_id="ca-procedure")
+        summary = {
+            "period_start": "2026-10-01", "period_end": "2026-12-31",
+            "source_coverage_complete": True, "breakdown_complete": True,
+            "liabilities_reconciled": True, "gross_wages": "1000.00",
+            "employee_withholdings": {"state_ca": "10.00"},
+            "jurisdictional_wages": {"US-CA": {"taxable_wages": "800.00",
+                                                  "source_ids": ("run-1", "wage-register")}},
+            "source_ids": ("run-1", "wage-register", "ca-procedure"),
+        }
+        with self.assertRaisesRegex(PayrollError, "do not match payroll run records"):
+            prepare_withholding_period_report(summary, rules, jurisdictions=({
+                "jurisdiction": "US-CA", "withholding_label": "state_ca",
+                "taxable_wages": "900.00", "withheld_amount": "10.00",
+                "source_ids": ("run-1", "wage-register")},))
+
+    def test_payroll_correction_summary_uses_corrected_wage_basis(self):
+        book = PayrollRunBook()
+        original = book.record(
+            "run-old", "employee-1", "100.00", "80.00", "rule-1",
+            source_id="payroll-old", pay_date=date(2026, 4, 15),
+            earnings={"regular": "100.00"}, deductions={"federal": "20.00"},
+            employer_liabilities={}, jurisdictional_wages={"US-CA": {
+                "taxable_wages": "100.00", "source_ids": ("wage-old",)}})
+        book.approve(original.run_id, "approver")
+        book.record_payment(original.run_id, "80.00", "payment-old")
+        book.reverse_payment(original.run_id, "payment-old-reversal", "reversal-source")
+        corrected = book.correct(
+            original.run_id, "run-new", "110.00", "90.00", "rule-1",
+            earnings={"regular": "110.00"}, deductions={"federal": "20.00"},
+            employer_liabilities={}, jurisdictional_wages={"US-CA": {
+                "taxable_wages": "90.00", "source_ids": ("wage-new",)}})
+        book.approve(corrected.run_id, "approver")
+        report = book.statutory_summary(date(2026, 4, 1), date(2026, 4, 30))
+        self.assertEqual(report["jurisdictional_wages"]["US-CA"], {
+            "taxable_wages": "90.00", "source_ids": ("wage-new",)})
+
     def test_payroll_period_summary_flags_undated_and_unrecorded_liabilities(self):
         book = PayrollRunBook()
         book.record("undated", "employee-1", "100.00", "80.00", "legacy-rule")
@@ -589,6 +672,29 @@ class PayrollTests(unittest.TestCase):
         self.assertTrue(report["source_coverage_complete"])
         self.assertIn("payment-reversal-source", report["source_ids"])
         self.assertIn("liability-reversal-source", report["source_ids"])
+
+    def test_changed_correction_requires_fresh_jurisdictional_wage_evidence(self):
+        book = PayrollRunBook()
+        original = book.record(
+            "run-1", "employee-1", "100.00", "80.00", "rule-1",
+            source_id="payroll-1", pay_date=date(2026, 1, 15),
+            earnings={"regular": "100.00"}, deductions={"federal": "20.00"},
+            employer_liabilities={}, jurisdictional_wages={"US-CA": {
+                "taxable_wages": "80.00", "source_ids": ("wage-source-1",)}})
+        book.approve(original.run_id, "approver")
+        book.record_payment("run-1", "80.00", "payment-1")
+        book.reverse_payment("run-1", "payment-reversal", "payment-reversal-source")
+        with self.assertRaisesRegex(PayrollError, "fresh jurisdictional wage bases"):
+            book.correct("run-1", "run-2", "110.00", "90.00", "rule-1",
+                         earnings={"regular": "110.00"}, deductions={"federal": "20.00"},
+                         employer_liabilities={})
+        corrected = book.correct(
+            "run-1", "run-2", "110.00", "90.00", "rule-1",
+            earnings={"regular": "110.00"}, deductions={"federal": "20.00"},
+            employer_liabilities={}, jurisdictional_wages={"US-CA": {
+                "taxable_wages": "90.00", "source_ids": ("wage-source-2",)}})
+        self.assertEqual(corrected.jurisdictional_wages["US-CA"], {
+            "taxable_wages": "90.00", "source_ids": ("wage-source-2",)})
 
     def test_payroll_check_issue_and_payment_are_one_reviewed_operation(self):
         runs, checks = PayrollRunBook(), CheckBook()

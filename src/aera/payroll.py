@@ -1125,6 +1125,7 @@ class PayrollRun:
     earnings: MappingProxyType = MappingProxyType({})
     deductions: MappingProxyType = MappingProxyType({})
     employer_liabilities: MappingProxyType = MappingProxyType({})
+    jurisdictional_wages: MappingProxyType = MappingProxyType({})
 
 
 @dataclass(frozen=True)
@@ -1425,12 +1426,18 @@ class PayrollRunBook:
             "runs": {key: [run.run_id, run.employee_id, run.gross, run.net, run.rule_id,
                 run.corrects_run_id, run.source_id, run.status, run.approved_by,
                 list(run.tax_source_ids), run.pay_date.isoformat() if run.pay_date else None,
-                dict(run.earnings), dict(run.deductions), dict(run.employer_liabilities)]
+                dict(run.earnings), dict(run.deductions), dict(run.employer_liabilities),
+                {jurisdiction: {"taxable_wages": value["taxable_wages"],
+                                "source_ids": list(value["source_ids"])}
+                 for jurisdiction, value in run.jurisdictional_wages.items()}]
                 for key, run in self._runs.items()},
             "history": {key: [[run.run_id, run.employee_id, run.gross, run.net, run.rule_id,
                 run.corrects_run_id, run.source_id, run.status, run.approved_by,
                 list(run.tax_source_ids), run.pay_date.isoformat() if run.pay_date else None,
-                dict(run.earnings), dict(run.deductions), dict(run.employer_liabilities)]
+                dict(run.earnings), dict(run.deductions), dict(run.employer_liabilities),
+                {jurisdiction: {"taxable_wages": value["taxable_wages"],
+                                "source_ids": list(value["source_ids"])}
+                 for jurisdiction, value in run.jurisdictional_wages.items()}]
                 for run in values] for key, values in self._history.items()},
             "payments": {key: [value.run_id, value.amount, value.source_id]
                          for key, value in self._payments.items()},
@@ -1449,9 +1456,30 @@ class PayrollRunBook:
     @staticmethod
     def _run_from(values):
         values = list(values)
+        if len(values) == 14:
+            values.append({})
+        if len(values) != 15 or not isinstance(values[14], dict):
+            raise ValueError
         values[9] = tuple(values[9])
         values[10] = date.fromisoformat(values[10]) if values[10] else None
         values[11:14] = [MappingProxyType(dict(item)) for item in values[11:14]]
+        jurisdictional_wages = {}
+        for jurisdiction, record in values[14].items():
+            if (not isinstance(jurisdiction, str) or not jurisdiction.strip() or
+                    not isinstance(record, dict) or set(record) != {"taxable_wages", "source_ids"} or
+                    not isinstance(record["source_ids"], list)):
+                raise ValueError
+            amount = _money(record["taxable_wages"], "Jurisdiction taxable wages")
+            source_ids = tuple(record["source_ids"])
+            if (amount > Decimal(values[2]) or not source_ids or
+                    len(source_ids) != len(set(source_ids)) or
+                    source_ids != tuple(sorted(source_ids)) or
+                    jurisdiction != jurisdiction.strip() or
+                    any(not isinstance(source, str) or not source.strip() for source in source_ids)):
+                raise ValueError
+            jurisdictional_wages[jurisdiction] = MappingProxyType({
+                "taxable_wages": _format(amount), "source_ids": tuple(source_ids)})
+        values[14] = MappingProxyType(jurisdictional_wages)
         return PayrollRun(*values)
 
     def _restore(self, payload):
@@ -1489,9 +1517,13 @@ class PayrollRunBook:
             sources, source_ids = set(payload["sources"]), set(payload["source_ids"])
             payment_sources, liability_sources = (set(payload["payment_sources"]),
                                                     set(payload["liability_sources"]))
+            wage_sources = [source for run in runs.values()
+                            for entry in run.jurisdictional_wages.values()
+                            for source in entry["source_ids"]]
             if (payment_sources != {p.source_id for p in payments.values()} or
                     liability_sources != {item.source_id for item in liabilities.values()} or
-                    not (payment_sources | liability_sources | sources) <= source_ids):
+                    len(wage_sources) != len(set(wage_sources)) or
+                    not (payment_sources | liability_sources | sources | set(wage_sources)) <= source_ids):
                 raise ValueError
             self._runs, self._history, self._payments, self._liabilities = runs, history, payments, liabilities
             self._payment_reversals, self._liability_reversals = payment_reversals, liability_reversals
@@ -1510,7 +1542,14 @@ class PayrollRunBook:
 
     def _save(self):
         if self._store is not None:
-            self._revision = self._store.save(self._book_id, self._revision, self._payload())
+            try:
+                self._revision = self._store.save(self._book_id, self._revision, self._payload())
+            except Exception:
+                loaded = self._store.load(self._book_id)
+                if loaded is not None:
+                    self._revision, payload = loaded
+                    self._restore(payload)
+                raise
 
     @classmethod
     def open(cls, store, book_id="default", *, create=False):
@@ -1645,7 +1684,7 @@ class PayrollRunBook:
 
     def record(self, run_id, employee_id, gross, net, rule_id, corrects_run_id=None,
                source_id=None, tax_source_ids=(), *, pay_date=None, earnings=None,
-               deductions=None, employer_liabilities=None):
+               deductions=None, employer_liabilities=None, jurisdictional_wages=None):
         if not all(isinstance(value, str) and value.strip() for value in (run_id, employee_id, rule_id)):
             raise PayrollError("Payroll run identifiers and rule ID are required.")
         run_key, employee_key, rule_key = run_id.strip(), employee_id.strip(), rule_id.strip()
@@ -1660,6 +1699,30 @@ class PayrollRunBook:
                 not isinstance(value, str) or not value.strip() for value in tax_source_ids):
             raise PayrollError("Payroll tax source IDs must be nonempty strings.")
         tax_sources = tuple(dict.fromkeys(value.strip() for value in tax_source_ids))
+        if jurisdictional_wages is None:
+            jurisdictional_wages = {}
+        if not isinstance(jurisdictional_wages, Mapping):
+            raise PayrollError("Jurisdictional wage bases must be supplied as a mapping.")
+        normalized_jurisdictional_wages = {}
+        for jurisdiction, values in jurisdictional_wages.items():
+            if (not isinstance(jurisdiction, str) or not jurisdiction.strip() or
+                    not isinstance(values, Mapping) or set(values) != {"taxable_wages", "source_ids"}):
+                raise PayrollError("Each jurisdictional wage base needs taxable wages and source IDs.")
+            jurisdiction_key = jurisdiction.strip()
+            if jurisdiction_key in normalized_jurisdictional_wages:
+                raise PayrollError("Jurisdictional wage names collide after normalization.")
+            taxable = _money(values["taxable_wages"], f"{jurisdiction_key} taxable wages")
+            sources = values["source_ids"]
+            if (taxable > _money(gross, "Gross pay") or taxable.quantize(Decimal("0.01")) != taxable or
+                    not isinstance(sources, (tuple, list)) or not sources or
+                    any(not isinstance(value, str) or not value.strip() for value in sources)):
+                raise PayrollError("Jurisdictional wage bases require cent amounts and wage source IDs.")
+            normalized_sources = tuple(sorted(set(value.strip() for value in sources)))
+            if len(normalized_sources) != len(sources):
+                raise PayrollError("Jurisdictional wage source IDs collide after normalization.")
+            normalized_jurisdictional_wages[jurisdiction_key] = MappingProxyType({
+                "taxable_wages": _format(taxable),
+                "source_ids": normalized_sources})
         if pay_date is not None and type(pay_date) is not date:
             raise PayrollError("Payroll run pay date must be a calendar date.")
         breakdowns = []
@@ -1703,13 +1766,31 @@ class PayrollRunBook:
                          correction_key, source_key, "draft", None, tax_sources, pay_date,
                          MappingProxyType({key: _format(value) for key, value in (earnings_values or {}).items()}),
                          MappingProxyType({key: _format(value) for key, value in (deduction_values or {}).items()}),
-                         MappingProxyType({key: _format(value) for key, value in (liability_values or {}).items()}))
-        self._runs[run.run_id] = run
-        self._history[run.run_id] = (run,)
+                         MappingProxyType({key: _format(value) for key, value in (liability_values or {}).items()}),
+                         MappingProxyType(normalized_jurisdictional_wages))
+        wage_source_ids = {source for value in normalized_jurisdictional_wages.values()
+                           for source in value["source_ids"]}
+        if wage_source_ids & self._source_ids or (source_key is not None and
+                                                  source_key in self._source_ids | wage_source_ids):
+            raise PayrollError("Jurisdictional wage source ID was already recorded.")
         if source_key is not None:
             self._sources.add(source_key)
             self._source_ids.add(source_key)
-        self._save()
+        self._source_ids.update(wage_source_ids)
+        self._sources.update(wage_source_ids)
+        self._runs[run.run_id] = run
+        self._history[run.run_id] = (run,)
+        try:
+            self._save()
+        except Exception:
+            if source_key is not None:
+                self._sources.discard(source_key)
+                self._source_ids.discard(source_key)
+            self._source_ids.difference_update(wage_source_ids)
+            self._sources.difference_update(wage_source_ids)
+            self._runs.pop(run.run_id, None)
+            self._history.pop(run.run_id, None)
+            raise
         return run
 
     def get(self, run_id):
@@ -1733,10 +1814,16 @@ class PayrollRunBook:
         approved = PayrollRun(run.run_id, run.employee_id, run.gross, run.net,
                               run.rule_id, run.corrects_run_id, run.source_id,
                               "approved", approver_id.strip(), run.tax_source_ids,
-                              run.pay_date, run.earnings, run.deductions, run.employer_liabilities)
+                              run.pay_date, run.earnings, run.deductions, run.employer_liabilities,
+                              run.jurisdictional_wages)
         self._runs[run.run_id] = approved
         self._history[run.run_id] = self._history[run.run_id] + (approved,)
-        self._save()
+        try:
+            self._save()
+        except Exception:
+            self._runs[run.run_id] = run
+            self._history[run.run_id] = self._history[run.run_id][:-1]
+            raise
         return approved
 
     def record_payment(self, run_id, amount, source_id):
@@ -1953,6 +2040,7 @@ class PayrollRunBook:
         expected_by_run, expected_withholdings_by_run = {}, {}
         sources = set()
         gross, net = Decimal("0"), Decimal("0")
+        jurisdictional_wages = {}
         for run in selected:
             gross += Decimal(run.gross)
             net += Decimal(run.net)
@@ -1968,6 +2056,12 @@ class PayrollRunBook:
             if run.source_id:
                 sources.add(run.source_id)
             sources.update(run.tax_source_ids)
+            for jurisdiction, record in run.jurisdictional_wages.items():
+                entry = jurisdictional_wages.setdefault(jurisdiction, {
+                    "taxable_wages": Decimal("0"), "source_ids": set()})
+                entry["taxable_wages"] += Decimal(record["taxable_wages"])
+                entry["source_ids"].update(record["source_ids"])
+                sources.update(record["source_ids"])
             if run.corrects_run_id is not None:
                 original = self._runs[run.corrects_run_id]
                 if original.source_id:
@@ -2020,6 +2114,10 @@ class PayrollRunBook:
             "recorded_employee_withholdings": MappingProxyType({
                 key: _format_money(value) for key, value in sorted(recorded_withholdings.items())}),
             "employee_withholdings_reconciled": withholdings_reconciled,
+            "jurisdictional_wages": MappingProxyType({key: MappingProxyType({
+                "taxable_wages": _format_money(value["taxable_wages"]),
+                "source_ids": tuple(sorted(value["source_ids"]))})
+                for key, value in sorted(jurisdictional_wages.items())}),
         })
 
     def reverse_liability(self, run_id, kind, reversal_id, source_id):
@@ -2065,7 +2163,8 @@ class PayrollRunBook:
         return tuple(run for run in self.runs if run.corrects_run_id == original.run_id)
 
     def correct(self, original_run_id, run_id, gross, net, rule_id, *, tax_source_ids=None,
-                pay_date=None, earnings=None, deductions=None, employer_liabilities=None):
+                pay_date=None, earnings=None, deductions=None, employer_liabilities=None,
+                jurisdictional_wages=None):
         original = self.get(original_run_id)
         if tax_source_ids is None:
             if rule_id.strip() != original.rule_id:
@@ -2083,17 +2182,25 @@ class PayrollRunBook:
             deductions = dict(original.deductions) if deductions is None else deductions
             employer_liabilities = (dict(original.employer_liabilities)
                                     if employer_liabilities is None else employer_liabilities)
+        if jurisdictional_wages is None and not amount_changed:
+            jurisdictional_wages = {key: {"taxable_wages": value["taxable_wages"],
+                                          "source_ids": value["source_ids"]}
+                                    for key, value in original.jurisdictional_wages.items()}
+        if jurisdictional_wages is None and original.jurisdictional_wages:
+            raise PayrollError("Changed payroll corrections require fresh jurisdictional wage bases and sources.")
         return self.record(run_id, original.employee_id, gross, net, rule_id,
                            original_run_id, tax_source_ids=tax_source_ids, pay_date=pay_date,
                            earnings=earnings, deductions=deductions,
-                           employer_liabilities=employer_liabilities)
+                           employer_liabilities=employer_liabilities,
+                           jurisdictional_wages=jurisdictional_wages)
 
 
 class PayrollCalculator:
     def runs(self):
         return PayrollRunBook()
 
-    def record_calculation(self, run_book, run_id, result, *, source_id=None):
+    def record_calculation(self, run_book, run_id, result, *, source_id=None,
+                           jurisdictional_wages=None):
         if not isinstance(run_book, PayrollRunBook) or not isinstance(result, PayrollResult):
             raise PayrollError("A payroll run book and payroll result are required.")
         return run_book.record(run_id, result.employee_id, result.gross, result.net,
@@ -2101,7 +2208,8 @@ class PayrollCalculator:
                                tax_source_ids=tuple(result.tax_source_ids.values()),
                                pay_date=result.pay_date, earnings=dict(result.earnings),
                                deductions=dict(result.deductions),
-                               employer_liabilities=dict(result.employer_liabilities))
+                               employer_liabilities=dict(result.employer_liabilities),
+                               jurisdictional_wages=jurisdictional_wages)
 
     def calculate_with_tax_rules(self, *, employee_id, pay_date, gross, rule_id,
                                  tax_rules, withholding=(), employer=(), earnings=None):
@@ -2347,6 +2455,16 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
     if not isinstance(calculated, Mapping) or not isinstance(recorded, Mapping):
         raise PayrollError("Payroll summary must include calculated and recorded liabilities.")
     rows, seen_jurisdictions, seen_labels = [], set(), set()
+    actual_wage_bases = period_summary.get("jurisdictional_wages")
+    if not isinstance(actual_wage_bases, Mapping) or not actual_wage_bases:
+        raise PayrollError("Payroll summary must include source-backed jurisdictional wage bases.")
+    requested_jurisdictions = [values.get("jurisdiction") for values in jurisdictions
+                               if isinstance(values, Mapping)]
+    if (len(requested_jurisdictions) != len(jurisdictions) or
+            any(not isinstance(value, str) or not value.strip() for value in requested_jurisdictions) or
+            len(set(requested_jurisdictions)) != len(requested_jurisdictions) or
+            set(actual_wage_bases) != set(requested_jurisdictions)):
+        raise PayrollError("Unemployment report must include every payroll jurisdictional wage base exactly once.")
     for values in jurisdictions:
         if not isinstance(values, Mapping) or set(values) != {
                 "jurisdiction", "liability_label", "taxable_wages", "source_ids"}:
@@ -2361,9 +2479,17 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
         if not isinstance(sources, (tuple, list)) or not sources or any(
                 not isinstance(source, str) or not source.strip() for source in sources):
             raise PayrollError("Jurisdiction taxable wages require source IDs.")
+        source_ids = tuple(sorted({source.strip() for source in sources}))
+        if not set(source_ids).issubset(set(actual_wage_bases[jurisdiction].get("source_ids", ()))):
+            raise PayrollError(f"Unemployment wage sources do not match payroll runs for {jurisdiction}.")
         base = _money(values["taxable_wages"], "Jurisdiction taxable wages")
         if base.quantize(Decimal("0.01")) != base:
             raise PayrollError("Jurisdiction taxable wages must use cent precision.")
+        actual = actual_wage_bases.get(jurisdiction)
+        if (not isinstance(actual, Mapping) or
+                _money(actual.get("taxable_wages"), "Recorded jurisdictional wages") != base or
+                not set(source_ids).issubset(set(actual.get("source_ids", ())))):
+            raise PayrollError(f"Unemployment taxable wages do not match payroll run records for {jurisdiction}.")
         active_rules = [rule for rule in tax_rules.rules
                         if rule.kind == "unemployment" and
                         rule.jurisdiction == jurisdiction and
@@ -2442,6 +2568,9 @@ def prepare_withholding_period_report(period_summary, tax_rules, *, jurisdiction
     payroll_withholdings = period_summary.get("employee_withholdings")
     if not isinstance(payroll_withholdings, Mapping):
         raise PayrollError("Payroll summary must include employee withholding totals.")
+    actual_wage_bases = period_summary.get("jurisdictional_wages")
+    if not isinstance(actual_wage_bases, Mapping) or not actual_wage_bases:
+        raise PayrollError("Payroll summary must include source-backed jurisdictional wage bases.")
     gross = _money(period_summary.get("gross_wages"), "Payroll gross wages")
     summary_sources = period_summary.get("source_ids", ())
     if not isinstance(summary_sources, (tuple, list)) or not summary_sources or any(
@@ -2459,6 +2588,12 @@ def prepare_withholding_period_report(period_summary, tax_rules, *, jurisdiction
 
     rows, seen_jurisdictions, seen_labels, all_sources = [], set(), set(), set(source_set)
     total = Decimal("0")
+    requested_jurisdictions = [values.get("jurisdiction") for values in jurisdictions
+                               if isinstance(values, Mapping)]
+    if (len(requested_jurisdictions) != len(jurisdictions) or
+            len(set(requested_jurisdictions)) != len(requested_jurisdictions) or
+            set(actual_wage_bases) != set(requested_jurisdictions)):
+        raise PayrollError("Withholding report must include every payroll jurisdictional wage base exactly once.")
     for values in jurisdictions:
         if not isinstance(values, Mapping) or set(values) != {
                 "jurisdiction", "withholding_label", "taxable_wages", "withheld_amount", "source_ids"}:
@@ -2482,6 +2617,11 @@ def prepare_withholding_period_report(period_summary, tax_rules, *, jurisdiction
             raise PayrollError("Jurisdiction wages and withholding must use cent precision.")
         if base > gross:
             raise PayrollError("Jurisdiction taxable wages cannot exceed total payroll gross wages.")
+        actual = actual_wage_bases.get(jurisdiction)
+        if (not isinstance(actual, Mapping) or
+                _money(actual.get("taxable_wages"), "Recorded jurisdictional wages") != base or
+                not set(source_ids).issubset(set(actual.get("source_ids", ())))):
+            raise PayrollError(f"Withholding taxable wages do not match payroll run records for {jurisdiction}.")
         if label not in payroll_withholdings:
             raise PayrollError(f"Payroll summary is missing withholding category {label}.")
         recorded = _money(payroll_withholdings[label], f"Payroll withholding {label}")
