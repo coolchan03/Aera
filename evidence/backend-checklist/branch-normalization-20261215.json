@@ -1,0 +1,264 @@
+{
+  "captured_at_utc": "2026-12-15T15:55:07Z",
+  "canonical_branch": "codex/aera-consolidation",
+  "canonical_head": "6c7b1dea607d9be9162b259d9fa7ef5ea88040c5",
+  "branches": [
+    {
+      "name": "agent/aera-openclaw",
+      "head": "e6f465bce163c33fb9cab7cc7502d27e658a6286"
+    },
+    {
+      "name": "agent/aera-reporting-backend",
+      "head": "565836b3c0043049e037378f5473c94edecf9fd6"
+    },
+    {
+      "name": "agent/aera-setup-backend",
+      "head": "c68d19f4b217060f2c03f7bf46abb8ce83fb2dcd"
+    },
+    {
+      "name": "codex/aera-accounting-backend",
+      "head": "2fc201c225943c70eb28cc1e736424dd312dc268"
+    },
+    {
+      "name": "codex/aera-consolidation",
+      "head": "6c7b1dea607d9be9162b259d9fa7ef5ea88040c5"
+    },
+    {
+      "name": "codex/aera-normalized-lanes",
+      "head": "c525119402f677a3cbf06d9afa015c282f1c6ec6"
+    },
+    {
+      "name": "codex/agent-4-ui-integrations-qa",
+      "head": "98cb4cec4a713980c8e12fa27203adb55ef87ded"
+    },
+    {
+      "name": "codex/agent1-core-engine",
+      "head": "98cb4cec4a713980c8e12fa27203adb55ef87ded"
+    },
+    {
+      "name": "codex/agent3-management",
+      "head": "98cb4cec4a713980c8e12fa27203adb55ef87ded"
+    },
+    {
+      "name": "codex/backend-checklist",
+      "head": "7e87b23b8a9fbfa3132c5503c636ffbf97e1e579"
+    },
+    {
+      "name": "codex/backend-native-baseline",
+      "head": "3b02a20f7385c97190f5326854f74ede612ad08b"
+    },
+    {
+      "name": "codex/backend-native-journals",
+      "head": "cff49f21ce1f5dbb096ff5161c962db3d3e5c3ab"
+    },
+    {
+      "name": "codex/backend-setup",
+      "head": "d1670ce512456441dd2389ff0bfef26751f3d90c"
+    },
+    {
+      "name": "codex/slowbooks-foundation",
+      "head": "3414b453ac213f5d0f66d5fbfa5ca0881b310f3d"
+    },
+    {
+      "name": "dev/company-manager",
+      "head": "4f94cca5426d92c2b1a82b59efb089f478ed1083"
+    },
+    {
+      "name": "dev/draft-recovery-20261201",
+      "head": "d8c53e0b02d3636279e01f5e787ca71711c909e3"
+    },
+    {
+      "name": "dev/foundation",
+      "head": "314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3"
+    },
+    {
+      "name": "dev/gnucash-baseline",
+      "head": "35a8beba31a5a99c2aa47fb3c0c881ed7908a10f"
+    },
+    {
+      "name": "dev/upstream-audit",
+      "head": "5048c2287e5519cb5e443d02d7693201aa70b8d9"
+    },
+    {
+      "name": "main",
+      "head": "314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3"
+    },
+    {
+      "name": "merge/aera-setup-reporting",
+      "head": "bc5df56e39346c5998f7e87875347663438e7864"
+    },
+    {
+      "name": "origin/HEAD",
+      "head": "314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3"
+    },
+    {
+      "name": "origin/ccr-97cacb7f-fjl7jg",
+      "head": "831107a4a1e168fb07a3af3a621f6a2f3feb4436"
+    },
+    {
+      "name": "origin/claude/core-bookkeeping",
+      "head": "6124a3de9651850c18a4b890190babd92e46acd7"
+    },
+    {
+      "name": "origin/codex/aera-accounting-backend",
+      "head": "2fc201c225943c70eb28cc1e736424dd312dc268"
+    },
+    {
+      "name": "origin/codex/aera-consolidation",
+      "head": "6c7b1dea607d9be9162b259d9fa7ef5ea88040c5"
+    },
+    {
+      "name": "origin/codex/aera-normalized-lanes",
+      "head": "c525119402f677a3cbf06d9afa015c282f1c6ec6"
+    },
+    {
+      "name": "origin/codex/backend-native-journals",
+      "head": "cff49f21ce1f5dbb096ff5161c962db3d3e5c3ab"
+    },
+    {
+      "name": "origin/dev/company-manager",
+      "head": "4f94cca5426d92c2b1a82b59efb089f478ed1083"
+    },
+    {
+      "name": "origin/dev/draft-recovery-20261201",
+      "head": "d8c53e0b02d3636279e01f5e787ca71711c909e3"
+    },
+    {
+      "name": "origin/dev/foundation",
+      "head": "314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3"
+    },
+    {
+      "name": "origin/dev/gnucash-baseline",
+      "head": "35a8beba31a5a99c2aa47fb3c0c881ed7908a10f"
+    },
+    {
+      "name": "origin/dev/upstream-audit",
+      "head": "5048c2287e5519cb5e443d02d7693201aa70b8d9"
+    },
+    {
+      "name": "origin/main",
+      "head": "314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3"
+    }
+  ],
+  "worktrees": [
+    {
+      "path": "D:/AI Projects/Aera",
+      "branch": "dev/draft-recovery-20261201",
+      "head": "d8c53e0b02d3636279e01f5e787ca71711c909e3",
+      "changed_entries": 2
+    },
+    {
+      "path": "C:/AeraAgent/aera",
+      "branch": "agent/aera-openclaw",
+      "head": "e6f465bce163c33fb9cab7cc7502d27e658a6286",
+      "changed_entries": 0
+    },
+    {
+      "path": "C:/Users/Alex/.codex/worktrees/aera-agent1-core/Aera",
+      "branch": "codex/agent1-core-engine",
+      "head": "98cb4cec4a713980c8e12fa27203adb55ef87ded",
+      "changed_entries": 5
+    },
+    {
+      "path": "C:/Users/Alex/.codex/worktrees/aera-consolidation/Aera",
+      "branch": "codex/aera-consolidation",
+      "head": "6c7b1dea607d9be9162b259d9fa7ef5ea88040c5",
+      "changed_entries": 2
+    },
+    {
+      "path": "C:/Users/Alex/.codex/worktrees/backend-native-baseline/Aera",
+      "branch": "codex/backend-native-baseline",
+      "head": "3b02a20f7385c97190f5326854f74ede612ad08b",
+      "changed_entries": 3
+    },
+    {
+      "path": "C:/Users/Alex/.codex/worktrees/backend-native-journals/Aera",
+      "branch": "codex/aera-accounting-backend",
+      "head": "2fc201c225943c70eb28cc1e736424dd312dc268",
+      "changed_entries": 3
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/agent-4-ui-integrations-qa",
+      "branch": "codex/agent-4-ui-integrations-qa",
+      "head": "98cb4cec4a713980c8e12fa27203adb55ef87ded",
+      "changed_entries": 16
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/agent-aera-reporting",
+      "branch": "agent/aera-reporting-backend",
+      "head": "565836b3c0043049e037378f5473c94edecf9fd6",
+      "changed_entries": 1
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/agent-aera-setup",
+      "branch": "agent/aera-setup-backend",
+      "head": "c68d19f4b217060f2c03f7bf46abb8ce83fb2dcd",
+      "changed_entries": 0
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/agent3-management",
+      "branch": "codex/agent3-management",
+      "head": "98cb4cec4a713980c8e12fa27203adb55ef87ded",
+      "changed_entries": 9
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/backend-checklist",
+      "branch": "codex/backend-checklist",
+      "head": "7e87b23b8a9fbfa3132c5503c636ffbf97e1e579",
+      "changed_entries": 0
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/backend-setup",
+      "branch": "codex/backend-setup",
+      "head": "d1670ce512456441dd2389ff0bfef26751f3d90c",
+      "changed_entries": 0
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/company-manager",
+      "branch": "dev/company-manager",
+      "head": "4f94cca5426d92c2b1a82b59efb089f478ed1083",
+      "changed_entries": 13
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/foundation",
+      "branch": "dev/foundation",
+      "head": "314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3",
+      "changed_entries": 156
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/gnucash-baseline",
+      "branch": "dev/gnucash-baseline",
+      "head": "35a8beba31a5a99c2aa47fb3c0c881ed7908a10f",
+      "changed_entries": 16
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/merge-aera",
+      "branch": "merge/aera-setup-reporting",
+      "head": "bc5df56e39346c5998f7e87875347663438e7864",
+      "changed_entries": 0
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/slowbooks-foundation",
+      "branch": "codex/slowbooks-foundation",
+      "head": "3414b453ac213f5d0f66d5fbfa5ca0881b310f3d",
+      "changed_entries": 3
+    },
+    {
+      "path": "D:/AI Projects/Aera-workspaces/upstream-audit",
+      "branch": "dev/upstream-audit",
+      "head": "5048c2287e5519cb5e443d02d7693201aa70b8d9",
+      "changed_entries": 106
+    }
+  ],
+  "ancestry": {
+    "native_journal_ancestor": "cff49f21ce1f5dbb096ff5161c962db3d3e5c3ab",
+    "setup_lane_to_normalized": "c68d19f4b217060f2c03f7bf46abb8ce83fb2dcd",
+    "reporting_lane_to_normalized": "565836b3c0043049e037378f5473c94edecf9fd6",
+    "native_to_setup": "no common base",
+    "native_to_reporting": "no common base",
+    "native_to_normalized_lanes": "no common base",
+    "main_ancestor": "314d20a4bc537608112f3b1ffacbf6ae7ba8c4b3",
+    "draft_recovery_ancestor": "d8c53e0b02d3636279e01f5e787ca71711c909e3",
+    "unrelated_accounting_backend": "no common base"
+  }
+}
