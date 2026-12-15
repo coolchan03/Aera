@@ -609,6 +609,38 @@ class PlanningTests(unittest.TestCase):
         with self.assertRaises(PlanningError):
             book.add_benchmark("b2", "net-margin", "20", "industry-report", date(2026, 4, 1), "%", "limits")
 
+    def test_benchmark_review_persists_sources_dates_units_and_comparability(self):
+        from aera.planning import SQLitePlanningStore
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "planning.sqlite"
+            book = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1", create=True)
+            book.add("actual-entry", "company", "customer_revenue", "48.00",
+                     date(2026, 3, 31), "actual-report-source")
+            book.add_benchmark("gross-margin", "gross-margin", "42.5", "industry-study-2025",
+                               date(2025, 12, 1), "%", "different fiscal years; small business sample")
+            review = book.review_benchmark(
+                "review-1", "gross-margin", actual_value="48.00",
+                actual_source_id="actual-report-source", actual_observed_on=date(2026, 3, 31),
+                unit="%", reviewed_by="controller", reviewed_on=date(2026, 4, 2),
+                comparable=True, comparability_assessment="Same margin definition; periods differ by one quarter.")
+            self.assertEqual(review.variance, "5.50")
+            self.assertEqual(review.variance_percent, "12.94")
+            reopened = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1")
+            self.assertEqual(reopened.benchmark_reviews, (review,))
+            with self.assertRaises(PlanningError):
+                reopened.review_benchmark(
+                    "review-2", "gross-margin", actual_value="48", actual_source_id="actual-report-source",
+                    actual_observed_on=date(2026, 3, 31), unit="currency", reviewed_by="controller",
+                    reviewed_on=date(2026, 4, 2), comparable=True, comparability_assessment="wrong units")
+            not_comparable = reopened.review_benchmark(
+                "review-2", "gross-margin", actual_value="48", actual_source_id="actual-report-source",
+                actual_observed_on=date(2026, 3, 31), unit="%", reviewed_by="controller",
+                reviewed_on=date(2026, 4, 2), comparable=False,
+                comparability_assessment="Different fiscal-year definition; do not compare numerically.")
+            self.assertIsNone(not_comparable.variance)
+            self.assertIsNone(not_comparable.variance_percent)
+
 
 if __name__ == "__main__":
     unittest.main()

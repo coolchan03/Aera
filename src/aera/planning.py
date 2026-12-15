@@ -157,6 +157,26 @@ class IndustryBenchmark:
 
 
 @dataclass(frozen=True)
+class BenchmarkReview:
+    review_id: str
+    benchmark_id: str
+    metric: str
+    benchmark_value: str
+    benchmark_source: str
+    benchmark_observed_on: date
+    actual_value: str
+    actual_source_id: str
+    actual_observed_on: date
+    unit: str
+    reviewed_by: str
+    reviewed_on: date
+    comparable: bool
+    comparability_assessment: str
+    variance: str | None
+    variance_percent: str | None
+
+
+@dataclass(frozen=True)
 class FinancialGoal:
     goal_id: str
     name: str
@@ -890,6 +910,7 @@ class PlanningBook:
         self._sources = set()
         self._benchmarks = {}
         self._benchmark_sources = set()
+        self._benchmark_reviews = {}
         self._goal_versions = {}
         self._goal_forecasts = {}
         self._planning_forecasts = {}
@@ -919,6 +940,18 @@ class PlanningBook:
                             "observed_on": row.observed_on.isoformat(), "unit": row.unit,
                             "comparability_limits": row.comparability_limits}
                            for row in self.benchmarks()],
+            "benchmark_reviews": [{
+                "review_id": row.review_id, "benchmark_id": row.benchmark_id,
+                "metric": row.metric, "benchmark_value": row.benchmark_value,
+                "benchmark_source": row.benchmark_source,
+                "benchmark_observed_on": row.benchmark_observed_on.isoformat(),
+                "actual_value": row.actual_value, "actual_source_id": row.actual_source_id,
+                "actual_observed_on": row.actual_observed_on.isoformat(), "unit": row.unit,
+                "reviewed_by": row.reviewed_by, "reviewed_on": row.reviewed_on.isoformat(),
+                "comparable": row.comparable,
+                "comparability_assessment": row.comparability_assessment,
+                "variance": row.variance, "variance_percent": row.variance_percent,
+            } for row in self.benchmark_reviews],
             "goals": [{"goal_id": row.goal_id, "name": row.name, "metric": row.metric,
                        "target": row.target, "unit": row.unit,
                        "period_start": row.period_start.isoformat(),
@@ -952,10 +985,10 @@ class PlanningBook:
 
     def _restore(self, payload):
         try:
-            if not isinstance(payload, dict) or set(payload) not in (
-                    {"entries", "benchmarks", "goals"},
-                    {"entries", "benchmarks", "goals", "goal_forecasts"},
-                    {"entries", "benchmarks", "goals", "goal_forecasts", "planning_forecasts"}):
+            base_keys = {"entries", "benchmarks", "goals"}
+            optional_keys = {"goal_forecasts", "planning_forecasts", "benchmark_reviews"}
+            if (not isinstance(payload, dict) or not base_keys.issubset(payload) or
+                    set(payload) - base_keys - optional_keys):
                 raise ValueError
             for row in payload["entries"]:
                 entry = PlanningEntry(row["entry_id"], row["entity_id"], row["kind"],
@@ -979,6 +1012,37 @@ class PlanningBook:
                 self._benchmarks[benchmark.benchmark_id] = benchmark
                 self._benchmark_sources.add(benchmark.source)
                 self._sources.add(benchmark.source)
+            for row in payload.get("benchmark_reviews", []):
+                review = BenchmarkReview(
+                    row["review_id"], row["benchmark_id"], row["metric"],
+                    row["benchmark_value"], row["benchmark_source"],
+                    date.fromisoformat(row["benchmark_observed_on"]), row["actual_value"],
+                    row["actual_source_id"], date.fromisoformat(row["actual_observed_on"]),
+                    row["unit"], row["reviewed_by"], date.fromisoformat(row["reviewed_on"]),
+                    row["comparable"], row["comparability_assessment"], row["variance"],
+                    row["variance_percent"])
+                benchmark = self._benchmarks.get(review.benchmark_id)
+                if (not isinstance(review.review_id, str) or not review.review_id.strip() or
+                        review.review_id in self._benchmark_reviews or benchmark is None or
+                        review.metric != benchmark.metric or review.benchmark_value != benchmark.value or
+                        review.benchmark_source != benchmark.source or
+                        review.benchmark_observed_on != benchmark.observed_on or
+                        review.unit != benchmark.unit or review.actual_source_id not in self._sources or
+                        type(review.comparable) is not bool or
+                        any(type(value) is not date for value in
+                            (review.benchmark_observed_on, review.actual_observed_on, review.reviewed_on)) or
+                        any(not isinstance(value, str) or not value.strip() for value in
+                            (review.actual_source_id, review.reviewed_by, review.comparability_assessment))):
+                    raise ValueError
+                _money(review.benchmark_value, "Benchmark value")
+                _money(review.actual_value, "Benchmark actual")
+                if review.comparable != (review.variance is not None):
+                    raise ValueError
+                if review.variance is not None:
+                    _signed_money(review.variance, "Benchmark variance")
+                if review.variance_percent is not None:
+                    _signed_money(review.variance_percent, "Benchmark variance percentage")
+                self._benchmark_reviews[review.review_id] = review
             grouped = {}
             for row in payload["goals"]:
                 goal = FinancialGoal(row["goal_id"], row["name"], row["metric"], row["target"],
@@ -1601,6 +1665,53 @@ class PlanningBook:
         records = (item for item in self._benchmarks.values()
                    if metric is None or item.metric == metric.strip())
         return tuple(sorted(records, key=lambda item: (item.metric, item.observed_on, item.benchmark_id)))
+
+    @property
+    def benchmark_reviews(self):
+        return tuple(self._benchmark_reviews[key] for key in sorted(self._benchmark_reviews))
+
+    def review_benchmark(self, review_id, benchmark_id, *, actual_value, actual_source_id,
+                         actual_observed_on, unit, reviewed_by, reviewed_on,
+                         comparable, comparability_assessment):
+        values = (review_id, benchmark_id, actual_source_id, unit, reviewed_by,
+                  comparability_assessment)
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            raise PlanningError("Benchmark review identity, source, unit, reviewer and comparability assessment are required.")
+        key = review_id.strip()
+        if key in self._benchmark_reviews:
+            raise PlanningError("Benchmark review ID already exists.")
+        benchmark = self._benchmarks.get(benchmark_id.strip())
+        if benchmark is None:
+            raise PlanningError("Benchmark was not found.")
+        source = actual_source_id.strip()
+        if source not in self._sources:
+            raise PlanningError("Benchmark actual source must exist in this planning book.")
+        unit_key = unit.strip()
+        if unit_key != benchmark.unit:
+            raise PlanningError("Benchmark and actual units must match exactly.")
+        if type(actual_observed_on) is not date or type(reviewed_on) is not date:
+            raise PlanningError("Benchmark review dates must be calendar dates.")
+        if type(comparable) is not bool:
+            raise PlanningError("Benchmark comparability decision must be explicit.")
+        actual = _money(actual_value, "Benchmark actual")
+        expected = Decimal(benchmark.value)
+        variance = actual - expected if comparable else None
+        percentage = ((variance / expected * Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP)
+                      if variance is not None and expected else None)
+        review = BenchmarkReview(
+            key, benchmark.benchmark_id, benchmark.metric, benchmark.value, benchmark.source,
+            benchmark.observed_on, _format(actual), source, actual_observed_on, unit_key,
+            reviewed_by.strip(), reviewed_on, comparable, comparability_assessment.strip(),
+            _format(variance) if variance is not None else None,
+            _format(percentage) if percentage is not None and comparable else None)
+        self._benchmark_reviews[key] = review
+        try:
+            self._persist()
+        except Exception:
+            self._benchmark_reviews.pop(key, None)
+            raise
+        return review
 
     def _in_period(self, period_start, period_end):
         return (entry for entry in self._entries.values()
