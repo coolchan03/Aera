@@ -1,11 +1,12 @@
 """Explicit effective-dated sales-tax rules and exact calculations."""
-from dataclasses import dataclass, replace
 from calendar import monthrange
+from contextlib import closing
+from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from contextlib import closing
-import hashlib
+from functools import wraps
 import csv
+import hashlib
 import io
 import json
 import os
@@ -19,6 +20,52 @@ from .provenance import content_hash
 
 class TaxRuleError(ValueError):
     pass
+
+
+def _json_value(value):
+    if type(value) is date:
+        return value.isoformat()
+    if isinstance(value, tuple):
+        return [_json_value(item) for item in value]
+    if isinstance(value, list):
+        return [_json_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _json_value(item) for key, item in value.items()}
+    return value
+
+
+def _record_payload(record):
+    return _json_value(asdict(record))
+
+
+def _durable_tax_mutation(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        outermost = self._mutation_depth == 0
+        before = self._activity_payload() if outermost and self._activity_store is not None else None
+        previous_revision = self._revision
+        self._mutation_depth += 1
+        try:
+            result = method(self, *args, **kwargs)
+        except Exception:
+            self._mutation_depth -= 1
+            if outermost and before is not None:
+                self._reset_state()
+                self._restore_activity_payload(before)
+                self._revision = previous_revision
+            raise
+        self._mutation_depth -= 1
+        if outermost and before is not None and self._activity_payload() != before:
+            try:
+                self._revision = self._activity_store.save(
+                    self._book_id, self._revision, self._activity_payload())
+            except Exception:
+                self._reset_state()
+                self._restore_activity_payload(before)
+                self._revision = previous_revision
+                raise
+        return result
+    return wrapped
 
 
 class SQLiteSalesTaxActivityStore:
@@ -254,7 +301,20 @@ class SalesTaxBook:
         self._activity_store = activity_store
         self._book_id = book_id.strip()
         self._revision = 0
+        self._mutation_depth = 0
         self._batching_activities = False
+        self._reset_state()
+        if activity_store is not None:
+            saved = activity_store.load(self._book_id)
+            if saved is None:
+                if not create:
+                    raise TaxRuleError("Durable sales-tax activity book was not found.")
+                self._revision = activity_store.save(self._book_id, 0, self._activity_payload())
+            else:
+                self._revision, payload = saved
+                self._restore_activity_payload(payload)
+
+    def _reset_state(self):
         self._rules = {}
         self._filings = {}
         self._nexus = {}
@@ -269,15 +329,7 @@ class SalesTaxBook:
         self._tax_codes = {}
         self._tax_certificates = {}
         self._item_tax_assignments = {}
-        if activity_store is not None:
-            saved = activity_store.load(self._book_id)
-            if saved is None:
-                if not create:
-                    raise TaxRuleError("Durable sales-tax activity book was not found.")
-                self._revision = activity_store.save(self._book_id, 0, {"activities": []})
-            else:
-                self._revision, payload = saved
-                self._restore_activity_payload(payload)
+        self._legacy_activity_ids = set()
 
     @classmethod
     def open(cls, store, book_id="default", *, create=False):
@@ -292,54 +344,350 @@ class SalesTaxBook:
         return self._book_id
 
     def _activity_payload(self):
-        return {"activities": [
-            {name: getattr(row, name) for name in TaxActivity.__dataclass_fields__}
-            for row in sorted(self._activities.values(), key=lambda item: item.activity_id)]}
+        return {
+            "schema_version": 2,
+            "activities": [_record_payload(row) for row in sorted(
+                self._activities.values(), key=lambda item: item.activity_id)],
+            "legacy_activity_ids": sorted(self._legacy_activity_ids),
+            "rules": [_record_payload(row) for row in self.rules],
+            "filing_history": [{
+                "jurisdiction": key[0], "period": key[1],
+                "records": [_record_payload(row) for row in values]}
+                for key, values in sorted(self._filing_history.items())],
+            "nexus": [_record_payload(row) for row in self.nexus],
+            "sources": sorted(self._sources),
+            "filing_receipts": [{"receipt_id": key, "digest": value["digest"],
+                                 "record": dict(value["record"])}
+                                for key, value in sorted(self._filing_receipt_sources.items())],
+            "filing_rules": [_record_payload(row) for row in self.filing_rules],
+            "calendar_closures": [_record_payload(row) for row in self.calendar_closures],
+            "tax_codes": [_record_payload(row) for row in self.tax_codes],
+            "tax_certificates": [_record_payload(row) for row in self.exemption_certificates],
+            "item_tax_assignments": [_record_payload(row)
+                                     for row in self.item_tax_code_assignments],
+        }
 
     def _persist_activities(self):
-        if self._activity_store is not None and not self._batching_activities:
-            self._revision = self._activity_store.save(
-                self._book_id, self._revision, self._activity_payload())
+        # Durable writes are coordinated by _durable_tax_mutation, including batches.
+        return None
 
     def _restore_activity_payload(self, payload):
-        if not isinstance(payload, dict) or set(payload) != {"activities"} or not isinstance(payload["activities"], list):
-            raise TaxRuleError("Durable sales-tax activity snapshot has an unsupported shape.")
+        legacy = isinstance(payload, dict) and set(payload) == {"activities"}
+        expected = {"schema_version", "activities", "legacy_activity_ids", "rules", "filing_history", "nexus",
+                    "sources", "filing_receipts", "filing_rules", "calendar_closures",
+                    "tax_codes", "tax_certificates", "item_tax_assignments"}
+        if (not isinstance(payload, dict) or
+                not (legacy or (set(payload) == expected and payload.get("schema_version") == 2))):
+            raise TaxRuleError("Durable sales-tax snapshot has an unsupported shape.")
+
+        def decode(record_type, value, *, date_fields=(), tuple_fields=()):
+            if not isinstance(value, dict) or set(value) != set(record_type.__dataclass_fields__):
+                raise ValueError
+            fields = dict(value)
+            for field in date_fields:
+                fields[field] = date.fromisoformat(fields[field]) if fields[field] is not None else None
+            for field in tuple_fields:
+                fields[field] = tuple(fields[field])
+            return record_type(**fields)
+
         try:
-            for value in payload["activities"]:
-                if not isinstance(value, dict) or set(value) != set(TaxActivity.__dataclass_fields__):
+            rules = [decode(TaxRule, value, date_fields=("effective_on",))
+                     for value in payload.get("rules", ())]
+            nexus = [decode(TaxNexus, value, date_fields=("effective_on",))
+                     for value in payload.get("nexus", ())]
+            filing_rules = [decode(TaxFilingRule, value, date_fields=("effective_on",))
+                            for value in payload.get("filing_rules", ())]
+            closures = [decode(TaxCalendarClosure, value, date_fields=("closed_on",))
+                        for value in payload.get("calendar_closures", ())]
+            tax_codes = [decode(SalesTaxCode, value, date_fields=("effective_on",))
+                         for value in payload.get("tax_codes", ())]
+            certificates = [decode(
+                TaxExemptionCertificate, value,
+                date_fields=("valid_from", "valid_to"), tuple_fields=("tax_code_ids",))
+                for value in payload.get("tax_certificates", ())]
+            assignments = [decode(ItemTaxCodeAssignment, value, date_fields=("effective_on",))
+                           for value in payload.get("item_tax_assignments", ())]
+            activities = [decode(TaxActivity, value)
+                          for value in payload.get("activities", ())]
+            legacy_activity_ids = (set(row.activity_id for row in activities) if legacy else
+                                   set(payload["legacy_activity_ids"]))
+            if (not legacy and
+                    (not isinstance(payload["legacy_activity_ids"], list) or
+                     any(not isinstance(value, str) or not value
+                         for value in payload["legacy_activity_ids"]) or
+                     len(payload["legacy_activity_ids"]) != len(legacy_activity_ids) or
+                     not legacy_activity_ids <= {row.activity_id for row in activities})):
+                raise ValueError
+
+            filing_history = {}
+            if not legacy:
+                for item in payload["filing_history"]:
+                    if (not isinstance(item, dict) or set(item) !=
+                            {"jurisdiction", "period", "records"}):
+                        raise ValueError
+                    key = (item["jurisdiction"], item["period"])
+                    if key in filing_history or not isinstance(item["records"], list) or not item["records"]:
+                        raise ValueError
+                    filing_history[key] = tuple(decode(
+                        TaxFiling, value,
+                        date_fields=("filed_on", "due_on"),
+                        tuple_fields=("due_adjustment_source_ids",))
+                        for value in item["records"])
+
+            def group_by(rows, key):
+                return {
+                    value: sorted(
+                        (row for row in rows if getattr(row, key) == value),
+                        key=lambda row: getattr(
+                            row, "effective_on", getattr(row, "closed_on", date.min)))
+                    for value in sorted({getattr(row, key) for row in rows})
+                }
+            rules_by_jurisdiction = group_by(rules, "jurisdiction")
+            nexus_by_jurisdiction = group_by(nexus, "jurisdiction")
+            filing_rules_by_jurisdiction = group_by(filing_rules, "jurisdiction")
+            closures_by_jurisdiction = group_by(closures, "jurisdiction")
+            tax_codes_by_id = group_by(tax_codes, "code_id")
+            certificates_by_id = {row.certificate_id: row for row in certificates}
+            assignments_by_item = group_by(assignments, "item_id")
+            activities_by_id = {row.activity_id: row for row in activities}
+            if len(activities_by_id) != len(activities):
+                raise ValueError
+            activity_sources = {row.source_id for row in activities}
+            if len(activity_sources) != len(activities):
+                raise ValueError
+
+            filings = {}
+            filing_sources = set()
+            for key, history in filing_history.items():
+                prior = None
+                for row in history:
+                    if ((row.jurisdiction, row.period) != key or
+                            row.status not in {"filed", "paid"} or not row.source_id or
+                            row.source_id in filing_sources or
+                            (prior is None and row.corrects_source_id is not None) or
+                            (prior is not None and row.corrects_source_id != prior.source_id) or
+                            _decimal(row.liability, "Filing liability") < 0 or
+                            _decimal(row.payment, "Filing payment") > _decimal(row.liability, "Filing liability")):
+                        raise ValueError
+                    _period_details(row.period)
+                    filing_sources.add(row.source_id)
+                    prior = row
+                filings[key] = history[-1]
+
+            owner_sources = []
+            for row in rules:
+                if (not row.jurisdiction or not row.rule_id.startswith(row.jurisdiction + ":") or
+                        _decimal(row.rate_percent, "Tax rule rate") > 100):
                     raise ValueError
-                row = TaxActivity(**value)
-                if (not row.activity_id or row.activity_id in self._activities or
-                        not row.source_id or row.source_id in self._activity_sources or
-                        row.tax_type not in {"sales", "use"}):
+                if row.source_id is not None:
+                    owner_sources.append(row.source_id)
+            owner_sources.extend(row.source_id for row in nexus)
+            owner_sources.extend(row.source_id for row in filing_rules)
+            owner_sources.extend(row.source_id for row in closures)
+            owner_sources.extend(row.source_id for row in tax_codes)
+            owner_sources.extend(row.source_id for row in certificates)
+            owner_sources.extend(row.source_id for row in assignments)
+            owner_sources.extend(filing_sources)
+            owner_sources.extend(activity_sources)
+            if (any(not isinstance(source, str) or not source for source in owner_sources) or
+                    len(owner_sources) != len(set(owner_sources))):
+                raise ValueError
+
+            for row in nexus:
+                if (not isinstance(row.jurisdiction, str) or not row.jurisdiction or
+                        row.jurisdiction != row.jurisdiction.strip() or not row.source_id):
                     raise ValueError
+            if len({(row.jurisdiction, row.effective_on) for row in nexus}) != len(nexus):
+                raise ValueError
+            for row in filing_rules:
+                if (not isinstance(row.jurisdiction, str) or not row.jurisdiction or
+                        row.jurisdiction != row.jurisdiction.strip() or
+                        row.frequency not in {"monthly", "quarterly", "annual"} or
+                        type(row.due_month_offset) is not int or not 0 <= row.due_month_offset <= 12 or
+                        (row.due_day is not None and
+                         (type(row.due_day) is not int or not 1 <= row.due_day <= 31)) or
+                        type(row.roll_weekends) is not bool or not row.source_id):
+                    raise ValueError
+            if len({(row.jurisdiction, row.effective_on) for row in filing_rules}) != len(filing_rules):
+                raise ValueError
+            for row in closures:
+                if (not isinstance(row.jurisdiction, str) or not row.jurisdiction or
+                        row.jurisdiction != row.jurisdiction.strip() or not row.source_id):
+                    raise ValueError
+            if len({(row.jurisdiction, row.closed_on) for row in closures}) != len(closures):
+                raise ValueError
+            if len({(row.jurisdiction, row.effective_on) for row in rules}) != len(rules):
+                raise ValueError
+            if len({row.rule_id for row in rules}) != len(rules):
+                raise ValueError
+
+            known_code_ids = set(tax_codes_by_id)
+            for code_id, rows in tax_codes_by_id.items():
+                if (not code_id or len({row.effective_on for row in rows}) != len(rows) or
+                        any(not row.jurisdiction or row.jurisdiction != row.jurisdiction.strip() or
+                            not row.source_id for row in rows) or
+                        any(row.tax_type not in {"sales", "use"} or type(row.taxable) is not bool or
+                            (row.taxable and row.exemption_reason is not None) or
+                            (not row.taxable and (not isinstance(row.exemption_reason, str) or
+                                                 not row.exemption_reason.strip()))
+                            for row in rows) or
+                        len({(row.jurisdiction, row.tax_type) for row in rows}) != 1):
+                    raise ValueError
+            for row in certificates:
+                if (not row.certificate_id or row.certificate_id in certificates_by_id and
+                        certificates_by_id[row.certificate_id] != row or
+                        row.valid_from > row.valid_to or not row.customer_id or
+                        len(set(row.tax_code_ids)) != len(row.tax_code_ids) or
+                        not row.reason or not row.source_id or
+                        not row.tax_code_ids or not set(row.tax_code_ids) <= known_code_ids):
+                    raise ValueError
+                if any(not any(code.jurisdiction == row.jurisdiction and code.tax_type == "sales"
+                               for code in tax_codes_by_id[code_id]) for code_id in row.tax_code_ids):
+                    raise ValueError
+            if len({(row.item_id, row.effective_on) for row in assignments}) != len(assignments):
+                raise ValueError
+            for row in assignments:
+                if (not row.item_id or not row.code_id or not row.source_id or
+                        not any(code.effective_on <= row.effective_on
+                                for code in tax_codes_by_id.get(row.code_id, ()))):
+                    raise ValueError
+
+            rule_lookup = {row.rule_id: row for row in rules}
+            referenced_sources = set()
+            verified_references = set()
+            for row in activities:
                 base, tax = Decimal(row.taxable_amount), Decimal(row.tax)
-                if not base.is_finite() or not tax.is_finite() or base.quantize(Decimal("0.01")) != base or tax.quantize(Decimal("0.01")) != tax:
+                rule = rule_lookup.get(row.rule_id)
+                if (not row.activity_id or not row.source_id or row.tax_type not in {"sales", "use"} or
+                        not base.is_finite() or not tax.is_finite() or
+                        base.quantize(Decimal("0.01")) != base or
+                        tax.quantize(Decimal("0.01")) != tax or
+                        (row.activity_id not in legacy_activity_ids and
+                         (rule is None or rule.jurisdiction != row.jurisdiction or
+                          rule.source_id != row.rule_source_id))):
                     raise ValueError
+                row_references = {source for source in (
+                    row.rule_source_id, row.tax_code_source_id, row.exemption_source_id,
+                    row.assignment_source_id) if source is not None}
+                referenced_sources.update(row_references)
+                if row.activity_id not in legacy_activity_ids:
+                    verified_references.update(row_references)
                 if row.reverses_activity_id is None:
                     if base < 0 or tax < 0:
                         raise ValueError
                 elif base >= 0 or tax > 0 or row.tax_type != "sales":
                     raise ValueError
-                self._activities[row.activity_id] = row
-                self._activity_sources.add(row.source_id)
-                self._sources.add(row.source_id)
-                self._sources.update(source for source in (
-                    row.rule_source_id, row.tax_code_source_id, row.exemption_source_id,
-                    row.assignment_source_id) if source is not None)
-            for row in self._activities.values():
+            for row in activities:
                 if row.reverses_activity_id is not None:
-                    original = self._activities.get(row.reverses_activity_id)
+                    original = activities_by_id.get(row.reverses_activity_id)
                     if (original is None or original.reverses_activity_id is not None or
                             original.jurisdiction != row.jurisdiction or
                             original.tax_code_id != row.tax_code_id or
                             original.location_id != row.location_id):
                         raise ValueError
-        except (TypeError, ValueError, InvalidOperation) as error:
-            self._activities.clear()
-            self._activity_sources.clear()
-            self._sources.clear()
-            raise TaxRuleError("Durable sales-tax activity snapshot failed validation.") from error
+
+            receipts = {}
+            receipts_by_package = {}
+            for item in (() if legacy else payload["filing_receipts"]):
+                if (not isinstance(item, dict) or set(item) != {"receipt_id", "digest", "record"} or
+                        not isinstance(item["record"], dict) or
+                        item["record"].get("receipt_id") != item["receipt_id"]):
+                    raise ValueError
+                encoded = json.dumps(item["record"], ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode("utf-8")
+                digest = hashlib.sha256(encoded).hexdigest()
+                receipt_record = item["record"]
+                base_fields = {"receipt_id", "action", "jurisdiction", "period",
+                               "package_sha256", "actor", "occurred_on",
+                               "external_reference", "status", "amount"}
+                optional_fields = {"ledger_command_id", "ledger_generation",
+                                   "ledger_payload_hash", "ledger_transaction_id"}
+                try:
+                    date.fromisoformat(receipt_record["occurred_on"])
+                    _period_details(receipt_record["period"])
+                except (KeyError, TypeError, ValueError):
+                    raise ValueError
+                if (not item["receipt_id"] or item["receipt_id"] in receipts or
+                        digest != item["digest"] or
+                        not base_fields <= set(receipt_record) or
+                        set(receipt_record) - base_fields - optional_fields or
+                        receipt_record["receipt_id"] != item["receipt_id"] or
+                        receipt_record["action"] not in {"submitted", "payment"} or
+                        not isinstance(receipt_record["jurisdiction"], str) or
+                        not receipt_record["jurisdiction"].strip() or
+                        not isinstance(receipt_record["actor"], str) or
+                        not receipt_record["actor"].strip() or
+                        (receipt_record["external_reference"] is not None and
+                         (not isinstance(receipt_record["external_reference"], str) or
+                          not receipt_record["external_reference"].strip())) or
+                        not isinstance(receipt_record["package_sha256"], str) or
+                        len(receipt_record["package_sha256"]) != 64 or
+                        any(character not in "0123456789abcdef"
+                            for character in receipt_record["package_sha256"])):
+                    raise ValueError
+                ledger_fields = set(receipt_record) & optional_fields
+                if receipt_record["action"] == "submitted":
+                    if (receipt_record["status"] != "submitted" or
+                            receipt_record["amount"] is not None or ledger_fields):
+                        raise ValueError
+                else:
+                    amount = _decimal(receipt_record["amount"], "Tax payment")
+                    if (amount == 0 or amount.quantize(Decimal("0.01")) != amount or
+                            receipt_record["status"] not in {"paid", "partially_paid"}):
+                        raise ValueError
+                    if ledger_fields and ledger_fields != optional_fields:
+                        raise ValueError
+                    if ledger_fields:
+                        if (not isinstance(receipt_record["ledger_command_id"], str) or
+                                not receipt_record["ledger_command_id"] or
+                                type(receipt_record["ledger_generation"]) is not int or
+                                receipt_record["ledger_generation"] < 1 or
+                                not isinstance(receipt_record["ledger_payload_hash"], str) or
+                                len(receipt_record["ledger_payload_hash"]) != 64 or
+                                any(character not in "0123456789abcdef"
+                                    for character in receipt_record["ledger_payload_hash"]) or
+                                not isinstance(receipt_record["ledger_transaction_id"], str) or
+                                not receipt_record["ledger_transaction_id"]):
+                            raise ValueError
+                frozen = MappingProxyType(dict(item["record"]))
+                receipts[item["receipt_id"]] = {"digest": digest, "record": frozen}
+                receipts_by_package.setdefault(receipt_record["package_sha256"], []).append(frozen)
+            for package_receipts in receipts_by_package.values():
+                submissions = [row for row in package_receipts if row["action"] == "submitted"]
+                payments = [row for row in package_receipts if row["action"] == "payment"]
+                if (len(submissions) > 1 or (payments and not submissions) or
+                        len({row["receipt_id"] for row in submissions}) != len(submissions)):
+                    raise ValueError
+
+            if not verified_references <= set(owner_sources):
+                raise ValueError
+            sources = set(owner_sources) | referenced_sources
+            if not legacy:
+                declared_sources = payload["sources"]
+                if (not isinstance(declared_sources, list) or
+                        any(not isinstance(source, str) or not source for source in declared_sources) or
+                        len(declared_sources) != len(set(declared_sources)) or
+                        set(declared_sources) != sources):
+                    raise ValueError
+
+            self._rules = rules_by_jurisdiction
+            self._filings = filings
+            self._nexus = nexus_by_jurisdiction
+            self._sources = sources
+            self._filing_history = filing_history
+            self._activities = activities_by_id
+            self._activity_sources = activity_sources
+            self._filing_receipts = receipts_by_package
+            self._filing_receipt_sources = receipts
+            self._filing_rules = filing_rules_by_jurisdiction
+            self._calendar_closures = closures_by_jurisdiction
+            self._tax_codes = tax_codes_by_id
+            self._tax_certificates = certificates_by_id
+            self._item_tax_assignments = assignments_by_item
+            self._legacy_activity_ids = legacy_activity_ids
+        except (TypeError, ValueError, InvalidOperation, KeyError, OverflowError) as error:
+            self._reset_state()
+            raise TaxRuleError("Durable sales-tax snapshot failed semantic validation.") from error
 
     @property
     def filings(self):
@@ -389,6 +737,7 @@ class SalesTaxBook:
         return tuple(self._filing_receipt_sources[key]["record"]
                      for key in sorted(self._filing_receipt_sources))
 
+    @_durable_tax_mutation
     def add_tax_code(self, code_id, jurisdiction, tax_type, *, taxable,
                      effective_on, source_id, exemption_reason=None):
         """Register dated, sourced taxability treatment for a sales/use code."""
@@ -421,6 +770,7 @@ class SalesTaxBook:
         self._sources.add(source_key)
         return code
 
+    @_durable_tax_mutation
     def add_exemption_certificate(self, certificate_id, customer_id, jurisdiction,
                                   valid_from, valid_to, *, tax_code_ids, reason, source_id):
         values = (certificate_id, customer_id, jurisdiction, reason, source_id)
@@ -489,6 +839,7 @@ class SalesTaxBook:
                        exemption_source_id=(certificate.source_id if certificate else None),
                        customer_id=(customer_id.strip() if isinstance(customer_id, str) else None))
 
+    @_durable_tax_mutation
     def assign_item_tax_code(self, item_id, code_id, effective_on, *, source_id,
                              inventory_book=None):
         values = (item_id, code_id, source_id)
@@ -539,6 +890,7 @@ class SalesTaxBook:
         return replace(result, item_id=item_key,
                        assignment_source_id=assignment.source_id)
 
+    @_durable_tax_mutation
     def record_activities_batch(self, activities):
         """Record source-linked invoice tax rows atomically within this book."""
         if not isinstance(activities, (tuple, list)) or not activities:
@@ -568,6 +920,7 @@ class SalesTaxBook:
             raise
         return tuple(recorded)
 
+    @_durable_tax_mutation
     def record_return_activities_batch(self, activities):
         """Record signed sales returns against original tax activities and locations."""
         if not isinstance(activities, (tuple, list)) or not activities:
@@ -645,6 +998,7 @@ class SalesTaxBook:
             raise
         return tuple(recorded)
 
+    @_durable_tax_mutation
     def record_activity(self, activity_id, period, result, source_id, *, marketplace=False,
                         customer_id=None, location_id=None):
         values = (activity_id, period, source_id)
@@ -1106,6 +1460,7 @@ class SalesTaxBook:
             raise TaxRuleError("Tax payment must be positive and use cent precision.")
         return format(paid, ".2f")
 
+    @_durable_tax_mutation
     def record_filing_receipt(self, package, *, action, receipt_id, actor,
                               occurred_on, approved, amount=None,
                               external_reference=None, ledger_receipt=None):
@@ -1144,6 +1499,7 @@ class SalesTaxBook:
         self._filing_receipts.setdefault(package["sha256"], []).append(frozen)
         return frozen
 
+    @_durable_tax_mutation
     def add_nexus(self, jurisdiction, effective_on, source_id):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(effective_on, date):
             raise TaxRuleError("Jurisdiction and nexus effective date are required.")
@@ -1161,6 +1517,7 @@ class SalesTaxBook:
         self._sources.add(source_key)
         return nexus
 
+    @_durable_tax_mutation
     def add_filing_rule(self, jurisdiction, frequency, effective_on, *,
                         due_month_offset, due_day, roll_weekends, source_id):
         """Register a sourced deadline rule; no jurisdiction calendar is assumed."""
@@ -1193,6 +1550,7 @@ class SalesTaxBook:
         self._sources.add(source_key)
         return rule
 
+    @_durable_tax_mutation
     def add_calendar_closure(self, jurisdiction, closed_on, source_id):
         """Record an explicitly sourced closure date for deadline rollover."""
         if not isinstance(jurisdiction, str) or not jurisdiction.strip():
@@ -1259,6 +1617,7 @@ class SalesTaxBook:
                 due_on += timedelta(days=1)
         return due_on, rule.source_id, tuple(closure_sources)
 
+    @_durable_tax_mutation
     def add_rule(self, jurisdiction, rule_id, rate_percent, effective_on, source_id=None):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(rule_id, str) or not rule_id.strip():
             raise TaxRuleError("Jurisdiction and rule ID are required.")
@@ -1312,6 +1671,7 @@ class SalesTaxBook:
                          rule.jurisdiction, rule.rule_id, exemption_reason.strip() if exemption_reason else None,
                          tax_type, rule.source_id, on_date)
 
+    @_durable_tax_mutation
     def record_filing(self, jurisdiction, period, liability, payment, filed_on, source_id,
                       *, due_on=None):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():
@@ -1344,6 +1704,7 @@ class SalesTaxBook:
         self._sources.add(source_key)
         return filing
 
+    @_durable_tax_mutation
     def record_filing_batch(self, filings):
         """Record multiple tax filings atomically."""
         if not isinstance(filings, (tuple, list)) or not filings:
@@ -1376,6 +1737,7 @@ class SalesTaxBook:
             raise TaxRuleError("Tax filing was not found.")
         return tuple(self._filing_history[key])
 
+    @_durable_tax_mutation
     def amend_filing(self, jurisdiction, period, liability, payment, filed_on, source_id,
                      *, corrects_source_id, due_on=None):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(period, str) or not period.strip():

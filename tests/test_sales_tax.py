@@ -496,6 +496,99 @@ class SalesTaxTests(unittest.TestCase):
             self.assertEqual(reopened.location_sales_report("TX", "2026-07")[
                 "locations"]["north"]["total_sales"], "-25.00")
 
+    def test_durable_sales_tax_configuration_filings_amendments_and_receipts_reopen(self):
+        from aera.sales_tax import SQLiteSalesTaxActivityStore
+        with TemporaryDirectory() as folder:
+            store = SQLiteSalesTaxActivityStore(Path(folder) / "tax.sqlite")
+            book = SalesTaxBook.open(store, "company-tax", create=True)
+            book.add_rule("TX", "2026-rate", "8.25", date(2026, 1, 1), "rate-source")
+            book.add_nexus("TX", date(2026, 1, 1), "nexus-source")
+            book.add_filing_rule(
+                "TX", "monthly", date(2026, 1, 1), due_month_offset=1,
+                due_day=20, roll_weekends=True, source_id="filing-calendar-source")
+            book.add_calendar_closure("TX", date(2026, 2, 20), "closure-source")
+            book.add_tax_code("goods", "TX", "sales", taxable=True,
+                              effective_on=date(2026, 1, 1), source_id="code-source")
+            book.add_exemption_certificate(
+                "resale-1", "customer-1", "TX", date(2026, 1, 1), date(2026, 12, 31),
+                tax_code_ids=("goods",), reason="resale", source_id="certificate-source")
+            book.assign_item_tax_code("item-1", "goods", date(2026, 1, 1),
+                                      source_id="assignment-source")
+            result = book.calculate_item_tax("item-1", "100.00", date(2026, 1, 15))
+            book.record_activity("sale-1", "2026-01", result, "sale-source",
+                                 location_id="shop-1")
+            due_on = book.filing_due_date("TX", "2026-01")
+            self.assertEqual(due_on, date(2026, 2, 23))
+            book.record_filing("TX", "2026-01", "8.25", "8.25", due_on,
+                               "filing-original-source", due_on=due_on)
+            book.amend_filing("TX", "2026-01", "8.25", "8.25", due_on,
+                              "filing-amendment-source",
+                              corrects_source_id="filing-original-source", due_on=due_on)
+            package = book.filing_package("TX", "2026-01")
+            book.record_filing_receipt(
+                package, action="submitted", receipt_id="submission-receipt",
+                actor="tax-reviewer", occurred_on=date(2026, 2, 23), approved=True)
+            book.record_filing_receipt(
+                package, action="payment", receipt_id="payment-receipt",
+                actor="tax-reviewer", occurred_on=date(2026, 2, 23),
+                approved=True, amount="8.25", external_reference="ACH-123")
+
+            reopened = SalesTaxBook.open(store, "company-tax")
+            self.assertEqual(reopened.rules, book.rules)
+            self.assertEqual(reopened.nexus, book.nexus)
+            self.assertEqual(reopened.filing_rules, book.filing_rules)
+            self.assertEqual(reopened.calendar_closures, book.calendar_closures)
+            self.assertEqual(reopened.tax_codes, book.tax_codes)
+            self.assertEqual(reopened.exemption_certificates, book.exemption_certificates)
+            self.assertEqual(reopened.item_tax_code_assignments,
+                             book.item_tax_code_assignments)
+            self.assertEqual(reopened.filing_history("TX", "2026-01"),
+                             book.filing_history("TX", "2026-01"))
+            self.assertEqual(tuple(item["receipt_id"] for item in reopened.filing_receipts),
+                             ("payment-receipt", "submission-receipt"))
+            self.assertEqual(reopened.calculate_item_tax(
+                "item-1", "100.00", date(2026, 1, 15)).tax, "8.25")
+            self.assertEqual(reopened.filing_due_date("TX", "2026-01"), due_on)
+
+    def test_stale_durable_tax_rule_writer_rolls_back_its_local_mutation(self):
+        from aera.sales_tax import SQLiteSalesTaxActivityStore
+        with TemporaryDirectory() as folder:
+            store = SQLiteSalesTaxActivityStore(Path(folder) / "tax.sqlite")
+            current = SalesTaxBook.open(store, "company-tax", create=True)
+            current.add_rule("TX", "initial", "8.25", date(2026, 1, 1), "initial-source")
+            stale = SalesTaxBook.open(store, "company-tax")
+            current.add_nexus("TX", date(2026, 1, 1), "nexus-source")
+            with self.assertRaisesRegex(TaxRuleError, "changed; reload"):
+                stale.add_rule("TX", "stale", "7.00", date(2026, 2, 1), "stale-source")
+            self.assertEqual(tuple(rule.rule_id for rule in stale.rules), ("TX:initial",))
+            self.assertEqual(stale.nexus, ())
+            reopened = SalesTaxBook.open(store, "company-tax")
+            self.assertEqual(tuple(rule.rule_id for rule in reopened.rules), ("TX:initial",))
+            self.assertEqual(tuple(item.source_id for item in reopened.nexus), ("nexus-source",))
+
+    def test_legacy_activity_snapshot_upgrades_without_inventing_missing_rules(self):
+        from aera.sales_tax import SQLiteSalesTaxActivityStore
+        with TemporaryDirectory() as folder:
+            store = SQLiteSalesTaxActivityStore(Path(folder) / "tax.sqlite")
+            source = SalesTaxBook()
+            source.add_rule("TX", "old-rate", "8.25", date(2026, 1, 1), "old-rate-source")
+            result = source.calculate("TX", "100.00", date(2026, 1, 15))
+            source.record_activity("legacy-sale", "2026-01", result, "legacy-sale-source")
+            legacy_activity = source.activities[0]
+            store.save("legacy-book", 0, {"activities": [{
+                name: getattr(legacy_activity, name)
+                for name in legacy_activity.__dataclass_fields__}]})
+
+            reopened = SalesTaxBook.open(store, "legacy-book")
+            self.assertEqual(reopened.activities, (legacy_activity,))
+            self.assertEqual(reopened.rules, ())
+            reopened.add_nexus("TX", date(2026, 1, 1), "new-nexus-source")
+            upgraded = SalesTaxBook.open(store, "legacy-book")
+            self.assertEqual(upgraded.activities, (legacy_activity,))
+            self.assertEqual(upgraded.rules, ())
+            self.assertEqual(upgraded.filing_summary("TX", "2026-01")["taxable_sales"],
+                             "100.00")
+
     def test_location_sales_report_flags_unassigned_sales_and_partial_totals(self):
         book = SalesTaxBook()
         book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
