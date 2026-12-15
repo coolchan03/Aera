@@ -1343,6 +1343,58 @@ class CompanyService:
             "reconciled": reconciled,
         })
 
+    def prepare_payroll_withholding_report(self, path, payroll_book, period_start, period_end,
+                                           tax_rules, *, jurisdictions,
+                                           encryption_password=None, permissions=None):
+        from .payroll import prepare_withholding_period_report
+        reconciliation = self.reconcile_payroll_ledger(
+            path, payroll_book, period_start, period_end,
+            encryption_password=encryption_password, permissions=permissions)
+        if not reconciliation["reconciled"]:
+            raise ValueError("Payroll withholding report requires a reconciled native ledger period.")
+        report = prepare_withholding_period_report(
+            reconciliation["run_summary"], tax_rules, jurisdictions=jurisdictions)
+        payload = {
+            "company_id": reconciliation["company_id"],
+            "company_generation": reconciliation["company_generation"],
+            "period_start": reconciliation["period_start"],
+            "period_end": reconciliation["period_end"],
+            "native_transaction_ids": reconciliation["source_transaction_ids"],
+            "payroll_source_ids": reconciliation["run_summary"]["source_ids"],
+            "reconciled": True, "report": report,
+        }
+        payload["reconciliation_sha256"] = hashlib.sha256(json.dumps(
+            {key: value for key, value in payload.items() if key != "report"} |
+            {"report_sha256": report["sha256"]}, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")).hexdigest()
+        return MappingProxyType(payload)
+
+    def prepare_payroll_unemployment_report(self, path, payroll_book, period_start, period_end,
+                                            tax_rules, *, jurisdictions,
+                                            encryption_password=None, permissions=None):
+        from .payroll import prepare_unemployment_period_report
+        reconciliation = self.reconcile_payroll_ledger(
+            path, payroll_book, period_start, period_end,
+            encryption_password=encryption_password, permissions=permissions)
+        if not reconciliation["reconciled"]:
+            raise ValueError("Payroll unemployment report requires a reconciled native ledger period.")
+        report = prepare_unemployment_period_report(
+            reconciliation["run_summary"], tax_rules, jurisdictions=jurisdictions)
+        payload = {
+            "company_id": reconciliation["company_id"],
+            "company_generation": reconciliation["company_generation"],
+            "period_start": reconciliation["period_start"],
+            "period_end": reconciliation["period_end"],
+            "native_transaction_ids": reconciliation["source_transaction_ids"],
+            "payroll_source_ids": reconciliation["run_summary"]["source_ids"],
+            "reconciled": True, "report": report,
+        }
+        payload["reconciliation_sha256"] = hashlib.sha256(json.dumps(
+            {key: value for key, value in payload.items() if key != "report"} |
+            {"report_sha256": report["sha256"]}, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")).hexdigest()
+        return MappingProxyType(payload)
+
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None, encryption_password=None, permissions=None):
         _post_authority(approved, actor, expected_generation)

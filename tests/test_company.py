@@ -78,7 +78,9 @@ class CompanyTests(unittest.TestCase):
                 "rules-2026", source_id="calculation-source",
                 tax_source_ids=("withholding-rule",), pay_date=date(2026, 12, 15),
                 earnings={"regular": "1000.00"}, deductions={"withholding": "100.00"},
-                employer_liabilities={"fica": "76.00"})
+                employer_liabilities={"fica": "76.00"},
+                jurisdictional_wages={"US-CA": {"taxable_wages": "800.00",
+                                                   "source_ids": ("ca-wage-source",)}})
             payroll.approve("run-2026-12", "approver")
             permissions = UserPermissions("poster", Role.ACCOUNTANT, (company_id,))
             args = dict(posted_on="2026-12-15", cash_account_id="e" * 32,
@@ -147,7 +149,9 @@ class CompanyTests(unittest.TestCase):
                 "run-2026-12", "run-2026-12-correction", "1100.00", "990.00",
                 "rules-2026", earnings={"regular": "1100.00"},
                 deductions={"withholding": "110.00"},
-                employer_liabilities={"fica": "82.60"})
+                employer_liabilities={"fica": "82.60"},
+                jurisdictional_wages={"US-CA": {"taxable_wages": "900.00",
+                                                   "source_ids": ("ca-wage-correction-source",)}})
             after_reversal.approve(corrected.run_id, "approver")
             correction_args = dict(args)
             correction_args.update(expected_generation=2)
@@ -176,6 +180,21 @@ class CompanyTests(unittest.TestCase):
             self.assertTrue(ledger_report["reconciled"])
             self.assertEqual(ledger_report["missing_or_mismatched"], ())
             self.assertEqual(len(ledger_report["transactions"]), 3)
+            from aera.payroll import PayrollTaxRuleBook
+            tax_rules = PayrollTaxRuleBook()
+            tax_rules.register(kind="withholding", jurisdiction="US-CA", version="2026",
+                               rate_percent="0", effective_on=date(2026, 1, 1),
+                               source_id="withholding-rule")
+            sourced_report = service.prepare_payroll_withholding_report(
+                path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
+                jurisdictions=({"jurisdiction": "US-CA", "withholding_label": "withholding",
+                                "taxable_wages": "900.00", "withheld_amount": "110.00",
+                                "source_ids": ("ca-wage-correction-source",)},), permissions=permissions)
+            self.assertTrue(sourced_report["reconciled"])
+            self.assertEqual(sourced_report["company_id"], company_id)
+            self.assertEqual(sourced_report["report"]["total_withheld"], "110.00")
+            self.assertTrue(sourced_report["native_transaction_ids"])
+            self.assertEqual(len(sourced_report["reconciliation_sha256"]), 64)
             company_snapshot = store.read()
             tampered_transactions = [dict(row) for row in
                                      engine.transactions[company_snapshot.native_payload]]
@@ -194,6 +213,13 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(tampered_report["missing_or_mismatched"], (
                 ("run-2026-12-correction",
                  "payroll transaction missing or does not match its receipt"),))
+            with self.assertRaisesRegex(ValueError, "reconciled native ledger"):
+                service.prepare_payroll_withholding_report(
+                    path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
+                    jurisdictions=({"jurisdiction": "US-CA", "withholding_label": "withholding",
+                                    "taxable_wages": "900.00", "withheld_amount": "110.00",
+                                    "source_ids": ("ca-wage-correction-source",)},),
+                    permissions=permissions)
 
     def test_durable_overhead_allocation_posts_exact_company_scoped_journal(self):
         from pathlib import Path
