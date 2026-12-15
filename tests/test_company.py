@@ -759,7 +759,10 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.path = Path(self.folder.name) / "InvoiceWorkflow.aera"
         self.store = self.service.create(self.path, name="Synthetic workflow only")
         self.initial = self.store.read()
-        tax = SalesTaxBook()
+        from aera.sales_tax import SQLiteSalesTaxActivityStore
+        tax = SalesTaxBook.open(
+            SQLiteSalesTaxActivityStore(Path(self.folder.name) / "tax.sqlite"),
+            self.store.read().metadata["company_id"], create=True)
         tax.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
         tax.add_tax_code("taxable", "TX", "sales", taxable=True,
                          effective_on=date(2026, 1, 1), source_id="code-source")
@@ -1549,11 +1552,12 @@ class CompanyWorkflowTests(unittest.TestCase):
 
     def test_sales_tax_payment_posts_to_ledger_and_records_idempotent_receipt(self):
         from datetime import date
-        from aera.sales_tax import SalesTaxBook
+        from aera.sales_tax import SalesTaxBook, SQLiteSalesTaxActivityStore
 
         class SalesTaxPaymentEngine(WorkflowOnlyEngine):
             def __init__(self):
                 self.commands = []
+                self.transactions = []
 
             @staticmethod
             def view(metadata):
@@ -1565,13 +1569,30 @@ class CompanyWorkflowTests(unittest.TestCase):
 
             def post(self, payload, metadata, posting):
                 self.commands.append(posting)
-                return super().post(payload, metadata, posting)
+                result = super().post(payload, metadata, posting)
+                self.transactions.append({
+                    "id": result.transaction_id,
+                    "posted_on": posting.posted_on.isoformat(),
+                    "currency": posting.currency,
+                    "description": posting.description,
+                    "splits": [{"account_id": split.account_id,
+                                "value": {"num": split.value_minor, "denom": 100},
+                                "memo": split.memo} for split in posting.splits],
+                })
+                return result
+
+            def inspect(self, payload, metadata):
+                result = super().inspect(payload, metadata)
+                return NativeResult(payload, result.book,
+                                    details={"transactions": tuple(self.transactions)})
 
         engine = SalesTaxPaymentEngine()
         self.path = Path(self.folder.name) / "SalesTaxPayment.aera"
         self.service = CompanyService(engine)
         self.store = self.service.create(self.path, name="Synthetic tax remittance")
-        tax = SalesTaxBook()
+        tax = SalesTaxBook.open(
+            SQLiteSalesTaxActivityStore(Path(self.folder.name) / "sales-tax.sqlite"),
+            self.store.read().metadata["company_id"], create=True)
         tax.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "tax-rate-source")
         result = tax.calculate("TX", "100.00", date(2026, 11, 15))
         tax.record_activity("sale-1", "2026-11", result, "invoice-1")
@@ -1583,6 +1604,9 @@ class CompanyWorkflowTests(unittest.TestCase):
                     posted_on="2026-12-02", bank_account_id="a" * 32,
                     tax_payable_account_id="b" * 32, expected_generation=0,
                     actor="tax-user", approved=True)
+        from aera.permissions import Role, UserPermissions
+        args["permissions"] = UserPermissions(
+            "tax-user", Role.ADMIN, (self.store.read().metadata["company_id"],))
 
         from unittest.mock import patch
         from aera.sales_tax import TaxRuleError
@@ -1600,6 +1624,20 @@ class CompanyWorkflowTests(unittest.TestCase):
         payment = next(item for item in tax.filing_receipts if item["receipt_id"] == "payment-1")
         self.assertEqual(payment["ledger_command_id"], receipt.command_id)
         self.assertEqual(payment["ledger_transaction_id"], receipt.native_transaction_id)
+        self.assertEqual(len(payment["ledger_command"]["splits"]), 2)
+        self.assertEqual(len(payment["ledger_request_hash"]), 64)
+        tax = SalesTaxBook.open(
+            SQLiteSalesTaxActivityStore(Path(self.folder.name) / "sales-tax.sqlite"),
+            self.store.read().metadata["company_id"])
+        payment = next(item for item in tax.filing_receipts if item["receipt_id"] == "payment-1")
+        self.assertEqual(payment["ledger_command_id"], receipt.command_id)
+        report = self.service.reconcile_sales_tax_ledger(self.path, tax)
+        self.assertTrue(report["reconciled"])
+        self.assertEqual(report["source_transaction_ids"], (receipt.native_transaction_id,))
+        engine.transactions[0]["splits"][0]["value"]["num"] -= 1
+        report = self.service.reconcile_sales_tax_ledger(self.path, tax)
+        self.assertFalse(report["reconciled"])
+        self.assertEqual(len(report["missing_or_mismatched"]), 1)
 
 if __name__ == "__main__":
     unittest.main()

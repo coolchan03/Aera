@@ -947,8 +947,8 @@ class CompanyService:
             f"Sales tax payment {package['jurisdiction']} {package['period']}",
             (SplitInput(tax_payable_account_id, proposed["amount"], memo),
              SplitInput(bank_account_id, "-" + proposed["amount"], memo)))
-        self.validate(path, command, encryption_password=encryption_password,
-                      permissions=permissions)
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
         receipt = self.post(path, command, expected_generation=expected_generation,
                             actor=actor, approved=approved,
                             encryption_password=encryption_password, permissions=permissions)
@@ -956,10 +956,68 @@ class CompanyService:
             sales_tax_book.record_filing_receipt(
                 package, action="payment", receipt_id=receipt_id, actor=actor,
                 occurred_on=occurred_on, approved=approved, amount=amount,
-                external_reference=external_reference, ledger_receipt=receipt)
+                external_reference=external_reference, ledger_receipt=receipt,
+                ledger_command=validated.as_dict(), ledger_request_hash=validated.request_hash)
         except TaxRuleError as error:
             raise ValueError("Ledger payment posted, but its tax-book receipt needs recovery.") from error
         return receipt
+
+    def reconcile_sales_tax_ledger(self, path, sales_tax_book, *,
+                                   encryption_password=None, permissions=None):
+        """Verify durable sales-tax payment receipts against native ledger read-back."""
+        from .sales_tax import SalesTaxBook
+        if not isinstance(sales_tax_book, SalesTaxBook) or not sales_tax_book.is_durable:
+            raise ValueError("Sales-tax ledger reconciliation requires a durable sales-tax book.")
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        transactions = native.details.get("transactions")
+        if not isinstance(transactions, (tuple, list)):
+            raise ValueError("Native read-back has no transaction history.")
+        by_id = {}
+        for transaction in transactions:
+            if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str):
+                raise ValueError("Native transaction history contains an invalid record.")
+            try:
+                transaction_id = str(UUID(transaction["id"]))
+            except (TypeError, ValueError, AttributeError) as error:
+                raise ValueError("Native transaction history contains an invalid identity.") from error
+            by_id.setdefault(transaction_id, []).append(transaction)
+        rows, missing, source_ids = [], [], set()
+        for payment in sales_tax_book.filing_receipts:
+            if payment["action"] != "payment":
+                continue
+            command = payment.get("ledger_command")
+            transaction_id = payment.get("ledger_transaction_id")
+            valid = isinstance(command, Mapping) and isinstance(transaction_id, str)
+            if valid:
+                try:
+                    transaction_id = str(UUID(transaction_id))
+                    request_hash = hashlib.sha256(json.dumps(
+                        dict(command), ensure_ascii=False, sort_keys=True,
+                        separators=(",", ":")).encode("utf-8")).hexdigest()
+                    matches = by_id.get(transaction_id, ())
+                    valid = (command.get("command_id") == payment.get("ledger_command_id") and
+                             command.get("company_id") == company_id and
+                             payment.get("ledger_request_hash") == request_hash and
+                             len(matches) == 1 and
+                             _native_transaction_matches_command(matches[0], command))
+                except (TypeError, ValueError, AttributeError):
+                    valid = False
+            if valid:
+                source_ids.add(transaction_id)
+            else:
+                missing.append((payment.get("receipt_id"),
+                                "sales-tax payment transaction missing or does not match its receipt"))
+            rows.append(MappingProxyType({"receipt_id": payment.get("receipt_id"),
+                                          "transaction_id": transaction_id if valid else None,
+                                          "matched": bool(valid)}))
+        return MappingProxyType({
+            "company_id": company_id, "company_generation": snapshot.generation,
+            "transactions": tuple(rows), "missing_or_mismatched": tuple(missing),
+            "source_transaction_ids": tuple(sorted(source_ids)),
+            "reconciled": bool(rows) and not missing,
+        })
 
     def post_payroll_run(self, path, payroll_book, run_id, *, posted_on,
                          cash_account_id, earnings_account_ids,

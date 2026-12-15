@@ -1,5 +1,6 @@
 """Explicit effective-dated sales-tax rules and exact calculations."""
 from calendar import monthrange
+from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
@@ -340,6 +341,10 @@ class SalesTaxBook:
         return self._activity_store is not None
 
     @property
+    def is_durable(self):
+        return self._activity_store is not None
+
+    @property
     def book_id(self):
         return self._book_id
 
@@ -601,7 +606,8 @@ class SalesTaxBook:
                                "package_sha256", "actor", "occurred_on",
                                "external_reference", "status", "amount"}
                 optional_fields = {"ledger_command_id", "ledger_generation",
-                                   "ledger_payload_hash", "ledger_transaction_id"}
+                                   "ledger_payload_hash", "ledger_transaction_id",
+                                   "ledger_command", "ledger_request_hash"}
                 try:
                     date.fromisoformat(receipt_record["occurred_on"])
                     _period_details(receipt_record["period"])
@@ -647,7 +653,36 @@ class SalesTaxBook:
                                 any(character not in "0123456789abcdef"
                                     for character in receipt_record["ledger_payload_hash"]) or
                                 not isinstance(receipt_record["ledger_transaction_id"], str) or
-                                not receipt_record["ledger_transaction_id"]):
+                                not receipt_record["ledger_transaction_id"] or
+                                not isinstance(receipt_record["ledger_command"], dict) or
+                                not isinstance(receipt_record["ledger_request_hash"], str) or
+                                len(receipt_record["ledger_request_hash"]) != 64 or
+                                any(character not in "0123456789abcdef"
+                                    for character in receipt_record["ledger_request_hash"])):
+                            raise ValueError
+                        command = receipt_record["ledger_command"]
+                        required_command_fields = {"command_id", "company_id", "posted_on",
+                                                   "currency", "description", "splits", "fraction", "kind"}
+                        if (set(command) != required_command_fields or
+                                command["command_id"] != receipt_record["ledger_command_id"] or
+                                not isinstance(command["company_id"], str) or
+                                not isinstance(command["posted_on"], str) or
+                                command["currency"] != "USD" or
+                                not isinstance(command["description"], str) or
+                                not isinstance(command["splits"], list) or
+                                type(command["fraction"]) is not int or command["fraction"] <= 0 or
+                                command["kind"] != "journal"):
+                            raise ValueError
+                        for split in command["splits"]:
+                            if (not isinstance(split, dict) or
+                                    set(split) != {"account_id", "value_minor", "memo"} or
+                                    not isinstance(split["account_id"], str) or
+                                    type(split["value_minor"]) is not int or
+                                    not isinstance(split["memo"], str)):
+                                raise ValueError
+                        encoded_command = json.dumps(command, ensure_ascii=False, sort_keys=True,
+                                                     separators=(",", ":")).encode("utf-8")
+                        if hashlib.sha256(encoded_command).hexdigest() != receipt_record["ledger_request_hash"]:
                             raise ValueError
                 frozen = MappingProxyType(dict(item["record"]))
                 receipts[item["receipt_id"]] = {"digest": digest, "record": frozen}
@@ -1447,7 +1482,8 @@ class SalesTaxBook:
             record["ledger_command_id"] = ledger_command_id.strip()
         if prior is not None:
             prior_record = dict(prior["record"])
-            for field in ("ledger_generation", "ledger_payload_hash", "ledger_transaction_id"):
+            for field in ("ledger_generation", "ledger_payload_hash", "ledger_transaction_id",
+                          "ledger_command", "ledger_request_hash"):
                 prior_record.pop(field, None)
             if prior_record != record:
                 raise TaxRuleError("Filing receipt ID was reused with changed details.")
@@ -1463,7 +1499,8 @@ class SalesTaxBook:
     @_durable_tax_mutation
     def record_filing_receipt(self, package, *, action, receipt_id, actor,
                               occurred_on, approved, amount=None,
-                              external_reference=None, ledger_receipt=None):
+                              external_reference=None, ledger_receipt=None,
+                              ledger_command=None, ledger_request_hash=None):
         """Retain approved filing evidence and an optional matching Aera posting receipt."""
         ledger_command_id = None
         if ledger_receipt is not None:
@@ -1477,6 +1514,14 @@ class SalesTaxBook:
                     or not isinstance(ledger_receipt.native_transaction_id, str)
                     or not ledger_receipt.native_transaction_id.strip()):
                 raise TaxRuleError("Native tax-payment posting receipt is invalid.")
+            if not isinstance(ledger_command, Mapping) or not isinstance(ledger_request_hash, str):
+                raise TaxRuleError("Exact ledger command and request hash are required for reconciliation.")
+            ledger_command = dict(ledger_command)
+            canonical_command = json.dumps(ledger_command, ensure_ascii=False, sort_keys=True,
+                                          separators=(",", ":")).encode("utf-8")
+            if (hashlib.sha256(canonical_command).hexdigest() != ledger_request_hash or
+                    ledger_command.get("command_id") != ledger_receipt.command_id):
+                raise TaxRuleError("Tax-payment ledger command does not match its native receipt.")
         receipt = self.validate_filing_receipt(
             package, action=action, receipt_id=receipt_id, actor=actor,
             occurred_on=occurred_on, approved=approved, amount=amount,
@@ -1487,7 +1532,10 @@ class SalesTaxBook:
         if ledger_receipt is not None:
             record.update({"ledger_generation": ledger_receipt.generation,
                            "ledger_payload_hash": ledger_receipt.payload_hash,
-                           "ledger_transaction_id": ledger_receipt.native_transaction_id})
+                           "ledger_transaction_id": ledger_receipt.native_transaction_id,
+                           "ledger_command": json.loads(json.dumps(
+                               dict(ledger_command), ensure_ascii=False, sort_keys=True)),
+                           "ledger_request_hash": ledger_request_hash})
         receipt_digest = hashlib.sha256(json.dumps(record, ensure_ascii=False, sort_keys=True,
                                                    separators=(",", ":")).encode("utf-8")).hexdigest()
         if prior is not None:
