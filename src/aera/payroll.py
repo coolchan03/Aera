@@ -67,6 +67,10 @@ class SQLitePayrollRunStore:
             raise PayrollError("Payroll run records could not be saved.") from error
 
 
+class SQLiteEmployeeStore(SQLitePayrollRunStore):
+    """Revision-checked, integrity-protected storage for employee records."""
+
+
 @dataclass(frozen=True)
 class Employee:
     employee_id: str
@@ -75,11 +79,83 @@ class Employee:
     source_id: str
 
 
+@dataclass(frozen=True)
+class Compensation:
+    employee_id: str
+    pay_type: str
+    amount: str
+    effective_on: date
+    source_id: str
+
+
 class EmployeeBook:
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLiteEmployeeStore):
+            raise PayrollError("Employee records require a supported durable store.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PayrollError("Employee book ID is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
         self._employees = {}
         self._sources = set()
         self._history = {}
+        self._compensation = {}
+        if store is not None:
+            loaded = store.load(self._book_id)
+            if loaded is None:
+                if not create:
+                    raise PayrollError("Employee book was not found.")
+                self._save()
+            else:
+                self._revision, payload = loaded
+                self._restore(payload)
+
+    def _payload(self):
+        return {
+            "employees": {key: [[item.employee_id, item.name, item.status, item.source_id]
+                                for item in history]
+                          for key, history in self._history.items()},
+            "sources": sorted(self._sources),
+            "compensation": {key: [[item.employee_id, item.pay_type, item.amount,
+                item.effective_on.isoformat(), item.source_id] for item in values]
+                for key, values in self._compensation.items()},
+        }
+
+    def _restore(self, payload):
+        try:
+            if not isinstance(payload, dict) or set(payload) != {"employees", "sources", "compensation"}:
+                raise ValueError
+            history = {key: tuple(Employee(*row) for row in rows)
+                       for key, rows in payload["employees"].items()}
+            employees = {key: rows[-1] for key, rows in history.items() if rows}
+            compensation = {key: tuple(Compensation(
+                row[0], row[1], row[2], date.fromisoformat(row[3]), row[4]) for row in rows)
+                for key, rows in payload["compensation"].items()}
+            sources = set(payload["sources"])
+            if (len(employees) != len(history) or set(compensation) - set(employees) or
+                    any(key != employee.employee_id or employee.status not in {"active", "inactive"} or
+                        not employee.name or not employee.source_id or
+                        any(item.employee_id != key for item in rows)
+                        for key, employee in employees.items() for rows in (history[key],)) or
+                    any(item.employee_id != key or item.pay_type not in {"hourly", "salary"} or
+                        _money(item.amount, "Compensation amount") <= 0 or not item.source_id
+                        for key, rows in compensation.items() for item in rows) or
+                    len({item.source_id for rows in history.values() for item in rows}) +
+                    sum(len(rows) for rows in compensation.values()) != len(sources) or
+                    ({item.source_id for rows in history.values() for item in rows} |
+                     {item.source_id for rows in compensation.values() for item in rows}) != sources):
+                raise ValueError
+            self._employees, self._history = employees, history
+            self._compensation, self._sources = compensation, sources
+        except (TypeError, ValueError, KeyError, IndexError) as error:
+            raise PayrollError("Stored employee records failed semantic validation.") from error
+
+    def _save(self):
+        if self._store is not None:
+            self._revision = self._store.save(self._book_id, self._revision, self._payload())
+
+    @classmethod
+    def open(cls, store, book_id="default", *, create=False):
+        return cls(store=store, book_id=book_id, create=create)
 
     @property
     def employees(self):
@@ -98,6 +174,7 @@ class EmployeeBook:
         self._employees[key] = employee
         self._history[key] = (employee,)
         self._sources.add(source)
+        self._save()
         return employee
 
     def deactivate(self, employee_id):
@@ -110,6 +187,7 @@ class EmployeeBook:
         updated = Employee(employee.employee_id, employee.name, "inactive", employee.source_id)
         self._employees[employee.employee_id] = updated
         self._history[employee.employee_id] = self._history[employee.employee_id] + (updated,)
+        self._save()
         return updated
 
     def get(self, employee_id):
@@ -123,6 +201,45 @@ class EmployeeBook:
     def history(self, employee_id):
         employee = self.get(employee_id)
         return tuple(self._history[employee.employee_id])
+
+    @property
+    def compensation_records(self):
+        return tuple(item for key in sorted(self._compensation)
+                     for item in self._compensation[key])
+
+    def set_compensation(self, employee_id, pay_type, amount, effective_on, source_id):
+        employee = self.get(employee_id)
+        if employee.status != "active":
+            raise PayrollError("Inactive employees cannot receive a new compensation rate.")
+        if pay_type not in {"hourly", "salary"} or not isinstance(effective_on, date):
+            raise PayrollError("Compensation type and effective date are required.")
+        value = _money(amount, "Compensation amount")
+        if value <= 0:
+            raise PayrollError("Compensation amount must be positive.")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise PayrollError("Compensation source ID is required.")
+        source = source_id.strip()
+        if source in self._sources:
+            raise PayrollError("Compensation source ID was already recorded.")
+        history = self._compensation.get(employee.employee_id, ())
+        if any(item.effective_on == effective_on for item in history):
+            raise PayrollError("Compensation effective dates must be unique.")
+        record = Compensation(employee.employee_id, pay_type, _format(value), effective_on, source)
+        self._compensation[employee.employee_id] = tuple(sorted(
+            (*history, record), key=lambda item: item.effective_on))
+        self._sources.add(source)
+        self._save()
+        return record
+
+    def compensation_on(self, employee_id, on):
+        employee = self.get(employee_id)
+        if not isinstance(on, date):
+            raise PayrollError("Compensation lookup requires a calendar date.")
+        records = [item for item in self._compensation.get(employee.employee_id, ())
+                   if item.effective_on <= on]
+        if not records:
+            raise PayrollError("No evidenced compensation is effective for this date.")
+        return max(records, key=lambda item: item.effective_on)
 
 
 @dataclass(frozen=True)

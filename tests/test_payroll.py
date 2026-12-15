@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 import tempfile
-from aera.payroll import SQLitePayrollRunStore
+from aera.payroll import SQLitePayrollRunStore, SQLiteEmployeeStore, Employee
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
@@ -14,6 +14,34 @@ from aera.checks import CheckBook
 
 
 class PayrollTests(unittest.TestCase):
+    def test_employee_compensation_is_effective_dated_durable_and_source_checked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLiteEmployeeStore(folder + "/employee.sqlite")
+            book = EmployeeBook.open(store, create=True)
+            book.add("employee-1", "Ada Example", "employee-source")
+            book.set_compensation("employee-1", "hourly", "25.00",
+                                  date(2026, 1, 1), "rate-2026")
+            book.set_compensation("employee-1", "hourly", "30.00",
+                                  date(2026, 7, 1), "rate-midyear")
+            reopened = EmployeeBook.open(store)
+            self.assertEqual(reopened.compensation_on("employee-1", date(2026, 3, 1)).amount,
+                             "25.00")
+            self.assertEqual(reopened.compensation_on("employee-1", date(2026, 8, 1)).amount,
+                             "30.00")
+            self.assertEqual(len(reopened.history("employee-1")), 1)
+            reopened.deactivate("employee-1")
+            inactive = EmployeeBook.open(store)
+            with self.assertRaisesRegex(PayrollError, "Inactive"):
+                inactive.set_compensation("employee-1", "salary", "5000.00",
+                                          date(2027, 1, 1), "inactive-rate")
+            active = EmployeeBook.open(store, create=False)
+            active._employees["employee-1"] = Employee("employee-1", "Ada Example", "active",
+                                                       "employee-source")
+            with self.assertRaisesRegex(PayrollError, "effective dates"):
+                # The inactive check is independent from duplicate date rejection.
+                active.set_compensation("employee-1", "hourly", "32.00",
+                                        date(2026, 7, 1), "duplicate-date-rate")
+
     def test_payroll_run_book_persists_approval_payments_liabilities_and_reversals(self):
         with tempfile.TemporaryDirectory() as folder:
             store = SQLitePayrollRunStore(folder + "/payroll.sqlite")
