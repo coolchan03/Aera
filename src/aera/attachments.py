@@ -77,7 +77,9 @@ class EncryptedAttachmentStore:
         except (OSError, UnicodeError, json.JSONDecodeError, ValueError, TypeError, BackupError) as error:
             raise AttachmentError("Encrypted attachment store failed authentication or integrity checks.") from error
 
-    def save(self, items, content):
+    def save(self, items, content, *, no_overwrite=False):
+        if type(no_overwrite) is not bool:
+            raise AttachmentError("Attachment overwrite option must be boolean.")
         rows = []
         for item in sorted(items.values(), key=lambda value: value.attachment_id):
             raw = content.get(item.attachment_id)
@@ -102,7 +104,17 @@ class EncryptedAttachmentStore:
                     stream.write(envelope)
                     stream.flush()
                     os.fsync(stream.fileno())
-                os.replace(staged, self.path)
+                if no_overwrite:
+                    if os.name == "nt":
+                        os.rename(staged, self.path)
+                    else:
+                        os.link(staged, self.path)
+                        try:
+                            staged.unlink()
+                        except FileNotFoundError:
+                            pass
+                else:
+                    os.replace(staged, self.path)
             except BaseException:
                 try:
                     staged.unlink()
@@ -212,6 +224,47 @@ class AttachmentBook:
                                               "company_id": item.company_id,
                                               "content": content}))
         return tuple(exported)
+
+    @classmethod
+    def restore_export(cls, exported, store, *, permissions=None, company_id=None):
+        """Restore a verified attachment export into a fresh encrypted company store."""
+        if not isinstance(store, EncryptedAttachmentStore):
+            raise AttachmentError("Attachment restore requires an encrypted company store.")
+        scope = cls._company_key(company_id) or store.company_id
+        if scope != store.company_id:
+            raise AttachmentError("Attachment restore scope does not match its encrypted store.")
+        if not isinstance(exported, (tuple, list)):
+            raise AttachmentError("Attachment export must be a sequence.")
+        if store.path.exists():
+            raise AttachmentError("Attachment restore refuses to overwrite an existing store.")
+        book = cls(store=store)
+        for row in exported:
+            if not isinstance(row, dict) and not isinstance(row, MappingProxyType):
+                raise AttachmentError("Attachment export record is invalid.")
+            required = {"attachment_id", "kind", "name", "content_hash",
+                        "transaction_id", "company_id", "content"}
+            if set(row) != required or row["company_id"] != scope:
+                raise AttachmentError("Attachment export company scope or fields are invalid.")
+            if permissions is not None:
+                permissions.authorize("add_attachment", company_id=scope)
+            values = (row["attachment_id"], row["kind"], row["name"],
+                      row["content_hash"], row["transaction_id"])
+            if any(not isinstance(value, str) or not value.strip() for value in values):
+                raise AttachmentError("Attachment export metadata is incomplete.")
+            content = row["content"]
+            if (not isinstance(content, bytes) or not content or
+                    hashlib.sha256(content).hexdigest() != row["content_hash"]):
+                raise AttachmentError("Attachment export content hash does not match.")
+            item = Attachment(row["attachment_id"], row["kind"].strip(), row["name"].strip(),
+                              row["content_hash"], row["transaction_id"].strip(), scope)
+            key = (scope, item.content_hash)
+            if item.attachment_id in book._items or key in book._hashes:
+                raise AttachmentError("Attachment export contains duplicate IDs or content.")
+            book._items[item.attachment_id] = item
+            book._hashes.add(key)
+            book._content[item.attachment_id] = content
+        store.save(book._items, book._content, no_overwrite=True)
+        return book
 
     def add(self, kind, name, content, transaction_id, *, permissions=None, company_id=None,
             _persist=True):

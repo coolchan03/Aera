@@ -5,6 +5,7 @@ from types import MappingProxyType
 
 from aera.attachments import AttachmentBook, AttachmentError, EncryptedAttachmentStore
 from aera.permissions import Role, UserPermissions, PermissionDenied
+from aera.storage import CompanyStore
 
 
 class AttachmentTests(unittest.TestCase):
@@ -66,6 +67,91 @@ class AttachmentTests(unittest.TestCase):
         self.assertIsInstance(exported[0], MappingProxyType)
         with self.assertRaises(TypeError):
             exported[0]["name"] = "changed"
+
+    def test_export_restore_preserves_attachment_ids_hashes_and_transaction_links(self):
+        with TemporaryDirectory() as directory:
+            permissions = UserPermissions("accountant", Role.ACCOUNTANT, ("company-1",))
+            source_path = Path(directory) / "source.aera"
+            source = AttachmentBook(store=EncryptedAttachmentStore(
+                source_path, "synthetic secure password", "company-1"))
+            first = source.add("receipt", "receipt.pdf", b"receipt bytes", "native-txn-1",
+                               company_id="company-1")
+            second = source.add("check", "check.png", b"check image", "native-txn-2",
+                                company_id="company-1")
+            exported = source.export(permissions=permissions, company_id="company-1")
+            restored_path = Path(directory) / "restored.aera"
+            restored = AttachmentBook.restore_export(
+                exported, EncryptedAttachmentStore(restored_path, "synthetic secure password", "company-1"),
+                permissions=permissions, company_id="company-1")
+            reopened = AttachmentBook(store=EncryptedAttachmentStore(
+                restored_path, "synthetic secure password", "company-1"))
+            expected = tuple(sorted((first, second), key=lambda item: item.attachment_id))
+            self.assertEqual(restored.attachments, expected)
+            self.assertEqual(reopened.attachments, expected)
+            self.assertEqual(reopened.for_transaction("native-txn-1"), (first,))
+            self.assertEqual(reopened.content(first.attachment_id, company_id="company-1"),
+                             b"receipt bytes")
+            self.assertEqual(reopened.export(company_id="company-1"), exported)
+
+    def test_attachment_restore_rejects_tampering_wrong_scope_and_existing_store(self):
+        with TemporaryDirectory() as directory:
+            source = AttachmentBook()
+            source.add("receipt", "receipt.pdf", b"receipt bytes", "txn-1",
+                       company_id="company-1")
+            exported = source.export(company_id="company-1")
+            tampered = [dict(exported[0], content=b"changed")]
+            target_path = Path(directory) / "target.aera"
+            with self.assertRaisesRegex(AttachmentError, "hash does not match"):
+                AttachmentBook.restore_export(
+                    tampered, EncryptedAttachmentStore(target_path, "synthetic secure password", "company-1"))
+            self.assertFalse(target_path.exists())
+            with self.assertRaisesRegex(AttachmentError, "scope or fields"):
+                AttachmentBook.restore_export(
+                    exported, EncryptedAttachmentStore(target_path, "synthetic secure password", "company-2"))
+            self.assertFalse(target_path.exists())
+            existing = AttachmentBook(store=EncryptedAttachmentStore(
+                target_path, "synthetic secure password", "company-1"))
+            existing.add("receipt", "existing.pdf", b"existing", "txn-2", company_id="company-1")
+            original_bytes = target_path.read_bytes()
+            with self.assertRaisesRegex(AttachmentError, "refuses to overwrite"):
+                AttachmentBook.restore_export(
+                    exported, EncryptedAttachmentStore(target_path, "synthetic secure password", "company-1"))
+            self.assertEqual(target_path.read_bytes(), original_bytes)
+
+    def test_company_backup_and_attachment_export_restore_keep_source_link(self):
+        with TemporaryDirectory() as directory:
+            company_id = "12345678-1234-4234-8234-123456789abc"
+            transaction_id = "native-transaction-001"
+            native_payload = f"synthetic-native-ledger:{transaction_id}".encode("ascii")
+            company_source = Path(directory) / "company-source.aera"
+            company_restored = Path(directory) / "company-restored.aera"
+            CompanyStore.create(company_source, {"company_id": company_id}, native_payload)
+            backup = CompanyStore(company_source).create_backup("synthetic secure password")
+            CompanyStore.restore_backup(company_restored, backup, "synthetic secure password",
+                                        company_id=company_id)
+
+            attachment_source = Path(directory) / "attachments-source.aera"
+            attachments = AttachmentBook(store=EncryptedAttachmentStore(
+                attachment_source, "synthetic secure password", company_id))
+            item = attachments.add("receipt", "source.pdf", b"verified source evidence",
+                                   transaction_id, company_id=company_id)
+            exported = attachments.export(company_id=company_id)
+            attachment_restored = Path(directory) / "attachments-restored.aera"
+            restored = AttachmentBook.restore_export(
+                exported, EncryptedAttachmentStore(
+                    attachment_restored, "synthetic secure password", company_id),
+                company_id=company_id)
+
+            restored_company = CompanyStore(company_restored).read()
+            reopened_attachments = AttachmentBook(store=EncryptedAttachmentStore(
+                attachment_restored, "synthetic secure password", company_id))
+            self.assertEqual(restored_company.native_payload, native_payload)
+            self.assertEqual(restored.attachments[0], item)
+            self.assertEqual(reopened_attachments.attachments[0].transaction_id, transaction_id)
+            self.assertIn(transaction_id.encode("ascii"), restored_company.native_payload)
+            self.assertEqual(reopened_attachments.content(item.attachment_id,
+                                                          company_id=company_id),
+                             b"verified source evidence")
 
     def test_export_fails_closed_on_content_hash_mismatch(self):
         book = AttachmentBook()
