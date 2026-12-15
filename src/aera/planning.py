@@ -170,6 +170,22 @@ class FinancialGoal:
 
 
 @dataclass(frozen=True)
+class GoalForecast:
+    forecast_id: str
+    goal_id: str
+    goal_revision: int
+    as_of: date
+    projected_amount: str
+    basis: str
+    generation: int
+    book_hash: str
+    report_period_start: date
+    report_period_end: date
+    actual_source_ids: tuple
+    source_ids: tuple
+
+
+@dataclass(frozen=True)
 class AccountBalanceObservation:
     """A dated, externally reconciled balance for a cash or investment account."""
     account_id: str
@@ -858,6 +874,7 @@ class PlanningBook:
         self._benchmarks = {}
         self._benchmark_sources = set()
         self._goal_versions = {}
+        self._goal_forecasts = {}
         self._goal_evaluations = {}
         if store is not None:
             saved = store.load(self._book_id)
@@ -890,11 +907,23 @@ class PlanningBook:
                        "period_end": row.period_end.isoformat(),
                        "account_ids": list(row.account_ids), "revision": row.revision}
                       for row in self.goal_history],
+            "goal_forecasts": [{
+                "forecast_id": row.forecast_id, "goal_id": row.goal_id,
+                "goal_revision": row.goal_revision, "as_of": row.as_of.isoformat(),
+                "projected_amount": row.projected_amount, "basis": row.basis,
+                "generation": row.generation, "book_hash": row.book_hash,
+                "report_period_start": row.report_period_start.isoformat(),
+                "report_period_end": row.report_period_end.isoformat(),
+                "actual_source_ids": list(row.actual_source_ids),
+                "source_ids": list(row.source_ids),
+            } for row in self.goal_forecasts],
         }
 
     def _restore(self, payload):
         try:
-            if not isinstance(payload, dict) or set(payload) != {"entries", "benchmarks", "goals"}:
+            if not isinstance(payload, dict) or set(payload) not in (
+                    {"entries", "benchmarks", "goals"},
+                    {"entries", "benchmarks", "goals", "goal_forecasts"}):
                 raise ValueError
             for row in payload["entries"]:
                 entry = PlanningEntry(row["entry_id"], row["entity_id"], row["kind"],
@@ -946,6 +975,42 @@ class PlanningBook:
                     raise ValueError
                 grouped.setdefault(goal.goal_id, []).append(goal)
             self._goal_versions = grouped
+            for row in payload.get("goal_forecasts", []):
+                forecast = GoalForecast(
+                    row["forecast_id"], row["goal_id"], row["goal_revision"],
+                    date.fromisoformat(row["as_of"]), row["projected_amount"], row["basis"],
+                    row["generation"], row["book_hash"],
+                    date.fromisoformat(row["report_period_start"]),
+                    date.fromisoformat(row["report_period_end"]),
+                    tuple(row["actual_source_ids"]), tuple(row["source_ids"]))
+                if (not isinstance(forecast.forecast_id, str) or not forecast.forecast_id.strip() or
+                        forecast.forecast_id in self._goal_forecasts or
+                        forecast.goal_id not in self._goal_versions or
+                        type(forecast.goal_revision) is not int or forecast.goal_revision < 1 or
+                        forecast.goal_revision > len(self._goal_versions[forecast.goal_id]) or
+                        (forecast.report_period_start, forecast.report_period_end) != (
+                            self._goal_versions[forecast.goal_id][forecast.goal_revision - 1].period_start,
+                            forecast.as_of) or
+                        type(forecast.as_of) is not date or type(forecast.report_period_start) is not date or
+                        type(forecast.report_period_end) is not date or
+                        forecast.report_period_start > forecast.as_of or
+                        forecast.as_of > forecast.report_period_end or
+                        forecast.basis not in {"cash", "accrual", "tax"} or
+                        type(forecast.generation) is not int or forecast.generation < 0 or
+                        not isinstance(forecast.book_hash, str) or
+                        not re.fullmatch(r"[0-9a-f]{64}", forecast.book_hash) or
+                        not forecast.source_ids or len(set(forecast.source_ids)) != len(forecast.source_ids) or
+                        any(not isinstance(source, str) or not source.strip()
+                            for source in forecast.source_ids) or
+                        len(set(forecast.actual_source_ids)) != len(forecast.actual_source_ids) or
+                        any(not isinstance(source, str) or not source.strip()
+                            for source in forecast.actual_source_ids)):
+                    raise ValueError
+                _signed_money(forecast.projected_amount, "Forecast amount")
+                if (set(forecast.source_ids) & set(forecast.actual_source_ids) or
+                        not forecast.actual_source_ids):
+                    raise ValueError
+                self._goal_forecasts[forecast.forecast_id] = forecast
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise PlanningError("Durable planning snapshot is malformed.") from error
 
@@ -1180,7 +1245,68 @@ class PlanningBook:
     def goal_history(self):
         return tuple(goal for versions in self._goal_versions.values() for goal in versions)
 
-    def evaluate_goal(self, goal_id, report, *, account_balances=()):
+    @property
+    def goal_forecasts(self):
+        return tuple(self._goal_forecasts[key] for key in sorted(self._goal_forecasts))
+
+    def record_goal_forecast(self, forecast_id, goal_id, report, *, as_of,
+                             projected_amount, source_ids, account_balances=()):
+        if any(not isinstance(value, str) or not value.strip()
+               for value in (forecast_id, goal_id)):
+            raise PlanningError("Forecast and goal IDs are required.")
+        if forecast_id.strip() in self._goal_forecasts:
+            raise PlanningError("Forecast ID already exists.")
+        if not isinstance(report, ReportSnapshot):
+            raise PlanningError("A source-backed report snapshot is required.")
+        if type(as_of) is not date or report.period_start is None or report.period_end is None:
+            raise PlanningError("Forecast requires a dated report and as-of date.")
+        goal_versions = self._goal_versions.get(goal_id.strip())
+        if not goal_versions:
+            raise PlanningError("Goal was not found.")
+        goal = goal_versions[-1]
+        if (report.period_start != goal.period_start or report.period_end != as_of or
+                not goal.period_start <= as_of <= goal.period_end):
+            raise PlanningError("Forecast report must cover the goal start through its as-of date.")
+        projected = _signed_money(projected_amount, "Forecast amount")
+        if goal.metric == "cash_balance" and projected < 0:
+            raise PlanningError("A minimum cash-balance forecast cannot be negative.")
+        if not isinstance(source_ids, (tuple, list, set, frozenset)) or not source_ids or any(
+                not isinstance(source, str) or not source.strip() for source in source_ids):
+            raise PlanningError("Forecast requires nonempty source IDs.")
+        forecast_sources = tuple(sorted({source.strip() for source in source_ids}))
+        if len(forecast_sources) != len(source_ids):
+            raise PlanningError("Forecast source IDs must be unique.")
+        if not isinstance(account_balances, (tuple, list)) or any(
+                not isinstance(item, AccountBalanceObservation) for item in account_balances):
+            raise PlanningError("Forecast actuals require dated account balance observations.")
+        balances = tuple(account_balances)
+        if goal.metric in {"cash_balance", "roi"}:
+            if ({item.account_id for item in balances} != set(goal.account_ids) or
+                    len(balances) != len(goal.account_ids) or
+                    any(item.as_of != as_of for item in balances)):
+                raise PlanningError("Forecast requires one balance observation per goal account as of the report date.")
+        elif balances:
+            raise PlanningError("Balance observations apply only to cash and ROI goals.")
+        profit_sources = {row["source_id"] for row in report.general_ledger
+                          if row["account_type"] in {"INCOME", "EXPENSE"}}
+        actual_sources = profit_sources | {item.source_id for item in balances}
+        if goal.metric == "cash_balance":
+            actual_sources = {item.source_id for item in balances}
+        if not actual_sources or set(forecast_sources) & actual_sources:
+            raise PlanningError("Forecast sources must be distinct from nonempty actual sources.")
+        forecast = GoalForecast(forecast_id.strip(), goal.goal_id, goal.revision, as_of,
+                                _format(projected), report.basis, report.generation, report.book_hash,
+                                report.period_start, report.period_end,
+                                tuple(sorted(actual_sources)), forecast_sources)
+        self._goal_forecasts[forecast.forecast_id] = forecast
+        try:
+            self._persist()
+        except Exception:
+            self._goal_forecasts.pop(forecast.forecast_id, None)
+            raise
+        return forecast
+
+    def evaluate_goal(self, goal_id, report, *, account_balances=(), forecast_id=None):
         if not isinstance(goal_id, str) or not goal_id.strip():
             raise PlanningError("Goal ID is required.")
         if not isinstance(report, ReportSnapshot):
@@ -1189,8 +1315,9 @@ class PlanningBook:
         if not versions:
             raise PlanningError("Goal was not found.")
         goal = versions[-1]
-        if (report.period_start, report.period_end) != (goal.period_start, goal.period_end):
-            raise PlanningError("Report snapshot period does not match the goal period.")
+        if (report.period_start != goal.period_start or report.period_end is None or
+                report.period_end > goal.period_end):
+            raise PlanningError("Report snapshot must cover the goal start through an in-period date.")
         if not isinstance(account_balances, (tuple, list)) or any(
                 not isinstance(item, AccountBalanceObservation) for item in account_balances):
             raise PlanningError("Cash goals require dated source-backed account balance observations.")
@@ -1202,14 +1329,26 @@ class PlanningBook:
                 raise PlanningError("Balance observations must have unique account and source IDs.")
             if set(observed_accounts) != set(goal.account_ids):
                 raise PlanningError("Goal requires exactly one balance observation for every selected account.")
-            if any(item.as_of != goal.period_end for item in balances):
-                raise PlanningError("Balance observations must match the goal period end.")
+            if any(item.as_of != report.period_end for item in balances):
+                raise PlanningError("Balance observations must match the report period end.")
         elif balances:
-            raise PlanningError("Account balance observations apply only to cash-balance goals.")
+            raise PlanningError("Account balance observations apply only to cash and ROI goals.")
+        if forecast_id is not None:
+            if not isinstance(forecast_id, str) or forecast_id.strip() not in self._goal_forecasts:
+                raise PlanningError("Goal forecast was not found.")
+            forecast = self._goal_forecasts[forecast_id.strip()]
+            if (forecast.goal_id != goal.goal_id or forecast.goal_revision != goal.revision or
+                    forecast.as_of != report.period_end or forecast.basis != report.basis or
+                    forecast.generation != report.generation or forecast.book_hash != report.book_hash or
+                    forecast.report_period_start != report.period_start or
+                    forecast.report_period_end != report.period_end):
+                raise PlanningError("Goal forecast does not match the active goal and report snapshot.")
+        else:
+            forecast = None
         cache_key = (goal.goal_id, goal.revision, report.generation, report.book_hash,
                      report.basis, report.period_start, report.period_end,
                      tuple(sorted((item.account_id, item.amount, item.as_of, item.source_id)
-                                  for item in balances)))
+                                  for item in balances)), forecast.forecast_id if forecast else None)
         cached = self._goal_evaluations.get(cache_key)
         if cached is not None:
             return cached
@@ -1237,6 +1376,15 @@ class PlanningBook:
                     if target > 0 else None)
         if goal.metric == "net_profit":
             source_ids = tuple(sorted({row["source_id"] for row in source_rows}))
+        if forecast is not None:
+            if set(forecast.actual_source_ids) != set(source_ids):
+                raise PlanningError("Forecast actual source IDs do not match the supplied report and balances.")
+            projected = Decimal(forecast.projected_amount)
+            projected_progress = ((projected / target * Decimal("100")).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP) if target > 0 else None)
+        else:
+            projected = None
+            projected_progress = None
         result = _freeze({
             "goal_id": goal.goal_id, "goal_revision": goal.revision, "name": goal.name,
             "metric": goal.metric, "unit": goal.unit, "target": goal.target,
@@ -1247,6 +1395,16 @@ class PlanningBook:
             "period_end": goal.period_end.isoformat(), "basis": report.basis,
             "generation": report.generation, "book_hash": report.book_hash,
             "source_ids": source_ids,
+            "as_of": report.period_end.isoformat(),
+            "forecast_id": forecast.forecast_id if forecast is not None else None,
+            "projected": _format(projected) if projected is not None else None,
+            "projected_variance": _format(projected - target) if projected is not None else None,
+            "projected_gap_to_target": _format(max(target - projected, Decimal("0")))
+            if projected is not None else None,
+            "projected_progress_percent": _format(projected_progress)
+            if projected_progress is not None else None,
+            "projected_target_met": projected >= target if projected is not None else None,
+            "forecast_source_ids": forecast.source_ids if forecast is not None else (),
         })
         self._goal_evaluations[cache_key] = result
         return result

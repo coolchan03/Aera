@@ -446,6 +446,50 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(len(book.goal_history), 2)
         self.assertEqual(book.goals[0], revised)
 
+    def test_goal_forecast_is_source_linked_and_compares_period_to_date_actual(self):
+        from aera.planning import SQLitePlanningStore
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "planning.sqlite"
+            book = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1", create=True)
+            book.define_goal("profit", "Quarter profit", "net_profit", "100",
+                             date(2026, 1, 1), date(2026, 3, 31))
+            report = ReportEngine().build((
+                SourcePosting("sales", "INCOME", "-60", date(2026, 1, 10), "sales-source", "accrual"),
+                SourcePosting("cost", "EXPENSE", "20", date(2026, 1, 12), "cost-source", "accrual"),
+            ), basis="accrual", generation=4, book_hash="d" * 64,
+                period_start=date(2026, 1, 1), period_end=date(2026, 1, 31))
+            book.record_goal_forecast("forecast-1", "profit", report, as_of=date(2026, 1, 31),
+                                      projected_amount="120", source_ids=("approved-plan-v3",))
+            reopened = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1")
+            result = reopened.evaluate_goal("profit", report, forecast_id="forecast-1")
+            self.assertEqual(result["actual"], "40")
+            self.assertEqual(result["source_ids"], ("cost-source", "sales-source"))
+            self.assertEqual(result["projected"], "120")
+            self.assertEqual(result["projected_progress_percent"], "120.00")
+            self.assertTrue(result["projected_target_met"])
+            self.assertEqual(result["forecast_source_ids"], ("approved-plan-v3",))
+            with self.assertRaises(PlanningError):
+                reopened.evaluate_goal("profit", report, forecast_id="missing")
+            with self.assertRaises(PlanningError):
+                reopened.record_goal_forecast(
+                    "forecast-2", "profit", report, as_of=date(2026, 1, 31),
+                    projected_amount="130", source_ids=("sales-source",))
+
+    def test_goal_forecast_rejects_revision_or_snapshot_mismatch(self):
+        book = PlanningBook()
+        book.define_goal("profit", "Profit", "net_profit", "100",
+                         date(2026, 1, 1), date(2026, 1, 31))
+        report = ReportEngine().build((
+            SourcePosting("sales", "INCOME", "-60", date(2026, 1, 10), "sales-source", "accrual"),
+        ), basis="accrual", generation=4, book_hash="e" * 64,
+            period_start=date(2026, 1, 1), period_end=date(2026, 1, 15))
+        book.record_goal_forecast("forecast-1", "profit", report, as_of=date(2026, 1, 15),
+                                  projected_amount="120", source_ids=("plan-source",))
+        book.revise_goal("profit", target="125")
+        with self.assertRaises(PlanningError):
+            book.evaluate_goal("profit", report, forecast_id="forecast-1")
+
     def test_customer_profitability_is_source_backed_and_exact(self):
         book = PlanningBook()
         book.add("r1", "customer-1", "customer_revenue", "125.50", date(2026, 1, 1), "source-1")
