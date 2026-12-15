@@ -523,6 +523,33 @@ class PlanningTests(unittest.TestCase):
         with self.assertRaises(PlanningError):
             book.goal_portfolio_report({"profit": {"report": report}})
 
+    def test_roi_goal_forecast_reports_exact_return_against_invested_capital(self):
+        book = PlanningBook(book_id="company-1")
+        book.define_goal("roi", "Return on invested capital", "roi", "25.00",
+                         date(2026, 1, 1), date(2026, 1, 31), account_ids=("owner-capital",))
+        report = ReportEngine().build((
+            SourcePosting("sales", "INCOME", "-100.00", date(2026, 1, 10), "sales-source", "accrual"),
+            SourcePosting("supplies", "EXPENSE", "40.00", date(2026, 1, 12), "expense-source", "accrual"),
+        ), basis="accrual", generation=5, book_hash="2" * 64,
+            period_start=date(2026, 1, 1), period_end=date(2026, 1, 31))
+        balance = AccountBalanceObservation(
+            "owner-capital", "-200.00", date(2026, 1, 31), "capital-statement-source")
+        book.record_goal_forecast("roi-forecast", "roi", report, as_of=date(2026, 1, 31),
+                                  projected_amount="35.00", source_ids=("approved-roi-plan",),
+                                  account_balances=(balance,))
+        result = book.goal_portfolio_report({
+            "roi": {"report": report, "forecast_id": "roi-forecast",
+                    "account_balances": (balance,)},
+        })["goals"]["roi"]
+        self.assertEqual(result["actual"], "30.00")
+        self.assertEqual(result["unit"], "percent")
+        self.assertEqual(result["progress_percent"], "120.00")
+        self.assertEqual(result["projected"], "35.00")
+        self.assertEqual(result["projected_progress_percent"], "140.00")
+        self.assertTrue(result["projected_target_met"])
+        self.assertEqual(result["source_ids"], (
+            "capital-statement-source", "expense-source", "sales-source"))
+
     def test_customer_profitability_is_source_backed_and_exact(self):
         book = PlanningBook()
         book.add("r1", "customer-1", "customer_revenue", "125.50", date(2026, 1, 1), "source-1")
