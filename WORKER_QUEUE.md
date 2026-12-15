@@ -22,6 +22,11 @@ Work the queue in order. When an item is finished (tests passing, independent ex
 - [!] M08.05 blocked: Stripe/PayPal/Square collection needs provider test credentials, which the worker cannot enter; no test keys are in the repo.
 - [x] M12.02 CSV Unicode, quoting and formula guard (test_m12_02_csv_and_html_escaping.py, 2 passed) and HTML escaping (existing test_jinja_autoescape_audit.py and test_inline_handler_escape_xss.py, 4 passed)
 
+## Branch normalization checkpoint (2026-12-15)
+- `agent/aera-setup-backend` and `agent/aera-reporting-backend` are merged without rewriting source histories on `codex/aera-normalized-lanes`, based on their shared `merge/aera-setup-reporting` line.
+- Targeted tests for the merged draft lanes passed: 161. The full legacy suite reached 98% but was interrupted after a prolonged CPU-bound tail; it had failures/errors and no final summary, so it is not accepted as green.
+- Remaining: triage broad-suite failures and reconcile/port the app/API drafts with the native-GnuCash implementation before treating either as product-complete.
+
 ## AERA_REMAINING status (worker, latest)
 - [x] M16.04 correct a paid run without losing the audit trail: test_draft_payroll_store.py (audit events, original lines kept) and test_draft_payroll_ledger_tie.py (ledger reversal, balances tie). Gate met as worded for the payroll runs in scope.
 - [~] M16.03 ledger tie for runs, payments and filing remittance: test_draft_payroll_ledger_tie.py (2 passed). Left draft: direct deposit and tax-payment flows not tied.
