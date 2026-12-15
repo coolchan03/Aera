@@ -379,8 +379,7 @@ class CompanyTests(unittest.TestCase):
                 company_path(Path(name))
 
     def test_missing_native_interpreter_fails_without_company_file(self):
-        root = Path(__file__).resolve().parents[1] / ".runtime"
-        with tempfile.TemporaryDirectory(prefix="company-tests-", dir=root) as folder:
+        with tempfile.TemporaryDirectory(prefix="company-tests-") as folder:
             target = Path(folder) / "Example.aera"
             engine = GnuCashEngine(Path(folder) / "missing-python.exe", Path(folder) / "native")
             service = CompanyService(engine)
@@ -392,8 +391,7 @@ class CompanyTests(unittest.TestCase):
         class NeverCalledEngine:
             def create(self, *args, **kwargs):
                 raise AssertionError("Existing file must be rejected before native mutation.")
-        root = Path(__file__).resolve().parents[1] / ".runtime"
-        with tempfile.TemporaryDirectory(prefix="company-no-overwrite-", dir=root) as folder:
+        with tempfile.TemporaryDirectory(prefix="company-no-overwrite-") as folder:
             target = Path(folder) / "Existing.aera"
             target.write_bytes(b"existing synthetic content")
             with self.assertRaises(FileExistsError):
@@ -407,8 +405,7 @@ class CompanyTests(unittest.TestCase):
                 self.calls += 1
                 raise AssertionError("Rejected setup must not invoke native creation.")
 
-        root = Path(__file__).resolve().parents[1] / ".runtime"
-        with tempfile.TemporaryDirectory(prefix="company-rejections-", dir=root) as folder:
+        with tempfile.TemporaryDirectory(prefix="company-rejections-") as folder:
             engine = CountingEngine()
             service = CompanyService(engine)
             invalid_target = Path(folder) / "invalid-fiscal.aera"
@@ -441,8 +438,7 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(valid.read_bytes(), before)
 
     def test_company_listing_can_read_encrypted_files_with_password(self):
-        root = Path(__file__).resolve().parents[1] / ".runtime"
-        with tempfile.TemporaryDirectory(prefix="company-listing-", dir=root) as folder:
+        with tempfile.TemporaryDirectory(prefix="company-listing-") as folder:
             target = Path(folder) / "Encrypted.aera"
             CompanyStore.create(target, {"company_id": "11111111-1111-4111-8111-111111111111",
                                          "name": "Encrypted"}, b"native",
@@ -458,8 +454,7 @@ class CompanyTests(unittest.TestCase):
             def inspect(self, *args, **kwargs):
                 raise AssertionError("Unauthorized operation reached the native engine.")
 
-        root = Path(__file__).resolve().parents[1] / ".runtime"
-        with tempfile.TemporaryDirectory(prefix="company-service-denial-", dir=root) as folder:
+        with tempfile.TemporaryDirectory(prefix="company-service-denial-") as folder:
             target = Path(folder) / "company.aera"
             company_id = "11111111-1111-4111-8111-111111111111"
             store = CompanyStore.create(target, {"company_id": company_id, "name": "Synthetic"}, b"native")
@@ -520,9 +515,7 @@ class WorkflowOnlyEngine:
 
 class CompanyWorkflowTests(unittest.TestCase):
     def setUp(self):
-        root = Path(__file__).resolve().parents[1] / ".runtime"
-        root.mkdir(exist_ok=True)
-        self.folder = tempfile.TemporaryDirectory(prefix="workflow-tests-", dir=root)
+        self.folder = tempfile.TemporaryDirectory(prefix="workflow-tests-")
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "Workflow.aera"
         self.service = CompanyService(WorkflowOnlyEngine())

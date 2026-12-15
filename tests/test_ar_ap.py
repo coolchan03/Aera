@@ -14,6 +14,32 @@ from aera.validation import validate_posting
 
 
 class ArApTests(unittest.TestCase):
+    def test_deposit_and_batch_persist_once_with_exact_balances(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = folder + "/book.sqlite"
+            book = ArApBook(store=SQLiteArApStore(path), create=True)
+            book.add_document("invoice", "inv", "buyer", "100.00")
+            book.add_document("credit", "cm", "buyer", "30.00")
+            book.save()
+            book.apply_deposit("inv", "25.00", "dep", fee="0.75")
+            book = ArApBook(store=SQLiteArApStore(path))
+            self.assertEqual(book.document_snapshot("inv").balance, "75.00")
+            batch = (dict(document_id="inv", amount="40.00", source_id="pay", fee="1.20"),
+                     dict(document_id="cm", amount="12.00", source_id="return", type="refund"))
+            with self.assertRaises(DocumentError):
+                book.apply_settlements((batch[0], dict(batch[1], amount="31.00")))
+            self.assertEqual(book.document_snapshot("inv").balance, "75.00")
+            book = ArApBook(store=SQLiteArApStore(path))
+            book.apply_settlements(batch)
+            reopened = ArApBook(store=SQLiteArApStore(path))
+            self.assertEqual(reopened.document_snapshot("inv").balance, "35.00")
+            self.assertEqual(reopened.document_snapshot("cm").balance, "18.00")
+            self.assertEqual([(s["source_id"], s["type"], s["fee"]) for s in reopened.settlements],
+                             [("dep", "deposit", "0.75"), ("pay", "payment", "1.20"),
+                              ("return", "refund", "0.00")])
+            with self.assertRaises(DocumentError):
+                reopened.apply_deposit("inv", "25.00", "dep")
+
     def test_taxed_credit_memo_reverses_original_line_tax_and_rounds_partial_returns(self):
         from datetime import date
         tax = SalesTaxBook()

@@ -2208,11 +2208,18 @@ class ArApBook:
         return document
 
     def apply_deposit(self, document_id, amount, source_id, *, fee="0.00"):
+        return self._atomic(lambda: self._apply_deposit(
+            document_id, amount, source_id, fee=fee))
+
+    def _apply_deposit(self, document_id, amount, source_id, *, fee):
         document = self.apply_payment(document_id, amount, source_id, fee=fee)
         self._settlement_types[source_id.strip()] = "deposit"
         return document
 
     def apply_settlements(self, settlements):
+        return self._atomic(lambda: self._apply_settlements(settlements))
+
+    def _apply_settlements(self, settlements):
         """Apply payment-like settlements atomically as one import batch."""
         if not isinstance(settlements, (tuple, list)) or not settlements:
             raise DocumentError("A nonempty settlement batch is required.")
@@ -2325,7 +2332,8 @@ class ArApBook:
                                 "fee": format(Decimal(item["fee_cents"]) / 100, ".2f"),
                                 "type": "payment"})
         try:
-            self.apply_settlements(settlements)
+            # The enclosing payment must save its allocation metadata in the same revision.
+            self._apply_settlements(settlements)
         except DocumentError:
             raise
         receipt = MappingProxyType({"payment_id": payment_key, "customer_id": customer_key,
