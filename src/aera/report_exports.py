@@ -7,6 +7,8 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import date
+from html.parser import HTMLParser
+from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
@@ -155,22 +157,27 @@ def export_xlsx(report):
     ]
     rows.extend((str(account_id), str(report.trial_balance[account_id]))
                 for account_id in sorted(report.trial_balance))
-    rows.append(("income_account", "income_amount"))
+    rows.extend(((), ("income_account", "income_amount")))
     rows.extend((str(account_id), str(report.income_summary[account_id]))
                 for account_id in sorted(report.income_summary))
+    rows.extend(((), ("cash_flow_class", "cash_flow_amount")))
     rows.extend((str(classification), str(report.cash_flow_summary[classification]))
                 for classification in sorted(report.cash_flow_summary))
+    rows.extend(((), ("balance_sheet_type", "account_id", "amount")))
     rows.extend((account_type, account_id, amount)
                 for account_type in sorted(report.balance_sheet)
                 for account_id, amount in sorted(report.balance_sheet[account_type].items()))
     for label, columns in (("annual", report.annual_columns), ("monthly", report.monthly_columns),
                            ("quarterly", report.quarterly_columns)):
-        rows.append((label, "period", "account_id", "amount"))
+        rows.extend(((), (label, "period", "account_id", "amount")))
         rows.extend((label, period, account_id, columns[period][account_id])
                     for period in sorted(columns) for account_id in sorted(columns[period]))
+    if report.grouped_columns:
+        rows.extend(((), ("grouped", "group", "account_id", "amount")))
     for group, accounts in sorted(report.grouped_columns.items()):
         rows.extend(("grouped", " / ".join(group), account_id, accounts[account_id])
                     for account_id in sorted(accounts))
+    rows.extend(((), ("source_id", "posted_on", "account_id", "amount")))
     rows.extend((row["source_id"], row["posted_on"], row["account_id"], row["amount"])
                 for row in report.general_ledger)
 
@@ -318,6 +325,252 @@ def export_pdf(report, *, notes=(), footnotes=(), include_cover=False):
     return bytes(output)
 
 
+def verify_export_matches_report(format_name, content, report):
+    """Parse an export and tie its statements, periods and source rows to a snapshot."""
+    if not isinstance(format_name, str) or format_name not in {"csv", "html", "xlsx", "pdf"}:
+        raise ValueError("Unsupported report export format.")
+    expected = {
+        "trial_balance": [(str(account), str(amount))
+                          for account, amount in sorted(report.trial_balance.items())],
+        "income": [(str(account), str(amount))
+                   for account, amount in sorted(report.income_summary.items())],
+        "cash_flow": [(str(kind), str(amount))
+                      for kind, amount in sorted(report.cash_flow_summary.items())],
+        "balance_sheet": [(str(kind), str(account), str(amount))
+                           for kind in sorted(report.balance_sheet)
+                           for account, amount in sorted(report.balance_sheet[kind].items())],
+        "annual": [(str(period), str(account), str(amount))
+                   for period in sorted(report.annual_columns)
+                   for account, amount in sorted(report.annual_columns[period].items())],
+        "monthly": [(str(period), str(account), str(amount))
+                    for period in sorted(report.monthly_columns)
+                    for account, amount in sorted(report.monthly_columns[period].items())],
+        "quarterly": [(str(period), str(account), str(amount))
+                      for period in sorted(report.quarterly_columns)
+                      for account, amount in sorted(report.quarterly_columns[period].items())],
+        "grouped": [(" / ".join(group), str(account), str(amount))
+                    for group, accounts in sorted(report.grouped_columns.items())
+                    for account, amount in sorted(accounts.items())],
+        "ledger": [(str(row["source_id"]), str(row["posted_on"]),
+                    str(row["account_id"]), str(row["amount"]))
+                   for row in report.general_ledger],
+    }
+    csv_headers = {
+        "trial_balance": ("account_id", "trial_balance"),
+        "income": ("income_account", "income_amount"),
+        "cash_flow": ("cash_flow_class", "cash_flow_amount"),
+        "balance_sheet": ("balance_sheet_type", "account_id", "amount"),
+        "annual": ("annual_period", "account_id", "amount"),
+        "monthly": ("monthly_period", "account_id", "amount"),
+        "quarterly": ("quarterly_period", "account_id", "amount"),
+        "grouped": ("group", "account_id", "amount"),
+        "ledger": ("source_id", "posted_on", "account_id", "amount"),
+    }
+    try:
+        if format_name == "csv":
+            text = content.decode("utf-8-sig") if isinstance(content, bytes) else content
+            rows = list(csv.reader(io.StringIO(text, newline="")))
+            metadata = [("basis", report.basis), ("generation", str(report.generation)),
+                        ("book_hash", report.book_hash),
+                        ("period_start", report.period_start.isoformat() if report.period_start else ""),
+                        ("period_end", report.period_end.isoformat() if report.period_end else "")]
+            if rows[:5] != [list(row) for row in metadata]:
+                raise ValueError("CSV export provenance does not match the report snapshot.")
+            actual = {name: [tuple(row) for row in _csv_section(rows, header)]
+                      for name, header in csv_headers.items()
+                      if name != "grouped" or expected["grouped"]}
+        elif format_name == "html":
+            text = content.decode("utf-8") if isinstance(content, bytes) else content
+            parser = _ExportTableParser()
+            parser.feed(text)
+            if len(parser.tables) < 8:
+                raise ValueError("HTML export is missing report tables.")
+            table_sections = ["trial_balance", "income", "cash_flow", "balance_sheet",
+                              "annual", "monthly", "quarterly"]
+            if expected["grouped"]:
+                table_sections.append("grouped")
+            table_sections.append("ledger")
+            if len(parser.tables) != len(table_sections):
+                raise ValueError("HTML export contains an unexpected report table.")
+            actual = {name: [tuple(row) for row in table[1:]]
+                      for name, table in zip(table_sections, parser.tables)}
+            expected_headers = {
+                "trial_balance": [("Account", "Trial balance")],
+                "income": [("Account", "Amount")],
+                "cash_flow": [("Cash-flow class", "Amount")],
+                "balance_sheet": [("Balance-sheet type", "Account", "Amount")],
+                "annual": [("Period", "Account", "Amount")],
+                "monthly": [("Period", "Account", "Amount")],
+                "quarterly": [("Period", "Account", "Amount")],
+                "grouped": [("Group", "Account", "Amount")],
+                "ledger": [("Source", "Date", "Account", "Amount")],
+            }
+            for name in table_sections:
+                actual[name] = [tuple(parser.tables[table_sections.index(name)][0])] + actual[name]
+                expected[name] = expected_headers[name] + expected[name]
+            html_metadata = (f"Basis: {report.basis}; generation: {report.generation}; "
+                             f"Period: {report.period_start.isoformat() if report.period_start else ''} to "
+                             f"{report.period_end.isoformat() if report.period_end else ''}; "
+                             f"book: {report.book_hash}")
+            if html_metadata not in " ".join(parser.document_text):
+                raise ValueError("HTML export provenance does not match the report snapshot.")
+        elif format_name == "xlsx":
+            with ZipFile(io.BytesIO(content)) as archive:
+                root = ElementTree.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+            namespace = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+            rows = []
+            for row in root.findall(".//x:sheetData/x:row", namespace):
+                values = []
+                for cell in row.findall("x:c", namespace):
+                    inline = cell.find("x:is/x:t", namespace)
+                    numeric = cell.find("x:v", namespace)
+                    values.append(inline.text if inline is not None and inline.text is not None
+                                  else numeric.text if numeric is not None and numeric.text is not None
+                                  else "")
+                rows.append(values)
+            metadata = [["basis", report.basis], ["generation", str(report.generation)],
+                        ["book_hash", report.book_hash],
+                        ["period_start", report.period_start.isoformat() if report.period_start else ""],
+                        ["period_end", report.period_end.isoformat() if report.period_end else ""]]
+            if rows[:5] != metadata:
+                raise ValueError("XLSX export provenance does not match the report snapshot.")
+            xlsx_headers = {
+                "trial_balance": ("account_id", "trial_balance"),
+                "income": ("income_account", "income_amount"),
+                "cash_flow": ("cash_flow_class", "cash_flow_amount"),
+                "balance_sheet": ("balance_sheet_type", "account_id", "amount"),
+                "annual": ("annual", "period", "account_id", "amount"),
+                "monthly": ("monthly", "period", "account_id", "amount"),
+                "quarterly": ("quarterly", "period", "account_id", "amount"),
+                "grouped": ("grouped", "group", "account_id", "amount"),
+                "ledger": ("source_id", "posted_on", "account_id", "amount"),
+            }
+            actual = {name: [tuple(row) for row in _xlsx_section(rows, header)]
+                      for name, header in xlsx_headers.items()
+                      if name != "grouped" or expected["grouped"]}
+            for label in ("annual", "monthly", "quarterly"):
+                expected[label] = [(label, *row) for row in expected[label]]
+            expected["grouped"] = [("grouped", *row) for row in expected["grouped"]]
+        else:
+            from pypdf import PdfReader
+            raw = content if isinstance(content, bytes) else content.encode("latin-1")
+            reader = PdfReader(io.BytesIO(raw))
+            lines = [re.sub(r"\s+", " ", line).strip()
+                     for page in reader.pages for line in (page.extract_text() or "").splitlines()]
+            pdf_rows = {"trial_balance": expected["trial_balance"], "income": expected["income"],
+                        "cash_flow": expected["cash_flow"],
+                        "balance_sheet": expected["balance_sheet"],
+                        "annual": expected["annual"], "monthly": expected["monthly"],
+                        "quarterly": expected["quarterly"], "grouped": expected["grouped"],
+                        "ledger": expected["ledger"]}
+            actual_lines = [_pdf_line(line) for line in lines]
+            pdf_headers = {
+                "trial_balance": "Account Trial balance", "income": "Income Account Amount",
+                "cash_flow": "Cash-flow class Amount",
+                "balance_sheet": "Balance-sheet type Account Amount",
+                "annual": "Annual period Account Amount", "monthly": "Monthly period Account Amount",
+                "quarterly": "Quarterly period Account Amount", "grouped": "Grouped Account Amount",
+                "ledger": "Source Date Account Amount",
+            }
+            section_names = [name for name in pdf_headers
+                             if name != "grouped" or expected["grouped"]]
+            indexes = {name: actual_lines.index(_pdf_line(pdf_headers[name])) for name in section_names}
+            footnotes_index = (actual_lines.index("Statement footnotes")
+                               if "Statement footnotes" in actual_lines else len(actual_lines))
+            ordered_indexes = sorted((index, name) for name, index in indexes.items())
+            actual = {}
+            for position, (start, name) in enumerate(ordered_indexes):
+                end = (ordered_indexes[position + 1][0] if position + 1 < len(ordered_indexes)
+                       else footnotes_index)
+                actual[name] = [line for line in actual_lines[start + 1:end] if line]
+            expected_metadata = [f"Aera Report - Basis: {report.basis}",
+                                 f"Generation: {report.generation}",
+                                 f"Period: {report.period_start.isoformat() if report.period_start else ''} to "
+                                 f"{report.period_end.isoformat() if report.period_end else ''}",
+                                 f"Book hash: {report.book_hash}"]
+            if any(_pdf_line(value) not in actual_lines for value in expected_metadata):
+                raise ValueError("PDF export provenance does not match the report snapshot.")
+            expected = {name: [_pdf_line(" ".join(row)) for row in pdf_rows[name]]
+                        for name in section_names}
+    except (OSError, UnicodeError, csv.Error, KeyError, IndexError, TypeError,
+            ElementTree.ParseError) as error:
+        raise ValueError(f"{format_name.upper()} report export is invalid.") from error
+    if format_name != "pdf" and actual != {name: expected[name] for name in actual}:
+        raise ValueError(f"{format_name.upper()} export does not match the report snapshot.")
+    if format_name == "pdf":
+        if actual != expected:
+            raise ValueError("PDF export does not match the report snapshot.")
+    return {"format": format_name,
+            "trial_balance_accounts": len(report.trial_balance),
+            "ledger_sources": len(report.general_ledger),
+            "sections": tuple(actual)}
+
+
+def _csv_section(rows, header):
+    try:
+        index = rows.index(list(header))
+    except ValueError as error:
+        raise ValueError("CSV export is missing a required report section.") from error
+    result = []
+    for row in rows[index + 1:]:
+        if not row:
+            break
+        result.append(row)
+    return result
+
+
+def _xlsx_section(rows, header):
+    try:
+        index = rows.index(list(header))
+    except ValueError as error:
+        raise ValueError("XLSX export is missing a required report section.") from error
+    result = []
+    for row in rows[index + 1:]:
+        if not row:
+            break
+        result.append(row)
+    return result
+
+
+def _pdf_line(value):
+    return re.sub(r"\s+", " ", value.encode("cp1252", "replace").decode("cp1252")).strip()
+
+
+class _ExportTableParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables = []
+        self.document_text = []
+        self._table = None
+        self._row = None
+        self._cell = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self._table = []
+            self.tables.append(self._table)
+        elif tag == "tr" and self._table is not None:
+            self._row = []
+        elif tag in {"td", "th"} and self._row is not None:
+            self._cell = []
+
+    def handle_data(self, data):
+        self.document_text.append(data)
+        if self._cell is not None:
+            self._cell.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in {"td", "th"} and self._cell is not None:
+            self._row.append("".join(self._cell))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            if self._row:
+                self._table.append(self._row)
+            self._row = None
+        elif tag == "table":
+            self._table = None
+
+
 def export_package(report, *, notes=(), footnotes=()):
     """Return a deterministic ZIP package containing every report format.
 
@@ -438,6 +691,10 @@ def verify_package_matches_report(package, report):
         raise ValueError("Report package footnote source is absent from the supplied snapshot.")
     footnotes = tuple(ReportFootnote(item["source_id"], item["text"])
                       for item in manifest["footnotes"])
+    with ZipFile(io.BytesIO(package)) as archive:
+        for format_name, member in (("csv", "report.csv"), ("html", "report.html"),
+                                    ("xlsx", "report.xlsx"), ("pdf", "report.pdf")):
+            verify_export_matches_report(format_name, archive.read(member), report)
     expected = export_package(report, notes=tuple(manifest["notes"]), footnotes=footnotes)
     if package != expected:
         raise ValueError("Report package contents cannot be reproduced from the supplied snapshot.")

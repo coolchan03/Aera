@@ -4,7 +4,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from aera.report_exports import (ReportFootnote, export_csv, export_html, export_package,
                                  export_pdf, export_xlsx, verify_package,
-                                 verify_package_matches_report)
+                                 verify_package_matches_report, verify_export_matches_report)
 import csv
 import io
 import json
@@ -107,6 +107,11 @@ class ReportExportTests(unittest.TestCase):
         with ZipFile(BytesIO(export_xlsx(report))) as archive:
             self.assertIn("grouped", archive.read("xl/worksheets/sheet1.xml").decode("utf-8"))
         self.assertIn(b"sales cash 10.00", export_pdf(report))
+        for format_name, content in {
+                "csv": export_csv(report), "html": export_html(report),
+                "xlsx": export_xlsx(report), "pdf": export_pdf(report)}.items():
+            with self.subTest(format=format_name):
+                verify_export_matches_report(format_name, content, report)
 
     def test_package_rejects_non_text_notes(self):
         with self.assertRaises(ValueError):
@@ -235,6 +240,84 @@ class ReportExportTests(unittest.TestCase):
     def test_report_footnote_must_reference_a_report_source(self):
         with self.assertRaises(ValueError):
             export_package(self.report, footnotes=(ReportFootnote("missing", "Not a source."),))
+
+    def test_each_export_reconciles_trial_balance_and_source_rows_to_snapshot(self):
+        self.assertEqual(dict(self.report.trial_balance), {"cash": "100.00", "payable": "-40.00"})
+        self.assertEqual([(row["source_id"], row["account_id"], row["amount"])
+                          for row in self.report.general_ledger],
+                         [("source", "cash", "100.00"), ("bill", "payable", "-40.00")])
+        exports = {"csv": export_csv(self.report), "html": export_html(self.report),
+                   "xlsx": export_xlsx(self.report), "pdf": export_pdf(self.report)}
+        for format_name, content in exports.items():
+            with self.subTest(format=format_name):
+                result = verify_export_matches_report(format_name, content, self.report)
+                self.assertEqual(result, {"format": format_name,
+                                          "trial_balance_accounts": len(self.report.trial_balance),
+                                          "ledger_sources": len(self.report.general_ledger),
+                                          "sections": ("trial_balance", "income", "cash_flow",
+                                                       "balance_sheet", "annual", "monthly",
+                                                       "quarterly", "ledger")})
+
+    def test_each_export_verifier_rejects_a_changed_balance(self):
+        exports = {"csv": export_csv(self.report), "html": export_html(self.report),
+                   "xlsx": export_xlsx(self.report), "pdf": export_pdf(self.report)}
+        for format_name, content in exports.items():
+            with self.subTest(format=format_name), self.assertRaisesRegex(ValueError, "does not match"):
+                if format_name in {"csv", "html"}:
+                    changed = content.replace("100.00", "100.01", 1)
+                elif format_name == "xlsx":
+                    rewritten = BytesIO()
+                    with ZipFile(BytesIO(content)) as source, ZipFile(rewritten, "w", ZIP_DEFLATED) as target:
+                        for name in source.namelist():
+                            data = source.read(name)
+                            if name == "xl/worksheets/sheet1.xml":
+                                data = data.replace(b"100.00", b"100.01", 1)
+                            target.writestr(name, data)
+                    changed = rewritten.getvalue()
+                else:
+                    changed = content.replace(b"100.00", b"100.01", 1)
+                verify_export_matches_report(format_name, changed, self.report)
+
+    def test_each_export_verifier_rejects_a_changed_source_row(self):
+        exports = {"csv": export_csv(self.report), "html": export_html(self.report),
+                   "xlsx": export_xlsx(self.report), "pdf": export_pdf(self.report)}
+        for format_name, content in exports.items():
+            with self.subTest(format=format_name), self.assertRaisesRegex(ValueError, "does not match"):
+                if format_name == "csv":
+                    changed = content.replace("bill,2026-01-01,payable,-40.00",
+                                              "fake,2026-01-01,payable,-40.00", 1)
+                elif format_name == "html":
+                    changed = content.replace("><td>bill</td><td>2026-01-01</td>",
+                                              "><td>fake</td><td>2026-01-01</td>", 1)
+                elif format_name == "xlsx":
+                    rewritten = BytesIO()
+                    with ZipFile(BytesIO(content)) as source, ZipFile(rewritten, "w", ZIP_DEFLATED) as target:
+                        for name in source.namelist():
+                            data = source.read(name)
+                            if name == "xl/worksheets/sheet1.xml":
+                                data = data.replace(b"<t>bill</t>", b"<t>fake</t>", 1)
+                            target.writestr(name, data)
+                    changed = rewritten.getvalue()
+                else:
+                    changed = content.replace(b"bill 2026-01-01 payable -40.00",
+                                              b"fake 2026-01-01 payable -40.00", 1)
+                verify_export_matches_report(format_name, changed, self.report)
+
+    def test_export_verifier_reconciles_populated_period_and_group_sections(self):
+        report = ReportEngine().build((
+            SourcePosting("cash", "ASSET", "125.00", date(2026, 1, 1), "sale-cash", "accrual",
+                          dimensions={"department": "retail"}),
+            SourcePosting("sales", "INCOME", "125.00", date(2026, 1, 1), "sale-income", "accrual",
+                          dimensions={"department": "retail"}),
+            SourcePosting("rent", "EXPENSE", "25.00", date(2026, 2, 1), "rent-1", "accrual",
+                          dimensions={"department": "admin"}),
+        ), basis="accrual", generation=4, book_hash="f" * 64,
+            group_by=("department",))
+        exports = {"csv": export_csv(report), "html": export_html(report),
+                   "xlsx": export_xlsx(report), "pdf": export_pdf(report)}
+        for format_name, content in exports.items():
+            with self.subTest(format=format_name):
+                verify_export_matches_report(format_name, content, report)
 
 
 if __name__ == "__main__":
