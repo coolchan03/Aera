@@ -1002,8 +1002,8 @@ class CompanyService:
                                f"aera:payroll:{company_id}:{run.run_id}"))
         command = PostingCommand(command_id, company_id, posted_on, "USD",
                                  f"Payroll run {run.run_id}", tuple(splits))
-        self.validate(path, command, encryption_password=encryption_password,
-                      permissions=permissions)
+        validated = self.validate(path, command, encryption_password=encryption_password,
+                                  permissions=permissions)
         receipt = self.post(path, command, expected_generation=expected_generation,
                             actor=actor, approved=approved,
                             encryption_password=encryption_password, permissions=permissions)
@@ -1022,6 +1022,14 @@ class CompanyService:
             liability_records = employee_withholding_records + employer_liability_records
             if liability_records:
                 payroll_book.record_liability_batch(liability_records)
+            payroll_book.record_ledger_receipt(
+                run.run_id, validated.as_dict(), {
+                    "command_id": receipt.command_id,
+                    "generation": receipt.generation,
+                    "payload_hash": receipt.payload_hash,
+                    "native_transaction_id": receipt.native_transaction_id,
+                    "request_hash": validated.request_hash,
+                })
         except PayrollError as error:
             raise PayrollPostingRecoveryRequired(receipt) from error
         return receipt

@@ -91,6 +91,19 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(summary["recorded_employee_withholdings"],
                              {"employee withholding: withholding": "100.00"})
             self.assertTrue(summary["employee_withholdings_reconciled"])
+            self.assertEqual(len(reopened.ledger_receipts), 1)
+            payroll_receipt = reopened.ledger_receipts[0]
+            self.assertEqual(payroll_receipt["run_id"], "run-2026-12")
+            self.assertEqual(payroll_receipt["native_receipt"]["native_transaction_id"],
+                             receipt.native_transaction_id)
+            self.assertEqual(
+                [(split["value_minor"], split["memo"])
+                 for split in payroll_receipt["command"]["splits"]],
+                [(100000, "Payroll run run-2026-12 earnings: regular"),
+                 (-10000, "Payroll run run-2026-12 deduction: withholding"),
+                 (7600, "Payroll run run-2026-12 employer cost: fica"),
+                 (-7600, "Payroll run run-2026-12 employer liability: fica"),
+                 (-90000, "Payroll run run-2026-12 net pay")])
 
     def test_durable_overhead_allocation_posts_exact_company_scoped_journal(self):
         from pathlib import Path

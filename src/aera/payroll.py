@@ -1,6 +1,7 @@
 """Deterministic payroll calculation records; statutory rules are explicit inputs."""
 from dataclasses import dataclass, replace
 from collections.abc import Mapping
+from copy import deepcopy
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
@@ -9,6 +10,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from types import MappingProxyType
+from uuid import UUID, NAMESPACE_URL, uuid5
 
 
 class PayrollError(ValueError):
@@ -1406,6 +1408,7 @@ class PayrollRunBook:
         self._liabilities = {}
         self._liability_sources = set()
         self._liability_reversals = {}
+        self._ledger_receipts = {}
         if store is not None:
             loaded = store.load(self._book_id)
             if loaded is None:
@@ -1439,6 +1442,7 @@ class PayrollRunBook:
             "sources": sorted(self._sources), "source_ids": sorted(self._source_ids),
             "payment_sources": sorted(self._payment_sources),
             "liability_sources": sorted(self._liability_sources),
+            "ledger_receipts": self._ledger_receipts,
         }
 
     @staticmethod
@@ -1452,9 +1456,11 @@ class PayrollRunBook:
     def _restore(self, payload):
         expected = {"runs", "history", "payments", "payment_reversals", "liabilities",
                     "liability_reversals", "sources", "source_ids", "payment_sources",
-                    "liability_sources"}
+                    "liability_sources", "ledger_receipts"}
+        legacy_expected = expected - {"ledger_receipts"}
         try:
-            if not isinstance(payload, dict) or set(payload) != expected:
+            if not isinstance(payload, dict) or frozenset(payload) not in {
+                    frozenset(expected), frozenset(legacy_expected)}:
                 raise ValueError
             runs = {key: self._run_from(value) for key, value in payload["runs"].items()}
             history = {key: tuple(self._run_from(item) for item in values)
@@ -1466,6 +1472,8 @@ class PayrollRunBook:
                                  for key, value in payload["payment_reversals"].items()}
             liability_reversals = {tuple(key.split("\u0000", 1)): dict(value)
                                    for key, value in payload["liability_reversals"].items()}
+            ledger_receipts = {key: dict(value)
+                               for key, value in payload.get("ledger_receipts", {}).items()}
             if (any(key != run.run_id or key not in history or history[key][-1] != run
                     for key, run in runs.items()) or set(history) != set(runs) or
                     any(key != payment.run_id or key not in runs or
@@ -1474,7 +1482,8 @@ class PayrollRunBook:
                     any(key != (item.run_id, item.kind) or item.run_id not in runs
                         for key, item in liabilities.items()) or
                     set(payment_reversals) - set(payments) or
-                    set(liability_reversals) - set(liabilities)):
+                    set(liability_reversals) - set(liabilities) or
+                    set(ledger_receipts) - set(runs)):
                 raise ValueError
             sources, source_ids = set(payload["sources"]), set(payload["source_ids"])
             payment_sources, liability_sources = (set(payload["payment_sources"]),
@@ -1485,8 +1494,12 @@ class PayrollRunBook:
                 raise ValueError
             self._runs, self._history, self._payments, self._liabilities = runs, history, payments, liabilities
             self._payment_reversals, self._liability_reversals = payment_reversals, liability_reversals
+            self._ledger_receipts = ledger_receipts
             self._sources, self._source_ids = sources, source_ids
             self._payment_sources, self._liability_sources = payment_sources, liability_sources
+            for run_id, value in ledger_receipts.items():
+                self.record_ledger_receipt(run_id, value.get("command"),
+                                           value.get("native_receipt"))
         except (TypeError, ValueError, KeyError, IndexError) as error:
             raise PayrollError("Stored payroll run records failed semantic validation.") from error
 
@@ -1517,6 +1530,103 @@ class PayrollRunBook:
     @property
     def liabilities(self):
         return tuple(self._liabilities[key] for key in sorted(self._liabilities))
+
+    @property
+    def ledger_receipts(self):
+        return tuple(MappingProxyType(deepcopy(self._ledger_receipts[key]))
+                     for key in sorted(self._ledger_receipts))
+
+    def record_ledger_receipt(self, run_id, command, native_receipt):
+        """Bind a posted native journal receipt and its exact split payload to a paid run."""
+        run_key = run_id.strip() if isinstance(run_id, str) else run_id
+        run = self._runs.get(run_key)
+        if run is None or run.status != "approved" or run_key not in self._payments:
+            raise PayrollError("A paid, approved payroll run is required before binding its ledger receipt.")
+        if run.pay_date is None or self._payments[run_key].amount != run.net:
+            raise PayrollError("Payroll payment must match a dated run before receipt binding.")
+        if not isinstance(command, Mapping) or set(command) != {
+                "command_id", "company_id", "posted_on", "currency", "fraction",
+                "description", "kind", "splits"}:
+            raise PayrollError("Payroll ledger command payload is invalid.")
+        expected_command_id = str(uuid5(NAMESPACE_URL,
+                                        f"aera:payroll:{self._book_id}:{run_key}"))
+        if (command["command_id"] != expected_command_id or
+                command["company_id"] != self._book_id or
+                command["posted_on"] != run.pay_date.isoformat() or
+                command["currency"] != "USD" or command["fraction"] != 100 or
+                command["kind"] != "journal" or
+                command["description"] != f"Payroll run {run_key}"):
+            raise PayrollError("Payroll ledger command does not match the saved run identity and date.")
+        if not isinstance(command["splits"], list):
+            raise PayrollError("Payroll ledger command splits are invalid.")
+        split_values = []
+        for split in command["splits"]:
+            if not isinstance(split, dict) or set(split) != {"account_id", "value_minor", "memo"}:
+                raise PayrollError("Payroll ledger command split is invalid.")
+            if (not isinstance(split["account_id"], str) or not split["account_id"] or
+                    type(split["value_minor"]) is not int or
+                    not isinstance(split["memo"], str)):
+                raise PayrollError("Payroll ledger command split fields are invalid.")
+            split_values.append((split["value_minor"], split["memo"]))
+        expected_splits = []
+        memo = f"Payroll run {run_key}"
+        for key, value in sorted(run.earnings.items()):
+            expected_splits.append((int(_money(value, "Payroll earning") * 100),
+                                    f"{memo} earnings: {key}"))
+        for key, value in sorted(run.deductions.items()):
+            expected_splits.append((-int(_money(value, "Payroll deduction") * 100),
+                                    f"{memo} deduction: {key}"))
+        for key, value in sorted(run.employer_liabilities.items()):
+            cents = int(_money(value, "Employer payroll cost") * 100)
+            expected_splits.extend(((cents, f"{memo} employer cost: {key}"),
+                                    (-cents, f"{memo} employer liability: {key}")))
+        expected_splits.append((-int(_money(run.net, "Net pay") * 100),
+                                f"{memo} net pay"))
+        if split_values != expected_splits or sum(value for value, _ in split_values) != 0:
+            raise PayrollError("Payroll ledger splits do not exactly reconcile to the saved run.")
+        request_hash = hashlib.sha256(json.dumps(
+            dict(command), ensure_ascii=False, sort_keys=True,
+            separators=(",", ":")).encode("utf-8")).hexdigest()
+        if not isinstance(native_receipt, Mapping) or set(native_receipt) != {
+                "command_id", "generation", "payload_hash", "native_transaction_id",
+                "request_hash"}:
+            raise PayrollError("Native payroll posting receipt fields are invalid.")
+        try:
+            transaction_id = str(UUID(native_receipt["native_transaction_id"]))
+        except (TypeError, ValueError, AttributeError) as error:
+            raise PayrollError("Native payroll transaction identity is invalid.") from error
+        digest = native_receipt["payload_hash"]
+        if (native_receipt["command_id"] != expected_command_id or
+                type(native_receipt["generation"]) is not int or native_receipt["generation"] < 1 or
+                native_receipt["request_hash"] != request_hash or
+                not isinstance(digest, str) or len(digest) != 64 or
+                any(character not in "0123456789abcdef" for character in digest) or
+                not transaction_id.strip("0-") or
+                native_receipt["native_transaction_id"] != transaction_id):
+            raise PayrollError("Native payroll posting receipt failed validation.")
+        entry = {"run_id": run_key, "command": deepcopy(dict(command)),
+                 "native_receipt": deepcopy(dict(native_receipt))}
+        existing = self._ledger_receipts.get(run_key)
+        for key, amount in run.deductions.items():
+            if Decimal(amount) > 0:
+                liability = self._liabilities.get((run_key, f"employee withholding: {key}"))
+                if liability is None or Decimal(liability.amount) != Decimal(amount):
+                    raise PayrollError("Employee withholding liability must reconcile before receipt binding.")
+        for key, amount in run.employer_liabilities.items():
+            liability = self._liabilities.get((run_key, key))
+            if liability is None or Decimal(liability.amount) != Decimal(amount):
+                raise PayrollError("Employer liability must reconcile before receipt binding.")
+        if existing is not None:
+            if existing != entry:
+                raise PayrollError("Payroll run already has a different native ledger receipt.")
+            return MappingProxyType(deepcopy(existing))
+        self._ledger_receipts[run_key] = entry
+        try:
+            self._save()
+        except Exception:
+            del self._ledger_receipts[run_key]
+            raise
+        return MappingProxyType(deepcopy(entry))
 
     @property
     def payment_reversals(self):
