@@ -5,7 +5,7 @@ from aera.payroll import SQLitePayrollRunStore, SQLiteEmployeeStore, Employee
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
-                          StatutoryCoverageBook, PayrollTaxRuleBook,
+                          StatutoryCoverageBook, PayrollTaxRuleBook, OvertimeRuleBook,
                           issue_payroll_checks, prepare_form_941_2026,
                           prepare_form_940_2026, prepare_form_944_2026,
                           prepare_unemployment_period_report,
@@ -14,6 +14,49 @@ from aera.checks import CheckBook
 
 
 class PayrollTests(unittest.TestCase):
+    def test_hourly_calculation_applies_effective_compensation_and_overtime_rule(self):
+        with tempfile.TemporaryDirectory() as folder:
+            employee_book = EmployeeBook.open(
+                SQLiteEmployeeStore(folder + "/employees.sqlite"), create=True)
+            employee_book.add("employee-1", "Ada Example", "employee-source")
+            employee_book.set_compensation("employee-1", "hourly", "20.00",
+                                           date(2026, 1, 1), "rate-source")
+            employee_book.elect_benefit("employee-1", "health", "60.00", "80.00",
+                                        date(2026, 7, 1), "benefit-source")
+            rules = OvertimeRuleBook()
+            rules.register(jurisdiction="US-Federal", version="2026",
+                           period_hours="40", multiplier="1.5",
+                           effective_on=date(2026, 1, 1), source_id="overtime-source")
+            result = PayrollCalculator().calculate_hourly(
+                employee_book=employee_book, employee_id="employee-1",
+                pay_date=date(2026, 12, 1), hours_worked="45",
+                deductions={"withholding": "100.00"},
+                employer_liabilities={}, rule_id="2026-payroll", overtime_rules=rules,
+                jurisdiction="US-Federal")
+            self.assertEqual(dict(result.earnings),
+                             {"regular": "800.00", "overtime": "150.00"})
+            self.assertEqual(result.gross, "950.00")
+            self.assertEqual(result.net, "790.00")
+            self.assertEqual(result.employer_liabilities["health"], "80.00")
+            self.assertEqual(dict(result.tax_source_ids),
+                             {"compensation": "rate-source", "overtime": "overtime-source",
+                              "benefit:health": "benefit-source"})
+
+    def test_hourly_calculation_rejects_unsupported_and_invalid_overtime(self):
+        rules = OvertimeRuleBook()
+        with self.assertRaises(PayrollError):
+            rules.register(jurisdiction="US", version="v1", period_hours="40",
+                           multiplier="0.5", effective_on=date(2026, 1, 1), source_id="bad")
+        book = EmployeeBook()
+        book.add("employee", "Ada", "employee-source")
+        book.set_compensation("employee", "hourly", "20.00", date(2026, 1, 1),
+                              "rate-source")
+        with self.assertRaisesRegex(PayrollError, "No evidenced overtime"):
+            PayrollCalculator().calculate_hourly(
+                employee_book=book, employee_id="employee", pay_date=date(2026, 1, 1),
+                hours_worked="40", deductions={}, employer_liabilities={},
+                rule_id="rules", overtime_rules=rules, jurisdiction="US")
+
     def test_employee_compensation_is_effective_dated_durable_and_source_checked(self):
         with tempfile.TemporaryDirectory() as folder:
             store = SQLiteEmployeeStore(folder + "/employee.sqlite")

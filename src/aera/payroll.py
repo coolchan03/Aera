@@ -98,6 +98,16 @@ class BenefitElection:
     source_id: str
 
 
+@dataclass(frozen=True)
+class OvertimeRule:
+    jurisdiction: str
+    version: str
+    period_hours: str
+    multiplier: str
+    effective_on: date
+    source_id: str
+
+
 class EmployeeBook:
     def __init__(self, *, store=None, book_id="default", create=False):
         if store is not None and not isinstance(store, SQLiteEmployeeStore):
@@ -834,6 +844,49 @@ class PayrollTaxResult:
     rate_percent: str
     amount: str
     source_id: str
+
+
+class OvertimeRuleBook:
+    """Sourced overtime thresholds and multipliers, effective by pay date."""
+
+    def __init__(self):
+        self._rules = {}
+        self._sources = set()
+
+    def register(self, *, jurisdiction, version, period_hours, multiplier,
+                 effective_on, source_id):
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (jurisdiction, version, source_id)):
+            raise PayrollError("Overtime jurisdiction, version, and source are required.")
+        if not isinstance(effective_on, date):
+            raise PayrollError("Overtime effective date is required.")
+        try:
+            hours = Decimal(period_hours)
+            factor = Decimal(multiplier)
+        except (TypeError, InvalidOperation) as error:
+            raise PayrollError("Overtime threshold and multiplier must be exact decimals.") from error
+        if (not hours.is_finite() or hours <= 0 or not factor.is_finite() or factor < 1):
+            raise PayrollError("Overtime threshold must be positive and multiplier at least one.")
+        key = (jurisdiction.strip(), version.strip())
+        if key in self._rules or source_id.strip() in self._sources:
+            raise PayrollError("Overtime rule version or source was already recorded.")
+        if any(rule.jurisdiction == key[0] and rule.effective_on == effective_on
+               for rule in self._rules.values()):
+            raise PayrollError("Overtime rule effective dates must be unique.")
+        rule = OvertimeRule(key[0], key[1], format(hours, "f"), format(factor, "f"),
+                            effective_on, source_id.strip())
+        self._rules[key] = rule
+        self._sources.add(rule.source_id)
+        return rule
+
+    def resolve(self, *, jurisdiction, on):
+        if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(on, date):
+            raise PayrollError("Overtime jurisdiction and pay date are required.")
+        matches = [rule for rule in self._rules.values()
+                   if rule.jurisdiction == jurisdiction.strip() and rule.effective_on <= on]
+        if not matches:
+            raise PayrollError("No evidenced overtime rule is effective for this pay date.")
+        return max(matches, key=lambda rule: rule.effective_on)
 
 
 class PayrollTaxRuleBook:
@@ -1626,6 +1679,61 @@ class PayrollCalculator:
                                  deductions=deductions, employer_liabilities=liabilities,
                                  rule_id=rule_id, earnings=earnings)
         return replace(payroll, tax_source_ids=MappingProxyType(source_ids))
+
+    def calculate_hourly(self, *, employee_book, employee_id, pay_date,
+                         hours_worked, deductions, employer_liabilities,
+                         rule_id, overtime_rules, jurisdiction, earnings=None,
+                         benefits=True):
+        if not isinstance(employee_book, EmployeeBook) or not isinstance(overtime_rules, OvertimeRuleBook):
+            raise PayrollError("Employee and sourced overtime rule books are required.")
+        employee = employee_book.get(employee_id)
+        if employee.status != "active":
+            raise PayrollError("Inactive employees cannot receive a payroll calculation.")
+        compensation = employee_book.compensation_on(employee.employee_id, pay_date)
+        if compensation.pay_type != "hourly":
+            raise PayrollError("Hourly payroll requires an effective hourly compensation record.")
+        try:
+            hours = Decimal(hours_worked)
+        except (TypeError, InvalidOperation) as error:
+            raise PayrollError("Hours worked must be an exact decimal value.") from error
+        if not hours.is_finite() or hours < 0:
+            raise PayrollError("Hours worked must be nonnegative and finite.")
+        rule = overtime_rules.resolve(jurisdiction=jurisdiction, on=pay_date)
+        if benefits is True:
+            elections = employee_book.benefits_on(employee.employee_id, pay_date)
+        elif benefits is False:
+            elections = ()
+        else:
+            raise PayrollError("Benefit application must be explicitly enabled or disabled.")
+        threshold, factor = Decimal(rule.period_hours), Decimal(rule.multiplier)
+        regular_hours = min(hours, threshold)
+        overtime_hours = max(Decimal("0"), hours - threshold)
+        rate = Decimal(compensation.amount)
+        regular_pay = (regular_hours * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        overtime_pay = (overtime_hours * rate * factor).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP)
+        calculated_earnings = {"regular": _format(regular_pay),
+                               "overtime": _format(overtime_pay)}
+        calculated_deductions = dict(deductions)
+        calculated_liabilities = dict(employer_liabilities)
+        benefit_sources = {}
+        for election in elections:
+            if election.benefit_id in calculated_deductions or election.benefit_id in calculated_liabilities:
+                raise PayrollError("Benefit election collides with a payroll deduction or liability label.")
+            calculated_deductions[election.benefit_id] = election.deduction
+            calculated_liabilities[election.benefit_id] = election.employer_contribution
+            benefit_sources[election.benefit_id] = election.source_id
+        if earnings is not None and earnings != calculated_earnings:
+            raise PayrollError("Supplied hourly earnings do not match the sourced rate and overtime rule.")
+        result = self.calculate(
+            employee_id=employee.employee_id, pay_date=pay_date,
+            gross=_format(regular_pay + overtime_pay), deductions=calculated_deductions,
+            employer_liabilities=calculated_liabilities,
+            rule_id=f"{rule_id.strip()}|overtime:{rule.version}:{rule.source_id}",
+            earnings=calculated_earnings)
+        return replace(result, tax_source_ids=MappingProxyType({
+            "compensation": compensation.source_id, "overtime": rule.source_id,
+            **{f"benefit:{key}": value for key, value in benefit_sources.items()}}))
 
     def calculate(self, *, employee_id, pay_date, gross, deductions,
                   employer_liabilities, rule_id, earnings=None):
