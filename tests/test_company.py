@@ -76,9 +76,9 @@ class CompanyTests(unittest.TestCase):
                 book_id=company_id, create=True)
             payroll.record("run-2026-12", "employee-1", "1000.00", "900.00",
                 "rules-2026", source_id="calculation-source",
-                tax_source_ids=("withholding-rule",), pay_date=date(2026, 12, 15),
+                tax_source_ids=("withholding-rule", "sui-rule"), pay_date=date(2026, 12, 15),
                 earnings={"regular": "1000.00"}, deductions={"withholding": "100.00"},
-                employer_liabilities={"fica": "76.00"},
+                employer_liabilities={"fica": "76.00", "sui": "8.00"},
                 jurisdictional_wages={"US-CA": {"taxable_wages": "800.00",
                                                    "source_ids": ("ca-wage-source",)}})
             payroll.approve("run-2026-12", "approver")
@@ -86,8 +86,8 @@ class CompanyTests(unittest.TestCase):
             args = dict(posted_on="2026-12-15", cash_account_id="e" * 32,
                 earnings_account_ids={"regular": "a" * 32},
                 deduction_account_ids={"withholding": "b" * 32},
-                employer_expense_account_ids={"fica": "c" * 32},
-                employer_liability_account_ids={"fica": "d" * 32},
+                employer_expense_account_ids={"fica": "c" * 32, "sui": "c" * 32},
+                employer_liability_account_ids={"fica": "d" * 32, "sui": "d" * 32},
                 expected_generation=0, actor="poster", approved=True,
                 permissions=permissions)
             with patch.object(payroll, "record_payment",
@@ -102,12 +102,13 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(sorted((split.account_id, split.value_minor)
                                     for split in engine.postings[0].splits),
                 [("a" * 32, 100000), ("b" * 32, -10000),
-                 ("c" * 32, 7600), ("d" * 32, -7600), ("e" * 32, -90000)])
+                 ("c" * 32, 800), ("c" * 32, 7600),
+                 ("d" * 32, -7600), ("d" * 32, -800), ("e" * 32, -90000)])
             reopened = PayrollRunBook.open(
                 SQLitePayrollRunStore(Path(folder) / "payroll.sqlite"), book_id=company_id)
             summary = reopened.statutory_summary(date(2026, 12, 1), date(2026, 12, 31))
             self.assertEqual(summary["net_pay"], "900.00")
-            self.assertEqual(summary["recorded_liabilities"], {"fica": "76.00"})
+            self.assertEqual(summary["recorded_liabilities"], {"fica": "76.00", "sui": "8.00"})
             self.assertTrue(summary["liabilities_reconciled"])
             self.assertEqual(summary["recorded_employee_withholdings"],
                              {"employee withholding: withholding": "100.00"})
@@ -124,6 +125,8 @@ class CompanyTests(unittest.TestCase):
                  (-10000, "Payroll run run-2026-12 deduction: withholding"),
                  (7600, "Payroll run run-2026-12 employer cost: fica"),
                  (-7600, "Payroll run run-2026-12 employer liability: fica"),
+                 (800, "Payroll run run-2026-12 employer cost: sui"),
+                 (-800, "Payroll run run-2026-12 employer liability: sui"),
                  (-90000, "Payroll run run-2026-12 net pay")])
             reversal_args = dict(posted_on="2026-12-16", expected_generation=1,
                                  actor="poster", approved=True, permissions=permissions)
@@ -140,16 +143,16 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(len(engine.postings), 2)
             self.assertEqual(
                 [split.value_minor for split in engine.postings[1].splits],
-                [-100000, 10000, -7600, 7600, 90000])
+                [-100000, 10000, -7600, 7600, -800, 800, 90000])
             after_reversal = PayrollRunBook.open(
                 SQLitePayrollRunStore(Path(folder) / "payroll.sqlite"), book_id=company_id)
             self.assertEqual(len(after_reversal.payment_reversals), 1)
-            self.assertEqual(len(after_reversal.liability_reversals), 2)
+            self.assertEqual(len(after_reversal.liability_reversals), 3)
             corrected = after_reversal.correct(
                 "run-2026-12", "run-2026-12-correction", "1100.00", "990.00",
                 "rules-2026", earnings={"regular": "1100.00"},
                 deductions={"withholding": "110.00"},
-                employer_liabilities={"fica": "82.60"},
+                employer_liabilities={"fica": "82.60", "sui": "9.00"},
                 jurisdictional_wages={"US-CA": {"taxable_wages": "900.00",
                                                    "source_ids": ("ca-wage-correction-source",)}})
             after_reversal.approve(corrected.run_id, "approver")
@@ -165,7 +168,8 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(final_summary["net_pay"], "990.00")
             self.assertEqual(final_summary["recorded_employee_withholdings"],
                              {"employee withholding: withholding": "110.00"})
-            self.assertEqual(final_summary["recorded_liabilities"], {"fica": "82.60"})
+            self.assertEqual(final_summary["recorded_liabilities"],
+                             {"fica": "82.60", "sui": "9.00"})
             self.assertTrue(final_summary["employee_withholdings_reconciled"])
             self.assertTrue(final_summary["liabilities_reconciled"])
             self.assertTrue(final_summary["source_coverage_complete"])
@@ -185,6 +189,9 @@ class CompanyTests(unittest.TestCase):
             tax_rules.register(kind="withholding", jurisdiction="US-CA", version="2026",
                                rate_percent="0", effective_on=date(2026, 1, 1),
                                source_id="withholding-rule")
+            tax_rules.register(kind="unemployment", jurisdiction="US-CA", version="2026",
+                               rate_percent="1.00", effective_on=date(2026, 1, 1),
+                               source_id="sui-rule")
             sourced_report = service.prepare_payroll_withholding_report(
                 path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
                 jurisdictions=({"jurisdiction": "US-CA", "withholding_label": "withholding",
@@ -195,6 +202,16 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(sourced_report["report"]["total_withheld"], "110.00")
             self.assertTrue(sourced_report["native_transaction_ids"])
             self.assertEqual(len(sourced_report["reconciliation_sha256"]), 64)
+            unemployment_report = service.prepare_payroll_unemployment_report(
+                path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
+                jurisdictions=({"jurisdiction": "US-CA", "liability_label": "sui",
+                                "taxable_wages": "900.00",
+                                "source_ids": ("ca-wage-correction-source",)},),
+                permissions=permissions)
+            self.assertTrue(unemployment_report["reconciled"])
+            self.assertEqual(unemployment_report["report"]["total_contribution"], "9.00")
+            self.assertTrue(unemployment_report["native_transaction_ids"])
+            self.assertEqual(len(unemployment_report["reconciliation_sha256"]), 64)
             company_snapshot = store.read()
             tampered_transactions = [dict(row) for row in
                                      engine.transactions[company_snapshot.native_payload]]
@@ -218,6 +235,13 @@ class CompanyTests(unittest.TestCase):
                     path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
                     jurisdictions=({"jurisdiction": "US-CA", "withholding_label": "withholding",
                                     "taxable_wages": "900.00", "withheld_amount": "110.00",
+                                    "source_ids": ("ca-wage-correction-source",)},),
+                    permissions=permissions)
+            with self.assertRaisesRegex(ValueError, "reconciled native ledger"):
+                service.prepare_payroll_unemployment_report(
+                    path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
+                    jurisdictions=({"jurisdiction": "US-CA", "liability_label": "sui",
+                                    "taxable_wages": "900.00",
                                     "source_ids": ("ca-wage-correction-source",)},),
                     permissions=permissions)
 
