@@ -847,6 +847,14 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(tax_report["activities"][0]["source_id"], "line-source")
         self.assertEqual(tax_report["activities"][0]["transaction_id"], receipt.native_transaction_id)
         self.assertEqual(tax_report["activities"][0]["location_id"], "store-1")
+        saved_activities = dict(tax._activities)
+        tax._activities.clear()
+        missing_activity = self.service.reconcile_sales_tax_activity_ledger(
+            self.path, tax, ar, "TX", "2026-11")
+        self.assertFalse(missing_activity["reconciled"])
+        self.assertIn("taxed AR/AP line has no sales-tax activity record",
+                      tuple(reason for _, reason in missing_activity["missing_or_mismatched"]))
+        tax._activities.update(saved_activities)
         native_payload = self.store.read().native_payload
         transactions = list(self.service.engine.transactions[native_payload])
         tampered = dict(transactions[0])

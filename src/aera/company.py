@@ -1081,6 +1081,18 @@ class CompanyService:
             return Counter(expected) == Counter(actual)
 
         rows, missing, used_sources, transaction_documents = [], [], set(), {}
+        tax_activities_by_source = {activity.source_id: activity
+                                    for activity in sales_tax_book.activities}
+        for source_id, (document, line) in source_lines.items():
+            tax_activity = tax_activities_by_source.get(source_id)
+            if tax_activity is None:
+                missing.append((source_id, "taxed AR/AP line has no sales-tax activity record"))
+                continue
+            sign = Decimal("-1") if document.kind == "credit" else Decimal("1")
+            if (Decimal(tax_activity.taxable_amount) != sign * Decimal(line["subtotal"]) or
+                    Decimal(tax_activity.tax) != sign * Decimal(line["tax"])):
+                missing.append((tax_activity.activity_id,
+                                "saved sales-tax activity differs from its AR/AP line"))
         for activity in package_content.get("activities", ()):
             source_id = activity.get("source_id")
             link = source_lines.get(source_id)
