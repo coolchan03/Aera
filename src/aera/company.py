@@ -1019,6 +1019,127 @@ class CompanyService:
             "reconciled": bool(rows) and not missing,
         })
 
+    def reconcile_sales_tax_activity_ledger(self, path, sales_tax_book, ar_book,
+                                            jurisdiction, period, *,
+                                            encryption_password=None, permissions=None):
+        """Tie every filing activity to a taxed AR/AP line and its native journal."""
+        from .ar_ap import ArApBook
+        from .sales_tax import SalesTaxBook
+        if (not isinstance(sales_tax_book, SalesTaxBook) or not sales_tax_book.is_durable or
+                not isinstance(ar_book, ArApBook) or not ar_book.is_durable):
+            raise ValueError("Sales-tax activity reconciliation requires durable tax and AR/AP books.")
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if sales_tax_book.book_id != company_id or ar_book.book_id != company_id:
+            raise ValueError("Sales-tax and AR/AP books must belong to the company ledger.")
+        package = sales_tax_book.filing_package(jurisdiction, period)
+        try:
+            package_content = json.loads(package["content"])
+        except (TypeError, json.JSONDecodeError) as error:
+            raise ValueError("Sales-tax filing package content is invalid.") from error
+        transactions = native.details.get("transactions")
+        if not isinstance(transactions, (tuple, list)):
+            raise ValueError("Native read-back has no transaction history.")
+        transactions_by_id = {}
+        for transaction in transactions:
+            if isinstance(transaction, dict) and isinstance(transaction.get("id"), str):
+                try:
+                    transaction_id = str(UUID(transaction["id"]))
+                except (TypeError, ValueError, AttributeError):
+                    continue
+                transactions_by_id.setdefault(transaction_id, []).append(transaction)
+        receipts = {item.get("document_id"): item for item in ar_book.ledger_receipts
+                    if item.get("event_type") in {"invoice", "credit"}}
+        source_lines = {}
+        for document in ar_book.documents(kind="invoice") + ar_book.documents(kind="credit"):
+            for line in document.lines:
+                source = line.get("source_id")
+                if isinstance(source, str) and source:
+                    if source in source_lines:
+                        raise ValueError("AR/AP tax line source is ambiguous.")
+                    source_lines[source] = (document, line)
+
+        def receipt_matches(receipt, transaction):
+            if (not isinstance(receipt, Mapping) or not isinstance(transaction, dict) or
+                    str(UUID(receipt.get("native_transaction_id"))) !=
+                    str(UUID(transaction.get("id"))) or
+                    receipt.get("posted_on") != transaction.get("posted_on") or
+                    receipt.get("currency") != transaction.get("currency")):
+                return False
+            expected, actual = [], []
+            try:
+                for split in receipt["splits"]:
+                    expected.append((split["account_id"], Fraction(Decimal(split["value"])),
+                                     split["memo"]))
+                for split in transaction["splits"]:
+                    value = split["value"]
+                    actual.append((split["account_id"], Fraction(value["num"], value["denom"]),
+                                   split.get("memo", "")))
+            except (KeyError, TypeError, ValueError, InvalidOperation, ZeroDivisionError):
+                return False
+            return Counter(expected) == Counter(actual)
+
+        rows, missing, used_sources, transaction_documents = [], [], set(), {}
+        for activity in package_content.get("activities", ()):
+            source_id = activity.get("source_id")
+            link = source_lines.get(source_id)
+            reason = None
+            transaction_id = None
+            if link is None:
+                reason = "activity source does not match a taxed AR/AP line"
+            else:
+                document, line = link
+                sign = Decimal("-1") if document.kind == "credit" else Decimal("1")
+                expected_taxable = sign * Decimal(line["subtotal"])
+                expected_tax = sign * Decimal(line["tax"])
+                if (Decimal(activity["taxable_amount"]) != expected_taxable or
+                        Decimal(activity["tax"]) != expected_tax or source_id in used_sources):
+                    reason = "activity amounts or source uniqueness differ from the AR/AP line"
+                receipt = receipts.get(document.document_id)
+                if reason is None and not isinstance(receipt, Mapping):
+                    reason = "taxed AR/AP document has no native ledger receipt"
+                if reason is None:
+                    transaction_id = receipt.get("native_transaction_id")
+                    try:
+                        canonical_transaction_id = str(UUID(transaction_id))
+                    except (TypeError, ValueError, AttributeError):
+                        canonical_transaction_id = None
+                    matches = transactions_by_id.get(canonical_transaction_id, ())
+                    if (canonical_transaction_id is None or len(matches) != 1 or
+                            canonical_transaction_id in transaction_documents and
+                            transaction_documents[canonical_transaction_id] != document.document_id or
+                            not receipt_matches(receipt, matches[0])):
+                        reason = "native transaction does not match the document posting receipt"
+                    else:
+                        tax_splits = [split for split in receipt["splits"]
+                                      if "sales-tax liability" in split.get("memo", "")]
+                        posted_tax = sum((Decimal(split["value"]) for split in tax_splits), Decimal("0"))
+                        if posted_tax != -Decimal(document.tax_amount) * sign:
+                            reason = "native sales-tax liability split differs from the taxed document"
+                if reason is None:
+                    used_sources.add(source_id)
+                    transaction_documents[canonical_transaction_id] = document.document_id
+            matched = reason is None
+            if not matched:
+                missing.append((activity.get("activity_id"), reason))
+            rows.append(MappingProxyType({
+                "activity_id": activity.get("activity_id"), "source_id": source_id,
+                "document_id": link[0].document_id if link else None,
+                "transaction_id": str(UUID(transaction_id)) if matched else None,
+                "location_id": activity.get("location_id"),
+                "taxable_amount": activity.get("taxable_amount"), "tax": activity.get("tax"),
+                "matched": matched,
+            }))
+        return MappingProxyType({
+            "company_id": company_id, "company_generation": snapshot.generation,
+            "jurisdiction": package["jurisdiction"], "period": package["period"],
+            "package_sha256": package["sha256"], "activities": tuple(rows),
+            "missing_or_mismatched": tuple(missing),
+            "native_transaction_ids": tuple(sorted(transaction_documents)),
+            "reconciled": bool(rows) and not missing,
+        })
+
     def post_payroll_run(self, path, payroll_book, run_id, *, posted_on,
                          cash_account_id, earnings_account_ids,
                          deduction_account_ids, employer_expense_account_ids,

@@ -845,6 +845,10 @@ class ArApBook:
         return self._store is not None
 
     @property
+    def book_id(self):
+        return self._book_id
+
+    @property
     def settlements(self):
         return tuple(MappingProxyType({"document_id": document_id, "source_id": source_id,
                                        "amount": amount, "fee": _format(self._fees.get(source_id, Decimal("0"))),

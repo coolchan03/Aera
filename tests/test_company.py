@@ -773,6 +773,9 @@ class CompanyWorkflowTests(unittest.TestCase):
         from aera.ar_ap import SQLiteArApStore
         from aera.sales_tax import SalesTaxBook
         class InvoiceEngine(WorkflowOnlyEngine):
+            def __init__(self):
+                self.transactions = {}
+
             @staticmethod
             def view(metadata):
                 identity = metadata["company_id"]
@@ -781,6 +784,29 @@ class CompanyWorkflowTests(unittest.TestCase):
                     AccountView("b" * 32, identity, "USD", 100, "INCOME"),
                     AccountView("c" * 32, identity, "USD", 100, "LIABILITY"),
                 ))
+
+            def create(self, profile, template):
+                metadata = asdict(profile)
+                payload = b"TAX-INVOICE-LEDGER"
+                self.transactions[payload] = ()
+                return NativeResult(payload, self.view(metadata), details={"transactions": []})
+
+            def inspect(self, payload, metadata):
+                return NativeResult(payload, self.view(metadata),
+                                    details={"transactions": self.transactions[payload]})
+
+            def post(self, payload, metadata, posting):
+                result = super().post(payload, metadata, posting)
+                transaction = {"id": result.transaction_id,
+                               "posted_on": posting.posted_on.isoformat(),
+                               "currency": posting.currency,
+                               "description": posting.description,
+                               "splits": [{"account_id": split.account_id,
+                                           "value": {"num": split.value_minor, "denom": 100},
+                                           "memo": split.memo} for split in posting.splits]}
+                self.transactions[result.native_payload] = (*self.transactions[payload], transaction)
+                return NativeResult(result.native_payload, result.book, result.transaction_id,
+                                    {"transactions": self.transactions[result.native_payload]})
         self.service = CompanyService(InvoiceEngine())
         self.path = Path(self.folder.name) / "InvoiceWorkflow.aera"
         self.store = self.service.create(self.path, name="Synthetic workflow only")
@@ -796,11 +822,13 @@ class CompanyWorkflowTests(unittest.TestCase):
                                  source_id="assignment-source")
         ar_folder = TemporaryDirectory()
         self.addCleanup(ar_folder.cleanup)
-        ar = ArApBook(store=SQLiteArApStore(f"{ar_folder.name}/ar.sqlite"), create=True)
+        ar = ArApBook(store=SQLiteArApStore(f"{ar_folder.name}/ar.sqlite"),
+                      book_id=self.store.read().metadata["company_id"], create=True)
         ar.create_taxed_invoice("INV-COMPANY", "customer-1", date(2026, 11, 30),
                                 "2026-11", tax, ({"item_id": "item-1", "description": "Sale",
                                                   "quantity": "1", "unit_price": "20.00",
-                                                  "source_id": "line-source"},),
+                                                  "source_id": "line-source",
+                                                  "location_id": "store-1"},),
                                 source_id="invoice-source")
         receipt = self.service.post_invoice(
             self.path, ar, "INV-COMPANY", command_id=str(uuid4()), posted_on="2026-11-30",
@@ -811,7 +839,26 @@ class CompanyWorkflowTests(unittest.TestCase):
         self.assertEqual(receipt.generation, 1)
         self.assertEqual(self.store.read().generation, 1)
         self.assertEqual(ar.ledger_receipts[0]["event_id"], "invoice:INV-COMPANY")
-        self.assertEqual(ArApBook.open(ar._store).ledger_receipts, ar.ledger_receipts)
+        self.assertEqual(ArApBook.open(ar._store, book_id=ar._book_id).ledger_receipts,
+                         ar.ledger_receipts)
+        tax_report = self.service.reconcile_sales_tax_activity_ledger(
+            self.path, tax, ar, "TX", "2026-11")
+        self.assertTrue(tax_report["reconciled"])
+        self.assertEqual(tax_report["activities"][0]["source_id"], "line-source")
+        self.assertEqual(tax_report["activities"][0]["transaction_id"], receipt.native_transaction_id)
+        self.assertEqual(tax_report["activities"][0]["location_id"], "store-1")
+        native_payload = self.store.read().native_payload
+        transactions = list(self.service.engine.transactions[native_payload])
+        tampered = dict(transactions[0])
+        tampered_splits = [dict(split) for split in tampered["splits"]]
+        tampered_value = dict(tampered_splits[-1]["value"])
+        tampered_value["num"] -= 1
+        tampered_splits[-1]["value"] = tampered_value
+        tampered["splits"] = tampered_splits
+        self.service.engine.transactions[native_payload] = (tampered,)
+        rejected = self.service.reconcile_sales_tax_activity_ledger(
+            self.path, tax, ar, "TX", "2026-11")
+        self.assertFalse(rejected["reconciled"])
         self.assertEqual(self.service.post_invoice(
             self.path, ar, "INV-COMPANY", command_id=receipt.command_id, posted_on="2026-11-30",
             receivables_account_id="a" * 32, revenue_account_ids={"item-1": "b" * 32},
