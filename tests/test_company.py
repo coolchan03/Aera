@@ -25,6 +25,7 @@ class CompanyTests(unittest.TestCase):
         class PayrollEngine:
             def __init__(self):
                 self.postings = []
+                self.transactions = {}
 
             @staticmethod
             def book(company_id):
@@ -36,15 +37,33 @@ class CompanyTests(unittest.TestCase):
                     for code, kind in accounts))
 
             def create(self, profile, _template):
-                return NativeResult(b"payroll-ledger", self.book(profile.company_id))
+                payload = b"payroll-ledger"
+                self.transactions[payload] = ()
+                return NativeResult(payload, self.book(profile.company_id),
+                                    details={"transactions": []})
 
             def inspect(self, payload, metadata):
-                return NativeResult(payload, self.book(metadata["company_id"]))
+                return NativeResult(payload, self.book(metadata["company_id"]),
+                                    details={"transactions": list(self.transactions[payload])})
 
             def post(self, payload, metadata, posting):
                 self.postings.append(posting)
-                return NativeResult(payload + posting.command_id.encode("ascii"),
-                                    self.book(metadata["company_id"]), uuid4().hex)
+                transaction_id = str(uuid4())
+                transaction = {
+                    "id": transaction_id,
+                    "posted_on": posting.posted_on.isoformat(),
+                    "currency": posting.currency,
+                    "description": posting.description,
+                    "splits": [{"account_id": split.account_id,
+                                "value": {"num": split.value_minor, "denom": 100},
+                                "memo": split.memo}
+                               for split in posting.splits],
+                }
+                new_payload = payload + posting.command_id.encode("ascii")
+                transactions = (*self.transactions[payload], transaction)
+                self.transactions[new_payload] = transactions
+                return NativeResult(new_payload, self.book(metadata["company_id"]),
+                                    transaction_id, {"transactions": list(transactions)})
 
         with tempfile.TemporaryDirectory() as folder:
             engine = PayrollEngine()
@@ -104,6 +123,53 @@ class CompanyTests(unittest.TestCase):
                  (7600, "Payroll run run-2026-12 employer cost: fica"),
                  (-7600, "Payroll run run-2026-12 employer liability: fica"),
                  (-90000, "Payroll run run-2026-12 net pay")])
+            reversal_args = dict(posted_on="2026-12-16", expected_generation=1,
+                                 actor="poster", approved=True, permissions=permissions)
+            with patch.object(reopened, "reverse_payment",
+                              side_effect=PayrollError("simulated reversal audit interruption")):
+                with self.assertRaises(PayrollPostingRecoveryRequired):
+                    service.reverse_payroll_run(
+                        path, reopened, "run-2026-12", **reversal_args)
+            reversal = service.reverse_payroll_run(
+                path, reopened, "run-2026-12", **reversal_args)
+            replay = service.reverse_payroll_run(
+                path, reopened, "run-2026-12", **reversal_args)
+            self.assertEqual(reversal["receipt"], replay["receipt"])
+            self.assertEqual(len(engine.postings), 2)
+            self.assertEqual(
+                [split.value_minor for split in engine.postings[1].splits],
+                [-100000, 10000, -7600, 7600, 90000])
+            after_reversal = PayrollRunBook.open(
+                SQLitePayrollRunStore(Path(folder) / "payroll.sqlite"), book_id=company_id)
+            self.assertEqual(len(after_reversal.payment_reversals), 1)
+            self.assertEqual(len(after_reversal.liability_reversals), 2)
+            corrected = after_reversal.correct(
+                "run-2026-12", "run-2026-12-correction", "1100.00", "990.00",
+                "rules-2026", earnings={"regular": "1100.00"},
+                deductions={"withholding": "110.00"},
+                employer_liabilities={"fica": "82.60"})
+            after_reversal.approve(corrected.run_id, "approver")
+            correction_args = dict(args)
+            correction_args.update(expected_generation=2)
+            service.post_payroll_run(
+                path, after_reversal, corrected.run_id, **correction_args)
+            final_book = PayrollRunBook.open(
+                SQLitePayrollRunStore(Path(folder) / "payroll.sqlite"), book_id=company_id)
+            final_summary = final_book.statutory_summary(
+                date(2026, 12, 1), date(2026, 12, 31))
+            self.assertEqual(final_summary["gross_wages"], "1100.00")
+            self.assertEqual(final_summary["net_pay"], "990.00")
+            self.assertEqual(final_summary["recorded_employee_withholdings"],
+                             {"employee withholding: withholding": "110.00"})
+            self.assertEqual(final_summary["recorded_liabilities"], {"fica": "82.60"})
+            self.assertTrue(final_summary["employee_withholdings_reconciled"])
+            self.assertTrue(final_summary["liabilities_reconciled"])
+            self.assertTrue(final_summary["source_coverage_complete"])
+            self.assertEqual(final_summary["run_count"], 1)
+            self.assertEqual(final_book.get("run-2026-12").gross, "1000.00")
+            self.assertEqual(final_book.get("run-2026-12-correction").corrects_run_id,
+                             "run-2026-12")
+            self.assertEqual(len(final_book.ledger_receipts), 2)
 
     def test_durable_overhead_allocation_posts_exact_company_scoped_journal(self):
         from pathlib import Path

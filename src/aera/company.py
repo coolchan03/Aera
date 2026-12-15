@@ -44,10 +44,10 @@ class OverheadPostingRecoveryRequired(RuntimeError):
 
 
 class PayrollPostingRecoveryRequired(RuntimeError):
-    """The payroll journal posted; durable payment/liability links need a retry."""
+    """The payroll ledger action posted; durable payroll links need a retry."""
 
     def __init__(self, receipt):
-        super().__init__("Payroll journal posted; reload payroll records and retry the same run.")
+        super().__init__("Payroll ledger action posted; reload payroll records and retry the same operation.")
         self.receipt = receipt
 
 def validate_profile(name, template="business", currency="USD", fiscal_year_start_month=1):
@@ -1033,6 +1033,108 @@ class CompanyService:
         except PayrollError as error:
             raise PayrollPostingRecoveryRequired(receipt) from error
         return receipt
+
+    def reverse_payroll_run(self, path, payroll_book, run_id, *, posted_on,
+                            expected_generation, actor, approved=False,
+                            reconciliation_books=(), encryption_password=None,
+                            permissions=None):
+        """Reverse a posted payroll journal and retain its exact native receipt."""
+        from .payroll import PayrollError, PayrollRunBook
+        if not isinstance(payroll_book, PayrollRunBook) or not payroll_book.is_durable:
+            raise ValueError("Payroll reversal requires a durable payroll run book.")
+        _post_authority(approved, actor, expected_generation)
+        if not isinstance(reconciliation_books, (tuple, list)):
+            raise ValueError("Reconciliation books must be supplied as a list or tuple.")
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if payroll_book.book_id != company_id:
+            raise ValueError("Payroll run book belongs to a different company.")
+        if permissions is None:
+            raise PermissionError("Payroll reversal requires company-scoped role permissions.")
+        permissions.authorize("post_journal", company_id=company_id)
+        if permissions.user_id != actor.strip():
+            raise PermissionError("Payroll reversal actor must match the authenticated user.")
+        run = payroll_book.get(run_id)
+        if run.status != "approved":
+            raise ValueError("Only approved payroll runs can be reversed.")
+        original = next((item for item in payroll_book.ledger_receipts
+                         if item.get("run_id") == run.run_id), None)
+        if original is None:
+            raise ValueError("A native ledger receipt is required before reversing payroll.")
+        existing_payment_reversal = next((item for item in payroll_book.payment_reversals
+                                          if item.get("run_id") == run.run_id), None)
+        if (existing_payment_reversal is not None and
+                existing_payment_reversal.get("ledger_receipt") is None):
+            raise PayrollError("Payroll payment reversal lacks a matching native ledger receipt.")
+        prior_reversal = existing_payment_reversal
+        if prior_reversal is not None:
+            ledger_receipt = prior_reversal["ledger_receipt"]
+            reversal_command = ledger_receipt["command"]
+            if reversal_command["posted_on"] != posted_on:
+                raise ValueError("A payroll reversal already exists on a different date.")
+            receipt_values = ledger_receipt["native_receipt"]
+            receipt = self._store(path, encryption_password).get_receipt(
+                receipt_values["command_id"], receipt_values["request_hash"])
+            if receipt is None or receipt.native_transaction_id != receipt_values["native_transaction_id"]:
+                raise PayrollError("Saved payroll reversal does not match the company ledger receipt.")
+            impacts = ()
+        else:
+            original_transaction_id = original["native_receipt"]["native_transaction_id"]
+            stable_reversal_id = str(uuid5(
+                NAMESPACE_URL, f"aera:payroll-reversal:{company_id}:{run.run_id}"))
+            transactions = native.details.get("transactions")
+            if not isinstance(transactions, (tuple, list)):
+                raise ValueError("Native read-back has no transaction history.")
+            matches = [item for item in transactions
+                       if isinstance(item, dict) and item.get("id") == original_transaction_id]
+            if len(matches) != 1:
+                raise ValueError("Original payroll transaction was not found uniquely in the ledger.")
+            command = reversal_command_from_transaction(
+                matches[0], company_id=company_id, command_id=stable_reversal_id,
+                posted_on=posted_on)
+            validated = validate_posting(command, native.book)
+            saved_receipt = self._store(path, encryption_password).get_receipt(
+                stable_reversal_id, validated.request_hash, permissions=permissions,
+                company_id=company_id)
+            impacts = []
+            for reconciliation_book in reconciliation_books:
+                impact_reader = getattr(reconciliation_book, "transaction_change_impact", None)
+                if not callable(impact_reader):
+                    raise ValueError("A reconciliation book cannot report transaction impact.")
+                impacts.extend(impact_reader(original_transaction_id))
+            if saved_receipt is not None:
+                receipt = saved_receipt
+            else:
+                receipt = self.post(path, command, expected_generation=expected_generation,
+                                    actor=actor, approved=approved,
+                                    encryption_password=encryption_password,
+                                    permissions=permissions)
+            ledger_receipt = {"command": validated.as_dict(), "native_receipt": {
+                "command_id": receipt.command_id, "generation": receipt.generation,
+                "payload_hash": receipt.payload_hash,
+                "native_transaction_id": receipt.native_transaction_id,
+                "request_hash": validated.request_hash}}
+        try:
+            reversal_id = ledger_receipt["native_receipt"]["command_id"]
+            payroll_book.reverse_payment(
+                run.run_id, reversal_id,
+                f"payroll-payment-reversal:{company_id}:{run.run_id}",
+                ledger_receipt=ledger_receipt)
+            for liability in payroll_book.liabilities:
+                if liability.run_id != run.run_id:
+                    continue
+                liability_reversal_id = str(uuid5(
+                    NAMESPACE_URL,
+                    f"aera:payroll-liability-reversal:{company_id}:{run.run_id}:{liability.kind}"))
+                payroll_book.reverse_liability(
+                    run.run_id, liability.kind, liability_reversal_id,
+                    f"payroll-liability-reversal:{company_id}:{run.run_id}:{liability.kind}")
+        except PayrollError as error:
+            raise PayrollPostingRecoveryRequired(receipt) from error
+        return MappingProxyType({"receipt": receipt,
+                                 "reconciliation_impacts": tuple(impacts),
+                                 "requires_reconciliation_review": bool(impacts)})
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None, encryption_password=None, permissions=None):

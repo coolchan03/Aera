@@ -1,6 +1,7 @@
 """Deterministic payroll calculation records; statutory rules are explicit inputs."""
 from dataclasses import dataclass, replace
 from collections.abc import Mapping
+from collections import Counter
 from copy import deepcopy
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -1500,6 +1501,10 @@ class PayrollRunBook:
             for run_id, value in ledger_receipts.items():
                 self.record_ledger_receipt(run_id, value.get("command"),
                                            value.get("native_receipt"))
+            for run_id, value in payment_reversals.items():
+                self.reverse_payment(run_id, value.get("reversal_id"),
+                                     value.get("source_id"),
+                                     ledger_receipt=value.get("ledger_receipt"))
         except (TypeError, ValueError, KeyError, IndexError) as error:
             raise PayrollError("Stored payroll run records failed semantic validation.") from error
 
@@ -1630,7 +1635,7 @@ class PayrollRunBook:
 
     @property
     def payment_reversals(self):
-        return tuple(MappingProxyType(dict(self._payment_reversals[key]))
+        return tuple(MappingProxyType(deepcopy(self._payment_reversals[key]))
                      for key in sorted(self._payment_reversals))
 
     @property
@@ -1838,7 +1843,7 @@ class PayrollRunBook:
             raise
         return tuple(recorded)
 
-    def reverse_payment(self, run_id, reversal_id, source_id):
+    def reverse_payment(self, run_id, reversal_id, source_id, *, ledger_receipt=None):
         run_key = run_id.strip() if isinstance(run_id, str) else run_id
         reversal_key = reversal_id.strip() if isinstance(reversal_id, str) else reversal_id
         source_key = source_id.strip() if isinstance(source_id, str) else source_id
@@ -1847,8 +1852,60 @@ class PayrollRunBook:
         if not all(isinstance(value, str) and value.strip() for value in (reversal_key, source_key)):
             raise PayrollError("Payroll payment reversal IDs are required.")
         reversal_key, source_key = reversal_key.strip(), source_key.strip()
-        if run_key in self._payment_reversals:
-            raise PayrollError("Payroll payment was already reversed.")
+        run_receipt = self._ledger_receipts.get(run_key)
+        if ledger_receipt is not None:
+            if (run_receipt is None or not isinstance(ledger_receipt, Mapping) or
+                    set(ledger_receipt) != {"command", "native_receipt"}):
+                raise PayrollError("A validated original and reversal ledger receipt are required.")
+            original_command = run_receipt["command"]
+            reversal_command = ledger_receipt["command"]
+            native_receipt = ledger_receipt["native_receipt"]
+            try:
+                original_transaction = run_receipt["native_receipt"]["native_transaction_id"]
+                expected_reversal_id = str(uuid5(
+                    NAMESPACE_URL, f"aera:payroll-reversal:{self._book_id}:{run_key}"))
+                date.fromisoformat(reversal_command["posted_on"])
+                original_date = date.fromisoformat(original_command["posted_on"])
+                transaction_id = str(UUID(original_transaction))
+                actual_transaction_id = str(UUID(native_receipt["native_transaction_id"]))
+                expected_splits = Counter((split["account_id"], -split["value_minor"], split["memo"])
+                                          for split in original_command["splits"])
+                actual_splits = Counter((split["account_id"], split["value_minor"], split["memo"])
+                                        for split in reversal_command["splits"])
+            except (KeyError, TypeError, ValueError, AttributeError) as error:
+                raise PayrollError("Payroll reversal ledger receipt is invalid.") from error
+            request_hash = hashlib.sha256(json.dumps(
+                dict(reversal_command), ensure_ascii=False, sort_keys=True,
+                separators=(",", ":")).encode("utf-8")).hexdigest()
+            digest = native_receipt.get("payload_hash") if isinstance(native_receipt, Mapping) else None
+            if (reversal_command.get("command_id") != expected_reversal_id or
+                    reversal_command.get("company_id") != self._book_id or
+                    reversal_command.get("currency") != "USD" or
+                    reversal_command.get("fraction") != 100 or
+                    reversal_command.get("kind") != "journal" or
+                    reversal_command.get("description") !=
+                    f"Reversal of {transaction_id}: {original_command['description']}" or
+                    date.fromisoformat(reversal_command["posted_on"]) < original_date or
+                    expected_splits != actual_splits or
+                    sum(amount for _, amount, _ in actual_splits.elements()) != 0 or
+                    native_receipt.get("command_id") != expected_reversal_id or
+                    native_receipt.get("request_hash") != request_hash or
+                    type(native_receipt.get("generation")) is not int or
+                    native_receipt["generation"] < 1 or
+                    not isinstance(digest, str) or len(digest) != 64 or
+                    any(character not in "0123456789abcdef" for character in digest) or
+                    transaction_id == actual_transaction_id):
+                raise PayrollError("Payroll reversal journal does not exactly reverse its posted run.")
+            ledger_entry = {"command": deepcopy(dict(reversal_command)),
+                            "native_receipt": deepcopy(dict(native_receipt))}
+        else:
+            ledger_entry = None
+        existing = self._payment_reversals.get(run_key)
+        if existing is not None:
+            if (existing["reversal_id"] != reversal_key or existing["source_id"] != source_key or
+                    existing.get("ledger_receipt") != ledger_entry):
+                raise PayrollError("Payroll payment was already reversed with different details.")
+            return deepcopy(existing)
         if (reversal_key in {item["reversal_id"] for item in self._payment_reversals.values()}
                 or source_key in self._source_ids):
             raise PayrollError("Payroll payment reversal identity was already recorded.")
@@ -1856,9 +1913,20 @@ class PayrollRunBook:
         reversal = {"run_id": run_key, "payment_source_id": payment.source_id,
                     "amount": payment.amount, "reversal_id": reversal_key,
                     "source_id": source_key}
+        if ledger_entry is not None:
+            reversal["ledger_receipt"] = ledger_entry
         self._payment_reversals[run_key] = reversal
         self._source_ids.add(source_key)
-        self._save()
+        try:
+            self._save()
+        except Exception:
+            del self._payment_reversals[run_key]
+            self._source_ids.discard(source_key)
+            if self._store is not None:
+                loaded = self._store.load(self._book_id)
+                if loaded is not None:
+                    self._revision = loaded[0]
+            raise
         return dict(reversal)
 
     def statutory_summary(self, period_start, period_end):
@@ -1966,8 +2034,11 @@ class PayrollRunBook:
                    for value in (kind_key, reversal_key, source_key)):
             raise PayrollError("Payroll liability reversal IDs are required.")
         kind_key, reversal_key, source_key = (kind_key.strip(), reversal_key.strip(), source_key.strip())
-        if liability_key in self._liability_reversals:
-            raise PayrollError("Payroll liability was already reversed.")
+        existing = self._liability_reversals.get(liability_key)
+        if existing is not None:
+            if (existing["reversal_id"] != reversal_key or existing["source_id"] != source_key):
+                raise PayrollError("Payroll liability was already reversed with different details.")
+            return dict(existing)
         if reversal_key in {item["reversal_id"] for item in self._liability_reversals.values()} or source_key in self._source_ids:
             raise PayrollError("Payroll liability reversal identity was already recorded.")
         liability = self._liabilities[liability_key]
@@ -1977,7 +2048,16 @@ class PayrollRunBook:
                     "source_id": source_key}
         self._liability_reversals[liability_key] = reversal
         self._source_ids.add(source_key)
-        self._save()
+        try:
+            self._save()
+        except Exception:
+            del self._liability_reversals[liability_key]
+            self._source_ids.discard(source_key)
+            if self._store is not None:
+                loaded = self._store.load(self._book_id)
+                if loaded is not None:
+                    self._revision = loaded[0]
+            raise
         return dict(reversal)
 
     def corrections(self, run_id):
