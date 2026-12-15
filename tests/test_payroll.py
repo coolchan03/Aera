@@ -42,6 +42,31 @@ class PayrollTests(unittest.TestCase):
                 active.set_compensation("employee-1", "hourly", "32.00",
                                         date(2026, 7, 1), "duplicate-date-rate")
 
+    def test_benefit_elections_apply_by_pay_date_and_survive_reopen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLiteEmployeeStore(folder + "/employee.sqlite")
+            book = EmployeeBook.open(store, create=True)
+            book.add("employee-1", "Ada Example", "employee-source")
+            book.elect_benefit("employee-1", "health", "50.00", "75.00",
+                               date(2026, 1, 1), "health-election-1")
+            book.elect_benefit("employee-1", "health", "60.00", "80.00",
+                               date(2026, 7, 1), "health-election-2")
+            reopened = EmployeeBook.open(store)
+            early = reopened.benefits_on("employee-1", date(2026, 3, 1))
+            late = reopened.benefits_on("employee-1", date(2026, 8, 1))
+            self.assertEqual((early[0].deduction, early[0].employer_contribution),
+                             ("50.00", "75.00"))
+            self.assertEqual((late[0].deduction, late[0].employer_contribution),
+                             ("60.00", "80.00"))
+            calculator = PayrollCalculator()
+            run = calculator.calculate(
+                employee_id="employee-1", pay_date=date(2026, 8, 1),
+                gross="1000.00", deductions={"health": late[0].deduction},
+                employer_liabilities={"health": late[0].employer_contribution},
+                rule_id="payroll-rules")
+            self.assertEqual(run.net, "940.00")
+            self.assertEqual(run.employer_liabilities["health"], "80.00")
+
     def test_payroll_run_book_persists_approval_payments_liabilities_and_reversals(self):
         with tempfile.TemporaryDirectory() as folder:
             store = SQLitePayrollRunStore(folder + "/payroll.sqlite")

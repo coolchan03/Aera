@@ -88,6 +88,16 @@ class Compensation:
     source_id: str
 
 
+@dataclass(frozen=True)
+class BenefitElection:
+    employee_id: str
+    benefit_id: str
+    deduction: str
+    employer_contribution: str
+    effective_on: date
+    source_id: str
+
+
 class EmployeeBook:
     def __init__(self, *, store=None, book_id="default", create=False):
         if store is not None and not isinstance(store, SQLiteEmployeeStore):
@@ -99,6 +109,7 @@ class EmployeeBook:
         self._sources = set()
         self._history = {}
         self._compensation = {}
+        self._benefits = {}
         if store is not None:
             loaded = store.load(self._book_id)
             if loaded is None:
@@ -118,11 +129,15 @@ class EmployeeBook:
             "compensation": {key: [[item.employee_id, item.pay_type, item.amount,
                 item.effective_on.isoformat(), item.source_id] for item in values]
                 for key, values in self._compensation.items()},
+            "benefits": {key: [[item.employee_id, item.benefit_id, item.deduction,
+                item.employer_contribution, item.effective_on.isoformat(), item.source_id]
+                for item in values] for key, values in self._benefits.items()},
         }
 
     def _restore(self, payload):
         try:
-            if not isinstance(payload, dict) or set(payload) != {"employees", "sources", "compensation"}:
+            if not isinstance(payload, dict) or set(payload) != {
+                    "employees", "sources", "compensation", "benefits"}:
                 raise ValueError
             history = {key: tuple(Employee(*row) for row in rows)
                        for key, rows in payload["employees"].items()}
@@ -130,6 +145,9 @@ class EmployeeBook:
             compensation = {key: tuple(Compensation(
                 row[0], row[1], row[2], date.fromisoformat(row[3]), row[4]) for row in rows)
                 for key, rows in payload["compensation"].items()}
+            benefits = {key: tuple(BenefitElection(
+                row[0], row[1], row[2], row[3], date.fromisoformat(row[4]), row[5])
+                for row in rows) for key, rows in payload["benefits"].items()}
             sources = set(payload["sources"])
             if (len(employees) != len(history) or set(compensation) - set(employees) or
                     any(key != employee.employee_id or employee.status not in {"active", "inactive"} or
@@ -140,12 +158,19 @@ class EmployeeBook:
                         _money(item.amount, "Compensation amount") <= 0 or not item.source_id
                         for key, rows in compensation.items() for item in rows) or
                     len({item.source_id for rows in history.values() for item in rows}) +
-                    sum(len(rows) for rows in compensation.values()) != len(sources) or
+                    sum(len(rows) for rows in compensation.values()) +
+                    sum(len(rows) for rows in benefits.values()) != len(sources) or
                     ({item.source_id for rows in history.values() for item in rows} |
-                     {item.source_id for rows in compensation.values() for item in rows}) != sources):
+                     {item.source_id for rows in compensation.values() for item in rows} |
+                     {item.source_id for rows in benefits.values() for item in rows}) != sources or
+                    any(item.employee_id != key or not item.benefit_id or
+                        _money(item.deduction, "Benefit deduction") < 0 or
+                        _money(item.employer_contribution, "Employer benefit contribution") < 0 or
+                        not item.source_id for key, rows in benefits.items() for item in rows)):
                 raise ValueError
             self._employees, self._history = employees, history
             self._compensation, self._sources = compensation, sources
+            self._benefits = benefits
         except (TypeError, ValueError, KeyError, IndexError) as error:
             raise PayrollError("Stored employee records failed semantic validation.") from error
 
@@ -240,6 +265,50 @@ class EmployeeBook:
         if not records:
             raise PayrollError("No evidenced compensation is effective for this date.")
         return max(records, key=lambda item: item.effective_on)
+
+    @property
+    def benefit_elections(self):
+        return tuple(item for key in sorted(self._benefits) for item in self._benefits[key])
+
+    def elect_benefit(self, employee_id, benefit_id, deduction, employer_contribution,
+                      effective_on, source_id):
+        employee = self.get(employee_id)
+        if employee.status != "active":
+            raise PayrollError("Inactive employees cannot change benefit elections.")
+        if (not isinstance(benefit_id, str) or not benefit_id.strip() or
+                not isinstance(effective_on, date) or
+                not isinstance(source_id, str) or not source_id.strip()):
+            raise PayrollError("Benefit, effective date, and source are required.")
+        deduction_value = _money(deduction, "Benefit deduction")
+        employer_value = _money(employer_contribution, "Employer benefit contribution")
+        if deduction_value < 0 or employer_value < 0:
+            raise PayrollError("Benefit amounts cannot be negative.")
+        source = source_id.strip()
+        if source in self._sources:
+            raise PayrollError("Benefit election source ID was already recorded.")
+        key = employee.employee_id
+        history = self._benefits.get(key, ())
+        benefit_key = benefit_id.strip()
+        if any(item.benefit_id == benefit_key and item.effective_on == effective_on
+               for item in history):
+            raise PayrollError("Benefit election effective dates must be unique.")
+        election = BenefitElection(key, benefit_key, _format(deduction_value),
+                                   _format(employer_value), effective_on, source)
+        self._benefits[key] = tuple(sorted((*history, election),
+            key=lambda item: (item.effective_on, item.benefit_id)))
+        self._sources.add(source)
+        self._save()
+        return election
+
+    def benefits_on(self, employee_id, on):
+        employee = self.get(employee_id)
+        if not isinstance(on, date):
+            raise PayrollError("Benefit lookup requires a calendar date.")
+        latest = {}
+        for item in self._benefits.get(employee.employee_id, ()):
+            if item.effective_on <= on:
+                latest[item.benefit_id] = item
+        return tuple(latest[key] for key in sorted(latest))
 
 
 @dataclass(frozen=True)
