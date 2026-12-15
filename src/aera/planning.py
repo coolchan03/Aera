@@ -186,6 +186,23 @@ class GoalForecast:
 
 
 @dataclass(frozen=True)
+class PlanningForecast:
+    forecast_id: str
+    period_start: date
+    period_end: date
+    as_of: date
+    budget_id: str | None
+    budget_version: int | None
+    budget_source_id: str | None
+    projection_method: str
+    coverage_source_ids: tuple
+    budget_accounts: dict
+    customer_profitability: dict
+    vendor_spending: dict
+    source_ids: tuple
+
+
+@dataclass(frozen=True)
 class AccountBalanceObservation:
     """A dated, externally reconciled balance for a cash or investment account."""
     account_id: str
@@ -875,6 +892,7 @@ class PlanningBook:
         self._benchmark_sources = set()
         self._goal_versions = {}
         self._goal_forecasts = {}
+        self._planning_forecasts = {}
         self._goal_evaluations = {}
         if store is not None:
             saved = store.load(self._book_id)
@@ -917,13 +935,27 @@ class PlanningBook:
                 "actual_source_ids": list(row.actual_source_ids),
                 "source_ids": list(row.source_ids),
             } for row in self.goal_forecasts],
+            "planning_forecasts": [{
+                "forecast_id": row.forecast_id,
+                "period_start": row.period_start.isoformat(),
+                "period_end": row.period_end.isoformat(), "as_of": row.as_of.isoformat(),
+                "budget_id": row.budget_id, "budget_version": row.budget_version,
+                "budget_source_id": row.budget_source_id,
+                "projection_method": row.projection_method,
+                "coverage_source_ids": list(row.coverage_source_ids),
+                "budget_accounts": {key: dict(value) for key, value in row.budget_accounts.items()},
+                "customer_profitability": {key: dict(value) for key, value in row.customer_profitability.items()},
+                "vendor_spending": {key: dict(value) for key, value in row.vendor_spending.items()},
+                "source_ids": list(row.source_ids),
+            } for row in self.planning_forecasts],
         }
 
     def _restore(self, payload):
         try:
             if not isinstance(payload, dict) or set(payload) not in (
                     {"entries", "benchmarks", "goals"},
-                    {"entries", "benchmarks", "goals", "goal_forecasts"}):
+                    {"entries", "benchmarks", "goals", "goal_forecasts"},
+                    {"entries", "benchmarks", "goals", "goal_forecasts", "planning_forecasts"}):
                 raise ValueError
             for row in payload["entries"]:
                 entry = PlanningEntry(row["entry_id"], row["entity_id"], row["kind"],
@@ -1011,6 +1043,33 @@ class PlanningBook:
                         not forecast.actual_source_ids):
                     raise ValueError
                 self._goal_forecasts[forecast.forecast_id] = forecast
+            for row in payload.get("planning_forecasts", []):
+                forecast = PlanningForecast(
+                    row["forecast_id"], date.fromisoformat(row["period_start"]),
+                    date.fromisoformat(row["period_end"]), date.fromisoformat(row["as_of"]),
+                    row["budget_id"], row["budget_version"], row["budget_source_id"],
+                    row["projection_method"], tuple(row["coverage_source_ids"]),
+                    _freeze(row["budget_accounts"]),
+                    _freeze(row["customer_profitability"]), _freeze(row["vendor_spending"]),
+                    tuple(row["source_ids"]))
+                if (not isinstance(forecast.forecast_id, str) or not forecast.forecast_id.strip() or
+                        forecast.forecast_id in self._planning_forecasts or
+                        type(forecast.period_start) is not date or type(forecast.period_end) is not date or
+                        type(forecast.as_of) is not date or forecast.period_start > forecast.as_of or
+                        forecast.as_of > forecast.period_end or
+                        forecast.projection_method != "calendar_day_run_rate" or
+                        not forecast.coverage_source_ids or
+                        len(set(forecast.coverage_source_ids)) != len(forecast.coverage_source_ids) or
+                        any(not isinstance(source, str) or not source.strip()
+                            for source in forecast.coverage_source_ids) or
+                        not forecast.source_ids or len(set(forecast.source_ids)) != len(forecast.source_ids) or
+                        any(not isinstance(source, str) or not source.strip() for source in forecast.source_ids) or
+                        ((forecast.budget_id is None) != (forecast.budget_version is None)) or
+                        ((forecast.budget_id is None) != (forecast.budget_source_id is None)) or
+                        (forecast.budget_version is not None and
+                         (type(forecast.budget_version) is not int or forecast.budget_version < 1))):
+                    raise ValueError
+                self._planning_forecasts[forecast.forecast_id] = forecast
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise PlanningError("Durable planning snapshot is malformed.") from error
 
@@ -1151,6 +1210,129 @@ class PlanningBook:
                                    "source_ids": tuple(sorted(row["source_ids"]))}
                        for vendor_id, row in sorted(totals.items())})
 
+    def forecast_plan(self, forecast_id, period_start, period_end, as_of, *,
+                      budget_book=None, budget_id=None, budget_actuals=None,
+                      budget_actual_source_ids=(), coverage_source_ids=()):
+        """Save a source-linked combined budget, customer and vendor forecast snapshot."""
+        if not isinstance(forecast_id, str) or not forecast_id.strip():
+            raise PlanningError("Forecast ID is required.")
+        forecast_key = forecast_id.strip()
+        if forecast_key in self._planning_forecasts:
+            raise PlanningError("Planning forecast ID already exists.")
+        self._validate_period(period_start, period_end)
+        if type(as_of) is not date or not period_start <= as_of <= period_end:
+            raise PlanningError("Forecast date must be inside the planning period.")
+        if (not isinstance(coverage_source_ids, (tuple, list, set, frozenset)) or
+                not coverage_source_ids or any(not isinstance(source, str) or not source.strip()
+                                               for source in coverage_source_ids)):
+            raise PlanningError("Forecast requires source IDs proving actual coverage through its as-of date.")
+        coverage_sources = tuple(sorted({source.strip() for source in coverage_source_ids}))
+        if len(coverage_sources) != len(coverage_source_ids):
+            raise PlanningError("Coverage source IDs must be unique.")
+        budget_snapshot = {}
+        budget_ref_id = budget_version = budget_source_id = None
+        source_ids = set()
+        if (budget_book is None) != (budget_id is None):
+            raise PlanningError("Budget book and budget ID must be supplied together.")
+        if budget_book is not None:
+            from .budgets import BudgetBook, BudgetError
+            if not isinstance(budget_book, BudgetBook):
+                raise PlanningError("A versioned BudgetBook is required.")
+            try:
+                version = budget_book.latest(budget_id)
+                if (version.period_start, version.period_end) != (period_start, period_end):
+                    raise PlanningError("Budget period does not match the combined forecast period.")
+                if not isinstance(budget_actuals, dict):
+                    raise PlanningError("Budget actual-to-date values are required.")
+                if (not isinstance(budget_actual_source_ids, (tuple, list, set, frozenset)) or
+                        not budget_actual_source_ids or any(not isinstance(source, str) or not source.strip()
+                                                            for source in budget_actual_source_ids)):
+                    raise PlanningError("Budget actuals require source IDs.")
+                actual_sources = {source.strip() for source in budget_actual_source_ids}
+                if len(actual_sources) != len(budget_actual_source_ids):
+                    raise PlanningError("Budget actual source IDs must be unique.")
+                raw_budget = budget_book.forecast(budget_id, as_of, budget_actuals)
+            except BudgetError as error:
+                raise PlanningError("Budget forecast could not be calculated.") from error
+            budget_ref_id, budget_version, budget_source_id = (
+                version.budget_id, version.version, version.source_id)
+            source_ids.add(version.source_id)
+            source_ids.update(actual_sources)
+            for account, values in raw_budget["accounts"].items():
+                budget_snapshot[account] = dict(values)
+                # Actual amounts are supplied as inputs; callers identify their source IDs
+                # with source IDs stored in PlanningBook entries below.
+        elif budget_actuals is not None or budget_actual_source_ids:
+            raise PlanningError("Budget actuals require a budget book and budget ID.")
+        period_sources = {entry.source_id for entry in self._in_period(period_start, as_of)}
+        if source_ids & period_sources:
+            raise PlanningError("Budget and planning source IDs must be unique across forecast inputs.")
+        source_ids.update(period_sources)
+        if set(coverage_sources) & source_ids:
+            raise PlanningError("Coverage evidence must be distinct from forecast amount sources.")
+        if not source_ids:
+            raise PlanningError("Combined forecast requires budget or planning source records.")
+        customers = self.customer_profitability(period_start, as_of)
+        vendors = self.vendor_spending_forecast(period_start, period_end, as_of)
+        forecast = PlanningForecast(
+            forecast_key, period_start, period_end, as_of, budget_ref_id, budget_version,
+            budget_source_id, "calendar_day_run_rate", coverage_sources,
+            _freeze(budget_snapshot), customers, vendors,
+            tuple(sorted(source_ids | set(coverage_sources))))
+        self._planning_forecasts[forecast.forecast_id] = forecast
+        try:
+            self._persist()
+        except Exception:
+            self._planning_forecasts.pop(forecast.forecast_id, None)
+            raise
+        return forecast
+
+    def compare_planning_forecasts(self, left_forecast_id, right_forecast_id):
+        if any(not isinstance(value, str) or not value.strip()
+               for value in (left_forecast_id, right_forecast_id)):
+            raise PlanningError("Forecast IDs are required.")
+        left = self._planning_forecasts.get(left_forecast_id.strip())
+        right = self._planning_forecasts.get(right_forecast_id.strip())
+        if left is None or right is None:
+            raise PlanningError("Planning forecast was not found.")
+        if (left.period_start, left.period_end, left.as_of) != (
+                right.period_start, right.period_end, right.as_of):
+            raise PlanningError("Forecasts must share a period and as-of date to compare.")
+
+        def compare_rows(left_rows, right_rows, fields):
+            changes = {}
+            for entity_id in sorted(set(left_rows) | set(right_rows)):
+                left_row = left_rows.get(entity_id, {})
+                right_row = right_rows.get(entity_id, {})
+                row_changes = {}
+                for field in fields:
+                    before = Decimal(left_row.get(field, "0"))
+                    after = Decimal(right_row.get(field, "0"))
+                    row_changes[field] = {"left": _format(before), "right": _format(after),
+                                          "change": _format(after - before)}
+                changes[entity_id] = row_changes
+            return changes
+
+        budget_changes = compare_rows(
+            left.budget_accounts, right.budget_accounts,
+            ("budget", "actual_to_date", "projected", "variance"))
+        customer_changes = compare_rows(
+            left.customer_profitability, right.customer_profitability,
+            ("revenue", "cost", "profit"))
+        vendor_changes = compare_rows(
+            left.vendor_spending, right.vendor_spending,
+            ("spend_to_date", "projected_spend"))
+        return _freeze({
+            "left_forecast_id": left.forecast_id, "right_forecast_id": right.forecast_id,
+            "period_start": left.period_start.isoformat(),
+            "period_end": left.period_end.isoformat(), "as_of": left.as_of.isoformat(),
+            "budget_versions": {"left": left.budget_version, "right": right.budget_version},
+            "budget_accounts": budget_changes,
+            "customer_profitability": customer_changes,
+            "vendor_spending": vendor_changes,
+            "left_source_ids": left.source_ids, "right_source_ids": right.source_ids,
+        })
+
     def add_benchmark(self, benchmark_id, metric, value, source, observed_on, unit, comparability_limits):
         values = (benchmark_id, metric, source, unit, comparability_limits)
         if any(not isinstance(item, str) or not item.strip() for item in values):
@@ -1248,6 +1430,10 @@ class PlanningBook:
     @property
     def goal_forecasts(self):
         return tuple(self._goal_forecasts[key] for key in sorted(self._goal_forecasts))
+
+    @property
+    def planning_forecasts(self):
+        return tuple(self._planning_forecasts[key] for key in sorted(self._planning_forecasts))
 
     def record_goal_forecast(self, forecast_id, goal_id, report, *, as_of,
                              projected_amount, source_ids, account_balances=()):

@@ -511,6 +511,84 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(forecast["vendor-1"]["projected_spend"], "150.00")
         self.assertEqual(forecast["vendor-1"]["source_ids"], ("source-1", "source-2"))
 
+    def test_combined_budget_customer_vendor_forecast_persists_with_coverage_sources(self):
+        from aera.budgets import BudgetBook, SQLiteBudgetStore
+        from aera.planning import SQLitePlanningStore
+
+        with TemporaryDirectory() as directory:
+            budget_book = BudgetBook(store=SQLiteBudgetStore(Path(directory) / "budget.sqlite"),
+                                     book_id="company-1", create=True)
+            budget_book.save("2026-Q1", date(2026, 1, 1), date(2026, 1, 10),
+                             {"revenue": "1000", "supplies": "100"}, "budget-source")
+            planning = PlanningBook(store=SQLitePlanningStore(Path(directory) / "planning.sqlite"),
+                                     book_id="company-1", create=True)
+            planning.add("customer-sale", "customer-a", "customer_revenue", "300",
+                         date(2026, 1, 2), "invoice-source")
+            planning.add("customer-cost", "customer-a", "customer_cost", "100",
+                         date(2026, 1, 3), "cost-source")
+            planning.add("vendor-bill", "vendor-a", "vendor_spend", "50",
+                         date(2026, 1, 4), "vendor-source")
+            result = planning.forecast_plan(
+                "forecast-q1", date(2026, 1, 1), date(2026, 1, 10), date(2026, 1, 5),
+                budget_book=budget_book, budget_id="2026-Q1",
+                budget_actuals={"revenue": "300", "supplies": "50"},
+                budget_actual_source_ids=("ledger-actuals",),
+                coverage_source_ids=("reconciled-through-jan-5",))
+            self.assertEqual(result.budget_accounts["revenue"]["projected"], "600")
+            self.assertEqual(result.customer_profitability["customer-a"]["profit"], "200")
+            self.assertEqual(result.vendor_spending["vendor-a"]["projected_spend"], "100")
+            self.assertEqual(result.budget_version, 1)
+            self.assertIn("budget-source", result.source_ids)
+            self.assertIn("invoice-source", result.source_ids)
+            self.assertIn("reconciled-through-jan-5", result.source_ids)
+            reopened = PlanningBook(store=SQLitePlanningStore(Path(directory) / "planning.sqlite"),
+                                    book_id="company-1")
+            saved = reopened.planning_forecasts[0]
+            self.assertEqual(saved, result)
+            with self.assertRaises(TypeError):
+                saved.vendor_spending["vendor-a"]["projected_spend"] = "0"
+            budget_book.save("2026-Q1", date(2026, 1, 1), date(2026, 1, 10),
+                             {"revenue": "1100", "supplies": "120"}, "budget-source-v2")
+            planning.add("customer-sale-2", "customer-a", "customer_revenue", "50",
+                         date(2026, 1, 5), "invoice-source-2")
+            planning.add("vendor-bill-2", "vendor-a", "vendor_spend", "25",
+                         date(2026, 1, 5), "vendor-source-2")
+            planning.forecast_plan(
+                "forecast-q1-v2", date(2026, 1, 1), date(2026, 1, 10), date(2026, 1, 5),
+                budget_book=budget_book, budget_id="2026-Q1",
+                budget_actuals={"revenue": "350", "supplies": "45"},
+                budget_actual_source_ids=("ledger-actuals-v2",),
+                coverage_source_ids=("reconciled-through-jan-5-v2",))
+            comparison = planning.compare_planning_forecasts("forecast-q1", "forecast-q1-v2")
+            self.assertEqual(comparison["budget_versions"], {"left": 1, "right": 2})
+            self.assertEqual(comparison["budget_accounts"]["revenue"]["projected"]["change"], "100")
+            self.assertEqual(comparison["customer_profitability"]["customer-a"]["profit"]["change"], "50")
+            self.assertEqual(comparison["vendor_spending"]["vendor-a"]["projected_spend"]["change"], "50")
+            self.assertIn("reconciled-through-jan-5-v2", comparison["right_source_ids"])
+            reopened = PlanningBook(store=SQLitePlanningStore(Path(directory) / "planning.sqlite"),
+                                    book_id="company-1")
+            self.assertEqual(tuple(item.forecast_id for item in reopened.planning_forecasts),
+                             ("forecast-q1", "forecast-q1-v2"))
+            self.assertEqual(reopened.compare_planning_forecasts("forecast-q1", "forecast-q1-v2"),
+                             comparison)
+
+    def test_combined_forecast_requires_coverage_and_budget_actual_sources(self):
+        from aera.budgets import BudgetBook
+
+        budgets = BudgetBook()
+        budgets.save("2026", date(2026, 1, 1), date(2026, 1, 10), {"sales": "100"}, "budget")
+        planning = PlanningBook()
+        planning.add("sale", "customer", "customer_revenue", "10", date(2026, 1, 2), "sale-source")
+        args = ("forecast", date(2026, 1, 1), date(2026, 1, 10), date(2026, 1, 5))
+        with self.assertRaises(PlanningError):
+            planning.forecast_plan(*args, budget_book=budgets, budget_id="2026",
+                                   budget_actuals={"sales": "10"},
+                                   budget_actual_source_ids=("actuals",))
+        with self.assertRaises(PlanningError):
+            planning.forecast_plan(*args, budget_book=budgets, budget_id="2026",
+                                   budget_actuals={"sales": "10"},
+                                   coverage_source_ids=("coverage",))
+
     def test_duplicate_source_and_invalid_forecast_fail_closed(self):
         book = PlanningBook()
         book.add("v1", "vendor-1", "vendor_spend", "10.00", date(2026, 1, 1), "source-1")
