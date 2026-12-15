@@ -1735,6 +1735,55 @@ class PayrollCalculator:
             "compensation": compensation.source_id, "overtime": rule.source_id,
             **{f"benefit:{key}": value for key, value in benefit_sources.items()}}))
 
+    def calculate_salary(self, *, employee_book, employee_id, pay_date,
+                         periods_per_year, deductions, employer_liabilities,
+                         rule_id, earnings=None, benefits=True):
+        """Calculate one salary period from an annual sourced compensation amount.
+
+        Pay frequency is explicit per calculation because it is a payroll schedule
+        choice, not something inferred from the annual salary record.
+        """
+        if not isinstance(employee_book, EmployeeBook):
+            raise PayrollError("An employee record book is required.")
+        employee = employee_book.get(employee_id)
+        if employee.status != "active":
+            raise PayrollError("Inactive employees cannot receive a payroll calculation.")
+        compensation = employee_book.compensation_on(employee.employee_id, pay_date)
+        if compensation.pay_type != "salary":
+            raise PayrollError("Salary payroll requires an effective salary compensation record.")
+        if (isinstance(periods_per_year, bool) or not isinstance(periods_per_year, int) or
+                periods_per_year < 1 or periods_per_year > 366):
+            raise PayrollError("Salary pay frequency must be an explicit positive periods-per-year integer.")
+        salary = Decimal(compensation.amount)
+        gross = (salary / Decimal(periods_per_year)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP)
+        calculated_earnings = {"salary": _format(gross)}
+        calculated_deductions = dict(deductions)
+        calculated_liabilities = dict(employer_liabilities)
+        if benefits is True:
+            elections = employee_book.benefits_on(employee.employee_id, pay_date)
+        elif benefits is False:
+            elections = ()
+        else:
+            raise PayrollError("Benefit application must be explicitly enabled or disabled.")
+        benefit_sources = {}
+        for election in elections:
+            if election.benefit_id in calculated_deductions or election.benefit_id in calculated_liabilities:
+                raise PayrollError("Benefit election collides with a payroll deduction or liability label.")
+            calculated_deductions[election.benefit_id] = election.deduction
+            calculated_liabilities[election.benefit_id] = election.employer_contribution
+            benefit_sources[election.benefit_id] = election.source_id
+        if earnings is not None and earnings != calculated_earnings:
+            raise PayrollError("Supplied salary earnings do not match the sourced annual salary and pay frequency.")
+        result = self.calculate(
+            employee_id=employee.employee_id, pay_date=pay_date, gross=_format(gross),
+            deductions=calculated_deductions, employer_liabilities=calculated_liabilities,
+            rule_id=f"{rule_id.strip()}|salary-periods:{periods_per_year}",
+            earnings=calculated_earnings)
+        return replace(result, tax_source_ids=MappingProxyType({
+            "compensation": compensation.source_id,
+            **{f"benefit:{key}": value for key, value in benefit_sources.items()}}))
+
     def calculate(self, *, employee_id, pay_date, gross, deductions,
                   employer_liabilities, rule_id, earnings=None):
         if not isinstance(employee_id, str) or not employee_id.strip():

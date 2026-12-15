@@ -57,6 +57,50 @@ class PayrollTests(unittest.TestCase):
                 hours_worked="40", deductions={}, employer_liabilities={},
                 rule_id="rules", overtime_rules=rules, jurisdiction="US")
 
+    def test_salary_calculation_uses_explicit_frequency_effective_rate_and_benefits(self):
+        with tempfile.TemporaryDirectory() as folder:
+            book = EmployeeBook.open(SQLiteEmployeeStore(folder + "/employees.sqlite"),
+                                     create=True)
+            book.add("salary-employee", "Grace Example", "employee-source")
+            book.set_compensation("salary-employee", "salary", "120000.00",
+                                  date(2026, 1, 1), "annual-salary-2026")
+            book.set_compensation("salary-employee", "salary", "130000.00",
+                                  date(2026, 7, 1), "annual-salary-midyear")
+            book.elect_benefit("salary-employee", "health", "200.00", "150.00",
+                               date(2026, 1, 1), "health-election")
+            result = PayrollCalculator().calculate_salary(
+                employee_book=book, employee_id="salary-employee",
+                pay_date=date(2026, 8, 1), periods_per_year=26,
+                deductions={"withholding": "100.00"}, employer_liabilities={},
+                rule_id="payroll-2026")
+            self.assertEqual(result.gross, "5000.00")
+            self.assertEqual(dict(result.earnings), {"salary": "5000.00"})
+            self.assertEqual(result.net, "4700.00")
+            self.assertEqual(result.employer_liabilities["health"], "150.00")
+            self.assertEqual(dict(result.tax_source_ids), {
+                "compensation": "annual-salary-midyear",
+                "benefit:health": "health-election"})
+            self.assertIn("salary-periods:26", result.rule_id)
+
+    def test_salary_calculation_requires_salary_type_and_valid_frequency(self):
+        book = EmployeeBook()
+        book.add("employee", "Grace", "employee-source")
+        book.set_compensation("employee", "hourly", "40.00", date(2026, 1, 1),
+                              "hourly-source")
+        calculator = PayrollCalculator()
+        with self.assertRaisesRegex(PayrollError, "salary compensation"):
+            calculator.calculate_salary(employee_book=book, employee_id="employee",
+                pay_date=date(2026, 1, 2), periods_per_year=26, deductions={},
+                employer_liabilities={}, rule_id="payroll")
+        book.set_compensation("employee", "salary", "52000.00", date(2026, 2, 1),
+                              "salary-source")
+        for invalid in (None, 0, -1, 26.0, True, 367):
+            with self.subTest(periods_per_year=invalid):
+                with self.assertRaisesRegex(PayrollError, "periods-per-year"):
+                    calculator.calculate_salary(employee_book=book, employee_id="employee",
+                        pay_date=date(2026, 3, 1), periods_per_year=invalid, deductions={},
+                        employer_liabilities={}, rule_id="payroll")
+
     def test_employee_compensation_is_effective_dated_durable_and_source_checked(self):
         with tempfile.TemporaryDirectory() as folder:
             store = SQLiteEmployeeStore(folder + "/employee.sqlite")
