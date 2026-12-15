@@ -514,6 +514,12 @@ class WorkflowOnlyEngine:
                             self.view(metadata), uuid4().hex)
 
 class CompanyWorkflowTests(unittest.TestCase):
+    def create_test_company(self, path, *, name, template="business", currency="USD",
+                            fiscal_year_start_month=1, encryption_password=None):
+        from dataclasses import replace
+        profile = validate_profile(name, template, currency, fiscal_year_start_month)
+        return CompanyStore.create(path, asdict(profile), b"TEST-ONLY-NOT-GNUCASH")
+
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(prefix="workflow-tests-")
         self.addCleanup(self.folder.cleanup)
@@ -875,7 +881,7 @@ class CompanyWorkflowTests(unittest.TestCase):
         class CreditEngine(WorkflowOnlyEngine):
             @staticmethod
             def view(metadata):
-                identity = metadata["company_id"]
+                identity = metadata.get("company_id", metadata.get("company"))
                 return BookView(identity, "USD", 100, (
                     AccountView("a" * 32, identity, "USD", 100, "BANK"),
                     AccountView("b" * 32, identity, "USD", 100, "RECEIVABLE"),
@@ -911,6 +917,78 @@ class CompanyWorkflowTests(unittest.TestCase):
                               for split in lineage[0]["cash_recognition_splits"]],
                              [("b" * 32, "-10.00"), ("c" * 32, "10.00")])
             self.assertEqual(reopened.document_snapshot("CM-REFUND").balance, "20.00")
+
+    def test_credit_application_is_persisted_without_recognizing_cash(self):
+        from tempfile import TemporaryDirectory
+        from aera.ar_ap import ArApBook, SQLiteArApStore
+        class CreditEngine(WorkflowOnlyEngine):
+            @staticmethod
+            def view(metadata):
+                identity = metadata["company_id"]
+                return BookView(identity, "USD", 100, (
+                    AccountView("a" * 32, identity, "USD", 100, "BANK"),
+                    AccountView("b" * 32, identity, "USD", 100, "RECEIVABLE"),
+                    AccountView("c" * 32, identity, "USD", 100, "INCOME"),
+                ))
+            def create(self, profile, template):
+                metadata = asdict(profile)
+                return NativeResult(b"TEST-ONLY-NOT-GNUCASH", self.view(metadata))
+
+            def inspect(self, payload, metadata):
+                return NativeResult(payload, self.view(metadata))
+
+            def post(self, payload, metadata, posting):
+                return NativeResult(b"TEST-ONLY-POSTED-" + posting.command_id.encode("ascii"),
+                                    self.view(metadata), uuid4().hex)
+        self.path = Path(self.folder.name) / "CreditApplication.aera"
+        self.service = CompanyService(CreditEngine())
+        self.store = self.service.create(self.path, name="Credit application")
+        with TemporaryDirectory() as folder:
+            ar = ArApBook(store=SQLiteArApStore(f"{folder}/ar.sqlite"), create=True)
+            from datetime import date
+            from aera.sales_tax import SalesTaxBook
+            tax = SalesTaxBook()
+            tax.add_rule("TX", "zero", "0", date(2026, 1, 1), "rate")
+            tax.add_tax_code("zero", "TX", "sales", taxable=True,
+                             effective_on=date(2026, 1, 1), source_id="tax-code")
+            tax.assign_item_tax_code("item", "zero", date(2026, 1, 1),
+                                     source_id="tax-assignment")
+            invoice = ar.add_taxed_invoice(
+                "INV-CREDIT", "customer", date(2026, 12, 1), "2026-12", tax,
+                ({"item_id": "item", "description": "Service", "quantity": "1",
+                  "unit_price": "100.00", "source_id": "invoice-line"},),
+                source_id="invoice-source")
+            credit = ar.add_taxed_credit_memo(
+                "CM-APP", "INV-CREDIT", date(2026, 12, 2), "2026-12", tax,
+                ({"item_id": "item", "quantity": "0.2", "source_id": "credit-line",
+                  "original_line_source_id": "invoice-line"},), source_id="credit-source")
+            self.assertEqual(credit.original_amount, "20.00")
+            company_id = self.store.read().metadata["company_id"]
+            commands = (
+                ("invoice", invoice.document_id, ar.posting_command(
+                    invoice.document_id, command_id=str(uuid4()), company_id=company_id,
+                    posted_on="2026-12-01", currency="USD",
+                    receivables_account_id="b" * 32, revenue_account_ids={"item": "c" * 32})),
+                ("credit", credit.document_id, ar.credit_posting_command(
+                    credit.document_id, command_id=str(uuid4()), company_id=company_id,
+                    posted_on="2026-12-02", currency="USD",
+                    receivables_account_id="b" * 32, returns_account_id="c" * 32)))
+            for generation, (kind, document_id, command) in enumerate(commands):
+                event = f"{kind}:{document_id}"
+                validated = self.service.validate(self.path, command)
+                ar.begin_ledger_posting(event, command, validated.request_hash, event_type=kind,
+                                        document_id=document_id)
+                receipt = self.service.post(self.path, command, expected_generation=(
+                    generation), actor="test", approved=True)
+                ar.record_ledger_receipt(event, command, receipt,
+                                         request_hash=validated.request_hash, event_type=kind,
+                                         document_id=document_id)
+            ar.record_credit_application("CM-APP", "INV-CREDIT", "20.00", "application-source")
+            reopened = ArApBook.open(ar._store)
+            self.assertEqual((reopened.document_snapshot("INV-CREDIT").balance,
+                              reopened.document_snapshot("CM-APP").balance), ("80.00", "0.00"))
+            self.assertEqual(reopened.settlements[0]["type"], "credit")
+            self.assertEqual(reopened.settlements[0]["credit_id"], "CM-APP")
 
     def test_vendor_bill_routes_through_common_posting_boundary_and_persists_receipt(self):
         from tempfile import TemporaryDirectory
