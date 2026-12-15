@@ -1,10 +1,13 @@
 """Company workflows sharing one validation and native publication boundary."""
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from pathlib import Path
+import hashlib
+import json
 import re
 import sqlite3
 from types import MappingProxyType
@@ -139,6 +142,49 @@ def reversal_command_from_transaction(transaction, *, company_id, command_id, po
     return PostingCommand(command_id, company_id, reversal_date.isoformat(),
                           transaction["currency"],
                           f"Reversal of {source_id}: {description.strip()}", tuple(splits))
+
+def _native_transaction_matches_command(transaction, command):
+    """Compare native read-back exactly to a validated command's rational splits."""
+    if not isinstance(transaction, dict) or not isinstance(command, Mapping):
+        return False
+    if any(transaction.get(key) != command.get(expected) for key, expected in (
+            ("posted_on", "posted_on"), ("currency", "currency"),
+            ("description", "description"))):
+        return False
+    actual_splits = transaction.get("splits")
+    expected_splits = command.get("splits")
+    if (not isinstance(actual_splits, (tuple, list)) or
+            not isinstance(expected_splits, (tuple, list))):
+        return False
+    actual = []
+    try:
+        for split in actual_splits:
+            if not isinstance(split, dict):
+                return False
+            value = split.get("value")
+            if (not isinstance(value, dict) or set(value) != {"num", "denom"} or
+                    type(value["num"]) is not int or type(value["denom"]) is not int or
+                    value["denom"] <= 0 or not isinstance(split.get("account_id"), str) or
+                    not isinstance(split.get("memo", ""), str)):
+                return False
+            actual.append((split["account_id"], Fraction(value["num"], value["denom"]),
+                           split.get("memo", "")))
+        expected = []
+        fraction = command.get("fraction")
+        if type(fraction) is not int or fraction <= 0:
+            return False
+        for split in expected_splits:
+            if (not isinstance(split, dict) or
+                    set(split) != {"account_id", "value_minor", "memo"} or
+                    not isinstance(split["account_id"], str) or
+                    type(split["value_minor"]) is not int or
+                    not isinstance(split["memo"], str)):
+                return False
+            expected.append((split["account_id"], Fraction(split["value_minor"], fraction),
+                             split["memo"]))
+    except (TypeError, ValueError, ZeroDivisionError):
+        return False
+    return Counter(actual) == Counter(expected)
 
 def _post_authority(approved, actor, expected_generation):
     if approved is not True:
@@ -1135,6 +1181,109 @@ class CompanyService:
         return MappingProxyType({"receipt": receipt,
                                  "reconciliation_impacts": tuple(impacts),
                                  "requires_reconciliation_review": bool(impacts)})
+
+    def reconcile_payroll_ledger(self, path, payroll_book, period_start, period_end, *,
+                                 encryption_password=None, permissions=None):
+        """Reconcile durable payroll run receipts to native transaction read-back."""
+        from .payroll import PayrollRunBook
+        if not isinstance(payroll_book, PayrollRunBook) or not payroll_book.is_durable:
+            raise ValueError("Payroll ledger reconciliation requires a durable payroll run book.")
+        if (type(period_start) is not date or type(period_end) is not date or
+                period_start > period_end):
+            raise ValueError("Payroll reconciliation requires a valid inclusive date range.")
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if payroll_book.book_id != company_id:
+            raise ValueError("Payroll run book belongs to a different company.")
+        native_transactions = native.details.get("transactions")
+        if not isinstance(native_transactions, (tuple, list)):
+            raise ValueError("Native read-back has no transaction history.")
+        by_id = {}
+        for transaction in native_transactions:
+            if not isinstance(transaction, dict) or not isinstance(transaction.get("id"), str):
+                raise ValueError("Native transaction history contains an invalid record.")
+            try:
+                transaction_id = str(UUID(transaction["id"]))
+            except (TypeError, ValueError, AttributeError) as error:
+                raise ValueError("Native transaction history contains an invalid identity.") from error
+            by_id.setdefault(transaction_id, []).append(transaction)
+        original_receipts = {item["run_id"]: item for item in payroll_book.ledger_receipts}
+        payment_reversals = {item["run_id"]: item for item in payroll_book.payment_reversals}
+        superseded = {run.corrects_run_id for run in payroll_book.runs
+                      if run.corrects_run_id is not None}
+        candidates = [run for run in payroll_book.runs
+                      if run.status == "approved" and run.pay_date is not None and
+                      period_start <= run.pay_date <= period_end]
+        rows, missing, sources = [], [], set()
+
+        def verify_entry(entry, kind):
+            if not isinstance(entry, Mapping):
+                return None
+            if kind == "payroll":
+                command = entry.get("command")
+                receipt = entry.get("native_receipt")
+            else:
+                ledger_entry = entry.get("ledger_receipt")
+                if not isinstance(ledger_entry, Mapping):
+                    return None
+                command = ledger_entry.get("command")
+                receipt = ledger_entry.get("native_receipt")
+            if not isinstance(command, Mapping) or not isinstance(receipt, Mapping):
+                return None
+            try:
+                transaction_id = str(UUID(receipt["native_transaction_id"]))
+                command_id = command["command_id"]
+                request_hash = hashlib.sha256(json.dumps(
+                    dict(command), ensure_ascii=False, sort_keys=True,
+                    separators=(",", ":")).encode("utf-8")).hexdigest()
+            except (KeyError, TypeError, ValueError, AttributeError):
+                return None
+            if (receipt.get("command_id") != command_id or
+                    receipt.get("request_hash") != request_hash or
+                    command.get("company_id") != company_id):
+                return None
+            matches = by_id.get(transaction_id, ())
+            if len(matches) != 1 or not _native_transaction_matches_command(matches[0], command):
+                return None
+            return transaction_id
+
+        for run in candidates:
+            original_entry = original_receipts.get(run.run_id)
+            transaction_id = verify_entry(original_entry, "payroll")
+            matched = transaction_id is not None
+            if not matched:
+                missing.append((run.run_id, "payroll transaction missing or does not match its receipt"))
+            else:
+                sources.add(transaction_id)
+            rows.append(MappingProxyType({"run_id": run.run_id, "kind": "payroll",
+                                          "transaction_id": transaction_id,
+                                          "matched": matched,
+                                          "selected_for_period": run.run_id not in superseded}))
+            reversal = payment_reversals.get(run.run_id)
+            if reversal is not None:
+                reversal_transaction_id = verify_entry(reversal, "reversal")
+                reversal_matched = reversal_transaction_id is not None
+                if not reversal_matched:
+                    missing.append((run.run_id, "payroll reversal missing or does not match its receipt"))
+                else:
+                    sources.add(reversal_transaction_id)
+                rows.append(MappingProxyType({"run_id": run.run_id, "kind": "reversal",
+                                              "transaction_id": reversal_transaction_id,
+                                              "matched": reversal_matched,
+                                              "selected_for_period": False}))
+        summary = payroll_book.statutory_summary(period_start, period_end)
+        reconciled = (bool(candidates) and not missing and summary["source_coverage_complete"]
+                      and summary["breakdown_complete"] and summary["liabilities_reconciled"]
+                      and summary.get("employee_withholdings_reconciled", False))
+        return MappingProxyType({
+            "company_id": company_id, "company_generation": snapshot.generation,
+            "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
+            "run_summary": summary, "transactions": tuple(rows),
+            "missing_or_mismatched": tuple(missing),
+            "source_transaction_ids": tuple(sorted(sources)),
+            "reconciled": reconciled,
+        })
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None, encryption_password=None, permissions=None):

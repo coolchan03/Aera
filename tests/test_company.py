@@ -170,6 +170,30 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(final_book.get("run-2026-12-correction").corrects_run_id,
                              "run-2026-12")
             self.assertEqual(len(final_book.ledger_receipts), 2)
+            ledger_report = service.reconcile_payroll_ledger(
+                path, final_book, date(2026, 12, 1), date(2026, 12, 31),
+                permissions=permissions)
+            self.assertTrue(ledger_report["reconciled"])
+            self.assertEqual(ledger_report["missing_or_mismatched"], ())
+            self.assertEqual(len(ledger_report["transactions"]), 3)
+            company_snapshot = store.read()
+            tampered_transactions = [dict(row) for row in
+                                     engine.transactions[company_snapshot.native_payload]]
+            changed_correction = dict(tampered_transactions[-1])
+            changed_splits = [dict(split) for split in changed_correction["splits"]]
+            changed_value = dict(changed_splits[0]["value"])
+            changed_value["num"] += 1
+            changed_splits[0]["value"] = changed_value
+            changed_correction["splits"] = changed_splits
+            tampered_transactions[-1] = changed_correction
+            engine.transactions[company_snapshot.native_payload] = tuple(tampered_transactions)
+            tampered_report = service.reconcile_payroll_ledger(
+                path, final_book, date(2026, 12, 1), date(2026, 12, 31),
+                permissions=permissions)
+            self.assertFalse(tampered_report["reconciled"])
+            self.assertEqual(tampered_report["missing_or_mismatched"], (
+                ("run-2026-12-correction",
+                 "payroll transaction missing or does not match its receipt"),))
 
     def test_durable_overhead_allocation_posts_exact_company_scoped_journal(self):
         from pathlib import Path
