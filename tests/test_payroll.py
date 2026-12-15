@@ -334,6 +334,25 @@ class PayrollTests(unittest.TestCase):
             prepare_unemployment_period_report({**summary, "liabilities_reconciled": False},
                                                rules, jurisdictions=(jurisdiction,))
 
+    def test_unemployment_report_rejects_a_rate_change_inside_the_period(self):
+        rules = PayrollTaxRuleBook()
+        rules.register(kind="unemployment", jurisdiction="US-CA", version="2026-v1",
+                       rate_percent="3.4", effective_on=date(2026, 1, 1),
+                       source_id="ca-rate-v1")
+        rules.register(kind="unemployment", jurisdiction="US-CA", version="2026-v2",
+                       rate_percent="3.6", effective_on=date(2026, 11, 1),
+                       source_id="ca-rate-v2")
+        summary = {"period_start": "2026-10-01", "period_end": "2026-12-31",
+                   "source_coverage_complete": True, "breakdown_complete": True,
+                   "liabilities_reconciled": True,
+                   "calculated_employer_liabilities": {"ca_sui": "360.00"},
+                   "recorded_liabilities": {"ca_sui": "360.00"},
+                   "source_ids": ("payroll-run", "ca-rate-v1", "ca-rate-v2")}
+        with self.assertRaisesRegex(PayrollError, "changed during"):
+            prepare_unemployment_period_report(summary, rules, jurisdictions=({
+                "jurisdiction": "US-CA", "liability_label": "ca_sui",
+                "taxable_wages": "10000.00", "source_ids": ("state-wage-source",)},))
+
     def test_2026_form_940_draft_applies_employee_wage_bases_and_reconciles_quarter_liability(self):
         summary = {"period_start": "2026-01-01", "period_end": "2026-12-31",
                    "source_coverage_complete": True, "breakdown_complete": True,

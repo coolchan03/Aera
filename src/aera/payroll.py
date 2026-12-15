@@ -2159,6 +2159,21 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
         base = _money(values["taxable_wages"], "Jurisdiction taxable wages")
         if base.quantize(Decimal("0.01")) != base:
             raise PayrollError("Jurisdiction taxable wages must use cent precision.")
+        active_rules = [rule for rule in tax_rules.rules
+                        if rule.kind == "unemployment" and
+                        rule.jurisdiction == jurisdiction and
+                        rule.effective_on <= period_end]
+        starting_rules = [rule for rule in active_rules
+                          if rule.effective_on <= period_start]
+        if not starting_rules:
+            raise PayrollError(f"No effective sourced unemployment rule for {jurisdiction}.")
+        start_rule = max(starting_rules,
+                         key=lambda rule: (rule.effective_on, rule.version))
+        end_rule = max(active_rules,
+                       key=lambda rule: (rule.effective_on, rule.version))
+        if start_rule != end_rule:
+            raise PayrollError(
+                f"Unemployment rule changed during the {jurisdiction} reporting period.")
         try:
             result = tax_rules.calculate(kind="unemployment", jurisdiction=jurisdiction,
                                          base=format(base, ".2f"), on=period_end)
