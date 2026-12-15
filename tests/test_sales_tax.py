@@ -429,6 +429,44 @@ class SalesTaxTests(unittest.TestCase):
         self.assertEqual(package["location_sales"]["locations"]["south"]["taxable_sales"],
                          "50.00")
 
+    def test_sales_tax_package_export_is_deterministic_hashed_and_marks_missing_locations(self):
+        import hashlib
+        import zipfile
+        book = SalesTaxBook()
+        book.add_rule("TX", "rate", "8.25", date(2026, 1, 1), "rate-source")
+        located = book.calculate("TX", "100.00", date(2026, 6, 1))
+        missing = book.calculate("TX", "25.00", date(2026, 6, 2))
+        book.record_activity("located", "2026-06", located, "invoice-located",
+                             location_id="north")
+        book.record_activity("unassigned", "2026-06", missing, "invoice-unassigned")
+        package = book.filing_package("TX", "2026-06")
+        with TemporaryDirectory() as folder:
+            first_path = Path(folder) / "tax-first.zip"
+            second_path = Path(folder) / "tax-second.zip"
+            first = book.export_filing_package(package, first_path)
+            second = book.export_filing_package(package, second_path)
+            self.assertEqual(first["sha256"], second["sha256"])
+            self.assertEqual(first["package_sha256"], package["sha256"])
+            with zipfile.ZipFile(first_path) as archive:
+                manifest = json.loads(archive.read("manifest.json"))
+                coverage = json.loads(archive.read("location-coverage.json"))
+                location_csv = archive.read("location-sales.csv").decode("utf-8")
+                activities = archive.read("activities.csv")
+            self.assertEqual(manifest["package_sha256"], package["sha256"])
+            self.assertEqual(hashlib.sha256(activities).hexdigest(),
+                             manifest["files"]["activities.csv"])
+            self.assertFalse(coverage["assignment_complete"])
+            self.assertEqual(coverage["missing_location_activities"],
+                             [["unassigned", "invoice-unassigned"]])
+            self.assertIn("north,100.00", location_csv)
+            with self.assertRaisesRegex(TaxRuleError, "already exists"):
+                book.export_filing_package(package, first_path)
+            changed = book.calculate("TX", "5.00", date(2026, 6, 3))
+            book.record_activity("new-sale", "2026-06", changed, "invoice-new",
+                                 location_id="north")
+            with self.assertRaisesRegex(TaxRuleError, "stale"):
+                book.export_filing_package(package, Path(folder) / "stale.zip")
+
     def test_signed_tax_activity_reopens_with_location_and_source_lineage(self):
         from aera.sales_tax import SQLiteSalesTaxActivityStore
         with TemporaryDirectory() as folder:

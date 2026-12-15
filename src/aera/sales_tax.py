@@ -5,9 +5,14 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from contextlib import closing
 import hashlib
+import csv
+import io
 import json
+import os
 import re
 import sqlite3
+import zipfile
+from pathlib import Path
 from types import MappingProxyType
 from .provenance import content_hash
 
@@ -934,6 +939,102 @@ class SalesTaxBook:
         return MappingProxyType({"jurisdiction": summary["jurisdiction"],
                                  "period": summary["period"], "sha256": digest,
                                  "content": content})
+
+    def export_filing_package(self, package, destination):
+        """Export a reviewed package and source schedules as a deterministic ZIP.
+
+        The archive is refused when the package is stale or the destination
+        already exists. Its manifest hashes each included file independently.
+        """
+        if not isinstance(package, MappingProxyType) or set(package) != {
+                "jurisdiction", "period", "sha256", "content"}:
+            raise TaxRuleError("A generated sales-tax filing package is required.")
+        current = self.filing_package(package["jurisdiction"], package["period"])
+        if dict(current) != dict(package):
+            raise TaxRuleError("Sales-tax filing package is stale; regenerate and review it.")
+        try:
+            content_bytes = package["content"].encode("utf-8")
+            payload = json.loads(content_bytes.decode("utf-8"))
+        except (AttributeError, UnicodeError, json.JSONDecodeError) as error:
+            raise TaxRuleError("Sales-tax filing package content is invalid.") from error
+        if hashlib.sha256(content_bytes).hexdigest() != package["sha256"]:
+            raise TaxRuleError("Sales-tax filing package checksum is invalid.")
+        if not isinstance(destination, (str, os.PathLike)):
+            raise TaxRuleError("Sales-tax export destination must be a file path.")
+        path = Path(destination)
+        if path.suffix.lower() != ".zip" or not path.parent.is_dir():
+            raise TaxRuleError("Choose a ZIP destination in an existing folder.")
+        if path.exists():
+            raise TaxRuleError("Sales-tax export destination already exists.")
+
+        def csv_content(headers, rows):
+            stream = io.StringIO(newline="")
+            writer = csv.writer(stream, lineterminator="\r\n")
+            writer.writerow(headers)
+            writer.writerows(rows)
+            return stream.getvalue().encode("utf-8")
+
+        location_columns = ("total_sales", "taxable_sales", "exempt_sales",
+                            "estimated_sales_tax", "marketplace_tax_assessed")
+        location_rows = []
+        for location_id, values in sorted(payload["location_sales"]["locations"].items()):
+            location_rows.append([location_id, *(values[column] for column in location_columns),
+                                  json.dumps(values["activity_ids"], ensure_ascii=False,
+                                             separators=(",", ":")),
+                                  json.dumps(values["source_ids"], ensure_ascii=False,
+                                             separators=(",", ":"))])
+        location_csv = csv_content(
+            ("location_id", *location_columns, "activity_ids", "source_ids"), location_rows)
+        activity_fields = ("activity_id", "tax_type", "taxable_amount", "tax",
+            "exemption_reason", "marketplace", "rule_id", "rule_source_id", "source_id",
+            "tax_code_id", "tax_code_source_id", "exemption_certificate_id",
+            "exemption_source_id", "exemption_customer_id", "customer_id", "item_id",
+            "assignment_source_id", "location_id", "reverses_activity_id")
+        activity_rows = [[json.dumps(row.get(key), ensure_ascii=False, separators=(",", ":"))
+                          if isinstance(row.get(key), (dict, list, tuple)) else row.get(key, "")
+                          for key in activity_fields]
+                         for row in payload["activities"]]
+        activity_csv = csv_content(activity_fields, activity_rows)
+        coverage_json = json.dumps({
+            "assignment_complete": payload["location_sales"]["assignment_complete"],
+            "missing_location_activities": payload["location_sales"]["missing_location_activities"],
+        }, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        files = {"filing-package.json": content_bytes,
+                 "location-sales.csv": location_csv,
+                 "activities.csv": activity_csv,
+                 "location-coverage.json": coverage_json}
+        manifest = {"schema": "aera.sales-tax-export.v1",
+                    "jurisdiction": package["jurisdiction"], "period": package["period"],
+                    "package_sha256": package["sha256"],
+                    "files": {name: hashlib.sha256(data).hexdigest()
+                              for name, data in sorted(files.items())}}
+        files["manifest.json"] = json.dumps(
+            manifest, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":")).encode("utf-8")
+        created = False
+        try:
+            with path.open("xb") as output:
+                created = True
+                with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED,
+                                     compresslevel=9) as archive:
+                    for name, data in sorted(files.items()):
+                        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                        info.compress_type = zipfile.ZIP_DEFLATED
+                        info.external_attr = 0o600 << 16
+                        archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED,
+                                         compresslevel=9)
+        except Exception:
+            if created:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+            raise
+        archive_bytes = path.read_bytes()
+        return MappingProxyType({"path": str(path.absolute()),
+                                 "sha256": hashlib.sha256(archive_bytes).hexdigest(),
+                                 "package_sha256": package["sha256"],
+                                 "files": tuple(sorted(files))})
 
     def validate_filing_receipt(self, package, *, action, receipt_id, actor,
                                 occurred_on, approved, amount=None,
