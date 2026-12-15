@@ -5,11 +5,66 @@ from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 from types import MappingProxyType
 
 
 class PayrollError(ValueError):
     pass
+
+
+class SQLitePayrollRunStore:
+    """Revision-checked storage for payroll run audit records."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path)) as connection:
+            with connection:
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS payroll_run_state "
+                    "(book_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+                    "payload TEXT NOT NULL, digest TEXT NOT NULL)")
+
+    def load(self, book_id):
+        with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+            row = connection.execute(
+                "SELECT revision,payload,digest FROM payroll_run_state WHERE book_id=?",
+                (book_id,)).fetchone()
+        if row is None:
+            return None
+        revision, payload, digest = row
+        if hashlib.sha256(payload.encode("utf-8")).hexdigest() != digest:
+            raise PayrollError("Stored payroll run records failed integrity verification.")
+        try:
+            return revision, json.loads(payload)
+        except (json.JSONDecodeError, TypeError) as error:
+            raise PayrollError("Stored payroll run records are invalid.") from error
+
+    def save(self, book_id, expected_revision, payload):
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        try:
+            with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT revision FROM payroll_run_state WHERE book_id=?",
+                        (book_id,)).fetchone()
+                    actual = row[0] if row else 0
+                    if actual != expected_revision:
+                        raise PayrollError("Payroll run records changed; reload before writing.")
+                    revision = actual + 1
+                    connection.execute(
+                        "INSERT INTO payroll_run_state VALUES (?,?,?,?) "
+                        "ON CONFLICT(book_id) DO UPDATE SET revision=excluded.revision,"
+                        "payload=excluded.payload,digest=excluded.digest",
+                        (book_id, revision, encoded, digest))
+            return revision
+        except sqlite3.Error as error:
+            raise PayrollError("Payroll run records could not be saved.") from error
 
 
 @dataclass(frozen=True)
@@ -865,7 +920,12 @@ class PayrollFilingBook:
 
 
 class PayrollRunBook:
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLitePayrollRunStore):
+            raise PayrollError("Payroll runs require a supported durable store.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PayrollError("Payroll run book ID is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
         self._runs = {}
         self._sources = set()
         self._source_ids = set()
@@ -876,6 +936,97 @@ class PayrollRunBook:
         self._liabilities = {}
         self._liability_sources = set()
         self._liability_reversals = {}
+        if store is not None:
+            loaded = store.load(self._book_id)
+            if loaded is None:
+                if not create:
+                    raise PayrollError("Payroll run book was not found.")
+                self._save()
+            else:
+                self._revision, payload = loaded
+                self._restore(payload)
+
+    def _payload(self):
+        return {
+            "runs": {key: [run.run_id, run.employee_id, run.gross, run.net, run.rule_id,
+                run.corrects_run_id, run.source_id, run.status, run.approved_by,
+                list(run.tax_source_ids), run.pay_date.isoformat() if run.pay_date else None,
+                dict(run.earnings), dict(run.deductions), dict(run.employer_liabilities)]
+                for key, run in self._runs.items()},
+            "history": {key: [[run.run_id, run.employee_id, run.gross, run.net, run.rule_id,
+                run.corrects_run_id, run.source_id, run.status, run.approved_by,
+                list(run.tax_source_ids), run.pay_date.isoformat() if run.pay_date else None,
+                dict(run.earnings), dict(run.deductions), dict(run.employer_liabilities)]
+                for run in values] for key, values in self._history.items()},
+            "payments": {key: [value.run_id, value.amount, value.source_id]
+                         for key, value in self._payments.items()},
+            "payment_reversals": self._payment_reversals,
+            "liabilities": {f"{key[0]}\u0000{key[1]}":
+                [value.run_id, value.kind, value.amount, value.source_id]
+                for key, value in self._liabilities.items()},
+            "liability_reversals": {f"{key[0]}\u0000{key[1]}": value
+                                    for key, value in self._liability_reversals.items()},
+            "sources": sorted(self._sources), "source_ids": sorted(self._source_ids),
+            "payment_sources": sorted(self._payment_sources),
+            "liability_sources": sorted(self._liability_sources),
+        }
+
+    @staticmethod
+    def _run_from(values):
+        values = list(values)
+        values[9] = tuple(values[9])
+        values[10] = date.fromisoformat(values[10]) if values[10] else None
+        values[11:14] = [MappingProxyType(dict(item)) for item in values[11:14]]
+        return PayrollRun(*values)
+
+    def _restore(self, payload):
+        expected = {"runs", "history", "payments", "payment_reversals", "liabilities",
+                    "liability_reversals", "sources", "source_ids", "payment_sources",
+                    "liability_sources"}
+        try:
+            if not isinstance(payload, dict) or set(payload) != expected:
+                raise ValueError
+            runs = {key: self._run_from(value) for key, value in payload["runs"].items()}
+            history = {key: tuple(self._run_from(item) for item in values)
+                       for key, values in payload["history"].items()}
+            payments = {key: PayrollPayment(*value) for key, value in payload["payments"].items()}
+            liabilities = {tuple(key.split("\u0000", 1)): PayrollLiability(*value)
+                           for key, value in payload["liabilities"].items()}
+            payment_reversals = {key: dict(value)
+                                 for key, value in payload["payment_reversals"].items()}
+            liability_reversals = {tuple(key.split("\u0000", 1)): dict(value)
+                                   for key, value in payload["liability_reversals"].items()}
+            if (any(key != run.run_id or key not in history or history[key][-1] != run
+                    for key, run in runs.items()) or set(history) != set(runs) or
+                    any(key != payment.run_id or key not in runs or
+                        runs[key].status != "approved" or payment.amount != runs[key].net
+                        for key, payment in payments.items()) or
+                    any(key != (item.run_id, item.kind) or item.run_id not in runs
+                        for key, item in liabilities.items()) or
+                    set(payment_reversals) - set(payments) or
+                    set(liability_reversals) - set(liabilities)):
+                raise ValueError
+            sources, source_ids = set(payload["sources"]), set(payload["source_ids"])
+            payment_sources, liability_sources = (set(payload["payment_sources"]),
+                                                    set(payload["liability_sources"]))
+            if (payment_sources != {p.source_id for p in payments.values()} or
+                    liability_sources != {item.source_id for item in liabilities.values()} or
+                    not (payment_sources | liability_sources | sources) <= source_ids):
+                raise ValueError
+            self._runs, self._history, self._payments, self._liabilities = runs, history, payments, liabilities
+            self._payment_reversals, self._liability_reversals = payment_reversals, liability_reversals
+            self._sources, self._source_ids = sources, source_ids
+            self._payment_sources, self._liability_sources = payment_sources, liability_sources
+        except (TypeError, ValueError, KeyError, IndexError) as error:
+            raise PayrollError("Stored payroll run records failed semantic validation.") from error
+
+    def _save(self):
+        if self._store is not None:
+            self._revision = self._store.save(self._book_id, self._revision, self._payload())
+
+    @classmethod
+    def open(cls, store, book_id="default", *, create=False):
+        return cls(store=store, book_id=book_id, create=create)
 
     @property
     def runs(self):
@@ -965,6 +1116,7 @@ class PayrollRunBook:
         if source_key is not None:
             self._sources.add(source_key)
             self._source_ids.add(source_key)
+        self._save()
         return run
 
     def get(self, run_id):
@@ -991,6 +1143,7 @@ class PayrollRunBook:
                               run.pay_date, run.earnings, run.deductions, run.employer_liabilities)
         self._runs[run.run_id] = approved
         self._history[run.run_id] = self._history[run.run_id] + (approved,)
+        self._save()
         return approved
 
     def record_payment(self, run_id, amount, source_id):
@@ -1012,6 +1165,7 @@ class PayrollRunBook:
         self._payments[run_key] = payment
         self._payment_sources.add(source_key)
         self._source_ids.add(source_key)
+        self._save()
         return payment
 
     def record_payment_batch(self, payments):
@@ -1029,10 +1183,14 @@ class PayrollRunBook:
                     raise PayrollError("Payroll payment batch fields are invalid.")
                 recorded.append(self.record_payment(values["run_id"], values["amount"],
                                                     values["source_id"]))
+            self._save()
         except Exception:
             self._payments = original_payments
             self._payment_sources = original_payment_sources
             self._source_ids = original_source_ids
+            if self._store is not None and self._revision > 0:
+                loaded = self._store.load(self._book_id)
+                self._revision = loaded[0]
             raise
         return tuple(recorded)
 
@@ -1056,6 +1214,7 @@ class PayrollRunBook:
         self._liabilities[liability_key] = liability
         self._liability_sources.add(source_key)
         self._source_ids.add(source_key)
+        self._save()
         return liability
 
     def record_liability_batch(self, liabilities):
@@ -1073,10 +1232,14 @@ class PayrollRunBook:
                     raise PayrollError("Payroll liability batch fields are invalid.")
                 recorded.append(self.record_liability(values["run_id"], values["kind"],
                                                       values["amount"], values["source_id"]))
+            self._save()
         except Exception:
             self._liabilities = original_liabilities
             self._liability_sources = original_liability_sources
             self._source_ids = original_source_ids
+            if self._store is not None and self._revision > 0:
+                loaded = self._store.load(self._book_id)
+                self._revision = loaded[0]
             raise
         return tuple(recorded)
 
@@ -1100,6 +1263,7 @@ class PayrollRunBook:
                     "source_id": source_key}
         self._payment_reversals[run_key] = reversal
         self._source_ids.add(source_key)
+        self._save()
         return dict(reversal)
 
     def statutory_summary(self, period_start, period_end):
@@ -1203,6 +1367,7 @@ class PayrollRunBook:
                     "source_id": source_key}
         self._liability_reversals[liability_key] = reversal
         self._source_ids.add(source_key)
+        self._save()
         return dict(reversal)
 
     def corrections(self, run_id):

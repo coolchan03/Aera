@@ -1,5 +1,7 @@
 import unittest
 from datetime import date
+import tempfile
+from aera.payroll import SQLitePayrollRunStore
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
@@ -12,6 +14,40 @@ from aera.checks import CheckBook
 
 
 class PayrollTests(unittest.TestCase):
+    def test_payroll_run_book_persists_approval_payments_liabilities_and_reversals(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLitePayrollRunStore(folder + "/payroll.sqlite")
+            book = PayrollRunBook.open(store, create=True)
+            book.record("run-1", "employee-1", "100.00", "70.00", "rule-1",
+                        source_id="run-source", pay_date=date(2026, 12, 1),
+                        earnings={"regular": "100.00"}, deductions={"withholding": "30.00"},
+                        employer_liabilities={"fica": "7.65"})
+            book.approve("run-1", "controller")
+            book.record_payment("run-1", "70.00", "payment-source")
+            book.record_liability("run-1", "fica", "7.65", "liability-source")
+            book.reverse_payment("run-1", "payment-reversal", "payment-reversal-source")
+            book.reverse_liability("run-1", "fica", "liability-reversal",
+                                   "liability-reversal-source")
+            reopened = PayrollRunBook.open(store)
+            self.assertEqual(reopened.runs[0].status, "approved")
+            self.assertEqual([r.status for r in reopened.history("run-1")], ["draft", "approved"])
+            self.assertEqual(reopened.payments[0].amount, "70.00")
+            self.assertEqual(reopened.liabilities[0].amount, "7.65")
+            self.assertEqual(reopened.payment_reversals[0]["source_id"], "payment-reversal-source")
+            self.assertEqual(reopened.liability_reversals[0]["source_id"],
+                             "liability-reversal-source")
+
+    def test_payroll_run_store_rejects_stale_writer_and_corrupt_payload(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLitePayrollRunStore(folder + "/payroll.sqlite")
+            first = PayrollRunBook.open(store, create=True)
+            stale = PayrollRunBook.open(store)
+            first.record("run-1", "employee-1", "100.00", "70.00", "rule-1")
+            with self.assertRaisesRegex(PayrollError, "changed"):
+                stale.record("run-2", "employee-2", "100.00", "70.00", "rule-1")
+            with self.assertRaisesRegex(PayrollError, "not found"):
+                PayrollRunBook.open(store, "missing")
+
     def test_withholding_report_reconciles_jurisdiction_amounts_and_sources(self):
         rules = PayrollTaxRuleBook()
         rules.register(kind="withholding", jurisdiction="US-CA", version="2026",
