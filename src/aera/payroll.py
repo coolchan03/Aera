@@ -71,6 +71,58 @@ class SQLiteEmployeeStore(SQLitePayrollRunStore):
     """Revision-checked, integrity-protected storage for employee records."""
 
 
+class SQLitePayrollRuleStore:
+    """Revision-checked storage for sourced payroll calculation rules."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path)) as connection:
+            with connection:
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS payroll_rule_state "
+                    "(book_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+                    "payload TEXT NOT NULL, digest TEXT NOT NULL)")
+
+    def load(self, book_id):
+        with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+            row = connection.execute(
+                "SELECT revision,payload,digest FROM payroll_rule_state WHERE book_id=?",
+                (book_id,)).fetchone()
+        if row is None:
+            return None
+        revision, payload, digest = row
+        if hashlib.sha256(payload.encode("utf-8")).hexdigest() != digest:
+            raise PayrollError("Stored payroll rules failed integrity verification.")
+        try:
+            return revision, json.loads(payload)
+        except (json.JSONDecodeError, TypeError) as error:
+            raise PayrollError("Stored payroll rules are invalid.") from error
+
+    def save(self, book_id, expected_revision, payload):
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        try:
+            with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT revision FROM payroll_rule_state WHERE book_id=?",
+                        (book_id,)).fetchone()
+                    actual = row[0] if row else 0
+                    if actual != expected_revision:
+                        raise PayrollError("Payroll rules changed; reload before writing.")
+                    revision = actual + 1
+                    connection.execute(
+                        "INSERT INTO payroll_rule_state VALUES (?,?,?,?) "
+                        "ON CONFLICT(book_id) DO UPDATE SET revision=excluded.revision,"
+                        "payload=excluded.payload,digest=excluded.digest",
+                        (book_id, revision, encoded, digest))
+            return revision
+        except sqlite3.Error as error:
+            raise PayrollError("Payroll rules could not be saved.") from error
+
+
 @dataclass(frozen=True)
 class Employee:
     employee_id: str
@@ -849,15 +901,52 @@ class PayrollTaxResult:
 class OvertimeRuleBook:
     """Sourced overtime thresholds and multipliers, effective by pay date."""
 
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLitePayrollRuleStore):
+            raise PayrollError("Overtime rules require a supported durable store.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PayrollError("Overtime rule book ID is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
         self._rules = {}
         self._sources = set()
+        if store is not None:
+            loaded = store.load(self._book_id)
+            if loaded is None:
+                if not create:
+                    raise PayrollError("Overtime rule book was not found.")
+                self._revision = self._save()
+            else:
+                self._revision, payload = loaded
+                try:
+                    if not isinstance(payload, dict) or set(payload) != {"rules"}:
+                        raise ValueError
+                    for row in payload["rules"]:
+                        if not isinstance(row, list) or len(row) != 6:
+                            raise ValueError
+                        self._insert(*row, persist=False)
+                except (TypeError, ValueError, IndexError, PayrollError) as error:
+                    raise PayrollError("Stored overtime rules failed semantic validation.") from error
 
-    def register(self, *, jurisdiction, version, period_hours, multiplier,
-                 effective_on, source_id):
+    def _save(self):
+        if self._store is not None:
+            return self._store.save(self._book_id, self._revision,
+                                    {"rules": [[rule.jurisdiction, rule.version,
+                                        rule.period_hours, rule.multiplier,
+                                        rule.effective_on.isoformat(), rule.source_id]
+                                        for rule in self.rules]})
+        return self._revision
+
+    @property
+    def rules(self):
+        return tuple(self._rules[key] for key in sorted(self._rules))
+
+    def _insert(self, jurisdiction, version, period_hours, multiplier,
+                effective_on, source_id, *, persist=True):
         if not all(isinstance(value, str) and value.strip()
                    for value in (jurisdiction, version, source_id)):
             raise PayrollError("Overtime jurisdiction, version, and source are required.")
+        if isinstance(effective_on, str):
+            effective_on = date.fromisoformat(effective_on)
         if not isinstance(effective_on, date):
             raise PayrollError("Overtime effective date is required.")
         try:
@@ -868,16 +957,29 @@ class OvertimeRuleBook:
         if (not hours.is_finite() or hours <= 0 or not factor.is_finite() or factor < 1):
             raise PayrollError("Overtime threshold must be positive and multiplier at least one.")
         key = (jurisdiction.strip(), version.strip())
-        if key in self._rules or source_id.strip() in self._sources:
+        source = source_id.strip()
+        if key in self._rules or source in self._sources:
             raise PayrollError("Overtime rule version or source was already recorded.")
         if any(rule.jurisdiction == key[0] and rule.effective_on == effective_on
                for rule in self._rules.values()):
             raise PayrollError("Overtime rule effective dates must be unique.")
         rule = OvertimeRule(key[0], key[1], format(hours, "f"), format(factor, "f"),
-                            effective_on, source_id.strip())
+                            effective_on, source)
         self._rules[key] = rule
-        self._sources.add(rule.source_id)
+        self._sources.add(source)
+        if persist:
+            try:
+                self._revision = self._save()
+            except Exception:
+                del self._rules[key]
+                self._sources.remove(source)
+                raise
         return rule
+
+    def register(self, *, jurisdiction, version, period_hours, multiplier,
+                 effective_on, source_id):
+        return self._insert(jurisdiction, version, period_hours, multiplier,
+                            effective_on, source_id)
 
     def resolve(self, *, jurisdiction, on):
         if not isinstance(jurisdiction, str) or not jurisdiction.strip() or not isinstance(on, date):
@@ -892,21 +994,55 @@ class OvertimeRuleBook:
 class PayrollTaxRuleBook:
     """Explicit sourced payroll rates; no jurisdiction defaults are assumed."""
 
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLitePayrollRuleStore):
+            raise PayrollError("Payroll tax rules require a supported durable store.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PayrollError("Payroll tax rule book ID is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
         self._rules = {}
         self._sources = set()
+        if store is not None:
+            loaded = store.load(self._book_id)
+            if loaded is None:
+                if not create:
+                    raise PayrollError("Payroll tax rule book was not found.")
+                self._revision = self._save()
+            else:
+                self._revision, payload = loaded
+                try:
+                    if not isinstance(payload, dict) or set(payload) != {"rules"}:
+                        raise ValueError
+                    for row in payload["rules"]:
+                        if not isinstance(row, list) or len(row) != 6:
+                            raise ValueError
+                        self._insert(*row, persist=False)
+                except (TypeError, ValueError, IndexError, PayrollError) as error:
+                    raise PayrollError("Stored payroll tax rules failed semantic validation.") from error
+
+    def _save(self):
+        if self._store is not None:
+            return self._store.save(self._book_id, self._revision,
+                                    {"rules": [[rule.kind, rule.jurisdiction,
+                                        rule.version, rule.rate_percent,
+                                        rule.effective_on.isoformat(), rule.source_id]
+                                        for rule in self.rules]})
+        return self._revision
 
     @property
     def rules(self):
         return tuple(self._rules[key] for key in sorted(self._rules))
 
-    def register(self, *, kind, jurisdiction, version, rate_percent, effective_on, source_id):
+    def _insert(self, kind, jurisdiction, version, rate_percent, effective_on, source_id,
+                *, persist=True):
         values = (kind, jurisdiction, version, source_id)
         if not all(isinstance(value, str) and value.strip() for value in values):
             raise PayrollError("Tax kind, jurisdiction, version, and source ID are required.")
         rate = _money(rate_percent, "Payroll tax rate")
         if rate > 100:
             raise PayrollError("Payroll tax rate cannot exceed 100 percent.")
+        if isinstance(effective_on, str):
+            effective_on = date.fromisoformat(effective_on)
         if not isinstance(effective_on, date):
             raise PayrollError("Payroll tax effective date is required.")
         key = (kind.strip(), jurisdiction.strip(), version.strip())
@@ -921,7 +1057,18 @@ class PayrollTaxRuleBook:
         rule = PayrollTaxRule(*key, format(rate, "f"), effective_on, source)
         self._rules[key] = rule
         self._sources.add(source)
+        if persist:
+            try:
+                self._revision = self._save()
+            except Exception:
+                del self._rules[key]
+                self._sources.remove(source)
+                raise
         return rule
+
+    def register(self, *, kind, jurisdiction, version, rate_percent, effective_on, source_id):
+        return self._insert(kind, jurisdiction, version, rate_percent,
+                            effective_on, source_id)
 
     def calculate(self, *, kind, jurisdiction, base, on):
         if not all(isinstance(value, str) and value.strip() for value in (kind, jurisdiction)):
@@ -1686,6 +1833,10 @@ class PayrollCalculator:
                          benefits=True):
         if not isinstance(employee_book, EmployeeBook) or not isinstance(overtime_rules, OvertimeRuleBook):
             raise PayrollError("Employee and sourced overtime rule books are required.")
+        if (not isinstance(deductions, Mapping) or
+                not isinstance(employer_liabilities, Mapping) or
+                not isinstance(rule_id, str) or not rule_id.strip()):
+            raise PayrollError("Payroll deductions, liabilities, and rule ID are required.")
         employee = employee_book.get(employee_id)
         if employee.status != "active":
             raise PayrollError("Inactive employees cannot receive a payroll calculation.")
@@ -1745,6 +1896,10 @@ class PayrollCalculator:
         """
         if not isinstance(employee_book, EmployeeBook):
             raise PayrollError("An employee record book is required.")
+        if (not isinstance(deductions, Mapping) or
+                not isinstance(employer_liabilities, Mapping) or
+                not isinstance(rule_id, str) or not rule_id.strip()):
+            raise PayrollError("Payroll deductions, liabilities, and rule ID are required.")
         employee = employee_book.get(employee_id)
         if employee.status != "active":
             raise PayrollError("Inactive employees cannot receive a payroll calculation.")

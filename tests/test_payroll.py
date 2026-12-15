@@ -1,7 +1,8 @@
 import unittest
 from datetime import date
 import tempfile
-from aera.payroll import SQLitePayrollRunStore, SQLiteEmployeeStore, Employee
+from aera.payroll import (SQLitePayrollRunStore, SQLiteEmployeeStore,
+                          SQLitePayrollRuleStore, Employee)
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
@@ -100,6 +101,32 @@ class PayrollTests(unittest.TestCase):
                     calculator.calculate_salary(employee_book=book, employee_id="employee",
                         pay_date=date(2026, 3, 1), periods_per_year=invalid, deductions={},
                         employer_liabilities={}, rule_id="payroll")
+
+    def test_sourced_payroll_rules_persist_and_reject_stale_writers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLitePayrollRuleStore(folder + "/rules.sqlite")
+            overtime = OvertimeRuleBook(store=store, book_id="overtime", create=True)
+            stale_overtime = OvertimeRuleBook(store=store, book_id="overtime")
+            overtime.register(jurisdiction="US-CA", version="2026", period_hours="40",
+                              multiplier="1.5", effective_on=date(2026, 1, 1),
+                              source_id="overtime-source")
+            restored_overtime = OvertimeRuleBook(store=store, book_id="overtime")
+            self.assertEqual(restored_overtime.resolve(
+                jurisdiction="US-CA", on=date(2026, 5, 1)).source_id, "overtime-source")
+            with self.assertRaisesRegex(PayrollError, "changed"):
+                stale_overtime.register(jurisdiction="US-CA", version="2027",
+                    period_hours="40", multiplier="1.5", effective_on=date(2027, 1, 1),
+                    source_id="stale-overtime")
+
+            tax = PayrollTaxRuleBook(store=store, book_id="tax", create=True)
+            tax.register(kind="withholding", jurisdiction="US-CA", version="2026",
+                         rate_percent="5.00", effective_on=date(2026, 1, 1),
+                         source_id="withholding-source")
+            restored_tax = PayrollTaxRuleBook(store=store, book_id="tax")
+            result = restored_tax.calculate(kind="withholding", jurisdiction="US-CA",
+                base="1000.00", on=date(2026, 6, 1))
+            self.assertEqual((result.amount, result.source_id),
+                             ("50.00", "withholding-source"))
 
     def test_employee_compensation_is_effective_dated_durable_and_source_checked(self):
         with tempfile.TemporaryDirectory() as folder:
