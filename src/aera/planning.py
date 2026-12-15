@@ -1659,6 +1659,38 @@ class PlanningBook:
         self._goal_evaluations[cache_key] = result
         return result
 
+    def goal_portfolio_report(self, evaluations):
+        """Evaluate all active goals together from explicit report and balance inputs."""
+        if not isinstance(evaluations, dict):
+            raise PlanningError("Goal evaluations must map goal IDs to report inputs.")
+        active_ids = {goal.goal_id for goal in self.goals}
+        if set(evaluations) != active_ids:
+            raise PlanningError("Portfolio report requires exactly one input for every active goal.")
+        results = {}
+        source_ids = set()
+        for goal_id in sorted(active_ids):
+            inputs = evaluations[goal_id]
+            if not isinstance(inputs, dict) or set(inputs) - {"report", "account_balances", "forecast_id"}:
+                raise PlanningError("Goal report inputs have unsupported fields.")
+            if "report" not in inputs:
+                raise PlanningError("Each goal requires a report snapshot.")
+            result = self.evaluate_goal(
+                goal_id, inputs["report"],
+                account_balances=inputs.get("account_balances", ()),
+                forecast_id=inputs.get("forecast_id"))
+            overlap = source_ids & set(result["source_ids"])
+            if overlap:
+                raise PlanningError("Portfolio goal actual sources must be unique across goals.")
+            source_ids.update(result["source_ids"])
+            forecast_overlap = source_ids & set(result["forecast_source_ids"])
+            if forecast_overlap:
+                raise PlanningError("Portfolio forecast sources cannot be reused as actual sources.")
+            source_ids.update(result["forecast_source_ids"])
+            results[goal_id] = result
+        return _freeze({"book_id": self._book_id, "goals": results,
+                        "source_ids": tuple(sorted(source_ids)),
+                        "goal_count": len(results)})
+
     def benchmarks(self, *, metric=None):
         if metric is not None and (not isinstance(metric, str) or not metric.strip()):
             raise PlanningError("Benchmark metric filter is invalid.")

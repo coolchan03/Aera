@@ -490,6 +490,39 @@ class PlanningTests(unittest.TestCase):
         with self.assertRaises(PlanningError):
             book.evaluate_goal("profit", report, forecast_id="forecast-1")
 
+    def test_goal_portfolio_report_combines_actual_and_forecast_progress(self):
+        book = PlanningBook(book_id="company-1")
+        book.define_goal("profit", "Profit", "net_profit", "50",
+                         date(2026, 1, 1), date(2026, 1, 31))
+        book.define_goal("cash", "Cash floor", "cash_balance", "100",
+                         date(2026, 1, 1), date(2026, 1, 31), account_ids=("checking",))
+        report = ReportEngine().build((
+            SourcePosting("sale", "INCOME", "-40", date(2026, 1, 10), "sale-source", "accrual"),
+        ), basis="accrual", generation=2, book_hash="f" * 64,
+            period_start=date(2026, 1, 1), period_end=date(2026, 1, 31))
+        book.record_goal_forecast("profit-forecast", "profit", report, as_of=date(2026, 1, 31),
+                                  projected_amount="60", source_ids=("approved-profit-plan",))
+        book.record_goal_forecast("cash-forecast", "cash", report, as_of=date(2026, 1, 31),
+                                  projected_amount="120", source_ids=("approved-cash-plan",),
+                                  account_balances=(AccountBalanceObservation(
+                                      "checking", "90", date(2026, 1, 31), "bank-statement"),))
+        portfolio = book.goal_portfolio_report({
+            "profit": {"report": report, "forecast_id": "profit-forecast"},
+            "cash": {"report": report, "forecast_id": "cash-forecast",
+                     "account_balances": (AccountBalanceObservation(
+                         "checking", "90", date(2026, 1, 31), "bank-statement"),)},
+        })
+        self.assertEqual(portfolio["goal_count"], 2)
+        self.assertEqual(portfolio["goals"]["profit"]["actual"], "40")
+        self.assertEqual(portfolio["goals"]["profit"]["projected"], "60")
+        self.assertEqual(portfolio["goals"]["cash"]["actual"], "90")
+        self.assertFalse(portfolio["goals"]["cash"]["target_met"])
+        self.assertTrue(portfolio["goals"]["cash"]["projected_target_met"])
+        self.assertEqual(portfolio["source_ids"], (
+            "approved-cash-plan", "approved-profit-plan", "bank-statement", "sale-source"))
+        with self.assertRaises(PlanningError):
+            book.goal_portfolio_report({"profit": {"report": report}})
+
     def test_customer_profitability_is_source_backed_and_exact(self):
         book = PlanningBook()
         book.add("r1", "customer-1", "customer_revenue", "125.50", date(2026, 1, 1), "source-1")
