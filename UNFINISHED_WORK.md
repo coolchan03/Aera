@@ -9,7 +9,6 @@ This checkpoint is an active development snapshot, not a finished or production-
 - Consolidate and review the surviving feature branches/worktrees without committing migration-caused mass deletions.
 - Finish the production desktop UI redesign described in design-system/aera/REDESIGN_SPEC.md; the specification is not an implementation.
 - Finish banking/import/reconciliation, AR/AP (customer/vendor centers, line-item estimate/order conversion, inventory receipt and matched-bill journals through the service, native GnuCash transaction acceptance, purchase tax, automated approval-reminder scheduling/delivery, aging/collections/remittance, credits/refunds/prepayments, email/print/portal, provider workflows, crash-safe company-file and native post/reopen acceptance), payroll, sales tax (durable tax-book and interrupted-payment recovery, jurisdiction-specific return maps, authoritative code/rate coverage, full native ledger reconciliation/posting acceptance and e-filing; reviewed remittance now routes through `CompanyService` but has only synthetic engine evidence), reporting, loans, assets, mileage, backups, recovery, permissions, and multiuser controls.
-- Finish and jointly verify the versioned Aera–Taxora exchange and adjustment contracts.
 - Complete the remaining security review for encrypted company-file key recovery, attachment/temp-file protection, encrypted backups, and authorization; opt-in authenticated company-file encryption is now implemented and tested.
 - Resolve distribution licensing and packaging for GnuCash and every bundled dependency.
 - Add release-grade accessibility, performance, migration/rollback, installer, signed-build, and restore testing.
@@ -24,6 +23,7 @@ This checkpoint is an active development snapshot, not a finished or production-
 - Bank-feed sync batches, review decisions, native posting receipts, statement reconciliations and source-change discrepancy histories now have optional SQLite persistence with content-hash verification and restart-safe duplicate detection. Due schedules use atomic cross-process SQLite claims with renewable owner-token leases; persistent worker supervision and end-to-end server/provider recovery remain open.
 - Pure validation or SQLite tests do not satisfy the native GnuCash acceptance gate.
 - Web and Android parity remain future work.
+- Aera–Taxora exchange and adjustments are intentionally deferred to a post-v1 release until Taxora is ready to adopt and verify the shared contract; retain the draft schemas and do not treat M20 as a first-release blocker.
 - Do not use client data, credentials, or proprietary reference workbooks in tests or commits.
 - Some copied worktrees appear incomplete after migration and show large tracked-file deletions; those deletions were intentionally not committed.
 - P: currently remains the historical source while D: is the verified migration target; update stale path documentation deliberately.

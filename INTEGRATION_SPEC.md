@@ -1,5 +1,5 @@
 # Aera-Taxora integration v1
-Status: draft contract, not an implemented Taxora round trip. Both products must adopt the same schema version and pass M20 acceptance before interoperability is claimed.
+Status: deferred post-v1 draft contract, not an implemented Taxora round trip. Aera's first release does not depend on Taxora. Both products must adopt the same schema version and pass M20 acceptance before interoperability is claimed.
 
 The export envelope schema is schemas/taxora-transfer-v1.schema.json. The return-proposal schema is schemas/taxora-adjustment-v1.schema.json. Existing consumer behavior must not be changed implicitly; this draft preserves the original integration requirements and makes source identity/missing-data/approval semantics explicit.
 

@@ -31,29 +31,36 @@ quality audit.
 
 ## License boundary
 
-The current upstream [LICENSE](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026/blob/main/LICENSE)
-is labeled "Source Available License, version 2.0". It permits reading,
-modifying, and redistributing the software subject to conditions, but
-restricts selling or including the software or a derivative in a paid product
-or service. It distinguishes independent tools that interoperate through
-documented APIs or data formats from works that incorporate its code,
-templates, or assets. Aera must not copy or adapt SlowBooks source, templates,
-or assets into its deliverables without a separately reviewed rights basis.
-This is a project constraint summary, not legal advice; recheck the exact
-license attached to any specific revision before relying on it.
+The pinned v2.32.0 candidate's [LICENSE](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026/blob/9b7ae33a87ba53f60f84426cc2724f3b99b56637/LICENSE)
+is labeled "Source Available License, version 2.0". The user has confirmed
+Aera is a no-fee product, not a paid product or paid hosted service. That
+removes the license's paid-product restriction for the current distribution
+plan: Aera may copy, modify and redistribute code from this revision if every
+copy retains the license and copyright notice and the required
+"SlowBooks Pro 2026 — originally created by Trent Von Holten" acknowledgment.
+Any derivative must remain under Aera's own product name. The full license is
+retained at `licenses/SlowBooks-Pro-2026-LICENSE.txt` and its required notice
+is recorded in `THIRD_PARTY_NOTICES.md`.
+
+For each adapted file, record its exact upstream path/revision, the adapted
+behavior, and the applicable notice in the Aera source. Keep code reuse
+selective: SlowBooks routes and services often depend on its SQLAlchemy ledger
+and cannot bypass Aera's GnuCash posting boundary. Recheck the exact license
+and distribution model if Aera later becomes fee-based or hosted for third
+parties. This is a project constraint summary, not legal advice.
 
 ## How to use the reference
 
 For each requested capability:
 
-1. Record the observed user workflow and the relevant upstream revision or
-   documentation URL. Do not copy implementation text or code.
-2. Convert the workflow into Aera-owned requirements, including accounting
+1. Record the observed user workflow and exact upstream revision/path.
+2. Reuse and adapt portable code when it speeds implementation; retain the
+   source attribution and license required for that file.
+3. Adapt workflows to Aera-owned domain/service contracts, accounting
    invariants, authorization, provenance, error behavior, and unsupported
-   cases.
-3. Implement through Aera's own domain/service contracts. All ledger changes
+   cases. All ledger changes
    must continue through the configured native-engine publication boundary.
-4. Add synthetic Aera tests for expected results, invalid inputs, retries,
+4. Add Aera tests for independent expected results, invalid inputs, retries,
    rollback, and audit evidence before presenting the feature as complete.
 5. Revisit this review when upstream behavior or licensing changes. A feature
    comparison is not proof of financial correctness or legal clearance.
@@ -61,8 +68,9 @@ For each requested capability:
 ## Architecture decision
 
 This checkout's architecture specifies GnuCash as its sole ledger engine.
-The separate SlowBooks candidate remains useful for feature discovery and
-workflow comparison; its code, templates and assets are not integrated. The
-GnuCash native binding and create/post/save/reopen acceptance gates are still
-open, so this foundation choice does not mean the ledger integration or
-product is complete.
+The separate SlowBooks candidate is now an approved free-distribution source
+for selective code reuse under its retained license and attribution. Its
+separate SQLAlchemy ledger is not the Aera ledger; adapted posting code must
+still use Aera's configured GnuCash boundary. The GnuCash native binding and
+create/post/save/reopen acceptance gates are still open, so selective reuse
+does not by itself establish ledger acceptance or product completion.

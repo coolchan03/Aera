@@ -23,7 +23,7 @@ UUID aliases and duplicate retries; unsupported date/text/numeric inputs; cross-
 - [ ] Acquire/hash/pin every manifest source; preserve license/notice evidence.
 - [ ] Install UI UX Pro Max, generate/review Aera design system, evaluate REA.
 - [ ] Build unchanged GnuCash and execute upstream tests; record precise remaining blockers.
-- [ ] Complete all-requirement milestone matrix and Taxora boundary.
+- [ ] Complete in-scope milestone matrix; keep Taxora boundary deferred to post-v1.
 - [ ] Independent final review, applicable tests, PROGRESS update and verified commits.
 - [ ] Safely initialize remote and publish development branch without overwriting concurrent work.
 

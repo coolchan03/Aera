@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import json
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -128,6 +129,157 @@ class SQLitePayrollRuleStore:
 
 class SQLitePayrollFilingStore(SQLitePayrollRuleStore):
     """Revision-checked persistence for payroll filing and correction history."""
+
+
+def _payroll_json_value(value):
+    if isinstance(value, Mapping):
+        return {str(key): _payroll_json_value(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_payroll_json_value(item) for item in value]
+    if value is None or type(value) in (str, int, float, bool):
+        return value
+    raise PayrollError("Payroll report snapshots must contain JSON-compatible values.")
+
+
+class PayrollReportBook:
+    """Immutable, integrity-checked snapshots of reconciled statutory workpapers."""
+
+    _KINDS = {"withholding", "unemployment"}
+
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLitePayrollFilingStore):
+            raise PayrollError("Payroll report snapshots require a supported durable store.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PayrollError("Payroll report book ID is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
+        self._snapshots = {}
+        if store is not None:
+            self._storage_key = "reports:" + self._book_id
+            loaded = store.load(self._storage_key)
+            if loaded is None:
+                if not create:
+                    raise PayrollError("Payroll report book was not found.")
+                self._revision = self._save()
+            else:
+                self._revision, payload = loaded
+                try:
+                    if not isinstance(payload, dict) or set(payload) != {"snapshots"}:
+                        raise ValueError
+                    for row in payload["snapshots"]:
+                        self._restore(row)
+                except (TypeError, ValueError, KeyError, PayrollError) as error:
+                    raise PayrollError("Stored payroll report snapshots failed semantic validation.") from error
+
+    @classmethod
+    def open(cls, store, book_id="default", *, create=False):
+        return cls(store=store, book_id=book_id, create=create)
+
+    @property
+    def book_id(self):
+        return self._book_id
+
+    def _save(self):
+        if self._store is None:
+            return self._revision
+        return self._store.save(self._storage_key, self._revision,
+                                {"snapshots": [self._snapshots[key]
+                                               for key in sorted(self._snapshots)]})
+
+    def _restore(self, record):
+        required = {"snapshot_id", "kind", "company_id", "company_generation",
+                    "period_start", "period_end", "native_transaction_ids",
+                    "payroll_source_ids", "report", "reconciliation_sha256",
+                    "snapshot_sha256"}
+        if not isinstance(record, dict) or set(record) != required:
+            raise ValueError("Payroll report snapshot fields are invalid.")
+        content = {key: value for key, value in record.items() if key != "snapshot_sha256"}
+        digest = hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":"),
+                                  ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
+        report = record["report"]
+        try:
+            start = date.fromisoformat(record["period_start"])
+            end = date.fromisoformat(record["period_end"])
+        except (TypeError, ValueError) as error:
+            raise ValueError("Payroll report period is invalid.") from error
+        native_ids = record["native_transaction_ids"]
+        payroll_sources = record["payroll_source_ids"]
+        report_sources = report.get("source_ids") if isinstance(report, dict) else None
+        if (not isinstance(record["kind"], str) or record["kind"] not in self._KINDS or
+                not isinstance(record["snapshot_id"], str) or not record["snapshot_id"] or
+                not isinstance(record["company_id"], str) or not record["company_id"] or
+                type(record["company_generation"]) is not int or
+                record["company_generation"] < 0 or
+                start.isoformat() != record["period_start"] or
+                end.isoformat() != record["period_end"] or end < start or
+                not isinstance(native_ids, list) or not native_ids or
+                any(not isinstance(value, str) or not value for value in native_ids) or
+                len(native_ids) != len(set(native_ids)) or
+                not isinstance(payroll_sources, list) or not payroll_sources or
+                any(not isinstance(value, str) or not value for value in payroll_sources) or
+                not isinstance(report_sources, list) or not report_sources or
+                any(not isinstance(value, str) or not value for value in report_sources) or
+                not isinstance(report, dict) or not isinstance(report.get("sha256"), str) or
+                not re.fullmatch(r"[0-9a-f]{64}", report["sha256"]) or
+                report.get("form_family") != (
+                    "payroll_withholding_workpaper.v1" if record["kind"] == "withholding"
+                    else "unemployment_contribution_workpaper.v1") or
+                not isinstance(record["reconciliation_sha256"], str) or
+                not re.fullmatch(r"[0-9a-f]{64}", record["reconciliation_sha256"]) or
+                not isinstance(record["snapshot_sha256"], str) or
+                digest != record["snapshot_sha256"] or record["snapshot_id"] in self._snapshots):
+            raise ValueError("Payroll report snapshot identity or digest is invalid.")
+        identity = "|".join(str(record[key]) for key in (
+            "kind", "company_id", "period_start", "period_end")) + "|" + str(
+                report["sha256"]) + "|" + record["reconciliation_sha256"]
+        expected_id = str(uuid5(NAMESPACE_URL, "aera-payroll-report:" + identity))
+        if record["snapshot_id"] != expected_id:
+            raise ValueError("Payroll report snapshot ID does not match its content.")
+        self._snapshots[record["snapshot_id"]] = record
+
+    @property
+    def snapshots(self):
+        return tuple(MappingProxyType(deepcopy(self._snapshots[key]))
+                     for key in sorted(self._snapshots))
+
+    def record_reconciled(self, kind, payload):
+        if not isinstance(kind, str) or kind not in self._KINDS or not isinstance(payload, Mapping):
+            raise PayrollError("A supported reconciled payroll report is required.")
+        if self._store is None:
+            raise PayrollError("Payroll report snapshots require durable SQLite storage.")
+        if payload.get("reconciled") is not True:
+            raise PayrollError("Only reconciled payroll reports can be snapshotted.")
+        if payload.get("company_id") != self._book_id:
+            raise PayrollError("Payroll report snapshot company does not match its book.")
+        report = _payroll_json_value(payload.get("report"))
+        record = {
+            "kind": kind, "company_id": payload.get("company_id"),
+            "company_generation": payload.get("company_generation"),
+            "period_start": payload.get("period_start"),
+            "period_end": payload.get("period_end"),
+            "native_transaction_ids": _payroll_json_value(payload.get("native_transaction_ids")),
+            "payroll_source_ids": _payroll_json_value(payload.get("payroll_source_ids")),
+            "report": report, "reconciliation_sha256": payload.get("reconciliation_sha256"),
+        }
+        identity = "|".join(str(record[key]) for key in (
+            "kind", "company_id", "period_start", "period_end")) + "|" + str(
+                report.get("sha256") if isinstance(report, dict) else "") + "|" + str(
+                    record["reconciliation_sha256"])
+        record["snapshot_id"] = str(uuid5(NAMESPACE_URL, "aera-payroll-report:" + identity))
+        record["snapshot_sha256"] = hashlib.sha256(json.dumps(
+            record, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False).encode("utf-8")).hexdigest()
+        existing = self._snapshots.get(record["snapshot_id"])
+        if existing is not None:
+            if existing != record:
+                raise PayrollError("Payroll report snapshot identity conflicts with saved content.")
+            return MappingProxyType(deepcopy(existing))
+        self._restore(record)
+        try:
+            self._revision = self._save()
+        except Exception:
+            del self._snapshots[record["snapshot_id"]]
+            raise
+        return MappingProxyType(deepcopy(record))
 
 
 @dataclass(frozen=True)
@@ -2198,6 +2350,71 @@ class PayrollRunBook:
 class PayrollCalculator:
     def runs(self):
         return PayrollRunBook()
+
+    def build_nacha_for_approved_runs(self, *, run_book, direct_deposit_book,
+                                      run_ids, deposits, origin,
+                                      ledger_reconciliation, created_on,
+                                      effective_on, creation_time="0000",
+                                      file_id_modifier="A", batch_number=1):
+        """Export only selected, approved runs with matched native ledger receipts."""
+        from .nacha import build_payroll_nacha_file
+        if (not isinstance(run_book, PayrollRunBook) or not run_book.is_durable or
+                not isinstance(direct_deposit_book, DirectDepositBook)):
+            raise PayrollError("Durable payroll runs and consented direct-deposit records are required.")
+        if not isinstance(run_ids, (tuple, list)) or not run_ids:
+            raise PayrollError("At least one approved payroll run ID is required.")
+        if (not isinstance(ledger_reconciliation, Mapping) or
+                ledger_reconciliation.get("reconciled") is not True or
+                ledger_reconciliation.get("company_id") != run_book.book_id):
+            raise PayrollError("A reconciled ledger report for this payroll company is required.")
+        try:
+            period_start = date.fromisoformat(ledger_reconciliation["period_start"])
+            period_end = date.fromisoformat(ledger_reconciliation["period_end"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise PayrollError("Payroll ledger reconciliation must include valid period dates.") from error
+        if period_end < period_start:
+            raise PayrollError("Payroll ledger reconciliation period is invalid.")
+        raw_transaction_ids = ledger_reconciliation.get("source_transaction_ids")
+        if (not isinstance(raw_transaction_ids, (tuple, list)) or
+                any(not isinstance(value, str) or not value for value in raw_transaction_ids) or
+                len(raw_transaction_ids) != len(set(raw_transaction_ids))):
+            raise PayrollError("Payroll ledger reconciliation transaction IDs are invalid.")
+        reconciled_transaction_ids = set(raw_transaction_ids)
+        selected_rows = {}
+        for row in ledger_reconciliation.get("transactions", ()):
+            if (isinstance(row, Mapping) and row.get("kind") == "payroll" and
+                    row.get("selected_for_period") is True):
+                selected_rows.setdefault(row.get("run_id"), []).append(row)
+        expected = {}
+        pay_dates = set()
+        for run_id in run_ids:
+            run = run_book.get(run_id)
+            if run.status != "approved":
+                raise PayrollError("Only approved payroll runs can be exported for direct deposit.")
+            if run_book.corrections(run.run_id):
+                raise PayrollError("A superseded payroll run cannot be exported for direct deposit.")
+            if run.pay_date is None or not period_start <= run.pay_date <= period_end:
+                raise PayrollError("Payroll run pay date must fall in the reconciled ledger period.")
+            rows = selected_rows.get(run.run_id, ())
+            if (len(rows) != 1 or rows[0].get("matched") is not True or
+                    not rows[0].get("transaction_id") or
+                    rows[0]["transaction_id"] not in reconciled_transaction_ids):
+                raise PayrollError("Each exported payroll run requires one matched native ledger transaction.")
+            if run.employee_id in expected:
+                raise PayrollError("An employee may have only one selected run in this ACH batch.")
+            if direct_deposit_book.get(run.employee_id).status != "consented":
+                raise PayrollError("Each employee must have an active direct-deposit consent record.")
+            net_cents = Decimal(run.net) * Decimal("100")
+            if net_cents != net_cents.to_integral_value() or net_cents <= 0:
+                raise PayrollError("Approved net pay must convert to positive whole cents.")
+            expected[run.employee_id] = int(net_cents)
+            pay_dates.add(run.pay_date)
+        if len(pay_dates) != 1:
+            raise PayrollError("All payroll runs in an ACH batch must share one pay date.")
+        return build_payroll_nacha_file(
+            origin, deposits, created_on=created_on, effective_on=effective_on,
+            creation_time=creation_time, file_id_modifier=file_id_modifier,
+            batch_number=batch_number, expected_net_pay_by_employee=expected)
 
     def record_calculation(self, run_book, run_id, result, *, source_id=None,
                            jurisdictional_wages=None):

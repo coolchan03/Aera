@@ -26,11 +26,11 @@ open.
 
 ## P1 — integrations and automation
 
-1. **Taxora exchange and local AI/MCP** — **Weeks 5–9; Open.** Depends on
-   permissions, stable export schema and provenance. Acceptance: versioned
-   Taxora exchange catches stale hashes; Ollama, OpenClaw and Project Atlas
+1. **Local AI/MCP** — **Weeks 5–9; Open.** Ollama, OpenClaw and Project Atlas
    tools are scoped/read-only by default, validate output deterministically and
-   require approval for financial writes.
+   require approval for financial writes. Taxora exchange is deferred to
+   post-v1 until Taxora is ready and is excluded from the first-release critical
+   path.
 2. **Server and bank-sync operations** — **Weeks 6–10; Open.** Depends on Agent
    2 feed/consent APIs, authenticated service and one ledger-owning process.
    Acceptance: opt-in sync is restart-safe, observable, idempotent and never

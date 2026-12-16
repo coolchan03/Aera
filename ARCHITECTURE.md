@@ -23,7 +23,13 @@ Each report figure retains engine revision, report definition, basis policy, nat
 UI UX Pro Max governs one navigation bar, compact accessible tables, themes/accent colors, keyboard shortcuts and saved workspaces. Optional Ollama/OpenClaw produces traceable proposals and permission-scoped tools; no silent financial mutations.
 
 ## Taxora
-Versioned exports retain permanent IDs, year/basis/currency, source revision/hashes, mappings, assets/placed-in-service/depreciable classification, mileage and expense evidence, payroll and ownership. Returned accounting AJEs need approval, stale-source checks and idempotency; tax-only adjustments remain separate.
+Post-v1 integration only; it is not a first-release dependency. Keep the draft
+contract separate until Taxora can adopt and verify a shared version. When
+implemented, versioned exports retain permanent IDs, year/basis/currency,
+source revision/hashes, mappings, assets/placed-in-service/depreciable
+classification, mileage and expense evidence, payroll and ownership. Returned
+accounting AJEs need approval, stale-source checks and idempotency; tax-only
+adjustments remain separate.
 
 ## Evidence references
 - https://github.com/Gnucash/gnucash/blob/0e302675fff4bf6dccf62ba876c7d306b7152d0e/libgnucash/engine/Account.cpp

@@ -1478,7 +1478,8 @@ class CompanyService:
 
     def prepare_payroll_withholding_report(self, path, payroll_book, period_start, period_end,
                                            tax_rules, *, jurisdictions,
-                                           encryption_password=None, permissions=None):
+                                           encryption_password=None, permissions=None,
+                                           report_book=None):
         from .payroll import prepare_withholding_period_report
         reconciliation = self.reconcile_payroll_ledger(
             path, payroll_book, period_start, period_end,
@@ -1500,11 +1501,19 @@ class CompanyService:
             {key: value for key, value in payload.items() if key != "report"} |
             {"report_sha256": report["sha256"]}, sort_keys=True, separators=(",", ":")
         ).encode("utf-8")).hexdigest()
+        if report_book is not None:
+            from .payroll import PayrollReportBook
+            if not isinstance(report_book, PayrollReportBook):
+                raise ValueError("Payroll report snapshots require a PayrollReportBook.")
+            snapshot = report_book.record_reconciled("withholding", payload)
+            payload["report_snapshot_id"] = snapshot["snapshot_id"]
+            payload["report_snapshot_sha256"] = snapshot["snapshot_sha256"]
         return MappingProxyType(payload)
 
     def prepare_payroll_unemployment_report(self, path, payroll_book, period_start, period_end,
                                             tax_rules, *, jurisdictions,
-                                            encryption_password=None, permissions=None):
+                                            encryption_password=None, permissions=None,
+                                            report_book=None):
         from .payroll import prepare_unemployment_period_report
         reconciliation = self.reconcile_payroll_ledger(
             path, payroll_book, period_start, period_end,
@@ -1526,6 +1535,13 @@ class CompanyService:
             {key: value for key, value in payload.items() if key != "report"} |
             {"report_sha256": report["sha256"]}, sort_keys=True, separators=(",", ":")
         ).encode("utf-8")).hexdigest()
+        if report_book is not None:
+            from .payroll import PayrollReportBook
+            if not isinstance(report_book, PayrollReportBook):
+                raise ValueError("Payroll report snapshots require a PayrollReportBook.")
+            snapshot = report_book.record_reconciled("unemployment", payload)
+            payload["report_snapshot_id"] = snapshot["snapshot_id"]
+            payload["report_snapshot_sha256"] = snapshot["snapshot_sha256"]
         return MappingProxyType(payload)
 
     def post(self, path, command, *, expected_generation, actor, approved=False,

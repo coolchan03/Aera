@@ -184,7 +184,13 @@ class CompanyTests(unittest.TestCase):
             self.assertTrue(ledger_report["reconciled"])
             self.assertEqual(ledger_report["missing_or_mismatched"], ())
             self.assertEqual(len(ledger_report["transactions"]), 3)
-            from aera.payroll import PayrollTaxRuleBook
+            from aera.payroll import (PayrollTaxRuleBook, PayrollReportBook,
+                                      SQLitePayrollFilingStore, DirectDepositBook,
+                                      PayrollCalculator)
+            from aera.nacha import NachaOrigin, PayrollDeposit
+            report_store = SQLitePayrollFilingStore(Path(folder) / "payroll.sqlite")
+            report_book = PayrollReportBook.open(
+                report_store, book_id=company_id, create=True)
             tax_rules = PayrollTaxRuleBook()
             tax_rules.register(kind="withholding", jurisdiction="US-CA", version="2026",
                                rate_percent="0", effective_on=date(2026, 1, 1),
@@ -196,22 +202,88 @@ class CompanyTests(unittest.TestCase):
                 path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
                 jurisdictions=({"jurisdiction": "US-CA", "withholding_label": "withholding",
                                 "taxable_wages": "900.00", "withheld_amount": "110.00",
-                                "source_ids": ("ca-wage-correction-source",)},), permissions=permissions)
+                                "source_ids": ("ca-wage-correction-source",)},),
+                permissions=permissions, report_book=report_book)
             self.assertTrue(sourced_report["reconciled"])
             self.assertEqual(sourced_report["company_id"], company_id)
             self.assertEqual(sourced_report["report"]["total_withheld"], "110.00")
             self.assertTrue(sourced_report["native_transaction_ids"])
             self.assertEqual(len(sourced_report["reconciliation_sha256"]), 64)
+            repeated_report = service.prepare_payroll_withholding_report(
+                path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
+                jurisdictions=({"jurisdiction": "US-CA", "withholding_label": "withholding",
+                                "taxable_wages": "900.00", "withheld_amount": "110.00",
+                                "source_ids": ("ca-wage-correction-source",)},),
+                permissions=permissions, report_book=report_book)
+            self.assertEqual(repeated_report["report_snapshot_id"],
+                             sourced_report["report_snapshot_id"])
+            self.assertEqual(len(report_book.snapshots), 1)
             unemployment_report = service.prepare_payroll_unemployment_report(
                 path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,
                 jurisdictions=({"jurisdiction": "US-CA", "liability_label": "sui",
                                 "taxable_wages": "900.00",
                                 "source_ids": ("ca-wage-correction-source",)},),
-                permissions=permissions)
+                permissions=permissions, report_book=report_book)
             self.assertTrue(unemployment_report["reconciled"])
             self.assertEqual(unemployment_report["report"]["total_contribution"], "9.00")
             self.assertTrue(unemployment_report["native_transaction_ids"])
             self.assertEqual(len(unemployment_report["reconciliation_sha256"]), 64)
+            restored_reports = PayrollReportBook.open(
+                SQLitePayrollFilingStore(Path(folder) / "payroll.sqlite"),
+                book_id=company_id)
+            self.assertEqual(len(restored_reports.snapshots), 2)
+            self.assertEqual({row["kind"] for row in restored_reports.snapshots},
+                             {"withholding", "unemployment"})
+            self.assertEqual({row["snapshot_id"] for row in restored_reports.snapshots},
+                             {sourced_report["report_snapshot_id"],
+                              unemployment_report["report_snapshot_id"]})
+            self.assertEqual({row["report"]["sha256"] for row in restored_reports.snapshots},
+                             {sourced_report["report"]["sha256"],
+                              unemployment_report["report"]["sha256"]})
+            with self.assertRaisesRegex(PayrollError, "company does not match"):
+                PayrollReportBook.open(report_store, book_id="another-company",
+                                       create=True).record_reconciled(
+                    "withholding", sourced_report)
+            connection = sqlite3.connect(report_store.path)
+            try:
+                report_payload_row = connection.execute(
+                    "SELECT payload FROM payroll_rule_state WHERE book_id=?",
+                    ("reports:" + company_id,)).fetchone()
+            finally:
+                connection.close()
+            import json
+            changed_report_payload = json.loads(report_payload_row[0])
+            changed_report_payload["snapshots"][0]["report"]["total_withheld"] = "111.00"
+            connection = sqlite3.connect(report_store.path)
+            try:
+                connection.execute("UPDATE payroll_rule_state SET payload=? WHERE book_id=?",
+                                   (json.dumps(changed_report_payload, sort_keys=True,
+                                               separators=(",", ":")),
+                                    "reports:" + company_id))
+                connection.commit()
+            finally:
+                connection.close()
+            with self.assertRaisesRegex(PayrollError, "integrity verification"):
+                PayrollReportBook.open(report_store, book_id=company_id)
+            direct_deposits = DirectDepositBook()
+            direct_deposits.add("employee-1", "bank-destination-token", "consent-source",
+                                consented=True)
+            ach_file = PayrollCalculator().build_nacha_for_approved_runs(
+                run_book=final_book, direct_deposit_book=direct_deposits,
+                run_ids=("run-2026-12-correction",), deposits=(PayrollDeposit(
+                    "employee-1", "checking-1", "Ada Example", "121000248",
+                    "9876543210", "checking", 99000),),
+                origin=NachaOrigin("021000021", "1123456789", "Example Bank",
+                    "Aera Payroll", "Example Co", "1123456789", "021000021",
+                    "123456789"), ledger_reconciliation=ledger_report,
+                created_on=date(2026, 12, 16), effective_on=date(2026, 12, 17),
+                creation_time="0915")
+            ach_lines = ach_file.splitlines()
+            self.assertEqual(len(ach_lines), 10)
+            employee_credit = next(row for row in ach_lines if row.startswith("622"))
+            company_debit = next(row for row in ach_lines if row.startswith("627"))
+            self.assertEqual(int(employee_credit[29:39]), 99000)
+            self.assertEqual(int(company_debit[29:39]), 99000)
             company_snapshot = store.read()
             tampered_transactions = [dict(row) for row in
                                      engine.transactions[company_snapshot.native_payload]]
@@ -230,6 +302,17 @@ class CompanyTests(unittest.TestCase):
             self.assertEqual(tampered_report["missing_or_mismatched"], (
                 ("run-2026-12-correction",
                  "payroll transaction missing or does not match its receipt"),))
+            with self.assertRaisesRegex(PayrollError, "reconciled ledger report"):
+                PayrollCalculator().build_nacha_for_approved_runs(
+                    run_book=final_book, direct_deposit_book=direct_deposits,
+                    run_ids=("run-2026-12-correction",), deposits=(PayrollDeposit(
+                        "employee-1", "checking-1", "Ada Example", "121000248",
+                        "9876543210", "checking", 99000),),
+                    origin=NachaOrigin("021000021", "1123456789", "Example Bank",
+                        "Aera Payroll", "Example Co", "1123456789", "021000021",
+                        "123456789"), ledger_reconciliation=tampered_report,
+                    created_on=date(2026, 12, 16), effective_on=date(2026, 12, 17),
+                    creation_time="0915")
             with self.assertRaisesRegex(ValueError, "reconciled native ledger"):
                 service.prepare_payroll_withholding_report(
                     path, final_book, date(2026, 12, 1), date(2026, 12, 31), tax_rules,

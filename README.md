@@ -40,7 +40,7 @@ The reproducible next steps and pins are in [docs/GNUCASH_BASELINE.md](docs/GNUC
 
 The foundation stores an opaque native XML snapshot plus application metadata, drafts, audit records and receipts inside a versioned .aera SQLite envelope. A separate native worker stages changes. Candidate native bytes must reopen in a fresh worker and match the supported logical snapshot before atomic publication.
 
-The full desktop interface, production encryption, backup/restore and crash acceptance, multiuser service, imports/bank feeds, AR/AP, cash/accrual/tax-basis reports, payroll and statutory forms, assets/mileage, inventory/industry modules, Taxora exchange, AI automation and web/Android clients remain planned or unaccepted. Starter charts do not establish industry compliance; draft Taxora schemas do not establish interoperability; no nationwide tax or filing coverage is claimed.
+The full desktop interface, production encryption, backup/restore and crash acceptance, multiuser service, imports/bank feeds, AR/AP, cash/accrual/tax-basis reports, payroll and statutory forms, assets/mileage, inventory/industry modules, AI automation and web/Android clients remain planned or unaccepted. Taxora exchange is explicitly deferred to post-v1 while Taxora is completed. Starter charts do not establish industry compliance; draft Taxora schemas do not establish interoperability; no nationwide tax or filing coverage is claimed.
 
 The full product feature crosswalk is tracked in [FEATURE_PARITY.md](FEATURE_PARITY.md), with 109 gate-level implementation checks in [FEATURE_ACCEPTANCE.json](FEATURE_ACCEPTANCE.json). Every item remains open until its production workflow and linked acceptance evidence are verified.
 

@@ -876,8 +876,8 @@
     },
     {
       "id": "M20",
-      "title": "Taxora round trip",
-      "acceptance": "Versioned IDs/year/basis/currency/source hashes; adjusted TB/mappings/transactions/assets/placed-in-service/depreciation/mileage/payroll/ownership/support transferred; stale export detected; approved returned AJEs use common posting/idempotency; tax-only overlays remain outside financial book.",
+      "title": "Taxora round trip (deferred post-v1)",
+      "acceptance": "DEFERRED POST-V1 while Taxora is completed; this gate is not a first-release blocker. For the future exchange, verify versioned IDs/year/basis/currency/source hashes; adjusted TB/mappings/transactions/assets/placed-in-service/depreciation/mileage/payroll/ownership/support transferred; stale export detected; approved returned AJEs use common posting/idempotency; tax-only overlays remain outside financial book.",
       "checks": [
         {
           "id": "M20.01",

@@ -38,6 +38,9 @@ production workflow and applicable acceptance gate are verified and recorded.
   These workflows map into the existing Aera IDs below. Treat feature
   descriptions as parity targets, not proof of implementation or code reuse.
 - Aera acceptance mapping: `M00`–`M23` in [`MILESTONES.md`](MILESTONES.md).
+- **Release scope:** Aera–Taxora exchange and adjustment features (M20) are
+  deferred to a post-v1 release while Taxora is completed. They remain in the
+  parity register as future work and are not first-release blockers.
 
 ### Source-catalog crosswalk
 
