@@ -271,7 +271,7 @@ class CompanyTests(unittest.TestCase):
             ach_file = PayrollCalculator().build_nacha_for_approved_runs(
                 run_book=final_book, direct_deposit_book=direct_deposits,
                 run_ids=("run-2026-12-correction",), deposits=(PayrollDeposit(
-                    "employee-1", "checking-1", "Ada Example", "121000248",
+                    "employee-1", "bank-destination-token", "Ada Example", "121000248",
                     "9876543210", "checking", 99000),),
                 origin=NachaOrigin("021000021", "1123456789", "Example Bank",
                     "Aera Payroll", "Example Co", "1123456789", "021000021",
@@ -306,11 +306,22 @@ class CompanyTests(unittest.TestCase):
                 PayrollCalculator().build_nacha_for_approved_runs(
                     run_book=final_book, direct_deposit_book=direct_deposits,
                     run_ids=("run-2026-12-correction",), deposits=(PayrollDeposit(
-                        "employee-1", "checking-1", "Ada Example", "121000248",
+                        "employee-1", "bank-destination-token", "Ada Example", "121000248",
                         "9876543210", "checking", 99000),),
                     origin=NachaOrigin("021000021", "1123456789", "Example Bank",
                         "Aera Payroll", "Example Co", "1123456789", "021000021",
                         "123456789"), ledger_reconciliation=tampered_report,
+                    created_on=date(2026, 12, 16), effective_on=date(2026, 12, 17),
+                    creation_time="0915")
+            with self.assertRaisesRegex(PayrollError, "consented destination reference"):
+                PayrollCalculator().build_nacha_for_approved_runs(
+                    run_book=final_book, direct_deposit_book=direct_deposits,
+                    run_ids=("run-2026-12-correction",), deposits=(PayrollDeposit(
+                        "employee-1", "different-bank-token", "Ada Example", "121000248",
+                        "9876543210", "checking", 99000),),
+                    origin=NachaOrigin("021000021", "1123456789", "Example Bank",
+                        "Aera Payroll", "Example Co", "1123456789", "021000021",
+                        "123456789"), ledger_reconciliation=ledger_report,
                     created_on=date(2026, 12, 16), effective_on=date(2026, 12, 17),
                     creation_time="0915")
             with self.assertRaisesRegex(ValueError, "reconciled native ledger"):

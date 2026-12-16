@@ -1,8 +1,10 @@
 import unittest
 from datetime import date
 import tempfile
+import sqlite3
 from aera.payroll import (SQLitePayrollRunStore, SQLiteEmployeeStore,
-                          SQLitePayrollRuleStore, SQLitePayrollFilingStore, Employee)
+                          SQLitePayrollRuleStore, SQLitePayrollFilingStore,
+                          SQLiteDirectDepositStore, Employee)
 
 from aera.payroll import (PayrollCalculator, PayrollError, PayrollFilingBook,
                           PayrollRunBook, EmployeeBook, DirectDepositBook,
@@ -1158,6 +1160,61 @@ class PayrollTests(unittest.TestCase):
         book.deactivate("employee-1", "deactivation-source-1")
         with self.assertRaises(PayrollError):
             book.deactivate("employee-2", "deactivation-source-1")
+
+    def test_direct_deposit_store_encrypts_and_recovers_consent_history(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = f"{folder}/deposits.sqlite"
+            store = SQLiteDirectDepositStore(path, company_id="company-1",
+                                             encryption_password="a-long-test-password")
+            book = DirectDepositBook(store=store, book_id="payroll", create=True)
+            book.add("employee-1", "sensitive-bank-destination-token", "consent-1",
+                     consented=True)
+            book.deactivate("employee-1", "revoke-1")
+            with sqlite3.connect(path) as connection:
+                raw = connection.execute(
+                    "SELECT envelope FROM payroll_direct_deposit_state WHERE book_id='payroll'").fetchone()[0]
+            connection.close()
+            self.assertNotIn(b"sensitive-bank-destination-token", raw)
+            recovered = DirectDepositBook(store=store, book_id="payroll")
+            self.assertEqual(recovered.get("employee-1").status, "deactivated")
+            self.assertEqual([item.status for item in recovered.history("employee-1")],
+                             ["consented", "deactivated"])
+            store.rotate_password("another-long-test-password")
+            rotated = SQLiteDirectDepositStore(path, company_id="company-1",
+                                               encryption_password="another-long-test-password")
+            self.assertEqual(DirectDepositBook(store=rotated, book_id="payroll")
+                             .history("employee-1"), recovered.history("employee-1"))
+            with self.assertRaises(PayrollError):
+                DirectDepositBook(store=SQLiteDirectDepositStore(
+                    path, company_id="company-1", encryption_password="a-long-test-password"),
+                    book_id="payroll")
+            with self.assertRaises(PayrollError):
+                DirectDepositBook(store=SQLiteDirectDepositStore(
+                    path, company_id="other-company", encryption_password="another-long-test-password"),
+                    book_id="payroll")
+
+    def test_direct_deposit_store_rejects_stale_writer_and_tampering(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = f"{folder}/deposits.sqlite"
+            store = SQLiteDirectDepositStore(path, company_id="company-1",
+                                             encryption_password="a-long-test-password")
+            DirectDepositBook(store=store, book_id="payroll", create=True)
+            first = DirectDepositBook(store=store, book_id="payroll")
+            stale = DirectDepositBook(store=store, book_id="payroll")
+            first.add("employee-1", "token-1", "consent-1", consented=True)
+            with self.assertRaisesRegex(PayrollError, "changed; reload"):
+                stale.add("employee-2", "token-2", "consent-2", consented=True)
+            self.assertEqual(stale.deposits, ())
+            with sqlite3.connect(path) as connection:
+                envelope = bytearray(connection.execute(
+                    "SELECT envelope FROM payroll_direct_deposit_state WHERE book_id='payroll'").fetchone()[0])
+                envelope[-1] ^= 1
+                connection.execute(
+                    "UPDATE payroll_direct_deposit_state SET envelope=? WHERE book_id='payroll'",
+                    (bytes(envelope),))
+            connection.close()
+            with self.assertRaisesRegex(PayrollError, "authentication or validation"):
+                DirectDepositBook(store=store, book_id="payroll")
 
     def test_payroll_run_rejects_net_above_gross(self):
         with self.assertRaises(PayrollError):

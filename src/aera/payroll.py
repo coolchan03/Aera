@@ -131,6 +131,102 @@ class SQLitePayrollFilingStore(SQLitePayrollRuleStore):
     """Revision-checked persistence for payroll filing and correction history."""
 
 
+class SQLiteDirectDepositStore:
+    """Company-scoped authenticated encryption for direct-deposit instructions."""
+
+    def __init__(self, path, *, company_id, encryption_password):
+        if not isinstance(company_id, str) or not company_id.strip():
+            raise PayrollError("Direct-deposit storage requires a company ID.")
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._company_id = company_id.strip()
+        self._password = encryption_password
+        try:
+            from aera.backup_security import encrypt_company_file
+            encrypt_company_file(b"direct-deposit-key-check", self._password,
+                                 self._context("key-check"))
+        except Exception as error:
+            raise PayrollError("A valid direct-deposit encryption password is required.") from error
+        with closing(sqlite3.connect(self.path)) as connection:
+            with connection:
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS payroll_direct_deposit_state "
+                    "(book_id TEXT PRIMARY KEY, envelope BLOB NOT NULL)")
+
+    def _context(self, book_id):
+        context = ("aera-direct-deposit-v1:" + self._company_id + ":" + book_id).encode("utf-8")
+        if len(context) > 255:
+            raise PayrollError("Direct-deposit company or book ID is too large.")
+        return context
+
+    def _decode(self, envelope, book_id):
+        from aera.backup_security import BackupError, decrypt_company_file
+        try:
+            decoded = decrypt_company_file(bytes(envelope), self._password, self._context(book_id))
+            state = json.loads(decoded.decode("utf-8"))
+            if (not isinstance(state, dict) or set(state) != {"revision", "payload"} or
+                    type(state["revision"]) is not int or state["revision"] < 1 or
+                    not isinstance(state["payload"], dict)):
+                raise ValueError
+            return state["revision"], state["payload"]
+        except (BackupError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
+            raise PayrollError("Stored direct-deposit instructions failed authentication or validation.") from error
+
+    def load(self, book_id):
+        with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+            row = connection.execute(
+                "SELECT envelope FROM payroll_direct_deposit_state WHERE book_id=?",
+                (book_id,)).fetchone()
+        return None if row is None else self._decode(row[0], book_id)
+
+    def save(self, book_id, expected_revision, payload):
+        from aera.backup_security import encrypt_company_file
+        try:
+            with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    row = connection.execute(
+                        "SELECT envelope FROM payroll_direct_deposit_state WHERE book_id=?",
+                        (book_id,)).fetchone()
+                    actual = self._decode(row[0], book_id)[0] if row else 0
+                    if actual != expected_revision:
+                        raise PayrollError("Direct-deposit instructions changed; reload before writing.")
+                    revision = actual + 1
+                    raw = json.dumps({"revision": revision, "payload": payload}, sort_keys=True,
+                                     separators=(",", ":"), allow_nan=False).encode("utf-8")
+                    envelope = encrypt_company_file(raw, self._password, self._context(book_id))
+                    connection.execute(
+                        "INSERT INTO payroll_direct_deposit_state VALUES (?,?) "
+                        "ON CONFLICT(book_id) DO UPDATE SET envelope=excluded.envelope",
+                        (book_id, envelope))
+            return revision
+        except sqlite3.Error as error:
+            raise PayrollError("Direct-deposit instructions could not be saved.") from error
+
+    def rotate_password(self, new_password):
+        from aera.backup_security import decrypt_company_file, encrypt_company_file
+        try:
+            encrypt_company_file(b"direct-deposit-key-check", new_password,
+                                 self._context("key-check"))
+            with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+                with connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    rows = connection.execute(
+                        "SELECT book_id,envelope FROM payroll_direct_deposit_state ORDER BY book_id").fetchall()
+                    replacements = []
+                    for book_id, envelope in rows:
+                        raw = decrypt_company_file(bytes(envelope), self._password,
+                                                   self._context(book_id))
+                        replacements.append((encrypt_company_file(raw, new_password,
+                                                self._context(book_id)), book_id))
+                    connection.executemany(
+                        "UPDATE payroll_direct_deposit_state SET envelope=? WHERE book_id=?",
+                        replacements)
+            self._password = new_password
+        except Exception as error:
+            raise PayrollError("Direct-deposit encryption key rotation failed.") from error
+
+
 def _payroll_json_value(value):
     if isinstance(value, Mapping):
         return {str(key): _payroll_json_value(item) for key, item in value.items()}
@@ -542,10 +638,78 @@ class DirectDeposit:
 
 
 class DirectDepositBook:
-    def __init__(self):
+    def __init__(self, *, store=None, book_id="default", create=False):
+        if store is not None and not isinstance(store, SQLiteDirectDepositStore):
+            raise PayrollError("Direct-deposit instructions require encrypted supported storage.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PayrollError("Direct-deposit book ID is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
         self._deposits = {}
         self._sources = set()
         self._history = {}
+        if store is not None:
+            loaded = store.load(self._book_id)
+            if loaded is None:
+                if not create:
+                    raise PayrollError("Direct-deposit book was not found.")
+                self._save()
+            else:
+                self._revision, payload = loaded
+                self._restore(payload)
+
+    def _payload(self):
+        return {"deposits": {key: [[item.employee_id, item.destination_token,
+                                    item.source_id, item.status, item.status_source_id]
+                                   for item in history]
+                             for key, history in sorted(self._history.items())},
+                "sources": sorted(self._sources)}
+
+    def _restore(self, payload):
+        if not isinstance(payload, dict) or set(payload) != {"deposits", "sources"}:
+            raise PayrollError("Stored direct-deposit instructions are invalid.")
+        try:
+            deposits, sources = {}, set()
+            if not isinstance(payload["deposits"], dict) or not isinstance(payload["sources"], list):
+                raise ValueError
+            for employee_id, rows in payload["deposits"].items():
+                if not isinstance(rows, list) or not rows:
+                    raise ValueError
+                history = tuple(DirectDeposit(*row) for row in rows
+                                if isinstance(row, list) and len(row) == 5)
+                if (len(history) != len(rows) or any(
+                        item.employee_id != employee_id or not item.destination_token or
+                        item.status not in {"consented", "deactivated"} or
+                        not item.source_id for item in history)):
+                    raise ValueError
+                if history[0].source_id in sources:
+                    raise ValueError
+                sources.add(history[0].source_id)
+                if any(item.source_id != history[0].source_id or
+                       item.destination_token != history[0].destination_token
+                       for item in history):
+                    raise ValueError
+                for item in history[1:]:
+                    if (not isinstance(item.status_source_id, str) or
+                            not item.status_source_id.strip() or item.status_source_id in sources):
+                        raise ValueError
+                    sources.add(item.status_source_id)
+                if (len(history) > 2 or history[0].status != "consented" or
+                        (len(history) == 2 and history[1].status != "deactivated")):
+                    raise ValueError
+                deposits[employee_id] = history[-1]
+            if (any(not isinstance(source, str) or not source.strip() for source in payload["sources"])
+                    or set(payload["sources"]) != sources or len(payload["sources"]) != len(sources)):
+                raise ValueError
+            self._deposits, self._history, self._sources = deposits, {
+                key: tuple(DirectDeposit(*row) for row in rows)
+                for key, rows in payload["deposits"].items()}, sources
+        except (TypeError, ValueError) as error:
+            raise PayrollError("Stored direct-deposit instructions failed semantic validation.") from error
+
+    def _save(self):
+        if self._store is not None:
+            self._revision = self._store.save(self._book_id, self._revision, self._payload())
+        return self._revision
 
     @property
     def deposits(self):
@@ -567,6 +731,13 @@ class DirectDepositBook:
         self._deposits[key] = deposit
         self._history[key] = (deposit,)
         self._sources.add(source)
+        try:
+            self._save()
+        except Exception:
+            del self._deposits[key]
+            del self._history[key]
+            self._sources.remove(source)
+            raise
         return deposit
 
     def deactivate(self, employee_id, source_id=None):
@@ -589,6 +760,14 @@ class DirectDepositBook:
         self._history[deposit.employee_id] = self._history[deposit.employee_id] + (updated,)
         if source_key is not None:
             self._sources.add(source_key)
+        try:
+            self._save()
+        except Exception:
+            self._deposits[deposit.employee_id] = deposit
+            self._history[deposit.employee_id] = self._history[deposit.employee_id][:-1]
+            if source_key is not None:
+                self._sources.remove(source_key)
+            raise
         return updated
 
     def get(self, employee_id):
@@ -2386,6 +2565,11 @@ class PayrollCalculator:
                     row.get("selected_for_period") is True):
                 selected_rows.setdefault(row.get("run_id"), []).append(row)
         expected = {}
+        deposits_by_employee = {}
+        for deposit in deposits if isinstance(deposits, (tuple, list)) else ():
+            if not hasattr(deposit, "employee_id") or deposit.employee_id in deposits_by_employee:
+                raise PayrollError("Each payroll employee must have one unique ACH destination.")
+            deposits_by_employee[deposit.employee_id] = deposit
         pay_dates = set()
         for run_id in run_ids:
             run = run_book.get(run_id)
@@ -2402,8 +2586,12 @@ class PayrollCalculator:
                 raise PayrollError("Each exported payroll run requires one matched native ledger transaction.")
             if run.employee_id in expected:
                 raise PayrollError("An employee may have only one selected run in this ACH batch.")
-            if direct_deposit_book.get(run.employee_id).status != "consented":
+            consent = direct_deposit_book.get(run.employee_id)
+            if consent.status != "consented":
                 raise PayrollError("Each employee must have an active direct-deposit consent record.")
+            destination = deposits_by_employee.get(run.employee_id)
+            if destination is None or destination.destination_id != consent.destination_token:
+                raise PayrollError("ACH destination must match the employee's consented destination reference.")
             net_cents = Decimal(run.net) * Decimal("100")
             if net_cents != net_cents.to_integral_value() or net_cents <= 0:
                 raise PayrollError("Approved net pay must convert to positive whole cents.")
