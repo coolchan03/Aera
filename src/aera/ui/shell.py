@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QGroupBox, QHBoxLayout, QIn
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from aera import account_view
-from aera.ui import services
+from aera.ui import recovery, register, services
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
 from aera.ui.reports_page import ReportsPage
 from aera.ui.settings_page import SettingsPage
@@ -295,6 +295,9 @@ class MainWindow(QMainWindow):
         elif key == "dashboard":
             page = DashboardPage(self)
             self.pages[key] = page
+        elif key == "transactions":
+            register.open_register(self)
+            return
         elif key == "reports":
             page = ReportsPage(self)
             self.pages[key] = page
@@ -381,6 +384,7 @@ class MainWindow(QMainWindow):
         if "reports" in self.pages:
             self.pages["reports"].run()
         self.refresh_chrome()
+        recovery.offer_on_open(self, workspace)
 
     # --- appearance and settings --------------------------------------
     def set_theme(self, theme):
