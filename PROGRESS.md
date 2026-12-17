@@ -1,5 +1,14 @@
 # Progress
 
+## 2026-12-17 checks, source records and inventory costs (M18.01, M18.02, M18.04, M19.01)
+
+- M18.01/M18.02 (`checks.py`, `check_printing.py`): alignment test page, saved check layouts with revision history, vendor voucher checks with two bill stubs, print and reissue history, number gaps, and incremental positive-pay issue/void files kept with their SHA-256. Commit `1b51346`.
+- M18.04 (`source_backup.py`): one encrypted company-plus-attachment bundle with role checks on both ends; restore verifies every attachment's transaction against the restored native ledger and rolls back on failure. Commit `b154174`.
+- M19.01 (`cost_reconciliation.py`): job inventory relief posting at exact FIFO cost with once-only issue claims and job/cost-code tags; FIFO stock tied to ledger inventory accounts; tagged ledger rows feed the job-cost summary with materials tied to issued stock. Commit `36e3aaf`.
+- Audit: reviewed all new code. Fixed during the work: voucher preparation read bill fields the wrong way, and a test helper fallback. Known limit kept as documented: a relief claim carries no ledger date, so relief posted after a reconciliation date shows as unexplained, and a claim saved before a ledger post that then fails is finished by retrying the same command.
+- Full suite: 1,162 run, 21 skipped (native GnuCash tests need Windows with AERA_RUN_NATIVE=1 and AERA_GNUCASH_PYTHON).
+- Outside blockers: real check stock and printer for alignment; the bank's positive-pay layout and upload; native GnuCash run for M18.04 and M19.01.
+
 ## 2026-12-17 (late night) Form 941 line 16 and Schedule B
 
 - Added `prepare_form_941_tax_liability_2026`, which turns daily liabilities (by date wages were paid) into Form 941 line 16 or Schedule B (Form 941), using the IRS line 16 instructions (Rev. March 2026) and Schedule B instructions (Rev. June 2025).
