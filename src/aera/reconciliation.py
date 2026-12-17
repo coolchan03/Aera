@@ -117,3 +117,41 @@ class ReconciliationHistory:
     def latest(self, account_id):
         matching = self.records(account_id)
         return matching[-1] if matching else None
+
+    def to_dict(self):
+        return {"records": [
+            {"sequence": r.sequence, "account_id": r.account_id,
+             "statement_date": r.statement_date, "ending_balance": str(r.ending_balance),
+             "difference": str(r.difference), "cleared_ids": list(r.cleared_ids)}
+            for r in self._records]}
+
+    @classmethod
+    def from_dict(cls, data):
+        history = cls()
+        for item in data["records"]:
+            history._records.append(ReconciliationRecord(
+                sequence=int(item["sequence"]), account_id=item["account_id"],
+                statement_date=item["statement_date"],
+                ending_balance=_dec(item["ending_balance"], "ending_balance"),
+                difference=_dec(item["difference"], "difference"),
+                cleared_ids=tuple(item["cleared_ids"])))
+        return history
+
+
+def tie_out_rows(result, statement_ending):
+    """Render a tie-out as labelled rows for a reconciliation report (strings, exact)."""
+    end = _dec(statement_ending, "statement_ending")
+    book_after = end - result.difference
+    return [
+        {"label": "Statement ending balance", "amount": str(end)},
+        {"label": "Book balance after cleared items", "amount": str(book_after)},
+        {"label": "Difference", "amount": str(result.difference)},
+        {"label": "Issues", "amount": str(len(result.issues))},
+    ]
+
+
+def tie_out_from_rows(statement_beginning, statement_ending, prior_reconciled_ending,
+                      book_beginning, rows):
+    """Tie-out where cleared amounts come from report rows (each row has an amount)."""
+    return tie_out(statement_beginning, statement_ending, prior_reconciled_ending,
+                   book_beginning, [row["amount"] for row in rows])

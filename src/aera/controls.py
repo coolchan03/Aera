@@ -66,3 +66,16 @@ class ClosingChecklist:
         if not by or not by.strip():
             raise ControlError("completion requires a named actor")
         return ClosingChecklist(self.period, self.items, {**self.completed, item: by})
+
+
+def check_postable(posted_on, closed_through):
+    """Lock rule shared by every posting or mutation: dates on or before the lock are rejected."""
+    from datetime import date
+    try:
+        posted = date.fromisoformat(posted_on)
+    except (TypeError, ValueError):
+        raise ControlError(f"invalid posting date {posted_on!r}") from None
+    if closed_through is None:
+        return
+    if posted <= date.fromisoformat(closed_through):
+        raise ControlError(f"{posted_on} is in a locked period (closed through {closed_through})")
