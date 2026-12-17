@@ -1,0 +1,29 @@
+{
+  "source": "Internal Revenue Service, Instructions for Form 941 (Rev. March 2026)",
+  "url": "https://www.irs.gov/instructions/i941",
+  "page_revised": "03/2026",
+  "retrieved_on": "2026-12-17",
+  "applies_to": "All four quarters of 2026, per the instructions' Reminders section",
+  "values": {
+    "social_security_wage_base": "184500.00",
+    "line_5a_multiplier": "0.124",
+    "line_5b_multiplier": "0.124",
+    "line_5c_multiplier": "0.029",
+    "line_5d_multiplier": "0.009",
+    "additional_medicare_threshold": "200000.00"
+  },
+  "line_titles": {
+    "5a": "Taxable social security wages",
+    "5b": "Taxable social security tips",
+    "5c": "Taxable Medicare wages & tips",
+    "5d": "Taxable wages & tips subject to Additional Medicare Tax withholding",
+    "5e": "Total social security and Medicare taxes",
+    "6": "Total Taxes Before Adjustments",
+    "10": "Total Taxes After Adjustments",
+    "11": "Qualified Small Business Payroll Tax Credit for Increasing Research Activities",
+    "12": "Total Taxes After Adjustments and Nonrefundable Credits",
+    "13": "Total Deposits for This Quarter",
+    "14": "Balance Due",
+    "15a": "Overpayment"
+  }
+}

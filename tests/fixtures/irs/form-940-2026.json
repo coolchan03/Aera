@@ -1,0 +1,22 @@
+{
+  "source": "Internal Revenue Service, Instructions for Form 940 (2026)",
+  "url": "https://www.irs.gov/instructions/i940",
+  "tax_year": 2026,
+  "retrieved_on": "2026-12-17",
+  "values": {
+    "futa_wage_base": "7000.00",
+    "line_8_multiplier": "0.006",
+    "credit_reduction_states": ["CA"],
+    "section_125_benefits_exempt_on_line_4": true
+  },
+  "worked_example": {
+    "where": "Line 4 and line 5 instructions, 'Following Our Example'",
+    "employees": {
+      "Joan Rose": {"payments": "44000.00", "exempt_payments": "2000.00"},
+      "Sara Blue": {"payments": "8000.00", "exempt_payments": "500.00"},
+      "John Green": {"payments": "16000.00", "exempt_payments": "2000.00"}
+    },
+    "line_4": "4500.00",
+    "line_5": "42500.00"
+  }
+}
