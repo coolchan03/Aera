@@ -46,6 +46,14 @@ class LoanPostingRecoveryRequired(RuntimeError):
         self.receipt = receipt
 
 
+class DepreciationPostingRecoveryRequired(RuntimeError):
+    """The ledger post succeeded but saving the asset register failed; reload and retry."""
+
+    def __init__(self, receipt):
+        super().__init__("Ledger posting succeeded; reload the asset register and retry the same entry.")
+        self.receipt = receipt
+
+
 class OverheadPostingRecoveryRequired(RuntimeError):
     """The native allocation posted but its planning receipt needs a retry."""
 
@@ -345,6 +353,55 @@ class CompanyService:
             loan_store.save(loan)
         except LoanError as error:
             raise LoanPostingRecoveryRequired(receipt) from error
+        return receipt
+
+    def post_asset_depreciation(self, path, asset_store, register_id, entry_id, *,
+                                expense_account_id, accumulated_account_id, expected_generation,
+                                actor, approved=False, encryption_password=None, permissions=None):
+        """Post one recorded book depreciation entry: debit a native expense account and
+        credit a native asset (accumulated depreciation) account, then keep the receipt."""
+        from .assets_mileage import SQLiteAssetStore, ValidationError as AssetValidationError
+        if not isinstance(asset_store, SQLiteAssetStore):
+            raise ValueError("Ledger depreciation posting requires a saved asset register.")
+        _post_authority(approved, actor, expected_generation)
+        register = asset_store.load(register_id)
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if register.company_id != company_id:
+            raise ValueError("Asset register belongs to a different company.")
+        entry = next((item for item in register.book_entries if item["entry_id"] == entry_id), None)
+        if entry is None:
+            raise ValueError("Depreciation entry was not found.")
+        account_types = {account.account_id: account.account_type for account in native.book.accounts}
+        if not isinstance(expense_account_id, str) or account_types.get(expense_account_id) != "EXPENSE":
+            raise ValueError("Depreciation expense must post to a native expense account.")
+        if (not isinstance(accumulated_account_id, str)
+                or account_types.get(accumulated_account_id) != "ASSET"):
+            raise ValueError("Accumulated depreciation must post to a native asset account.")
+        amount = entry["amount"]
+        memo = f"Depreciation {entry['asset_id']} through {entry['period_end'].isoformat()}"
+        command = PostingCommand(
+            str(uuid5(NAMESPACE_URL,
+                      f"aera:depreciation:{company_id}:{register.register_id}:{entry['entry_id']}")),
+            company_id, entry["period_end"].isoformat(), snapshot.metadata["currency"],
+            f"Book depreciation: {entry['entry_id']}",
+            (SplitInput(expense_account_id, amount, memo),
+             SplitInput(accumulated_account_id, f"-{amount}", memo)))
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        try:
+            register.record_depreciation_receipt(entry["entry_id"], {
+                "command_id": receipt.command_id, "generation": receipt.generation,
+                "payload_hash": receipt.payload_hash,
+                "native_transaction_id": receipt.native_transaction_id,
+                "posted_on": command.posted_on,
+                "splits": [{"account_id": split.account_id, "value": split.value, "memo": split.memo}
+                           for split in command.splits]})
+            asset_store.save(register)
+        except AssetValidationError as error:
+            raise DepreciationPostingRecoveryRequired(receipt) from error
         return receipt
 
     def post_schedule_entry(self, path, schedule, *, entry_id, entry_date, kind, amount,

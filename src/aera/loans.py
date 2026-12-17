@@ -576,7 +576,9 @@ class LoanSchedule:
         if Decimal(payment.escrow) > 0:
             lines.append((accounts["escrow"].strip(), payment.escrow, f"{memo} escrow"))
         lines = [line for line in lines if Decimal(line[1]) != 0]
-        lines.append((accounts["cash"].strip(), "-" + payment.amount, f"{memo} cash"))
+        # Extra principal is paid on top of the scheduled amount, so cash covers both.
+        cash = _format(Decimal(payment.amount) + Decimal(payment.extra_principal))
+        lines.append((accounts["cash"].strip(), "-" + cash, f"{memo} cash"))
         return tuple(lines)
 
     def record_ledger_receipt(self, payment_id, receipt):

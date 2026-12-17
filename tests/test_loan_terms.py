@@ -299,3 +299,14 @@ class LoanLedgerPostingTests(unittest.TestCase):
         self.assertEqual(restored.company_id, "co")
         with self.assertRaises(LoanError):
             LoanSchedule("x", "1.00", "1", 12, company_id="  ")
+
+    def test_extra_principal_is_paid_from_cash_on_top_of_the_payment(self):
+        loan = LoanSchedule("truck", "12000.00", "12.00", 12)
+        # Interest 120.00; 1,066.19 less 120.00 is 946.19, plus 500.00 extra = 1,446.19
+        # of principal, and cash pays 1,066.19 + 500.00 = 1,566.19.
+        loan.apply_payment(date(2026, 2, 1), "1066.19", "feb", extra_principal="500.00")
+        lines = loan.payment_journal_splits("feb", cash_account_id="cash", loan_account_id="loan",
+                                            interest_account_id="interest")
+        self.assertEqual([(account, value) for account, value, _memo in lines],
+                         [("loan", "1446.19"), ("interest", "120.00"), ("cash", "-1566.19")])
+        self.assertEqual(sum(Decimal(value) for _account, value, _memo in lines), 0)
