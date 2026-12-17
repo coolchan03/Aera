@@ -7,13 +7,15 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-                               QMessageBox, QPushButton, QSplitter, QTabWidget, QTableWidget,
-                               QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
+                               QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from aera import account_view
 from aera.ui import services
-from aera.ui.settings import Settings, SettingsError, load_settings, save_settings
+from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
+from aera.ui.settings import Settings, SettingsError, load_settings, save_settings, with_recent_company
 
 # (navigation label, key, what is missing when not built)
 NAV = (
@@ -197,17 +199,22 @@ class MainWindow(QMainWindow):
         for name in MENUS:
             self.menus[name] = bar.addMenu(name)
         actions = {
-            "File": [("New company", self.new_company_requested), ("Open company", self.open_company_requested),
-                     ("Load demo company", self.load_demo_company), ("Close company", self.close_company),
-                     ("Quit", self.close)],
+            "File": [("New company...", self.new_company_requested, "Ctrl+N"),
+                     ("Open company...", self.open_company_requested, "Ctrl+O"),
+                     ("Switch company...", self.switch_company_requested, "Ctrl+Shift+O"),
+                     ("Load demo company", self.load_demo_company, ""),
+                     ("Close company", self.close_company, ""),
+                     ("Quit", self.close, "Ctrl+Q")],
             "Window": [("Toggle navigation", self.toggle_navigation)],
             "Help": [("About Aera", self.show_about)],
             "Edit": [("Use light theme", lambda: self.set_theme("light")),
                      ("Use dark theme", lambda: self.set_theme("dark"))],
         }
         for menu, items in actions.items():
-            for label, handler in items:
-                self.menus[menu].addAction(label, handler)
+            for label, handler, *rest in items:
+                action = self.menus[menu].addAction(label, handler)
+                if rest and rest[0]:
+                    action.setShortcut(rest[0])
 
     def _build_body(self):
         self.nav = QListWidget()
@@ -264,16 +271,52 @@ class MainWindow(QMainWindow):
     def open_company_path(self, path):
         self._open(services.open_company(path, self.engine))
 
+    def _start_dir(self):
+        return str(Path.home())
+
     def new_company_requested(self):
         if self.engine is None:
             self.show_message("New company needs the native GnuCash engine, which is not configured "
                               "(set AERA_GNUCASH_PYTHON). Nothing was created.")
             return
-        self.show_message("Choose a file path in the dialog once the file dialog is wired. "
-                          "Use services.create_company directly for now.")
+        path, _ = QFileDialog.getSaveFileName(self, "New company", self._start_dir(), COMPANY_FILTER)
+        if not path:
+            return
+        if not path.lower().endswith(".aera"):
+            path += ".aera"
+        if Path(path).exists():
+            self.show_message(f"{Path(path).name} already exists. Choose a new file name. Nothing was created.")
+            return
+        name, ok = QInputDialog.getText(self, "New company", "Company name:", text=Path(path).stem)
+        if not ok or not name.strip():
+            return
+        try:
+            workspace = services.create_company(path, name.strip(), self.engine)
+        except (services.EngineUnavailable, ValueError, OSError, RuntimeError) as error:
+            self.show_message(f"Company was not created: {error}")
+            return
+        self._open(workspace)
 
     def open_company_requested(self):
-        self.show_message("Open company: choose a .aera file. Use open_company_path(path) for now.")
+        path, _ = QFileDialog.getOpenFileName(self, "Open company", self._start_dir(), COMPANY_FILTER)
+        if path:
+            self._open_path_or_report(path)
+
+    def switch_company_requested(self):
+        recent = services.existing_recent(self.settings.recent_companies)
+        dialog = CompanySwitcher(recent, self._start_dir(), self)
+        if dialog.exec() != QDialog.Accepted or not dialog.selected_path:
+            return
+        self._open_path_or_report(dialog.selected_path)
+
+    def _open_path_or_report(self, path):
+        try:
+            workspace = services.open_company(path, self.engine)
+        except (ValueError, OSError) as error:
+            self.show_message(f"Could not open {Path(path).name}: {error}")
+            return False
+        self._open(workspace)
+        return True
 
     def close_company(self):
         self.workspace = None
@@ -283,7 +326,7 @@ class MainWindow(QMainWindow):
     def _open(self, workspace):
         self.workspace = workspace
         if not workspace.demo:
-            self._save(replace(self.settings, last_company=str(workspace.path)))
+            self._save(with_recent_company(self.settings, workspace.path))
         if "company" in self.pages:
             self.pages["company"].refresh()
         if "dashboard" in self.pages:

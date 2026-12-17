@@ -3,6 +3,7 @@
 Widgets call these functions only. Posting and reading go through CompanyService and CompanyStore.
 """
 import os
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
@@ -74,10 +75,17 @@ def read_accounts(workspace):
     return {"types": {}, "names": {}, "postings": postings}
 
 
+def existing_recent(paths):
+    """Recent company paths whose files still exist, in the saved order."""
+    return [p for p in paths if Path(p).is_file()]
+
+
 def create_company(path, name, engine):
     if engine is None:
         raise EngineUnavailable("No native GnuCash engine is configured. Set AERA_GNUCASH_PYTHON.")
     path = Path(path)
+    if path.exists():
+        raise ValueError(f"{path.name} already exists; choose a new file name.")
     service = CompanyService(engine)
     service.create(path, name=name)
     return open_company(path, engine)
@@ -85,7 +93,10 @@ def create_company(path, name, engine):
 
 def open_company(path, engine=None):
     path = Path(path)
-    snapshot = CompanyStore(path).read()
+    try:
+        snapshot = CompanyStore(path).read()
+    except sqlite3.Error:
+        raise ValueError("the file is not a readable Aera company") from None
     name = snapshot.metadata.get("name", path.stem)
     service = CompanyService(engine) if engine is not None else None
     return Workspace(path=path, name=name, demo=False, service=service)

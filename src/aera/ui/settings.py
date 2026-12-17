@@ -2,7 +2,7 @@
 import json
 import os
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 _HEX = re.compile(r"#[0-9a-fA-F]{6}\Z")
@@ -24,12 +24,16 @@ def config_dir():
     return Path.home() / ".config" / "aera"
 
 
+RECENT_LIMIT = 10
+
+
 @dataclass(frozen=True)
 class Settings:
     theme: str = "light"
     accent: str = "#2b6cb0"
     nav_visible: bool = True
     last_company: str = ""
+    recent_companies: tuple = ()  # company file paths, most recent first; never demo files
 
     def __post_init__(self):
         if self.theme not in _THEMES:
@@ -38,6 +42,15 @@ class Settings:
             raise SettingsError("accent must be a #RRGGBB colour")
         if not isinstance(self.nav_visible, bool):
             raise SettingsError("nav_visible must be a boolean")
+        if not isinstance(self.recent_companies, tuple) or not all(isinstance(p, str) for p in self.recent_companies):
+            raise SettingsError("recent_companies must be a list of paths")
+
+
+def with_recent_company(settings, path):
+    """Move path to the front of the recent list (no duplicates, capped at RECENT_LIMIT)."""
+    path = str(path)
+    kept = tuple(p for p in settings.recent_companies if p != path)
+    return replace(settings, last_company=path, recent_companies=((path,) + kept)[:RECENT_LIMIT])
 
 
 def load_settings(folder):
@@ -48,9 +61,13 @@ def load_settings(folder):
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError:
         raise SettingsError("settings file is not valid JSON") from None
+    if not isinstance(data, dict):
+        raise SettingsError("settings file must hold a JSON object")
     unknown = set(data) - set(asdict(Settings()))
     if unknown:
         raise SettingsError(f"unknown settings: {', '.join(sorted(unknown))}")
+    if isinstance(data.get("recent_companies"), list):
+        data["recent_companies"] = tuple(data["recent_companies"])
     return Settings(**data)
 
 
