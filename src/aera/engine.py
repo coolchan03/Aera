@@ -57,6 +57,10 @@ class GnuCashEngine:
             dll_paths = [p for p in os.environ.get("AERA_GNUCASH_DLL_PATH", "").split(os.pathsep) if p]
         self.module_paths = tuple(str(Path(p).absolute()) for p in module_paths)
         self.dll_paths = tuple(str(Path(p).absolute()) for p in dll_paths)
+        # An uninstalled GnuCash build (for example a source-tree build) needs GNC_UNINSTALLED
+        # and GNC_BUILDDIR to find its backends. They are passed only when this is set explicitly.
+        build_dir = os.environ.get("AERA_GNUCASH_BUILD_DIR", "")
+        self.build_dir = str(Path(build_dir).absolute()) if build_dir else None
         if type(timeout) not in (int, float) or timeout <= 0:
             raise ValueError("Native worker timeout must be positive.")
         self.timeout = timeout
@@ -102,6 +106,9 @@ class GnuCashEngine:
             folder = stage / name.lower()
             folder.mkdir()
             env[name] = str(folder)
+        if self.build_dir:
+            env["GNC_UNINSTALLED"] = "1"
+            env["GNC_BUILDDIR"] = self.build_dir
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["PYTHONNOUSERSITE"] = "1"
         env["PYTHONUTF8"] = "1"

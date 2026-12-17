@@ -232,6 +232,8 @@ class NativeEnvironmentTests(unittest.TestCase):
         allowed = folders | {"SYSTEMROOT", "WINDIR", "PATH", "PYTHONPATH",
                              "PYTHONDONTWRITEBYTECODE", "PYTHONNOUSERSITE",
                              "PYTHONUTF8", "GSETTINGS_BACKEND", "GUILE_AUTO_COMPILE"}
+        if engine.build_dir:
+            allowed = allowed | {"GNC_UNINSTALLED", "GNC_BUILDDIR"}
         self.assertTrue(set(child) == allowed,
                         "Only the documented runtime variable names may reach the worker.")
         expected_path = os.pathsep.join((str(engine.python_executable.parent),
