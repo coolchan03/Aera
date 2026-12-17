@@ -260,3 +260,51 @@ def load_demo(folder):
                                             SplitInput(DemoEngine.INCOME, "-" + amount)))
             post_and_record(service, path, command, actor="demo-loader")
     return Workspace(path=path, name=DEMO_NAME, demo=True, service=service)
+
+
+# --- customers, vendors, invoices, bills and payments (records only; not posted to any ledger) ---
+
+def _records_store(workspace):
+    from aera.party_book import RecordError
+    if workspace is None:
+        raise RecordError("No company is open. Nothing was saved.")
+    return CompanyStore(workspace.path)
+
+
+def list_parties(workspace):
+    from aera import party_book
+    if workspace is None:
+        return []
+    return party_book.list_parties(CompanyStore(workspace.path))
+
+
+def save_party(workspace, fields, party_id=None):
+    from aera import party_book
+    return party_book.save_party(_records_store(workspace), fields, party_id)
+
+
+def list_documents(workspace, kind=None):
+    from aera import party_book
+    if workspace is None:
+        return []
+    return party_book.list_documents(CompanyStore(workspace.path), kind)
+
+
+def create_document(workspace, kind, party_id, amount, posted_on):
+    from aera import party_book
+    return party_book.create_document(_records_store(workspace), kind, party_id, amount, posted_on)
+
+
+def record_payment(workspace, doc_id, amount, posted_on):
+    from aera import party_book
+    return party_book.record_payment(_records_store(workspace), doc_id, amount, posted_on)
+
+
+def record_deposit(workspace, party_id, gross, merchant_fee, posted_on):
+    from aera import party_book
+    return party_book.record_deposit(_records_store(workspace), party_id, gross, merchant_fee, posted_on)
+
+
+def party_history(workspace, party_id):
+    from aera import party_book
+    return party_book.party_history(_records_store(workspace), party_id)

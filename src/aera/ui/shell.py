@@ -18,6 +18,7 @@ from aera.ui import recovery, register, services
 from aera.ui.banking import BankingPage
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
 from aera.ui.payroll_page import PayrollPage
+from aera.ui.receivables_pages import DocumentsPage, PartiesPage
 from aera.ui.reports_page import ReportsPage
 from aera.ui.settings_page import SettingsPage
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings, with_recent_company
@@ -28,6 +29,8 @@ NAV = (
     ("Chart of accounts", "accounts", "account create/edit and hierarchy; needs an account list read from the engine"),
     ("Transactions", "transactions", "register and journal entry screens over the posting boundary"),
     ("Banking", "banking", "feed review: categorise, match to entry, post, reconcile (controlled engine)"),
+    ("Customers and vendors", "parties", "customer and vendor contact records"),
+    ("Invoices and bills", "documents", "invoice, bill, payment and deposit records (not posted to a ledger)"),
     ("Reports", "reports", "P&L, balance sheet, general ledger, trial balance and cash flow screens"),
     ("Payroll", "payroll", "pay-run creation, correction and reversal screens"),
     ("Company", "company", "company details"),
@@ -309,6 +312,11 @@ class MainWindow(QMainWindow):
             self.pages[key] = page
         elif key == "payroll":
             page = PayrollPage(self)
+        elif key == "parties":
+            page = PartiesPage(self)
+            self.pages[key] = page
+        elif key == "documents":
+            page = DocumentsPage(self)
             self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)
@@ -316,6 +324,12 @@ class MainWindow(QMainWindow):
         page.setObjectName(key)
         self.tabs.addTab(page, label)
         self.tabs.setCurrentWidget(page)
+
+    def refresh_receivables(self):
+        """Refresh the customer, vendor and invoice screens after any change or company switch."""
+        for key in ("parties", "documents"):
+            if key in self.pages:
+                self.pages[key].refresh()
 
     def toggle_navigation(self):
         visible = self.nav.isHidden()
@@ -394,6 +408,7 @@ class MainWindow(QMainWindow):
             self.pages["banking"].refresh()
         if "reports" in self.pages:
             self.pages["reports"].run()
+        self.refresh_receivables()
         self.refresh_chrome()
         recovery.offer_on_open(self, workspace)
 

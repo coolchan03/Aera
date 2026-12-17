@@ -358,3 +358,9 @@ Known limits carried across all slices:
 - Built, controlled-engine reconciliation: cleared lines are posted or matched lines not already cleared; saved to the existing ReconciliationHistory only when the difference is zero. The native GnuCash reconcile flag is NOT written: the native worker only reads it. The screen says so.
 - Not built: a live SimpleFIN/Plaid sync in the UI (adapters are still stubs); OFX/QIF/CSV import into the review screen; a native reconcile operation.
 - Tests: full suite 1017 passed, 3 skipped (baseline 992 passed, 3 skipped). Synthetic fixtures and the test-only FakeAdapter; the DemoEngine stands in for the native engine. No native gate run.
+## 2026-12-17 Customers, vendors, invoices, bills and payments (branch v1-ar-ap, records only)
+
+- Built, records only and labelled "not posted to ledger" on every document, payment and deposit: customer and vendor contacts (name, type, address, email, phone, default terms) saved in the company file's "parties" group; create, edit and list screens; a per-party history with open balance; invoices (customers) and bills (vendors); payments on a selected document; customer deposits applied oldest-first with the merchant fee shown separately and any excess shown as unapplied.
+- Balances come only from the existing ReceivablesBook and receivables.py settlement rules. The book now keeps payment and deposit dates (older saved files still load).
+- Refused with a visible message: missing or unknown party, party of the wrong type, zero, negative, non-numeric or missing amount, missing or non-ISO date, payment over open balance, fee above gross deposit, kind change on edit. Tests: tests/test_party_book.py, tests/ui/test_receivables_pages.py.
+- Not built: native posting of invoices, bills, payments and deposits (see docs/architecture/hard-items-reference.md section C). No demo receivables were added.

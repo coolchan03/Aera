@@ -27,6 +27,8 @@ These are deliberately left open. Each one blocks only the feature named; nothin
 - Crash recovery for in-progress edits.
 - Banking review screen is built (categorise, match, post, controlled-engine reconciliation). Native GnuCash reconcile flags are not written; the native worker only reads them. A live feed sync in the UI is not built.
 - Customers, vendors, invoices, bills and payments screens.
+- Banking review and reconciliation screens.
+- Customers, vendors, invoices, bills and payments screens: built as records only (not posted to any ledger); native posting is still missing (see "Accounting and native").
 - Backup and restore.
 - Chart of accounts create and edit (refused until an engine operation exists; the native worker has none).
 - Reports need account types and cash-account categories saved in the company file (P&L, balance sheet, cash flow).
