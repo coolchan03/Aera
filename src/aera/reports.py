@@ -188,3 +188,59 @@ def profit_and_loss_by_dimension(splits, account_types, dimension, start, end, s
     groups = {value: profit_and_loss(bucket, account_types, start, end, source_revision)
               for value, bucket in buckets.items()}
     return GroupedProfitAndLoss(dimension, groups)
+
+
+@dataclass(frozen=True)
+class ActivityFigure:
+    amount: Decimal
+    transaction_ids: tuple
+
+
+@dataclass(frozen=True)
+class CashFlowStatement:
+    start: str
+    end: str
+    source_revision: int
+    operating: ActivityFigure
+    investing: ActivityFigure
+    financing: ActivityFigure
+    opening_cash: Decimal
+    net_change: Decimal
+    closing_cash: Decimal
+
+
+def cash_flow_statement(splits, cash_accounts, categories, start, end, source_revision):
+    """Direct-method cash flow. Each non-cash split of a cash-touching transaction contributes its
+    negated amount to the category of its account; cash-to-cash transfers contribute nothing."""
+    if any(c not in ("operating", "investing", "financing") for c in categories.values()):
+        raise ReportError("categories must be operating, investing or financing")
+    by_transaction = {}
+    for s in splits:
+        by_transaction.setdefault(s.transaction_id, []).append(s)
+    totals = {"operating": Decimal("0"), "investing": Decimal("0"), "financing": Decimal("0")}
+    ids = {k: [] for k in totals}
+    opening = Decimal("0")
+    for transaction_id, items in by_transaction.items():
+        cash_items = [s for s in items if s.account in cash_accounts]
+        if not cash_items:
+            continue
+        if items[0].date < start:
+            opening += sum((s.amount for s in cash_items), Decimal("0"))
+            continue
+        if items[0].date > end:
+            continue
+        touched = set()
+        for s in items:
+            if s.account in cash_accounts:
+                continue
+            if s.account not in categories:
+                raise ReportError(f"account {s.account!r} has no cash-flow category")
+            category = categories[s.account]
+            totals[category] += -s.amount
+            touched.add(category)
+        for category in touched:
+            ids[category].append(transaction_id)
+    net = sum(totals.values(), Decimal("0"))
+    figure = lambda k: ActivityFigure(totals[k], tuple(ids[k]))
+    return CashFlowStatement(start, end, source_revision, figure("operating"), figure("investing"),
+                             figure("financing"), opening, net, opening + net)
