@@ -166,3 +166,66 @@ class LiabilityPayment:
             raise DepositError("payment amount must be positive")
         if not self.reference:
             raise DepositError("payment reference is required")
+
+
+def payroll_cost_view(gross, tax_year, prior_ss_wages, prior_medicare_wages, prior_futa_wages,
+                      income_tax_withholding, other_deductions):
+    """One paycheck through a DRAFT tax table. Management view = what the business pays;
+    tax view = what is withheld from employees and remitted. Income-tax withholding is a
+    caller input because the percentage-method table is not sourced (see tax_rules.py)."""
+    from aera.tax_rules import MISSING, TaxRulesError, get_year
+    table = get_year(tax_year)
+    if income_tax_withholding is None or income_tax_withholding is MISSING:
+        raise TaxRulesError("income-tax withholding must be supplied by the caller; percentage method is not sourced")
+    if table.futa_net_rate is MISSING:
+        futa_rate, futa_credit_applied = table.futa_gross_rate, False
+    else:
+        futa_rate, futa_credit_applied = table.futa_net_rate, True
+    gross = _dec(gross, "gross")
+    prior_ss = _dec(prior_ss_wages, "prior_ss_wages")
+    prior_med = _dec(prior_medicare_wages, "prior_medicare_wages")
+    prior_futa = _dec(prior_futa_wages, "prior_futa_wages")
+    income_tax = _dec(income_tax_withholding, "income_tax_withholding")
+    other = _dec(other_deductions, "other_deductions")
+
+    ss_taxable = max(Decimal("0"), min(gross, table.ss_wage_base - prior_ss))
+    ss_employee = _round(ss_taxable * table.ss_rate_employee)
+    ss_employer = _round(ss_taxable * table.ss_rate_employer)
+    medicare_employee = _round(gross * table.medicare_rate)
+    medicare_employer = _round(gross * table.medicare_rate)
+    threshold = table.additional_medicare_threshold
+    above_now = max(Decimal("0"), (prior_med + gross) - threshold) - max(Decimal("0"), prior_med - threshold)
+    additional_medicare = _round(above_now * table.additional_medicare_rate)
+    futa_taxable = max(Decimal("0"), min(gross, table.futa_wage_base - prior_futa))
+    futa_employer = _round(futa_taxable * futa_rate)
+
+    employee_withholdings = income_tax + ss_employee + medicare_employee + additional_medicare
+    employer_fica = ss_employer + medicare_employer
+    net_pay = gross - employee_withholdings - other
+    if net_pay < 0:
+        raise PayrollError("withholdings and deductions exceed gross pay")
+    employer_taxes = employer_fica + futa_employer
+    return {
+        "tax_year": tax_year,
+        "status": table.status,
+        "ss_employee": ss_employee,
+        "ss_employer": ss_employer,
+        "medicare_employee": medicare_employee,
+        "medicare_employer": medicare_employer,
+        "additional_medicare_employee": additional_medicare,
+        "futa_employer": futa_employer,
+        "futa_rate_used": futa_rate,
+        "futa_credit_applied": futa_credit_applied,
+        "net_pay": net_pay,
+        "management": {
+            "gross": gross,
+            "employer_taxes": employer_taxes,
+            "total_employer_cost": gross + employer_taxes,
+        },
+        "tax": {
+            "employee_withholdings": employee_withholdings,
+            "employer_fica": employer_fica,
+            "futa": futa_employer,
+            "remittance_total": employee_withholdings + employer_taxes,
+        },
+    }
