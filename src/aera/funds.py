@@ -64,3 +64,102 @@ class FundLedger:
         balances[to_fund] = balances.get(to_fund, Decimal("0")) + amount
         return replace(self, balances=tuple(balances.items()),
                        history=self.history + (Movement("release", from_fund, to_fund, amount, purpose=purpose, approved_by=approved_by),))
+
+
+RESTRICTIONS = ("unrestricted", "temporarily_restricted", "permanently_restricted")
+
+
+@dataclass(frozen=True)
+class FundDefinition:
+    """Caller-supplied fund definition with its restriction class."""
+    fund_id: str
+    name: str
+    restriction: str
+
+    def __post_init__(self):
+        if not self.fund_id or not self.name:
+            raise FundError("fund_id and name are required")
+        if self.restriction not in RESTRICTIONS:
+            raise FundError(f"unknown restriction class {self.restriction!r}")
+
+
+@dataclass(frozen=True)
+class FundLine:
+    fund_id: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class FundBalances:
+    by_fund: dict
+    total: Decimal
+
+
+@dataclass(frozen=True)
+class Reserve:
+    reserve_id: str
+    fund_id: str
+    amount: Decimal
+    purpose: str
+
+    def __post_init__(self):
+        if not isinstance(self.amount, Decimal) or not self.amount.is_finite() or self.amount <= 0:
+            raise FundError("reserve amount must be a positive finite Decimal")
+        if not self.purpose:
+            raise FundError("reserve purpose is required")
+
+
+@dataclass(frozen=True)
+class ReserveCheck:
+    reserved_by_fund: dict
+    available_by_fund: dict
+    shortfall_by_fund: dict = field(default_factory=dict)
+
+    @property
+    def ok(self):
+        return not self.shortfall_by_fund
+
+
+def _fund_index(funds):
+    index = {}
+    for fund in funds:
+        if not isinstance(fund, FundDefinition):
+            raise FundError("funds must be FundDefinition values")
+        if fund.fund_id in index:
+            raise FundError(f"duplicate fund {fund.fund_id}")
+        index[fund.fund_id] = fund
+    return index
+
+
+def fund_balances(funds, lines):
+    """Per-fund exact sums; a line for an unknown fund is rejected, never absorbed."""
+    index = _fund_index(funds)
+    by_fund = {fid: Decimal("0") for fid in index}
+    for line in lines:
+        if line.fund_id not in index:
+            raise FundError(f"line references unknown fund {line.fund_id!r}")
+        if not isinstance(line.amount, Decimal) or not line.amount.is_finite():
+            raise FundError("fund line amount must be a finite Decimal")
+        by_fund[line.fund_id] += line.amount
+    return FundBalances(by_fund, sum(by_fund.values(), Decimal("0")))
+
+
+def restriction_totals(funds, balances):
+    index = _fund_index(funds)
+    totals = {r: Decimal("0") for r in RESTRICTIONS}
+    for fid, amount in balances.by_fund.items():
+        totals[index[fid].restriction] += amount
+    return totals
+
+
+def reserve_check(funds, balances, reserves):
+    """Reserves against fund balances; shortfalls are reported exactly, not repaired."""
+    index = _fund_index(funds)
+    reserved = {fid: Decimal("0") for fid in index}
+    for reserve in reserves:
+        if reserve.fund_id not in index:
+            raise FundError(f"reserve {reserve.reserve_id} references unknown fund {reserve.fund_id!r}")
+        reserved[reserve.fund_id] += reserve.amount
+    available = {fid: balances.by_fund.get(fid, Decimal("0")) - reserved[fid] for fid in index}
+    shortfall = {fid: -value for fid, value in available.items() if value < 0}
+    return ReserveCheck(reserved, available, shortfall)
