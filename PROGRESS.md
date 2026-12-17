@@ -327,3 +327,8 @@ Known limits carried across all slices:
 - Reference: https://github.com/VonHoltenCodes/SlowBooks-Pro-2026 (read-only review clone at /home/user/vonholtencodes/slowbooks-pro-2026). Use its docs/features.md, docs/data-model.md and behaviour as inspiration for features and workflows.
 - Clean-room rule: implement our own code and tests from the behaviour described, not by copying or translating SlowBooks source, tests, schema text or UI copy. Record in each commit message that the feature was inspired by a named SlowBooks feature area, not derived from its code.
 - Feature areas to consider from SlowBooks (no status claimed here): invoicing and payments, accounts payable, payroll and HR, banking rules, reports and tax, classes, nonprofit mode, construction/job costing, dashboard, activity log on documents, online payments, import/export, inventory and drill-down, sub-customers and jobs, analytics.
+
+## Decision 2026-12-17: build only unfinished items; SlowBooks is an audit baseline
+
+- Development now covers only items marked not-finished in this file and in MILESTONES.md. Finished slices are not rebuilt.
+- SlowBooks Pro 2026 is NOT used during development. It will be used during the audit phase to compare how a working version should behave. Findings from that comparison go into the audit record, not into copied code.
