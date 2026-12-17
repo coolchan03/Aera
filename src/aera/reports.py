@@ -1,5 +1,5 @@
 """Core reports over native split data. Each figure keeps the split IDs that produced it."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 
@@ -14,6 +14,7 @@ class Split:
     date: str  # ISO YYYY-MM-DD
     account: str
     amount: Decimal  # debit positive, credit negative
+    dimensions: dict = field(default_factory=dict, compare=False)  # e.g. customer, project, class
 
     def __post_init__(self):
         if not isinstance(self.amount, Decimal) or not self.amount.is_finite():
@@ -166,3 +167,24 @@ def annual_profit_and_loss(splits, account_types, years, source_revision):
     income_rows = tuple(sorted({a for c in columns for a in c.report.income}))
     expense_rows = tuple(sorted({a for c in columns for a in c.report.expenses}))
     return AnnualProfitAndLoss(columns, income_rows, expense_rows)
+
+
+UNASSIGNED = "(unassigned)"
+
+
+@dataclass(frozen=True)
+class GroupedProfitAndLoss:
+    dimension: str
+    groups: dict  # dimension value (or UNASSIGNED) -> ProfitAndLoss
+
+
+def profit_and_loss_by_dimension(splits, account_types, dimension, start, end, source_revision):
+    """P&L per value of a split-level dimension. Missing values are grouped explicitly, never dropped."""
+    if not dimension or not dimension.strip():
+        raise ReportError("dimension name is required")
+    buckets = {}
+    for s in splits:
+        buckets.setdefault(s.dimensions.get(dimension) or UNASSIGNED, []).append(s)
+    groups = {value: profit_and_loss(bucket, account_types, start, end, source_revision)
+              for value, bucket in buckets.items()}
+    return GroupedProfitAndLoss(dimension, groups)
