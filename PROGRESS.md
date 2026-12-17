@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-17 (late night) Form 941 line 16 and Schedule B
+
+- Added `prepare_form_941_tax_liability_2026`, which turns daily liabilities (by date wages were paid) into Form 941 line 16 or Schedule B (Form 941), using the IRS line 16 instructions (Rev. March 2026) and Schedule B instructions (Rev. June 2025).
+- Covers the $50,000 lookback, the $100,000 next-day rule (measured before credits, per monthly or semiweekly deposit period), the whole-quarter Schedule B after a mid-quarter switch, the de minimis box including the prior-quarter case, and a total that must equal line 12. The gap between before-credit and reported liabilities must equal the line 11 credit.
+- Evidence: tests/test_payroll_form_941_line16.py (7 pure tests, hand-worked figures in comments). Full suite: 1,121 run, 18 skipped (native GnuCash tests need Windows with AERA_RUN_NATIVE=1).
+- Still open for M17.01: 1099-NEC corrections, Schedule R (aggregate filers only) and SSA/IRS e-file formats.
+
 ## 2026-12-17 (night) payroll forms, state withholding and printed payroll checks
 
 - M17.01: Form 944-X, amended Form 940, Forms W-2/W-3, Forms W-2c/W-3c and

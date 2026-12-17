@@ -780,6 +780,11 @@
               "type": "partial",
               "date": "2026-12-17",
               "detail": "Form 944-X (Rev. April 2025), amended Form 940, Forms W-2/W-3 (2026), Forms W-2c/W-3c and Form 1099-NEC (Instructions Rev. December 2026, $2,000 threshold) now tie to dated IRS sources retrieved 2026-12-17, with business-day due dates. Hand-worked: 944-X IRS examples -30.60 total and line 13 243.00; amended 940 line 8 72.00 to 66.00; W-3 totals and W-3c columns (52,000/3,224/754 corrections, 82,000 corrected totals); 1099-NEC payees at the $2,000 and $5,000 thresholds, corporation and attorney rules, backup withholding 72.00, due 2027-02-01. Remaining: Form 1099-NEC corrections, Schedules B and R, and the SSA and IRS e-file record formats."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Form 941 line 16 and Schedule B (Form 941) prepared from daily liabilities and tied to IRS Instructions for Form 941 (Rev. 03/2026) line 16 and Instructions for Schedule B (Rev. 06/2025); hand-worked Fir Co. and Elm Co. examples pass in tests/test_payroll_form_941_line16.py. 1099-NEC corrections, Schedule R and e-file formats remain open."
             }
           ]
         },

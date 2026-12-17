@@ -935,6 +935,168 @@ def prepare_form_941_2026(period_summary, *, employee_count, social_security_wag
     return MappingProxyType(payload)
 
 
+FORM_941_LINE16_SOURCE = "irs-i941-2026-03-line16+irs-i941sb-2025-06"
+
+
+def prepare_form_941_tax_liability_2026(form_941, *, lookback_taxes, lookback_source_ids,
+                                        liabilities, prior_quarter_line12=None,
+                                        semiweekly_from_earlier_period=False):
+    """Prepare Form 941 line 16 and, for semiweekly depositors, Schedule B.
+
+    Sources: Instructions for Form 941 (Rev. March 2026), line 16, and
+    Instructions for Schedule B (Form 941) (Rev. June 2025).
+
+    - Each liability is the tax for one date wages were paid, after the line 11
+      credit and the employer's own netting of adjustments, never below zero.
+      ``before_credits`` is that day's liability before nonrefundable credits,
+      which decides the $100,000 next-day rule; it defaults to ``amount``.
+    - More than $50,000 of taxes in the lookback period, or a $100,000 day in
+      the current or prior calendar year (``semiweekly_from_earlier_period``),
+      makes the employer a semiweekly depositor. A monthly depositor who
+      accumulates $100,000 in a month becomes semiweekly the next day and
+      completes Schedule B for the entire quarter.
+    - The quarter total must equal Form 941 line 12.
+    - Line 12 under $2,500, or a prior-quarter line 12 under $2,500, with no
+      $100,000 next-day obligation, is the de minimis box. A de minimis
+      return based on the prior quarter with line 12 of $100,000 or more must
+      still carry the record of liability.
+    """
+    _verify_form_sha(form_941, "Form 941")
+    if form_941.get("form") != "941":
+        raise PayrollError("A prepared Form 941 is required for line 16.")
+    quarter = form_941["quarter"]
+    start = date.fromisoformat(form_941["period_start"])
+    end = date.fromisoformat(form_941["period_end"])
+    months = tuple(start.month + offset for offset in range(3))
+    line12 = Decimal(form_941["lines"]["12"])
+    if type(semiweekly_from_earlier_period) is not bool:
+        raise PayrollError("Whether a $100,000 day already made you semiweekly must be explicit.")
+
+    def cents(value, label):
+        amount = _money(value, label)
+        if amount.quantize(Decimal("0.01")) != amount:
+            raise PayrollError(f"{label} must use cent precision.")
+        return amount
+
+    lookback = cents(lookback_taxes, "Lookback-period taxes")
+    if not isinstance(lookback_source_ids, (tuple, list)) or not lookback_source_ids or any(
+            not isinstance(value, str) or not value.strip() for value in lookback_source_ids):
+        raise PayrollError("Lookback-period taxes need the returns they came from.")
+    prior = None if prior_quarter_line12 is None else cents(
+        prior_quarter_line12, "Prior-quarter line 12")
+    if isinstance(liabilities, (str, bytes)) or not isinstance(liabilities, (tuple, list)):
+        raise PayrollError("Daily liabilities must be a list.")
+    days = {}
+    seen_sources = set()
+    for item in liabilities:
+        if not isinstance(item, Mapping) or not {"paid_on", "amount", "source_id"} <= set(item) or \
+                set(item) - {"paid_on", "amount", "source_id", "before_credits"}:
+            raise PayrollError("Each liability needs paid_on, amount and source_id only.")
+        try:
+            paid_on = date.fromisoformat(item["paid_on"])
+        except (TypeError, ValueError) as error:
+            raise PayrollError("Liability dates must be ISO dates.") from error
+        if not start <= paid_on <= end:
+            raise PayrollError("A liability falls outside the Form 941 quarter.")
+        source = item["source_id"]
+        if not isinstance(source, str) or not source.strip() or source.strip() in seen_sources:
+            raise PayrollError("Each liability needs its own source ID.")
+        seen_sources.add(source.strip())
+        amount = cents(item["amount"], "Daily liability")
+        before = cents(item.get("before_credits", item["amount"]), "Liability before credits")
+        if before < amount:
+            raise PayrollError("A liability before credits cannot be smaller than after them.")
+        day = days.setdefault(paid_on, [Decimal("0"), Decimal("0"), []])
+        day[0] += amount
+        day[1] += before
+        day[2].append(source.strip())
+    total = sum((value[0] for value in days.values()), Decimal("0"))
+    if total != line12:
+        raise PayrollError(
+            f"Daily liabilities total {_format_money(total)}, but Form 941 line 12 is "
+            f"{_format_money(line12)}; they must be equal.")
+
+    before_total = sum((value[1] for value in days.values()), Decimal("0"))
+    if before_total - total != Decimal(form_941["lines"]["11"]):
+        raise PayrollError("Liabilities before credits must differ from the reported ones by "
+                           "exactly the line 11 credit.")
+
+    def accumulated_100k(period_key):
+        running = {}
+        for paid_on in sorted(days):
+            key = period_key(paid_on)
+            running[key] = running.get(key, Decimal("0")) + days[paid_on][1]
+            if running[key] >= Decimal("100000"):
+                return paid_on
+        return None
+
+    def semiweekly_period(paid_on):
+        # Wednesday to Friday wages are one deposit period; Saturday to Tuesday the other.
+        weekday = paid_on.weekday()
+        if weekday in (2, 3, 4):
+            return ("wed-fri", paid_on - timedelta(days=weekday - 2))
+        back = (weekday - 5) % 7
+        return ("sat-tue", paid_on - timedelta(days=back))
+
+    if lookback > Decimal("50000") or semiweekly_from_earlier_period:
+        depositor = "semiweekly"
+        trigger = accumulated_100k(semiweekly_period)
+        became = None
+    else:
+        trigger = accumulated_100k(lambda paid_on: (paid_on.year, paid_on.month))
+        depositor = "monthly" if trigger is None else "semiweekly"
+        became = None if trigger is None else (trigger + timedelta(days=1)).isoformat()
+    de_minimis = trigger is None and (line12 < Decimal("2500") or
+                                      (prior is not None and prior < Decimal("2500")))
+    month_totals = {month: Decimal("0") for month in months}
+    for paid_on, value in days.items():
+        month_totals[paid_on.month] += value[0]
+    monthly_lines = {f"month_{index + 1}": _format_money(month_totals[month])
+                     for index, month in enumerate(months)}
+    schedule_b = {}
+    for paid_on in sorted(days):
+        index = months.index(paid_on.month) + 1
+        schedule_b.setdefault(f"month_{index}", {})[str(paid_on.day)] = _format_money(days[paid_on][0])
+    record_required = not de_minimis or line12 >= Decimal("100000")
+    if de_minimis:
+        box = "de_minimis"
+    else:
+        box = depositor
+    payload = {
+        "form": "941-line16", "tax_year": 2026, "quarter": quarter,
+        "form_941_sha256": form_941["sha256"], "source": FORM_941_LINE16_SOURCE,
+        "line16_box": box, "depositor": depositor,
+        "became_semiweekly_on": became,
+        "lookback_taxes": _format_money(lookback),
+        "lookback_source_ids": tuple(sorted({value.strip() for value in lookback_source_ids})),
+        "record_required": record_required,
+        "line16_months": None, "schedule_b": None,
+        "total_liability": _format_money(total),
+        "liability_source_ids": tuple(sorted(seen_sources)),
+        "complete_form": False,
+    }
+    if record_required:
+        if depositor == "monthly":
+            payload["line16_months"] = monthly_lines
+        else:
+            payload["schedule_b"] = {
+                "months": {key: dict(value) for key, value in schedule_b.items()},
+                "month_totals": monthly_lines,
+                "total_liability": _format_money(total)}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    if payload["line16_months"] is not None:
+        payload["line16_months"] = MappingProxyType(payload["line16_months"])
+    if payload["schedule_b"] is not None:
+        sched = payload["schedule_b"]
+        payload["schedule_b"] = MappingProxyType({
+            "months": MappingProxyType({key: MappingProxyType(value)
+                                        for key, value in sched["months"].items()}),
+            "month_totals": MappingProxyType(sched["month_totals"]),
+            "total_liability": sched["total_liability"]})
+    return MappingProxyType(payload)
+
+
 def prepare_form_944_2026(annual_summary, *, filing_requirement_confirmed,
                           social_security_wages, social_security_tips, medicare_wages,
                           additional_medicare_wages, taxable_wage_source_ids,
