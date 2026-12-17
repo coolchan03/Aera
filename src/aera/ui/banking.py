@@ -1,0 +1,218 @@
+"""Banking review: saved feed lines with status, categorise, match to a saved entry, post, and reconcile.
+
+Every write goes through aera.bank_review, which saves through the company file and posts through
+CompanyService.post. Refusals are shown in the notice line and nothing is written.
+"""
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from aera import bank_review
+from aera.bank_review import BankReviewError
+from aera.company_records import load_state
+from aera.reconciliation import ReconciliationHistory
+from aera.storage import CompanyStore
+from aera.ui import entry_service
+
+ACTOR = "aera-desktop-banking"
+COLUMNS = ("Date", "Description", "Amount", "Status", "Offset or entry")
+
+
+def _account_label(names, account_id):
+    return names.get(account_id, account_id)
+
+
+class BankingPage(QWidget):
+    def __init__(self, window):
+        super().__init__()
+        self.window = window
+        self.header = QLabel()
+        self.header.setWordWrap(True)
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        self.buttons = {}
+        row = QHBoxLayout()
+        for label, handler in (("Categorise...", self._on_categorise), ("Match to entry...", self._on_match),
+                               ("Post line", self._on_post), ("Reconcile...", self._on_reconcile)):
+            button = QPushButton(label)
+            button.clicked.connect(handler)
+            self.buttons[label] = button
+            row.addWidget(button)
+        row.addStretch(1)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.header)
+        layout.addWidget(self.table)
+        layout.addLayout(row)
+        layout.addWidget(self.notice)
+        self.refresh()
+
+    # --- state -------------------------------------------------------------
+    @property
+    def workspace(self):
+        return self.window.workspace
+
+    def _store(self):
+        return CompanyStore(self.workspace.path)
+
+    def _book(self):
+        return bank_review.read_book(self._store())
+
+    def _names(self):
+        return {acct_id: name for acct_id, name, _type in entry_service.accounts(self.workspace)}
+
+    def refresh(self):
+        self.table.setRowCount(0)
+        ws = self.workspace
+        if ws is None:
+            self.header.setText("No company is open.")
+            return
+        book = self._book()
+        if book is None:
+            self.header.setText("Bank feed: not available. No feed has been synced into this company file.")
+            return
+        names = self._names()
+        bank = _account_label(names, book.bank_account_id) if book.bank_account_id else "not chosen"
+        self.header.setText(f"Bank account: {bank}. Lines: {len(book.lines)}. "
+                            f"Unmatched: {book.unmatched_count()}.")
+        for line in book.lines:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            if line.status == "categorised":
+                detail = _account_label(names, line.category_account_id)
+            elif line.status in ("matched", "posted"):
+                detail = f"entry {line.command_id}"
+            else:
+                detail = ""
+            values = (line.date, line.description, format(line.amount, "f"), line.status, detail)
+            for column, text in enumerate(values):
+                item = QTableWidgetItem(text)
+                item.setData(Qt.UserRole, line.provider_id)
+                self.table.setItem(row, column, item)
+        self.table.resizeColumnsToContents()
+
+    def selected_provider_id(self):
+        row = self.table.currentRow()
+        if row < 0:
+            raise BankReviewError("Select a line first. Nothing was changed.")
+        return self.table.item(row, 0).data(Qt.UserRole)
+
+    def _show(self, text):
+        self.notice.setText(text)
+
+    # --- actions (dialogs only choose values; the do_* methods do the work) ----
+    def _on_categorise(self):
+        try:
+            provider_id = self.selected_provider_id()
+            choices = entry_service.accounts(self.workspace)
+            if not choices:
+                raise BankReviewError("No accounts to choose from: this company has no account list yet. "
+                                      "Nothing was changed.")
+            labels = [f"{name} ({acct_id})" for acct_id, name, _t in choices]
+            picked, ok = QInputDialog.getItem(self, "Categorise", "Offset account:", labels, 0, False)
+            if not ok:
+                return
+            account_id = choices[labels.index(picked)][0]
+            self.do_categorise(provider_id, account_id)
+        except BankReviewError as error:
+            self._show(str(error))
+
+    def do_categorise(self, provider_id, account_id):
+        self._attempt(self._categorise, provider_id, account_id, done="Line categorised. Nothing has been posted yet.")
+
+    def _categorise(self, provider_id, account_id):
+        known = {acct_id for acct_id, _n, _t in entry_service.accounts(self.workspace)}
+        bank_review.categorise(self._store(), provider_id, account_id, known)
+
+    def _on_match(self):
+        try:
+            provider_id = self.selected_provider_id()
+            candidates = self.match_candidates()
+            if not candidates:
+                raise BankReviewError("No saved entry touches this bank account on the line's date with the same "
+                                      "amount. Nothing was matched.")
+            labels = [f"{p['posted_on']}  {p['description']}  {v}" for p, v in candidates]
+            picked, ok = QInputDialog.getItem(self, "Match to entry", "Existing register entry:", labels, 0,
+                                              False)
+            if not ok:
+                return
+            self.do_match(provider_id, candidates[labels.index(picked)][0]["command_id"])
+        except BankReviewError as error:
+            self._show(str(error))
+
+    def match_candidates(self):
+        """Saved postings that touch the feed's bank account (any date or amount: the match check decides)."""
+        book = self._book()
+        if book is None or book.bank_account_id is None:
+            return []
+        line = book.line(self.selected_provider_id())
+        out = []
+        for entry in entry_service.saved_postings(self.workspace):
+            for account, value in entry["splits"]:
+                if account == book.bank_account_id and entry["posted_on"] == line.date:
+                    out.append((entry, value))
+        return out
+
+    def do_match(self, provider_id, command_id):
+        self._attempt(bank_review.match, self._store(), provider_id, command_id,
+                      done="Line matched to the existing entry. No new posting was made.")
+
+    def _on_post(self):
+        try:
+            self.do_post(self.selected_provider_id())
+        except BankReviewError as error:
+            self._show(str(error))
+
+    def do_post(self, provider_id):
+        ws = self.workspace
+        if ws is None:
+            self._show("No company is open. Nothing was posted.")
+            return
+        self._attempt(self._post, provider_id)
+
+    def _post(self, provider_id):
+        receipt = bank_review.post_line(self._store(), self.workspace.service, provider_id, actor=ACTOR)
+        self._show(f"Posted. Receipt generation {receipt.generation}.")
+
+    def _on_reconcile(self):
+        try:
+            book = self._book()
+            if book is None:
+                raise BankReviewError("No bank feed has been synced into this company file. Nothing was saved.")
+            saved = load_state(self._store()).get("reconciliation") or ReconciliationHistory()
+            latest = saved.latest(book.bank_account_id) if book.bank_account_id else None
+            begin, ok = QInputDialog.getText(self, "Reconcile", "Beginning balance:",
+                                             text=str(latest.ending_balance) if latest else "")
+            if not ok:
+                return
+            ending, ok = QInputDialog.getText(self, "Reconcile", "Statement ending balance:")
+            if not ok:
+                return
+            statement_date, ok = QInputDialog.getText(self, "Reconcile", "Statement date (YYYY-MM-DD):")
+            if not ok:
+                return
+            self.do_reconcile(statement_date.strip(), begin.strip(), ending.strip())
+        except BankReviewError as error:
+            self._show(str(error))
+
+    def do_reconcile(self, statement_date, beginning, ending):
+        self._attempt(bank_review.reconcile_account, self._store(), statement_date, beginning, ending,
+                      done="Reconciliation recorded in the Aera company file (controlled engine). GnuCash's native "
+                           "reconcile flags were not written: that is not wired in the native worker.")
+
+    def _attempt(self, action, *args, done=None):
+        """Run one write. A refusal is shown and nothing is claimed; success refreshes the table."""
+        try:
+            action(*args)
+        except BankReviewError as error:
+            self._show(str(error))
+            self.refresh()
+            return
+        self.refresh()
+        if done:
+            self._show(done)

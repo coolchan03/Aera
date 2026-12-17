@@ -110,12 +110,21 @@ def read_tasks(workspace, as_of):
             total += center["total"] - youngest
         return total
 
+    def unmatched_lines():
+        book = load_state(store).get("bank_lines")
+        if book is None:
+            return None  # no feed was synced into this company file: not available, not zero
+        return book.unmatched_count()
+
     runs, runs_note = _read_or_none(unapproved_runs)
     overdue, overdue_note = _read_or_none(overdue_receivables)
+    unmatched, unmatched_note = _read_or_none(unmatched_lines)
+    if unmatched is None and not unmatched_note:
+        unmatched_note = "No bank feed has been synced into this company file."
     return [
         {"label": "Unapproved pay runs", "value": runs, "note": runs_note or "Pay runs still in draft."},
-        {"label": "Unmatched bank lines", "value": None,
-         "note": "Bank feed lines are not saved in the company file, so they cannot be counted yet."},
+        {"label": "Unmatched bank lines", "value": unmatched,
+         "note": unmatched_note or "Saved feed lines not yet categorised, matched or posted."},
         {"label": "Receivables over 30 days old", "value": overdue,
          "note": overdue_note or "Open customer invoices older than 30 days from their date."},
     ]
