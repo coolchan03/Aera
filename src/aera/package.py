@@ -119,3 +119,16 @@ def package_to_pdf(pkg):
     buffer = io.BytesIO()
     SimpleDocTemplate(buffer, pagesize=letter, title=pkg.cover.title).build(story)
     return buffer.getvalue()
+
+
+def package_provenance(pkg, snapshot):
+    """Tie a package to the saved snapshot it was built from; a mismatch is rejected."""
+    if not snapshot.verify():
+        raise PackageError("snapshot hash does not verify")
+    if snapshot.source_revision != pkg.cover.source_revision:
+        raise PackageError("package source revision does not match the snapshot")
+    return {"source_revision": snapshot.source_revision,
+            "definition_id": snapshot.definition_id,
+            "definition_version": snapshot.definition_version,
+            "definition_hash": snapshot.definition_hash,
+            "snapshot_hash": snapshot.snapshot_hash}

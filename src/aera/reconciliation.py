@@ -148,3 +148,10 @@ def tie_out_rows(result, statement_ending):
         {"label": "Difference", "amount": str(result.difference)},
         {"label": "Issues", "amount": str(len(result.issues))},
     ]
+
+
+def tie_out_from_rows(statement_beginning, statement_ending, prior_reconciled_ending,
+                      book_beginning, rows):
+    """Tie-out where cleared amounts come from report rows (each row has an amount)."""
+    return tie_out(statement_beginning, statement_ending, prior_reconciled_ending,
+                   book_beginning, [row["amount"] for row in rows])
