@@ -278,3 +278,23 @@ def apply_mapping(rows, mapping: ColumnMapping):
                       {aera: row.fields[src] for aera, src in mapping.fields.items()},
                       row.content_hash)
             for row in rows]
+
+
+@dataclass(frozen=True)
+class CompletenessIssue:
+    kind: str
+    detail: str
+
+
+def check_statement_completeness(statement):
+    """Flag transactions outside the statement period and repeated bank transaction IDs."""
+    issues = []
+    for t in statement.transactions:
+        if not (statement.statement_start <= t.posted <= statement.statement_end):
+            issues.append(CompletenessIssue("outside_period", f"{t.fitid} posted {t.posted}"))
+    seen = set()
+    for t in statement.transactions:
+        if t.fitid in seen:
+            issues.append(CompletenessIssue("repeated_fitid", t.fitid))
+        seen.add(t.fitid)
+    return issues
