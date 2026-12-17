@@ -362,6 +362,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "Native reports now support AR/AP cash basis when supplied a durable, company-matched book. Invoice/bill accrual entries are replaced with cumulative-cent allocated source splits on payment dates; a Dec 2025 taxed $100 invoice with a Jan 2026 $40 receipt yields $36 revenue, $4 tax liability, $1 fee and $39 net cash. Durable prepaid/accrual schedule receipts are checked against native identity, date, currency and exact splits. Cash reports move prepaid expenses to release dates and accrual expenses to settlement dates; expected-value fixtures cover $30 prepaid expense less a $10 reversal and $100 accrued expense less a $25 reversal, while December cash reports exclude those expenses. MCP default accepts bound durable AR/AP and schedule books. It rejects receipt/native mismatches, unlinked receivable/payable journals and credit applications. Full suite 888 passed and 13 skipped; commits ee3ccde, bf0c358 and 8518b44. AR/AP credit/refund/reversal recognition, inventory COGS, multi-account prepaid release allocation, broader statements and independent cash/accrual reconciliation remain open; this is not full M10.03 acceptance."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Independent quarter fixture (tests/test_basis_reconciliation.py): a cross-year invoice paid 40%/60% with a fee and FIFO COGS, a prepaid policy and a partly paid accrued bill. ReportEngine.reconcile_bases explains accrual vs cash profit through balance accounts; hand-worked December -185.00 vs 0.00, January -31.00 vs -105.00, February 0.00 vs 39.00, quarter -216.00 vs -66.00 with the 150.00 unpaid bill as the only gap. Cash-basis prepaid entries now keep their asset legs so each period's trial balance balances. Native runtime evidence remains open."
             }
           ]
         },

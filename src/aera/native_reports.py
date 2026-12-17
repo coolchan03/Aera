@@ -298,7 +298,8 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                                               f"split:{native_splits[index]['id']}"),
                                 "memo": split["memo"],
                             })
-                        for index, split, value in cash_rows:
+                        # The asset leg stays too, so the cash-basis trial balance balances.
+                        for index, split, value in asset_rows + cash_rows:
                             rows.append(SourcePosting(
                                 split["account_id"], accounts[split["account_id"]], format(value, "f"),
                                 entry.entry_date,
@@ -360,6 +361,13 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                         if any(target[1] for target in expense_remaining):
                             raise ValueError("Prepaid-schedule expense splits do not reconcile to funded assets.")
                         release_allocations[entry.entry_id] = allocations
+                        for index, split, value in asset_rows:
+                            rows.append(SourcePosting(
+                                split["account_id"], accounts[split["account_id"]], format(-value, "f"),
+                                entry.entry_date,
+                                f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}",
+                                basis, dimensions=split_dimensions(native_splits[index]["id"],
+                                                                   entry.entry_date)))
                         for allocation in allocations:
                             for expense_allocation in allocation["expense_allocations"]:
                                 rows.append(SourcePosting(
@@ -437,6 +445,14 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                                     format(-expense_delta, "f"), entry.entry_date,
                                     f"cash-reversal:schedule:{entry.entry_id}:{allocation['source_id']}:{expense_allocation['account_id']}", basis,
                                     dimensions=source_dimensions(allocation["source_id"], entry.entry_date)))
+                    for index, split in enumerate(receipt["splits"]):
+                        if native_account_types.get(split["account_id"]) == "ASSET":
+                            rows.append(SourcePosting(
+                                split["account_id"], accounts[split["account_id"]],
+                                format(Decimal(split["value"]), "f"), entry.entry_date,
+                                f"{receipt['native_transaction_id']}:split:{native_splits[index]['id']}",
+                                basis, dimensions=split_dimensions(native_splits[index]["id"],
+                                                                   entry.entry_date)))
                     reversed_release_amounts[entry.reverses_entry_id] = cumulative
                     continue
                 if entry.kind == "reversal":

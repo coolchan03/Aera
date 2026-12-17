@@ -221,9 +221,12 @@ class NativeReportTests(unittest.TestCase):
                 schedule_books=(schedule,))
             self.assertEqual(january.income_summary,
                              {"insurance": "13.33", "supplies": "6.67"})
+            # The prepaid asset legs stay on the cash basis so each period balances:
+            # January releases 30.00 and the reversal restores 10.00, leaving -20.00.
             self.assertEqual(january.trial_balance,
-                             {"insurance": "13.33", "supplies": "6.67"})
+                             {"insurance": "13.33", "prepaid_asset": "-20.00", "supplies": "6.67"})
             self.assertEqual(december.income_summary, {})
+            self.assertEqual(december.trial_balance, {"cash": "-120.00", "prepaid_asset": "120.00"})
 
     def test_cash_basis_recognizes_refund_on_refund_date_from_posted_credit_memo(self):
         from tempfile import TemporaryDirectory

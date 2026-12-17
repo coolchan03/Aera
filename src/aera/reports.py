@@ -157,6 +157,64 @@ class ReportEngine:
                                                  _money(baseline.trial_balance.get(account, "0")))}
                        for account in accounts})
 
+    @staticmethod
+    def reconcile_bases(accrual, cash):
+        """Explain the gap between accrual and cash profit for one book and period.
+
+        Both reports must come from the same native generation, book hash and
+        period. Profit is income less expenses (credits are negative in the
+        trial balance). Each income or expense account shows its accrual and
+        cash amounts; each balance account shows how much more the accrual
+        basis leaves in it, which is where the profit difference sits (for
+        example receivables not yet collected or inventory not yet sold).
+        """
+        if not isinstance(accrual, ReportSnapshot) or not isinstance(cash, ReportSnapshot):
+            raise ReportError("Report snapshots are required.")
+        if (accrual.basis, cash.basis) != ("accrual", "cash"):
+            raise ReportError("Give the accrual report first and the cash report second.")
+        if (accrual.generation, accrual.book_hash) != (cash.generation, cash.book_hash):
+            raise ReportError("Both reports must come from the same book generation.")
+        if accrual.period_start is None or (accrual.period_start, accrual.period_end) != (
+                cash.period_start, cash.period_end):
+            raise ReportError("Both reports must cover the same dated period.")
+        income_types = {"INCOME", "EXPENSE"}
+        kinds = {}
+        for report in (accrual, cash):
+            for row in report.general_ledger:
+                kind = "income" if row["account_type"] in income_types else "balance"
+                if kinds.setdefault(row["account_id"], kind) != kind:
+                    raise ReportError("An account changed type between the two reports.")
+            if sum((_money(value) for value in report.trial_balance.values()), Decimal("0")) != 0:
+                raise ReportError(f"The {report.basis} trial balance does not balance.")
+
+        def profit(report):
+            return (-sum((_money(report.income_summary.get(account, "0"))
+                          for account in report.income_summary), Decimal("0"))).quantize(Decimal("0.01"))
+
+        income_rows, balance_rows = {}, {}
+        for account in sorted(kinds):
+            accrual_amount = _money(accrual.trial_balance.get(account, "0"))
+            cash_amount = _money(cash.trial_balance.get(account, "0"))
+            if accrual_amount == cash_amount:
+                continue
+            target = income_rows if kinds[account] == "income" else balance_rows
+            cents = Decimal("0.01")
+            target[account] = {"accrual": _fmt(accrual_amount.quantize(cents)),
+                               "cash": _fmt(cash_amount.quantize(cents)),
+                               "difference": _fmt((accrual_amount - cash_amount).quantize(cents))}
+        accrual_profit, cash_profit = profit(accrual), profit(cash)
+        difference = accrual_profit - cash_profit
+        explained = sum((_money(row["difference"]) for row in balance_rows.values()),
+                        Decimal("0")).quantize(Decimal("0.01"))
+        if explained != difference:
+            raise ReportError("Balance differences do not explain the profit difference.")
+        return _freeze({"period_start": accrual.period_start.isoformat(),
+                        "period_end": accrual.period_end.isoformat(),
+                        "generation": accrual.generation, "book_hash": accrual.book_hash,
+                        "accrual_profit": _fmt(accrual_profit), "cash_profit": _fmt(cash_profit),
+                        "difference": _fmt(difference), "income_accounts": income_rows,
+                        "balance_accounts": balance_rows})
+
     def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None,
               filters=None, group_by=()):
         if basis not in {"cash", "accrual", "tax"}:
