@@ -38,3 +38,11 @@ Paths use `pathlib`. The shell is built from standard Qt widgets. Tests run offs
 - Not started: chart of accounts screen, transaction register and journal entry screen.
   Account create/edit has no engine operation, so it must be refused when built.
 - Patterns: `docs/architecture/ui-patterns.md`, cross-referencing `slowbooks-ui-review.md`.
+
+## Round 3 status (ui-round3)
+- Connected: company open, new and switch dialogs (recent list in the config folder); settings screen;
+  dashboard task and reconciliation cards read from saved records (`services.read_tasks`,
+  `services.read_reconciliation`); reports screens over `reports.py` with export through `export.py`.
+- Simulated: demo company on `DemoEngine`. Demo account types exist only for the labelled demo file.
+- Refused: chart of accounts create and edit (no native account operation).
+- Not connected: unmatched bank lines (not saved in the company file), class filter (postings carry no classes).

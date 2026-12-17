@@ -340,3 +340,12 @@ Known limits carried across all slices:
 - Run the gate: scripts/run-native-gate.sh .runtime/gnucash-build. Result: 813 passed, 0 skipped (AERA_RUN_NATIVE=1). The native test (tests/test_native.py, 13 tests) creates a book, posts a balanced entry, saves, reopens in a separate process, checks balances, and checks that an invalid post leaves the native book unchanged.
 - Engine change: AERA_GNUCASH_BUILD_DIR passes GNC_UNINSTALLED and GNC_BUILDDIR to the worker only when set.
 - Evidence class: NATIVE, Linux, one build. M01 is not accepted until the criteria in MILESTONES.md are reviewed against this evidence (multicurrency and lots are out of scope for that gate). Windows is not verified.
+
+## 2026-12-17 UI round 3 (branch ui-round3, based on d4326250)
+
+- Built, connected to services: company open, new and switch dialogs (real Qt file dialogs; new refuses with a message when no native engine is set; recent companies kept in the user config folder); settings screen (theme, accent, default company folder, recent list) saved to the config folder only.
+- Built, reading saved company records: dashboard task card (draft pay runs, receivables over 30 days from the saved aging) and reconciliation card (latest saved reconciliation, or "not reconciled yet"). Unmatched bank lines are not saved in the company file, so they show "not available".
+- Built on the controlled test engine and saved postings: reports screens (Profit and Loss, Balance Sheet, General Ledger, Trial Balance, Cash Flow) with date range, account filter and CSV/HTML/XLSX/PDF export. Balance Sheet, P&L and Cash Flow need account types, which the company file does not provide yet, so they show their reason for real companies. Demo types exist only for the labelled demo file.
+- Not built: chart of accounts create and edit. The native worker has no account operation (create, inspect and post only), so both stay refused. No native operation was invented.
+- Native gate was not run in this round. Tests are offline with the controlled DemoEngine.
+- Test count: full suite 930 passed, 1 skipped (baseline 880 passed, 1 skipped before this round).

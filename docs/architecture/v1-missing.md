@@ -28,11 +28,11 @@ These are deliberately left open. Each one blocks only the feature named; nothin
 - Transaction register and journal entry.
 - Crash recovery for in-progress edits.
 - Banking review and reconciliation screens.
-- Reports screens with filters and export.
 - Customers, vendors, invoices, bills and payments screens.
-- Company open, new and switch dialogs (currently message-only).
-- Backup and restore; settings.
-- Chart of accounts create and edit (refused until an engine operation exists).
+- Backup and restore.
+- Chart of accounts create and edit (refused until an engine operation exists; the native worker has none).
+- Reports need account types and cash-account categories saved in the company file (P&L, balance sheet, cash flow).
+- Unmatched bank lines and reconciliation records need to be readable for the dashboard (bank feed lines are not saved in the company file).
 
 ## Data and safety
 - Crash recovery (M03) and autosave.
