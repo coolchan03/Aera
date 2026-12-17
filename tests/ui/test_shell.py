@@ -47,7 +47,7 @@ class ShellTests(unittest.TestCase):
         self.win.load_demo_company()
         self.assertIn("[DEMO]", self.win.windowTitle())
         self.assertIn("[DEMO]", self.win._status.text())
-        self.assertIn("DEMO-Synthetic.aera", self.win._status.text())
+        self.assertIn("DEMO-Synthetic-v2.aera", self.win._status.text())
 
     def test_company_page_shows_real_summary_after_demo_load(self):
         self.win.load_demo_company()

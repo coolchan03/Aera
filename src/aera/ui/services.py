@@ -9,6 +9,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from aera.company import CompanyService
 from aera.models import PostingCommand, SplitInput
+from aera.postings import post_and_record
 from aera.storage import CompanyStore
 
 DEMO_NAME = "DEMO Synthetic Company"
@@ -63,7 +64,7 @@ def load_demo(folder):
     from aera.ui.demo import DemoEngine, DEMO_POSTINGS
     folder = Path(folder) / "demo"
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / "DEMO-Synthetic.aera"
+    path = folder / "DEMO-Synthetic-v2.aera"
     engine = DemoEngine()
     service = CompanyService(engine)
     if not path.exists():
@@ -73,6 +74,5 @@ def load_demo(folder):
             command = PostingCommand(str(uuid5(NAMESPACE_URL, f"aera-demo-{index}")), company_id, day, "USD",
                                      memo, (SplitInput(DemoEngine.BANK, amount),
                                             SplitInput(DemoEngine.INCOME, "-" + amount)))
-            service.post(path, command, expected_generation=CompanyStore(path).read().generation,
-                         actor="demo-loader", approved=True)
+            post_and_record(service, path, command, actor="demo-loader")
     return Workspace(path=path, name=DEMO_NAME, demo=True, service=service)

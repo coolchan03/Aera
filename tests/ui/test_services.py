@@ -19,7 +19,16 @@ class ServiceTests(unittest.TestCase):
     def test_demo_file_lives_only_in_demo_folder(self):
         with tempfile.TemporaryDirectory() as folder:
             ws = load_demo(folder)
-            self.assertEqual(ws.path, Path(folder) / "demo" / "DEMO-Synthetic.aera")
+            self.assertEqual(ws.path, Path(folder) / "demo" / "DEMO-Synthetic-v2.aera")
+
+    def test_demo_postings_are_readable_from_the_saved_file(self):
+        from aera.postings import read_postings
+        from aera.storage import CompanyStore
+        with tempfile.TemporaryDirectory() as folder:
+            ws = load_demo(folder)
+            postings = read_postings(CompanyStore(ws.path))
+            self.assertEqual(len(postings), 2)
+            self.assertEqual(postings[0]["posted_on"], "2026-03-01")
 
     def test_open_real_company_is_not_demo(self):
         with tempfile.TemporaryDirectory() as folder:
