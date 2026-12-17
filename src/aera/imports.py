@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import csv
 import io
+import re
 
 
 class ImportFormatError(ValueError):
@@ -308,6 +309,11 @@ class Recognition:
 
 def recognize_format(data: bytes, filename: str = "") -> Recognition:
     """Guess the import format from content. Content wins; the filename only breaks ties."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]  # UTF-8 byte-order mark before a text header
+    if data[:5] == b"%PDF-":
+        # Text extraction is separate; a PDF is never auto-accepted (scanned pages need review).
+        return Recognition("pdf", 0.6)
     if data[:4] == b"PK\x03\x04":
         # A ZIP container is also used by other formats; only the extension makes it Excel.
         if filename.lower().endswith((".xlsx", ".xlsm")):
@@ -374,5 +380,37 @@ def parse_xlsx(data: bytes, sheet=None, required=()):
         values += [""] * (len(header) - len(values))
         if not any(values):
             continue
+        result.append(ImportRow(line_number, dict(zip(header, values)), _row_hash(header, values)))
+    return result
+
+
+_PDF_STATEMENT_LINE = re.compile(r"^(\d{4}-\d{2}-\d{2})\s+(.+?)\s+(-?\d+\.\d{2})$")
+
+
+def parse_pdf_statement(data: bytes):
+    """Rows from a text-based PDF statement lines: 'YYYY-MM-DD description amount'.
+    Scanned PDFs without a text layer fail closed; OCR is not implemented here."""
+    if data[:5] != b"%PDF-":
+        raise ImportFormatError("not a PDF document")
+    try:
+        import pypdf
+    except ImportError as error:
+        raise ImportFormatError("pypdf is required for PDF import") from error
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(data))
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    except Exception as error:
+        raise ImportFormatError(f"not a readable PDF: {error}") from error
+    if not text.strip():
+        raise ImportFormatError("no text layer; scanned PDFs need OCR, which is not implemented")
+    header = ["Date", "Description", "Amount"]
+    result = []
+    line_number = 0
+    for line in text.splitlines():
+        line_number += 1
+        match = _PDF_STATEMENT_LINE.match(line.strip())
+        if not match:
+            continue
+        values = [match.group(1), match.group(2), match.group(3)]
         result.append(ImportRow(line_number, dict(zip(header, values)), _row_hash(header, values)))
     return result
