@@ -298,3 +298,25 @@ def check_statement_completeness(statement):
             issues.append(CompletenessIssue("repeated_fitid", t.fitid))
         seen.add(t.fitid)
     return issues
+
+
+@dataclass(frozen=True)
+class Recognition:
+    format: str        # "ofx", "qif", "iif", "csv" or "unknown"
+    confidence: float  # below 0.9 should go to manual review
+
+
+def recognize_format(data: bytes, filename: str = "") -> Recognition:
+    """Guess the import format from content. Content wins; the filename only breaks ties."""
+    head = data[:2048].decode("cp1252", errors="replace")
+    stripped = head.lstrip()
+    if stripped.startswith("OFXHEADER:") or "<OFX>" in head:
+        return Recognition("ofx", 0.95)
+    if stripped.startswith("!Type:"):
+        return Recognition("qif", 0.95)
+    if stripped.startswith("!TRNS") or stripped.startswith("!ACCNT"):
+        return Recognition("iif", 0.95)
+    first = head.splitlines()[0] if head.splitlines() else ""
+    if "\x00" not in head and ("," in first or "\t" in first):
+        return Recognition("csv", 0.7)
+    return Recognition("unknown", 0.0)
