@@ -1,5 +1,33 @@
 # Progress
 
+## 2026-12-17 payroll wage caps, IRS form fixtures and sales-tax filing review
+
+Picked up `codex/aera-consolidation` at `a8dbf4d`. Two tests that failed only
+off Windows were fixed (a Windows drive path in the draft-recovery test, and the
+MCP tool wrapper now returns Aera's own validation messages while leaving other
+library errors hidden).
+
+- M17.02: `TaxableWageBaseRuleBook` and `reconcile_taxable_wage_bases` recompute
+  capped, exclusion-adjusted wages per employee and jurisdiction from January 1.
+  Only approved corrections dated inside the span replace their originals, draft
+  corrections block, runs missing a jurisdiction are reported, and an exclusion
+  with no breakdown is refused. The unemployment report must match the check
+  for the same payroll sources. Hand-worked FUTA Q1: $7,500 x 0.6% = $45.00.
+- M17.01: Form 941 and 940 drafts tie to dated IRS fixtures retrieved
+  2026-12-17. 941 Q3 line 14 = $168.00; the IRS 940 example gives lines
+  3/6/7/8 = $68,000/$47,000/$21,000/$126.00.
+- M17.05: a second person must approve the exact filing package before a
+  submission receipt is accepted; reviews persist (schema 3), dates must run in
+  order, rejected packages can go back for review. Fixtures $11.55 and $12.38.
+
+An audit of the new code found 10 issues (correction handling, missing
+breakdowns, review dates, rejected packages, case-insensitive reviewer check,
+receipt replay, error exposure, stale cap checks, this progress note); all are
+fixed with tests. Pure and synthetic-storage suite: 1023 passed, 15 skipped.
+The 15 skips are native GnuCash tests: this Linux environment has no Windows EFS
+and no pinned GnuCash 5.17, so no native integration was run and the gates stay
+open until the native suite passes on Windows.
+
 ## 2026-12-10 invoice-linked FIFO COGS and cash reporting
 
 Invoice posting now optionally consumes only a dated durable inventory issue

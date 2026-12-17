@@ -1562,9 +1562,12 @@ def reconcile_taxable_wage_bases(run_book, wage_rules, *, period_start, period_e
 
     Year-to-date wages count from January 1 of the period's calendar year,
     per employee and jurisdiction, in pay-date order, using only approved runs
-    and each correction in place of the run it replaces. Every run that
-    records a jurisdiction is checked, including earlier runs in the year,
-    because an earlier error moves every later cap.
+    and each approved correction in place of the run it replaces. Every run
+    that records a jurisdiction is checked, including earlier runs in the year,
+    because an earlier error moves every later cap. A run that leaves out a
+    jurisdiction the same employee has elsewhere in the year is listed in
+    missing_jurisdiction_entries and the result does not reconcile, since its
+    wages would otherwise drop out of the year-to-date total unseen.
     """
     if not isinstance(run_book, PayrollRunBook) or not isinstance(wage_rules, TaxableWageBaseRuleBook):
         raise PayrollError("A payroll run book and sourced wage base rules are required.")
@@ -1574,22 +1577,52 @@ def reconcile_taxable_wage_bases(run_book, wage_rules, *, period_start, period_e
         raise PayrollError("Taxable wage caps are annual; the period must stay within one calendar year.")
     year_start = date(period_start.year, 1, 1)
     runs = run_book.runs
-    superseded = {run.corrects_run_id for run in runs if run.corrects_run_id is not None}
+    by_id = {run.run_id: run for run in runs}
+    undated = sorted(run.run_id for run in runs if run.pay_date is None)
+    # A correction replaces its original only once it is approved and paid
+    # within the checked span; until then the original's wages still count.
+    # A draft correction of a run in the year is unfinished work and blocks
+    # the check, as it does for the statutory summary.
+    superseded, pending = set(), []
+    for run in runs:
+        original = by_id.get(run.corrects_run_id) if run.corrects_run_id is not None else None
+        if original is None or original.pay_date is None or not (
+                year_start <= original.pay_date <= period_end):
+            continue
+        if run.status != "approved":
+            pending.append(run.run_id)
+        elif run.pay_date is not None and run.pay_date <= period_end:
+            superseded.add(original.run_id)
     in_year = [run for run in runs if run.pay_date is not None
                and year_start <= run.pay_date <= period_end]
     incomplete = sorted(run.run_id for run in in_year
-                        if run.status != "approved" and run.run_id not in superseded)
-    undated = sorted(run.run_id for run in runs if run.pay_date is None)
-    if incomplete or undated:
-        raise PayrollError("Every payroll run this year must be dated and approved before wage caps "
-                           f"can be checked: {', '.join(incomplete + undated)}.")
+                        if run.status != "approved" and run.run_id not in pending)
+    blocked = sorted(set(incomplete + undated + pending))
+    if blocked:
+        raise PayrollError("Every payroll run and correction this year must be dated and approved "
+                           f"before wage caps can be checked: {', '.join(blocked)}.")
     selected = sorted((run for run in in_year if run.run_id not in superseded),
                       key=lambda run: (run.pay_date, run.run_id))
+    # Once an employee has wages recorded for a jurisdiction this year, every
+    # later and earlier run for that employee must say what it recorded there,
+    # because a missing entry silently moves the cap for every run after it.
+    employee_jurisdictions = {}
+    for run in selected:
+        employee_jurisdictions.setdefault(run.employee_id, set()).update(run.jurisdictional_wages)
+    missing = tuple(sorted(f"{run.run_id}:{jurisdiction}" for run in selected
+                           for jurisdiction in employee_jurisdictions[run.employee_id]
+                           if jurisdiction not in run.jurisdictional_wages))
     year_to_date, rows, used_rules = {}, [], {}
     for run in selected:
         for jurisdiction in sorted(run.jurisdictional_wages):
             rule = wage_rules.resolve(jurisdiction=jurisdiction, on=run.pay_date)
             used_rules[(rule.jurisdiction, rule.version)] = rule
+            if rule.excluded_earnings and not run.earnings:
+                raise PayrollError(f"Run {run.run_id} has no earnings breakdown, so the {jurisdiction} "
+                                   "wage exclusions cannot be checked.")
+            if rule.excluded_deductions and not run.deductions and run.gross != run.net:
+                raise PayrollError(f"Run {run.run_id} has no deductions breakdown, so the {jurisdiction} "
+                                   "wage exclusions cannot be checked.")
             gross = Decimal(run.gross)
             excluded = sum((Decimal(run.earnings.get(label, "0")) for label in rule.excluded_earnings),
                            Decimal("0"))
@@ -1634,7 +1667,8 @@ def reconcile_taxable_wage_bases(run_book, wage_rules, *, period_start, period_e
             "rule_source_ids": tuple(sorted(entry["rule_source_ids"])),
             "wage_source_ids": tuple(sorted(entry["wage_source_ids"]))})
             for name, entry in sorted(totals.items())}),
-        "mismatched_runs": mismatches, "reconciled": not mismatches,
+        "mismatched_runs": mismatches, "missing_jurisdiction_entries": missing,
+        "reconciled": not mismatches and not missing,
     })
 
 
@@ -3123,6 +3157,8 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
             if (not isinstance(capped, Mapping) or
                     _money(capped.get("taxable_wages"), "Capped taxable wages") != base):
                 raise PayrollError(f"Unemployment taxable wages do not match the wage cap and exclusions for {jurisdiction}.")
+            if set(capped.get("wage_source_ids", ())) != set(actual.get("source_ids", ())):
+                raise PayrollError(f"The wage cap check for {jurisdiction} was run on different payroll runs; run it again.")
             wage_base_sources = tuple(capped.get("rule_source_ids", ()))
         active_rules = [rule for rule in tax_rules.rules
                         if rule.kind == "unemployment" and

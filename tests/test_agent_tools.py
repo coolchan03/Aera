@@ -210,3 +210,28 @@ class AgentToolTests(unittest.TestCase):
                 self.assertIn("stale", result.content[0].text)
 
         asyncio.run(exercise())
+
+    def test_a_library_error_message_is_not_shown_to_the_agent(self):
+        permissions = UserPermissions("agent-user", Role.VIEWER, (self.company_id,))
+
+        def failing_provider(*_args):
+            raise ValueError("library detail /secret/path/company.aera")
+
+        server = create_aera_mcp_server(
+            company_service=self.service, company_path=self.path, permissions=permissions,
+            report_provider=failing_provider)
+
+        async def exercise():
+            async with Client(server) as client:
+                result = await client.call_tool("get_financial_report", {
+                    "report_type": "trial_balance", "period_start": "2026-01-01",
+                    "period_end": "2026-01-31", "basis": "accrual"})
+                self.assertTrue(result.is_error)
+                self.assertNotIn("/secret/path", result.content[0].text)
+                invalid = await client.call_tool("get_financial_report", {
+                    "report_type": "trial_balance", "period_start": "2026-02-01",
+                    "period_end": "2026-01-31", "basis": "accrual"})
+                self.assertTrue(invalid.is_error)
+                self.assertIn("Report period is invalid", invalid.content[0].text)
+
+        asyncio.run(exercise())

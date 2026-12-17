@@ -687,6 +687,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "Form 940/941/944 draft calculators and filing correction/coverage records exist with 2026-specific inputs. Official dated fixtures and complete federal form/correction coverage are not evidenced."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Form 941 and Form 940 drafts are checked against dated IRS fixtures (tests/fixtures/irs/form-941-2026-03.json, Instructions for Form 941 Rev. March 2026; form-940-2026.json, 2026 Instructions for Form 940), both retrieved 2026-12-17. Hand-worked 941 Q3: line 5a $54,500 x 12.4% = $6,758.00, 5c $80,000 x 2.9% = $2,320.00, 5d $10,000 x 0.9% = $90.00, line 6 $21,168, line 14 $168.00. The IRS 940 worked example gives lines 3 $68,000, 6 $47,000, 7 $21,000 and 8/12 $126.00. 941-X, 944 and other corrections remain open."
             }
           ]
         },
@@ -699,6 +704,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "Source-linked jurisdiction-period withholding and unemployment workpaper builders and effective-dated tax-rule inputs exist; authoritative jurisdiction fixtures and durable histories remain open."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Sourced annual wage caps and exclusions: TaxableWageBaseRuleBook persists effective-dated caps with excluded earnings and deductions, and reconcile_taxable_wage_bases recomputes each employee's year-to-date capped wages per jurisdiction. It uses only approved corrections dated inside the span, blocks on draft corrections, reports runs that leave out a jurisdiction, and refuses an exclusion with no breakdown. The unemployment report ties each base to that check and to the same payroll sources. Hand-worked FUTA fixture: Q1 $7,500 x 0.6% = $45.00, with March capped at $700 after $6,300 year to date. 9 tests. Experience rates and official state return lines remain open."
             }
           ]
         },
@@ -735,6 +745,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "SalesTaxBook.location_sales_report aggregates total/taxable/exempt sales, seller-estimated tax and marketplace-assessed tax by assigned location; it reconciles fully assigned totals to filing_summary, retains source/activity drill-through, and flags missing activity locations. Filing package includes the location report. 74 sales-tax/company/posting-route tests passed; implementation commit 4975b45. Durable persistence, native ledger tie-out and official jurisdiction/return coverage remain open."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Filing review workflow: a package must be prepared and then approved by a different person (names compared case-insensitively) before a submission receipt is accepted. Reviews persist durably (snapshot schema 3, v2 snapshots still open), dates must run in order and cannot fall after the submission, a rejection needs a note and can go back for review, and any change to the package makes a new digest that needs a new review. Hand-worked fixture: $100 + $40 at 8.25% = $11.55; a late $10 sale makes $12.38. 4 tests. Official jurisdiction return coverage remains open."
             }
           ]
         }

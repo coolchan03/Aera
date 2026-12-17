@@ -1479,10 +1479,14 @@ class SalesTaxBook:
         if action == "submitted":
             if amount is not None:
                 raise TaxRuleError("Submission receipts do not accept a payment amount.")
-            if self.filing_review_status(package)["status"] != "approved":
-                raise TaxRuleError("A reviewer must approve this exact filing package before it is submitted.")
             prior_submission = next((item for item in self._filing_receipts.get(package["sha256"], ())
                                      if item["action"] == "submitted"), None)
+            if prior is None and prior_submission is None:
+                review = self.filing_review_status(package)
+                if review["status"] != "approved":
+                    raise TaxRuleError("A reviewer must approve this exact filing package before it is submitted.")
+                if date.fromisoformat(review["history"][-1]["occurred_on"]) > occurred_on:
+                    raise TaxRuleError("A filing package cannot be submitted before the date it was approved.")
             if prior_submission is not None and prior_submission["receipt_id"] != receipt_key:
                 raise TaxRuleError("This filing package already has a submission receipt.")
             record["status"] = "submitted"
@@ -1539,17 +1543,22 @@ class SalesTaxBook:
 
     @staticmethod
     def _check_review_sequence(history, event):
-        actions = [item["action"] for item in history]
+        last = history[-1] if history else None
+        if last is not None and (event["jurisdiction"], event["period"]) != (
+                last["jurisdiction"], last["period"]):
+            raise TaxRuleError("Filing review does not match the prepared package.")
+        if last is not None and date.fromisoformat(event["occurred_on"]) < date.fromisoformat(last["occurred_on"]):
+            raise TaxRuleError("A filing review step cannot be dated before the step it follows.")
         if event["action"] == "prepared":
-            if actions:
+            # A rejected package may be sent back for review once the preparer
+            # has rechecked it; an approved or waiting package may not.
+            if last is not None and last["action"] != "rejected":
                 raise TaxRuleError("This filing package was already sent for review.")
             return
-        if actions != ["prepared"]:
-            raise TaxRuleError("A filing package needs one preparation and one review decision.")
-        if event["actor"] == history[0]["actor"]:
+        if last is None or last["action"] != "prepared":
+            raise TaxRuleError("A filing package must be prepared before it is reviewed.")
+        if event["actor"].casefold() == last["actor"].casefold():
             raise TaxRuleError("The person who prepared a filing package cannot also review it.")
-        if (event["jurisdiction"], event["period"]) != (history[0]["jurisdiction"], history[0]["period"]):
-            raise TaxRuleError("Filing review does not match the prepared package.")
 
     def _current_package(self, package):
         if not isinstance(package, MappingProxyType) or set(package) != {
@@ -1599,8 +1608,11 @@ class SalesTaxBook:
         """Where one package stands: not prepared, awaiting review, approved or rejected."""
         current = self._current_package(package)
         history = self._filing_reviews.get(current["sha256"], ())
-        status = {0: "not_prepared", 1: "awaiting_review"}.get(len(history))
-        if status is None:
+        if not history:
+            status = "not_prepared"
+        elif history[-1]["action"] == "prepared":
+            status = "awaiting_review"
+        else:
             status = history[-1]["action"]
         return MappingProxyType({"status": status, "package_sha256": current["sha256"],
                                  "history": tuple(history)})

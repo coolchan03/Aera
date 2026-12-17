@@ -136,6 +136,83 @@ class WageBaseTests(unittest.TestCase):
             reconcile_taxable_wage_bases(self.run_book(), wage_rules(),
                                          period_start=date(2025, 12, 1), period_end=date(2026, 1, 31))
 
+    @staticmethod
+    def single(book, run_id, paid, gross, futa_wages, *, corrects=None, approve=True,
+               deductions="given"):
+        federal = format(float(gross) * 0.1, ".2f")
+        net = format(float(gross) - float(federal), ".2f")
+        values = dict(pay_date=paid, earnings={"regular": gross},
+                      deductions={"federal": federal} if deductions == "given" else None,
+                      employer_liabilities={},
+                      jurisdictional_wages={} if futa_wages is None else {
+                          FUTA: {"taxable_wages": futa_wages, "source_ids": (f"wages-{run_id}",)}})
+        if corrects:
+            run = book.correct(corrects, run_id, gross, net, "rules-2026", **values)
+        else:
+            run = book.record(run_id, "emp-a", gross, net, "rules-2026",
+                              source_id=f"payroll-{run_id}", **values)
+        if approve:
+            book.approve(run.run_id, "approver")
+        return run
+
+    def test_a_correction_counts_only_once_approved_and_paid_inside_the_span(self):
+        book = PayrollRunBook()
+        self.single(book, "a-jan", date(2026, 1, 15), "5000.00", "5000.00")
+        self.single(book, "a-jan-fix", date(2026, 7, 15), "5500.00", "5500.00",
+                    corrects="a-jan", approve=False)
+        # A draft correction of a January run is unfinished, so no quarter can be checked.
+        with self.assertRaisesRegex(PayrollError, "a-jan-fix"):
+            reconcile_taxable_wage_bases(book, wage_rules(), period_start=date(2026, 1, 1),
+                                         period_end=date(2026, 3, 31))
+        book.approve("a-jan-fix", "approver")
+        # The correction is paid July 15, so the first quarter still holds January's 5,000.
+        first = reconcile_taxable_wage_bases(book, wage_rules(), period_start=date(2026, 1, 1),
+                                             period_end=date(2026, 3, 31))
+        self.assertEqual(first["jurisdictions"][FUTA]["taxable_wages"], "5000.00")
+        # By the third quarter the 5,500 correction replaces it, and 5,500 is under the 7,000 cap.
+        third = reconcile_taxable_wage_bases(book, wage_rules(), period_start=date(2026, 7, 1),
+                                             period_end=date(2026, 9, 30))
+        self.assertTrue(third["reconciled"])
+        self.assertEqual([row["run_id"] for row in third["runs"]], ["a-jan-fix"])
+        self.assertEqual(third["jurisdictions"][FUTA]["taxable_wages"], "5500.00")
+
+    def test_a_run_that_leaves_out_a_jurisdiction_is_reported(self):
+        book = PayrollRunBook()
+        # January's 5,000 has no federal unemployment entry. February records 2,000,
+        # which would be right only if January had been counted (7,000 - 5,000).
+        self.single(book, "a-jan", date(2026, 1, 15), "5000.00", None)
+        self.single(book, "a-feb", date(2026, 2, 13), "5000.00", "2000.00")
+        result = reconcile_taxable_wage_bases(book, wage_rules(), period_start=date(2026, 1, 1),
+                                              period_end=date(2026, 3, 31))
+        self.assertFalse(result["reconciled"])
+        self.assertEqual(result["missing_jurisdiction_entries"], ("a-jan:" + FUTA,))
+
+    def test_an_exclusion_cannot_be_checked_without_a_breakdown(self):
+        book = PayrollRunBook()
+        # Gross 3,000 and net 2,700 leave 300 of deductions with no breakdown, so the
+        # cafeteria-plan exclusion cannot be known and must not be taken as zero.
+        self.single(book, "a-jan", date(2026, 1, 15), "3000.00", "3000.00", deductions=None)
+        with self.assertRaisesRegex(PayrollError, "no deductions breakdown"):
+            reconcile_taxable_wage_bases(book, wage_rules(), period_start=date(2026, 1, 1),
+                                         period_end=date(2026, 3, 31))
+
+    def test_a_cap_check_from_other_runs_is_refused_by_the_report(self):
+        book = self.run_book()
+        rates = PayrollTaxRuleBook()
+        rates.register(kind="unemployment", jurisdiction=FUTA, version="2026",
+                       rate_percent="0.6", effective_on=date(2026, 1, 1), source_id="rate")
+        summary = book.statutory_summary(date(2026, 1, 1), date(2026, 3, 31))
+        caps = dict(reconcile_taxable_wage_bases(book, wage_rules(), period_start=date(2026, 1, 1),
+                                                 period_end=date(2026, 3, 31)))
+        futa = dict(caps["jurisdictions"][FUTA])
+        futa["wage_source_ids"] = ("wages-from-another-book",)
+        caps["jurisdictions"] = {FUTA: futa}
+        with self.assertRaisesRegex(PayrollError, "different payroll runs"):
+            prepare_unemployment_period_report(
+                summary, rates, wage_base_reconciliation=caps, jurisdictions=({
+                    "jurisdiction": FUTA, "liability_label": "futa", "taxable_wages": "7500.00",
+                    "source_ids": ("wages-a-jan",)},))
+
     def test_rules_reopen_from_disk_and_reject_duplicates_and_bad_caps(self):
         with tempfile.TemporaryDirectory() as folder:
             store = SQLitePayrollRuleStore(folder + "/rules.sqlite")

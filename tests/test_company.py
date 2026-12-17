@@ -1796,8 +1796,8 @@ class CompanyWorkflowTests(unittest.TestCase):
         result = tax.calculate("TX", "100.00", date(2026, 11, 15))
         tax.record_activity("sale-1", "2026-11", result, "invoice-1")
         package = tax.filing_package("TX", "2026-11")
-        tax.prepare_filing_for_review(package, review_id="prep-" + package["sha256"][:8], preparer="preparer", occurred_on=date(2026, 12, 31))
-        tax.review_filing_package(package, review_id="review-" + package["sha256"][:8], reviewer="reviewer", decision="approved", occurred_on=date(2026, 12, 31))
+        tax.prepare_filing_for_review(package, review_id="prep-" + package["sha256"][:8], preparer="preparer", occurred_on=date(2026, 12, 1))
+        tax.review_filing_package(package, review_id="review-" + package["sha256"][:8], reviewer="reviewer", decision="approved", occurred_on=date(2026, 12, 1))
         tax.record_filing_receipt(package, action="submitted", receipt_id="submission-1",
                                   actor="tax-user", occurred_on=date(2026, 12, 1),
                                   approved=True, external_reference="state-confirmation")

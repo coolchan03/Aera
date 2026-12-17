@@ -22,7 +22,7 @@ class FilingReviewTests(unittest.TestCase):
         package = book.filing_package("TX", "2026-12")
         self.assertEqual(json.loads(package["content"])["summary"]["total_tax_due"], "11.55")
         self.assertEqual(book.filing_review_status(package)["status"], "not_prepared")
-        with self.assertRaisesRegex(TaxRuleError, "one preparation"):
+        with self.assertRaisesRegex(TaxRuleError, "must be prepared before"):
             book.review_filing_package(package, review_id="r0", reviewer="rita",
                                        decision="approved", occurred_on=date(2027, 1, 4))
         book.prepare_filing_for_review(package, review_id="p1", preparer="pat",
@@ -31,6 +31,12 @@ class FilingReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(TaxRuleError, "cannot also review"):
             book.review_filing_package(package, review_id="r1", reviewer="pat",
                                        decision="approved", occurred_on=date(2027, 1, 4))
+        with self.assertRaisesRegex(TaxRuleError, "cannot also review"):
+            book.review_filing_package(package, review_id="r1", reviewer=" PAT ",
+                                       decision="approved", occurred_on=date(2027, 1, 4))
+        with self.assertRaisesRegex(TaxRuleError, "dated before"):
+            book.review_filing_package(package, review_id="r1", reviewer="rita",
+                                       decision="approved", occurred_on=date(2027, 1, 2))
         with self.assertRaisesRegex(TaxRuleError, "reviewer must approve"):
             book.record_filing_receipt(package, action="submitted", receipt_id="s1", actor="pat",
                                        occurred_on=date(2027, 1, 5), approved=True)
@@ -42,11 +48,18 @@ class FilingReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(TaxRuleError, "changed details"):
             book.review_filing_package(package, review_id="r1", reviewer="rita",
                                        decision="approved", occurred_on=date(2027, 1, 5))
-        with self.assertRaisesRegex(TaxRuleError, "one preparation and one review"):
+        with self.assertRaisesRegex(TaxRuleError, "must be prepared before"):
             book.review_filing_package(package, review_id="r2", reviewer="sam",
                                        decision="rejected", occurred_on=date(2027, 1, 5), note="late")
+        with self.assertRaisesRegex(TaxRuleError, "before the date it was approved"):
+            book.record_filing_receipt(package, action="submitted", receipt_id="s1", actor="pat",
+                                       occurred_on=date(2027, 1, 3), approved=True)
         submitted = book.record_filing_receipt(package, action="submitted", receipt_id="s1",
                                                actor="pat", occurred_on=date(2027, 1, 5), approved=True)
+        # Replaying the same receipt returns it without a second review check.
+        self.assertEqual(dict(book.record_filing_receipt(package, action="submitted", receipt_id="s1",
+                                                         actor="pat", occurred_on=date(2027, 1, 5),
+                                                         approved=True)), dict(submitted))
         paid = book.record_filing_receipt(package, action="payment", receipt_id="pay1", actor="pat",
                                           occurred_on=date(2027, 1, 6), approved=True, amount="11.55")
         self.assertEqual((submitted["status"], paid["status"]), ("submitted", "paid"))
@@ -74,6 +87,19 @@ class FilingReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(TaxRuleError, "reviewer must approve"):
             book.record_filing_receipt(changed, action="submitted", receipt_id="s2", actor="pat",
                                        occurred_on=date(2027, 1, 8), approved=True)
+        # A rejected package can go back for review after a recheck and then be approved.
+        book.prepare_filing_for_review(changed, review_id="p3", preparer="pat", occurred_on=date(2027, 1, 8),
+                                       note="Invoice 3 shipped December 30, so it stays in December.")
+        self.assertEqual(book.filing_review_status(changed)["status"], "awaiting_review")
+        with self.assertRaisesRegex(TaxRuleError, "already sent"):
+            book.prepare_filing_for_review(changed, review_id="p4", preparer="pat", occurred_on=date(2027, 1, 8))
+        book.review_filing_package(changed, review_id="r3", reviewer="rita", decision="approved",
+                                   occurred_on=date(2027, 1, 9))
+        self.assertEqual([event["action"] for event in book.filing_review_status(changed)["history"]],
+                         ["prepared", "rejected", "prepared", "approved"])
+        self.assertEqual(book.record_filing_receipt(changed, action="submitted", receipt_id="s2", actor="pat",
+                                                    occurred_on=date(2027, 1, 9), approved=True)["status"],
+                         "submitted")
 
     def test_reviews_survive_reopen_and_failed_writes_leave_no_trace(self):
         with tempfile.TemporaryDirectory() as folder:
