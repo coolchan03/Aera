@@ -27,3 +27,14 @@ Each is a placeholder. The services they need exist in the core modules (`report
 ## Platform
 Paths use `pathlib`. The shell is built from standard Qt widgets. Tests run offscreen
 (`QT_QPA_PLATFORM=offscreen`), so no display is needed.
+
+## Round 2 status (ui-round2)
+- Connected: postings are written to the company file's postings group and read back
+  (`aera.postings`); the Dashboard page reads them through `services.read_dashboard` and the
+  report functions (`dashboard.py`). Shows "No data yet" with no postings.
+- Simulated: the demo company uses the test-double `DemoEngine` (labelled DEMO). Its account
+  types are fixed in `aera.ui.demo.DEMO_ACCOUNT_TYPES`.
+- Not connected: dashboard tasks (collections, reconciliation state) and cards.
+- Not started: chart of accounts screen, transaction register and journal entry screen.
+  Account create/edit has no engine operation, so it must be refused when built.
+- Patterns: `docs/architecture/ui-patterns.md`, cross-referencing `slowbooks-ui-review.md`.
