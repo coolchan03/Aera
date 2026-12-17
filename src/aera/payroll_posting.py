@@ -12,7 +12,9 @@ import uuid
 
 from aera.engine import NativeRuntimeUnavailable
 from aera.models import PostingCommand, SplitInput
-from aera.payroll_v1 import PayrollV1Error, journal_for_run
+from aera.payroll_run_store import load_pay_runs, save_pay_run
+from aera.payroll_v1 import PayrollV1Error, approve_run, journal_for_run
+from aera.storage import CompanyStore
 
 PENDING = "pending native"
 POSTED = "posted native"
@@ -39,10 +41,45 @@ def post_pay_run(service, path, run, accounts, *, company_id, expected_generatio
     if run.status != "approved":
         raise PayrollV1Error(f"only an approved run can be posted; this run is {run.status}")
     command = pay_run_command(run, accounts, company_id)
+    if service is None:
+        return replace(run, journal_status=PENDING, native_transaction_id="")
     try:
         receipt = service.post(path, command, expected_generation=expected_generation, actor=actor,
                                approved=approved)
     except NativeRuntimeUnavailable:
         return replace(run, journal_status=PENDING, native_transaction_id="")
+    if not receipt.native_transaction_id:
+        raise PayrollV1Error("native post returned no transaction id; the run is not marked posted")
     return replace(run, journal_status=POSTED, native_transaction_id=receipt.native_transaction_id)
+
+
+def saved_run(store, run_id):
+    for run in load_pay_runs(store):
+        if run.run_id == run_id:
+            return run
+    raise PayrollV1Error(f"no saved pay run {run_id!r}")
+
+
+def post_saved_pay_run(service, path, run_id, accounts, *, expected_generation, actor, approved=False):
+    """Post a saved approved run and save its journal status. A run already marked posted with a
+    transaction id is returned unchanged without a native call. A retry of a run whose earlier post
+    was recorded natively returns that receipt (CompanyService.post is keyed by the run's command ID),
+    so one run never yields two transactions. Refusals raise before anything is saved."""
+    store = CompanyStore(path)
+    run = saved_run(store, run_id)
+    if run.journal_status == POSTED and run.native_transaction_id:
+        return run
+    company_id = store.read().metadata["company_id"]
+    updated = post_pay_run(service, path, run, accounts, company_id=company_id,
+                           expected_generation=expected_generation, actor=actor, approved=approved)
+    if updated != run:
+        save_pay_run(store, updated)
+    return updated
+
+
+def approve_saved_pay_run(store, run_id, approver):
+    run = saved_run(store, run_id)
+    approved = approve_run(run, approver)
+    save_pay_run(store, approved)
+    return approved
 

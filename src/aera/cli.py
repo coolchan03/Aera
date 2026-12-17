@@ -12,6 +12,7 @@ import sys
 from .backup import backup_company, restore_backup
 from .company import CompanyService, command_from_dict, company_path, list_companies
 from .engine import GnuCashEngine, NativeEngineError, NativeRuntimeUnavailable
+from .payroll_posting import POSTED, post_saved_pay_run
 from .storage import CompanyStore
 from .templates import TEMPLATES
 from .validation import ValidationError
@@ -84,6 +85,13 @@ def parser():
     close.add_argument("--expected-generation", type=int, required=True)
     close.add_argument("--actor", required=True)
     close.add_argument("--approve", action="store_true")
+    pay_post = actions.add_parser("post-pay-run", help="Post an approved saved pay run to the ledger (journal).")
+    pay_post.add_argument("path")
+    pay_post.add_argument("run_id")
+    pay_post.add_argument("accounts_json", help="JSON object mapping journal keys to native account IDs.")
+    pay_post.add_argument("--expected-generation", type=int, required=True)
+    pay_post.add_argument("--actor", required=True)
+    pay_post.add_argument("--approve", action="store_true")
     return command
 
 def main(argv=None):
@@ -140,6 +148,21 @@ def main(argv=None):
                 date.fromisoformat(args.closed_through), actor=args.actor,
                 expected_generation=args.expected_generation)
             result = {"generation": generation, "closed_through": args.closed_through}
+        elif args.action == "post-pay-run":
+            accounts = _json_file(args.accounts_json)
+            if not isinstance(accounts, dict) or not all(
+                    isinstance(k, str) and isinstance(v, str) for k, v in accounts.items()):
+                raise ValueError("Accounts JSON must map journal keys to account ID strings.")
+            engine = _engine(args)
+            run = post_saved_pay_run(
+                CompanyService(engine), company_path(args.path), args.run_id, accounts,
+                expected_generation=args.expected_generation, actor=args.actor, approved=args.approve)
+            result = {"run_id": run.run_id, "journal_status": run.journal_status,
+                      "native_transaction_id": run.native_transaction_id}
+            if run.journal_status != POSTED:
+                _print({"error": "native_runtime_unavailable", "message": "Not posted; the run stays pending native.",
+                        **result}, sys.stderr)
+                return 3
         else:
             raise ValueError("Unsupported command.")
         _print(result)

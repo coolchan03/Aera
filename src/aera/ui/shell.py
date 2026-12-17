@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QGroupBox, QHBoxLayout, QIn
 from aera import account_view
 from aera.ui import recovery, register, services
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
+from aera.ui.payroll_page import PayrollPage
 from aera.ui.reports_page import ReportsPage
 from aera.ui.settings_page import SettingsPage
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings, with_recent_company
@@ -27,7 +28,7 @@ NAV = (
     ("Transactions", "transactions", "register and journal entry screens over the posting boundary"),
     ("Banking", "banking", "bank account view, feed categorise/match/reconcile screens"),
     ("Reports", "reports", "P&L, balance sheet, general ledger, trial balance and cash flow screens"),
-    ("Payroll", "payroll", "payroll screens; the payroll engine exists but is not wired to the UI"),
+    ("Payroll", "payroll", "pay-run creation, correction and reversal screens"),
     ("Company", "company", "company details"),
 )
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
@@ -300,6 +301,9 @@ class MainWindow(QMainWindow):
             return
         elif key == "reports":
             page = ReportsPage(self)
+            self.pages[key] = page
+        elif key == "payroll":
+            page = PayrollPage(self)
             self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)

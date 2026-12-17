@@ -76,6 +76,43 @@ def read_accounts(workspace):
     return {"types": {}, "names": {}, "postings": postings}
 
 
+def pay_runs(workspace):
+    """Saved pay runs of the open company, in saved order. Empty when no company is open."""
+    if workspace is None:
+        return ()
+    from aera.payroll_run_store import load_pay_runs
+    return load_pay_runs(CompanyStore(workspace.path))
+
+
+def payroll_accounts(workspace):
+    """Native account IDs for the payroll journal. No company stores these yet, so this is empty and
+    posting is refused with the list of missing journal accounts; no account is assumed."""
+    return {}
+
+
+def approve_pay_run(workspace, run_id, approver):
+    """Approve a saved draft pay run. Raises PayrollV1Error for a refusal; nothing changes then."""
+    from aera.payroll_posting import approve_saved_pay_run
+    from aera.payroll_v1 import PayrollV1Error
+    if workspace is None:
+        raise PayrollV1Error("no company is open")
+    return approve_saved_pay_run(CompanyStore(workspace.path), run_id, approver)
+
+
+def post_pay_run_to_ledger(workspace, run_id, actor, accounts=None):
+    """Post an approved saved pay run through the company's posting boundary. Returns the run with its
+    journal status: "posted native" with a transaction id, or "pending native" when no native runtime
+    is available. Refusals and native failures raise and leave the saved run unchanged."""
+    from aera.payroll_posting import post_saved_pay_run
+    from aera.payroll_v1 import PayrollV1Error
+    if workspace is None:
+        raise PayrollV1Error("no company is open")
+    expected = CompanyStore(workspace.path).read().generation
+    return post_saved_pay_run(workspace.service, workspace.path, run_id,
+                              payroll_accounts(workspace) if accounts is None else accounts,
+                              expected_generation=expected, actor=actor, approved=True)
+
+
 def existing_recent(paths):
     """Recent company paths whose files still exist, in the saved order."""
     return [p for p in paths if Path(p).is_file()]
