@@ -147,3 +147,84 @@ def parse_qif(data: bytes):
         result.append(QifRecord(posted, amount, payee, memo,
                                 sha256(canonical.encode("utf-8")).hexdigest()))
     return result
+
+
+@dataclass(frozen=True)
+class IifSplit:
+    account: str
+    amount: str
+    memo: str
+
+
+@dataclass(frozen=True)
+class IifTransaction:
+    posted: str
+    account: str
+    amount: str
+    payee: str
+    splits: tuple
+    content_hash: str
+
+
+def parse_iif(data: bytes):
+    """Parse QuickBooks IIF transactions: TRNS with SPL children, ended by ENDTRNS.
+    Only TRNS/SPL/ENDTRNS records with their !header lines are supported."""
+    try:
+        text = data.decode("cp1252", errors="strict")
+    except UnicodeDecodeError as error:
+        raise ImportFormatError(f"undecodable IIF: {error}") from error
+    trns_header = spl_header = None
+    results, parent, splits = [], None, []
+    for number, raw in enumerate(text.splitlines(), start=1):
+        fields = raw.split("\t")
+        kind = fields[0]
+        if kind == "!TRNS":
+            trns_header = fields
+        elif kind == "!SPL":
+            spl_header = fields
+        elif kind == "!ENDTRNS":
+            continue
+        elif kind == "TRNS":
+            if trns_header is None:
+                raise ImportFormatError("TRNS before !TRNS header")
+            parent = dict(zip(trns_header[1:], fields[1:]))
+            splits = []
+        elif kind == "SPL":
+            if spl_header is None or parent is None:
+                raise ImportFormatError(f"line {number}: SPL without header or parent")
+            s = dict(zip(spl_header[1:], fields[1:]))
+            splits.append(IifSplit(s["ACCNT"], s["AMOUNT"], s.get("MEMO", "")))
+        elif kind == "ENDTRNS":
+            if parent is None:
+                raise ImportFormatError(f"line {number}: ENDTRNS without TRNS")
+            m, d, y = parent["DATE"].split("/")
+            posted = f"{int(y):04d}-{int(m):02d}-{int(d):02d}"
+            canonical = "\x1f".join((posted, parent["ACCNT"], parent["AMOUNT"], parent.get("NAME", "")))
+            results.append(IifTransaction(posted, parent["ACCNT"], parent["AMOUNT"],
+                                          parent.get("NAME", ""), tuple(splits),
+                                          sha256(canonical.encode("utf-8")).hexdigest()))
+            parent, splits = None, []
+    return results
+
+
+@dataclass(frozen=True)
+class Classified:
+    row: object
+    status: str  # "new", "duplicate" (matches existing), or "conflict" (repeats earlier row in this file)
+
+
+def classify_against_existing(rows, known_hashes):
+    """Mark rows as new, duplicate of an already-posted/imported record, or an in-file repeat (conflict).
+    Identical content is never silently posted twice."""
+    seen = set()
+    result = []
+    for row in rows:
+        if row.content_hash in known_hashes:
+            status = "duplicate"
+        elif row.content_hash in seen:
+            status = "conflict"
+        else:
+            status = "new"
+        seen.add(row.content_hash)
+        result.append(Classified(row, status))
+    return result
