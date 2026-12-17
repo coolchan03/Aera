@@ -33,8 +33,13 @@ class DraftTaxTableTests(unittest.TestCase):
         self.assertEqual(annual_percentage_tax(Decimal("50000"), "single"), Decimal("4852.00"))
         self.assertEqual(annual_percentage_tax(Decimal("50000"), "married"), Decimal("3188.00"))
         self.assertEqual(annual_percentage_tax(Decimal("-5"), "single"), Decimal("0.00"))
+        self.assertEqual(annual_percentage_tax(Decimal("43400"), "head_of_household"), Decimal("2988.00"))
+        self.assertEqual(annual_percentage_tax(Decimal("52000"), "single", "checkbox"), Decimal("7025.00"))
+        self.assertEqual(annual_percentage_tax(Decimal("52000"), "head_of_household", "checkbox"), Decimal("5234.00"))
         with self.assertRaises(TaxRulesError):
-            annual_percentage_tax(Decimal("1"), "head_of_household")
+            annual_percentage_tax(Decimal("1"), "widowed")
+        with self.assertRaises(TaxRulesError):
+            annual_percentage_tax(Decimal("1"), "single", "bogus")
 
     def test_unknown_year_is_rejected(self):
         with self.assertRaises(TaxRulesError):

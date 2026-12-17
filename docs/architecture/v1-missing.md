@@ -5,7 +5,6 @@ These are deliberately left open. Each one blocks only the feature named; nothin
 ## Payroll and tax values (no primary source read in full)
 - State withholding rates and wage bases for all 51 jurisdictions.
 - State unemployment rates and wage bases for all 51 jurisdictions.
-- Head of Household federal withholding table (Pub 15-T 2026).
 - Social Security wage base 2026: $184,500 comes from the IRS Publication 15 full read; not yet confirmed against SSA (SSA returns HTTP 403).
 - No-income-tax states, confirmation needed from each state's own page:
   - Texas: confirmed from the full Field Guide text (old publication; re-check).

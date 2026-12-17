@@ -17,7 +17,7 @@ from aera.tax_rules import STANDARD_WITHHOLDING_2026, annual_percentage_tax, get
 
 CENT = Decimal("0.01")
 NO_WAGE_INCOME_TAX_STATES = ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY")
-FILING_STATUSES = ("single", "married")
+FILING_STATUSES = ("single", "married", "head_of_household")  # married means Married Filing Jointly
 JOURNAL_KEYS = ("wages", "employer_tax", "withholding", "fica", "futa", "deductions", "net_pay")
 
 
@@ -106,7 +106,8 @@ def _income_tax(e, fica_wages, year):
     periods = Decimal(e.pay_periods)
     annual = fica_wages * periods
     adjusted = max(Decimal("0"), annual + e.w4.step4a - (e.w4.step4b + standard))
-    tentative_per_period = annual_percentage_tax(adjusted, e.filing_status) / periods
+    schedule = "checkbox" if e.w4.step2_box else "standard"
+    tentative_per_period = annual_percentage_tax(adjusted, e.filing_status, schedule) / periods
     credit = e.w4.step3 / periods
     per_period = max(Decimal("0"), tentative_per_period - credit)
     return _q(per_period + e.w4.step4c)

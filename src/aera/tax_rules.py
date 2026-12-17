@@ -68,6 +68,11 @@ SOURCES = {
         "read_on": "2026-12-17",
         "note": "Read in full (pdftotext, 2 pages, Schedule A (Form 940) 2026 and its instructions, Cat. No. 16997C): 'The credit reduction rate for California is 0.015 (1.5%).' Also: California is the only 2026 credit reduction state (Form 940 instructions)",
     },
+    "irs_p15t_2026_annual_tables_full": {
+        "url": "https://www.irs.gov/pub/irs-prior/p15t--2026.pdf",
+        "read_on": "2026-12-17",
+        "note": "Read in full (pdftotext -layout, Pub 15-T 2026, Annual Percentage Method tables, both STANDARD and Form W-4 Step 2 checkbox schedules, for Married Filing Jointly, Single or Married Filing Separately, and Head of Household). Head of Household rows added from this read",
+    },
     "irs_p15t_2027_listing": {
         "url": "https://www.irs.gov/pub/irs-prior/p15t--2027.pdf",
         "read_on": "2026-12-17",
@@ -76,7 +81,8 @@ SOURCES = {
 }
 
 # Pub 15-T 2026 Worksheet 1A standard withholding amounts (Step 2 box not checked).
-STANDARD_WITHHOLDING_2026 = {"married": Decimal("12900"), "single": Decimal("8600")}
+STANDARD_WITHHOLDING_2026 = {"married": Decimal("12900"), "single": Decimal("8600"),
+                             "head_of_household": Decimal("8600")}
 
 # 2026 annual payroll period percentage-method brackets (Pub 15-T 2026). Columns: lower bound,
 # tentative tax at lower bound, rate, excess-over. Adjusted annual wage must be computed by the caller.
@@ -104,16 +110,72 @@ PERCENTAGE_ANNUAL_2026 = {
 }
 
 
-def annual_percentage_tax(adjusted_annual_wage, filing_status):
+# Head of Household, STANDARD schedule (Pub 15-T 2026, annual percentage method, left block).
+_HOH_STANDARD = (
+    (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+    (Decimal("15550"), Decimal("0.00"), Decimal("0.10"), Decimal("15550")),
+    (Decimal("33250"), Decimal("1770.00"), Decimal("0.12"), Decimal("33250")),
+    (Decimal("83000"), Decimal("7740.00"), Decimal("0.22"), Decimal("83000")),
+    (Decimal("121250"), Decimal("16155.00"), Decimal("0.24"), Decimal("121250")),
+    (Decimal("217300"), Decimal("39207.00"), Decimal("0.32"), Decimal("217300")),
+    (Decimal("271750"), Decimal("56631.00"), Decimal("0.35"), Decimal("271750")),
+    (Decimal("656150"), Decimal("191171.00"), Decimal("0.37"), Decimal("656150")),
+)
+PERCENTAGE_ANNUAL_2026["head_of_household"] = _HOH_STANDARD
+
+# Form W-4 Step 2 checkbox schedules (Pub 15-T 2026, annual, right-hand block), used when the Step 2
+# box is checked. Married Filing Jointly, Single or Married Filing Separately, and Head of Household.
+CHECKBOX_ANNUAL_2026 = {
+    "married": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("16100"), Decimal("0.00"), Decimal("0.10"), Decimal("16100")),
+        (Decimal("28500"), Decimal("1240.00"), Decimal("0.12"), Decimal("28500")),
+        (Decimal("66500"), Decimal("5800.00"), Decimal("0.22"), Decimal("66500")),
+        (Decimal("121800"), Decimal("17966.00"), Decimal("0.24"), Decimal("121800")),
+        (Decimal("217875"), Decimal("41024.00"), Decimal("0.32"), Decimal("217875")),
+        (Decimal("272325"), Decimal("58448.00"), Decimal("0.35"), Decimal("272325")),
+        (Decimal("400450"), Decimal("103291.75"), Decimal("0.37"), Decimal("400450")),
+    ),
+    "single": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("8050"), Decimal("0.00"), Decimal("0.10"), Decimal("8050")),
+        (Decimal("14250"), Decimal("620.00"), Decimal("0.12"), Decimal("14250")),
+        (Decimal("33250"), Decimal("2900.00"), Decimal("0.22"), Decimal("33250")),
+        (Decimal("60900"), Decimal("8983.00"), Decimal("0.24"), Decimal("60900")),
+        (Decimal("108938"), Decimal("20512.00"), Decimal("0.32"), Decimal("108938")),
+        (Decimal("136163"), Decimal("29224.00"), Decimal("0.35"), Decimal("136163")),
+        (Decimal("328350"), Decimal("96489.63"), Decimal("0.37"), Decimal("328350")),
+    ),
+    "head_of_household": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("12075"), Decimal("0.00"), Decimal("0.10"), Decimal("12075")),
+        (Decimal("20925"), Decimal("885.00"), Decimal("0.12"), Decimal("20925")),
+        (Decimal("45800"), Decimal("3870.00"), Decimal("0.22"), Decimal("45800")),
+        (Decimal("64925"), Decimal("8077.50"), Decimal("0.24"), Decimal("64925")),
+        (Decimal("112950"), Decimal("19603.50"), Decimal("0.32"), Decimal("112950")),
+        (Decimal("140175"), Decimal("28315.50"), Decimal("0.35"), Decimal("140175")),
+        (Decimal("332375"), Decimal("95585.50"), Decimal("0.37"), Decimal("332375")),
+    ),
+}
+
+
+def annual_percentage_tax(adjusted_annual_wage, filing_status, schedule="standard"):
     """Tentative annual income-tax withholding from the 2026 percentage-method bracket rows.
+    schedule "standard" is used when the Form W-4 Step 2 box is not checked; "checkbox" when it is.
     The caller supplies the adjusted annual wage; the Form W-4 adjustments are not built here."""
-    if filing_status not in PERCENTAGE_ANNUAL_2026:
-        raise TaxRulesError(f"filing status must be one of {sorted(PERCENTAGE_ANNUAL_2026)}")
+    if schedule == "standard":
+        table = PERCENTAGE_ANNUAL_2026
+    elif schedule == "checkbox":
+        table = CHECKBOX_ANNUAL_2026
+    else:
+        raise TaxRulesError("schedule must be 'standard' or 'checkbox'")
+    if filing_status not in table:
+        raise TaxRulesError(f"filing status must be one of {sorted(table)}")
     if not isinstance(adjusted_annual_wage, Decimal) or not adjusted_annual_wage.is_finite():
         raise TaxRulesError("adjusted_annual_wage must be a finite Decimal")
     if adjusted_annual_wage < 0:
         return Decimal("0.00")
-    rows = PERCENTAGE_ANNUAL_2026[filing_status]
+    rows = table[filing_status]
     chosen = rows[0]
     for row in rows:
         if adjusted_annual_wage >= row[0]:
