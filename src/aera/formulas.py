@@ -1,0 +1,50 @@
+"""Safe report formulas: arithmetic over named rows with exact Decimal values.
+Only numbers, row names, + - * / and parentheses are allowed; everything else is rejected."""
+import ast
+from decimal import Decimal, DivisionByZero, InvalidOperation
+
+
+class FormulaError(ValueError):
+    pass
+
+
+def evaluate(formula, rows):
+    try:
+        tree = ast.parse(formula, mode="eval")
+    except SyntaxError as error:
+        raise FormulaError(f"syntax error: {error.msg}") from None
+    # Re-read numeric literals from source text so 0.1 stays exact, not a binary float.
+
+    def number_text(node):
+        segment = ast.get_source_segment(formula, node)
+        return segment if segment is not None else repr(node.value)
+
+    def walk(node):
+        if isinstance(node, ast.Expression):
+            return walk(node.body)
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, bool) or not isinstance(node.value, (int, float)):
+                raise FormulaError("only numeric literals are allowed")
+            return Decimal(number_text(node))
+        if isinstance(node, ast.Name):
+            if node.id not in rows:
+                raise FormulaError(f"unknown row {node.id!r}")
+            return rows[node.id]
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            value = walk(node.operand)
+            return -value if isinstance(node.op, ast.USub) else value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+            left, right = walk(node.left), walk(node.right)
+            try:
+                if isinstance(node.op, ast.Add):
+                    return left + right
+                if isinstance(node.op, ast.Sub):
+                    return left - right
+                if isinstance(node.op, ast.Mult):
+                    return left * right
+                return left / right
+            except (DivisionByZero, InvalidOperation, ZeroDivisionError):
+                raise FormulaError("division by zero or invalid operation") from None
+        raise FormulaError(f"unsupported construct: {type(node).__name__}")
+
+    return walk(tree)

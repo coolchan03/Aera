@@ -141,3 +141,28 @@ def general_ledger(splits, account, start, end, source_revision):
             running += s.amount
             lines.append(LedgerLine(s.split_id, s.transaction_id, s.date, s.amount, running))
     return GeneralLedger(account, start, end, source_revision, opening, tuple(lines), running)
+
+
+@dataclass(frozen=True)
+class YearColumn:
+    year: int
+    report: ProfitAndLoss
+
+
+@dataclass(frozen=True)
+class AnnualProfitAndLoss:
+    columns: tuple
+    income_rows: tuple
+    expense_rows: tuple
+
+
+def annual_profit_and_loss(splits, account_types, years, source_revision):
+    """One P&L column per calendar year, in the order requested; rows are the union across years."""
+    years = list(years)
+    if not years or len(set(years)) != len(years):
+        raise ReportError("years must be a non-empty list without duplicates")
+    columns = tuple(YearColumn(y, profit_and_loss(splits, account_types, f"{y}-01-01", f"{y}-12-31", source_revision))
+                    for y in years)
+    income_rows = tuple(sorted({a for c in columns for a in c.report.income}))
+    expense_rows = tuple(sorted({a for c in columns for a in c.report.expenses}))
+    return AnnualProfitAndLoss(columns, income_rows, expense_rows)
