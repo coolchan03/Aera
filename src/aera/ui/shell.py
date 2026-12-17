@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QInputDialog, 
 from aera import account_view
 from aera.ui import services
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
+from aera.ui.settings_page import SettingsPage
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings, with_recent_company
 
 # (navigation label, key, what is missing when not built)
@@ -204,6 +205,7 @@ class MainWindow(QMainWindow):
                      ("Switch company...", self.switch_company_requested, "Ctrl+Shift+O"),
                      ("Load demo company", self.load_demo_company, ""),
                      ("Close company", self.close_company, ""),
+                     ("Settings...", self.open_settings_page, "Ctrl+,"),
                      ("Quit", self.close, "Ctrl+Q")],
             "Window": [("Toggle navigation", self.toggle_navigation)],
             "Help": [("About Aera", self.show_about)],
@@ -272,7 +274,8 @@ class MainWindow(QMainWindow):
         self._open(services.open_company(path, self.engine))
 
     def _start_dir(self):
-        return str(Path.home())
+        folder = self.settings.default_folder
+        return folder if folder and Path(folder).is_dir() else str(Path.home())
 
     def new_company_requested(self):
         if self.engine is None:
@@ -358,6 +361,22 @@ class MainWindow(QMainWindow):
     def _save(self, settings):
         self.settings = settings
         save_settings(self.config_folder, settings)
+
+    def apply_settings(self, settings):
+        """Save every setting, then apply theme, accent and navigation visibility at once."""
+        self._save(settings)
+        self.apply_appearance()
+        self.nav.setVisible(settings.nav_visible)
+
+    def open_settings_page(self):
+        for index in range(self.tabs.count()):
+            if self.tabs.widget(index).objectName() == "settings":
+                self.tabs.removeTab(index)
+                break
+        page = SettingsPage(self)
+        page.setObjectName("settings")
+        self.tabs.addTab(page, "Settings")
+        self.tabs.setCurrentWidget(page)
 
     # --- status and chrome --------------------------------------------
     def refresh_chrome(self):

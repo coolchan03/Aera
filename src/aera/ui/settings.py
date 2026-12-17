@@ -34,8 +34,11 @@ class Settings:
     nav_visible: bool = True
     last_company: str = ""
     recent_companies: tuple = ()  # company file paths, most recent first; never demo files
+    default_folder: str = ""  # where open, new and switch dialogs start; empty means the home folder
 
     def __post_init__(self):
+        if not isinstance(self.default_folder, str):
+            raise SettingsError("default_folder must be a path")
         if self.theme not in _THEMES:
             raise SettingsError("theme must be light or dark")
         if not isinstance(self.accent, str) or not _HEX.match(self.accent):
