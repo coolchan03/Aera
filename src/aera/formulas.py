@@ -1,6 +1,7 @@
 """Safe report formulas: arithmetic over named rows with exact Decimal values.
 Only numbers, row names, + - * / and parentheses are allowed; everything else is rejected."""
 import ast
+import re
 from decimal import Decimal, DivisionByZero, InvalidOperation
 
 
@@ -75,3 +76,27 @@ def evaluate(formula, rows):
         raise FormulaError(f"unsupported construct: {type(node).__name__}")
 
     return walk(tree)
+
+
+_METRICS = ("net_income",)
+
+
+def _safe_name(text):
+    return re.sub(r"\W", "_", text)
+
+
+def dimension_rows(grouped, metric="net_income"):
+    """Name each dimension group total so formulas can reference it, e.g. customer__Acme.
+
+    grouped is the output of reports.profit_and_loss_by_dimension. Names are identifiers built
+    from the dimension and value; two values that map to the same name are rejected.
+    """
+    if metric not in _METRICS:
+        raise FormulaError(f"metric {metric!r} is not supported for dimension groups")
+    rows = {}
+    for value, pnl in grouped.groups.items():
+        name = f"{_safe_name(grouped.dimension)}__{_safe_name(value)}"
+        if name in rows:
+            raise FormulaError(f"dimension values collide on formula name {name!r}")
+        rows[name] = getattr(pnl, metric)
+    return rows
