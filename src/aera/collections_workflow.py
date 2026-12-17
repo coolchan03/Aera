@@ -43,3 +43,23 @@ def reminders_due(invoice, as_of, schedule_days):
              "threshold_days": threshold, "balance": invoice["balance"]}
             for step, threshold in enumerate(schedule_days, start=1)
             if days >= threshold]
+
+
+def collections_summary(invoices, as_of, schedule_days, states):
+    """UI-neutral rows: one plain dict per invoice with its state and due reminders.
+
+    states maps invoice id to a recorded state; unknown invoices start as current.
+    A paid balance is reported as paid. Nothing is sent or posted here.
+    """
+    rows = []
+    for invoice in invoices:
+        reminders = reminders_due(invoice, as_of, schedule_days)
+        if invoice["balance"] == 0:
+            state = "paid"
+        else:
+            state = states.get(invoice["id"], "current")
+            if state == "current" and reminders:
+                state = "reminded"
+        rows.append({"invoice_id": invoice["id"], "state": state,
+                     "balance": invoice["balance"], "reminders": reminders})
+    return rows
