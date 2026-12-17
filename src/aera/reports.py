@@ -108,3 +108,36 @@ def balance_sheet(splits, account_types, as_of, source_revision):
     total = lambda d: sum((f.amount for f in d.values()), Decimal("0"))
     return BalanceSheet(as_of, source_revision, assets, liabilities, equity, earnings,
                         total(assets), total(liabilities), total(equity))
+
+
+@dataclass(frozen=True)
+class LedgerLine:
+    split_id: str
+    transaction_id: str
+    date: str
+    amount: Decimal
+    running_balance: Decimal
+
+
+@dataclass(frozen=True)
+class GeneralLedger:
+    account: str
+    start: str
+    end: str
+    source_revision: int
+    opening_balance: Decimal
+    lines: tuple
+    closing_balance: Decimal
+
+
+def general_ledger(splits, account, start, end, source_revision):
+    if start > end:
+        raise ReportError("period start is after period end")
+    mine = sorted((s for s in splits if s.account == account), key=lambda s: (s.date, s.split_id))
+    opening = sum((s.amount for s in mine if s.date < start), Decimal("0"))
+    running, lines = opening, []
+    for s in mine:
+        if start <= s.date <= end:
+            running += s.amount
+            lines.append(LedgerLine(s.split_id, s.transaction_id, s.date, s.amount, running))
+    return GeneralLedger(account, start, end, source_revision, opening, tuple(lines), running)
