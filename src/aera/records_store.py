@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from aera.ar_ap import ReceivablesBook
 from aera.budgets import BudgetBook, BudgetVersion
+from aera.bank_lines import BankLineBook
 from aera.controls import AdjustingProposal, Line
 from aera.definitions import DefinitionStore
 from aera.payroll_flow import PayrollEntry
@@ -17,7 +18,7 @@ from aera.snapshots import ReportSnapshot
 
 SCHEMA_VERSION = 1
 _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collections",
-         "adjustments", "receivables", "payroll", "postings", "pay_runs")
+         "adjustments", "receivables", "payroll", "postings", "pay_runs", "bank_lines")
 
 
 class RecordsError(ValueError):
@@ -66,6 +67,8 @@ def encode_records(records):
         out["pay_runs"] = [pay_run_to_dict(r) for r in records["pay_runs"]]
     if "postings" in records:
         out["postings"] = records["postings"]
+    if "bank_lines" in records:
+        out["bank_lines"] = records["bank_lines"].to_dict()
     return json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -114,4 +117,6 @@ def decode_records(text):
         out["pay_runs"] = tuple(pay_run_from_dict(item) for item in data["pay_runs"])
     if "postings" in data:
         out["postings"] = data["postings"]
+    if "bank_lines" in data:
+        out["bank_lines"] = BankLineBook.from_dict(data["bank_lines"])
     return out

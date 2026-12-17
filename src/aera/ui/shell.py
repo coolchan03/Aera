@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QGroupBox, QHBoxLayout, QIn
 
 from aera import account_view
 from aera.ui import recovery, register, services
+from aera.ui.banking import BankingPage
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
 from aera.ui.payroll_page import PayrollPage
 from aera.ui.reports_page import ReportsPage
@@ -26,7 +27,7 @@ NAV = (
     ("Dashboard", "dashboard", "balances, income and expenses from the report functions, recent transactions, tasks"),
     ("Chart of accounts", "accounts", "account create/edit and hierarchy; needs an account list read from the engine"),
     ("Transactions", "transactions", "register and journal entry screens over the posting boundary"),
-    ("Banking", "banking", "bank account view, feed categorise/match/reconcile screens"),
+    ("Banking", "banking", "feed review: categorise, match to entry, post, reconcile (controlled engine)"),
     ("Reports", "reports", "P&L, balance sheet, general ledger, trial balance and cash flow screens"),
     ("Payroll", "payroll", "pay-run creation, correction and reversal screens"),
     ("Company", "company", "company details"),
@@ -299,6 +300,9 @@ class MainWindow(QMainWindow):
         elif key == "transactions":
             register.open_register(self)
             return
+        elif key == "banking":
+            page = BankingPage(self)
+            self.pages[key] = page
         elif key == "reports":
             page = ReportsPage(self)
             self.pages[key] = page
@@ -385,6 +389,8 @@ class MainWindow(QMainWindow):
             self.pages["company"].refresh()
         if "dashboard" in self.pages:
             self.pages["dashboard"].refresh()
+        if "banking" in self.pages:
+            self.pages["banking"].refresh()
         if "reports" in self.pages:
             self.pages["reports"].run()
         self.refresh_chrome()

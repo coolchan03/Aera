@@ -349,3 +349,12 @@ Known limits carried across all slices:
 - Not built: chart of accounts create and edit. The native worker has no account operation (create, inspect and post only), so both stay refused. No native operation was invented.
 - Native gate was not run in this round. Tests are offline with the controlled DemoEngine.
 - Test count: full suite 930 passed, 1 skipped (baseline 880 passed, 1 skipped before this round).
+
+## 2026-12-17 banking round (branch v1-banking, based on e5df1b28)
+
+- Built, saved in the company file: bank-feed lines in the bank_lines records group (versioned, deterministic encoding; each line's hash is re-derived on load and a mismatch is refused). Sync through the feed boundary saves new lines in one write; re-running with the same lines adds nothing; changed content under a known ID is counted for review and not applied.
+- Built, dashboard card: "Unmatched bank lines" reads the saved lines (status unmatched). Not synced shows "not available"; a synced feed with no unmatched lines shows 0.
+- Built, banking review screen: lines with status (unmatched, categorised, matched, posted); categorise (chart of accounts only); match to a saved entry (same bank split, date and amount; creates no posting); post through aera.import_posting.build_commands and aera.postings.post_and_record. Refusals show a message and write nothing.
+- Built, controlled-engine reconciliation: cleared lines are posted or matched lines not already cleared; saved to the existing ReconciliationHistory only when the difference is zero. The native GnuCash reconcile flag is NOT written: the native worker only reads it. The screen says so.
+- Not built: a live SimpleFIN/Plaid sync in the UI (adapters are still stubs); OFX/QIF/CSV import into the review screen; a native reconcile operation.
+- Tests: full suite 1017 passed, 3 skipped (baseline 992 passed, 3 skipped). Synthetic fixtures and the test-only FakeAdapter; the DemoEngine stands in for the native engine. No native gate run.
