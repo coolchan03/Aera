@@ -1,5 +1,5 @@
 """v1 payroll slice: gross and net per employee, federal taxes per run, approval and a journal
-that is validated and marked pending native. Nothing is posted.
+that is validated and posted through payroll_posting.py; a run stays "pending native" until a native post succeeds.
 
 Federal income tax follows Pub 15-T 2026 Worksheet 1A (read in full). Standard withholding and
 the Social Security wage base come from tax_rules.py. Pre-tax deductions reduce both the income
@@ -153,6 +153,8 @@ class PayRun:
     status: str
     approver: str
     results: tuple
+    journal_status: str = "pending native"  # becomes "posted native" only after a native post succeeds
+    native_transaction_id: str = ""
 
 
 def run_payroll(run_id, pay_date, employees, preparer, year, rules):
@@ -223,9 +225,11 @@ def result_from_dict(data):
 def pay_run_to_dict(run):
     return {"run_id": run.run_id, "pay_date": run.pay_date.isoformat(), "year": run.year,
             "preparer": run.preparer, "status": run.status, "approver": run.approver,
-            "results": [result_to_dict(r) for r in run.results]}
+            "results": [result_to_dict(r) for r in run.results],
+            "journal_status": run.journal_status, "native_transaction_id": run.native_transaction_id}
 
 
 def pay_run_from_dict(data):
     return PayRun(data["run_id"], date.fromisoformat(data["pay_date"]), data["year"], data["preparer"],
-                  data["status"], data["approver"], tuple(result_from_dict(r) for r in data["results"]))
+                  data["status"], data["approver"], tuple(result_from_dict(r) for r in data["results"]),
+                  data.get("journal_status", "pending native"), data.get("native_transaction_id", ""))
