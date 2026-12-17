@@ -2862,8 +2862,14 @@ class PayrollCalculator:
                                jurisdictional_wages=jurisdictional_wages)
 
     def calculate_with_tax_rules(self, *, employee_id, pay_date, gross, rule_id,
-                                 tax_rules, withholding=(), employer=(), earnings=None):
-        """Calculate a run from explicit sourced withholding/liability rules."""
+                                 tax_rules, withholding=(), employer=(), earnings=None,
+                                 federal_income_tax=None):
+        """Calculate a run from explicit sourced withholding/liability rules.
+
+        federal_income_tax, when given, is a mapping with label, w4 (a
+        FormW4), pay_frequency and taxable_wages; the amount comes from the
+        Pub. 15-T percentage method and its source is kept with the run.
+        """
         if not isinstance(tax_rules, PayrollTaxRuleBook):
             raise PayrollError("An evidence-backed payroll tax rule book is required.")
         if not isinstance(withholding, (tuple, list)) or not isinstance(employer, (tuple, list)):
@@ -2884,6 +2890,25 @@ class PayrollCalculator:
                                              base=gross, on=pay_date)
                 target[label.strip()] = result.amount
                 source_ids[label.strip()] = result.source_id
+        if federal_income_tax is not None:
+            from .federal_withholding import WithholdingError, federal_income_tax_withholding
+            if (not isinstance(federal_income_tax, Mapping) or
+                    set(federal_income_tax) != {"label", "w4", "pay_frequency", "taxable_wages"}):
+                raise PayrollError("Federal income tax needs a label, Form W-4, pay frequency and taxable wages.")
+            label = federal_income_tax["label"]
+            if not isinstance(label, str) or not label.strip() or label.strip() in deductions:
+                raise PayrollError("Federal income tax needs its own unique deduction label.")
+            taxable = _money(federal_income_tax["taxable_wages"], "Federal taxable wages")
+            if taxable > _money(gross, "Gross pay"):
+                raise PayrollError("Federal taxable wages cannot exceed gross pay.")
+            try:
+                withheld = federal_income_tax_withholding(
+                    taxable_wages=_format(taxable), pay_frequency=federal_income_tax["pay_frequency"],
+                    w4=federal_income_tax["w4"], pay_date=pay_date)
+            except WithholdingError as error:
+                raise PayrollError(str(error)) from error
+            deductions[label.strip()] = withheld["withholding"]
+            source_ids[label.strip()] = withheld["source_id"]
         payroll = self.calculate(employee_id=employee_id, pay_date=pay_date, gross=gross,
                                  deductions=deductions, employer_liabilities=liabilities,
                                  rule_id=rule_id, earnings=earnings)
