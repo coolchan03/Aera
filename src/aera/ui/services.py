@@ -140,6 +140,15 @@ def read_reconciliation(workspace):
     return value if value is not None else {"status": "not available", "note": note}
 
 
+def change_account(workspace, action):
+    """Create or edit an account. The native engine has no account operation (it supports create,
+    inspect and post only), so every request is refused and nothing is written."""
+    from aera.account_view import AccountChangeRefused, refuse_account_change
+    if workspace is None:
+        raise AccountChangeRefused(f"Account {action} is not available: no company is open.")
+    refuse_account_change(action)
+
+
 def create_company(path, name, engine):
     if engine is None:
         raise EngineUnavailable("No native GnuCash engine is configured. Set AERA_GNUCASH_PYTHON.")

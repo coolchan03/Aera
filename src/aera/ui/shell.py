@@ -210,7 +210,7 @@ class AccountsPage(QWidget):
 
     def _refuse(self, action):
         try:
-            account_view.refuse_account_change(action)
+            services.change_account(self.window.workspace, action)
         except account_view.AccountChangeRefused as error:
             self.notice.setText(str(error))
 
