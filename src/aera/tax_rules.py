@@ -53,12 +53,25 @@ SOURCES = {
         "read_on": "2026-12-17",
         "note": "Read in full: PDF text extracted with pdftotext; 2026 annual percentage-method bracket rows (Married and Single). Standard withholding and Form W-4 adjustments NOT read into the table",
     },
+    "irs_pub15_2026_full": {
+        "url": "https://www.irs.gov/pub/irs-prior/p15--2026.pdf",
+        "read_on": "2026-12-17",
+        "note": "Read in full (59 pages, pdftotext): Social security wage base limit $184,500; Medicare 1.45% each, no wage base. Catalog 10000W, dated Dec 15, 2025",
+    },
+    "irs_p15t_2026_worksheet_1a": {
+        "url": "https://www.irs.gov/pub/irs-prior/p15t--2026.pdf",
+        "read_on": "2026-12-17",
+        "note": "Read in full: Worksheet 1A (2020-or-later W-4 steps) and the standard withholding amounts: $12,900 married filing jointly, $8,600 otherwise, zero when the Step 2 box is checked",
+    },
     "irs_p15t_2027_listing": {
         "url": "https://www.irs.gov/pub/irs-prior/p15t--2027.pdf",
         "read_on": "2026-12-17",
         "note": "Read in full, but it is the 2027 edition; used only to confirm it is not the 2026 source",
     },
 }
+
+# Pub 15-T 2026 Worksheet 1A standard withholding amounts (Step 2 box not checked).
+STANDARD_WITHHOLDING_2026 = {"married": Decimal("12900"), "single": Decimal("8600")}
 
 # 2026 annual payroll period percentage-method brackets (Pub 15-T 2026). Columns: lower bound,
 # tentative tax at lower bound, rate, excess-over. Adjusted annual wage must be computed by the caller.
@@ -146,18 +159,19 @@ _TABLE = {
         income_tax_percentage_method=PERCENTAGE_ANNUAL_2026,
         futa_credit_reduction_states=("CA",),
         futa_credit_reduction_rates={"CA": MISSING},
-        standard_withholding_and_w4_adjustments=MISSING,
-        unconfirmed=("ss_wage_base",),
+        standard_withholding_and_w4_adjustments=STANDARD_WITHHOLDING_2026,
+        unconfirmed=(),
         sources={
             "futa_net_rate": ("irs_i940_2026_full",),
             "income_tax_percentage_method": ("irs_p15t_2026_full",),
             "ss_rate_employee": ("irs_topic_751_full",),
             "ss_rate_employer": ("irs_topic_751_full",),
-            "ss_wage_base": ("ssa_cola_2026",),
+            "ss_wage_base": ("irs_pub15_2026_full",),
             "medicare_rate": ("irs_topic_751_full",),
             "additional_medicare_rate": ("irs_topic_751_full",),
             "additional_medicare_threshold": ("irs_topic_751_full",),
             "futa_credit_reduction_states": ("irs_i940_2026_full",),
+            "standard_withholding_and_w4_adjustments": ("irs_p15t_2026_worksheet_1a",),
             "futa_gross_rate": ("paychex_futa_2026",),
             "futa_wage_base": ("paychex_futa_2026",),
         },

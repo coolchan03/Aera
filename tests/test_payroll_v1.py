@@ -1,0 +1,115 @@
+import unittest
+from datetime import date
+from decimal import Decimal
+
+from aera.payroll_v1 import (EmployeeInput, PayrollV1Error, W4Inputs, approve_run, employee_result,
+                             journal_for_run, run_payroll, StateRules)
+
+D = Decimal
+PERIODS = 26  # biweekly
+ACCOUNTS = {k: f"acct-{k}" for k in ("wages", "employer_tax", "benefit", "withholding", "fica", "futa",
+                                     "deductions", "net_pay", "benefit_payable")}
+W4 = W4Inputs(step2_box=False, step3=D("0"), step4a=D("0"), step4b=D("0"), step4c=D("0"))
+
+
+def emp(**changes):
+    base = dict(employee_id="E-1", name="Synthetic Employee", state="TX", filing_status="single",
+                pay_periods=PERIODS, regular_hours=None, overtime_hours=D("0"), hourly_rate=None,
+                salary=D("2000.00"), overtime_threshold=D("40"), overtime_multiplier=D("1.5"),
+                w4=W4, pretax=(), posttax=(), prior_ss=D("0"), prior_medicare=D("0"), prior_futa=D("0"))
+    base.update(changes)
+    return EmployeeInput(**base)
+
+
+def no_tax_confirmed():
+    return StateRules(confirmed={"TX": ("https://example.invalid/synthetic-primary-source", "2026-12-17")})
+
+
+class GrossAndTaxTests(unittest.TestCase):
+    def test_salary_gross_and_federal_taxes_match_worked_example(self):
+        r = employee_result(emp(), 2026, no_tax_confirmed())
+        self.assertEqual(r.gross, D("2000.00"))
+        self.assertEqual(r.income_tax, D("156.15"))   # single, Step 2 unchecked: adjusted 43,400
+        self.assertEqual(r.ss_employee, D("124.00"))
+        self.assertEqual(r.medicare_employee, D("29.00"))
+        self.assertEqual(r.ss_employer, D("124.00"))
+        self.assertEqual(r.net_pay, D("2000.00") - D("156.15") - D("124.00") - D("29.00"))
+
+    def test_married_with_step2_box_checked_uses_zero_standard_withholding(self):
+        r = employee_result(emp(filing_status="married", w4=W4Inputs(True, D(0), D(0), D(0), D(0))),
+                            2026, no_tax_confirmed())
+        self.assertEqual(r.income_tax, D("131.85"))   # married, box checked: adjusted 52,000
+
+    def test_hourly_overtime_is_caller_rate_and_multiplier(self):
+        r = employee_result(emp(salary=None, regular_hours=D("45"), hourly_rate=D("20")), 2026,
+                            no_tax_confirmed())
+        self.assertEqual(r.gross, D("950.00"))   # 40 x 20 + 5 x 20 x 1.5
+
+    def test_extra_withholding_and_step3_credit_change_the_amount(self):
+        w4 = W4Inputs(False, D("260"), D("0"), D("0"), D("10.00"))   # 260/26 = 10 credit, +10 extra
+        r = employee_result(emp(w4=w4), 2026, no_tax_confirmed())
+        self.assertEqual(r.income_tax, D("156.15") - D("10.00") + D("10.00"))
+
+    def test_pretax_deduction_reduces_fica_and_income_wages(self):
+        r = employee_result(emp(pretax=(("health", D("100.00")),)), 2026, no_tax_confirmed())
+        self.assertEqual(r.ss_employee, D("117.80"))   # (2000 - 100) x 6.2%
+
+    def test_social_security_stops_at_the_2026_wage_base(self):
+        r = employee_result(emp(prior_ss=D("183500")), 2026, no_tax_confirmed())
+        self.assertEqual(r.ss_employee, D("62.00"))    # only 1,000 left under 184,500
+
+    def test_additional_medicare_applies_over_200000_employee_only(self):
+        r = employee_result(emp(prior_medicare=D("199000")), 2026, no_tax_confirmed())
+        self.assertEqual(r.additional_medicare, D("9.00"))   # 1,000 of this check above 200,000 x 0.9%
+        self.assertFalse(hasattr(r, "additional_medicare_employer"))
+
+    def test_missing_w4_step_inputs_refuse_to_compute_income_tax(self):
+        with self.assertRaises(PayrollV1Error):
+            employee_result(emp(w4=None), 2026, no_tax_confirmed())
+
+    def test_head_of_household_refuses_because_its_table_is_not_encoded(self):
+        with self.assertRaises(PayrollV1Error):
+            employee_result(emp(filing_status="head_of_household"), 2026, no_tax_confirmed())
+
+
+class StateRuleTests(unittest.TestCase):
+    def test_state_with_income_tax_refuses_the_run(self):
+        with self.assertRaises(PayrollV1Error) as cm:
+            employee_result(emp(state="CA"), 2026, no_tax_confirmed())
+        self.assertIn("state income tax", str(cm.exception))
+
+    def test_no_tax_state_without_a_confirmed_primary_source_blocks_the_run(self):
+        with self.assertRaises(PayrollV1Error) as cm:
+            employee_result(emp(state="FL"), 2026, StateRules(confirmed={}))
+        self.assertIn("not confirmed", str(cm.exception))
+
+    def test_no_tax_state_with_confirmed_source_has_zero_state_withholding(self):
+        rules = StateRules(confirmed={"FL": ("https://example.invalid/fl", "2026-12-17")})
+        r = employee_result(emp(state="FL"), 2026, rules)
+        self.assertEqual(r.state_income_tax, D("0.00"))
+
+
+class RunApprovalAndJournalTests(unittest.TestCase):
+    def make_run(self):
+        return run_payroll("RUN-1", date(2026, 1, 15), (emp(),), "prep.user", 2026, no_tax_confirmed())
+
+    def test_preparer_cannot_approve_the_run_and_approver_must_be_named(self):
+        run = self.make_run()
+        with self.assertRaises(PayrollV1Error):
+            approve_run(run, "prep.user")
+        self.assertEqual(approve_run(run, "approver.user").status, "approved")
+
+    def test_run_journal_balances_and_is_marked_pending_native_not_posted(self):
+        approved = approve_run(self.make_run(), "approver.user")
+        result = journal_for_run(approved, ACCOUNTS)
+        self.assertTrue(result.balanced)
+        self.assertEqual(result.posting_status, "pending native")
+        self.assertEqual(sum(a for _, a in result.lines), D("0"))
+
+    def test_unapproved_run_has_no_journal(self):
+        with self.assertRaises(PayrollV1Error):
+            journal_for_run(self.make_run(), ACCOUNTS)
+
+
+if __name__ == "__main__":
+    unittest.main()

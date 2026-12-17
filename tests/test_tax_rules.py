@@ -25,8 +25,8 @@ class DraftTaxTableTests(unittest.TestCase):
         self.assertIsNot(table.income_tax_percentage_method, MISSING)
         self.assertEqual(table.futa_credit_reduction_states, ("CA",))
         self.assertIs(table.futa_credit_reduction_rates["CA"], MISSING)
-        self.assertIs(table.standard_withholding_and_w4_adjustments, MISSING)
-        self.assertIn("standard_withholding_and_w4_adjustments", table.missing_keys())
+        self.assertEqual(table.standard_withholding_and_w4_adjustments["single"], Decimal("8600"))
+        self.assertNotIn("standard_withholding_and_w4_adjustments", table.missing_keys())
 
     def test_annual_percentage_method_matches_2026_bracket_rows(self):
         from aera.tax_rules import annual_percentage_tax
