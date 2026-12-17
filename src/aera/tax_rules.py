@@ -63,6 +63,11 @@ SOURCES = {
         "read_on": "2026-12-17",
         "note": "Read in full: Worksheet 1A (2020-or-later W-4 steps) and the standard withholding amounts: $12,900 married filing jointly, $8,600 otherwise, zero when the Step 2 box is checked",
     },
+    "irs_f940sa_2026_full": {
+        "url": "https://www.irs.gov/pub/irs-prior/f940sa--2026.pdf",
+        "read_on": "2026-12-17",
+        "note": "Read in full (pdftotext, 2 pages, Schedule A (Form 940) 2026 and its instructions, Cat. No. 16997C): 'The credit reduction rate for California is 0.015 (1.5%).' Also: California is the only 2026 credit reduction state (Form 940 instructions)",
+    },
     "irs_p15t_2027_listing": {
         "url": "https://www.irs.gov/pub/irs-prior/p15t--2027.pdf",
         "read_on": "2026-12-17",
@@ -158,7 +163,7 @@ _TABLE = {
         futa_net_rate=Decimal("0.006"),
         income_tax_percentage_method=PERCENTAGE_ANNUAL_2026,
         futa_credit_reduction_states=("CA",),
-        futa_credit_reduction_rates={"CA": MISSING},
+        futa_credit_reduction_rates={"CA": Decimal("0.015")},
         standard_withholding_and_w4_adjustments=STANDARD_WITHHOLDING_2026,
         unconfirmed=(),
         sources={
@@ -171,6 +176,7 @@ _TABLE = {
             "additional_medicare_rate": ("irs_topic_751_full",),
             "additional_medicare_threshold": ("irs_topic_751_full",),
             "futa_credit_reduction_states": ("irs_i940_2026_full",),
+            "futa_credit_reduction_rates": ("irs_f940sa_2026_full",),
             "standard_withholding_and_w4_adjustments": ("irs_p15t_2026_worksheet_1a",),
             "futa_gross_rate": ("paychex_futa_2026",),
             "futa_wage_base": ("paychex_futa_2026",),

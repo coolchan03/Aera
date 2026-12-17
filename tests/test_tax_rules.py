@@ -24,7 +24,7 @@ class DraftTaxTableTests(unittest.TestCase):
         self.assertEqual(table.futa_net_rate, Decimal("0.006"))
         self.assertIsNot(table.income_tax_percentage_method, MISSING)
         self.assertEqual(table.futa_credit_reduction_states, ("CA",))
-        self.assertIs(table.futa_credit_reduction_rates["CA"], MISSING)
+        self.assertEqual(table.futa_credit_reduction_rates["CA"], Decimal("0.015"))
         self.assertEqual(table.standard_withholding_and_w4_adjustments["single"], Decimal("8600"))
         self.assertNotIn("standard_withholding_and_w4_adjustments", table.missing_keys())
 
