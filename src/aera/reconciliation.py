@@ -54,3 +54,66 @@ def find_discrepancies(reconciled, current):
         if item_id not in before:
             found.append(Discrepancy(item_id, "late"))
     return found
+
+
+@dataclass(frozen=True)
+class TieOutIssue:
+    code: str
+    message: str
+
+
+@dataclass(frozen=True)
+class TieOut:
+    difference: Decimal
+    issues: tuple
+
+
+def tie_out(statement_beginning, statement_ending, prior_reconciled_ending,
+            book_beginning, cleared_amounts):
+    """Tie a statement to prior reconciled ending and cleared items; never forces a balance."""
+    begin = _dec(statement_beginning, "statement_beginning")
+    end = _dec(statement_ending, "statement_ending")
+    prior = _dec(prior_reconciled_ending, "prior_reconciled_ending")
+    book = _dec(book_beginning, "book_beginning")
+    cleared = [_dec(a, "cleared amount") for a in cleared_amounts]
+    issues = []
+    if begin != prior:
+        issues.append(TieOutIssue("beginning.mismatch",
+                                  "Statement beginning balance does not equal prior reconciled ending."))
+    difference = end - (book + sum(cleared, Decimal("0")))
+    if difference != 0:
+        issues.append(TieOutIssue("ending.mismatch",
+                                  "Cleared items do not tie the statement ending balance."))
+    return TieOut(difference=difference, issues=tuple(issues))
+
+
+@dataclass(frozen=True)
+class ReconciliationRecord:
+    sequence: int
+    account_id: str
+    statement_date: str
+    ending_balance: Decimal
+    difference: Decimal
+    cleared_ids: tuple
+
+
+class ReconciliationHistory:
+    """Explicit in-memory, append-only reconciliation history. Nothing is written to a book."""
+
+    def __init__(self):
+        self._records = []
+
+    def record(self, account_id, statement_date, ending_balance, difference, cleared_ids):
+        ending = _dec(ending_balance, "ending_balance")
+        diff = _dec(difference, "difference")
+        rec = ReconciliationRecord(len(self._records) + 1, account_id, statement_date,
+                                   ending, diff, tuple(cleared_ids))
+        self._records.append(rec)
+        return rec
+
+    def records(self, account_id):
+        return tuple(r for r in self._records if r.account_id == account_id)
+
+    def latest(self, account_id):
+        matching = self.records(account_id)
+        return matching[-1] if matching else None
