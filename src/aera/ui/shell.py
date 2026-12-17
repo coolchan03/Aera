@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QGroupBox, QHBoxLayout, QIn
 from aera import account_view
 from aera.ui import services
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
+from aera.ui.reports_page import ReportsPage
 from aera.ui.settings_page import SettingsPage
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings, with_recent_company
 
@@ -294,6 +295,9 @@ class MainWindow(QMainWindow):
         elif key == "dashboard":
             page = DashboardPage(self)
             self.pages[key] = page
+        elif key == "reports":
+            page = ReportsPage(self)
+            self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)
             page = NotBuiltPage(label, missing)
@@ -374,6 +378,8 @@ class MainWindow(QMainWindow):
             self.pages["company"].refresh()
         if "dashboard" in self.pages:
             self.pages["dashboard"].refresh()
+        if "reports" in self.pages:
+            self.pages["reports"].run()
         self.refresh_chrome()
 
     # --- appearance and settings --------------------------------------

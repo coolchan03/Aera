@@ -149,6 +149,32 @@ def change_account(workspace, action):
     refuse_account_change(action)
 
 
+def report_accounts(workspace):
+    """(account id, display name) pairs from saved postings, for the General Ledger account picker."""
+    if workspace is None:
+        return []
+    from aera.postings import read_postings
+    from aera.ui.demo import DEMO_ACCOUNT_NAMES
+    names = DEMO_ACCOUNT_NAMES if workspace.demo else {}
+    accounts = sorted({account for p in read_postings(CompanyStore(workspace.path)) for account, _ in p["splits"]})
+    return [(a, names.get(a) or a) for a in accounts]
+
+
+def run_report(workspace, kind, start, end, account=None):
+    """One report over the saved postings. Demo types come only from the labelled demo file."""
+    from aera.postings import read_postings
+    from aera.ui import report_view
+    from aera.ui.demo import DEMO_ACCOUNT_NAMES, DEMO_ACCOUNT_TYPES
+    if workspace is None:
+        return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
+    postings = read_postings(CompanyStore(workspace.path))
+    types = DEMO_ACCOUNT_TYPES if workspace.demo else {}
+    names = DEMO_ACCOUNT_NAMES if workspace.demo else {}
+    cash = [a for a, t in types.items() if t == "ASSET"]
+    return report_view.build_report(kind, postings, start=start, end=end, types=types, names=names,
+                                    demo=workspace.demo, account=account, cash_accounts=cash)
+
+
 def create_company(path, name, engine):
     if engine is None:
         raise EngineUnavailable("No native GnuCash engine is configured. Set AERA_GNUCASH_PYTHON.")
