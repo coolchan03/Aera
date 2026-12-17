@@ -31,7 +31,7 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(labels, [label for label, _, _ in NAV])
 
     def test_unbuilt_pages_say_not_built_and_show_no_numbers(self):
-        self.win.open_page("transactions")
+        self.win.open_page("banking")
         page = self.win.tabs.currentWidget()
         texts = [label.text() for label in page.findChildren(QLabel)]
         self.assertTrue(any("Not built yet" in t for t in texts))

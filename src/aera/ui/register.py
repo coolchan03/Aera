@@ -1,0 +1,316 @@
+"""Transaction register for one account: saved rows with running balance, filters, sorting, and a bottom
+row for a new entry. Rules live in aera.ui.entries; posting goes through aera.ui.entry_service."""
+from datetime import date
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from aera.ui import entry_service
+from aera.ui.entries import (EntryError, difference, money, parse_amount, parse_signed, register_view,
+                             require_balanced)
+
+COLUMNS = ("Date", "No.", "Description", "Transfer", "Deposit", "Withdrawal", "Balance")
+SORT_KEYS = ("date", None, "description", "transfer", "deposit", "withdrawal", "balance")
+NOT_AVAILABLE = "not available"
+
+
+class SplitDialog(QDialog):
+    """Lines across several accounts. Refuses to accept while the lines do not balance."""
+
+    def __init__(self, accounts, first_account_id, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Split this entry")
+        self._accounts = accounts
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["Account", "Amount (+ in, - out)", "Memo"])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.difference = QLabel()
+        self.error = QLabel()
+        self.error.setWordWrap(True)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.button(QDialogButtonBox.Ok).setText("Use these lines")
+        self.buttons.button(QDialogButtonBox.Cancel).setDefault(True)
+        add = QPushButton("Add line")
+        add.clicked.connect(lambda: self.add_line())
+        self.buttons.accepted.connect(self._accept)
+        self.buttons.rejected.connect(self.reject)
+        self.table.itemChanged.connect(lambda _item: self.update_total())
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.table)
+        layout.addWidget(add)
+        layout.addWidget(self.difference)
+        layout.addWidget(self.error)
+        layout.addWidget(self.buttons)
+        self.add_line(first_account_id)
+        self.add_line()
+        self.update_total()
+
+    def add_line(self, account_id=None):
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+        combo = QComboBox()
+        for acct_id, name, _type in self._accounts:
+            combo.addItem(name, acct_id)
+        if account_id is not None:
+            index = combo.findData(account_id)
+            combo.setCurrentIndex(max(index, 0))
+        self.table.setCellWidget(row, 0, combo)
+        combo.currentIndexChanged.connect(lambda _i: self.update_total())
+        self.table.setItem(row, 1, QTableWidgetItem(""))
+        self.table.setItem(row, 2, QTableWidgetItem(""))
+
+    def lines(self):
+        """(account_id, Decimal, memo) for each line; raises EntryError naming the bad line."""
+        out = []
+        for row in range(self.table.rowCount()):
+            account_id = self.table.cellWidget(row, 0).currentData()
+            text = self.table.item(row, 1).text()
+            if not text.strip():
+                continue
+            try:
+                value = parse_signed(text)
+            except EntryError as error:
+                raise EntryError(f"Line {row + 1}: {error}") from error
+            out.append((account_id, value, self.table.item(row, 2).text()))
+        return out
+
+    def update_total(self):
+        try:
+            left = difference([(a, v) for a, v, _m in self.lines()])
+        except EntryError:
+            self.difference.setText("Difference: not available (fix the line amounts)")
+            return
+        self.difference.setText(f"Difference: {money(left)}" + ("  (balanced)" if left == 0 else ""))
+
+    def _accept(self):
+        try:
+            lines = self.lines()
+            require_balanced([(a, v) for a, v, _m in lines])
+        except EntryError as error:
+            self.error.setText(str(error))
+            return
+        self.accept()
+
+
+class RegisterPage(QWidget):
+    def __init__(self, window, account_id=None):
+        super().__init__()
+        self.window = window
+        self._sort = "date"
+        self._descending = False
+        self._split_lines = None
+        self._build()
+        if account_id is not None:
+            self.select_account(account_id)
+        self.refresh()
+
+    # --- layout -------------------------------------------------------
+    def _build(self):
+        self.account = QComboBox()
+        self.account.currentIndexChanged.connect(lambda _i: self.refresh())
+        self.date_from = QLineEdit()
+        self.date_from.setPlaceholderText("From YYYY-MM-DD")
+        self.date_to = QLineEdit()
+        self.date_to.setPlaceholderText("To YYYY-MM-DD")
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search description or transfer")
+        for widget in (self.date_from, self.date_to, self.search):
+            widget.textChanged.connect(lambda _t: self.refresh())
+        clear = QPushButton("Clear filters")
+        clear.clicked.connect(self._clear_filters)
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        self.forward = QLabel()
+
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+
+        self.entry_date = QLineEdit(date.today().isoformat())
+        self.entry_date.setToolTip("Date of the new entry, YYYY-MM-DD")
+        self.entry_description = QLineEdit()
+        self.entry_description.setPlaceholderText("Description")
+        self.entry_transfer = QComboBox()
+        self.entry_deposit = QLineEdit()
+        self.entry_deposit.setPlaceholderText("Deposit")
+        self.entry_withdrawal = QLineEdit()
+        self.entry_withdrawal.setPlaceholderText("Withdrawal")
+        self.split_button = QPushButton("Split...")
+        self.split_button.clicked.connect(self._open_split)
+        self.post_button = QPushButton("Enter")
+        self.post_button.clicked.connect(self._post_row)
+        for field in (self.entry_description, self.entry_deposit, self.entry_withdrawal):
+            field.returnPressed.connect(self._post_row)
+        self.row_error = QLabel()
+        self.row_error.setWordWrap(True)
+
+        filters = QHBoxLayout()
+        for label, widget in (("Account", self.account), ("From", self.date_from), ("To", self.date_to),
+                              ("Find", self.search)):
+            filters.addWidget(QLabel(label))
+            filters.addWidget(widget)
+        filters.addWidget(clear)
+        entry = QHBoxLayout()
+        for widget in (self.entry_date, self.entry_description, self.entry_transfer, self.entry_deposit,
+                       self.entry_withdrawal, self.split_button, self.post_button):
+            entry.addWidget(widget)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.notice)
+        layout.addLayout(filters)
+        layout.addWidget(self.forward)
+        layout.addWidget(self.table, 1)
+        layout.addLayout(entry)
+        layout.addWidget(self.row_error)
+
+    def select_account(self, account_id):
+        index = self.account.findData(account_id)
+        if index >= 0:
+            self.account.setCurrentIndex(index)
+
+    # --- data ---------------------------------------------------------
+    def _accounts(self):
+        return entry_service.accounts(self.window.workspace)
+
+    def refresh(self):
+        ws = self.window.workspace
+        accounts = self._accounts()
+        current = self.account.currentData()
+        self.account.blockSignals(True)
+        self.account.clear()
+        for acct_id, name, _type in accounts:
+            self.account.addItem(name, acct_id)
+        if current is not None and self.account.findData(current) >= 0:
+            self.account.setCurrentIndex(self.account.findData(current))
+        self.account.blockSignals(False)
+        self.entry_transfer.clear()
+        for acct_id, name, _type in accounts:
+            self.entry_transfer.addItem(name, acct_id)
+        demo = " [DEMO]" if ws is not None and ws.demo else ""
+        if ws is None:
+            self.notice.setText("No company is open. Open a company or load the demo company.")
+            self._set_enabled(False)
+            self.table.setRowCount(0)
+            return
+        if not accounts:
+            self.notice.setText(f"Accounts{demo}: not available. A company file has no account list in the "
+                                "screens yet, so no register can be shown and nothing can be posted here.")
+            self._set_enabled(False)
+            self.table.setRowCount(0)
+            self.forward.setText("")
+            return
+        self.notice.setText(f"Register{demo}" + ("" if ws.service else
+                                                 "  (posting needs the native engine: not configured)"))
+        self._set_enabled(True)
+        account_id = self.account.currentData()
+        if account_id is None:
+            self.table.setRowCount(0)
+            return
+        try:
+            view = register_view(entry_service.saved_postings(ws), account_id,
+                                 entry_service.account_names(ws), date_from=self.date_from.text().strip(),
+                                 date_to=self.date_to.text().strip(), text=self.search.text(),
+                                 sort=self._sort, descending=self._descending)
+        except EntryError as error:
+            self.row_error.setText(str(error))
+            return
+        self._fill(view)
+
+    def _fill(self, view):
+        self.table.setRowCount(len(view.rows))
+        self.forward.setText(f"Balance brought forward: {money(view.brought_forward)}"
+                             if self.date_from.text().strip() else "")
+        for row, item in enumerate(view.rows):
+            cells = (item.posted_on, NOT_AVAILABLE, item.description, item.transfer,
+                     "" if item.deposit is None else money(item.deposit),
+                     "" if item.withdrawal is None else money(item.withdrawal), money(item.balance))
+            for col, text in enumerate(cells):
+                cell = QTableWidgetItem(text)
+                if col >= 4:
+                    cell.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.table.setItem(row, col, cell)
+
+    def _set_enabled(self, enabled):
+        for widget in (self.entry_date, self.entry_description, self.entry_transfer, self.entry_deposit,
+                       self.entry_withdrawal, self.split_button, self.post_button):
+            widget.setEnabled(enabled)
+
+    # --- actions ------------------------------------------------------
+    def _sort_by(self, column):
+        key = SORT_KEYS[column]
+        if key is None:
+            return
+        if self._sort == key:
+            self._descending = not self._descending
+        else:
+            self._sort, self._descending = key, False
+        self.refresh()
+
+    def _clear_filters(self):
+        for widget in (self.date_from, self.date_to, self.search):
+            widget.blockSignals(True)
+            widget.clear()
+            widget.blockSignals(False)
+        self.refresh()
+
+    def _post_row(self):
+        account_id = self.account.currentData()
+        self.row_error.setText("")
+        try:
+            if self.entry_transfer.currentData() is None:
+                raise EntryError("Choose a transfer account.")
+            deposit = parse_amount(self.entry_deposit.text()) if self.entry_deposit.text().strip() else None
+            withdrawal = (parse_amount(self.entry_withdrawal.text())
+                          if self.entry_withdrawal.text().strip() else None)
+            if self._split_lines is not None:
+                command = entry_service.new_split_command(
+                    self.window.workspace, self.entry_date.text(), self.entry_description.text(),
+                    self._split_lines)
+            else:
+                command = entry_service.new_register_command(
+                    self.window.workspace, account_id, self.entry_transfer.currentData(),
+                    self.entry_date.text(), self.entry_description.text(), deposit, withdrawal)
+            entry_service.post_command(self.window.workspace, command)
+        except EntryError as error:
+            self.row_error.setText(str(error))
+            return
+        self._split_lines = None
+        self.entry_description.clear()
+        self.entry_deposit.clear()
+        self.entry_withdrawal.clear()
+        self.refresh()
+        self.row_error.setText("Saved.")
+        self.entry_description.setFocus()
+
+    def _open_split(self):
+        account_id = self.account.currentData()
+        if account_id is None:
+            return
+        dialog = SplitDialog(self._accounts(), account_id, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self._split_lines = dialog.lines()
+        self.row_error.setText(f"{len(self._split_lines)} split lines attached; press Enter to post.")
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh()
+
+
+def open_register(window, account_id=None):
+    """Open (or reuse) the register tab for one account."""
+    for index in range(window.tabs.count()):
+        page = window.tabs.widget(index)
+        if isinstance(page, RegisterPage) and account_id in (None, page.account.currentData()):
+            window.tabs.setCurrentIndex(index)
+            return page
+    page = RegisterPage(window, account_id)
+    page.setObjectName("transactions")
+    window.tabs.addTab(page, "Register")
+    window.tabs.setCurrentWidget(page)
+    return page

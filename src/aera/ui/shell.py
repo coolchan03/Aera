@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QLis
                                QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from aera import account_view
-from aera.ui import services
+from aera.ui import register, services
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings
 
 # (navigation label, key, what is missing when not built)
@@ -245,6 +245,9 @@ class MainWindow(QMainWindow):
         elif key == "dashboard":
             page = DashboardPage(self)
             self.pages[key] = page
+        elif key == "transactions":
+            register.open_register(self)
+            return
         else:
             missing = next(m for _, k, m in NAV if k == key)
             page = NotBuiltPage(label, missing)
