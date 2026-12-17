@@ -308,6 +308,11 @@ class Recognition:
 
 def recognize_format(data: bytes, filename: str = "") -> Recognition:
     """Guess the import format from content. Content wins; the filename only breaks ties."""
+    if data[:4] == b"PK\x03\x04":
+        # A ZIP container is also used by other formats; only the extension makes it Excel.
+        if filename.lower().endswith((".xlsx", ".xlsm")):
+            return Recognition("xlsx", 0.9)
+        return Recognition("unknown", 0.0)
     head = data[:2048].decode("cp1252", errors="replace")
     stripped = head.lstrip()
     if stripped.startswith("OFXHEADER:") or "<OFX>" in head:
@@ -320,3 +325,54 @@ def recognize_format(data: bytes, filename: str = "") -> Recognition:
     if "\x00" not in head and ("," in first or "\t" in first):
         return Recognition("csv", 0.7)
     return Recognition("unknown", 0.0)
+
+
+def _xlsx_text(value):
+    """Cell value to import text. Numbers use their shortest decimal form (no binary float noise)."""
+    import datetime
+    from decimal import Decimal
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, datetime.datetime):
+        return value.date().isoformat() if value.time() == datetime.time(0) else value.isoformat()
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        text = format(Decimal(repr(value)), "f")
+        return text
+    return str(value)
+
+
+def parse_xlsx(data: bytes, sheet=None, required=()):
+    """Parse the first (or named) worksheet. Needs openpyxl; fails closed if it is not installed.
+    Cached formula results are read; formulas never evaluated here."""
+    try:
+        import openpyxl
+    except ImportError as error:
+        raise ImportFormatError("openpyxl is required for XLSX import") from error
+    try:
+        workbook = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception as error:
+        raise ImportFormatError(f"not a readable XLSX workbook: {error}") from error
+    if sheet is not None and sheet not in workbook.sheetnames:
+        raise ImportFormatError(f"no sheet named {sheet!r}")
+    rows_iter = (workbook[sheet] if sheet else workbook.worksheets[0]).iter_rows(values_only=True)
+    try:
+        header = [_xlsx_text(v) for v in next(rows_iter)]
+    except StopIteration:
+        raise ImportFormatError("empty worksheet") from None
+    missing = [name for name in required if name not in header]
+    if missing:
+        raise ImportFormatError(f"missing columns: {', '.join(missing)}")
+    result = []
+    for line_number, row in enumerate(rows_iter, start=2):
+        values = [_xlsx_text(v) for v in row][:len(header)]
+        values += [""] * (len(header) - len(values))
+        if not any(values):
+            continue
+        result.append(ImportRow(line_number, dict(zip(header, values)), _row_hash(header, values)))
+    return result
