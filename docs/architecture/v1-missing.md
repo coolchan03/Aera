@@ -28,8 +28,8 @@ These are deliberately left open. Each one blocks only the feature named; nothin
 - Banking review and reconciliation screens.
 - Customers, vendors, invoices, bills and payments screens.
 - Backup and restore.
-- Chart of accounts create and edit (refused until an engine operation exists; the native worker has none).
-- Reports need account types and cash-account categories saved in the company file (P&L, balance sheet, cash flow).
+- Chart of accounts: create and edit are built through the native engine. Still open: moving an account to another parent, placeholder changes, deletion, and importing a chart.
+- Account types and cash accounts are saved in the company file (records group "chart") for new native companies. Companies created before this change have no saved chart and show the reason.
 - Unmatched bank lines and reconciliation records need to be readable for the dashboard (bank feed lines are not saved in the company file).
 
 ## Data and safety

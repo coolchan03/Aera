@@ -18,8 +18,8 @@ REPORTS = (
     ("cash_flow", "Cash Flow"),
 )
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
-NO_TYPES_REASON = ("Account types are not read from this company file in this build, so this report "
-                   "cannot be computed for it yet.")
+NO_TYPES_REASON = ("This company file has no saved account types (it was created before they were "
+                   "recorded), so this report cannot be computed for it.")
 
 
 @dataclass(frozen=True)

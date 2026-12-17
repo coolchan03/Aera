@@ -5,6 +5,11 @@ import re
 import sqlite3
 from uuid import UUID, uuid4
 
+import hashlib
+import json
+
+from .account_changes import account_identity, create_spec, update_changes
+from .chart_records import save_chart
 from .models import PostingCommand, SplitInput
 from .storage import CompanyStore, RevisionConflict
 from .templates import TEMPLATES
@@ -89,7 +94,78 @@ class CompanyService:
         metadata = asdict(profile)
         metadata.update({"security": "plaintext-development",
                          "native_engine": native.details.get("runtime", {"name": "GnuCash"})})
-        return CompanyStore.create(path, metadata, native.native_payload)
+        store = CompanyStore.create(path, metadata, native.native_payload)
+        if native.details.get("accounts"):
+            # Account types and cash accounts are saved from the native chart so reports can read them.
+            save_chart(store, native.details["accounts"])
+        return store
+
+    def create_account(self, path, *, command_id, name, account_type, parent_id, code="",
+                       description="", placeholder=False, expected_generation, actor, approved=False):
+        spec = create_spec(name, account_type=account_type, parent_id=parent_id, code=code,
+                           description=description, placeholder=placeholder)
+        return self._account_change(path, command_id, "create", spec, None,
+                                    expected_generation, actor, approved)
+
+    def update_account(self, path, *, command_id, account_id, changes, expected_generation, actor,
+                       approved=False):
+        account_id = account_identity(account_id)
+        checked = update_changes(changes)
+        return self._account_change(path, command_id, "update", checked, account_id,
+                                    expected_generation, actor, approved)
+
+    def _account_change(self, path, command_id, action, body, account_id, expected_generation, actor, approved):
+        """Create or edit one account through the native engine. Idempotent by command id. The request
+        hash covers the full request, so a reused command id with other content is a conflict."""
+        _post_authority(approved, actor, expected_generation)
+        if not isinstance(command_id, str) or not command_id:
+            raise ValueError("A command ID is required.")
+        store = CompanyStore(company_path(path))
+        snapshot = store.read()
+        native = self.engine.inspect(snapshot.native_payload, snapshot.metadata)
+        request = {"action": action, "account_id": account_id, "body": body}
+        request_hash = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"),
+                                                 allow_nan=False).encode("utf-8")).hexdigest()
+        existing = store.get_receipt(command_id, request_hash)
+        if existing is not None:
+            save_chart(store, native.details["accounts"])
+            return existing
+        if snapshot.generation != expected_generation:
+            raise RevisionConflict("Company changed; reload and validate again.")
+        accounts = {a["id"]: a for a in native.details.get("accounts", ())}
+        if action == "create":
+            parent = accounts.get(body["parent_id"])
+            if parent is None:
+                raise ValueError("The parent account is not in this company.")
+            if body["code"] and any(a["code"] == body["code"] for a in accounts.values()):
+                raise ValueError("An account with this code already exists.")
+            result = self.engine.create_account(snapshot.native_payload, snapshot.metadata, body)
+            action_name = "account.created"
+            target = result.account_id
+        else:
+            if account_id not in accounts or accounts[account_id]["type"] == "ROOT":
+                raise ValueError("The account to edit is not in this company.")
+            if "code" in body and body["code"] and any(
+                    a["code"] == body["code"] and a["id"] != account_id for a in accounts.values()):
+                raise ValueError("An account with this code already exists.")
+            result = self.engine.update_account(snapshot.native_payload, snapshot.metadata, account_id, body)
+            action_name = "account.updated"
+            target = account_id
+        if result.book.company_id != snapshot.metadata["company_id"]:
+            raise ValueError("Native worker returned a different company.")
+        if action == "create" and result.account_id in accounts:
+            raise ValueError("Native worker reused an existing account identity.")
+        # Every account other than the target must be unchanged by the native operation.
+        after = {a["id"]: a for a in result.details["accounts"]}
+        for key, old in accounts.items():
+            if key != target and after.get(key) != old:
+                raise ValueError("Native account change altered another account; publication refused.")
+        published = store.publish_account_change(
+            expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
+            native_payload=result.native_payload, account_id=target, actor=actor.strip(),
+            action=action_name)
+        save_chart(store, result.details["accounts"])
+        return published
 
     def inspect(self, path):
         snapshot = CompanyStore(company_path(path)).read()

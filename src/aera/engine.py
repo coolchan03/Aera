@@ -24,6 +24,7 @@ class NativeResult:
     book: BookView
     transaction_id: str | None = None
     details: dict = field(default_factory=dict)
+    account_id: str | None = None  # set by account create and update only
 
 @dataclass(frozen=True)
 class _SnapshotNumber:
@@ -45,6 +46,15 @@ def _snapshot_value(value):
     if value is None or type(value) in (str, int, bool):
         return (type(value).__name__, value)
     raise NativeEngineError("Unsupported value in native read-back.")
+
+def _expect_account(result, account_id, expected):
+    matches = [a for a in result.details.get("accounts", ()) if a["id"] == account_id]
+    if len(matches) != 1:
+        raise NativeEngineError("Native read-back does not contain the changed account.")
+    actual = matches[0]
+    for key, value in expected.items():
+        if actual.get(key) != value:
+            raise NativeEngineError("Native read-back differs from the requested account change.")
 
 class GnuCashEngine:
     def __init__(self, python_executable: Path, stage_root: Path, *,
@@ -74,6 +84,26 @@ class GnuCashEngine:
     def inspect(self, payload, metadata):
         return self._run("inspect", metadata, payload)
 
+    def create_account(self, payload, metadata, spec):
+        """spec comes from aera.account_changes.create_spec. Read-back must show exactly the requested fields."""
+        candidate = self._run("create_account", metadata, payload, account=spec)
+        result = self._verify_saved(candidate, metadata)
+        if result.account_id is None:
+            raise NativeEngineError("Native account create returned no account identity.")
+        _expect_account(result, result.account_id, {
+            "name": spec["name"], "code": spec["code"], "description": spec["description"],
+            "type": spec["account_type"], "parent_id": spec["parent_id"],
+            "placeholder": spec["placeholder"]})
+        return result
+
+    def update_account(self, payload, metadata, account_id, changes):
+        """changes comes from aera.account_changes.update_changes. Read-back must show the changed fields."""
+        candidate = self._run("update_account", metadata, payload, account_id=account_id, changes=changes)
+        result = self._verify_saved(candidate, metadata)
+        expected = {("type" if key == "account_type" else key): value for key, value in changes.items()}
+        _expect_account(result, account_id, expected)
+        return result
+
     def post(self, payload, metadata, posting):
         if not isinstance(posting, ValidatedPosting):
             raise TypeError("Native posting requires a validated command.")
@@ -90,7 +120,7 @@ class GnuCashEngine:
                 or _snapshot_value(before) != _snapshot_value(after)):
             raise NativeEngineError("Saved native data changed on reopen; publication is refused.")
         return NativeResult(candidate.native_payload, reopened.book,
-                            candidate.transaction_id, reopened.details)
+                            candidate.transaction_id, reopened.details, candidate.account_id)
 
     def _environment(self, stage):
         # The worker is a native runtime, not a child of the tunnel/service
@@ -173,6 +203,6 @@ class GnuCashEngine:
                 if not result_payload:
                     raise NativeEngineError("Native engine did not serialize a book.")
                 return NativeResult(result_payload, book, response.get("transaction_id"),
-                                    response["details"])
+                                    response["details"], response.get("account_id"))
             except (KeyError, TypeError, ValueError, OSError) as error:
                 raise NativeEngineError("Native worker returned an invalid result.") from error

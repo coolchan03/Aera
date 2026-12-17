@@ -5,16 +5,21 @@ Widgets only call services in aera.ui.services and settings in aera.ui.settings.
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (QDialog, QFileDialog, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+                               QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
                                QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from aera import account_view
+from aera.account_changes import EDITABLE_TYPES
+from aera.engine import NativeEngineError, NativeRuntimeUnavailable
 from aera.ui import recovery, register, services
+from aera.ui.services import EngineUnavailable
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
 from aera.ui.reports_page import ReportsPage
 from aera.ui.settings_page import SettingsPage
@@ -158,8 +163,56 @@ class HistoryPage(QWidget):
             layout.addWidget(QLabel("No postings for this account yet."))
 
 
+class AccountDialog(QDialog):
+    """New or edited account. Returns the values to the caller; the caller calls the service."""
+
+    def __init__(self, action, data, account_id=None, parent=None):
+        super().__init__(parent)
+        self.action = action
+        self.account_id = account_id
+        self.command_id = str(uuid4())  # one command per dialog: a retry after an error reuses it
+        self.setWindowTitle("New account" if action == "create" else "Edit account")
+        form = QFormLayout(self)
+        chart = data.get("chart") or {}
+        current = {a["account_id"]: a for a in chart.get("accounts", [])}
+        self.name = QLineEdit()
+        self.code = QLineEdit()
+        self.kind = QComboBox()
+        self.kind.addItems(EDITABLE_TYPES)
+        self.parent = QComboBox()
+        self.placeholder = QCheckBox("Group account (no postings)")
+        form.addRow("Name", self.name)
+        form.addRow("Code", self.code)
+        form.addRow("Type", self.kind)
+        if action == "create":
+            self.parent.addItem("(top level)", chart.get("root_id"))
+            for account in chart.get("accounts", []):
+                if account["placeholder"]:
+                    self.parent.addItem(account["name"], account["account_id"])
+            form.addRow("Parent", self.parent)
+            form.addRow("", self.placeholder)
+        else:
+            target = current.get(account_id, {})
+            self.name.setText(target.get("name", ""))
+            self.code.setText(target.get("code", ""))
+            index = self.kind.findText(target.get("account_type", ""))
+            self.kind.setCurrentIndex(max(index, 0))
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def values(self):
+        values = {"name": self.name.text(), "code": self.code.text(), "account_type": self.kind.currentText()}
+        if self.action == "create":
+            values["parent_id"] = self.parent.currentData()
+            values["placeholder"] = self.placeholder.isChecked()
+        return values
+
+
 class AccountsPage(QWidget):
-    """Chart of accounts grouped by type. Double-click opens history; create and edit are refused."""
+    """Chart of accounts grouped by type. Double-click opens history. New account and Edit account use the
+    native engine for a real company; the demo and companies without an engine are refused."""
 
     def __init__(self, window):
         super().__init__()
@@ -173,8 +226,8 @@ class AccountsPage(QWidget):
         self.filter.textChanged.connect(lambda _text: self.refresh())
         self.create_button = QPushButton("New account")
         self.edit_button = QPushButton("Edit account")
-        self.create_button.clicked.connect(lambda: self._refuse("create"))
-        self.edit_button.clicked.connect(lambda: self._refuse("edit"))
+        self.create_button.clicked.connect(lambda: self._change("create"))
+        self.edit_button.clicked.connect(lambda: self._change("edit"))
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         row = QHBoxLayout()
@@ -188,7 +241,10 @@ class AccountsPage(QWidget):
         self.tree.clear()
         data = services.read_accounts(self.window.workspace)
         if not data["types"]:
-            self.notice.setText("No accounts to show. Open a company or load the demo company.")
+            if self.window.workspace is not None and not self.window.workspace.demo:
+                self.notice.setText("This company file has no saved chart of accounts, so none can be shown.")
+            else:
+                self.notice.setText("No accounts to show. Open a company or load the demo company.")
             return
         for group in account_view.group_accounts(data["types"], data["names"], self.filter.text()):
             parent = QTreeWidgetItem([group["type"]])
@@ -209,11 +265,30 @@ class AccountsPage(QWidget):
         self.window.tabs.addTab(page, "History")
         self.window.tabs.setCurrentWidget(page)
 
-    def _refuse(self, action):
+    def _change(self, action):
+        workspace = self.window.workspace
+        selected = self.tree.currentItem()
+        account_id = selected.data(0, Qt.UserRole) if selected is not None else None
         try:
-            services.change_account(self.window.workspace, action)
+            account_view.check_account_change(workspace, action)
+            if action == "edit" and account_id is None:
+                self.notice.setText("Select an account in the list to edit it.")
+                return
+            data = services.read_accounts(workspace)
+            dialog = AccountDialog(action, data, account_id, self)
+            if dialog.exec() != QDialog.Accepted:
+                return
+            services.change_account(workspace, action, command_id=dialog.command_id,
+                                    account_id=dialog.account_id, **dialog.values())
         except account_view.AccountChangeRefused as error:
             self.notice.setText(str(error))
+            return
+        except (ValueError, PermissionError, EngineUnavailable, NativeRuntimeUnavailable,
+                NativeEngineError) as error:
+            self.notice.setText(f"Account not saved: {error}")
+            return
+        self.notice.setText("Account saved and read back from the native engine.")
+        self.refresh()
 
 
 class MainWindow(QMainWindow):
