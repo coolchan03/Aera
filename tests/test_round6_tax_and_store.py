@@ -6,7 +6,7 @@ from pathlib import Path
 
 from aera.payroll_flow import PayrollEntry, approve_entry, create_entry, reverse_entry
 from aera.payroll_records import EarningLine, Employee
-from aera.payroll_store import load_entries, save_entries
+from aera.payroll_store import append_entries, load_entries
 from aera.state_slots import STATE_JURISDICTIONS, state_research_status
 from aera.storage import CompanyStore
 from aera.tax_rules import MISSING, get_year
@@ -62,7 +62,7 @@ class PayrollStoreTests(unittest.TestCase):
     def test_entries_round_trip_through_the_company_file_with_exact_values_and_status(self):
         approved = approve_entry(self.entry(), "approver.user")
         reversed_entry, reversal = reverse_entry(approved, "reviewer.user", "wrong hours")
-        save_entries(self.store, (reversed_entry, reversal))
+        append_entries(self.store, (reversed_entry, reversal))
         reopened = CompanyStore(self.store.path)
         loaded = load_entries(reopened)
         self.assertEqual(loaded, (reversed_entry, reversal))

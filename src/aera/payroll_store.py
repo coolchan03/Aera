@@ -1,21 +1,15 @@
-"""Persist payroll entries in the company file through CompanyStore's records codec.
+"""Payroll entries stored as the "payroll" group of the shared company records document.
 
-The records codec holds one versioned body per company file. This module stores the payroll
-entries as one JSON array in that body. Whatever else uses the records body must share it;
-see the report for the coordination note.
+Writes go through company_records.update_group, so every other record group (budgets,
+reconciliation, receivables, ...) is loaded and written back unchanged.
 """
-import json
-
-from aera.payroll_flow import PayrollEntry
+from aera.company_records import load_state, update_group
 
 
-def save_entries(store, entries):
-    text = json.dumps([e.to_dict() for e in entries], sort_keys=True, separators=(",", ":"))
-    store.save_records(text)
+def append_entries(store, entries):
+    entries = tuple(entries)
+    return update_group(store, "payroll", tuple, lambda current: (current + entries, None))
 
 
 def load_entries(store):
-    text = store.load_records()
-    if text is None:
-        return ()
-    return tuple(PayrollEntry.from_dict(item) for item in json.loads(text))
+    return load_state(store).get("payroll", ())
