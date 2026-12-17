@@ -135,3 +135,49 @@ def allocate_payment(received, interest_due, fees_due, escrow_due, manual=None):
         remaining -= take
     shortfall = any(p < d for p, d in zip(paid, dues))
     return Allocation(paid[0], paid[1], paid[2], remaining, shortfall, True)
+
+
+@dataclass(frozen=True)
+class VariableRow:
+    period: int
+    rate: Decimal  # annual rate in force for this period
+    payment: Decimal
+    interest: Decimal
+    principal: Decimal
+    closing_balance: Decimal
+
+
+def _level_payment(balance, monthly_rate, remaining):
+    if monthly_rate == 0:
+        return (balance / remaining).quantize(CENT, rounding=ROUND_HALF_UP)
+    factor = monthly_rate * (1 + monthly_rate) ** remaining / ((1 + monthly_rate) ** remaining - 1)
+    return (balance * factor).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def variable_rate_schedule(principal, initial_rate, periods, changes):
+    """Schedule where the annual rate changes at given period numbers (2..periods).
+    The level payment is recomputed at each reset from the remaining balance and periods."""
+    balance = _exact(principal, "principal")
+    rate = _exact(initial_rate, "initial_rate")
+    if balance <= 0:
+        raise LoanError("principal must be positive")
+    if not isinstance(periods, int) or isinstance(periods, bool) or periods <= 0:
+        raise LoanError("periods must be a positive integer")
+    resets = {}
+    for period, new_rate in changes.items():
+        if not isinstance(period, int) or isinstance(period, bool) or not 2 <= period <= periods:
+            raise LoanError(f"rate change period {period!r} must be within 2..{periods}")
+        value = _exact(new_rate, "rate")
+        if value < 0:
+            raise LoanError("rate cannot be negative")
+        resets[period] = value
+    rows, level = [], None
+    for period in range(1, periods + 1):
+        if period == 1 or period in resets:
+            rate = resets.get(period, rate)
+            level = _level_payment(balance, rate / 12, periods - period + 1)
+        interest = (balance * rate / 12).quantize(CENT, rounding=ROUND_HALF_UP)
+        principal_part = balance if period == periods else min(level - interest, balance)
+        balance -= principal_part
+        rows.append(VariableRow(period, rate, interest + principal_part, interest, principal_part, balance))
+    return rows

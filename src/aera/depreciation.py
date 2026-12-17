@@ -42,3 +42,35 @@ def straight_line_schedule(cost, salvage, years, disposed_in_year=None):
         accumulated += amount
         rows.append(DepreciationRow(year, amount, accumulated, cost_d - accumulated))
     return rows
+
+
+@dataclass(frozen=True)
+class DisposalLine:
+    account: str
+    amount: Decimal  # debit positive, credit negative
+
+
+@dataclass(frozen=True)
+class Disposal:
+    disposal_date: str
+    net_book_value: Decimal
+    gain_loss: Decimal  # positive gain, negative loss
+    kind: str           # "gain", "loss" or "none"
+    lines: tuple        # proposed entry; must still pass the common posting boundary
+
+
+def dispose_asset(cost, accumulated, proceeds, disposal_date):
+    """Gain or loss on disposal and the balanced proposed entry. Book basis only."""
+    cost_d = _money(cost, "cost")
+    accumulated_d = _money(accumulated, "accumulated depreciation")
+    proceeds_d = _money(proceeds, "proceeds")
+    if accumulated_d > cost_d:
+        raise DepreciationError("accumulated depreciation cannot exceed cost")
+    nbv = cost_d - accumulated_d
+    gain_loss = proceeds_d - nbv
+    kind = "gain" if gain_loss > 0 else "loss" if gain_loss < 0 else "none"
+    lines = (DisposalLine("Cash", proceeds_d),
+             DisposalLine("Accumulated Depreciation", accumulated_d),
+             DisposalLine("Asset Cost", -cost_d),
+             DisposalLine("Gain/Loss on Disposal", -gain_loss))
+    return Disposal(disposal_date, nbv, gain_loss, kind, lines)
