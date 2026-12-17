@@ -1,6 +1,6 @@
 """Accountant controls: reclassification as approved reversal plus replacement. Pure planning logic;
 the resulting entries still go through the common posting boundary."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 
@@ -79,3 +79,61 @@ def check_postable(posted_on, closed_through):
         return
     if posted <= date.fromisoformat(closed_through):
         raise ControlError(f"{posted_on} is in a locked period (closed through {closed_through})")
+
+
+@dataclass(frozen=True)
+class AdjustingProposal:
+    """Nonposting adjusting-entry proposal. Native posting stays pending native."""
+    proposal_id: str
+    lines: tuple
+    reason: str
+    proposed_by: str
+    status: str = "proposed"
+    approved_by: str = ""
+    native_status: str = "pending native"
+
+    posts_to_ledger = False
+
+
+@dataclass(frozen=True)
+class ReversalRecord:
+    reversal_of: str
+    lines: tuple
+    reversal_date: str
+    native_status: str = "pending native"
+    status: str = "planned"
+
+    posts_to_ledger = False
+
+
+def propose_adjusting_entry(proposal_id, lines, reason, proposed_by):
+    if not isinstance(reason, str) or not reason.strip():
+        raise ControlError("an adjusting entry needs a reason")
+    if not isinstance(proposed_by, str) or not proposed_by.strip():
+        raise ControlError("an adjusting entry needs a proposer")
+    if not lines:
+        raise ControlError("an adjusting entry needs lines")
+    for line in lines:
+        if type(line.amount) is not Decimal or not line.amount.is_finite():
+            raise ControlError("adjusting amounts must be finite Decimal values")
+    if sum((l.amount for l in lines), Decimal("0")) != 0:
+        raise ControlError("adjusting entry does not balance")
+    return AdjustingProposal(proposal_id, tuple(lines), reason, proposed_by)
+
+
+def approve_adjusting_entry(proposal, approver):
+    if proposal.status != "proposed":
+        raise ControlError(f"only a proposed entry can be approved, not {proposal.status!r}")
+    if not isinstance(approver, str) or not approver.strip():
+        raise ControlError("an approver is required")
+    if approver == proposal.proposed_by:
+        raise ControlError("the proposer cannot approve their own adjusting entry")
+    return replace(proposal, status="approved", approved_by=approver)
+
+
+def plan_reversal_record(approved, reversal_date, closed_through):
+    if not isinstance(approved, AdjustingProposal) or approved.status != "approved":
+        raise ControlError("reversals can only be planned against an approved entry")
+    check_postable(reversal_date, closed_through)
+    lines = tuple(Line(l.account, -l.amount) for l in approved.lines)
+    return ReversalRecord(reversal_of=approved.proposal_id, lines=lines, reversal_date=reversal_date)
