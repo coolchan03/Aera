@@ -320,3 +320,10 @@ Known limits carried across all slices:
 - Clone: `git submodule update --init third_party/gnucash` after cloning this repo.
 - NOT done: configure/compile, the upstream test run, the Python bindings import, and the native round trip. M00 and M01 are still not accepted. Project license for the combined application is still undecided (M23).
 - Exact source archive hash is not yet recorded; the pinned commit is the reference until an archive is taken and hashed.
+
+## Decision 2026-12-17: GnuCash stays the base; SlowBooks Pro 2026 is a reference
+
+- Base: GnuCash (native ledger, GPL source pinned at third_party/gnucash). Not switching to SlowBooks, whose ledger and source-available license (no sale, rental, paid hosting or bundling in a paid product) conflict with our architecture and possible commercial use.
+- Reference: https://github.com/VonHoltenCodes/SlowBooks-Pro-2026 (read-only review clone at /home/user/vonholtencodes/slowbooks-pro-2026). Use its docs/features.md, docs/data-model.md and behaviour as inspiration for features and workflows.
+- Clean-room rule: implement our own code and tests from the behaviour described, not by copying or translating SlowBooks source, tests, schema text or UI copy. Record in each commit message that the feature was inspired by a named SlowBooks feature area, not derived from its code.
+- Feature areas to consider from SlowBooks (no status claimed here): invoicing and payments, accounts payable, payroll and HR, banking rules, reports and tax, classes, nonprofit mode, construction/job costing, dashboard, activity log on documents, online payments, import/export, inventory and drill-down, sub-customers and jobs, analytics.
