@@ -9,6 +9,7 @@ import re
 import sqlite3
 import sys
 
+from .backup import backup_company, restore_backup
 from .company import CompanyService, command_from_dict, company_path, list_companies
 from .engine import GnuCashEngine, NativeEngineError, NativeRuntimeUnavailable
 from .storage import CompanyStore
@@ -69,6 +70,14 @@ def parser():
     draft_show = actions.add_parser("draft-show", help="Read an autosaved draft.")
     draft_show.add_argument("path")
     draft_show.add_argument("draft_id")
+    backup = actions.add_parser("backup", help="Copy a company file into a timestamped, hash-verified backup folder.")
+    backup.add_argument("path")
+    backup.add_argument("backup_root")
+    restore = actions.add_parser("restore", help="Restore a verified backup into a new .aera file.")
+    restore.add_argument("backup_folder")
+    restore.add_argument("destination")
+    restore.add_argument("--confirm-overwrite", action="store_true",
+                         help="Required to replace an existing destination file.")
     close = actions.add_parser("close-period", help="Close posting dates through an inclusive date.")
     close.add_argument("path")
     close.add_argument("closed_through")
@@ -117,6 +126,11 @@ def main(argv=None):
             result = CompanyStore(company_path(args.path)).get_draft(args.draft_id)
             if result is None:
                 raise ValueError("Draft was not found.")
+        elif args.action == "backup":
+            result = backup_company(args.path, args.backup_root)
+        elif args.action == "restore":
+            result = restore_backup(args.backup_folder, args.destination,
+                                    confirm_overwrite=args.confirm_overwrite)
         elif args.action == "close-period":
             if not args.approve:
                 raise PermissionError("Closing a period requires explicit approval.")
