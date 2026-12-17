@@ -20,17 +20,26 @@ class CreditApplication:
 
 
 @dataclass(frozen=True)
+class RefundApplication:
+    refund_id: str
+    payment_id: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
 class Invoice:
     invoice_id: str
     party_id: str
     total: Decimal
     payments: tuple = field(default=())
     credits: tuple = field(default=())
+    refunds: tuple = field(default=())
 
     @property
     def balance(self):
         applied = sum((p.amount for p in self.payments), Decimal("0"))
         applied += sum((c.amount for c in self.credits), Decimal("0"))
+        applied -= sum((r.amount for r in self.refunds), Decimal("0"))
         return self.total - applied
 
     @property
@@ -86,3 +95,21 @@ def settle_with_fee(invoice, payment_id, gross, fee):
     if fee_value > gross_value:
         raise SettlementError("fee exceeds the gross payment")
     return FeeSettlement(settled, fee_value, gross_value - fee_value)
+
+
+def refund_payment(invoice, payment_id, refund_id, amount):
+    """Reverse part or all of one payment; the invoice balance reopens by the refunded amount."""
+    if isinstance(amount, bool) or not isinstance(amount, (str, Decimal)):
+        raise SettlementError("amount must be a decimal string or Decimal")
+    value = Decimal(amount)
+    if not value.is_finite() or value <= 0:
+        raise SettlementError("amount must be a positive finite decimal")
+    payment = next((p for p in invoice.payments if p.payment_id == payment_id), None)
+    if payment is None:
+        raise SettlementError(f"unknown payment {payment_id!r}")
+    if any(r.refund_id == refund_id for r in invoice.refunds):
+        raise SettlementError(f"refund {refund_id!r} already applied")
+    refunded = sum((r.amount for r in invoice.refunds if r.payment_id == payment_id), Decimal("0"))
+    if value > payment.amount - refunded:
+        raise SettlementError("refund exceeds the unrefunded part of the payment")
+    return replace(invoice, refunds=invoice.refunds + (RefundApplication(refund_id, payment_id, value),))
