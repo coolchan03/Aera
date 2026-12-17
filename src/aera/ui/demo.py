@@ -6,6 +6,8 @@ from uuid import uuid4
 from aera.engine import NativeResult
 from aera.models import AccountView, BookView
 
+DEMO_ACCOUNT_TYPES = {"a" * 32: "ASSET", "b" * 32: "INCOME"}
+
 DEMO_POSTINGS = (
     ("2026-03-01", "125.25", "DEMO receipt: synthetic customer"),
     ("2026-03-05", "40.00", "DEMO receipt: synthetic refund"),

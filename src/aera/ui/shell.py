@@ -58,6 +58,42 @@ class CompanyPage(QWidget):
                           f"Currency: {s['currency']}<br>Revision: {s['generation']}")
 
 
+class DashboardPage(QWidget):
+    """Balances, income and expenses from saved postings. Shows no-data text rather than zeros."""
+
+    def __init__(self, window):
+        super().__init__()
+        self.window = window
+        self.body = QLabel()
+        self.body.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.body)
+        layout.addStretch(1)
+        self.refresh()
+
+    def refresh(self):
+        ws = self.window.workspace
+        if ws is None:
+            self.body.setText("No company is open. Use File > New company, Open company or Load demo company.")
+            return
+        try:
+            summary = services.read_dashboard(ws)
+        except ValueError as error:
+            self.body.setText(f"Dashboard unavailable: {error}")
+            return
+        flag = " (DEMO data)" if ws.demo else ""
+        if not summary["has_data"]:
+            self.body.setText(f"<b>{ws.name}</b>{flag}<br>No data yet: nothing has been posted to this company.")
+            return
+        rows = "".join(f"<li>{acct}: {bal}</li>" for acct, bal in sorted(summary["balances"].items()))
+        self.body.setText(
+            f"<b>{ws.name}</b>{flag}<br>As of {summary['as_of']}<br>"
+            f"Income: {summary['income']}<br>Expenses: {summary['expenses']}<br>"
+            f"Net income: {summary['net_income']}<br><b>Balances</b><ul>{rows}</ul>"
+            f"<b>Recent</b><ul>" + "".join(f"<li>{r['posted_on']} {r['description']}</li>"
+                                          for r in summary["recent"]) + "</ul>")
+
+
 class MainWindow(QMainWindow):
     def __init__(self, config_folder, engine=None):
         super().__init__()
@@ -125,6 +161,9 @@ class MainWindow(QMainWindow):
         if key == "company":
             page = CompanyPage(self)
             self.pages[key] = page
+        elif key == "dashboard":
+            page = DashboardPage(self)
+            self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)
             page = NotBuiltPage(label, missing)
@@ -166,6 +205,8 @@ class MainWindow(QMainWindow):
             self._save(replace(self.settings, last_company=str(workspace.path)))
         if "company" in self.pages:
             self.pages["company"].refresh()
+        if "dashboard" in self.pages:
+            self.pages["dashboard"].refresh()
         self.refresh_chrome()
 
     # --- appearance and settings --------------------------------------

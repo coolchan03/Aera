@@ -42,6 +42,25 @@ def engine_from_environment(stage_root):
     return GnuCashEngine(Path(python), Path(stage_root))
 
 
+def read_dashboard(workspace, as_of=None):
+    """Dashboard summary from the saved postings. None when no company is open.
+
+    as_of defaults to the latest saved posting date, so figures are not taken over an empty period.
+    Raises ValueError when a company has postings whose accounts have no known type."""
+    if workspace is None:
+        return None
+    from aera.dashboard import dashboard_summary
+    from aera.postings import read_postings
+    from aera.ui.demo import DEMO_ACCOUNT_TYPES
+    postings = read_postings(CompanyStore(workspace.path))
+    if not postings:
+        return dashboard_summary([], {}, as_of or "")
+    if as_of is None:
+        as_of = max(p["posted_on"] for p in postings)
+    types = DEMO_ACCOUNT_TYPES if workspace.demo else {}
+    return dashboard_summary(postings, types, as_of)
+
+
 def create_company(path, name, engine):
     if engine is None:
         raise EngineUnavailable("No native GnuCash engine is configured. Set AERA_GNUCASH_PYTHON.")
