@@ -1,5 +1,31 @@
 # Progress
 
+## 2026-12-17 (later) federal withholding, 941-X/944 fixtures, loans and assets
+
+- M16.01: federal income tax withholding by the 2026 Pub. 15-T percentage method,
+  kept with its source on the payroll run. Hand-worked: single biweekly $2,000
+  taxable wages withholds $156.15.
+- M17.01: Form 941-X (Rev. April 2026) and Form 944 (2026) tie to dated IRS
+  fixtures. 944 with 12 x $5,000 wages: lines 4a $7,440, 4c $1,740, 5 $15,180.
+  941-X: -$248 and -$58 corrections total -$306; overreported tax in the last
+  90 days before the limitation date must use the claim process.
+- M13 loans and M14 assets were coded with synthetic tests (daily and compound
+  interest, lender statement ties, revised terms, ledger posting and reversal;
+  component book depreciation, ledger tie-out, MACRS by jurisdiction) and then
+  parked as non-core at the user's direction. Leases (M14.04) were not started.
+
+An audit of the new code found 10 issues (a hidden balloon on revised daily-interest
+loans, no way to reverse a posted loan payment, the 941-X 90-day claim rule,
+sub-cent rounding, a withholding label that could overwrite a liability, asset
+store errors escaping recovery, mid-month depreciation entries, a rate check that
+counted reversed payments, a yearly tax report that failed on one asset, and this
+note); all are fixed with tests.
+
+Test layers: pure and synthetic-storage suite 1060 passed, 15 skipped. The 15
+skips are the native GnuCash tests (no Windows EFS and no pinned GnuCash 5.17
+here), so no native integration test was run; the affected gates stay open
+until the native suite passes on Windows.
+
 ## 2026-12-17 payroll wage caps, IRS form fixtures and sales-tax filing review
 
 Picked up `codex/aera-consolidation` at `a8dbf4d`. Two tests that failed only
