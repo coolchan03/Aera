@@ -313,3 +313,10 @@ Known limits carried across all slices:
 - Most evidence is synthetic fixtures; native GnuCash behavior is unverified.
 - License audit for openpyxl and reportlab, and for pypdf, is still open.
 - A stdlib name collision (collections.py) was caught and fixed; no module in src/aera may share a stdlib name.
+
+## 2026-12-17 GnuCash source added (M00 input, not yet built)
+
+- GnuCash upstream source is now present as a git submodule at `third_party/gnucash`, pinned to commit `6811e035562548a708ab5624b1c6bc99c015b304` (committed 2026-12-16, "fix incorrect report UUID in multicol-pnl tests"). Its license file is `third_party/gnucash/LICENSE` (GPL family, mutually compatible licenses per that file).
+- Clone: `git submodule update --init third_party/gnucash` after cloning this repo.
+- NOT done: configure/compile, the upstream test run, the Python bindings import, and the native round trip. M00 and M01 are still not accepted. Project license for the combined application is still undecided (M23).
+- Exact source archive hash is not yet recorded; the pinned commit is the reference until an archive is taken and hashed.
