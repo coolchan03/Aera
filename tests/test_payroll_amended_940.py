@@ -50,9 +50,15 @@ class AmendedForm940Tests(unittest.TestCase):
                          (True, ("a",), original["sha256"]))
         self.assertIn("benefits-statement-b", amended["source_ids"])
         self.assertEqual(len(amended["sha256"]), 64)
-        with self.assertRaisesRegex(PayrollError, "Amend the original"):
-            prepare_amended_form_940_2026(amended, SUMMARY, explanation="again",
-                                          explanation_source_ids=("x",), **inputs(b_exempt="500.00"))
+        # A second amendment compares with the return as last amended: 500 exempt instead
+        # of 1,000 puts line 4 back to 500, line 7 to 11,500 and line 8 to 69.00.
+        again = prepare_amended_form_940_2026(amended, SUMMARY, explanation="Only 500 was exempt.",
+                                              explanation_source_ids=("benefits-correction",),
+                                              **inputs(b_exempt="500.00"))
+        self.assertEqual(again["amends_sha256"], amended["sha256"])
+        self.assertEqual(dict(again["changes"]["8"]),
+                         {"original": "66.00", "corrected": "69.00", "difference": "3.00"})
+        self.assertEqual(again["lines"]["15a"], "3.00")
 
     def test_refusals(self):
         original = prepare_form_940_2026(SUMMARY, **inputs())
@@ -65,6 +71,22 @@ class AmendedForm940Tests(unittest.TestCase):
         with self.assertRaisesRegex(PayrollError, "needs source IDs"):
             prepare_amended_form_940_2026(original, SUMMARY, explanation="Exempt pay",
                                           explanation_source_ids=(), **inputs("1000.00"))
+        with self.assertRaisesRegex(PayrollError, "needs every amount"):
+            prepare_amended_form_940_2026(original, SUMMARY, explanation="Exempt pay",
+                                          explanation_source_ids=("review",), employee_wages={})
+        # Rehashing a changed form doesn't help when its sources are gone.
+        import hashlib
+        import json as json_module
+        stripped = {key: value for key, value in original.items() if key != "sha256"}
+        stripped["source_ids"] = ()
+        plain = json_module.loads(json_module.dumps(
+            {key: dict(value) if isinstance(value, MappingProxyType) else value
+             for key, value in stripped.items()}))
+        stripped["sha256"] = hashlib.sha256(json_module.dumps(
+            plain, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        with self.assertRaisesRegex(PayrollError, "no source IDs"):
+            prepare_amended_form_940_2026(MappingProxyType(stripped), SUMMARY, explanation="Exempt pay",
+                                          explanation_source_ids=("review",), **inputs("1000.00"))
         tampered = MappingProxyType({**original, "lines": MappingProxyType(
             {**original["lines"], "8": "70.00"})})
         with self.assertRaisesRegex(PayrollError, "changed after it was prepared"):

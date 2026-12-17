@@ -18,7 +18,7 @@ def w2(b1, b2, b3, b4, b5, b6, b7="0.00", source="register"):
     return {"1": b1, "2": b2, "3": b3, "4": b4, "5": b5, "6": b6, "7": b7, "source_ids": (source,)}
 
 
-def form_944():
+def form_944(adjustments="0.00", liabilities=("1265.00",) * 12):
     book = PayrollRunBook()
     for month in range(1, 13):
         run = book.record(f"r-{month:02d}", "emp-1", "5000.00", "4500.00", "rules-2026",
@@ -34,9 +34,9 @@ def form_944():
                                  "social_security_tips": ("no-tips-2026",),
                                  "medicare_wages": ("register-2026",),
                                  "additional_medicare_wages": ("under-threshold-2026",)},
-        adjustments="0.00", adjustment_source_ids=("no-adjustments-2026",), research_credit="0.00",
+        adjustments=adjustments, adjustment_source_ids=("adjustments-2026",), research_credit="0.00",
         research_credit_source_ids=("no-credit-2026",), deposits="15180.00",
-        deposit_source_ids=("eftps-2026",), monthly_liabilities=["1265.00"] * 12)
+        deposit_source_ids=("eftps-2026",), monthly_liabilities=list(liabilities))
 
 
 class FormsW2W3Tests(unittest.TestCase):
@@ -76,7 +76,8 @@ class FormsW2W3Tests(unittest.TestCase):
         self.assertTrue(result["reconciliation"]["reconciled"])
         self.assertEqual(dict(result["reconciliation"]["differences"]),
                          {"2": "0.00", "3": "0.00", "5": "0.00", "7": "0.00",
-                          "social_security_tax": "0.00", "medicare_tax": "0.00"})
+                          "social_security_tax": "0.00", "medicare_tax": "0.00",
+                          "total_tax_with_adjustments": "0.00"})
         short = prepare_forms_w2_w3_2026({"emp-1": {**employee, "2": "5900.00"}}, kind_of_payer="944",
                                          employer_returns=(form_944(),))
         self.assertFalse(short["reconciliation"]["reconciled"])
@@ -84,6 +85,28 @@ class FormsW2W3Tests(unittest.TestCase):
         with self.assertRaisesRegex(PayrollError, "all four 2026 quarterly Forms 941"):
             prepare_forms_w2_w3_2026({"emp-1": employee}, kind_of_payer="941",
                                      employer_returns=(form_944(),))
+
+    def test_current_year_adjustments_count_in_the_tax_check(self):
+        # Withheld per pay: 3,720.00 and 870.00. The 944 figures 7,440.00 + 1,740.00 = 9,180.00
+        # and takes off 0.05 for fractions of cents on line 6. With the adjustment, the return's
+        # 9,179.95 is 0.05 under twice the W-2 taxes, well inside a dollar.
+        employee = w2("60000.00", "6000.00", "60000.00", "3720.00", "60000.00", "870.00")
+        result = prepare_forms_w2_w3_2026(
+            {"emp-1": employee}, kind_of_payer="944",
+            employer_returns=(form_944("-0.05", ("1265.00",) * 11 + ("1264.95",)),))
+        reconciliation = result["reconciliation"]
+        self.assertEqual((reconciliation["returns"]["current_year_adjustments"],
+                          reconciliation["differences"]["total_tax_with_adjustments"]), ("-0.05", "-0.05"))
+        self.assertTrue(reconciliation["reconciled"])
+
+    def test_a_hand_built_return_is_refused(self):
+        import hashlib
+        forged = {"form": "944", "tax_year": 2026, "lines": {"2": "6000.00"}}
+        forged["sha256"] = hashlib.sha256(json.dumps(forged, sort_keys=True, separators=(",", ":"))
+                                          .encode()).hexdigest()
+        employee = w2("60000.00", "6000.00", "60000.00", "3720.00", "60000.00", "870.00")
+        with self.assertRaisesRegex(PayrollError, "prepared Form 940, 941 or 944"):
+            prepare_forms_w2_w3_2026({"emp-1": employee}, kind_of_payer="944", employer_returns=(forged,))
 
     def test_irs_limits_are_enforced(self):
         cases = {

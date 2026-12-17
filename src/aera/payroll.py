@@ -1109,6 +1109,45 @@ _944X_SUPPORTED = ("6", "7", "8", "11", "12", "13", "14")
 _941X_SUPPORTED = ("6", "7", "8", "11", "12", "13", "15")
 
 
+def _nth_weekday(year, month, weekday, n):
+    first = date(year, month, 1)
+    day = first + timedelta(days=(weekday - first.weekday()) % 7)
+    if n > 0:
+        return day + timedelta(weeks=n - 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+def _federal_legal_holidays(year):
+    """Legal holidays in the District of Columbia that move an IRS due date
+    (Pub. 15, section 11): the federal holidays and DC Emancipation Day, each
+    observed on the Friday before a Saturday or the Monday after a Sunday.
+    Inauguration Day, a DC holiday every fourth year, is not included."""
+    fixed = [date(year, 1, 1), date(year, 4, 16), date(year, 6, 19), date(year, 7, 4),
+             date(year, 11, 11), date(year, 12, 25)]
+    observed = set()
+    for day in fixed:
+        if day.weekday() == 5:
+            observed.add(day - timedelta(days=1))
+        elif day.weekday() == 6:
+            observed.add(day + timedelta(days=1))
+        else:
+            observed.add(day)
+    observed.update({_nth_weekday(year, 1, 0, 3), _nth_weekday(year, 2, 0, 3), _nth_weekday(year, 5, 0, -1),
+                     _nth_weekday(year, 9, 0, 1), _nth_weekday(year, 10, 0, 2), _nth_weekday(year, 11, 3, 4)})
+    # New Year's Day on a Saturday is observed on December 31 of the year before.
+    if date(year + 1, 1, 1).weekday() == 5:
+        observed.add(date(year, 12, 31))
+    return observed
+
+
+def _next_business_day(day):
+    """A due date on a Saturday, Sunday or legal holiday moves to the next business day."""
+    while day.weekday() >= 5 or day in _federal_legal_holidays(day.year):
+        day += timedelta(days=1)
+    return day
+
+
 def _quarter_end(year, quarter):
     month = quarter * 3
     return date(year, month, calendar.monthrange(year, month)[1])
@@ -1117,7 +1156,7 @@ def _quarter_end(year, quarter):
 def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, filed_on, process,
                       lines, explanation, source_ids, certifications=(),
                       employer_share_only=(), prior_year_administrative_error=False,
-                      form=FORM_941X_2026_04):
+                      line13_administrative_wages=None, form=FORM_941X_2026_04):
     """Work out a Form 941-X correction (Rev. April 2026), never a filed return.
 
     Each line takes the total corrected amount (column 1) and the amount
@@ -1139,7 +1178,7 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
     found_end = _quarter_end(discovered_on.year, (discovered_on.month - 1) // 3 + 1)
     due_month = found_end.month % 12 + 1
     due_year = found_end.year + (1 if found_end.month == 12 else 0)
-    due_date = date(due_year, due_month, calendar.monthrange(due_year, due_month)[1])
+    due_date = _next_business_day(date(due_year, due_month, calendar.monthrange(due_year, due_month)[1]))
     return _employment_tax_correction(
         form=form, period={"correcting_year": correcting_year,
                            "correcting_quarter": correcting_quarter},
@@ -1147,7 +1186,8 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
         process=process, lines=lines, explanation=explanation, source_ids=source_ids,
         certifications=certifications, employer_share_only=employer_share_only,
         prior_year_administrative_error=prior_year_administrative_error,
-        supported=_941X_SUPPORTED, copy_lines=_941X_COPY_LINES, subtotal_line="23",
+        line13_administrative_wages=line13_administrative_wages, supported=_941X_SUPPORTED,
+        copy_lines=_941X_COPY_LINES, subtotal_line="23",
         due_date=due_date, remaining_required_review=(
             "Employer identity, EIN and return you're correcting", "Line 3 when also filing Forms W-2c",
             "Part 2 certifications, with the employee statements they rely on",
@@ -1156,7 +1196,8 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
 
 def prepare_form_944x(*, correcting_year, discovered_on, filed_on, process, lines, explanation,
                       source_ids, certifications=(), employer_share_only=(),
-                      prior_year_administrative_error=False, form=FORM_944X_2025_04):
+                      prior_year_administrative_error=False, line13_administrative_wages=None,
+                      form=FORM_944X_2025_04):
     """Work out a Form 944-X correction (Rev. April 2025), never a filed return.
 
     Columns work as on Form 941-X. Supported lines are 6 (wages), 7 (federal
@@ -1177,8 +1218,9 @@ def prepare_form_944x(*, correcting_year, discovered_on, filed_on, process, line
         process=process, lines=lines, explanation=explanation, source_ids=source_ids,
         certifications=certifications, employer_share_only=employer_share_only,
         prior_year_administrative_error=prior_year_administrative_error,
-        supported=_944X_SUPPORTED, copy_lines=_944X_COPY_LINES, subtotal_line="22",
-        due_date=date(discovered_on.year + 1, 1, 31), remaining_required_review=(
+        line13_administrative_wages=line13_administrative_wages, supported=_944X_SUPPORTED,
+        copy_lines=_944X_COPY_LINES, subtotal_line="22",
+        due_date=_next_business_day(date(discovered_on.year + 1, 1, 31)), remaining_required_review=(
             "Employer identity, EIN and year you're correcting", "Line 3 when also filing Forms W-2c",
             "Part 2 certifications, with the employee statements they rely on",
             "Lines 41 to 43 explanations", "Part 5 signature", "Payment or credit timing"))
@@ -1187,12 +1229,15 @@ def prepare_form_944x(*, correcting_year, discovered_on, filed_on, process, line
 def _employment_tax_correction(*, form, period, correcting_year, discovered_on, filed_on, process,
                                lines, explanation, source_ids, certifications, employer_share_only,
                                prior_year_administrative_error, supported, copy_lines,
+                               line13_administrative_wages,
                                subtotal_line, due_date, remaining_required_review):
     name = form["form"]
     if process not in ("adjusted", "claim"):
         raise PayrollError("Choose the adjusted-return process (line 1) or the claim process (line 2).")
     if not isinstance(lines, Mapping) or not lines:
         raise PayrollError("At least one line correction is required.")
+    if any(not isinstance(key, str) for key in lines):
+        raise PayrollError("Line numbers must be given as text, such as \"8\".")
     unsupported = sorted(set(lines) - set(supported))
     if unsupported:
         raise PayrollError(f"Form {name} line(s) {', '.join(unsupported)} aren't supported by Aera yet.")
@@ -1236,18 +1281,33 @@ def _employment_tax_correction(*, form, period, correcting_year, discovered_on, 
         difference = corrected - original
         row = {"column_1": _format_money(corrected), "column_2": _format_money(original),
                "column_3": _format_money(difference)}
-        if key in ("7", "13") and difference and correcting_year < discovered_on.year \
-                and not prior_year_administrative_error:
-            raise PayrollError(f"Line {key}: withholding for a prior year can be corrected only for an "
+        prior_year = correcting_year < discovered_on.year
+        if key == "7" and difference and prior_year and not prior_year_administrative_error:
+            raise PayrollError("Line 7: withholding for a prior year can be corrected only for an "
                                "administrative error, where the amount reported isn't what was withheld.")
+        taxed = difference
+        if key == "13" and prior_year and difference:
+            # Only wages tied to an administrative error take the 0.9% tax; a nonadministrative
+            # prior-year error corrects the wages and leaves column 4 blank.
+            if line13_administrative_wages is None:
+                taxed = difference if prior_year_administrative_error else Decimal("0")
+            else:
+                taxed = _signed_money(line13_administrative_wages, "Line 13 administrative wages")
+                if taxed.quantize(Decimal("0.01")) != taxed or abs(taxed) > abs(difference) or (
+                        taxed and (taxed > 0) != (difference > 0)):
+                    raise PayrollError("Line 13 administrative wages must be part of the column 3 "
+                                       "difference, with the same sign, in cents.")
+            row["administrative_wages"] = _format_money(taxed)
         if key in employer_only and difference >= 0:
             raise PayrollError(f"Line {key}: the employer-share-only rate applies only to a decrease.")
         if key in copy_lines:
             tax = difference
         elif key in form["rates"]:
             rate = form["employer_share_rates"][key] if key in employer_only else form["rates"][key]
-            tax = (difference * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             row["rate"] = format(rate, "f")
+            tax = (taxed * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if key == "13" and prior_year and not taxed:
+                tax = None
         else:
             tax = None
         if tax is not None:
@@ -1269,11 +1329,14 @@ def _employment_tax_correction(*, form, period, correcting_year, discovered_on, 
         raise PayrollError("Overreported tax needs the matching certification on line 4 or line 5.")
     # Overreported tax: a return filed on time is treated as filed April 15 of the next
     # year, and the period of limitations runs 3 years from then.
-    limitation_date = date(correcting_year + 4, 4, 15)
+    statutory_limitation = date(correcting_year + 4, 4, 15)
+    # The last day to file moves past a weekend or legal holiday (section 7503); the 90-day
+    # window for the claim process is counted from the statutory date.
+    limitation_date = _next_business_day(statutory_limitation)
     if decreases and filed_on > limitation_date:
         raise PayrollError(f"The period of limitations for {correcting_year} closed on "
                            f"{limitation_date.isoformat()}, so overreported tax can't be corrected.")
-    if decreases and process == "adjusted" and filed_on > limitation_date - timedelta(days=90):
+    if decreases and process == "adjusted" and filed_on > statutory_limitation - timedelta(days=90):
         raise PayrollError("Overreported tax in the last 90 days of the period of limitations must "
                            "use the claim process (line 2), not the adjusted return.")
     payload = {
@@ -1415,10 +1478,51 @@ def prepare_form_940_2026(annual_summary, *, employee_wages, line9_adjustment,
 
 
 
+_FORM_SHAPES = {
+    "940": ("revision", "tax_year", "lines", "quarterly_liabilities", "adjustment_source_ids",
+            "source_ids", "complete_form", "remaining_required_review"),
+    "941": ("revision", "tax_year", "quarter", "period_start", "period_end", "lines",
+            "taxable_wage_source_ids", "source_ids", "complete_form", "remaining_required_review"),
+    "944": ("revision", "tax_year", "lines", "source_ids", "complete_form", "remaining_required_review"),
+}
+_FORM_REVISIONS = {"940": "2026", "941": "03/2026", "944": "2026"}
+_FORM_LINES = {"940": ("3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15a"),
+               "941": ("1", "2", "3", "5a_wages", "5a_tax", "5b_tips", "5b_tax", "5c_wages", "5c_tax",
+                       "5d_wages", "5d_tax", "5e", "6", "7", "8", "9", "10", "12", "13", "14", "15a"),
+               "944": ("1", "2", "4a_wages", "4a_tax", "4b_tips", "4b_tax", "4c_wages", "4c_tax",
+                       "4d_wages", "4d_tax", "4e", "5", "6", "7", "9", "10", "11")}
+
+
 def _verify_form_sha(form, label):
-    """A prepared form's hash must still match its contents."""
+    """A prepared form must have the shape Aera gives it, with sources and
+    cent amounts, and its hash must still match its contents.
+
+    The hash is not a signature: it shows the form was not changed after it
+    was hashed, not who prepared it. Keep the prepared forms in Aera's filing
+    store, which records who filed what, for that.
+    """
     if not isinstance(form, Mapping) or not isinstance(form.get("sha256"), str):
         raise PayrollError(f"{label} must be a prepared form.")
+    kind = form.get("form")
+    if kind not in _FORM_SHAPES or any(key not in form for key in _FORM_SHAPES[kind]) or \
+            form.get("revision") != _FORM_REVISIONS[kind] or form.get("complete_form") is not False:
+        raise PayrollError(f"{label} must be a prepared Form 940, 941 or 944.")
+    sources = form.get("source_ids")
+    if not isinstance(sources, (tuple, list)) or not sources or any(
+            not isinstance(item, str) or not item.strip() for item in sources):
+        raise PayrollError(f"{label} has no source IDs.")
+    lines = form.get("lines")
+    if not isinstance(lines, Mapping) or any(line not in lines for line in _FORM_LINES[kind]):
+        raise PayrollError(f"{label} is missing lines.")
+    for line in _FORM_LINES[kind]:
+        value = lines[line]
+        if line == "1" and kind == "941":
+            if not isinstance(value, str) or not value.isdigit():
+                raise PayrollError(f"{label} line 1 must be an employee count.")
+            continue
+        amount = _signed_money(value, f"{label} line {line}")
+        if amount.quantize(Decimal("0.01")) != amount:
+            raise PayrollError(f"{label} line {line} must use cent precision.")
     def plain(value):
         if isinstance(value, Mapping):
             return {key: plain(item) for key, item in value.items()}
@@ -1445,13 +1549,19 @@ def prepare_amended_form_940_2026(original, annual_summary, *, explanation, expl
     year, so line 14 or 15a is measured against everything already paid.
     """
     _verify_form_sha(original, "The original Form 940")
-    if original.get("form") != "940" or original.get("tax_year") != 2026 or original.get("amended"):
-        raise PayrollError("Amend the original 2026 Form 940 draft.")
+    if original.get("form") != "940" or original.get("tax_year") != 2026:
+        raise PayrollError("Amend a 2026 Form 940 draft, original or as last amended.")
     if not isinstance(explanation, str) or not explanation.strip():
         raise PayrollError("An amended Form 940 needs an explanation of why it is amended.")
     if not isinstance(explanation_source_ids, (tuple, list)) or not explanation_source_ids or any(
             not isinstance(item, str) or not item.strip() for item in explanation_source_ids):
         raise PayrollError("The explanation for an amended Form 940 needs source IDs.")
+    required = {"employee_wages", "line9_adjustment", "line10_adjustment", "line11_credit_reduction",
+                "deposits", "adjustment_source_ids"}
+    allowed = required | {"quarterly_liabilities"}
+    if not required <= set(corrected_inputs) or not set(corrected_inputs) <= allowed:
+        raise PayrollError("The corrected Form 940 needs every amount that should have been on "
+                           "the return: " + ", ".join(sorted(required)) + ".")
     corrected = prepare_form_940_2026(annual_summary, **corrected_inputs)
     changes = {}
     for line, value in corrected["lines"].items():
@@ -1579,7 +1689,7 @@ def prepare_forms_w2_w3_2026(employees, *, kind_of_payer, employer_returns=(),
                    "Employer and employee names, addresses, EIN and SSNs", "Box 12 codes and box 13 checkboxes",
                    "State and local boxes 15 to 20", "Explain any return reconciliation differences",
                    "File with the SSA by the due date and give employees their copies")}
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     payload["forms_w2"] = MappingProxyType({key: MappingProxyType(value) for key, value in forms.items()})
     payload["form_w3"] = MappingProxyType(w3)
@@ -1597,8 +1707,10 @@ def _reconcile_w3(totals, employer_returns, kind_of_payer):
         _verify_form_sha(item, "An employer return")
         if item.get("tax_year") != 2026 or item.get("amended"):
             raise PayrollError("Reconcile with the original 2026 employer returns.")
-    keys = {"941": ("3", "5a_wages", "5b_tips", "5c_wages", ("5a_tax", "5b_tax"), "5c_tax", "5d_tax"),
-            "944": ("2", "4a_wages", "4b_tips", "4c_wages", ("4a_tax", "4b_tax"), "4c_tax", "4d_tax")}
+    keys = {"941": ("3", "5a_wages", "5b_tips", "5c_wages", ("5a_tax", "5b_tax"), "5c_tax", "5d_tax",
+                    ("7", "8", "9")),
+            "944": ("2", "4a_wages", "4b_tips", "4c_wages", ("4a_tax", "4b_tax"), "4c_tax", "4d_tax",
+                    ("6",))}
     if kind_of_payer == "941":
         quarters = sorted(item.get("quarter") for item in employer_returns
                           if item.get("form") == "941")
@@ -1606,23 +1718,31 @@ def _reconcile_w3(totals, employer_returns, kind_of_payer):
             raise PayrollError("Reconcile with all four 2026 quarterly Forms 941, once each.")
     elif len(employer_returns) != 1 or employer_returns[0].get("form") != "944":
         raise PayrollError("Reconcile with the one 2026 Form 944.")
-    fit, ss_wages, ss_tips, medicare_wages, ss_tax_lines, medicare_tax, additional_tax = keys[kind_of_payer]
+    fit, ss_wages, ss_tips, medicare_wages, ss_tax_lines, medicare_tax, additional_tax, adjustment_lines = \
+        keys[kind_of_payer]
 
     def total(line):
         return sum((Decimal(item["lines"][line]) for item in employer_returns), Decimal("0"))
     returns = {"2": total(fit), "3": total(ss_wages), "5": total(medicare_wages), "7": total(ss_tips),
                "social_security_tax": sum((total(line) for line in ss_tax_lines), Decimal("0")),
-               "medicare_tax": total(medicare_tax), "additional_medicare_tax": total(additional_tax)}
+               "medicare_tax": total(medicare_tax), "additional_medicare_tax": total(additional_tax),
+               "current_year_adjustments": sum((total(line) for line in adjustment_lines), Decimal("0"))}
     differences = {box: returns[box] - totals[box] for box in ("2", "3", "5", "7")}
     # The return carries both halves of social security and Medicare tax; the W-2s carry the
     # employee half, plus all of any Additional Medicare Tax.
     differences["social_security_tax"] = returns["social_security_tax"] - 2 * totals["4"]
     differences["medicare_tax"] = (returns["medicare_tax"] + returns["additional_medicare_tax"]) - (
         2 * totals["6"] - returns["additional_medicare_tax"])
+    # The instructions compare the returns' taxes including current-year adjustments
+    # (fractions of cents, sick pay, uncollected tip and group-term life tax) with about
+    # twice boxes 4 and 6.
+    differences["total_tax_with_adjustments"] = (
+        returns["social_security_tax"] + returns["medicare_tax"] + returns["additional_medicare_tax"] +
+        returns["current_year_adjustments"]) - (2 * totals["4"] + 2 * totals["6"] -
+                                                returns["additional_medicare_tax"])
     exact = all(not differences[box] for box in ("2", "3", "5", "7"))
-    # Per-pay rounding can leave the tax a few cents off; more than a dollar needs a reason.
-    taxes_close = all(abs(differences[key]) <= Decimal("1.00")
-                      for key in ("social_security_tax", "medicare_tax"))
+    # Anything still more than a dollar apart needs a reason the employer can explain.
+    taxes_close = abs(differences["total_tax_with_adjustments"]) <= Decimal("1.00")
     return {"returns": {key: _format_money(value) for key, value in returns.items()},
             "differences": {key: _format_money(value) for key, value in differences.items()},
             "reconciled": exact and taxes_close,
