@@ -1,5 +1,6 @@
 """Invoice/bill settlement with payment lineage. Pure logic; postings go through the common boundary."""
 from dataclasses import dataclass, replace, field
+from datetime import date
 from decimal import Decimal
 
 
@@ -113,3 +114,90 @@ def refund_payment(invoice, payment_id, refund_id, amount):
     if value > payment.amount - refunded:
         raise SettlementError("refund exceeds the unrefunded part of the payment")
     return replace(invoice, refunds=invoice.refunds + (RefundApplication(refund_id, payment_id, value),))
+
+
+@dataclass(frozen=True)
+class Allocation:
+    item_id: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class DepositResult:
+    gross: Decimal
+    fee: Decimal
+    allocations: tuple
+    unapplied: Decimal
+
+
+@dataclass(frozen=True)
+class PartyCenter:
+    party: str
+    as_of: str
+    total: Decimal
+    buckets: dict = field(default_factory=dict)
+
+
+def _require_money(*values):
+    for value in values:
+        if type(value) is not Decimal:
+            raise TypeError("Monetary values must be Decimal, not %s" % type(value).__name__)
+
+
+def allocate_deposit(gross, open_items, party, merchant_fee=Decimal("0")):
+    _require_money(gross, merchant_fee)
+    if gross < 0 or merchant_fee < 0:
+        raise ValueError("Gross and fee must be non-negative")
+    if merchant_fee > gross:
+        raise ValueError("Merchant fee cannot exceed the gross deposit")
+    net = gross - merchant_fee
+    candidates = sorted(
+        (i for i in open_items if i["party"] == party and i["balance"] > 0),
+        key=lambda i: (date.fromisoformat(i["date"]), i["id"]))
+    allocations = []
+    remaining = net
+    for item in candidates:
+        if remaining == 0:
+            break
+        applied = min(item["balance"], remaining)
+        allocations.append(Allocation(item["id"], applied))
+        remaining -= applied
+    return DepositResult(gross=gross, fee=merchant_fee,
+                         allocations=tuple(allocations), unapplied=remaining)
+
+
+def _bucket_edges(bounds):
+    """Yield (label, upper_or_None) pairs for ascending aging bounds, e.g. (30, 60)."""
+    edges = []
+    lower = 0
+    for upper in bounds:
+        start = 0 if lower == 0 else lower + 1
+        edges.append((f"{start}-{upper}", upper))
+        lower = upper
+    edges.append((f"{lower + 1}+", None))
+    return edges
+
+
+def _bucket_label(age_days, edges):
+    for label, upper in edges:
+        if upper is None or age_days <= upper:
+            return label
+    raise AssertionError("unreachable: final edge is open-ended")
+
+
+def party_center(party, open_items, as_of, buckets=(30, 60, 90)):
+    as_of_date = date.fromisoformat(as_of)
+    edges = _bucket_edges(tuple(buckets))
+    totals = {label: Decimal("0") for label, _ in edges}
+    total = Decimal("0")
+    for item in open_items:
+        if item["party"] != party:
+            continue
+        posted = date.fromisoformat(item["date"])
+        if posted > as_of_date:
+            continue
+        _require_money(item["balance"])
+        age = (as_of_date - posted).days
+        totals[_bucket_label(age, edges)] += item["balance"]
+        total += item["balance"]
+    return PartyCenter(party=party, as_of=as_of, total=total, buckets=totals)

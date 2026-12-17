@@ -12,6 +12,26 @@ class FormulaDivisionError(FormulaError):
     """Division by zero for the supplied values; the formula itself may still be well formed."""
 
 
+def _ratio(a, b):
+    if b == 0:
+        raise FormulaDivisionError("ratio denominator is zero")
+    return a / b
+
+
+def _pct_change(a, b):
+    if a == 0:
+        raise FormulaDivisionError("pct_change base value is zero")
+    return (b - a) / a * Decimal("100")
+
+
+def _variance(a, b):
+    return b - a
+
+
+# Only these calls are allowed; each takes exactly two row values.
+_CALLS = {"ratio": _ratio, "pct_change": _pct_change, "variance": _variance}
+
+
 def evaluate(formula, rows):
     try:
         tree = ast.parse(formula, mode="eval")
@@ -49,6 +69,9 @@ def evaluate(formula, rows):
                 return left / right
             except (DivisionByZero, InvalidOperation, ZeroDivisionError):
                 raise FormulaDivisionError("division by zero or invalid operation") from None
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in _CALLS and not node.keywords and len(node.args) == 2):
+            return _CALLS[node.func.id](walk(node.args[0]), walk(node.args[1]))
         raise FormulaError(f"unsupported construct: {type(node).__name__}")
 
     return walk(tree)
