@@ -40,7 +40,16 @@ def _chart(bank, equity, income, expense, *, extra_bank=None, extra=()):
     return tuple(accounts)
 
 TEMPLATES = MappingProxyType({
-    "business": _chart("Operating bank", "Equity", "Sales", "Operating expenses"),
+    "business": _chart("Operating bank", "Equity", "Sales", "Operating expenses",
+                       extra=(TemplateAccount("1210", "Accumulated depreciation", "ASSET", "1000"),
+                              TemplateAccount("1250", "Right-of-use assets", "ASSET", "1000"),
+                              TemplateAccount("1300", "Loan escrow", "ASSET", "1000"),
+                              TemplateAccount("2300", "Lease liabilities", "LIABILITY", "2000"),
+                              TemplateAccount("4300", "Gain on asset disposal", "INCOME", "4000"),
+                              TemplateAccount("5300", "Interest expense", "EXPENSE", "5000"),
+                              TemplateAccount("5400", "Depreciation expense", "EXPENSE", "5000"),
+                              TemplateAccount("5500", "Lease and rent expense", "EXPENSE", "5000"),
+                              TemplateAccount("5600", "Loss on asset disposal", "EXPENSE", "5000"))),
     "hoa": _chart("Operating bank", "Fund balances", "Assessments",
                   "Maintenance", extra_bank="Reserve bank",
                   extra=(TemplateAccount("3300", "Operating fund", "EQUITY", "3000"),

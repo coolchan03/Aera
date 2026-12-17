@@ -130,6 +130,7 @@ class LoanSchedule:
         self._reversal_ids = set()
         self._reversal_sources = set()
         self._revisions = []
+        self._split_policies = []
         self._events = []
 
     @property
@@ -144,11 +145,28 @@ class LoanSchedule:
     def reversals(self):
         return tuple(MappingProxyType(dict(record)) for record in self._reversals)
 
-    def projected_schedule(self, payment_amount, start_date, periods):
-        """Return a non-mutating amortization projection using retained rates."""
+    def projected_schedule(self, payment_amount, start_date, periods, *, fee="0", escrow="0",
+                           extra_principal="0", extra_principal_by_period=None):
+        """Return a non-mutating amortization projection using retained rates.
+
+        payment_amount is each period's scheduled remittance, which also carries
+        that period's fee and escrow. Extra principal is paid on top of it, either
+        every period or only in the periods named in extra_principal_by_period.
+        """
         payment = _decimal(payment_amount, "Projected payment")
         if payment <= 0 or type(start_date) is not date or type(periods) is not int or periods < 1:
             raise LoanError("Projected payment, start date, and periods are invalid.")
+        period_fee = _decimal(fee, "Projected fee")
+        period_escrow = _decimal(escrow, "Projected escrow")
+        every_extra = _decimal(extra_principal, "Extra principal")
+        by_period = {}
+        if extra_principal_by_period is not None:
+            if not isinstance(extra_principal_by_period, dict) or any(
+                    type(key) is not int or not 1 <= key <= periods
+                    for key in extra_principal_by_period):
+                raise LoanError("Extra principal by period needs period numbers in the schedule.")
+            by_period = {key: _decimal(value, "Extra principal")
+                         for key, value in extra_principal_by_period.items()}
         balance = self._principal
         result = []
         accrued_through = self._last_accrual_date()
@@ -161,15 +179,18 @@ class LoanSchedule:
             else:
                 interest = (balance * rate / Decimal("100") /
                             Decimal(self._periods)).quantize(Decimal("0.01"))
-            if payment <= interest and balance > 0:
+            if payment - period_fee - period_escrow <= interest and balance > 0:
                 raise LoanError("Projected payment does not cover accrued interest.")
-            principal = min(balance, payment - interest)
+            regular = min(balance, payment - interest - period_fee - period_escrow)
+            extra = min(balance - regular, by_period.get(index + 1, every_extra)).quantize(_CENT)
             result.append({"period": index + 1, "payment_date": payment_date,
-                           "payment": _format(interest + principal),
-                           "interest": _format(interest), "principal": _format(principal),
-                           "remaining_principal": _format(balance - principal),
+                           "payment": _format(interest + regular + period_fee + period_escrow),
+                           "interest": _format(interest), "principal": _format(regular + extra),
+                           "fee": _format(period_fee), "escrow": _format(period_escrow),
+                           "extra_principal": _format(extra),
+                           "remaining_principal": _format(balance - regular - extra),
                            "rate_source_id": rate_source_id})
-            balance -= principal
+            balance -= regular + extra
             if balance == 0:
                 break
         return tuple(_freeze(item) for item in result)
@@ -318,7 +339,7 @@ class LoanSchedule:
         return record
 
     def apply_payment(self, payment_date, amount, payment_id, *, extra_principal="0",
-                      fee="0", escrow="0", source_id=None):
+                      fee="0", escrow="0", source_id=None, _policy=None):
         if type(payment_date) is not date or not isinstance(payment_id, str) or not payment_id.strip():
             raise LoanError("Payment date and ID are required.")
         payment = _decimal(amount, "Payment")
@@ -348,12 +369,14 @@ class LoanSchedule:
         self._principal -= principal_reduction
         record = LoanPayment(payment_id.strip(), payment_date, _format(payment),
                              _format(interest), _format(principal_reduction), _format(extra),
-                             _format(payment_fee), _format(payment_escrow), source_key)
+                             _format(payment_fee), _format(payment_escrow), source_key,
+                             *(("approved_rule", _policy["approved_by"]) if _policy else ()))
         self._payments.append(record)
-        self._events.append({"event": "payment", "payment_date": payment_date.isoformat(),
-                             "amount": record.amount, "payment_id": record.payment_id,
-                             "extra_principal": record.extra_principal, "fee": record.fee,
-                             "escrow": record.escrow, "source_id": source_key})
+        if _policy is None:
+            self._events.append({"event": "payment", "payment_date": payment_date.isoformat(),
+                                 "amount": record.amount, "payment_id": record.payment_id,
+                                 "extra_principal": record.extra_principal, "fee": record.fee,
+                                 "escrow": record.escrow, "source_id": source_key})
         if source_key is not None:
             self._payment_sources.add(source_key)
             self._source_ids.add(source_key)
@@ -518,6 +541,67 @@ class LoanSchedule:
             else:
                 low = middle
         return _format(high)
+
+    @property
+    def split_policies(self):
+        return tuple(_freeze(dict(item)) for item in self._split_policies)
+
+    def approve_automatic_split(self, *, policy_id, effective_on, payment_amount, fee="0",
+                                escrow="0", approved_by, source_id):
+        """Approve applying bank payments of exactly this amount without review.
+
+        Interest is still worked out by the loan on each payment date; the rule
+        fixes only the expected remittance and its fee and escrow parts.
+        """
+        if not isinstance(policy_id, str) or not policy_id.strip() or type(effective_on) is not date:
+            raise LoanError("A split rule needs an ID and the date it starts.")
+        if not isinstance(approved_by, str) or not approved_by.strip():
+            raise LoanError("An automatic split rule needs the name of whoever approved it.")
+        if any(item["policy_id"] == policy_id.strip() for item in self._split_policies):
+            raise LoanError("Split rule ID already exists.")
+        if any(item["effective_on"] == effective_on for item in self._split_policies):
+            raise LoanError("Another split rule already starts on that date.")
+        amount = _decimal(payment_amount, "Rule payment")
+        rule_fee, rule_escrow = _decimal(fee, "Rule fee"), _decimal(escrow, "Rule escrow")
+        if amount <= rule_fee + rule_escrow:
+            raise LoanError("The rule's payment must be more than its fee and escrow.")
+        source_key = source_id.strip() if isinstance(source_id, str) else ""
+        if not source_key or source_key in self._source_ids:
+            raise LoanError("A split rule needs its own unused source ID.")
+        policy = {"policy_id": policy_id.strip(), "effective_on": effective_on,
+                  "payment_amount": _format(amount), "fee": _format(rule_fee),
+                  "escrow": _format(rule_escrow), "approved_by": approved_by.strip(),
+                  "source_id": source_key}
+        self._split_policies.append(policy)
+        self._split_policies.sort(key=lambda item: item["effective_on"])
+        self._source_ids.add(source_key)
+        self._events.append({"event": "split_policy", **policy, "effective_on": effective_on.isoformat()})
+        return _freeze(dict(policy))
+
+    def split_bank_payment(self, payment_date, amount, payment_id, *, source_id):
+        """Split an imported bank payment: apply it when an approved rule covers the
+        exact amount, otherwise return the suggested split for a person to review."""
+        if type(payment_date) is not date:
+            raise LoanError("Payment date is required.")
+        rule = next((item for item in reversed(self._split_policies)
+                     if item["effective_on"] <= payment_date), None)
+        paid = _decimal(amount, "Payment")
+        if rule is not None and paid == Decimal(rule["payment_amount"]):
+            record = self.apply_payment(payment_date, amount, payment_id, fee=rule["fee"],
+                                        escrow=rule["escrow"], source_id=source_id, _policy=rule)
+            self._events.append({"event": "rule_payment", "payment_date": payment_date.isoformat(),
+                                 "amount": record.amount, "payment_id": record.payment_id,
+                                 "source_id": record.source_id})
+            return _freeze({"status": "applied", "policy_id": rule["policy_id"],
+                            "payment": {"payment_id": record.payment_id, "interest": record.interest,
+                                        "principal": record.principal, "fee": record.fee,
+                                        "escrow": record.escrow}})
+        suggestion = self.suggest_allocation(payment_date, amount,
+                                             fee=rule["fee"] if rule else "0",
+                                             escrow=rule["escrow"] if rule else "0")
+        reason = ("No approved split rule covers this date." if rule is None else
+                  f"The amount differs from the approved {rule['payment_amount']}.")
+        return _freeze({"status": "needs_review", "reason": reason, "suggestion": dict(suggestion)})
 
     def reconcile_lender_statement(self, lines):
         """Compare a lender statement's payment splits with the payments applied here.
@@ -686,6 +770,10 @@ class LoanSchedule:
                     if key in args:
                         args[key] = date.fromisoformat(args[key])
                 handler = {"rate": loan.set_rate, "payment": loan.apply_payment,
+                           "split_policy": loan.approve_automatic_split,
+                           "rule_payment": lambda **values: loan.split_bank_payment(
+                               values.pop("payment_date"), values.pop("amount"),
+                               values.pop("payment_id"), **values),
                            "manual_payment": loan.apply_allocated_payment,
                            "reversal": loan.reverse_payment, "revision": loan.revise_terms,
                            "ledger_receipt": loan.record_ledger_receipt,

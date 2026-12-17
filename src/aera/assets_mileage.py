@@ -134,6 +134,8 @@ class AssetRegister:
         self._disposals = {}
         self._depreciation_history = []
         self._depreciation_keys = set()
+        self._market_values = []
+        self._ledger_receipts = {}
 
     @property
     def assets(self):
@@ -227,8 +229,9 @@ class AssetRegister:
         _decimal(bonus_percent, "Bonus percent", minimum=Decimal("0"), maximum=Decimal("100"))
         if type(listed_property) is not bool:
             raise ValidationError("Listed property must be true or false.")
-        if recovery_years is not None and (type(recovery_years) is not int or recovery_years <= 0):
-            raise ValidationError("Recovery period must be positive years.")
+        if recovery_years is not None and recovery_years != "27.5" and (
+                type(recovery_years) is not int or recovery_years <= 0):
+            raise ValidationError("Recovery period must be positive whole years or \"27.5\".")
         if convention is not None and (not isinstance(convention, str) or not convention.strip()):
             raise ValidationError("Convention must be nonempty when supplied.")
         if type(tax_year) is not int or tax_year < 1 or not all(
@@ -569,10 +572,21 @@ class AssetRegister:
         if changed:
             raise ValidationError("Business use changed after the first year; that needs a recapture "
                                   "review Aera doesn't compute yet.")
+        from .depreciation import REAL_PROPERTY_PERIODS, disposal_fraction, recovery_key
+        real_property = recovery_key(attribute.recovery_years) in REAL_PROPERTY_PERIODS
+        convention = attribute.convention or ("mid_month" if real_property else "half_year")
+        if not real_property:
+            test = self.mid_quarter_test(year, attribute.jurisdiction)
+            if convention != test["required_convention"]:
+                raise ValidationError(
+                    f"The {test['required_convention'].replace('_', '-')} convention applies to "
+                    f"property placed in service in {year} ({test['last_quarter_percent']}% of the "
+                    "year's depreciable basis was placed in service in the last quarter), "
+                    f"not the declared {convention.replace('_', '-')} convention.")
         try:
             schedule = macrs_schedule(basis=attribute.basis, recovery_years=attribute.recovery_years,
-                                      placed_in_service_year=year,
-                                      convention=attribute.convention or "half_year",
+                                      placed_in_service_year=year, convention=convention,
+                                      placed_in_service_month=asset.placed_in_service_date.month,
                                       business_use_percent=first_use, section_179=attribute.section_179,
                                       bonus_percent=attribute.bonus_percent,
                                       listed_property=attribute.listed_property)
@@ -581,21 +595,31 @@ class AssetRegister:
         disposal = self._disposals.get(asset.asset_id)
         years = schedule["years"]
         if disposal is not None:
-            disposal_year = date.fromisoformat(disposal["disposal_date"]).year
+            disposed_on = date.fromisoformat(disposal["disposal_date"])
+            disposal_year = disposed_on.year
             if disposal_year == year:
                 raise ValidationError("Property disposed of in the year it was placed in service gets "
                                       "no MACRS deduction; review section 179 and bonus by hand.")
-            # Half-year convention: half of the table amount in the year of disposal,
-            # except the last recovery year, whose table rate is already a half year.
+            # Publication 946: a full year's deduction times the part of the year the
+            # property is treated as in service (half a year, the midpoint of the quarter,
+            # or the months with the month of disposal as half a month).
             kept = []
             for row in years:
-                if row["tax_year"] < disposal_year or (row["tax_year"] == disposal_year
-                                                       and row is years[-1]):
+                if row["tax_year"] < disposal_year:
                     kept.append(row)
                 elif row["tax_year"] == disposal_year:
-                    half = (Decimal(row["depreciation"]) / 2).quantize(_CENT, rounding=ROUND_HALF_UP)
-                    kept.append(MappingProxyType({**row, "depreciation": format(half, "f"),
-                                                  "disposal_year": True}))
+                    if row is years[-1]:
+                        if convention != "half_year":
+                            raise ValidationError("Disposal in the last recovery year under the "
+                                                  f"{convention.replace('_', '-')} convention needs a "
+                                                  "review by hand.")
+                        kept.append(row)  # the half-year table's last rate is already a half year
+                        continue
+                    fraction = disposal_fraction(convention, disposed_on.month)
+                    part = (Decimal(row["depreciation"]) * fraction).quantize(_CENT, rounding=ROUND_HALF_UP)
+                    kept.append(MappingProxyType({**row, "depreciation": format(part, "f"),
+                                                  "disposal_year": True,
+                                                  "disposal_fraction": format(fraction.normalize(), "f")}))
             years = tuple(kept)
         return MappingProxyType({**schedule, "asset_id": asset.asset_id,
                                  "jurisdiction": attribute.jurisdiction, "years": years,
@@ -632,6 +656,224 @@ class AssetRegister:
                                  "assets": tuple(rows), "total": format(total, "f"),
                                  "needs_review": tuple(review)})
 
+    def mid_quarter_test(self, tax_year, jurisdiction):
+        """Publication 946's 40% test for one jurisdiction and calendar tax year.
+
+        Counts each MACRS asset placed in service that year at its business-use
+        basis less section 179 (the special allowance is not taken off), leaving
+        out real property and property disposed of in the same year. When more
+        than 40% of that total was placed in service in October to December, the
+        mid-quarter convention applies to all of it.
+        """
+        from .depreciation import REAL_PROPERTY_PERIODS, recovery_key
+        if type(tax_year) is not int:
+            raise ValidationError("Tax year is required.")
+        total = last_quarter = Decimal("0")
+        counted = []
+        for (asset_id, attribute_year, place), attribute in sorted(self._tax_attributes.items()):
+            asset = self._assets[asset_id]
+            if (place != jurisdiction or attribute_year != tax_year or attribute.method != "MACRS"
+                    or attribute.recovery_years is None or asset.placed_in_service_date is None
+                    or asset.placed_in_service_date.year != tax_year
+                    or recovery_key(attribute.recovery_years) in REAL_PROPERTY_PERIODS):
+                continue
+            disposal = self._disposals.get(asset_id)
+            if disposal is not None and date.fromisoformat(disposal["disposal_date"]).year == tax_year:
+                continue
+            use = Decimal(self.business_use_for(asset_id, tax_year))
+            basis = (Decimal(attribute.basis) * use / 100).quantize(_CENT, rounding=ROUND_HALF_UP) \
+                - Decimal(attribute.section_179)
+            basis = max(basis, Decimal("0"))
+            total += basis
+            if asset.placed_in_service_date.month >= 10:
+                last_quarter += basis
+            counted.append(asset_id)
+        share = (last_quarter * 100 / total).quantize(_CENT, rounding=ROUND_HALF_UP) if total else Decimal("0")
+        return MappingProxyType({
+            "tax_year": tax_year, "jurisdiction": jurisdiction, "assets": tuple(counted),
+            "total_basis": format(total, "f"), "last_quarter_basis": format(last_quarter, "f"),
+            "last_quarter_percent": format(share, "f"),
+            "required_convention": "mid_quarter" if total and last_quarter * 10 > total * 4 else "half_year",
+            "source_id": "irs-pub-946-2025-mid-quarter-convention"})
+
+    def add_real_property_purchase(self, *, land_asset_id, building_asset_id, acquisition_date,
+                                   placed_in_service_date, total_cost, land_value, building_value,
+                                   allocation_basis, business_use_percent, source_record_ids):
+        """Split one purchase price between land and the building on it.
+
+        The price is shared in proportion to the land and building values on the
+        allocation document (for example the assessor's values or an appraisal),
+        as IRS Publication 551 (Allocating the basis) describes. The building
+        takes the rounded share and the land the remainder, so they add up to the
+        price. Land is recorded as not depreciable.
+        """
+        price = Decimal(_decimal(total_cost, "Purchase price", minimum=Decimal("0")))
+        land = Decimal(_decimal(land_value, "Land value", minimum=Decimal("0")))
+        building = Decimal(_decimal(building_value, "Building value", minimum=Decimal("0")))
+        if land + building <= 0 or building <= 0:
+            raise ValidationError("The allocation needs a building value above zero.")
+        if not isinstance(allocation_basis, str) or not allocation_basis.strip():
+            raise ValidationError("Say what the land and building values come from.")
+        sources = tuple(source_record_ids) if isinstance(source_record_ids, (tuple, list)) else None
+        if not sources or not all(isinstance(value, str) and value.strip() for value in sources):
+            raise ValidationError("The purchase needs its source records.")
+        land_key, building_key = _uuid(land_asset_id, "Land asset ID"), _uuid(building_asset_id, "Building asset ID")
+        if land_key == building_key or land_key in self._assets or building_key in self._assets:
+            raise ValidationError("Land and building need two new asset IDs.")
+        if any(f"{value.strip()}:{part}" in self._source_record_ids
+               for value in sources for part in ("land", "building")):
+            raise ValidationError("Source record ID was already recorded.")
+        building_cost = (price * building / (land + building)).quantize(_CENT, rounding=ROUND_HALF_UP)
+        land_cost = price - building_cost
+        building_asset = self.add_asset(
+            asset_id=building_asset_id, acquisition_date=acquisition_date,
+            placed_in_service_date=placed_in_service_date, depreciable=True,
+            classification_reason=None, cost=format(building_cost, "f"),
+            business_use_percent=business_use_percent,
+            source_record_ids=tuple(f"{value.strip()}:building" for value in sources))
+        reason = (f"Land is not depreciable (IRS Publication 946). {format(land_cost, 'f')} of the "
+                  f"{format(price, 'f')} price allocated by {allocation_basis.strip()}: land "
+                  f"{format(land, 'f')}, building {format(building, 'f')}.")
+        land_asset = self.add_asset(
+            asset_id=land_asset_id, acquisition_date=acquisition_date,
+            placed_in_service_date=placed_in_service_date, depreciable=False,
+            classification_reason=reason, cost=format(land_cost, "f"),
+            business_use_percent=business_use_percent,
+            source_record_ids=tuple(f"{value.strip()}:land" for value in sources))
+        return MappingProxyType({"land": land_asset, "building": building_asset,
+                                 "land_cost": format(land_cost, "f"),
+                                 "building_cost": format(building_cost, "f")})
+
+    # Market values are information only: they never change book or tax figures.
+
+    def record_market_value(self, asset_id, *, as_of, value, source_id, provider):
+        asset = self._asset(asset_id)
+        if not isinstance(as_of, date) or as_of < asset.acquisition_date:
+            raise ValidationError("Market value date is invalid.")
+        amount = Decimal(_decimal(value, "Market value", minimum=Decimal("0")))
+        if not isinstance(provider, str) or not provider.strip():
+            raise ValidationError("Say where the market value came from.")
+        if any(item["asset_id"] == asset.asset_id and item["as_of"] == as_of
+               for item in self._market_values):
+            raise ValidationError("A market value for that asset and date is already recorded.")
+        sources = self._sources((source_id,))
+        record = {"asset_id": asset.asset_id, "as_of": as_of, "value": format(amount, "f"),
+                  "provider": provider.strip(), "source_record_ids": sources}
+        self._market_values.append(record)
+        self._log("record_market_value", asset_id=asset.asset_id, as_of=as_of, value=value,
+                  source_id=sources[0], provider=provider.strip())
+        return MappingProxyType(dict(record))
+
+    def refresh_market_values(self, provider, on):
+        """Ask a quote provider for each asset still held on a date. The provider
+        has a name and quote(asset_id, on) returning {"value", "source_id"} or None.
+        Aera ships no live quote service; connecting one is the user's choice."""
+        name = getattr(provider, "name", None)
+        if not isinstance(name, str) or not callable(getattr(provider, "quote", None)):
+            raise ValidationError("A quote provider needs a name and a quote method.")
+        recorded, missing = [], []
+        for asset in self.assets:
+            if asset.asset_id in self._disposals or asset.acquisition_date > on:
+                continue
+            quote = provider.quote(asset.asset_id, on)
+            if quote is None:
+                missing.append(asset.asset_id)
+                continue
+            if not isinstance(quote, dict) or set(quote) != {"value", "source_id"}:
+                raise ValidationError("A quote must have exactly a value and a source ID.")
+            recorded.append(self.record_market_value(asset.asset_id, as_of=on, value=quote["value"],
+                                                     source_id=quote["source_id"], provider=name))
+        return MappingProxyType({"recorded": tuple(recorded), "no_quote": tuple(missing)})
+
+    def market_value_report(self, on):
+        """Latest market value on or before a date beside net book value, for assets held."""
+        if not isinstance(on, date):
+            raise ValidationError("Report date is required.")
+        rows = []
+        for asset in self.assets:
+            if asset.acquisition_date > on or (asset.asset_id in self._disposals and date.fromisoformat(
+                    self._disposals[asset.asset_id]["disposal_date"]) <= on):
+                continue
+            values = [item for item in self._market_values
+                      if item["asset_id"] == asset.asset_id and item["as_of"] <= on]
+            book = (self.net_book_value(asset.asset_id, on)
+                    if not asset.depreciable or asset.asset_id in self._book_policies else None)
+            latest = max(values, key=lambda item: item["as_of"]) if values else None
+            rows.append(MappingProxyType({
+                "asset_id": asset.asset_id, "net_book_value": book,
+                "market_value": latest["value"] if latest else None,
+                "as_of": latest["as_of"].isoformat() if latest else None,
+                "provider": latest["provider"] if latest else None,
+                "difference": (format(Decimal(latest["value"]) - Decimal(book), "f")
+                               if latest and book is not None else None)}))
+        return tuple(rows)
+
+    # Ledger receipts for acquisitions and disposals.
+
+    def acquisition_journal(self, asset_id, improvement_id=None):
+        asset = self._asset(asset_id)
+        if improvement_id is None:
+            return "acquisition", asset.asset_id, asset.acquisition_date, asset.cost
+        improvement = self._improvements.get(_uuid(improvement_id, "Improvement ID"))
+        if improvement is None or improvement.asset_id != asset.asset_id:
+            raise ValidationError("Improvement was not found on that asset.")
+        return "improvement", improvement.improvement_id, improvement.placed_on, improvement.cost
+
+    def disposal_journal(self, asset_id):
+        """Cost removed, accumulated depreciation cleared, proceeds and gain or loss."""
+        asset = self._asset(asset_id)
+        disposal = self._disposals.get(asset.asset_id)
+        if disposal is None:
+            raise ValidationError("The asset has not been disposed of.")
+        disposed_on = date.fromisoformat(disposal["disposal_date"])
+        cost = Decimal(asset.cost) + sum((Decimal(item.cost) for item in self._improvements.values()
+                                          if item.asset_id == asset.asset_id
+                                          and item.placed_on <= disposed_on), Decimal("0"))
+        accumulated = cost - Decimal(disposal["book_basis"])
+        posted = self._recorded_total(asset.asset_id, posted_only=True)
+        if accumulated != posted or self._recorded_total(asset.asset_id) != posted:
+            raise ValidationError("Post the asset's recorded depreciation before posting its "
+                                  f"disposal; the disposal assumes {format(accumulated, 'f')} and "
+                                  f"{format(posted, 'f')} is posted.")
+        return MappingProxyType({"asset_id": asset.asset_id, "disposal_date": disposed_on,
+                                 "cost": format(cost, "f"), "accumulated": format(accumulated, "f"),
+                                 "proceeds": disposal["proceeds"],
+                                 "gain_or_loss": disposal["gain_or_loss"]})
+
+    @property
+    def ledger_receipts(self):
+        return MappingProxyType({f"{kind}:{key}": MappingProxyType(dict(value))
+                                 for (kind, key), value in sorted(self._ledger_receipts.items())})
+
+    def record_ledger_receipt(self, kind, key, receipt):
+        if kind not in {"acquisition", "improvement", "disposal"}:
+            raise ValidationError("Unknown asset journal kind.")
+        required = {"command_id", "generation", "payload_hash", "native_transaction_id",
+                    "posted_on", "splits"}
+        if not isinstance(receipt, dict) or set(receipt) != required:
+            raise ValidationError("An asset ledger receipt has an unsupported shape.")
+        if kind == "improvement":
+            item = self._improvements.get(key)
+            if item is None:
+                raise ValidationError("Improvement was not found.")
+            expected = item.placed_on
+        else:
+            asset = self._asset(key)
+            expected = (asset.acquisition_date if kind == "acquisition"
+                        else date.fromisoformat(self._disposals[asset.asset_id]["disposal_date"])
+                        if asset.asset_id in self._disposals else None)
+        record = json.loads(json.dumps(receipt, sort_keys=True))
+        if expected is None or record["posted_on"] != expected.isoformat():
+            raise ValidationError(f"The {kind} journal posts on its own date.")
+        current = self._ledger_receipts.get((kind, key))
+        if current is not None:
+            if current != record:
+                raise ValidationError(f"This {kind} already has a different ledger receipt.")
+            return MappingProxyType(dict(record))
+        self._ledger_receipts[(kind, key)] = record
+        self._log("record_ledger_receipt", kind=kind, key=key, receipt=record)
+        return MappingProxyType(dict(record))
+
     def to_payload(self):
         return {"schema_version": 1, "register_id": self.register_id, "company_id": self.company_id,
                 "events": json.loads(json.dumps(self._events))}
@@ -648,9 +890,13 @@ class AssetRegister:
                 register.record_depreciation_receipt(values["entry_id"], json.loads(json.dumps(
                     event["values"]["receipt"])))
                 continue
+            if name == "record_ledger_receipt":
+                register.record_ledger_receipt(values["kind"], values["key"], json.loads(json.dumps(
+                    event["values"]["receipt"])))
+                continue
             if name not in {"add_asset", "add_improvement", "add_tax_attribute", "book_depreciation",
                             "dispose", "set_book_policy", "record_book_depreciation",
-                            "dispose_at_book_value", "set_business_use"}:
+                            "dispose_at_book_value", "set_business_use", "record_market_value"}:
                 raise ValidationError("Saved asset register has an unknown event.")
             if name in {"add_asset"}:
                 register.add_asset(**values)
@@ -904,3 +1150,57 @@ class MileageRegister:
                            "other_miles": result["other_distance"],
                            "total_miles": result["total_distance"]})
         return _freeze(result)
+
+
+REPAIR_CAPITAL_SOURCES = MappingProxyType({
+    "de_minimis": "26 CFR 1.263(a)-1(f); IRS Notice 2015-82 ($2,500 without an applicable "
+                  "financial statement, $5,000 with one)",
+    "improvements": "26 CFR 1.263(a)-3 (betterment, restoration and adaptation)",
+    "routine_maintenance": "26 CFR 1.263(a)-3(i)",
+})
+
+
+def review_repair(amount, *, per_invoice_or_item=True, has_applicable_financial_statement=False,
+                  de_minimis_election=True, betterment=False, restoration=False,
+                  adaptation=False, routine_maintenance=False):
+    """Warn when a repair may have to be capitalized instead of expensed.
+
+    Aera never decides this silently: the answer comes back as "expense" only when
+    the de minimis safe harbor plainly covers it, and otherwise as "review" with each
+    reason and its source. The user (or their tax preparer) makes the final call.
+    """
+    value = Decimal(_decimal(amount, "Repair amount", minimum=Decimal("0")))
+    flags = {"betterment": betterment, "restoration": restoration, "adaptation": adaptation,
+             "routine_maintenance": routine_maintenance}
+    for label, flag in {**flags, "per_invoice_or_item": per_invoice_or_item,
+                        "has_applicable_financial_statement": has_applicable_financial_statement,
+                        "de_minimis_election": de_minimis_election}.items():
+        if not isinstance(flag, bool):
+            raise ValidationError(f"{label} must be true or false.")
+    limit = Decimal("5000") if has_applicable_financial_statement else Decimal("2500")
+    warnings = []
+    improvement = betterment or restoration or adaptation
+    covered = de_minimis_election and per_invoice_or_item and value <= limit and not improvement
+    if not de_minimis_election:
+        warnings.append("No de minimis safe harbor election is recorded for the year.")
+    elif not per_invoice_or_item:
+        warnings.append("The de minimis limit applies per invoice or per item; this amount "
+                        "is not stated that way.")
+    elif value > limit:
+        warnings.append(f"The amount is over the {format(limit, 'f')} de minimis limit.")
+    for label in ("betterment", "restoration", "adaptation"):
+        if flags[label]:
+            warnings.append(f"The work is marked as a {label}, which is an improvement that "
+                            "is capitalized unless a safe harbor covers it; review it before expensing.")
+    if covered:
+        status = "expense"
+    elif routine_maintenance and not improvement:
+        status = "review"
+        warnings.append("Routine maintenance may still be deductible under its own safe harbor; "
+                        "confirm it is expected to recur and keeps the property in its "
+                        "ordinary operating condition.")
+    else:
+        status = "review"
+    return MappingProxyType({"amount": format(value, "f"), "de_minimis_limit": format(limit, "f"),
+                             "status": status, "warnings": tuple(warnings),
+                             "sources": REPAIR_CAPITAL_SOURCES})

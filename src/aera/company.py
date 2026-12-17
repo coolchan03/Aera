@@ -54,6 +54,14 @@ class DepreciationPostingRecoveryRequired(RuntimeError):
         self.receipt = receipt
 
 
+class LeasePostingRecoveryRequired(RuntimeError):
+    """The ledger post succeeded but saving the lease failed; reload and retry."""
+
+    def __init__(self, receipt):
+        super().__init__("Ledger posting succeeded; reload the lease and retry the same journal.")
+        self.receipt = receipt
+
+
 class OverheadPostingRecoveryRequired(RuntimeError):
     """The native allocation posted but its planning receipt needs a retry."""
 
@@ -463,6 +471,131 @@ class CompanyService:
             asset_store.save(register)
         except Exception as error:
             raise DepreciationPostingRecoveryRequired(receipt) from error
+        return receipt
+
+    def _post_role_journal(self, path, *, key, company_id_of, description, posted_on, lines,
+                           accounts, expected_kinds, expected_generation, actor, approved,
+                           encryption_password, permissions, label):
+        """Post (role, value) lines to native accounts whose kinds suit each role."""
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if company_id_of != company_id:
+            raise ValueError(f"The {label} belongs to a different company.")
+        account_types = {account.account_id: account.account_type for account in native.book.accounts}
+        splits = []
+        for role, value in lines:
+            account_id = accounts.get(role)
+            if not isinstance(account_id, str) or account_types.get(account_id) not in expected_kinds[role]:
+                raise ValueError(f"The {label} {role.replace('_', '-')} account must be a native "
+                                 f"{' or '.join(sorted(expected_kinds[role])).lower()} account.")
+            splits.append(SplitInput(account_id, format(value, "f"), f"{description} {role}"))
+        command = PostingCommand(str(uuid5(NAMESPACE_URL, f"aera:{key}:{company_id}")), company_id,
+                                 posted_on.isoformat(), snapshot.metadata["currency"], description,
+                                 tuple(splits))
+        receipt = self.post(path, command, expected_generation=expected_generation, actor=actor,
+                            approved=approved, encryption_password=encryption_password,
+                            permissions=permissions)
+        record = {"command_id": receipt.command_id, "generation": receipt.generation,
+                  "payload_hash": receipt.payload_hash,
+                  "native_transaction_id": receipt.native_transaction_id,
+                  "posted_on": command.posted_on,
+                  "splits": [{"account_id": split.account_id, "value": split.value, "memo": split.memo}
+                             for split in command.splits]}
+        return receipt, record
+
+    def post_asset_acquisition(self, path, asset_store, register_id, asset_id, *, asset_account_id,
+                               funding_account_id, improvement_id=None, expected_generation, actor,
+                               approved=False, encryption_password=None, permissions=None):
+        """Post an asset's (or one improvement's) cost: debit the native fixed-asset
+        account, credit the bank, cash, payable, card or loan account that paid for it."""
+        from .assets_mileage import SQLiteAssetStore
+        if not isinstance(asset_store, SQLiteAssetStore):
+            raise ValueError("Ledger asset posting requires a saved asset register.")
+        _post_authority(approved, actor, expected_generation)
+        register = asset_store.load(register_id)
+        kind, key, posted_on, cost = register.acquisition_journal(asset_id, improvement_id)
+        amount = Decimal(cost)
+        if amount <= 0:
+            raise ValueError("There is no cost to post.")
+        receipt, record = self._post_role_journal(
+            path, key=f"asset-{kind}:{register.register_id}:{key}", company_id_of=register.company_id,
+            description=f"Asset {kind} {key}", posted_on=posted_on,
+            lines=[("asset", amount), ("funding", -amount)],
+            accounts={"asset": asset_account_id, "funding": funding_account_id},
+            expected_kinds={"asset": {"ASSET"},
+                            "funding": {"BANK", "CASH", "PAYABLE", "CREDIT", "LIABILITY"}},
+            expected_generation=expected_generation, actor=actor, approved=approved,
+            encryption_password=encryption_password, permissions=permissions, label="asset")
+        try:
+            register.record_ledger_receipt(kind, key, record)
+            asset_store.save(register)
+        except Exception as error:
+            raise DepreciationPostingRecoveryRequired(receipt) from error
+        return receipt
+
+    def post_asset_disposal(self, path, asset_store, register_id, asset_id, *, asset_account_id,
+                            accumulated_account_id, proceeds_account_id, gain_account_id,
+                            loss_account_id, expected_generation, actor, approved=False,
+                            encryption_password=None, permissions=None):
+        """Post a disposal: proceeds in, accumulated depreciation cleared, cost removed
+        and the book gain (income) or loss (expense) for the difference."""
+        from .assets_mileage import SQLiteAssetStore
+        if not isinstance(asset_store, SQLiteAssetStore):
+            raise ValueError("Ledger asset posting requires a saved asset register.")
+        _post_authority(approved, actor, expected_generation)
+        register = asset_store.load(register_id)
+        journal = register.disposal_journal(asset_id)
+        result = Decimal(journal["gain_or_loss"])
+        lines = [("proceeds", Decimal(journal["proceeds"])),
+                 ("accumulated", Decimal(journal["accumulated"])),
+                 ("asset", -Decimal(journal["cost"])),
+                 ("gain", -result) if result > 0 else ("loss", -result)]
+        receipt, record = self._post_role_journal(
+            path, key=f"asset-disposal:{register.register_id}:{journal['asset_id']}",
+            company_id_of=register.company_id, description=f"Asset disposal {journal['asset_id']}",
+            posted_on=journal["disposal_date"], lines=[line for line in lines if line[1]],
+            accounts={"proceeds": proceeds_account_id, "accumulated": accumulated_account_id,
+                      "asset": asset_account_id, "gain": gain_account_id, "loss": loss_account_id},
+            expected_kinds={"proceeds": {"BANK", "CASH", "RECEIVABLE"}, "accumulated": {"ASSET"},
+                            "asset": {"ASSET"}, "gain": {"INCOME"}, "loss": {"EXPENSE"}},
+            expected_generation=expected_generation, actor=actor, approved=approved,
+            encryption_password=encryption_password, permissions=permissions, label="asset")
+        try:
+            register.record_ledger_receipt("disposal", journal["asset_id"], record)
+            asset_store.save(register)
+        except Exception as error:
+            raise DepreciationPostingRecoveryRequired(receipt) from error
+        return receipt
+
+    def post_lease_journal(self, path, lease_store, lease_id, journal_id, *, accounts,
+                           expected_generation, actor, approved=False, encryption_password=None,
+                           permissions=None):
+        """Post one lease journal (commencement, remeasurement:N, payment:N, cost:N or
+        termination). accounts maps right_of_use, liability, cash, expense, gain and
+        loss to native accounts of a suitable kind."""
+        from .leases import SQLiteLeaseStore
+        if not isinstance(lease_store, SQLiteLeaseStore):
+            raise ValueError("Ledger lease posting requires a saved lease.")
+        if not isinstance(accounts, Mapping):
+            raise ValueError("Lease accounts are required.")
+        _post_authority(approved, actor, expected_generation)
+        lease = lease_store.load(lease_id)
+        posted_on, lines = lease.journal(journal_id)
+        receipt, record = self._post_role_journal(
+            path, key=f"lease:{lease.lease_id}:{journal_id}", company_id_of=lease.company_id,
+            description=f"Lease {lease.lease_id} {journal_id}", posted_on=posted_on, lines=lines,
+            accounts=dict(accounts),
+            expected_kinds={"right_of_use": {"ASSET"}, "liability": {"LIABILITY"},
+                            "cash": {"BANK", "CASH"}, "expense": {"EXPENSE"}, "gain": {"INCOME"},
+                            "loss": {"EXPENSE"}},
+            expected_generation=expected_generation, actor=actor, approved=approved,
+            encryption_password=encryption_password, permissions=permissions, label="lease")
+        try:
+            lease.record_ledger_receipt(journal_id, record)
+            lease_store.save(lease)
+        except Exception as error:
+            raise LeasePostingRecoveryRequired(receipt) from error
         return receipt
 
     def post_schedule_entry(self, path, schedule, *, entry_id, entry_date, kind, amount,
