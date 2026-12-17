@@ -57,3 +57,81 @@ def amortization_schedule(principal, annual_rate, periods):
         balance = balance - principal_part
         rows.append(ScheduleRow(period, payment, interest, principal_part, balance))
     return rows
+
+
+@dataclass(frozen=True)
+class ExtraScheduleRow:
+    period: int
+    payment: Decimal
+    interest: Decimal
+    principal: Decimal
+    extra_principal: Decimal
+    closing_balance: Decimal
+
+
+def schedule_with_extra(principal, annual_rate, periods, extra):
+    """Level-payment schedule with one-time extra principal by period number.
+    Extra principal is capped at the remaining balance; the loan ends when the balance reaches zero."""
+    p = _exact(principal, "principal")
+    r = _exact(annual_rate, "annual_rate") / 12
+    if p <= 0:
+        raise LoanError("principal must be positive")
+    if not isinstance(periods, int) or isinstance(periods, bool) or periods <= 0:
+        raise LoanError("periods must be a positive integer")
+    extras = {}
+    for period, amount in extra.items():
+        if not isinstance(period, int) or isinstance(period, bool) or not 1 <= period <= periods:
+            raise LoanError(f"extra principal period {period!r} is outside 1..{periods}")
+        value = _exact(amount, "extra principal")
+        if value <= 0:
+            raise LoanError("extra principal must be positive")
+        extras[period] = value
+    if r == 0:
+        level = (p / periods).quantize(CENT, rounding=ROUND_HALF_UP)
+    else:
+        factor = r * (1 + r) ** periods / ((1 + r) ** periods - 1)
+        level = (p * factor).quantize(CENT, rounding=ROUND_HALF_UP)
+    balance, rows = p, []
+    for period in range(1, periods + 1):
+        interest = (balance * r).quantize(CENT, rounding=ROUND_HALF_UP)
+        scheduled = balance if period == periods else min(level - interest, balance)
+        balance -= scheduled
+        added = min(extras.get(period, Decimal("0")), balance)
+        balance -= added
+        rows.append(ExtraScheduleRow(period, interest + scheduled, interest, scheduled, added, balance))
+        if balance == 0:
+            break
+    return rows
+
+
+@dataclass(frozen=True)
+class Allocation:
+    interest: Decimal
+    fees: Decimal
+    escrow: Decimal
+    principal: Decimal
+    shortfall: bool   # payment did not cover everything due ahead of principal
+    suggested: bool   # True when produced by the default order; needs human approval
+
+
+def allocate_payment(received, interest_due, fees_due, escrow_due, manual=None):
+    """Suggest how a received payment splits: interest, fees, escrow, then principal.
+    Everything not due ahead of principal goes to principal; nothing is silently expensed."""
+    amount = _exact(received, "received")
+    if amount <= 0:
+        raise LoanError("received must be positive")
+    dues = [(_exact(v, n)) for v, n in ((interest_due, "interest_due"), (fees_due, "fees_due"), (escrow_due, "escrow_due"))]
+    if any(d < 0 for d in dues):
+        raise LoanError("amounts due cannot be negative")
+    if manual is not None:
+        parts = {k: _exact(manual.get(k, "0"), k) for k in ("interest", "fees", "escrow", "principal")}
+        if any(v < 0 for v in parts.values()) or sum(parts.values()) != amount:
+            raise LoanError("manual allocation must be non-negative and add up to the payment")
+        return Allocation(parts["interest"], parts["fees"], parts["escrow"], parts["principal"], False, False)
+    remaining, paid = amount, []
+    for due in dues:
+        take = min(due, remaining)
+        paid.append(take)
+        remaining -= take
+    shortfall = any(p < d for p, d in zip(paid, dues))
+    return Allocation(paid[0], paid[1], paid[2], remaining, shortfall, True)
