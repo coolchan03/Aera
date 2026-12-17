@@ -75,3 +75,38 @@ def positive_pay_csv(register):
     for c in register.checks:
         writer.writerow([register.account, c.number, c.date, f"{c.amount:.2f}", c.payee, c.status])
     return buffer.getvalue()
+
+
+@dataclass(frozen=True)
+class LayoutField:
+    name: str
+    x: Decimal
+    y: Decimal
+    width: Decimal
+    height: Decimal
+
+
+@dataclass(frozen=True)
+class CheckLayout:
+    """Data model only: caller-supplied millimetre coordinates checked against caller-supplied page bounds.
+    No printer alignment or bank format is asserted."""
+    page_width: Decimal
+    page_height: Decimal
+    fields: tuple
+
+    def __post_init__(self):
+        names = [f.name for f in self.fields]
+        if len(names) != len(set(names)):
+            raise CheckError("duplicate layout field name")
+        for f in self.fields:
+            for value in (f.x, f.y, f.width, f.height):
+                if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+                    raise CheckError(f"field {f.name} has an invalid coordinate")
+            if f.x + f.width > self.page_width or f.y + f.height > self.page_height:
+                raise CheckError(f"field {f.name} lies outside the page")
+
+    def field(self, name):
+        for f in self.fields:
+            if f.name == name:
+                return f
+        raise CheckError(f"no layout field {name!r}")
