@@ -228,3 +228,25 @@ def classify_against_existing(rows, known_hashes):
         seen.add(row.content_hash)
         result.append(Classified(row, status))
     return result
+
+
+def parse_clipboard(text: str, required=()):
+    """Parse pasted text: tab-separated when the first line has tabs, otherwise comma-separated."""
+    if not text.strip():
+        raise ImportFormatError("empty clipboard text")
+    first = text.splitlines()[0]
+    if "\t" in first:
+        rows = []
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter="\t")
+        header = next(reader)
+        missing = [name for name in required if name not in header]
+        if missing:
+            raise ImportFormatError(f"missing columns: {', '.join(missing)}")
+        for line_number, values in enumerate(reader, start=2):
+            if not values:
+                continue
+            if len(values) != len(header):
+                raise ImportFormatError(f"line {line_number}: expected {len(header)} fields, got {len(values)}")
+            rows.append(ImportRow(line_number, dict(zip(header, values)), _row_hash(header, values)))
+        return rows
+    return parse_csv(text.encode("utf-8"), required=required)
