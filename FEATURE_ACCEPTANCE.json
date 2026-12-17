@@ -929,6 +929,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "Source-backed HOA assessments, payments, reversals, owner balances and reserve tracking exist; HoaBook is in-memory and lacks native ledger tie-out."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Durable company-scoped HOA book with ledger posting through CompanyService and native read-back tie-out of owner balances, reserve and control accounts; only the native GnuCash run on Windows is pending."
             }
           ]
         },
@@ -941,6 +946,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "Fund/donor restrictions, releases, reversals and source reports exist; FundBook is in-memory and lacks native ledger tie-out."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Durable nonprofit fund book posting gifts, releases and reversals through CompanyService; funds, donors and net assets with restrictions tie to native read-back; only the native GnuCash run on Windows is pending."
             }
           ]
         },
@@ -953,6 +963,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "Governmental/proprietary/fiduciary fund classification and source-linked conversion reconciliation exist; GovernmentBook is in-memory and lacks native fund ledger integration."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Durable government fund book posting fund activity through CompanyService; fund totals, fund cash and government-wide conversions tie to native read-back; only the native GnuCash run on Windows is pending."
             }
           ]
         },

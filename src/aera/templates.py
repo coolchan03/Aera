@@ -10,7 +10,7 @@ class TemplateAccount:
     parent_code: str | None = None
     placeholder: bool = False
 
-def _chart(bank, equity, income, expense, *, extra_bank=None):
+def _chart(bank, equity, income, expense, *, extra_bank=None, extra=()):
     accounts = [
         TemplateAccount("1000", "Assets", "ASSET", placeholder=True),
         TemplateAccount("1010", bank, "BANK", "1000"),
@@ -33,14 +33,26 @@ def _chart(bank, equity, income, expense, *, extra_bank=None):
     ]
     if extra_bank:
         accounts.insert(3, TemplateAccount("1030", extra_bank, "BANK", "1000"))
+    for account in extra:
+        index = next((position for position, item in enumerate(accounts)
+                      if item.code > account.code), len(accounts))
+        accounts.insert(index, account)
     return tuple(accounts)
 
 TEMPLATES = MappingProxyType({
     "business": _chart("Operating bank", "Equity", "Sales", "Operating expenses"),
     "hoa": _chart("Operating bank", "Fund balances", "Assessments",
-                  "Maintenance", extra_bank="Reserve bank"),
+                  "Maintenance", extra_bank="Reserve bank",
+                  extra=(TemplateAccount("3300", "Operating fund", "EQUITY", "3000"),
+                         TemplateAccount("3400", "Reserve fund", "EQUITY", "3000"))),
     "nonprofit": _chart("Operating bank", "Net assets", "Contributions",
-                        "Program expenses"),
+                        "Program expenses",
+                        extra=(TemplateAccount("4300", "Contributions with donor restrictions",
+                                               "INCOME", "4000"),
+                               TemplateAccount("4400", "Released from donor restrictions",
+                                               "INCOME", "4000"),
+                               TemplateAccount("4410", "Released to net assets without restrictions",
+                                               "INCOME", "4000"))),
     "government": _chart("General fund bank", "Fund balances", "Revenues",
                          "Expenditures"),
 })

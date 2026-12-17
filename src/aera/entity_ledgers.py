@@ -177,7 +177,6 @@ class _EntityLedgerBook:
     DOMAIN_ERRORS = ()
     READS = frozenset()
     ROLE_TYPES = {}
-    REQUIRED_ROLES = frozenset()
 
     def __init__(self, store, book_id, company_id, revision, payload):
         self._store = store
@@ -273,7 +272,7 @@ class _EntityLedgerBook:
         events = list(self._events) + new_events
         try:
             book, ledger_events = self._replay(json.loads(_canonical(events)))
-        except self.DOMAIN_ERRORS as error:
+        except (*self.DOMAIN_ERRORS, TypeError) as error:
             raise EntityLedgerError(str(error)) from error
         self._save(events=events)
         self._book, self._ledger_events = book, ledger_events
@@ -936,6 +935,12 @@ class EntityLedgerService:
             approved=approved, encryption_password=encryption_password, permissions=permissions)
         try:
             book._record_receipt(key, command_dict, receipt, validated.request_hash)
+        except EntityLedgerError:
+            # Another handle saved first: reload and keep the receipt (a no-op if it is there).
+            try:
+                book.reload()._record_receipt(key, command_dict, receipt, validated.request_hash)
+            except Exception as error:
+                raise EntityLedgerPostingRecoveryRequired(receipt) from error
         except Exception as error:
             raise EntityLedgerPostingRecoveryRequired(receipt) from error
         return receipt

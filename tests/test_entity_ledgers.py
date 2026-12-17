@@ -201,6 +201,21 @@ class DurableHoaLedgerTests(EntityLedgerCase):
         self.assertEqual(book.ledger_receipt("assess-a1")["native_receipt"]["native_transaction_id"],
                          recovered.native_transaction_id)
 
+    def test_stale_handle_posting_keeps_the_receipt_after_reload(self):
+        book = self.build()
+        stale = DurableHoaBook.open(self.store, "hoa-main")
+        book.add_owner("O3", "Unit 3")
+        receipt = self.service.post_event(self.path, stale, "assess-a1", expected_generation=0,
+                                          actor="poster", approved=True)
+        self.assertEqual(stale.owner_balances()["O3"]["balance"], "0")
+        fresh = DurableHoaBook.open(self.store, "hoa-main")
+        self.assertEqual(fresh.ledger_receipt("assess-a1")["native_receipt"]["native_transaction_id"],
+                         receipt.native_transaction_id)
+        with self.assertRaises(EntityLedgerError):
+            book.assess("A9", "O3", "5", "assess-a9", on=date(2026, 3, 1))
+        book.reload().assess("A9", "O3", "5", "assess-a9", on=date(2026, 3, 1))
+        self.assertEqual(book.owner_balances("O3")["O3"]["balance"], "5")
+
     def test_posting_order_dates_approval_accounts_and_company_fail_closed(self):
         book = self.build()
         with self.assertRaises(EntityLedgerError):
