@@ -137,6 +137,15 @@ class ReconciliationHistory:
                 cleared_ids=tuple(item["cleared_ids"])))
         return history
 
+    def to_json(self):
+        import json
+        return json.dumps(self.to_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+    @classmethod
+    def from_json(cls, text):
+        import json
+        return cls.from_dict(json.loads(text))
+
 
 def tie_out_rows(result, statement_ending):
     """Render a tie-out as labelled rows for a reconciliation report (strings, exact)."""
@@ -168,3 +177,22 @@ def discrepancy_rows(discrepancies):
     """Render find_discrepancies output as report rows."""
     return [{"item_id": d.item_id, "kind": d.kind, "label": _DISCREPANCY_LABELS[d.kind]}
             for d in discrepancies]
+
+
+def _tie_to_dict(tie):
+    if tie is None:
+        return None
+    return {"difference": str(tie.difference),
+            "issues": [{"code": i.code, "message": i.message} for i in tie.issues]}
+
+
+def reconciliation_report(history, account_id, tie, changes):
+    """JSON-ready reconciliation report for one account. Nothing is invented: missing inputs stay None or empty."""
+    return {
+        "account_id": account_id,
+        "history": [{"sequence": r.sequence, "statement_date": r.statement_date,
+                     "ending_balance": str(r.ending_balance), "difference": str(r.difference),
+                     "cleared_ids": list(r.cleared_ids)} for r in history.records(account_id)],
+        "tie_out": _tie_to_dict(tie),
+        "changes": [{"item_id": c.item_id, "kind": c.kind} for c in changes],
+    }
