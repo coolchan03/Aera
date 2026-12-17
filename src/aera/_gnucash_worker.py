@@ -10,6 +10,7 @@ import sys
 # Running this file directly must still import the same command validator used
 # by the service, even when the native interpreter has a separate site-packages.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from aera.account_changes import EDITABLE_TYPES, account_identity as checked_account_identity, create_spec, update_changes
 from aera.models import AccountView, BookView, PostingCommand, SplitInput
 from aera.validation import validate_posting
 
@@ -194,6 +195,56 @@ def make_accounts(gnc, book, metadata, template):
         account.CommitEdit()
         by_code[item["code"]] = account
 
+def create_account(gnc, session, metadata, spec, objects, before):
+    """Create one account under an existing parent. The spec is already validated by aera.account_changes."""
+    require(spec["account_type"] in EDITABLE_TYPES, "Unsupported account type for creation.")
+    parent = objects.get(spec["parent_id"])
+    require(parent is not None, "Parent account does not exist in the native book.")
+    require(parent.GetType() != gnc.ACCT_TYPE_TRADING, "Native trading accounts are unsupported.")
+    if spec["code"]:
+        require(not any(a["code"] == spec["code"] for a in before["accounts"]),
+                "An account with this code already exists.")
+    currency = session.book.get_table().lookup("CURRENCY", metadata["currency"])
+    require(currency is not None, "Requested native currency is unavailable.")
+    account = gnc.Account(session.book)
+    account.BeginEdit()
+    account.SetName(spec["name"])
+    account.SetCode(spec["code"])
+    account.SetDescription(spec["description"])
+    account.SetType(getattr(gnc, "ACCT_TYPE_" + spec["account_type"]))
+    account.SetCommodity(currency)
+    account.SetCommoditySCU(metadata["fraction"])
+    account.SetPlaceholder(spec["placeholder"])
+    parent.append_child(account)
+    account.CommitEdit()
+    session.raise_backend_errors("CommitEdit")
+    return guid(account)
+
+def update_account(gnc, session, objects, account_id, changes, before):
+    """Edit name, code, description or type. A type change needs an account with no splits."""
+    account = objects.get(account_id)
+    require(account is not None, "Account to edit does not exist in the native book.")
+    require(account.GetType() != gnc.ACCT_TYPE_ROOT, "The native root account cannot be edited.")
+    if "code" in changes and changes["code"]:
+        require(not any(a["code"] == changes["code"] and a["id"] != account_id for a in before["accounts"]),
+                "An account with this code already exists.")
+    if "account_type" in changes:
+        current = next(a["type"] for a in before["accounts"] if a["id"] == account_id)
+        if changes["account_type"] != current:
+            require(not account.GetSplitList(), "Account type can change only while the account has no splits.")
+    account.BeginEdit()
+    if "name" in changes:
+        account.SetName(changes["name"])
+    if "code" in changes:
+        account.SetCode(changes["code"])
+    if "description" in changes:
+        account.SetDescription(changes["description"])
+    if "account_type" in changes:
+        account.SetType(getattr(gnc, "ACCT_TYPE_" + changes["account_type"]))
+    account.CommitEdit()
+    session.raise_backend_errors("CommitEdit")
+    return account_id
+
 def check_new_transaction(transaction, posting, expected):
     actual = transaction_data(transaction, posting)
     require(actual["description"] == posting["description"]
@@ -287,7 +338,33 @@ def execute(request):
             make_accounts(gnc, session.book, metadata, request["template"])
         book_view, before, objects = state(gnc, session.book, metadata)
         identity = None
-        if request["operation"] == "post":
+        account_identity = None
+        if request["operation"] == "create_account":
+            raw = request["account"]
+            require(isinstance(raw, dict) and set(raw) <= {"name", "code", "description", "account_type",
+                    "parent_id", "placeholder"}, "Invalid account request.")
+            spec = create_spec(raw.get("name"), account_type=raw.get("account_type"),
+                               parent_id=raw.get("parent_id"), code=raw.get("code", ""),
+                               description=raw.get("description", ""),
+                               placeholder=raw.get("placeholder", False))
+            account_identity = create_account(gnc, session, metadata, spec, objects, before)
+            book_view, after, _ = state(gnc, session.book, metadata)
+            _require_only_account_changed(before, after, account_identity, created=True)
+            _require_account_fields(after, account_identity, {
+                "name": spec["name"], "code": spec["code"], "description": spec["description"],
+                "type": spec["account_type"], "parent_id": spec["parent_id"],
+                "placeholder": spec["placeholder"]})
+            details = after
+        elif request["operation"] == "update_account":
+            account_identity = account_identity_or_fail(request["account_id"])
+            changes = update_changes(request["changes"])
+            update_account(gnc, session, objects, account_identity, changes, before)
+            book_view, after, _ = state(gnc, session.book, metadata)
+            _require_only_account_changed(before, after, account_identity, created=False)
+            _require_account_fields(after, account_identity, {
+                ("type" if k == "account_type" else k): v for k, v in changes.items()})
+            details = after
+        elif request["operation"] == "post":
             identity = post(gnc, session, metadata, request["posting"], book_view, objects)
             book_view, after, _ = state(gnc, session.book, metadata)
             require(after["accounts"] == before["accounts"], "Native posting changed the account catalogue.")
@@ -311,7 +388,8 @@ def execute(request):
         if request["operation"] != "inspect":
             session.save()
         details["runtime"] = version
-        return {"ok": True, "book": book_view, "details": details, "transaction_id": identity}
+        return {"ok": True, "book": book_view, "details": details, "transaction_id": identity,
+                "account_id": account_identity}
     finally:
         if session is not None:
             try:
@@ -320,6 +398,30 @@ def execute(request):
                 session.destroy()
         # Process exit, after this response, closes native transaction-log streams.
         # No native handles are allowed to survive a worker invocation.
+
+def account_identity_or_fail(value):
+    require(isinstance(value, str), "Account identity must be text.")
+    return checked_account_identity(value)
+
+def _require_only_account_changed(before, after, target, *, created):
+    old = {a["id"]: a for a in before["accounts"]}
+    new = {a["id"]: a for a in after["accounts"]}
+    if created:
+        require(target not in old and set(new) == set(old) | {target},
+                "Native account create changed the account set unexpectedly.")
+    else:
+        require(target in old and set(new) == set(old), "Native account edit changed the account set.")
+    for key, value in old.items():
+        if key != target:
+            require(new[key] == value, "Native account edit modified another account.")
+    require(after["transactions"] == before["transactions"], "Native account change altered transactions.")
+
+def _require_account_fields(after, target, expected):
+    match = [a for a in after["accounts"] if a["id"] == target]
+    require(len(match) == 1, "Native read-back does not contain the changed account.")
+    for key, value in expected.items():
+        field = "type" if key == "account_type" else key
+        require(match[0].get(field) == value, "Native read-back differs from the requested account change.")
 
 def main():
     response_path = Path(sys.argv[2])

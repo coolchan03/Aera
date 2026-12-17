@@ -45,6 +45,20 @@ def account_history(postings, account_id):
     return lines
 
 
+def check_account_change(workspace, action):
+    """Raise AccountChangeRefused unless this open company can change accounts through the native engine."""
+    if workspace is None:
+        raise AccountChangeRefused(f"Account {action} is not available: no company is open.")
+    if workspace.demo:
+        raise AccountChangeRefused(
+            f"Account {action} is not available: accounts of the demo company cannot be changed.")
+    if workspace.service is None:
+        raise AccountChangeRefused(
+            f"Account {action} is not available: no native engine is configured (AERA_GNUCASH_PYTHON).")
+    if action not in ("create", "edit"):
+        raise AccountChangeRefused(f"Account {action} is not available: this operation is not implemented.")
+
+
 def refuse_account_change(action):
     raise AccountChangeRefused(
-        f"Account {action} is not available: the native engine has no account operation yet.")
+        f"Account {action} is not available: no native engine is configured for this action.")

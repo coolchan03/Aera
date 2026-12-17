@@ -18,7 +18,8 @@ from aera.snapshots import ReportSnapshot
 
 SCHEMA_VERSION = 1
 _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collections",
-"adjustments", "receivables", "payroll", "postings", "pay_runs", "bank_lines", "parties")
+"adjustments", "receivables", "payroll", "postings", "pay_runs", "bank_lines", "parties",
+"chart")
 
 
 class RecordsError(ValueError):
@@ -71,6 +72,8 @@ def encode_records(records):
         out["bank_lines"] = records["bank_lines"].to_dict()
     if "parties" in records:
         out["parties"] = records["parties"]
+    if "chart" in records:
+        out["chart"] = records["chart"]
     return json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -123,4 +126,6 @@ def decode_records(text):
         out["bank_lines"] = BankLineBook.from_dict(data["bank_lines"])
     if "parties" in data:
         out["parties"] = data["parties"]
+    if "chart" in data:
+        out["chart"] = data["chart"]
     return out

@@ -32,7 +32,7 @@ class AccountChangeTests(unittest.TestCase):
         for action in ("create", "edit"):
             with self.assertRaises(account_view.AccountChangeRefused) as raised:
                 services.change_account(ws, action)
-            self.assertIn("no account operation", str(raised.exception))
+            self.assertIn("no native engine is configured", str(raised.exception))
         self.assertEqual(path.read_bytes(), before)
 
     def test_service_refuses_when_no_company_is_open(self):
@@ -49,6 +49,27 @@ class AccountChangeTests(unittest.TestCase):
         page.edit_button.click()
         self.assertIn("edit", page.notice.text())
         self.assertIsNone(self.win.workspace)
+
+    def test_dialog_offers_chart_parents_and_returns_create_values(self):
+        from aera.ui.shell import AccountDialog
+        chart = {"root_id": "c" * 32, "accounts": [
+            {"account_id": "1" * 32, "name": "Assets", "code": "1000", "account_type": "ASSET",
+             "parent_id": "c" * 32, "placeholder": True},
+            {"account_id": "2" * 32, "name": "Operating bank", "code": "1010", "account_type": "BANK",
+             "parent_id": "1" * 32, "placeholder": False}], "cash_accounts": ["2" * 32]}
+        dialog = AccountDialog("create", {"chart": chart})
+        self.addCleanup(dialog.deleteLater)
+        dialog.name.setText("Savings")
+        dialog.code.setText("1040")
+        dialog.kind.setCurrentText("BANK")
+        self.assertEqual(dialog.parent.currentData(), "c" * 32)
+        self.assertEqual(dialog.parent.itemText(1), "Assets")
+        values = dialog.values()
+        self.assertEqual(values["name"], "Savings")
+        self.assertEqual(values["account_type"], "BANK")
+        self.assertEqual(values["parent_id"], "c" * 32)
+        self.assertFalse(values["placeholder"])
+        self.assertEqual(len(dialog.command_id), 36)
 
 
 if __name__ == "__main__":

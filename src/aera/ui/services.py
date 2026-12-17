@@ -4,6 +4,7 @@ Widgets call these functions only. Posting and reading go through CompanyService
 """
 import os
 import sqlite3
+from uuid import uuid4
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -15,6 +16,7 @@ from aera.postings import post_and_record
 from aera.storage import CompanyStore
 
 DEMO_NAME = "DEMO Synthetic Company"
+ACCOUNT_ACTOR = "aera-desktop-ui"
 
 
 class EngineUnavailable(RuntimeError):
@@ -53,14 +55,24 @@ def read_dashboard(workspace, as_of=None):
         return None
     from aera.dashboard import dashboard_summary
     from aera.postings import read_postings
-    from aera.ui.demo import DEMO_ACCOUNT_TYPES
     postings = read_postings(CompanyStore(workspace.path))
     if not postings:
         return dashboard_summary([], {}, as_of or "")
     if as_of is None:
         as_of = max(p["posted_on"] for p in postings)
-    types = DEMO_ACCOUNT_TYPES if workspace.demo else {}
+    types, _names, _cash = company_types(workspace)
     return dashboard_summary(postings, types, as_of)
+
+
+def company_types(workspace):
+    """(types, names, cash accounts). Demo: labelled demo data only. Real company: the saved chart in the
+    company file (records group "chart"); an empty result when the file has no saved chart."""
+    from aera.chart_records import chart_types_and_names, read_chart
+    from aera.ui.demo import DEMO_ACCOUNT_NAMES, DEMO_ACCOUNT_TYPES
+    if workspace.demo:
+        cash = [a for a, t in DEMO_ACCOUNT_TYPES.items() if t == "ASSET"]
+        return dict(DEMO_ACCOUNT_TYPES), dict(DEMO_ACCOUNT_NAMES), cash
+    return chart_types_and_names(read_chart(CompanyStore(workspace.path)))
 
 
 def read_accounts(workspace):
@@ -68,12 +80,12 @@ def read_accounts(workspace):
     a real company has no account list in the UI yet, so it is empty and reported as such."""
     if workspace is None:
         return {"types": {}, "names": {}, "postings": []}
+    from aera.chart_records import read_chart
     from aera.postings import read_postings
-    from aera.ui.demo import DEMO_ACCOUNT_NAMES, DEMO_ACCOUNT_TYPES
     postings = read_postings(CompanyStore(workspace.path))
-    if workspace.demo:
-        return {"types": DEMO_ACCOUNT_TYPES, "names": DEMO_ACCOUNT_NAMES, "postings": postings}
-    return {"types": {}, "names": {}, "postings": postings}
+    types, names, _cash = company_types(workspace)
+    chart = None if workspace.demo else read_chart(CompanyStore(workspace.path))
+    return {"types": types, "names": names, "postings": postings, "chart": chart}
 
 
 def pay_runs(workspace):
@@ -186,13 +198,24 @@ def read_reconciliation(workspace):
     return value if value is not None else {"status": "not available", "note": note}
 
 
-def change_account(workspace, action):
-    """Create or edit an account. The native engine has no account operation (it supports create,
-    inspect and post only), so every request is refused and nothing is written."""
-    from aera.account_view import AccountChangeRefused, refuse_account_change
-    if workspace is None:
-        raise AccountChangeRefused(f"Account {action} is not available: no company is open.")
-    refuse_account_change(action)
+def change_account(workspace, action, *, command_id=None, account_id=None, **fields):
+    """Create or edit one account through the native engine. Refused (nothing written) when no company is
+    open, for the demo company, when no native engine is configured, or for any other action."""
+    from aera.account_view import AccountChangeRefused, check_account_change
+    check_account_change(workspace, action)
+    if command_id is None:
+        command_id = str(uuid4())
+    path = workspace.path
+    expected = CompanyStore(path).read().generation
+    if action == "create":
+        return workspace.service.create_account(
+            path, command_id=command_id, expected_generation=expected, actor=ACCOUNT_ACTOR,
+            approved=True, **fields)
+    if action == "edit":
+        return workspace.service.update_account(
+            path, command_id=command_id, account_id=account_id, changes=fields,
+            expected_generation=expected, actor=ACCOUNT_ACTOR, approved=True)
+    raise AccountChangeRefused(f"Account {action} is not available.")
 
 
 def report_accounts(workspace):
@@ -200,8 +223,7 @@ def report_accounts(workspace):
     if workspace is None:
         return []
     from aera.postings import read_postings
-    from aera.ui.demo import DEMO_ACCOUNT_NAMES
-    names = DEMO_ACCOUNT_NAMES if workspace.demo else {}
+    _types, names, _cash = company_types(workspace)
     accounts = sorted({account for p in read_postings(CompanyStore(workspace.path)) for account, _ in p["splits"]})
     return [(a, names.get(a) or a) for a in accounts]
 
@@ -210,13 +232,10 @@ def run_report(workspace, kind, start, end, account=None):
     """One report over the saved postings. Demo types come only from the labelled demo file."""
     from aera.postings import read_postings
     from aera.ui import report_view
-    from aera.ui.demo import DEMO_ACCOUNT_NAMES, DEMO_ACCOUNT_TYPES
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
     postings = read_postings(CompanyStore(workspace.path))
-    types = DEMO_ACCOUNT_TYPES if workspace.demo else {}
-    names = DEMO_ACCOUNT_NAMES if workspace.demo else {}
-    cash = [a for a, t in types.items() if t == "ASSET"]
+    types, names, cash = company_types(workspace)
     return report_view.build_report(kind, postings, start=start, end=end, types=types, names=names,
                                     demo=workspace.demo, account=account, cash_accounts=cash)
 
