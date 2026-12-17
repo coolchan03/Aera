@@ -240,3 +240,45 @@ def reconcile_statement(rows, period, interest, principal):
     if principal != row.principal:
         differences["principal"] = principal - row.principal
     return ReconciliationResult(period, differences)
+
+
+def simple_interest_for_days(principal, annual_rate, days, day_basis):
+    """Interest = principal * annual_rate * days / day_basis, half-up to cents.
+    The day basis (for example 360 or 365) is supplied by the caller; no convention is assumed."""
+    principal = _finite_money(principal, "principal")
+    annual_rate = _finite_money(annual_rate, "annual_rate")
+    if not isinstance(days, int) or isinstance(days, bool) or days < 0:
+        raise LoanError("days must be a non-negative integer")
+    if not isinstance(day_basis, int) or isinstance(day_basis, bool) or day_basis <= 0:
+        raise LoanError("day_basis must be a positive integer supplied by the caller")
+    return (principal * annual_rate * days / day_basis).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+@dataclass(frozen=True)
+class AssumptionEntry:
+    effective_on: object
+    annual_rate: Decimal
+    source: str
+
+
+@dataclass(frozen=True)
+class AssumptionHistory:
+    """Immutable, append-only record of rate assumptions. record() returns a new history."""
+    entries: tuple = ()
+
+    def record(self, effective_on, annual_rate, source):
+        import datetime
+        if not isinstance(effective_on, datetime.date):
+            raise LoanError("effective_on must be a date")
+        annual_rate = _finite_money(annual_rate, "annual_rate")
+        if not source or not source.strip():
+            raise LoanError("a source reference is required for each assumption")
+        if self.entries and effective_on <= self.entries[-1].effective_on:
+            raise LoanError("assumption dates must be strictly increasing; history is never rewritten")
+        return AssumptionHistory(self.entries + (AssumptionEntry(effective_on, annual_rate, source),))
+
+    def rate_on(self, on):
+        applicable = [e for e in self.entries if e.effective_on <= on]
+        if not applicable:
+            raise LoanError(f"no assumption in effect on {on.isoformat()}")
+        return applicable[-1].annual_rate
