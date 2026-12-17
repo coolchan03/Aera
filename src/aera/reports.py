@@ -1,0 +1,110 @@
+"""Core reports over native split data. Each figure keeps the split IDs that produced it."""
+from dataclasses import dataclass
+from decimal import Decimal
+
+
+class ReportError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Split:
+    split_id: str
+    transaction_id: str
+    date: str  # ISO YYYY-MM-DD
+    account: str
+    amount: Decimal  # debit positive, credit negative
+
+    def __post_init__(self):
+        if not isinstance(self.amount, Decimal) or not self.amount.is_finite():
+            raise ReportError("split amount must be a finite Decimal")
+
+
+@dataclass(frozen=True)
+class Figure:
+    amount: Decimal
+    split_ids: tuple
+
+
+@dataclass(frozen=True)
+class TrialBalance:
+    as_of: str
+    source_revision: int
+    balances: dict  # account -> Figure
+
+
+def trial_balance(splits, as_of, source_revision):
+    by_transaction = {}
+    for s in splits:
+        by_transaction[s.transaction_id] = by_transaction.get(s.transaction_id, Decimal("0")) + s.amount
+    unbalanced = sorted(t for t, total in by_transaction.items() if total != 0)
+    if unbalanced:
+        raise ReportError(f"unbalanced transactions: {', '.join(unbalanced)}")
+    totals, ids = {}, {}
+    for s in splits:
+        if s.date > as_of:
+            continue
+        totals[s.account] = totals.get(s.account, Decimal("0")) + s.amount
+        ids.setdefault(s.account, []).append(s.split_id)
+    return TrialBalance(as_of, source_revision,
+                        {a: Figure(totals[a], tuple(ids[a])) for a in totals})
+
+
+@dataclass(frozen=True)
+class ProfitAndLoss:
+    start: str
+    end: str
+    source_revision: int
+    income: dict    # account -> Figure, shown as positive income
+    expenses: dict  # account -> Figure, shown as positive expense
+    net_income: Decimal
+
+
+def profit_and_loss(splits, account_types, start, end, source_revision):
+    """Period P&L. Account types must be supplied explicitly; unclassified accounts are rejected."""
+    in_period = [s for s in splits if start <= s.date <= end]
+    missing = sorted({s.account for s in in_period} - set(account_types))
+    if missing:
+        raise ReportError(f"accounts without a type: {', '.join(missing)}")
+    totals, ids = {}, {}
+    for s in in_period:
+        if account_types[s.account] in ("INCOME", "EXPENSE"):
+            totals[s.account] = totals.get(s.account, Decimal("0")) + s.amount
+            ids.setdefault(s.account, []).append(s.split_id)
+    income = {a: Figure(-t, tuple(ids[a])) for a, t in totals.items() if account_types[a] == "INCOME"}
+    expenses = {a: Figure(t, tuple(ids[a])) for a, t in totals.items() if account_types[a] == "EXPENSE"}
+    net = sum((f.amount for f in income.values()), Decimal("0")) - sum((f.amount for f in expenses.values()), Decimal("0"))
+    return ProfitAndLoss(start, end, source_revision, income, expenses, net)
+
+
+@dataclass(frozen=True)
+class BalanceSheet:
+    as_of: str
+    source_revision: int
+    assets: dict
+    liabilities: dict
+    equity: dict
+    current_earnings: Decimal  # income minus expenses not yet closed to equity
+    total_assets: Decimal
+    total_liabilities: Decimal
+    total_equity: Decimal
+
+
+def balance_sheet(splits, account_types, as_of, source_revision):
+    included = [s for s in splits if s.date <= as_of]
+    missing = sorted({s.account for s in included} - set(account_types))
+    if missing:
+        raise ReportError(f"accounts without a type: {', '.join(missing)}")
+    totals, ids = {}, {}
+    for s in included:
+        totals[s.account] = totals.get(s.account, Decimal("0")) + s.amount
+        ids.setdefault(s.account, []).append(s.split_id)
+
+    def section(kind, sign):
+        return {a: Figure(sign * t, tuple(ids[a])) for a, t in totals.items() if account_types[a] == kind}
+
+    assets, liabilities, equity = section("ASSET", 1), section("LIABILITY", -1), section("EQUITY", -1)
+    earnings = -sum((t for a, t in totals.items() if account_types[a] in ("INCOME", "EXPENSE")), Decimal("0"))
+    total = lambda d: sum((f.amount for f in d.values()), Decimal("0"))
+    return BalanceSheet(as_of, source_revision, assets, liabilities, equity, earnings,
+                        total(assets), total(liabilities), total(equity))
