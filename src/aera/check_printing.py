@@ -141,6 +141,11 @@ def export_check_pdf(checks, payment_details, *, layout=None):
                 raise CheckPrintError("Layout offset places printed text outside the page.")
             page_commands.extend(("BT", "/F1 10 Tf", f"{px:.2f} {py:.2f} Td",
                                   f"({_pdf_string(value).decode('cp1252')}) Tj", "ET"))
+    return _pdf_document(commands_by_page)
+
+
+def _pdf_document(commands_by_page):
+    """Assemble pages of PDF drawing commands into one Helvetica document."""
     page_ids = [3 + index * 2 for index in range(len(commands_by_page))]
     font_id = 3 + 2 * len(commands_by_page)
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -166,3 +171,108 @@ def export_check_pdf(checks, payment_details, *, layout=None):
     output.extend((f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
                    f"startxref\n{xref_offset}\n%%EOF\n").encode("ascii"))
     return bytes(output)
+
+
+_STUB_ROWS = 16
+
+
+def _text_command(x, y, value, size=10):
+    return ("BT", f"/F1 {size} Tf", f"{x:.2f} {y:.2f} Td",
+            f"({_pdf_string(value).decode('cp1252')}) Tj", "ET")
+
+
+def _stub_amount(value):
+    if not isinstance(value, str):
+        raise CheckPrintError("Pay stub amounts must be exact decimal strings.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise CheckPrintError("Pay stub amount is invalid.") from error
+    if not amount.is_finite() or amount.quantize(Decimal("0.01")) != amount:
+        raise CheckPrintError("Pay stub amounts must be in cents.")
+    return amount
+
+
+def export_payroll_check_pdf(vouchers, *, layout=None):
+    """Render payroll voucher checks: the check on top and two pay stubs below.
+
+    vouchers come from aera.payroll.prepare_payroll_check_vouchers, one page each.
+    """
+    if not isinstance(vouchers, (tuple, list)) or not vouchers:
+        raise CheckPrintError("At least one payroll check voucher is required.")
+    layout = layout or CheckPrintLayout()
+    if not isinstance(layout, CheckPrintLayout):
+        raise CheckPrintError("Check layout must be a CheckPrintLayout.")
+    if 3 * layout.check_height + 2 * layout.vertical_gap > 792:
+        raise CheckPrintError("The check and two stubs must fit on a US Letter page.")
+    pages = []
+    for voucher in vouchers:
+        try:
+            number, payee, pay_date = voucher["number"], voucher["payee_name"], voucher["pay_date"]
+            amount, words = voucher["amount"], voucher["amount_words"]
+            earnings, deductions = tuple(voucher["earnings"]), tuple(voucher["deductions"])
+            gross, net = voucher["gross"], voucher["net"]
+            columns = ("current", "year_to_date")
+            figures = {name: {column: _stub_amount(part[column]) for column in columns}
+                       for name, part in (("gross", gross), ("net", net))}
+            for group in (earnings, deductions):
+                for item in group:
+                    if not isinstance(item["label"], str) or not item["label"].strip():
+                        raise CheckPrintError("Each pay stub line needs a label.")
+                    for column in columns:
+                        _stub_amount(item[column])
+        except (KeyError, TypeError, AttributeError) as error:
+            raise CheckPrintError("Payroll check voucher is incomplete.") from error
+        if not isinstance(amount, str) or words != amount_in_words(amount) or \
+                Decimal(amount) != figures["net"]["current"]:
+            raise CheckPrintError("Payroll check amount, words and net pay must agree.")
+        for column in columns:
+            earned = sum((Decimal(item[column]) for item in earnings), Decimal("0"))
+            withheld = sum((Decimal(item[column]) for item in deductions), Decimal("0"))
+            if earned != figures["gross"][column] or \
+                    figures["gross"][column] - withheld != figures["net"][column]:
+                raise CheckPrintError("Pay stub earnings and deductions must add up to gross and net pay.")
+        try:
+            date.fromisoformat(pay_date)
+        except (TypeError, ValueError) as error:
+            raise CheckPrintError("Pay date must be an ISO calendar date.") from error
+        rows = ([("Earnings", "", "")] +
+                [(item["label"], item["current"], item["year_to_date"]) for item in earnings] +
+                [("Gross pay", gross["current"], gross["year_to_date"]), ("Deductions", "", "")] +
+                [(item["label"], item["current"], item["year_to_date"]) for item in deductions] +
+                [("Net pay", net["current"], net["year_to_date"])])
+        if len(rows) > _STUB_ROWS or 36 + 13 * len(rows) > layout.check_height:
+            raise CheckPrintError("Too many pay stub lines to fit on the voucher.")
+        values = (number, pay_date, payee, words, f"${Decimal(amount):,.2f}",
+                  f"Payroll {pay_date}")
+        limits = (24, 10, 60, 90, 18, 80)
+        if any(not isinstance(value, str) or len(value) > limit
+               for value, limit in zip(values, limits)):
+            raise CheckPrintError("A check field exceeds the printable length for the selected layout.")
+        if any(not isinstance(cell, str) or len(cell) > 40 for row in rows for cell in row):
+            raise CheckPrintError("A pay stub line is too long to print.")
+        commands = [f"0.5 w 36.00 {792.0 - layout.check_height:.2f} 540 {layout.check_height:.2f} re S"]
+        fields = ("check_number", "date", "payee", "amount_words", "amount_numeric", "memo")
+        for field, value in zip(fields, values):
+            x, y = getattr(layout, field)
+            px, py = 36.0 + x + layout.horizontal_offset, 792.0 - (y + layout.vertical_offset)
+            if not 0 <= px <= 612 or not 0 <= py <= 792:
+                raise CheckPrintError("Layout offset places printed text outside the page.")
+            commands.extend(_text_command(px, py, value))
+        for stub in (1, 2):
+            top = stub * (layout.check_height + layout.vertical_gap)
+            commands.append(f"0.5 w 36.00 {792.0 - top - layout.check_height:.2f} "
+                            f"540 {layout.check_height:.2f} re S")
+            y = 792.0 - top - 20
+            commands.extend(_text_command(48, y, f"{payee}   Check {number}   Pay date {pay_date}"))
+            y -= 16
+            for label, x in (("Item", 48), ("Current", 330), ("Year to date", 450)):
+                commands.extend(_text_command(x, y, label, 9))
+            for label, current, to_date in rows:
+                y -= 13
+                commands.extend(_text_command(48, y, label, 9))
+                if current:
+                    commands.extend(_text_command(330, y, current, 9))
+                    commands.extend(_text_command(450, y, to_date, 9))
+        pages.append(commands)
+    return _pdf_document(pages)

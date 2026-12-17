@@ -700,6 +700,11 @@
               "type": "partial",
               "date": "2026-12-17",
               "detail": "2026 federal income tax withholding is computed by the Pub. 15-T percentage method (2020+ and pre-2020 W-4, all pay frequencies, nonresident alien add-on) and kept with its source on the payroll run (tests/test_federal_withholding.py; hand-worked single biweekly $2,000 -> $156.15). The withholding label cannot collide with a deduction or employer liability. State withholding, authoritative jurisdictional fixtures and native ledger acceptance remain open."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "State income tax withholding (src/aera/state_withholding.py): a sourced, dated annualized percentage-method table (standard deduction, allowance deduction and credit, brackets by filing status, covered pay frequencies) fails closed on any uncovered date, state, status or frequency; calculate_with_tax_rules keeps each state amount and its table source on the run. Hand-worked synthetic table: single biweekly $2,000 with 2 allowances and $5 extra = $72.12; with Pub. 15-T federal $156.15 on $2,100 gross, net $1,871.73. 6 tests. No official state table ships: the state(s) Alex runs payroll in must be named and their agency guide loaded as a fixture. Native GnuCash acceptance remains open."
             }
           ]
         },
@@ -712,6 +717,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "Approval-gated payroll runs and consented tokenized direct-deposit instructions exist; payroll books are memory-only and check/direct-deposit execution is not integrated."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Encrypted direct-deposit storage was already in place (SQLiteDirectDepositStore: company-scoped authenticated encryption, password rotation, raw database holds no destination token; tested in test_payroll). Printed payroll checks now done: prepare_payroll_check_vouchers ties each issued check to its approved run through the payment recorded with the same source, refuses void, corrected, reversed or mismatched checks and runs whose lines don't explain net pay, and builds current and year-to-date stub lines as of the check's date; export_payroll_check_pdf prints the check with two stubs and refuses vouchers whose lines don't add up. Hand-worked fixture: $1,020.00 check with year to date gross $2,200.00 and net $1,870.00; correction and reversal cases $3,900.00 and $1,200.00. 6 tests. Remaining: native GnuCash runtime acceptance, bank-specific file acceptance and live transmission, which need Alex's machine and bank."
             }
           ]
         },
@@ -765,6 +775,11 @@
               "type": "partial",
               "date": "2026-12-17",
               "detail": "Form 941-X (Rev. April 2026) and Form 944 (2026) are checked against dated IRS fixtures (tests/fixtures/irs/form-941x-2026-04.json, form-944-2026.json). Hand-worked: 944 with 12 x $5,000 wages gives lines 4a $7,440, 4c $1,740, 5 $15,180; 941-X corrections -$248/-$58 total -$306; administrative errors $3,243 due 2026-04-30; employer-share-only -$124. The claim process is enforced for overreported tax in the last 90 days before the limitation date, and sub-cent amounts are refused. 944-X, amended 940 and W-2/W-3/1099 fixtures remain open."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Form 944-X (Rev. April 2025), amended Form 940, Forms W-2/W-3 (2026), Forms W-2c/W-3c and Form 1099-NEC (Instructions Rev. December 2026, $2,000 threshold) now tie to dated IRS sources retrieved 2026-12-17, with business-day due dates. Hand-worked: 944-X IRS examples -30.60 total and line 13 243.00; amended 940 line 8 72.00 to 66.00; W-3 totals and W-3c columns (52,000/3,224/754 corrections, 82,000 corrected totals); 1099-NEC payees at the $2,000 and $5,000 thresholds, corporation and attorney rules, backup withholding 72.00, due 2027-02-01. Remaining: Form 1099-NEC corrections, Schedules B and R, and the SSA and IRS e-file record formats."
             }
           ]
         },

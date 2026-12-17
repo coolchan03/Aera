@@ -1,0 +1,22 @@
+{
+  "source": {
+    "title": "Instructions for Forms 1099-MISC and 1099-NEC (Rev. December 2026)",
+    "publisher": "Internal Revenue Service",
+    "url": "https://www.irs.gov/pub/irs-pdf/i1099mec.pdf",
+    "retrieved_on": "2026-12-17"
+  },
+  "rules": {
+    "nonemployee_compensation_threshold": "2000.00",
+    "threshold_note": "What's New: for tax years beginning after 2025 the minimum threshold for information returns and backup withholding increased to $2,000; Specific Instructions for Form 1099-NEC: file for each person paid at least $2,000.",
+    "direct_sales_threshold": "5000.00",
+    "corporations": "Payments to a corporation generally need no Form 1099-NEC; attorneys' fees to a corporation are reported in box 1a.",
+    "backup_withholding": "File Form 1099-NEC for each person from whom federal income tax was withheld under the backup withholding rules regardless of the amount of the payment.",
+    "payment_cards": "Payments made with a credit card or payment card and certain third-party network transactions are reported on Form 1099-K, not Form 1099-NEC.",
+    "box_3": "Box 1a includes any golden parachute payment; box 3 shows the excess golden parachute payment.",
+    "states": "Boxes 5 to 7 hold state information for up to two states.",
+    "due_date": "File Form 1099-NEC on or before January 31; a date on a Saturday, Sunday or legal holiday moves to the next business day."
+  },
+  "examples": {
+    "january_31_2027_is_a_sunday": {"due": "2027-02-01"}
+  }
+}

@@ -1,5 +1,33 @@
 # Progress
 
+## 2026-12-17 (night) payroll forms, state withholding and printed payroll checks
+
+- M17.01: Form 944-X, amended Form 940, Forms W-2/W-3, Forms W-2c/W-3c and
+  Form 1099-NEC now follow dated IRS instructions retrieved 2026-12-17, with
+  due dates moved to the next business day. Hand-worked fixtures include the
+  944-X IRS examples (-24.80 and -5.80), W-3c columns for a missed $2,000 bonus
+  (box 4 3,100.00 to 3,224.00) and 1099-NEC payees at the $2,000 threshold,
+  due Monday 2027-02-01.
+- M16.01: state income tax withholding from a sourced, dated table that
+  refuses anything it does not cover; the amount and its source stay on the
+  run (synthetic table: $72.12 biweekly; net $1,871.73 with federal).
+- M16.02: printed payroll checks with two pay stubs and year-to-date totals
+  as of each check's date ($1,020.00 check; $2,200.00 gross and $1,870.00 net
+  for the year). Encrypted direct-deposit storage was already in place.
+
+An audit of this work found 9 issues, all fixed with tests: a whole-dollar
+net pay that could not print, malformed vouchers raising the wrong error, the
+printer not checking that stub lines add up, reversed runs counted in year to
+date, filing statuses that differ only by spaces, 1099-NEC state lines that
+could be changed afterwards, the W-3c form count in the wrong box, no review
+note for decreases on a W-2c, and Additional Medicare Tax corrections without
+an administrative error.
+
+Test layers: 1,090 pure and synthetic storage tests pass (1,105 run); the 15
+native GnuCash tests are skipped here and are not counted as passing. Native
+acceptance needs a Windows run with AERA_RUN_NATIVE=1 and AERA_GNUCASH_PYTHON
+pointing at the GnuCash 5.17 bindings.
+
 ## 2026-12-17 (evening) accrual-to-cash reconciliation and planning review
 
 - M10.03: accrual and cash reports for the same book, period, filters and

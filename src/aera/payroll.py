@@ -1700,6 +1700,135 @@ def prepare_forms_w2_w3_2026(employees, *, kind_of_payer, employer_returns=(),
     return MappingProxyType(payload)
 
 
+def _prepared_sha_matches(form):
+    def plain(value):
+        if isinstance(value, Mapping):
+            return {key: plain(item) for key, item in value.items()}
+        if isinstance(value, (tuple, list)):
+            return [plain(item) for item in value]
+        return value
+    try:
+        body = {key: plain(value) for key, value in form.items() if key != "sha256"}
+        canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest() == form.get("sha256")
+
+
+def prepare_forms_w2c_w3c_2026(previous, corrections, *, explanation_source_ids,
+                               administrative_error=False, rules=FORMS_W2_W3_2026):
+    """Work out 2026 Forms W-2c and their Form W-3c, never filed forms.
+
+    previous is the prepared 2026 Forms W-2/W-3, or an earlier W-2c/W-3c
+    prepared from them. Each correction names an employee and the boxes 1 to
+    7 that change, with sources. The 2026 W-2/W-3 instructions are followed:
+    a W-2c shows only the boxes that change, "previously reported" is what the
+    last form showed, box 2 (and Additional Medicare Tax in box 6) change only
+    for an administrative error, decreases need an explanation, and the
+    W-3c totals each box and column of the W-2cs sent. The corrected forms are
+    checked against the same limits as an original W-2.
+    """
+    if not isinstance(previous, Mapping) or previous.get("revision") != "2026" or \
+            previous.get("tax_year") != 2026 or previous.get("complete_form") is not False:
+        raise PayrollError("Corrections need the prepared 2026 Forms W-2/W-3 or W-2c/W-3c.")
+    if previous.get("form") == "W-2/W-3":
+        current, kind_of_payer = previous.get("forms_w2"), (previous.get("form_w3") or {}).get(
+            "b_kind_of_payer")
+    elif previous.get("form") == "W-2c/W-3c":
+        current, kind_of_payer = previous.get("corrected_forms_w2"), previous.get("kind_of_payer")
+    else:
+        raise PayrollError("Corrections need the prepared 2026 Forms W-2/W-3 or W-2c/W-3c.")
+    if not isinstance(current, Mapping) or not current or not _prepared_sha_matches(previous):
+        raise PayrollError("The earlier forms were changed after they were prepared.")
+    if not isinstance(corrections, Mapping) or not corrections:
+        raise PayrollError("At least one employee's correction is required.")
+    if (not isinstance(explanation_source_ids, (tuple, list)) or not explanation_source_ids or
+            any(not isinstance(item, str) or not item.strip() for item in explanation_source_ids)):
+        raise PayrollError("Corrections need the source that shows the error.")
+    if not isinstance(administrative_error, bool):
+        raise PayrollError("Administrative error must be true or false.")
+    updated = {}
+    for employee_id, change in corrections.items():
+        if not isinstance(employee_id, str) or employee_id.strip() not in current:
+            raise PayrollError("A correction names an employee with no earlier Form W-2.")
+        name = employee_id.strip()
+        if name in updated:
+            raise PayrollError("Employee IDs collide after normalization.")
+        if (not isinstance(change, Mapping) or "source_ids" not in change or
+                not set(change) - {"source_ids"} or not set(change) <= set(_W2_BOXES) | {"source_ids"}):
+            raise PayrollError(f"{name}: a correction gives source IDs and at least one of boxes 1 to 7.")
+        sources = change["source_ids"]
+        if not isinstance(sources, (tuple, list)) or not sources or any(
+                not isinstance(item, str) or not item.strip() for item in sources):
+            raise PayrollError(f"{name}: a correction needs source IDs.")
+        earlier = current[name]
+        boxes = {box: earlier[box] for box in _W2_BOXES}
+        for box in set(change) - {"source_ids"}:
+            amount = _money(change[box], f"{name} box {box}")
+            if amount.quantize(Decimal("0.01")) != amount:
+                raise PayrollError(f"{name}: box {box} must use cent precision.")
+            boxes[box] = _format_money(amount)
+        if "2" in change and boxes["2"] != earlier["2"] and not administrative_error:
+            raise PayrollError("Box 2 changes on a Form W-2c only for an administrative error, "
+                               "where the earlier form did not show what was actually withheld.")
+        threshold = rules["additional_medicare_threshold"]
+        if (Decimal(boxes["6"]) != Decimal(earlier["6"]) and Decimal(boxes["5"]) == Decimal(earlier["5"])
+                and Decimal(boxes["5"]) > threshold and not administrative_error):
+            raise PayrollError("Box 6 changes with no change to Medicare wages above "
+                               f"{_format_money(threshold)} only to fix Additional Medicare Tax, which a "
+                               "Form W-2c corrects only for an administrative error.")
+        updated[name] = {**boxes, "source_ids": tuple(sorted(
+            set(earlier["source_ids"]) | {item.strip() for item in sources}))}
+    checked = prepare_forms_w2_w3_2026(updated, kind_of_payer=kind_of_payer, rules=rules)
+    forms_w2c, columns = {}, {box: [Decimal("0"), Decimal("0")] for box in _W2_BOXES}
+    for name in sorted(updated):
+        earlier, corrected = current[name], checked["forms_w2"][name]
+        changed = {box: MappingProxyType({"previously_reported": earlier[box],
+                                          "correct_information": corrected[box]})
+                   for box in _W2_BOXES if Decimal(earlier[box]) != Decimal(corrected[box])}
+        if not changed:
+            raise PayrollError(f"{name}: the correction matches the earlier form; there is nothing to correct.")
+        for box, pair in changed.items():
+            columns[box][0] += Decimal(pair["previously_reported"])
+            columns[box][1] += Decimal(pair["correct_information"])
+        forms_w2c[name] = {"boxes": {box: dict(pair) for box, pair in changed.items()},
+                           "source_ids": corrected["source_ids"]}
+    corrected_forms = {key: dict(value) for key, value in current.items()}
+    for name in updated:
+        corrected_forms[name] = dict(checked["forms_w2"][name])
+    corrected_totals = {box: _format_money(sum((Decimal(form[box]) for form in corrected_forms.values()),
+                                              Decimal("0"))) for box in _W2_BOXES}
+    w3c = {"d": len(forms_w2c), "c_kind_of_payer": kind_of_payer,
+           **{box: {"previously_reported": _format_money(pair[0]),
+                    "correct_information": _format_money(pair[1])}
+              for box, pair in columns.items() if any(box in form["boxes"] for form in forms_w2c.values())}}
+    review = ["Employee names, SSNs and addresses on each Form W-2c",
+              "File Form W-3c with the Forms W-2c, and give employees their copies"]
+    if any(Decimal(pair["correct_information"]) < Decimal(pair["previously_reported"])
+           for form in forms_w2c.values() for pair in form["boxes"].values()):
+        review.append("Explain each decrease to amounts previously reported on Form W-3c")
+    if any(box in form["boxes"] for form in forms_w2c.values() for box in ("3", "4", "5", "6", "7")):
+        review.append("Social security or Medicare amounts changed: correct the Forms 941 or 944 "
+                      "with Form 941-X or 944-X")
+    sources = {item.strip() for item in explanation_source_ids} | {
+        item for form in forms_w2c.values() for item in form["source_ids"]}
+    payload = {"form": "W-2c/W-3c", "revision": "2026", "tax_year": 2026,
+               "source_id": rules["source_id"], "kind_of_payer": kind_of_payer,
+               "corrects_sha256": previous["sha256"], "forms_w2c": forms_w2c, "form_w3c": w3c,
+               "corrected_forms_w2": corrected_forms, "corrected_w3_totals": corrected_totals,
+               "warnings": tuple(checked["warnings"]), "source_ids": tuple(sorted(sources)),
+               "administrative_error": administrative_error,
+               "complete_form": False, "remaining_required_review": tuple(review)}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def freeze(value):
+        if isinstance(value, dict):
+            return MappingProxyType({key: freeze(item) for key, item in value.items()})
+        return value
+    return MappingProxyType({key: freeze(value) for key, value in payload.items()})
+
+
 def _reconcile_w3(totals, employer_returns, kind_of_payer):
     if not isinstance(employer_returns, (tuple, list)):
         raise PayrollError("Employer returns must be a list of prepared Forms 941 or 944.")
@@ -3408,12 +3537,15 @@ class PayrollCalculator:
 
     def calculate_with_tax_rules(self, *, employee_id, pay_date, gross, rule_id,
                                  tax_rules, withholding=(), employer=(), earnings=None,
-                                 federal_income_tax=None):
+                                 federal_income_tax=None, state_income_tax=()):
         """Calculate a run from explicit sourced withholding/liability rules.
 
         federal_income_tax, when given, is a mapping with label, w4 (a
         FormW4), pay_frequency and taxable_wages; the amount comes from the
         Pub. 15-T percentage method and its source is kept with the run.
+        state_income_tax is a sequence of mappings with label, table (a
+        StateWithholdingTable), certificate, pay_frequency and taxable_wages;
+        each amount and its table's source are kept with the run.
         """
         if not isinstance(tax_rules, PayrollTaxRuleBook):
             raise PayrollError("An evidence-backed payroll tax rule book is required.")
@@ -3452,6 +3584,36 @@ class PayrollCalculator:
                     taxable_wages=_format(taxable), pay_frequency=federal_income_tax["pay_frequency"],
                     w4=federal_income_tax["w4"], pay_date=pay_date)
             except WithholdingError as error:
+                raise PayrollError(str(error)) from error
+            deductions[label.strip()] = withheld["withholding"]
+            source_ids[label.strip()] = withheld["source_id"]
+        if not isinstance(state_income_tax, (tuple, list)):
+            raise PayrollError("State income tax must be a sequence of state selections.")
+        if state_income_tax:
+            from .state_withholding import StateWithholdingError, state_income_tax_withholding
+        seen_states = set()
+        for selection in state_income_tax:
+            if (not isinstance(selection, Mapping) or set(selection) !=
+                    {"label", "table", "certificate", "pay_frequency", "taxable_wages"}):
+                raise PayrollError("State income tax needs a label, table, certificate, "
+                                   "pay frequency and taxable wages.")
+            label = selection["label"]
+            if (not isinstance(label, str) or not label.strip() or label.strip() in deductions
+                    or label.strip() in liabilities):
+                raise PayrollError("State income tax needs its own unique deduction label.")
+            jurisdiction = getattr(selection["table"], "jurisdiction", None)
+            if jurisdiction in seen_states:
+                raise PayrollError("Each state may be withheld once per run.")
+            seen_states.add(jurisdiction)
+            taxable = _money(selection["taxable_wages"], "State taxable wages")
+            if taxable > _money(gross, "Gross pay"):
+                raise PayrollError("State taxable wages cannot exceed gross pay.")
+            try:
+                withheld = state_income_tax_withholding(
+                    taxable_wages=_format(taxable), pay_frequency=selection["pay_frequency"],
+                    certificate=selection["certificate"], pay_date=pay_date,
+                    table=selection["table"])
+            except StateWithholdingError as error:
                 raise PayrollError(str(error)) from error
             deductions[label.strip()] = withheld["withholding"]
             source_ids[label.strip()] = withheld["source_id"]
@@ -3649,6 +3811,121 @@ def issue_payroll_checks(run_book, check_book, checks):
     except CheckError as error:
         raise PayrollError(str(error)) from error
     return issued, tuple(recorded_payments)
+
+
+def prepare_payroll_check_vouchers(run_book, check_book, employee_book, numbers):
+    """Build the check and pay stub for each issued payroll check.
+
+    Each check is tied to its run through the payment recorded with the same
+    source when the check was issued, so the payee, amount and stub lines all
+    come from the approved run and cannot be supplied here. Year-to-date
+    figures add every approved run for the employee in the same calendar year
+    up to this pay date, leaving out runs that a later approved correction
+    replaced.
+    """
+    from .checks import CheckBook
+    from .check_printing import CheckPrintError, amount_in_words
+
+    if (not isinstance(run_book, PayrollRunBook) or not isinstance(check_book, CheckBook)
+            or not isinstance(employee_book, EmployeeBook)):
+        raise PayrollError("Payroll run, check and employee books are required.")
+    if (not isinstance(numbers, (tuple, list)) or not numbers or
+            any(not isinstance(number, str) or not number.strip() for number in numbers)):
+        raise PayrollError("At least one payroll check number is required.")
+    wanted = [number.strip() for number in numbers]
+    if len(set(wanted)) != len(wanted):
+        raise PayrollError("Each payroll check may be printed once per batch.")
+    checks = {record["number"]: record for record in check_book.checks()}
+    payments_by_source = {}
+    for payment in run_book.payments:
+        payments_by_source.setdefault(payment.source_id, []).append(payment)
+    runs = run_book.runs
+    corrections = {run.corrects_run_id: run for run in runs
+                   if run.corrects_run_id is not None and run.status == "approved"}
+    superseded = set(corrections)
+    reversed_runs = {item["run_id"] for item in run_book.payment_reversals}
+
+    def stub_parts(item):
+        """A run's earnings (all gross pay as wages when none were broken out),
+        checked to explain its gross and net pay."""
+        earnings = dict(item.earnings) or {"wages": item.gross}
+        gross, net = Decimal(item.gross), Decimal(item.net)
+        if (sum((Decimal(value) for value in earnings.values()), Decimal("0")) != gross or
+                gross - sum((Decimal(value) for value in item.deductions.values()),
+                            Decimal("0")) != net):
+            raise PayrollError(f"Payroll run {item.run_id} has earnings or deductions that don't "
+                               "explain its gross and net pay, so no pay stub can show it.")
+        return {"earnings": earnings, "deductions": dict(item.deductions)}
+
+    def standing_on(item, run):
+        """Whether a run counts in the year to date of a check for ``run``,
+        as things stood on that check's pay date."""
+        if (item.employee_id != run.employee_id or item.status != "approved"
+                or item.pay_date is None or item.pay_date.year != run.pay_date.year):
+            return False
+        if (item.pay_date, item.run_id) > (run.pay_date, run.run_id):
+            return False
+        correction = corrections.get(item.run_id)
+        if correction is not None and correction.pay_date is not None and \
+                (correction.pay_date, correction.run_id) <= (run.pay_date, run.run_id):
+            return False
+        if correction is None and item.run_id in reversed_runs:
+            return False
+        return True
+    vouchers = []
+    for number in wanted:
+        check = checks.get(number)
+        if check is None:
+            raise PayrollError(f"Check {number} was not found.")
+        if check["status"] != "issued":
+            raise PayrollError(f"Check {number} is {check['status']} and cannot be printed.")
+        linked = payments_by_source.get(check["source_id"], [])
+        if len(linked) != 1:
+            raise PayrollError(f"Check {number} is not tied to exactly one payroll payment.")
+        payment = linked[0]
+        run = run_book.get(payment.run_id)
+        if run.status != "approved" or run.pay_date is None:
+            raise PayrollError(f"Check {number} must come from an approved, dated payroll run.")
+        if run.run_id in superseded or run.run_id in reversed_runs:
+            raise PayrollError(f"Check {number} pays a run that was corrected or reversed.")
+        if (run.employee_id != check["payee_id"] or
+                len({Decimal(payment.amount), Decimal(check["amount"]), Decimal(run.net)}) != 1):
+            raise PayrollError(f"Check {number} does not match its payroll run's payee and net pay.")
+        employee = employee_book.get(run.employee_id)
+        year_runs = [item for item in runs if standing_on(item, run)]
+        parts = {item.run_id: stub_parts(item) for item in year_runs}
+
+        def lines(field):
+            labels = sorted({label for item in year_runs for label in parts[item.run_id][field]})
+            current = parts[run.run_id][field]
+            return tuple(MappingProxyType({
+                "label": label,
+                "current": _format_money(Decimal(current.get(label, "0"))),
+                "year_to_date": _format_money(sum((Decimal(parts[item.run_id][field].get(label, "0"))
+                                                   for item in year_runs), Decimal("0")))})
+                for label in labels)
+
+        amount = _format_money(Decimal(run.net))
+        try:
+            words = amount_in_words(amount)
+        except CheckPrintError as error:
+            raise PayrollError(f"Check {number} amount cannot be printed: {error}") from error
+        vouchers.append(MappingProxyType({
+            "number": number, "payee_name": employee.name, "employee_id": employee.employee_id,
+            "run_id": run.run_id, "pay_date": run.pay_date.isoformat(), "amount": amount,
+            "amount_words": words, "earnings": lines("earnings"),
+            "deductions": lines("deductions"),
+            "gross": MappingProxyType({"current": _format_money(Decimal(run.gross)),
+                                       "year_to_date": _format_money(sum(
+                                           (Decimal(item.gross) for item in year_runs),
+                                           Decimal("0")))}),
+            "net": MappingProxyType({"current": _format_money(Decimal(run.net)),
+                                     "year_to_date": _format_money(sum(
+                                         (Decimal(item.net) for item in year_runs),
+                                         Decimal("0")))}),
+            "year_to_date_runs": tuple(sorted(item.run_id for item in year_runs)),
+        }))
+    return tuple(vouchers)
 
 
 def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictions,
