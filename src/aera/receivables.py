@@ -65,3 +65,24 @@ def apply_credit(invoice, credit_id, amount):
     if value > invoice.balance:
         raise SettlementError("credit exceeds open balance")
     return replace(invoice, credits=invoice.credits + (CreditApplication(credit_id, value),))
+
+
+@dataclass(frozen=True)
+class FeeSettlement:
+    invoice: Invoice
+    fee: Decimal          # processor fee, to be recorded as its own expense
+    net_deposit: Decimal  # gross - fee, what reaches the bank
+
+
+def settle_with_fee(invoice, payment_id, gross, fee):
+    """Settle at the gross amount; the fee is carried separately and never reduces the invoice."""
+    if isinstance(fee, bool) or not isinstance(fee, (str, Decimal)):
+        raise SettlementError("fee must be a decimal string or Decimal")
+    fee_value = Decimal(fee)
+    if not fee_value.is_finite() or fee_value < 0:
+        raise SettlementError("fee must be a non-negative finite decimal")
+    settled = apply_payment(invoice, payment_id, gross)
+    gross_value = Decimal(gross)
+    if fee_value > gross_value:
+        raise SettlementError("fee exceeds the gross payment")
+    return FeeSettlement(settled, fee_value, gross_value - fee_value)
