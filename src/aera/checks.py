@@ -1,6 +1,6 @@
 """Check numbering, void and reprint history. Immutable: every operation returns a new register."""
 from dataclasses import dataclass, replace, field
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 
 class CheckError(ValueError):
@@ -150,3 +150,52 @@ def register_from_json(text):
     if payload["next_number"] <= highest:
         raise CheckError("next_number must follow the highest check number")
     return CheckRegister(payload["account"], payload["next_number"], tuple(checks))
+
+
+POSITIVE_PAY_COLUMNS = ("account", "check_number", "issue_date", "amount", "payee", "status")
+
+
+@dataclass(frozen=True)
+class PositivePaySpec:
+    """Caller-supplied positive-pay layout. No bank format is assumed; this only controls
+    which columns appear, their order, delimiter, header row, amount places and void rows."""
+    columns: tuple
+    delimiter: str
+    header: bool
+    amount_places: int
+    include_void: bool
+
+    def __post_init__(self):
+        if not self.columns or any(c not in POSITIVE_PAY_COLUMNS for c in self.columns):
+            raise CheckError(f"columns must be drawn from {POSITIVE_PAY_COLUMNS}")
+        if len(self.delimiter) != 1:
+            raise CheckError("delimiter must be a single character")
+        if not isinstance(self.amount_places, int) or isinstance(self.amount_places, bool) \
+                or not 0 <= self.amount_places <= 6:
+            raise CheckError("amount_places must be an integer from 0 to 6")
+
+
+def positive_pay_from_spec(register, spec):
+    """Render the register using a caller-supplied spec. The spec is required; there is no default layout."""
+    if not isinstance(spec, PositivePaySpec):
+        raise CheckError("a PositivePaySpec is required")
+    import csv
+    import io
+    places = Decimal(1).scaleb(-spec.amount_places)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter=spec.delimiter, lineterminator="\n")
+    if spec.header:
+        writer.writerow(spec.columns)
+    for c in register.checks:
+        if c.status == "void" and not spec.include_void:
+            continue
+        row = {
+            "account": register.account,
+            "check_number": c.number,
+            "issue_date": c.date,
+            "amount": str(c.amount.quantize(places, rounding=ROUND_HALF_UP)),
+            "payee": c.payee,
+            "status": c.status,
+        }
+        writer.writerow([row[name] for name in spec.columns])
+    return buffer.getvalue()

@@ -163,3 +163,54 @@ def reserve_check(funds, balances, reserves):
     available = {fid: balances.by_fund.get(fid, Decimal("0")) - reserved[fid] for fid in index}
     shortfall = {fid: -value for fid, value in available.items() if value < 0}
     return ReserveCheck(reserved, available, shortfall)
+
+
+@dataclass(frozen=True)
+class GovernmentalReconciliation:
+    governmental_total: Decimal
+    reconciling_total: Decimal
+    difference: Decimal
+
+    @property
+    def ties(self):
+        return self.difference == 0
+
+
+def reconcile_governmental_funds(funds, governmental, fund_totals, government_wide_total, reconciling_items):
+    """Modified-accrual style tie-out with caller-supplied governmental fund IDs and reconciling
+    items (for example capital assets, long-term debt). A difference is reported, never plugged.
+    Scope is a reconciliation check only; no GASB rule is applied."""
+    index = _fund_index(funds)
+    total = Decimal("0")
+    for fid in governmental:
+        if fid not in index:
+            raise FundError(f"governmental fund {fid!r} is not defined")
+        total += _fund_amount(fund_totals.get(fid, Decimal("0")), fid)
+    items = Decimal("0")
+    for label, amount in reconciling_items.items():
+        items += _fund_amount(amount, label)
+    wide = _fund_amount(government_wide_total, "government_wide_total")
+    return GovernmentalReconciliation(total, items, wide - (total + items))
+
+
+def donor_restricted_report(funds, gifts):
+    """Gifts are caller data: (donor_id, fund_id, amount). Totals are grouped by donor and by the
+    restriction class of the receiving fund. Unknown funds and non-Decimal amounts are rejected."""
+    index = _fund_index(funds)
+    by_restriction = {r: Decimal("0") for r in RESTRICTIONS}
+    by_donor = {}
+    total = Decimal("0")
+    for donor, fid, amount in gifts:
+        if fid not in index:
+            raise FundError(f"gift references unknown fund {fid!r}")
+        amount = _fund_amount(amount, "gift amount")
+        by_restriction[index[fid].restriction] += amount
+        by_donor[donor] = by_donor.get(donor, Decimal("0")) + amount
+        total += amount
+    return {"by_restriction": by_restriction, "by_donor": by_donor, "total": total}
+
+
+def _fund_amount(value, name):
+    if not isinstance(value, Decimal) or not value.is_finite():
+        raise FundError(f"{name} must be a finite Decimal")
+    return value
