@@ -325,6 +325,7 @@ class SalesTaxBook:
         self._activity_sources = set()
         self._filing_receipts = {}
         self._filing_receipt_sources = {}
+        self._filing_reviews = {}
         self._filing_rules = {}
         self._calendar_closures = {}
         self._tax_codes = {}
@@ -350,7 +351,7 @@ class SalesTaxBook:
 
     def _activity_payload(self):
         return {
-            "schema_version": 2,
+            "schema_version": 3,
             "activities": [_record_payload(row) for row in sorted(
                 self._activities.values(), key=lambda item: item.activity_id)],
             "legacy_activity_ids": sorted(self._legacy_activity_ids),
@@ -370,6 +371,8 @@ class SalesTaxBook:
             "tax_certificates": [_record_payload(row) for row in self.exemption_certificates],
             "item_tax_assignments": [_record_payload(row)
                                      for row in self.item_tax_code_assignments],
+            "filing_reviews": [dict(event) for sha in sorted(self._filing_reviews)
+                               for event in self._filing_reviews[sha]],
         }
 
     def _persist_activities(self):
@@ -381,8 +384,11 @@ class SalesTaxBook:
         expected = {"schema_version", "activities", "legacy_activity_ids", "rules", "filing_history", "nexus",
                     "sources", "filing_receipts", "filing_rules", "calendar_closures",
                     "tax_codes", "tax_certificates", "item_tax_assignments"}
-        if (not isinstance(payload, dict) or
-                not (legacy or (set(payload) == expected and payload.get("schema_version") == 2))):
+        # Version 2 snapshots predate the filing review workflow and hold no reviews.
+        version_two = isinstance(payload, dict) and set(payload) == expected and payload.get("schema_version") == 2
+        version_three = (isinstance(payload, dict) and set(payload) == expected | {"filing_reviews"}
+                         and payload.get("schema_version") == 3)
+        if not isinstance(payload, dict) or not (legacy or version_two or version_three):
             raise TaxRuleError("Durable sales-tax snapshot has an unsupported shape.")
 
         def decode(record_type, value, *, date_fields=(), tuple_fields=()):
@@ -712,8 +718,21 @@ class SalesTaxBook:
             self._filing_history = filing_history
             self._activities = activities_by_id
             self._activity_sources = activity_sources
+            reviews = {}
+            review_ids = set()
+            for event in (payload["filing_reviews"] if version_three else ()):
+                if not isinstance(event, dict):
+                    raise ValueError
+                checked = self._checked_review_event(event)
+                if checked["review_id"] in review_ids:
+                    raise ValueError
+                review_ids.add(checked["review_id"])
+                history = reviews.setdefault(checked["package_sha256"], [])
+                self._check_review_sequence(history, checked)
+                history.append(checked)
             self._filing_receipts = receipts_by_package
             self._filing_receipt_sources = receipts
+            self._filing_reviews = {key: tuple(value) for key, value in reviews.items()}
             self._filing_rules = filing_rules_by_jurisdiction
             self._calendar_closures = closures_by_jurisdiction
             self._tax_codes = tax_codes_by_id
@@ -1460,6 +1479,8 @@ class SalesTaxBook:
         if action == "submitted":
             if amount is not None:
                 raise TaxRuleError("Submission receipts do not accept a payment amount.")
+            if self.filing_review_status(package)["status"] != "approved":
+                raise TaxRuleError("A reviewer must approve this exact filing package before it is submitted.")
             prior_submission = next((item for item in self._filing_receipts.get(package["sha256"], ())
                                      if item["action"] == "submitted"), None)
             if prior_submission is not None and prior_submission["receipt_id"] != receipt_key:
@@ -1488,6 +1509,101 @@ class SalesTaxBook:
             if prior_record != record:
                 raise TaxRuleError("Filing receipt ID was reused with changed details.")
         return MappingProxyType(record)
+
+    _REVIEW_FIELDS = {"review_id", "action", "package_sha256", "jurisdiction", "period",
+                      "actor", "occurred_on", "note"}
+
+    @classmethod
+    def _checked_review_event(cls, event):
+        if not isinstance(event, Mapping) or set(event) != cls._REVIEW_FIELDS:
+            raise TaxRuleError("Filing review event has an unsupported shape.")
+        values = dict(event)
+        if values["action"] not in {"prepared", "approved", "rejected"}:
+            raise TaxRuleError("Filing review action must be prepared, approved or rejected.")
+        for field in ("review_id", "actor", "jurisdiction", "period"):
+            if not isinstance(values[field], str) or not values[field].strip():
+                raise TaxRuleError("Filing review ID, user, jurisdiction and period are required.")
+        if (not isinstance(values["package_sha256"], str) or
+                not re.fullmatch(r"[0-9a-f]{64}", values["package_sha256"])):
+            raise TaxRuleError("Filing review must name a package digest.")
+        try:
+            date.fromisoformat(values["occurred_on"])
+        except (TypeError, ValueError) as error:
+            raise TaxRuleError("Filing review date must use YYYY-MM-DD.") from error
+        note = values["note"]
+        if note is not None and (not isinstance(note, str) or not note.strip()):
+            raise TaxRuleError("Filing review note must be nonempty when supplied.")
+        if values["action"] == "rejected" and note is None:
+            raise TaxRuleError("A rejected filing package needs a note saying what to fix.")
+        return MappingProxyType(values)
+
+    @staticmethod
+    def _check_review_sequence(history, event):
+        actions = [item["action"] for item in history]
+        if event["action"] == "prepared":
+            if actions:
+                raise TaxRuleError("This filing package was already sent for review.")
+            return
+        if actions != ["prepared"]:
+            raise TaxRuleError("A filing package needs one preparation and one review decision.")
+        if event["actor"] == history[0]["actor"]:
+            raise TaxRuleError("The person who prepared a filing package cannot also review it.")
+        if (event["jurisdiction"], event["period"]) != (history[0]["jurisdiction"], history[0]["period"]):
+            raise TaxRuleError("Filing review does not match the prepared package.")
+
+    def _current_package(self, package):
+        if not isinstance(package, MappingProxyType) or set(package) != {
+                "jurisdiction", "period", "sha256", "content"}:
+            raise TaxRuleError("A generated Aera filing package is required.")
+        current = self.filing_package(package["jurisdiction"], package["period"])
+        if dict(current) != dict(package):
+            raise TaxRuleError("Filing package is stale; regenerate and review it.")
+        return current
+
+    def _record_review(self, package, action, review_id, actor, occurred_on, note):
+        current = self._current_package(package)
+        if type(occurred_on) is not date:
+            raise TaxRuleError("Filing review date is required.")
+        event = self._checked_review_event({
+            "review_id": review_id.strip() if isinstance(review_id, str) else review_id,
+            "action": action, "package_sha256": current["sha256"],
+            "jurisdiction": current["jurisdiction"], "period": current["period"],
+            "actor": actor.strip() if isinstance(actor, str) else actor,
+            "occurred_on": occurred_on.isoformat(),
+            "note": note.strip() if isinstance(note, str) and note.strip() else note})
+        for history in self._filing_reviews.values():
+            for prior in history:
+                if prior["review_id"] == event["review_id"]:
+                    if dict(prior) != dict(event):
+                        raise TaxRuleError("Filing review ID was reused with changed details.")
+                    return prior
+        history = list(self._filing_reviews.get(current["sha256"], ()))
+        self._check_review_sequence(history, event)
+        history.append(event)
+        self._filing_reviews[current["sha256"]] = tuple(history)
+        return event
+
+    @_durable_tax_mutation
+    def prepare_filing_for_review(self, package, *, review_id, preparer, occurred_on, note=None):
+        """Send one exact filing package to a second person for review."""
+        return self._record_review(package, "prepared", review_id, preparer, occurred_on, note)
+
+    @_durable_tax_mutation
+    def review_filing_package(self, package, *, review_id, reviewer, decision, occurred_on, note=None):
+        """Approve or reject a prepared package. Any later change makes a new package."""
+        if decision not in {"approved", "rejected"}:
+            raise TaxRuleError("Review decision must be approved or rejected.")
+        return self._record_review(package, decision, review_id, reviewer, occurred_on, note)
+
+    def filing_review_status(self, package):
+        """Where one package stands: not prepared, awaiting review, approved or rejected."""
+        current = self._current_package(package)
+        history = self._filing_reviews.get(current["sha256"], ())
+        status = {0: "not_prepared", 1: "awaiting_review"}.get(len(history))
+        if status is None:
+            status = history[-1]["action"]
+        return MappingProxyType({"status": status, "package_sha256": current["sha256"],
+                                 "history": tuple(history)})
 
     @staticmethod
     def normalize_payment_amount(amount):

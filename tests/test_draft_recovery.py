@@ -116,12 +116,12 @@ class DraftDiscoveryTests(unittest.TestCase):
 
     def test_cli_lists_then_shows_incomplete_work_without_native_runtime(self):
         self.seed()
-        code, output, error = self.cli(["draft-list", "P:/synthetic-memory-only.aera", "--limit", "1", "--offset", "1"])
+        code, output, error = self.cli(["draft-list", "synthetic-memory-only.aera", "--limit", "1", "--offset", "1"])
         self.assertEqual(code, 0, error)
         listed = json.loads(output)
         self.assertEqual([row["draft_id"] for row in listed], ["z-newer"])
         self.assertNotIn("payload", listed[0])
-        code, output, error = self.cli(["draft-show", "P:/synthetic-memory-only.aera", listed[0]["draft_id"]])
+        code, output, error = self.cli(["draft-show", "synthetic-memory-only.aera", listed[0]["draft_id"]])
         self.assertEqual(code, 0, error)
         recovered = json.loads(output)
         self.assertEqual(recovered["payload"], {"description": "private unfinished work"})
@@ -130,7 +130,7 @@ class DraftDiscoveryTests(unittest.TestCase):
     def test_cli_invalid_page_has_structured_error_and_no_success_output(self):
         for arguments in (["--limit", "0"], ["--offset", "-1"]):
             with self.subTest(arguments=arguments):
-                code, output, error = self.cli(["draft-list", "P:/synthetic-memory-only.aera", *arguments])
+                code, output, error = self.cli(["draft-list", "synthetic-memory-only.aera", *arguments])
                 self.assertEqual(code, 2)
                 self.assertEqual(output, "")
                 self.assertEqual(json.loads(error)["error"], "ValueError")

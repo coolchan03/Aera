@@ -255,6 +255,11 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.record_filing_receipt(package, action="submitted", receipt_id="receipt-1",
                                        actor="user", occurred_on=date(2027, 1, 1), approved=False)
+        with self.assertRaisesRegex(TaxRuleError, "reviewer must approve"):
+            book.record_filing_receipt(package, action="submitted", receipt_id="receipt-1",
+                                       actor="user", occurred_on=date(2027, 1, 1), approved=True)
+        book.prepare_filing_for_review(package, review_id="prep-" + package["sha256"][:8], preparer="preparer", occurred_on=date(2026, 12, 31))
+        book.review_filing_package(package, review_id="review-" + package["sha256"][:8], reviewer="reviewer", decision="approved", occurred_on=date(2026, 12, 31))
         submitted = book.record_filing_receipt(
             package, action="submitted", receipt_id="receipt-1", actor="user",
             occurred_on=date(2027, 1, 1), approved=True, external_reference="state-ack-1")
@@ -282,6 +287,8 @@ class SalesTaxTests(unittest.TestCase):
         with self.assertRaises(TaxRuleError):
             book.record_filing_receipt(package, action="payment", receipt_id="p1", actor="user",
                                        occurred_on=date(2027, 1, 1), approved=True, amount="1.00")
+        book.prepare_filing_for_review(package, review_id="prep-" + package["sha256"][:8], preparer="preparer", occurred_on=date(2026, 12, 31))
+        book.review_filing_package(package, review_id="review-" + package["sha256"][:8], reviewer="reviewer", decision="approved", occurred_on=date(2026, 12, 31))
         book.record_filing_receipt(package, action="submitted", receipt_id="s1", actor="user",
                                    occurred_on=date(2027, 1, 1), approved=True)
         with self.assertRaises(TaxRuleError):
@@ -525,6 +532,8 @@ class SalesTaxTests(unittest.TestCase):
                               "filing-amendment-source",
                               corrects_source_id="filing-original-source", due_on=due_on)
             package = book.filing_package("TX", "2026-01")
+            book.prepare_filing_for_review(package, review_id="prep-" + package["sha256"][:8], preparer="preparer", occurred_on=date(2026, 12, 31))
+            book.review_filing_package(package, review_id="review-" + package["sha256"][:8], reviewer="reviewer", decision="approved", occurred_on=date(2026, 12, 31))
             book.record_filing_receipt(
                 package, action="submitted", receipt_id="submission-receipt",
                 actor="tax-reviewer", occurred_on=date(2026, 2, 23), approved=True)

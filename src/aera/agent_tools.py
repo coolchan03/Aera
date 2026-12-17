@@ -2,8 +2,10 @@
 from collections.abc import Mapping
 from dataclasses import asdict, is_dataclass
 from datetime import date
+import functools
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from .company import command_from_dict
 from .permissions import UserPermissions
@@ -22,6 +24,22 @@ _REPORTS = {
     "monthly_columns": "monthly_columns",
     "quarterly_columns": "quarterly_columns",
 }
+
+
+def _reported_errors(function):
+    """Show the agent Aera's own validation messages.
+
+    The MCP server hides the text of unexpected exceptions; Aera's validation
+    failures are expected and their messages hold no secrets, so they are
+    raised as tool errors the agent can read and act on.
+    """
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+    return wrapper
 
 
 def _jsonable(value):
@@ -88,6 +106,7 @@ def create_aera_mcp_server(*, company_service, company_path, permissions,
         return snapshot, native
 
     @server.tool()
+    @_reported_errors
     def get_company_overview() -> dict:
         """Read the configured company's identity, currency, and account types."""
         snapshot, native = load_company()
@@ -108,6 +127,7 @@ def create_aera_mcp_server(*, company_service, company_path, permissions,
         }
 
     @server.tool()
+    @_reported_errors
     def get_financial_report(report_type: str, period_start: str, period_end: str,
                              basis: str) -> dict:
         """Read a fresh source-backed Aera report for an explicit period and basis."""
@@ -139,6 +159,7 @@ def create_aera_mcp_server(*, company_service, company_path, permissions,
         }
 
     @server.tool()
+    @_reported_errors
     def validate_journal_proposal(command: dict, reason: str) -> dict:
         """Validate a journal proposal without saving or posting it."""
         if not isinstance(reason, str) or not reason.strip():

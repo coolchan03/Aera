@@ -1428,6 +1428,217 @@ class PayrollTaxRuleBook:
 
 
 @dataclass(frozen=True)
+class TaxableWageBaseRule:
+    jurisdiction: str
+    version: str
+    annual_wage_cap: object
+    excluded_earnings: tuple
+    excluded_deductions: tuple
+    effective_on: date
+    source_id: str
+
+
+class TaxableWageBaseRuleBook:
+    """Sourced annual taxable-wage caps and wage exclusions by jurisdiction.
+
+    A rule says which earning and deduction labels are not taxable wages for
+    a jurisdiction (for example a cafeteria-plan premium) and the most wages
+    per employee per calendar year that count (None when the source sets no
+    cap). Nothing is assumed: a jurisdiction without a rule fails closed.
+    """
+
+    def __init__(self, *, store=None, book_id="wage-bases", create=False):
+        if store is not None and not isinstance(store, SQLitePayrollRuleStore):
+            raise PayrollError("Taxable wage base rules require a supported durable store.")
+        if not isinstance(book_id, str) or not book_id.strip():
+            raise PayrollError("Taxable wage base rule book ID is required.")
+        self._store, self._book_id, self._revision = store, book_id.strip(), 0
+        self._rules, self._sources = {}, set()
+        if store is not None:
+            loaded = store.load(self._book_id)
+            if loaded is None:
+                if not create:
+                    raise PayrollError("Taxable wage base rule book was not found.")
+                self._revision = self._save()
+            else:
+                self._revision, payload = loaded
+                try:
+                    if not isinstance(payload, dict) or set(payload) != {"wage_base_rules"}:
+                        raise ValueError
+                    for row in payload["wage_base_rules"]:
+                        if not isinstance(row, dict):
+                            raise ValueError
+                        self._insert(persist=False, **row)
+                except (TypeError, ValueError, PayrollError) as error:
+                    raise PayrollError("Stored taxable wage base rules failed semantic validation.") from error
+
+    @classmethod
+    def open(cls, store, book_id="wage-bases", *, create=False):
+        return cls(store=store, book_id=book_id, create=create)
+
+    def _save(self):
+        if self._store is None:
+            return self._revision
+        return self._store.save(self._book_id, self._revision, {"wage_base_rules": [{
+            "jurisdiction": rule.jurisdiction, "version": rule.version,
+            "annual_wage_cap": rule.annual_wage_cap,
+            "excluded_earnings": list(rule.excluded_earnings),
+            "excluded_deductions": list(rule.excluded_deductions),
+            "effective_on": rule.effective_on.isoformat(), "source_id": rule.source_id}
+            for rule in self.rules]})
+
+    @property
+    def rules(self):
+        return tuple(self._rules[key] for key in sorted(self._rules))
+
+    @staticmethod
+    def _labels(values, label):
+        if not isinstance(values, (tuple, list)) or any(
+                not isinstance(value, str) or not value.strip() for value in values):
+            raise PayrollError(f"{label} must be a list of payroll labels.")
+        cleaned = tuple(sorted({value.strip() for value in values}))
+        if len(cleaned) != len(values):
+            raise PayrollError(f"{label} must not repeat a label.")
+        return cleaned
+
+    def _insert(self, *, jurisdiction, version, annual_wage_cap, effective_on, source_id,
+                excluded_earnings=(), excluded_deductions=(), persist=True):
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (jurisdiction, version, source_id)):
+            raise PayrollError("Wage base jurisdiction, version, and source ID are required.")
+        cap = None
+        if annual_wage_cap is not None:
+            cap = _money(annual_wage_cap, "Annual taxable wage cap")
+            if cap <= 0 or cap.quantize(Decimal("0.01")) != cap:
+                raise PayrollError("Annual taxable wage cap must be a positive cent amount.")
+        if isinstance(effective_on, str):
+            try:
+                effective_on = date.fromisoformat(effective_on)
+            except ValueError as error:
+                raise PayrollError("Wage base effective date must use YYYY-MM-DD.") from error
+        if type(effective_on) is not date:
+            raise PayrollError("Wage base effective date is required.")
+        earnings = self._labels(excluded_earnings, "Excluded earnings")
+        deductions = self._labels(excluded_deductions, "Excluded deductions")
+        key = (jurisdiction.strip(), version.strip())
+        if key in self._rules:
+            raise PayrollError("Wage base rule version already exists.")
+        if any(rule.jurisdiction == key[0] and rule.effective_on == effective_on
+               for rule in self._rules.values()):
+            raise PayrollError("Wage base effective dates must be unique per jurisdiction.")
+        source = source_id.strip()
+        if source in self._sources:
+            raise PayrollError("Wage base source ID was already recorded.")
+        rule = TaxableWageBaseRule(key[0], key[1], None if cap is None else _format(cap),
+                                   earnings, deductions, effective_on, source)
+        self._rules[key] = rule
+        self._sources.add(source)
+        if persist:
+            try:
+                self._revision = self._save()
+            except Exception:
+                del self._rules[key]
+                self._sources.discard(source)
+                raise
+        return rule
+
+    def register(self, *, jurisdiction, version, annual_wage_cap, effective_on, source_id,
+                 excluded_earnings=(), excluded_deductions=()):
+        return self._insert(jurisdiction=jurisdiction, version=version,
+                            annual_wage_cap=annual_wage_cap, effective_on=effective_on,
+                            source_id=source_id, excluded_earnings=excluded_earnings,
+                            excluded_deductions=excluded_deductions)
+
+    def resolve(self, *, jurisdiction, on):
+        matches = [rule for rule in self._rules.values()
+                   if rule.jurisdiction == jurisdiction and rule.effective_on <= on]
+        if not matches:
+            raise PayrollError(f"No effective sourced taxable wage base rule for {jurisdiction}.")
+        return max(matches, key=lambda rule: (rule.effective_on, rule.version))
+
+
+def reconcile_taxable_wage_bases(run_book, wage_rules, *, period_start, period_end):
+    """Recompute each run's capped taxable wages and compare them with the run.
+
+    Year-to-date wages count from January 1 of the period's calendar year,
+    per employee and jurisdiction, in pay-date order, using only approved runs
+    and each correction in place of the run it replaces. Every run that
+    records a jurisdiction is checked, including earlier runs in the year,
+    because an earlier error moves every later cap.
+    """
+    if not isinstance(run_book, PayrollRunBook) or not isinstance(wage_rules, TaxableWageBaseRuleBook):
+        raise PayrollError("A payroll run book and sourced wage base rules are required.")
+    if type(period_start) is not date or type(period_end) is not date or period_start > period_end:
+        raise PayrollError("Wage base period must be a valid inclusive calendar-date range.")
+    if period_start.year != period_end.year:
+        raise PayrollError("Taxable wage caps are annual; the period must stay within one calendar year.")
+    year_start = date(period_start.year, 1, 1)
+    runs = run_book.runs
+    superseded = {run.corrects_run_id for run in runs if run.corrects_run_id is not None}
+    in_year = [run for run in runs if run.pay_date is not None
+               and year_start <= run.pay_date <= period_end]
+    incomplete = sorted(run.run_id for run in in_year
+                        if run.status != "approved" and run.run_id not in superseded)
+    undated = sorted(run.run_id for run in runs if run.pay_date is None)
+    if incomplete or undated:
+        raise PayrollError("Every payroll run this year must be dated and approved before wage caps "
+                           f"can be checked: {', '.join(incomplete + undated)}.")
+    selected = sorted((run for run in in_year if run.run_id not in superseded),
+                      key=lambda run: (run.pay_date, run.run_id))
+    year_to_date, rows, used_rules = {}, [], {}
+    for run in selected:
+        for jurisdiction in sorted(run.jurisdictional_wages):
+            rule = wage_rules.resolve(jurisdiction=jurisdiction, on=run.pay_date)
+            used_rules[(rule.jurisdiction, rule.version)] = rule
+            gross = Decimal(run.gross)
+            excluded = sum((Decimal(run.earnings.get(label, "0")) for label in rule.excluded_earnings),
+                           Decimal("0"))
+            excluded += sum((Decimal(run.deductions.get(label, "0"))
+                             for label in rule.excluded_deductions), Decimal("0"))
+            subject = max(gross - excluded, Decimal("0"))
+            key = (run.employee_id, jurisdiction)
+            before = year_to_date.get(key, Decimal("0"))
+            expected = subject
+            if rule.annual_wage_cap is not None:
+                expected = min(subject, max(Decimal(rule.annual_wage_cap) - before, Decimal("0")))
+            year_to_date[key] = before + expected
+            recorded = Decimal(run.jurisdictional_wages[jurisdiction]["taxable_wages"])
+            rows.append({"run_id": run.run_id, "employee_id": run.employee_id,
+                         "pay_date": run.pay_date.isoformat(), "jurisdiction": jurisdiction,
+                         "gross_wages": _format_money(gross), "excluded_wages": _format_money(excluded),
+                         "subject_wages": _format_money(subject),
+                         "year_to_date_before": _format_money(before),
+                         "annual_wage_cap": rule.annual_wage_cap,
+                         "expected_taxable_wages": _format_money(expected),
+                         "recorded_taxable_wages": _format_money(recorded),
+                         "matches": expected == recorded,
+                         "in_period": period_start <= run.pay_date <= period_end,
+                         "rule_version": rule.version, "rule_source_id": rule.source_id,
+                         "wage_source_ids": tuple(run.jurisdictional_wages[jurisdiction]["source_ids"])})
+    totals = {}
+    for row in rows:
+        if not row["in_period"]:
+            continue
+        entry = totals.setdefault(row["jurisdiction"], {
+            "taxable_wages": Decimal("0"), "rule_source_ids": set(), "wage_source_ids": set()})
+        entry["taxable_wages"] += Decimal(row["expected_taxable_wages"])
+        entry["rule_source_ids"].add(row["rule_source_id"])
+        entry["wage_source_ids"].update(row["wage_source_ids"])
+    mismatches = tuple(row["run_id"] + ":" + row["jurisdiction"] for row in rows if not row["matches"])
+    return MappingProxyType({
+        "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
+        "year_start": year_start.isoformat(),
+        "runs": tuple(MappingProxyType(row) for row in rows),
+        "jurisdictions": MappingProxyType({name: MappingProxyType({
+            "taxable_wages": _format_money(entry["taxable_wages"]),
+            "rule_source_ids": tuple(sorted(entry["rule_source_ids"])),
+            "wage_source_ids": tuple(sorted(entry["wage_source_ids"]))})
+            for name, entry in sorted(totals.items())}),
+        "mismatched_runs": mismatches, "reconciled": not mismatches,
+    })
+
+
+@dataclass(frozen=True)
 class PayrollResult:
     employee_id: str
     pay_date: date
@@ -2835,11 +3046,15 @@ def issue_payroll_checks(run_book, check_book, checks):
     return issued, tuple(recorded_payments)
 
 
-def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictions):
+def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictions,
+                                       wage_base_reconciliation=None):
     """Build a sourced jurisdiction report reconciled to payroll liabilities.
 
     This is an exportable filing workpaper; state-specific forms, experience
-    rating, taxable wage caps and submission remain governed by each agency.
+    rating and submission remain governed by each agency. When a wage base
+    reconciliation from ``reconcile_taxable_wage_bases`` is given, each
+    jurisdiction's taxable wages must equal the capped, exclusion-adjusted
+    wages it recomputed for the same period.
     """
     if not isinstance(period_summary, Mapping) or not isinstance(tax_rules, PayrollTaxRuleBook):
         raise PayrollError("A payroll summary and sourced payroll tax rules are required.")
@@ -2859,6 +3074,13 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
     recorded = period_summary.get("recorded_liabilities")
     if not isinstance(calculated, Mapping) or not isinstance(recorded, Mapping):
         raise PayrollError("Payroll summary must include calculated and recorded liabilities.")
+    if wage_base_reconciliation is not None:
+        if (not isinstance(wage_base_reconciliation, Mapping) or
+                wage_base_reconciliation.get("reconciled") is not True or
+                wage_base_reconciliation.get("period_start") != period_start.isoformat() or
+                wage_base_reconciliation.get("period_end") != period_end.isoformat() or
+                not isinstance(wage_base_reconciliation.get("jurisdictions"), Mapping)):
+            raise PayrollError("Taxable wage caps and exclusions must reconcile for the same period.")
     rows, seen_jurisdictions, seen_labels = [], set(), set()
     actual_wage_bases = period_summary.get("jurisdictional_wages")
     if not isinstance(actual_wage_bases, Mapping) or not actual_wage_bases:
@@ -2895,6 +3117,13 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
                 _money(actual.get("taxable_wages"), "Recorded jurisdictional wages") != base or
                 not set(source_ids).issubset(set(actual.get("source_ids", ())))):
             raise PayrollError(f"Unemployment taxable wages do not match payroll run records for {jurisdiction}.")
+        wage_base_sources = ()
+        if wage_base_reconciliation is not None:
+            capped = wage_base_reconciliation["jurisdictions"].get(jurisdiction)
+            if (not isinstance(capped, Mapping) or
+                    _money(capped.get("taxable_wages"), "Capped taxable wages") != base):
+                raise PayrollError(f"Unemployment taxable wages do not match the wage cap and exclusions for {jurisdiction}.")
+            wage_base_sources = tuple(capped.get("rule_source_ids", ()))
         active_rules = [rule for rule in tax_rules.rules
                         if rule.kind == "unemployment" and
                         rule.jurisdiction == jurisdiction and
@@ -2925,6 +3154,7 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
                      "taxable_wages": _format_money(base), "rate_percent": result.rate_percent,
                      "contribution": _format_money(expected), "rule_version": result.version,
                      "rule_source_id": result.source_id,
+                     "wage_base_rule_source_ids": wage_base_sources,
                      "source_ids": tuple(sorted({source.strip() for source in sources}))})
     summary_sources = period_summary.get("source_ids", ())
     if not isinstance(summary_sources, (tuple, list)) or any(
@@ -2933,16 +3163,19 @@ def prepare_unemployment_period_report(period_summary, tax_rules, *, jurisdictio
     total = sum((Decimal(row["contribution"]) for row in rows), Decimal("0"))
     all_sources = {source.strip() for source in summary_sources}
     all_sources.update(source for row in rows
-                       for source in (*row["source_ids"], row["rule_source_id"])
+                       for source in (*row["source_ids"], row["rule_source_id"],
+                                      *row["wage_base_rule_source_ids"])
                        if source is not None)
     report_rows = tuple(MappingProxyType(row) for row in sorted(rows, key=lambda row: row["jurisdiction"]))
     payload = {"form_family": "unemployment_contribution_workpaper.v1",
                "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
                "jurisdictions": report_rows, "total_contribution": _format_money(total),
                "status": "reconciled_draft", "source_ids": tuple(sorted(all_sources)),
-               "remaining_required_review": ("State-specific taxable wage caps and exclusions",
-                                              "Experience-rate and local agency adjustments",
-                                              "Official return lines, filing, and payment receipt")}
+               "remaining_required_review": (
+                   *(() if wage_base_reconciliation is not None else
+                     ("State-specific taxable wage caps and exclusions",)),
+                   "Experience-rate and local agency adjustments",
+                   "Official return lines, filing, and payment receipt")}
     canonical = json.dumps({**payload, "jurisdictions": [dict(row) for row in report_rows]},
                            sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
