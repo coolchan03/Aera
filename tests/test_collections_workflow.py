@@ -1,7 +1,7 @@
 import unittest
 from decimal import Decimal
 
-from aera.collections import CollectionError, advance, reminders_due
+from aera.collections_workflow import CollectionError, advance, reminders_due
 
 
 INV = {"id": "INV-7", "balance": Decimal("120.00"), "due_on": "2026-01-31"}
