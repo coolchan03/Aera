@@ -29,14 +29,19 @@ SOURCES = {
         "note": "Search excerpt: Social Security and Medicare rates, 2026",
     },
     "ssa_cola_2026": {
-        "url": "https://www.journalofaccountancy.com/news/2025/oct/social-security-wage-base-and-cola-announced-for-2026/",
+        "url": "https://www.ssa.gov/oact/cola/cbb.html",
         "read_on": "2026-12-17",
-        "note": "Search excerpt: 2026 wage base $184,500 (secondary; confirm at ssa.gov)",
+        "note": "NOT read: SSA page returned HTTP 403 on two attempts. The $184,500 figure is from a search excerpt of a secondary article (journalofaccountancy.com); unconfirmed",
     },
     "paychex_futa_2026": {
         "url": "https://www.paychex.com/sites/default/files/2026-11/2026%20FUTA%20Credit%20Reductions_%28YE26%29.pdf",
         "read_on": "2026-12-17",
         "note": "Search excerpt: standard FUTA 6.0% on first $7,000; 2026 credit reduction (California only)",
+    },
+    "irs_topic_751_full": {
+        "url": "https://www.irs.gov/taxtopics/tc751",
+        "read_on": "2026-12-17",
+        "note": "Read in full (text fetched): employer and employee Social Security 6.2%, Medicare 1.45%, Additional Medicare 0.9% over $200,000. The page states the 2027 base ($192,300) and no 2026 base",
     },
     "irs_i940_2026_full": {
         "url": "https://www.irs.gov/pub/irs-prior/i940--2026.pdf",
@@ -115,8 +120,10 @@ class TaxYearDraft:
     futa_net_rate: object
     income_tax_percentage_method: object
     futa_credit_reduction_states: object
+    futa_credit_reduction_rates: object
     standard_withholding_and_w4_adjustments: object
     sources: dict = field(default_factory=dict)
+    unconfirmed: tuple = ()
 
     def missing_keys(self):
         return tuple(name for name in self.__dataclass_fields__
@@ -137,17 +144,20 @@ _TABLE = {
         futa_wage_base=Decimal("7000"),
         futa_net_rate=Decimal("0.006"),
         income_tax_percentage_method=PERCENTAGE_ANNUAL_2026,
-        futa_credit_reduction_states=MISSING,
+        futa_credit_reduction_states=("CA",),
+        futa_credit_reduction_rates={"CA": MISSING},
         standard_withholding_and_w4_adjustments=MISSING,
+        unconfirmed=("ss_wage_base",),
         sources={
             "futa_net_rate": ("irs_i940_2026_full",),
             "income_tax_percentage_method": ("irs_p15t_2026_full",),
-            "ss_rate_employee": ("irs_topic_751", "ssa_cola_2026"),
-            "ss_rate_employer": ("irs_topic_751", "ssa_cola_2026"),
-            "ss_wage_base": ("ssa_cola_2026", "irs_topic_751"),
-            "medicare_rate": ("irs_topic_751",),
-            "additional_medicare_rate": ("irs_topic_751",),
-            "additional_medicare_threshold": ("irs_topic_751",),
+            "ss_rate_employee": ("irs_topic_751_full",),
+            "ss_rate_employer": ("irs_topic_751_full",),
+            "ss_wage_base": ("ssa_cola_2026",),
+            "medicare_rate": ("irs_topic_751_full",),
+            "additional_medicare_rate": ("irs_topic_751_full",),
+            "additional_medicare_threshold": ("irs_topic_751_full",),
+            "futa_credit_reduction_states": ("irs_i940_2026_full",),
             "futa_gross_rate": ("paychex_futa_2026",),
             "futa_wage_base": ("paychex_futa_2026",),
         },

@@ -64,3 +64,28 @@ class ExemptionRecord:
             raise StateSlotError("an exemption requires a reason")
         if not self.certificate_reference or not self.certificate_reference.strip():
             raise StateSlotError("an exemption requires a certificate reference")
+
+
+STATE_JURISDICTIONS = (
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
+    "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY",
+    "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
+    "WI", "WY", "DC",
+)
+
+
+def state_research_status():
+    """Per-jurisdiction status of the 2026 state withholding and unemployment research. No state
+    primary source has been read in full in this project yet, so every value is MISSING."""
+    reason = "primary government source not read in full; value not entered"
+    return [
+        {
+            "jurisdiction": code,
+            "withholding_rate": MISSING,
+            "ui_rate": MISSING,
+            "ui_wage_base": MISSING,
+            "status": "draft, not verified for filing",
+            "reason": reason,
+        }
+        for code in STATE_JURISDICTIONS
+    ]
