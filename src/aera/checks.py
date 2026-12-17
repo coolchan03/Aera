@@ -110,3 +110,43 @@ class CheckLayout:
             if f.name == name:
                 return f
         raise CheckError(f"no layout field {name!r}")
+
+
+def register_to_json(register):
+    """Backup of the check register. Amounts are exact decimal strings; keys are sorted for determinism."""
+    import json
+    payload = {
+        "account": register.account,
+        "next_number": register.next_number,
+        "checks": [
+            {"number": c.number, "date": c.date, "payee": c.payee, "amount": str(c.amount),
+             "status": c.status, "print_count": c.print_count,
+             "reprints": [list(r) for r in c.reprints], "void_reason": c.void_reason}
+            for c in register.checks
+        ],
+    }
+    return json.dumps(payload, sort_keys=True, indent=2)
+
+
+def register_from_json(text):
+    """Strict reader: amounts must be strings (floats are refused), and next_number must follow the highest check."""
+    import json
+    payload = json.loads(text)
+    checks = []
+    for item in payload["checks"]:
+        raw = item["amount"]
+        if not isinstance(raw, str):
+            raise CheckError("backup amounts must be exact decimal strings")
+        try:
+            amount = Decimal(raw)
+        except Exception as error:
+            raise CheckError(f"invalid amount {raw!r}") from error
+        if not amount.is_finite() or amount <= 0:
+            raise CheckError("backup amounts must be positive finite decimals")
+        checks.append(Check(item["number"], item["date"], item["payee"], amount, item["status"],
+                            item["print_count"], tuple(tuple(r) for r in item["reprints"]),
+                            item["void_reason"]))
+    highest = max((c.number for c in checks), default=0)
+    if payload["next_number"] <= highest:
+        raise CheckError("next_number must follow the highest check number")
+    return CheckRegister(payload["account"], payload["next_number"], tuple(checks))
