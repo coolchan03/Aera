@@ -181,3 +181,62 @@ def variable_rate_schedule(principal, initial_rate, periods, changes):
         balance -= principal_part
         rows.append(VariableRow(period, rate, interest + principal_part, interest, principal_part, balance))
     return rows
+
+
+@dataclass(frozen=True)
+class CompoundResult:
+    balance: Decimal
+    interest: Decimal
+
+
+@dataclass(frozen=True)
+class ReconciliationResult:
+    period: int
+    differences: dict
+
+    @property
+    def matched(self):
+        return not self.differences
+
+
+def _finite_money(value, name):
+    if not isinstance(value, Decimal) or not value.is_finite():
+        raise LoanError(f"{name} must be a finite Decimal")
+    if value < 0:
+        raise LoanError(f"{name} must be non-negative")
+    return value
+
+
+def accrue_compound(principal, annual_rate, periods, payments_per_year=12):
+    """Interest capitalised into the balance each period, no payments. Rounded to cents per period."""
+    principal = _finite_money(principal, "principal")
+    if principal <= 0:
+        raise LoanError("principal must be positive")
+    annual_rate = _finite_money(annual_rate, "annual_rate")
+    if not isinstance(periods, int) or isinstance(periods, bool) or periods <= 0:
+        raise LoanError("periods must be a positive integer")
+    if not isinstance(payments_per_year, int) or isinstance(payments_per_year, bool) or payments_per_year <= 0:
+        raise LoanError("payments_per_year must be a positive integer")
+    rate = annual_rate / payments_per_year
+    balance = principal
+    total = Decimal("0")
+    for _ in range(periods):
+        interest = (balance * rate).quantize(CENT, rounding=ROUND_HALF_UP)
+        balance += interest
+        total += interest
+    return CompoundResult(balance, total)
+
+
+def reconcile_statement(rows, period, interest, principal):
+    """Compare one lender-statement period with the schedule. Differences are statement minus schedule."""
+    if not isinstance(period, int) or isinstance(period, bool) or not 1 <= period <= len(rows):
+        raise LoanError(f"period {period} is not in the schedule")
+    interest = _finite_money(interest, "statement interest")
+    principal = _finite_money(principal, "statement principal")
+    row = rows[period - 1]
+    differences = {}
+    if interest != row.interest:
+        differences["interest"] = interest - row.interest
+    if principal != row.principal:
+        differences["principal"] = principal - row.principal
+    return ReconciliationResult(period, differences)
