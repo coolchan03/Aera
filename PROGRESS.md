@@ -1,5 +1,28 @@
 # Progress
 
+## 2026-12-17 (evening) accrual-to-cash reconciliation and planning review
+
+- M10.03: accrual and cash reports for the same book, period, filters and
+  grouping reconcile account by account. Hand-worked quarter (Dec 2025 to Feb
+  2026): accrual profit -216.00, cash -66.00, gap -150.00, all in accrued
+  supplies. Cash-basis prepaid entries now keep their asset legs so each
+  period's trial balance balances.
+- M12.05: benchmark review table and CSV with review id, report basis,
+  generation and book hash, benchmark age, comparability and warnings
+  (ages 120 and 806 days; variances 5.50 and -2.00).
+- M12.06: goal dashboard (at risk, no forecast, on track, met) with reviewer
+  sign-off kept durably against the exact dashboard digest.
+
+An audit of this work found 10 issues (cent drift when a reversal is spread
+over several layers, rounding before the reconciliation check, filters not
+compared, a goal shown as met while its forecast misses, review status trusting
+an unchecked dashboard and the latest review only, gaps in the CSV formula
+guard, missing CSV columns, loose checks on stored reviews, and this note); all
+are fixed with tests.
+
+Test layers: pure and synthetic-storage suite 1071 passed, 15 skipped. The 15
+skips are the native GnuCash tests, so no native integration test was run.
+
 ## 2026-12-17 (later) federal withholding, 941-X/944 fixtures, loans and assets
 
 - M16.01: federal income tax withholding by the 2026 Pub. 15-T percentage method,

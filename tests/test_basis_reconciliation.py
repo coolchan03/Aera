@@ -203,6 +203,48 @@ class QuarterOnBothBasesTests(unittest.TestCase):
         self.assertEqual((result["accrual_profit"], result["cash_profit"]), ("10.00", "0.00"))
         self.assertEqual(result["balance_accounts"]["ar"]["difference"], "10.00")
 
+    def test_reports_with_different_filters_are_refused(self):
+        from aera.reports import SourcePosting
+        engine = ReportEngine()
+        day = date(2026, 1, 5)
+        rows = [SourcePosting("sales", "INCOME", "-10.00", day, "s1", "accrual",
+                              dimensions={"class": "retail"}),
+                SourcePosting("ar", "ASSET", "10.00", day, "s2", "accrual",
+                              dimensions={"class": "retail"})]
+        accrual = engine.build(rows, basis="accrual", generation=1, book_hash="b" * 64,
+                               period_start=day, period_end=day, filters={"class": "retail"})
+        cash = engine.build([], basis="cash", generation=1, book_hash="b" * 64,
+                            period_start=day, period_end=day)
+        with self.assertRaisesRegex(ReportError, "same filters and grouping"):
+            ReportEngine.reconcile_bases(accrual, cash)
+        filtered_cash = engine.build([], basis="cash", generation=1, book_hash="b" * 64,
+                                     period_start=day, period_end=day, filters={"class": "retail"})
+        self.assertEqual(ReportEngine.reconcile_bases(accrual, filtered_cash)["difference"], "10.00")
+
+    def test_sub_cent_amounts_are_compared_exactly(self):
+        from aera.reports import SourcePosting
+        engine = ReportEngine()
+        day = date(2026, 1, 5)
+        # 10.005 of sales on account: the gap is 10.005 exactly, shown unrounded.
+        accrual = engine.build([SourcePosting("sales", "INCOME", "-10.005", day, "a1", "accrual"),
+                                SourcePosting("ar", "ASSET", "10.005", day, "a2", "accrual")],
+                               basis="accrual", generation=1, book_hash="b" * 64,
+                               period_start=day, period_end=day)
+        cash = engine.build([], basis="cash", generation=1, book_hash="b" * 64,
+                            period_start=day, period_end=day)
+        result = ReportEngine.reconcile_bases(accrual, cash)
+        self.assertEqual((result["accrual_profit"], result["difference"]), ("10.005", "10.005"))
+        self.assertEqual(result["balance_accounts"]["ar"]["difference"], "10.005")
+
+    def test_a_reversal_split_across_layers_adds_up_to_its_amount(self):
+        from aera.native_reports import _split_reversal
+        layers = [{"amount": Decimal("10.00")}] * 3
+        # 10.00 of a 30.00 release spread evenly: 3.33 + 3.33 + 3.34 = 10.00.
+        self.assertEqual(_split_reversal(layers, Decimal("10.00"), Decimal("30.00")),
+                         [Decimal("3.33"), Decimal("3.33"), Decimal("3.34")])
+        self.assertEqual(sum(_split_reversal(layers, Decimal("20.00"), Decimal("30.00"))),
+                         Decimal("20.00"))
+
 
 if __name__ == "__main__":
     unittest.main()

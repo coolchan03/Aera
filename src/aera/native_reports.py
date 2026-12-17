@@ -55,6 +55,18 @@ def _amount(value, currency_fraction):
     return format(rounded, "f")
 
 
+def _split_reversal(allocations, cumulative, original_amount):
+    """Each layer's share of a cumulative reversal, rounded to cents, with the
+    rounding left over put on the last layer so the shares add up exactly."""
+    targets = [(allocation["amount"] * cumulative / original_amount).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP) for allocation in allocations]
+    if targets:
+        targets[-1] = cumulative - sum(targets[:-1], Decimal("0"))
+        if targets[-1] < 0 or targets[-1] > allocations[-1]["amount"]:
+            raise ValueError("Schedule reversal cannot be spread across its source layers.")
+    return targets
+
+
 def build_native_report(snapshot, native, report_type, period_start, period_end, basis,
                         *, ar_ap_book=None, schedule_books=(), tax_overlay_book=None,
                         dimension_book=None, filters=None, group_by=()):
@@ -403,12 +415,11 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                     if (sum(native_expense.values(), Decimal("0")) != Decimal(entry.amount) or
                             native_asset != Decimal(entry.amount)):
                         raise ValueError("Prepaid-schedule reversal lacks exact expense and asset splits.")
-                    for allocation in original_allocations:
+                    layer_targets = _split_reversal(original_allocations, cumulative,
+                                                    Decimal(original_entry.amount))
+                    for allocation, target in zip(original_allocations, layer_targets):
                         key = (entry.reverses_entry_id, allocation["source_id"])
                         previous = reversed_layer_amounts.get(key, Decimal("0"))
-                        target = (allocation["amount"] * cumulative /
-                                  Decimal(original_entry.amount)).quantize(
-                                      Decimal("0.01"), rounding=ROUND_HALF_UP)
                         reversal_amount = target - previous
                         reversed_layer_amounts[key] = target
                         expense_deltas = []
@@ -479,12 +490,11 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
                             sum((value for _, _, value in bank_rows), Decimal("0")) !=
                             Decimal(entry.amount) or len(bank_rows) != 1):
                         raise ValueError("Accrual-schedule reversal lacks exact liability and cash splits.")
-                    for allocation in original_allocations:
+                    layer_targets = _split_reversal(original_allocations, cumulative_reversed,
+                                                    Decimal(original_entry.amount))
+                    for allocation, cumulative_target in zip(original_allocations, layer_targets):
                         key = (entry.reverses_entry_id, allocation["source_id"])
                         previous_amount = reversed_layer_amounts.get(key, Decimal("0"))
-                        cumulative_target = (allocation["amount"] * cumulative_reversed /
-                                             Decimal(original_entry.amount)).quantize(
-                                                 Decimal("0.01"), rounding=ROUND_HALF_UP)
                         reversal_amount = cumulative_target - previous_amount
                         reversed_layer_amounts[key] = cumulative_target
                         layer = next((item for item in expense_layers

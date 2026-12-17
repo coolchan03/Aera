@@ -56,17 +56,35 @@ class BenchmarkReviewReportTests(unittest.TestCase):
         self.assertEqual(dict(report["summary"]),
                          {"reviews": 3, "comparable": 2, "not_comparable": 1, "with_warnings": 2})
         lines = report["csv"].splitlines()
-        self.assertEqual(lines[0], "metric,unit,benchmark_value,benchmark_source,benchmark_observed_on,"
-                                   "benchmark_age_days,actual_value,actual_observed_on,actual_source_ids,"
-                                   "comparable,comparability_assessment,variance,variance_percent,"
-                                   "position,reviewed_by,reviewed_on,warnings")
-        self.assertEqual(lines[1], "gross-margin,%,42.5,industry-study-2025,2025-12-01,120,48.00,"
-                                   "2026-03-31,q1-report,yes,Same margin definition,5.50,12.94,above,"
+        self.assertEqual(lines[0], "review_id,metric,unit,benchmark_value,benchmark_source,"
+                                   "benchmark_observed_on,benchmark_age_days,actual_value,"
+                                   "actual_observed_on,actual_source_ids,report_basis,report_generation,"
+                                   "report_book_hash,comparable,comparability_assessment,variance,"
+                                   "variance_percent,position,reviewed_by,reviewed_on,warnings")
+        # 5.50 / 42.5 = 12.94%. These reviews were not tied to a report, so its three cells are empty.
+        self.assertEqual(lines[1], "r1,gross-margin,%,42.5,industry-study-2025,2025-12-01,120,48.00,"
+                                   "2026-03-31,q1-report,,,,yes,Same margin definition,5.50,12.94,above,"
                                    "controller,2026-04-02,")
         # A source that looks like a spreadsheet formula is written as text; -2.00 stays a number.
         self.assertIn("\"'=HYPERLINK(\"\"x\"\")\"", lines[2])
         self.assertIn(",-2.00,", lines[2])
         self.assertEqual(len(report["csv_sha256"]), 64)
+
+    def test_hidden_formula_starts_are_written_as_text(self):
+        book = PlanningBook(book_id="company-1")
+        book.add("actual", "company", "customer_revenue", "8.00", date(2026, 3, 31), "q1")
+        # Sources are stored trimmed, so check the full-width signs and the plain ones.
+        for index, source in enumerate(("+cmd", "@cmd", "\uff1dSUM(A1)", "\uff20cmd")):
+            book.add_benchmark(f"b{index}", f"m{index}", "10", source, date(2026, 1, 1), "%", "test")
+            book.review_benchmark(f"r{index}", f"b{index}", actual_value="8.00", actual_source_id="q1",
+                                  actual_observed_on=date(2026, 3, 31), unit="%", reviewed_by="owner",
+                                  reviewed_on=date(2026, 4, 1), comparable=True,
+                                  comparability_assessment="same")
+        report = book.benchmark_review_report(as_of=date(2026, 4, 30))
+        import csv
+        import io
+        sources = [row[4] for row in list(csv.reader(io.StringIO(report["csv"])))[1:]]
+        self.assertEqual(sources, ["'+cmd", "'@cmd", "'\uff1dSUM(A1)", "'\uff20cmd"])
         only_net = self.book().benchmark_review_report(as_of=date(2026, 12, 31), metric="net-margin")
         self.assertEqual([row["review_id"] for row in only_net["rows"]], ["r2", "r3"])
         with self.assertRaises(PlanningError):
@@ -133,12 +151,52 @@ class GoalDashboardTests(unittest.TestCase):
                                     book_id="company-1")
             self.assertEqual(reopened.goal_reviews, book.goal_reviews)
             status = reopened.goal_review_status(dashboard)
-            self.assertEqual((status["status"], status["reviewed_by"]), ("approved", "owner"))
+            # The owner approved after the controller asked for changes; the request still stands.
+            self.assertEqual(status["status"], "changes_requested")
+            self.assertEqual([(item["reviewed_by"], item["decision"]) for item in status["reviews"]],
+                             [("controller", "changes_requested"), ("owner", "approved")])
+            with self.assertRaisesRegex(PlanningError, "changed after it was built"):
+                reopened.goal_review_status(forged)
             # Once a goal is revised, the old dashboard and portfolio can't be signed off.
             reopened.revise_goal("profit", target="45")
+            self.assertEqual(reopened.goal_review_status(dashboard)["status"], "stale")
             with self.assertRaisesRegex(PlanningError, "goal changed"):
                 reopened.record_goal_review("g3", dashboard, reviewed_by="auditor",
                                             reviewed_on=date(2026, 2, 4), decision="approved")
+
+
+    def test_a_goal_met_today_with_a_missing_forecast_is_at_risk(self):
+        book = PlanningBook(book_id="company-1")
+        book.define_goal("cash", "Cash floor", "cash_balance", "100", date(2026, 1, 1), date(2026, 1, 31),
+                         account_ids=("checking",))
+        report = self.report("sale-1", "-1")
+        balance = (AccountBalanceObservation("checking", "120", date(2026, 1, 31), "bank-statement"),)
+        book.record_goal_forecast("cash-forecast", "cash", report, as_of=date(2026, 1, 31),
+                                  projected_amount="80", source_ids=("cash-plan",),
+                                  account_balances=balance)
+        portfolio = book.goal_portfolio_report({"cash": {"report": report, "account_balances": balance,
+                                                         "forecast_id": "cash-forecast"}})
+        # 120 is over the 100 floor today, but the forecast of 80 falls 20 short.
+        row = book.goal_dashboard(portfolio)["rows"][0]
+        self.assertEqual((row["status"], row["actual"], row["projected"]), ("at_risk", "120", "80"))
+
+    def test_a_malformed_stored_review_is_refused(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "planning.sqlite"
+            book = PlanningBook(store=SQLitePlanningStore(path), book_id="company-1", create=True)
+            dashboard = book.goal_dashboard(self.setup_book(book))
+            book.record_goal_review("g1", dashboard, reviewed_by="owner", reviewed_on=date(2026, 2, 2),
+                                    decision="approved")
+            payload = book._payload()
+            for broken in ({"reviewed_by": "  "}, {"decision": "changes_requested", "note": None},
+                           {"goal_revisions": [["profit", 0]]}, {"note": ""}):
+                bad = {**payload, "goal_reviews": [{**payload["goal_reviews"][0], **broken}]}
+                with self.subTest(broken=broken), self.assertRaisesRegex(PlanningError, "malformed"):
+                    PlanningBook(book_id="company-1")._restore(bad)
+            twice = {**payload, "goal_reviews": [payload["goal_reviews"][0],
+                                                 {**payload["goal_reviews"][0], "review_id": "g2"}]}
+            with self.assertRaisesRegex(PlanningError, "malformed"):
+                PlanningBook(book_id="company-1")._restore(twice)
 
 
 if __name__ == "__main__":

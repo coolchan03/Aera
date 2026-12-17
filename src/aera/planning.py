@@ -1218,9 +1218,27 @@ class PlanningBook:
                     tuple((item[0], item[1]) for item in row["goal_revisions"]),
                     date.fromisoformat(row["as_of"]), row["reviewed_by"],
                     date.fromisoformat(row["reviewed_on"]), row["decision"], row["note"])
-                if (review.review_id in self._goal_reviews or
+                if (not isinstance(review.review_id, str) or not review.review_id.strip() or
+                        review.review_id != review.review_id.strip() or
+                        review.review_id in self._goal_reviews or
                         review.decision not in {"approved", "changes_requested"} or
+                        not isinstance(review.dashboard_digest, str) or
                         not re.fullmatch(r"[0-9a-f]{64}", review.dashboard_digest) or
+                        not isinstance(review.reviewed_by, str) or not review.reviewed_by.strip() or
+                        review.reviewed_by != review.reviewed_by.strip() or
+                        (review.note is not None and (not isinstance(review.note, str) or
+                                                      not review.note.strip())) or
+                        (review.decision == "changes_requested" and review.note is None) or
+                        not review.goal_revisions or
+                        any(not isinstance(goal_id, str) or not goal_id or
+                            type(revision) is not int or revision < 1
+                            for goal_id, revision in review.goal_revisions) or
+                        len({goal_id for goal_id, _ in review.goal_revisions}) !=
+                        len(review.goal_revisions) or
+                        list(review.goal_revisions) != sorted(review.goal_revisions) or
+                        any(item.dashboard_digest == review.dashboard_digest and
+                            item.reviewed_by.casefold() == review.reviewed_by.casefold()
+                            for item in self._goal_reviews.values()) or
                         review.reviewed_on < review.as_of):
                     raise ValueError
                 self._goal_reviews[review.review_id] = review
@@ -1795,14 +1813,15 @@ class PlanningBook:
         for goal_id, result in goals.items():
             if result["goal_revision"] != active[goal_id]:
                 raise PlanningError("The portfolio was built for an earlier version of a goal.")
-            if result["target_met"]:
+            # A forecast that misses the target outranks a target met today.
+            if result["projected_target_met"] is False:
+                status = "at_risk"
+            elif result["target_met"]:
                 status = "met"
             elif result["projected_target_met"] is None:
                 status = "no_forecast"
-            elif result["projected_target_met"]:
-                status = "on_track"
             else:
-                status = "at_risk"
+                status = "on_track"
             rows.append({"goal_id": goal_id, "name": result["name"], "metric": result["metric"],
                          "unit": result["unit"], "status": status, "target": result["target"],
                          "actual": result["actual"], "gap_to_target": result["gap_to_target"],
@@ -1872,18 +1891,32 @@ class PlanningBook:
         return review
 
     def goal_review_status(self, dashboard):
-        """The latest decision on this exact dashboard, or unreviewed."""
-        if not isinstance(dashboard, MappingProxyType) or "digest" not in dashboard:
+        """Where review of this exact dashboard stands. Any reviewer asking for
+        changes outranks approvals; a dashboard built for goals that have since
+        changed is stale whatever its reviews say."""
+        if not isinstance(dashboard, MappingProxyType) or set(dashboard) != {
+                "book_id", "as_of", "rows", "counts", "digest"}:
             raise PlanningError("A goal dashboard is required.")
+        body = {name: dashboard[name] for name in ("book_id", "as_of", "rows", "counts")}
+        if _digest(body) != dashboard["digest"] or dashboard["book_id"] != self._book_id:
+            raise PlanningError("The dashboard was changed after it was built.")
         reviews = sorted((item for item in self._goal_reviews.values()
                           if item.dashboard_digest == dashboard["digest"]),
                          key=lambda item: (item.reviewed_on, item.review_id))
-        if not reviews:
-            return _freeze({"status": "unreviewed", "review_id": None})
-        latest = reviews[-1]
-        return _freeze({"status": latest.decision, "review_id": latest.review_id,
-                        "reviewed_by": latest.reviewed_by,
-                        "reviewed_on": latest.reviewed_on.isoformat()})
+        decisions = [{"review_id": item.review_id, "reviewed_by": item.reviewed_by,
+                      "reviewed_on": item.reviewed_on.isoformat(), "decision": item.decision,
+                      "note": item.note} for item in reviews]
+        active = {goal.goal_id: goal.revision for goal in self.goals}
+        shown = {row["goal_id"]: row["goal_revision"] for row in dashboard["rows"]}
+        if shown != active:
+            status = "stale"
+        elif not reviews:
+            status = "unreviewed"
+        elif any(item.decision == "changes_requested" for item in reviews):
+            status = "changes_requested"
+        else:
+            status = "approved"
+        return _freeze({"status": status, "reviews": decisions})
 
     def benchmark_review_report(self, *, as_of, max_age_days=365, metric=None):
         """Reviewer-facing table of benchmark reviews with their sources, dates,
@@ -1926,8 +1959,9 @@ class PlanningBook:
                 "variance": review.variance, "variance_percent": review.variance_percent,
                 "position": position, "reviewed_by": review.reviewed_by,
                 "reviewed_on": review.reviewed_on.isoformat(), "warnings": warnings})
-        columns = ("metric", "unit", "benchmark_value", "benchmark_source", "benchmark_observed_on",
+        columns = ("review_id", "metric", "unit", "benchmark_value", "benchmark_source", "benchmark_observed_on",
                    "benchmark_age_days", "actual_value", "actual_observed_on", "actual_source_ids",
+                   "report_basis", "report_generation", "report_book_hash",
                    "comparable", "comparability_assessment", "variance", "variance_percent",
                    "position", "reviewed_by", "reviewed_on", "warnings")
         import csv
@@ -1947,7 +1981,9 @@ class PlanningBook:
                     value = ""
                 text = str(value)
                 # Keep spreadsheet programs from running a cell as a formula.
-                if text[:1] in {"=", "+", "-", "@"} and not re.fullmatch(r"-?\d+(\.\d+)?", text):
+                if (text[:1] in {"\t", "\r"} or
+                        (text.lstrip()[:1] in {"=", "+", "-", "@", "\uff1d", "\uff0b", "\uff0d", "\uff20"}
+                         and not re.fullmatch(r"-?\d+(\.\d+)?", text))):
                     text = "'" + text
                 cells.append(text)
             writer.writerow(cells)

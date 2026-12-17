@@ -99,6 +99,8 @@ class ReportSnapshot:
     period_start: date | None = None
     period_end: date | None = None
     grouped_columns: dict = field(default_factory=dict)
+    filters: dict = field(default_factory=dict)
+    group_by: tuple = ()
 
     def __post_init__(self):
         if self.basis not in {"cash", "accrual", "tax"}:
@@ -109,7 +111,7 @@ class ReportSnapshot:
             raise ReportError("Book hash must be lowercase SHA-256.")
         for field_name in ("trial_balance", "income_summary", "cash_flow_summary",
                            "balance_sheet", "annual_columns", "monthly_columns",
-                           "quarterly_columns", "grouped_columns"):
+                           "quarterly_columns", "grouped_columns", "filters"):
             value = getattr(self, field_name)
             if not isinstance(value, Mapping):
                 raise ReportError(f"{field_name} must be a mapping.")
@@ -118,6 +120,17 @@ class ReportSnapshot:
             raise ReportError("general_ledger must be a sequence.")
         object.__setattr__(self, "general_ledger",
                            tuple(_freeze(row) for row in self.general_ledger))
+        if not isinstance(self.group_by, (tuple, list)) or any(
+                not isinstance(value, str) for value in self.group_by):
+            raise ReportError("group_by must be a sequence of strings.")
+        object.__setattr__(self, "group_by", tuple(self.group_by))
+
+
+def _cents(value):
+    """Show at least two decimal places without rounding away any precision."""
+    if value.as_tuple().exponent > -2:
+        value = value.quantize(Decimal("0.01"))
+    return _fmt(value)
 
 
 class ReportEngine:
@@ -177,6 +190,8 @@ class ReportEngine:
         if accrual.period_start is None or (accrual.period_start, accrual.period_end) != (
                 cash.period_start, cash.period_end):
             raise ReportError("Both reports must cover the same dated period.")
+        if (dict(accrual.filters), accrual.group_by) != (dict(cash.filters), cash.group_by):
+            raise ReportError("Both reports must use the same filters and grouping.")
         income_types = {"INCOME", "EXPENSE"}
         kinds = {}
         for report in (accrual, cash):
@@ -188,31 +203,30 @@ class ReportEngine:
                 raise ReportError(f"The {report.basis} trial balance does not balance.")
 
         def profit(report):
-            return (-sum((_money(report.income_summary.get(account, "0"))
-                          for account in report.income_summary), Decimal("0"))).quantize(Decimal("0.01"))
+            return -sum((_money(report.income_summary.get(account, "0"))
+                         for account in report.income_summary), Decimal("0"))
 
         income_rows, balance_rows = {}, {}
+        explained = Decimal("0")
         for account in sorted(kinds):
             accrual_amount = _money(accrual.trial_balance.get(account, "0"))
             cash_amount = _money(cash.trial_balance.get(account, "0"))
             if accrual_amount == cash_amount:
                 continue
             target = income_rows if kinds[account] == "income" else balance_rows
-            cents = Decimal("0.01")
-            target[account] = {"accrual": _fmt(accrual_amount.quantize(cents)),
-                               "cash": _fmt(cash_amount.quantize(cents)),
-                               "difference": _fmt((accrual_amount - cash_amount).quantize(cents))}
+            if kinds[account] == "balance":
+                explained += accrual_amount - cash_amount
+            target[account] = {"accrual": _cents(accrual_amount), "cash": _cents(cash_amount),
+                               "difference": _cents(accrual_amount - cash_amount)}
         accrual_profit, cash_profit = profit(accrual), profit(cash)
         difference = accrual_profit - cash_profit
-        explained = sum((_money(row["difference"]) for row in balance_rows.values()),
-                        Decimal("0")).quantize(Decimal("0.01"))
         if explained != difference:
             raise ReportError("Balance differences do not explain the profit difference.")
         return _freeze({"period_start": accrual.period_start.isoformat(),
                         "period_end": accrual.period_end.isoformat(),
                         "generation": accrual.generation, "book_hash": accrual.book_hash,
-                        "accrual_profit": _fmt(accrual_profit), "cash_profit": _fmt(cash_profit),
-                        "difference": _fmt(difference), "income_accounts": income_rows,
+                        "accrual_profit": _cents(accrual_profit), "cash_profit": _cents(cash_profit),
+                        "difference": _cents(difference), "income_accounts": income_rows,
                         "balance_accounts": balance_rows})
 
     def build(self, rows, *, basis, generation, book_hash, period_start=None, period_end=None,
@@ -299,4 +313,5 @@ class ReportEngine:
                                _freeze(cash_flow), _freeze(balance_sheet),
                                tuple(_freeze(row) for row in general_ledger), _freeze(annual_columns),
                                _freeze(monthly_columns), _freeze(quarterly_columns),
-                               period_start, period_end, _freeze(grouped_columns))
+                               period_start, period_end, _freeze(grouped_columns),
+                               _freeze(normalized_filters), normalized_group_by)
