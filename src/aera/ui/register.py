@@ -1,15 +1,16 @@
 """Transaction register for one account: saved rows with running balance, filters, sorting, and a bottom
 row for a new entry. Rules live in aera.ui.entries; posting goes through aera.ui.entry_service."""
 from datetime import date
+from decimal import Decimal
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from aera.ui import entry_service
-from aera.ui.journal import open_journal
+from aera.ui import entry_service, recovery
 from aera.ui.entries import (EntryError, difference, money, parse_amount, parse_signed, register_view,
                              require_balanced)
+from aera.ui.journal import open_journal
 
 COLUMNS = ("Date", "No.", "Description", "Transfer", "Deposit", "Withdrawal", "Balance")
 SORT_KEYS = ("date", None, "description", "transfer", "deposit", "withdrawal", "balance")
@@ -149,6 +150,9 @@ class RegisterPage(QWidget):
         self.post_button.clicked.connect(self._post_row)
         for field in (self.entry_description, self.entry_deposit, self.entry_withdrawal):
             field.returnPressed.connect(self._post_row)
+        for field in (self.entry_date, self.entry_description, self.entry_deposit, self.entry_withdrawal):
+            field.textChanged.connect(lambda _t: self._autosave())
+        self.entry_transfer.currentIndexChanged.connect(lambda _i: self._autosave())
         self.row_error = QLabel()
         self.row_error.setWordWrap(True)
 
@@ -192,9 +196,15 @@ class RegisterPage(QWidget):
         if current is not None and self.account.findData(current) >= 0:
             self.account.setCurrentIndex(self.account.findData(current))
         self.account.blockSignals(False)
+        self.entry_transfer.blockSignals(True)
         self.entry_transfer.clear()
         for acct_id, name, _type in accounts:
             self.entry_transfer.addItem(name, acct_id)
+        for index in range(self.entry_transfer.count()):
+            if self.entry_transfer.itemData(index) != self.account.currentData():
+                self.entry_transfer.setCurrentIndex(index)
+                break
+        self.entry_transfer.blockSignals(False)
         demo = " [DEMO]" if ws is not None and ws.demo else ""
         if ws is None:
             self.notice.setText("No company is open. Open a company or load the demo company.")
@@ -265,6 +275,7 @@ class RegisterPage(QWidget):
     def _post_row(self):
         account_id = self.account.currentData()
         self.row_error.setText("")
+        ws = self.window.workspace
         try:
             if self.entry_transfer.currentData() is None:
                 raise EntryError("Choose a transfer account.")
@@ -273,23 +284,72 @@ class RegisterPage(QWidget):
                           if self.entry_withdrawal.text().strip() else None)
             if self._split_lines is not None:
                 command = entry_service.new_split_command(
-                    self.window.workspace, self.entry_date.text(), self.entry_description.text(),
-                    self._split_lines)
+                    ws, self.entry_date.text(), self.entry_description.text(), self._split_lines)
             else:
                 command = entry_service.new_register_command(
-                    self.window.workspace, account_id, self.entry_transfer.currentData(),
+                    ws, account_id, self.entry_transfer.currentData(),
                     self.entry_date.text(), self.entry_description.text(), deposit, withdrawal)
-            entry_service.post_command(self.window.workspace, command)
+            before = entry_service.generation(ws)
+            entry_service.post_command(ws, command)
         except EntryError as error:
             self.row_error.setText(str(error))
             return
+        notice = "Saved."
+        try:
+            recovery.after_post(ws.path, before, cleared_kind="register")
+        except recovery.AutosaveConflict as error:
+            notice = f"Saved to the company file. The autosave was not updated: {error}"
         self._split_lines = None
-        self.entry_description.clear()
-        self.entry_deposit.clear()
-        self.entry_withdrawal.clear()
+        for field in (self.entry_description, self.entry_deposit, self.entry_withdrawal):
+            field.blockSignals(True)
+            field.clear()
+            field.blockSignals(False)
         self.refresh()
-        self.row_error.setText("Saved.")
+        self.row_error.setText(notice)
         self.entry_description.setFocus()
+
+    # --- unsaved drafts (crash recovery) --------------------------
+    def draft(self):
+        """Unsaved entry as plain data, or None when the entry row is blank."""
+        description = self.entry_description.text()
+        deposit = self.entry_deposit.text()
+        withdrawal = self.entry_withdrawal.text()
+        if not (description.strip() or deposit.strip() or withdrawal.strip() or self._split_lines):
+            return None
+        split = None
+        if self._split_lines is not None:
+            split = [[acct, str(value), memo] for acct, value, memo in self._split_lines]
+        return {"account_id": self.account.currentData(), "date": self.entry_date.text(),
+                "description": description, "transfer_id": self.entry_transfer.currentData(),
+                "deposit": deposit, "withdrawal": withdrawal, "split": split}
+
+    def load_draft(self, draft):
+        if draft.get("account_id") is not None:
+            self.select_account(draft["account_id"])
+        for field, key in ((self.entry_date, "date"), (self.entry_description, "description"),
+                           (self.entry_deposit, "deposit"), (self.entry_withdrawal, "withdrawal")):
+            field.blockSignals(True)
+            field.setText(draft.get(key) or "")
+            field.blockSignals(False)
+        index = self.entry_transfer.findData(draft.get("transfer_id"))
+        self.entry_transfer.setCurrentIndex(max(index, 0))
+        if draft.get("split"):
+            self._split_lines = [(acct, Decimal(value), memo) for acct, value, memo in draft["split"]]
+        self.row_error.setText("Restored unsaved entry. Check it, then press Enter to post.")
+        self._autosave()
+
+    def _autosave(self):
+        ws = self.window.workspace
+        if ws is None:
+            return
+        try:
+            draft = self.draft()
+            if draft is None:
+                recovery.clear_draft(ws.path, "register")
+            else:
+                recovery.save_draft(ws.path, "register", draft)
+        except recovery.AutosaveConflict as error:
+            self.row_error.setText(str(error))
 
     def _open_split(self):
         account_id = self.account.currentData()

@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QLis
                                QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from aera import account_view
-from aera.ui import register, services
+from aera.ui import recovery, register, services
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings
 
 # (navigation label, key, what is missing when not built)
@@ -292,6 +292,7 @@ class MainWindow(QMainWindow):
         if "dashboard" in self.pages:
             self.pages["dashboard"].refresh()
         self.refresh_chrome()
+        recovery.offer_on_open(self, workspace)
 
     # --- appearance and settings --------------------------------------
     def set_theme(self, theme):

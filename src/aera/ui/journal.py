@@ -3,9 +3,9 @@ and void by reversal of a saved entry (never a delete). Rules: aera.ui.entries; 
 from datetime import date
 
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
-                               QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from aera.ui import entry_service
+from aera.ui import entry_service, recovery
 from aera.ui.entries import EntryError, journal_lines, journal_totals, money, split_command
 
 LINE_COLUMNS = ("Account", "Debit", "Credit", "Memo")
@@ -27,7 +27,9 @@ class JournalPage(QWidget):
         self.lines = QTableWidget(0, len(LINE_COLUMNS))
         self.lines.setHorizontalHeaderLabels(list(LINE_COLUMNS))
         self.lines.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.lines.itemChanged.connect(lambda _item: self.update_totals())
+        self.lines.itemChanged.connect(lambda _item: self._changed())
+        self.entry_date.textChanged.connect(lambda _t: self._autosave())
+        self.description.textChanged.connect(lambda _t: self._autosave())
         add = QPushButton("Add line")
         add.clicked.connect(lambda: self.add_line())
         remove = QPushButton("Remove last line")
@@ -87,7 +89,7 @@ class JournalPage(QWidget):
             combo.addItem(name, acct_id)
         if account_id is not None:
             combo.setCurrentIndex(max(combo.findData(account_id), 0))
-        combo.currentIndexChanged.connect(lambda _i: self.update_totals())
+        combo.currentIndexChanged.connect(lambda _i: self._changed())
         self.lines.setCellWidget(row, 0, combo)
         self.lines.blockSignals(True)
         for col in (1, 2, 3):
@@ -112,6 +114,52 @@ class JournalPage(QWidget):
                          self._text(row, 1), self._text(row, 2), self._text(row, 3)))
         return rows
 
+    def _changed(self):
+        self.update_totals()
+        self._autosave()
+
+    def load_draft(self, draft):
+        self.entry_date.blockSignals(True)
+        self.entry_date.setText(draft.get("date") or self.entry_date.text())
+        self.entry_date.blockSignals(False)
+        self.description.blockSignals(True)
+        self.description.setText(draft.get("description") or "")
+        self.description.blockSignals(False)
+        self.lines.blockSignals(True)
+        self.lines.setRowCount(0)
+        self.lines.blockSignals(False)
+        for account, debit, credit, memo in draft.get("lines", []):
+            self.add_line(account)
+            row = self.lines.rowCount() - 1
+            self.lines.blockSignals(True)
+            self.lines.item(row, 1).setText(debit)
+            self.lines.item(row, 2).setText(credit)
+            self.lines.item(row, 3).setText(memo)
+            self.lines.blockSignals(False)
+        self.message.setText("Restored unsaved entry. Check it, then post.")
+        self._autosave()
+
+    def draft(self):
+        rows = self._rows()
+        if not self.description.text().strip() and all(not (d.strip() or c.strip() or m.strip())
+                                                      for _a, d, c, m in rows):
+            return None
+        return {"date": self.entry_date.text(), "description": self.description.text(),
+                "lines": [[a, d, c, m] for a, d, c, m in rows]}
+
+    def _autosave(self):
+        ws = self.window.workspace
+        if ws is None:
+            return
+        try:
+            draft = self.draft()
+            if draft is None:
+                recovery.clear_draft(ws.path, "journal")
+            else:
+                recovery.save_draft(ws.path, "journal", draft)
+        except recovery.AutosaveConflict as error:
+            self.message.setText(str(error))
+
     def update_totals(self):
         try:
             totals = journal_totals(journal_lines(self._rows()))
@@ -125,25 +173,34 @@ class JournalPage(QWidget):
     # --- posting ------------------------------------------------------
     def post(self):
         self.message.setText("")
+        ws = self.window.workspace
         try:
             lines = journal_lines(self._rows())
             if len(lines) < 2:
                 raise EntryError("An entry needs at least two lines.")
-            command = split_command(*entry_service.company_currency(self.window.workspace),
+            command = split_command(*entry_service.company_currency(ws),
                                     self.entry_date.text(), self.description.text(),
                                     [(a, v, m) for a, v, m in lines])
-            entry_service.post_command(self.window.workspace, command)
+            before = entry_service.generation(ws)
+            entry_service.post_command(ws, command)
         except EntryError as error:
             self.message.setText(str(error))
             return
-        self.message.setText("Saved.")
+        notice = "Saved."
+        try:
+            recovery.after_post(ws.path, before, cleared_kind="journal")
+        except recovery.AutosaveConflict as error:
+            notice = f"Saved to the company file. The autosave was not updated: {error}"
+        self.description.blockSignals(True)
         self.description.clear()
+        self.description.blockSignals(False)
         self.lines.blockSignals(True)
         self.lines.setRowCount(0)
         self.lines.blockSignals(False)
         self.add_line()
         self.add_line()
         self.refresh()
+        self.message.setText(notice)
 
     # --- void ---------------------------------------------------------
     def refresh(self):
@@ -173,12 +230,18 @@ class JournalPage(QWidget):
         try:
             reversal = entry_service.reversal_for(ws, command_id, self.reversal_date.text().strip(),
                                                   reason)
+            before = entry_service.generation(ws)
             entry_service.post_command(ws, reversal)
         except EntryError as error:
             self.message.setText(str(error))
             return
-        self.message.setText("Voided by a reversing entry. The original is kept.")
+        notice = "Voided by a reversing entry. The original is kept."
+        try:
+            recovery.after_post(ws.path, before)
+        except recovery.AutosaveConflict as error:
+            notice += f" The autosave was not updated: {error}"
         self.refresh()
+        self.message.setText(notice)
 
 
 def open_journal(window):

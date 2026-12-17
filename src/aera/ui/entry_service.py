@@ -42,6 +42,11 @@ def company_currency(workspace):
     return _company(workspace)
 
 
+def generation(workspace):
+    """Company revision before a post, used by recovery.after_post."""
+    return CompanyStore(workspace.path).read().generation
+
+
 def accounts(workspace):
     """(id, name, type) for accounts that can be chosen. Empty for a real company: the UI has no account list
     for it yet, and the screens say so rather than guessing."""
