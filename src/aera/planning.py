@@ -135,6 +135,34 @@ def _freeze(value):
     return value
 
 
+def _thaw(value):
+    if isinstance(value, (dict, MappingProxyType)):
+        return {key: _thaw(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_thaw(item) for item in value]
+    return value
+
+
+def _digest(value):
+    return sha256(json.dumps(_thaw(value), sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+_GOAL_STATUS_ORDER = {"at_risk": 0, "no_forecast": 1, "on_track": 2, "met": 3}
+
+
+@dataclass(frozen=True)
+class GoalReview:
+    review_id: str
+    dashboard_digest: str
+    goal_revisions: tuple
+    as_of: date
+    reviewed_by: str
+    reviewed_on: date
+    decision: str
+    note: str | None
+
+
 @dataclass(frozen=True)
 class PlanningEntry:
     entry_id: str
@@ -924,6 +952,7 @@ class PlanningBook:
         self._goal_forecasts = {}
         self._planning_forecasts = {}
         self._goal_evaluations = {}
+        self._goal_reviews = {}
         if store is not None:
             saved = store.load(self._book_id)
             if saved is None:
@@ -993,12 +1022,20 @@ class PlanningBook:
                 "vendor_spending": {key: dict(value) for key, value in row.vendor_spending.items()},
                 "source_ids": list(row.source_ids),
             } for row in self.planning_forecasts],
+            "goal_reviews": [{
+                "review_id": row.review_id, "dashboard_digest": row.dashboard_digest,
+                "goal_revisions": [list(item) for item in row.goal_revisions],
+                "as_of": row.as_of.isoformat(), "reviewed_by": row.reviewed_by,
+                "reviewed_on": row.reviewed_on.isoformat(), "decision": row.decision,
+                "note": row.note,
+            } for row in self.goal_reviews],
         }
 
     def _restore(self, payload):
         try:
             base_keys = {"entries", "benchmarks", "goals"}
-            optional_keys = {"goal_forecasts", "planning_forecasts", "benchmark_reviews"}
+            optional_keys = {"goal_forecasts", "planning_forecasts", "benchmark_reviews",
+                             "goal_reviews"}
             if (not isinstance(payload, dict) or not base_keys.issubset(payload) or
                     set(payload) - base_keys - optional_keys):
                 raise ValueError
@@ -1175,6 +1212,18 @@ class PlanningBook:
                          (type(forecast.budget_version) is not int or forecast.budget_version < 1))):
                     raise ValueError
                 self._planning_forecasts[forecast.forecast_id] = forecast
+            for row in payload.get("goal_reviews", []):
+                review = GoalReview(
+                    row["review_id"], row["dashboard_digest"],
+                    tuple((item[0], item[1]) for item in row["goal_revisions"]),
+                    date.fromisoformat(row["as_of"]), row["reviewed_by"],
+                    date.fromisoformat(row["reviewed_on"]), row["decision"], row["note"])
+                if (review.review_id in self._goal_reviews or
+                        review.decision not in {"approved", "changes_requested"} or
+                        not re.fullmatch(r"[0-9a-f]{64}", review.dashboard_digest) or
+                        review.reviewed_on < review.as_of):
+                    raise ValueError
+                self._goal_reviews[review.review_id] = review
         except (KeyError, TypeError, ValueError, InvalidOperation) as error:
             raise PlanningError("Durable planning snapshot is malformed.") from error
 
@@ -1731,6 +1780,186 @@ class PlanningBook:
         return _freeze({"book_id": self._book_id, "goals": results,
                         "source_ids": tuple(sorted(source_ids)),
                         "goal_count": len(results)})
+
+    def goal_dashboard(self, portfolio):
+        """Order a goal portfolio for review: goals at risk first, then those
+        without a forecast, on track and met. The digest identifies exactly
+        what a reviewer saw."""
+        if not isinstance(portfolio, MappingProxyType) or portfolio.get("book_id") != self._book_id:
+            raise PlanningError("A goal portfolio report from this planning book is required.")
+        active = {goal.goal_id: goal.revision for goal in self.goals}
+        goals = portfolio.get("goals", {})
+        if set(goals) != set(active):
+            raise PlanningError("The portfolio no longer covers every active goal.")
+        rows = []
+        for goal_id, result in goals.items():
+            if result["goal_revision"] != active[goal_id]:
+                raise PlanningError("The portfolio was built for an earlier version of a goal.")
+            if result["target_met"]:
+                status = "met"
+            elif result["projected_target_met"] is None:
+                status = "no_forecast"
+            elif result["projected_target_met"]:
+                status = "on_track"
+            else:
+                status = "at_risk"
+            rows.append({"goal_id": goal_id, "name": result["name"], "metric": result["metric"],
+                         "unit": result["unit"], "status": status, "target": result["target"],
+                         "actual": result["actual"], "gap_to_target": result["gap_to_target"],
+                         "progress_percent": result["progress_percent"],
+                         "projected": result["projected"],
+                         "projected_gap_to_target": result["projected_gap_to_target"],
+                         "as_of": result["as_of"], "basis": result["basis"],
+                         "goal_revision": result["goal_revision"],
+                         "source_ids": list(result["source_ids"]),
+                         "forecast_source_ids": list(result["forecast_source_ids"])})
+        rows.sort(key=lambda row: (_GOAL_STATUS_ORDER[row["status"]], row["goal_id"]))
+        counts = {status: sum(1 for row in rows if row["status"] == status)
+                  for status in _GOAL_STATUS_ORDER}
+        as_of = max(row["as_of"] for row in rows) if rows else None
+        body = {"book_id": self._book_id, "as_of": as_of, "rows": rows, "counts": counts}
+        return _freeze({**body, "digest": _digest(body)})
+
+    @property
+    def goal_reviews(self):
+        return tuple(self._goal_reviews[key] for key in sorted(self._goal_reviews))
+
+    def record_goal_review(self, review_id, dashboard, *, reviewed_by, reviewed_on, decision,
+                           note=None):
+        """Keep a reviewer's sign-off on exactly the dashboard they saw."""
+        if not isinstance(review_id, str) or not review_id.strip():
+            raise PlanningError("Goal review ID is required.")
+        key = review_id.strip()
+        if key in self._goal_reviews:
+            raise PlanningError("Goal review ID already exists.")
+        if not isinstance(reviewed_by, str) or not reviewed_by.strip():
+            raise PlanningError("The reviewer is required.")
+        if type(reviewed_on) is not date:
+            raise PlanningError("The review date must be a calendar date.")
+        if decision not in {"approved", "changes_requested"}:
+            raise PlanningError("A goal review is approved or asks for changes.")
+        if note is not None and (not isinstance(note, str) or not note.strip()):
+            raise PlanningError("A review note must have words in it.")
+        if decision == "changes_requested" and note is None:
+            raise PlanningError("Say what needs to change when asking for changes.")
+        if not isinstance(dashboard, MappingProxyType) or set(dashboard) != {
+                "book_id", "as_of", "rows", "counts", "digest"}:
+            raise PlanningError("A goal dashboard is required.")
+        body = {name: dashboard[name] for name in ("book_id", "as_of", "rows", "counts")}
+        if _digest(body) != dashboard["digest"] or dashboard["book_id"] != self._book_id:
+            raise PlanningError("The dashboard was changed after it was built.")
+        active = {goal.goal_id: goal.revision for goal in self.goals}
+        revisions = tuple(sorted((row["goal_id"], row["goal_revision"]) for row in dashboard["rows"]))
+        if dict(revisions) != active:
+            raise PlanningError("A goal changed after the dashboard was built; build it again.")
+        if dashboard["as_of"] is None:
+            raise PlanningError("There are no goals to review.")
+        as_of = date.fromisoformat(dashboard["as_of"])
+        if reviewed_on < as_of:
+            raise PlanningError("A review cannot be dated before the figures it reviews.")
+        if any(item.dashboard_digest == dashboard["digest"] and
+               item.reviewed_by.casefold() == reviewed_by.strip().casefold()
+               for item in self._goal_reviews.values()):
+            raise PlanningError("This reviewer already reviewed this dashboard.")
+        review = GoalReview(key, dashboard["digest"], revisions, as_of, reviewed_by.strip(),
+                            reviewed_on, decision, note.strip() if note else None)
+        self._goal_reviews[key] = review
+        try:
+            self._persist()
+        except Exception:
+            self._goal_reviews.pop(key, None)
+            raise
+        return review
+
+    def goal_review_status(self, dashboard):
+        """The latest decision on this exact dashboard, or unreviewed."""
+        if not isinstance(dashboard, MappingProxyType) or "digest" not in dashboard:
+            raise PlanningError("A goal dashboard is required.")
+        reviews = sorted((item for item in self._goal_reviews.values()
+                          if item.dashboard_digest == dashboard["digest"]),
+                         key=lambda item: (item.reviewed_on, item.review_id))
+        if not reviews:
+            return _freeze({"status": "unreviewed", "review_id": None})
+        latest = reviews[-1]
+        return _freeze({"status": latest.decision, "review_id": latest.review_id,
+                        "reviewed_by": latest.reviewed_by,
+                        "reviewed_on": latest.reviewed_on.isoformat()})
+
+    def benchmark_review_report(self, *, as_of, max_age_days=365, metric=None):
+        """Reviewer-facing table of benchmark reviews with their sources, dates,
+        units, comparability decisions and warnings, plus a CSV copy."""
+        if type(as_of) is not date:
+            raise PlanningError("The report date must be a calendar date.")
+        if type(max_age_days) is not int or max_age_days < 0:
+            raise PlanningError("The benchmark age limit must be a whole number of days.")
+        if metric is not None and (not isinstance(metric, str) or not metric.strip()):
+            raise PlanningError("Benchmark metric filter is invalid.")
+        rows = []
+        for review in sorted(self._benchmark_reviews.values(),
+                             key=lambda item: (item.metric, item.reviewed_on, item.review_id)):
+            if review.reviewed_on > as_of or (metric is not None and review.metric != metric.strip()):
+                continue
+            age = (review.actual_observed_on - review.benchmark_observed_on).days
+            warnings = []
+            if age < 0:
+                warnings.append(f"The benchmark is dated {-age} days after the actual figure.")
+            elif age > max_age_days:
+                warnings.append(f"The benchmark is {age} days older than the actual figure.")
+            if not review.comparable:
+                position = "not compared"
+            else:
+                variance = Decimal(review.variance)
+                position = "above" if variance > 0 else "below" if variance < 0 else "equal"
+            rows.append({
+                "review_id": review.review_id, "metric": review.metric, "unit": review.unit,
+                "benchmark_value": review.benchmark_value,
+                "benchmark_source": review.benchmark_source,
+                "benchmark_observed_on": review.benchmark_observed_on.isoformat(),
+                "benchmark_age_days": age, "actual_value": review.actual_value,
+                "actual_observed_on": review.actual_observed_on.isoformat(),
+                "actual_source_ids": list(review.actual_source_ids),
+                "report_basis": review.report_basis,
+                "report_generation": review.report_generation,
+                "report_book_hash": review.report_book_hash,
+                "comparable": review.comparable,
+                "comparability_assessment": review.comparability_assessment,
+                "variance": review.variance, "variance_percent": review.variance_percent,
+                "position": position, "reviewed_by": review.reviewed_by,
+                "reviewed_on": review.reviewed_on.isoformat(), "warnings": warnings})
+        columns = ("metric", "unit", "benchmark_value", "benchmark_source", "benchmark_observed_on",
+                   "benchmark_age_days", "actual_value", "actual_observed_on", "actual_source_ids",
+                   "comparable", "comparability_assessment", "variance", "variance_percent",
+                   "position", "reviewed_by", "reviewed_on", "warnings")
+        import csv
+        import io
+        buffer = io.StringIO()
+        writer = csv.writer(buffer, lineterminator="\n")
+        writer.writerow(columns)
+        for row in rows:
+            cells = []
+            for column in columns:
+                value = row[column]
+                if isinstance(value, list):
+                    value = "; ".join(str(item) for item in value)
+                elif isinstance(value, bool):
+                    value = "yes" if value else "no"
+                elif value is None:
+                    value = ""
+                text = str(value)
+                # Keep spreadsheet programs from running a cell as a formula.
+                if text[:1] in {"=", "+", "-", "@"} and not re.fullmatch(r"-?\d+(\.\d+)?", text):
+                    text = "'" + text
+                cells.append(text)
+            writer.writerow(cells)
+        content = buffer.getvalue()
+        summary = {"reviews": len(rows),
+                   "comparable": sum(1 for row in rows if row["comparable"]),
+                   "not_comparable": sum(1 for row in rows if not row["comparable"]),
+                   "with_warnings": sum(1 for row in rows if row["warnings"])}
+        return _freeze({"book_id": self._book_id, "as_of": as_of.isoformat(),
+                        "max_age_days": max_age_days, "columns": list(columns), "rows": rows,
+                        "summary": summary, "csv": content,
+                        "csv_sha256": sha256(content.encode("utf-8")).hexdigest()})
 
     def benchmarks(self, *, metric=None):
         if metric is not None and (not isinstance(metric, str) or not metric.strip()):

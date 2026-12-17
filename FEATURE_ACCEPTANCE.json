@@ -501,6 +501,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "PlanningBook requires benchmark source, observed date, unit and comparability limits; company-keyed SQLite snapshots preserve benchmark records and reject stale or tampered writes. Report presentation/audit remains open; 17 planning tests and 874 full-suite tests passed; implementation commits 79d949e and b3c077c."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Reviewer-facing benchmark table (PlanningBook.benchmark_review_report) lists each review with source, both dates, benchmark age, unit, comparability decision, variance and position, warns on stale or later-dated benchmarks and exports a formula-safe CSV with its SHA-256 (tests/test_planning_presentation.py; hand-worked ages 120 and 806 days, variances 5.50 and -2.00). Native runtime evidence remains open."
             }
           ]
         },
@@ -513,6 +518,11 @@
               "type": "partial",
               "date": "2026-12-10",
               "detail": "Versioned net-profit, cash-balance and ROI goals persist with revision history in company-keyed integrity-checked SQLite snapshots. Progress uses ReportSnapshot source IDs and separately supplied dated balance observations; forecast integration remains open; 17 planning tests and 874 full-suite tests passed; implementation commits 79d949e and b3c077c."
+            },
+            {
+              "type": "partial",
+              "date": "2026-12-17",
+              "detail": "Goal dashboard orders goals at risk, without forecast, on track and met, with a digest of exactly what was shown; record_goal_review keeps reviewer sign-off or change requests bound to that digest and the active goal revisions, persists and reopens, and refuses forged dashboards, early dates, repeat reviewers and revised goals (tests/test_planning_presentation.py; hand-worked profit 40 of 50 with 45 projected = at risk, 80.00%). Native runtime evidence remains open."
             }
           ]
         }
