@@ -1,6 +1,7 @@
 """Build cash and accrual reports from the verified native book view."""
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from uuid import UUID
 
 from .reports import ReportEngine, SourcePosting
 
@@ -32,6 +33,18 @@ def _account_catalog(native):
             raise ValueError("Native account type is not supported by accrual reports.")
         result[account_id] = _ACCOUNT_TYPES[kind]
     return result
+
+
+def _transaction_key(value):
+    """Use the canonical UUID text for native GUIDs.
+
+    GnuCash reports a GUID as 32 hex digits, while every saved receipt holds the
+    hyphenated UUID form; both must name the same native transaction.
+    """
+    try:
+        return str(UUID(value))
+    except (TypeError, ValueError, AttributeError):
+        return value
 
 
 def _amount(value, currency_fraction):
@@ -189,6 +202,8 @@ def build_native_report(snapshot, native, report_type, period_start, period_end,
         if not isinstance(transaction, dict):
             raise ValueError("Native transaction details are invalid.")
         transaction_id = transaction.get("id")
+        if isinstance(transaction_id, str) and transaction_id:
+            transaction_id = _transaction_key(transaction_id)
         if not isinstance(transaction_id, str) or not transaction_id or transaction_id in seen_transactions:
             raise ValueError("Native transaction identities must be present and unique.")
         seen_transactions.add(transaction_id)

@@ -9,9 +9,17 @@ import json
 import re
 import sqlite3
 from types import MappingProxyType
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 from .models import PostingCommand, SplitInput
 from .reports import ReportSnapshot
+
+
+def _uuid_key(value):
+    """Canonical UUID text, so a 32-hex native GUID matches a saved receipt."""
+    try:
+        return str(UUID(value))
+    except (TypeError, ValueError, AttributeError):
+        return value
 
 
 class PlanningError(ValueError):
@@ -915,6 +923,126 @@ class OverheadAllocationBook:
         return _freeze({"run_id": run.run_id, "native_transaction_id": receipt["native_transaction_id"],
                         "allocated_total": run.allocated_total, "allocations": dict(run.allocations),
                         "source_ids": run.source_ids, "tied": True})
+
+    def reconcile_report(self, report, run_ids, *, pool_account_id, target_account_ids):
+        """Tie posted overhead runs to a company-ledger report and back to source totals.
+
+        Each run must carry a saved native ledger receipt whose splits equal the
+        balanced reclassification built from ``target_account_ids``. The report's
+        general-ledger rows for that native transaction are summed by account and
+        must equal the receipt exactly, so every target's allocated cost, cost per
+        driver unit and the pool credit are read from the ledger report itself.
+        """
+        if not isinstance(report, ReportSnapshot):
+            raise PlanningError("A company-ledger report snapshot is required.")
+        if (not isinstance(run_ids, (tuple, list)) or not run_ids or
+                any(not isinstance(item, str) or not item.strip() for item in run_ids) or
+                len({item.strip() for item in run_ids}) != len(run_ids)):
+            raise PlanningError("Overhead run IDs must be a nonempty unique sequence.")
+        if not isinstance(pool_account_id, str) or not pool_account_id.strip():
+            raise PlanningError("The overhead pool ledger account is required.")
+        pool_account = pool_account_id.strip()
+        if not isinstance(target_account_ids, dict) or not target_account_ids:
+            raise PlanningError("Target ledger accounts are required.")
+        accounts = {}
+        for target, account_id in target_account_ids.items():
+            if (not isinstance(target, str) or not isinstance(account_id, str) or
+                    not account_id.strip()):
+                raise PlanningError("Target ledger account IDs must be nonempty strings.")
+            accounts[target] = account_id.strip()
+        if (len(set(accounts.values())) != len(accounts) or pool_account in accounts.values()):
+            raise PlanningError(
+                "Ledger reconciliation needs one distinct ledger account per target and for the pool.")
+        rows_by_transaction = {}
+        for row in report.general_ledger:
+            transaction_id, separator, _split = row["source_id"].rpartition(":")
+            if separator:
+                rows_by_transaction.setdefault(_uuid_key(transaction_id), []).append(row)
+        targets = {}
+        pools = {}
+        report_sources = set()
+        for run_id in (item.strip() for item in run_ids):
+            run = self._runs.get(run_id)
+            if run is None:
+                raise PlanningError("Overhead allocation run was not found.")
+            if set(run.allocations) - set(accounts):
+                raise PlanningError("Every allocated target must map to a ledger account.")
+            receipt = self._ledger_receipts.get(run_id)
+            if receipt is None:
+                raise PlanningError("Overhead run has no saved native ledger receipt.")
+            expected_command = self.posting_command(
+                run_id, company_id="reconcile", currency="USD", pool_account_id=pool_account,
+                target_account_ids={target: accounts[target] for target in run.allocations})
+            expected = {split.account_id: Decimal(split.value) for split in expected_command.splits}
+            saved = {}
+            for split in receipt["splits"]:
+                saved[split["account_id"]] = saved.get(split["account_id"], Decimal("0")) + Decimal(
+                    split["value"])
+            if saved != expected:
+                raise PlanningError("Saved overhead receipt was posted to different ledger accounts.")
+            ledger_rows = rows_by_transaction.get(_uuid_key(receipt["native_transaction_id"]), [])
+            if not ledger_rows:
+                raise PlanningError("Posted overhead run is missing from the ledger report.")
+            ledger = {}
+            for row in ledger_rows:
+                if row["posted_on"] != run.period_end.isoformat():
+                    raise PlanningError("Ledger report date differs from the overhead run period end.")
+                ledger[row["account_id"]] = ledger.get(row["account_id"], Decimal("0")) + Decimal(
+                    row["amount"])
+                report_sources.add(row["source_id"])
+            if ledger != expected:
+                raise PlanningError("Ledger report amounts differ from the posted overhead run.")
+            if run.reverses_run_id is None:
+                rates = self.allocation_rates(run_id)
+            else:
+                rates = self.allocation_rates(run.reverses_run_id)
+            for target, amount in run.allocations.items():
+                ledger_amount = ledger.get(accounts[target], Decimal("0"))
+                if ledger_amount != Decimal(amount):
+                    raise PlanningError("Ledger target amount differs from its allocation.")
+                row = targets.setdefault(target, {
+                    "ledger_allocated": Decimal("0"), "units": Decimal("0"), "unit": None,
+                    "account_id": accounts[target], "runs": []})
+                unit = rates[target]["driver_unit"]
+                if row["unit"] is not None and row["unit"] != unit:
+                    raise PlanningError("Overhead runs use incomparable driver units for this target.")
+                row["unit"] = unit
+                row["ledger_allocated"] += ledger_amount
+                if run.reverses_run_id is None:
+                    row["units"] += Decimal(rates[target]["driver_quantity"])
+                else:
+                    row["units"] -= Decimal(rates[target]["driver_quantity"])
+                row["runs"].append(run.run_id)
+            pool = self._pools[run.pool_id]
+            pool_row = pools.setdefault(run.pool_id, {
+                "source_total": Decimal("0"), "ledger_relieved": Decimal("0"),
+                "allocated": Decimal("0"), "source_ids": set()})
+            pool_row["source_total"] += Decimal(run.pool_amount)
+            pool_row["ledger_relieved"] -= ledger.get(pool_account, Decimal("0"))
+            pool_row["allocated"] += sum((Decimal(value) for value in run.allocations.values()),
+                                         Decimal("0"))
+            pool_row["source_ids"].update(run.source_ids)
+            pool_row["source_ids"].add(pool.source_id)
+        for pool_id, row in pools.items():
+            if not row["source_total"] == row["ledger_relieved"] == row["allocated"]:
+                raise PlanningError(f"Overhead pool {pool_id} does not reconcile to its source total.")
+        target_summary = {}
+        for target, row in sorted(targets.items()):
+            per_unit = ((row["ledger_allocated"] / row["units"]).quantize(
+                Decimal("0.0001"), rounding=ROUND_HALF_UP) if row["units"] else Decimal("0"))
+            target_summary[target] = {
+                "account_id": row["account_id"], "ledger_allocated": _format(row["ledger_allocated"]),
+                "driver_units": format(row["units"].normalize(), "f"), "unit": row["unit"],
+                "cost_per_driver_unit": _format(per_unit), "run_ids": tuple(row["runs"])}
+        return _freeze({
+            "basis": report.basis, "generation": report.generation, "book_hash": report.book_hash,
+            "targets": target_summary,
+            "pools": {pool_id: {"source_total": _format(row["source_total"]),
+                                "ledger_relieved": _format(row["ledger_relieved"]),
+                                "allocated": _format(row["allocated"]),
+                                "source_ids": tuple(sorted(row["source_ids"]))}
+                      for pool_id, row in sorted(pools.items())},
+            "report_source_ids": tuple(sorted(report_sources)), "tied": True})
 
     @staticmethod
     def _run_result(record):
