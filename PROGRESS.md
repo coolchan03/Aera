@@ -202,3 +202,12 @@ Scope: re-run the foundation suite in this Linux container and fix test-setup de
 - Run command: `PYTHONPATH=src python3 -m pytest -q -rs` -> 84 passed, 1 skipped (115 subtests passed). The skip is `tests/test_native.py`, the native GnuCash gate, which is not enabled (`AERA_RUN_NATIVE` unset) and is not a passing integration test.
 - Native status unchanged: the `gnucash` Python bindings are not installed in this container and no GnuCash build was attempted here. M00 build, M01 native round trip and the first end-to-end fixture remain open.
 - Still open from FOUNDATION_PLAN: closing independent reviewer findings, full on-disk storage suite, crash/power-loss injection, encryption (M04), and all feature milestones M02-M23 beyond the foundation slice.
+
+## 2026-12-17 milestone build loop (in progress)
+
+Program index: docs/superpowers/plans/2026-12-17-milestone-program.md. No milestone gate is accepted yet; native posting (M01) remains unverified.
+
+- M06 import inbox (partial): CSV, OFX/QFX, QIF, IIF parsers in src/aera/imports.py with source row/line and content hashes; duplicate and in-file conflict classification. Tests: tests/test_import_csv.py, test_import_ofx.py, test_import_qif.py, test_import_iif.py, test_import_duplicates.py. Not built: Excel, PDF, clipboard, automatic format recognition, saved mappings, statement completeness, reversible batch posting (native-blocked).
+- M13 loans (partial): fixed-rate level-payment schedule in src/aera/loans.py, exact decimals, final-period rounding absorption. Tests: tests/test_loan_schedule.py. Not built: variable rates, escrow, fees, extra principal, lender reconciliation.
+- M17 tax (partial, user-supplied data only): base state sales-tax rate lookup in src/aera/state_rates.py from the user-supplied 51-row table. Values are NOT verified against an official source; footnotes (a)(b)(c) are not represented. Tests: tests/test_state_rates.py (arithmetic consistency), tests/test_state_rate_lookup.py. Note: the lookup tests were written alongside the module rather than failing first.
+- Full suite at this point: 115 passed, 1 skipped (native gate, not enabled).
