@@ -38,6 +38,14 @@ class SchedulePostingRecoveryRequired(RuntimeError):
         self.receipt = receipt
 
 
+class LoanPostingRecoveryRequired(RuntimeError):
+    """The ledger post succeeded but saving the loan failed; reload and retry the same payment."""
+
+    def __init__(self, receipt):
+        super().__init__("Ledger posting succeeded; reload the loan and retry the same payment.")
+        self.receipt = receipt
+
+
 class OverheadPostingRecoveryRequired(RuntimeError):
     """The native allocation posted but its planning receipt needs a retry."""
 
@@ -284,6 +292,60 @@ class CompanyService:
             "reconciliation_impacts": tuple(impacts),
             "requires_reconciliation_review": bool(impacts),
         })
+
+    def post_loan_payment(self, path, loan_store, loan_id, payment_id, *, cash_account_id,
+                          loan_account_id, interest_account_id, fee_account_id=None,
+                          escrow_account_id=None, expected_generation, actor, approved=False,
+                          encryption_password=None, permissions=None):
+        """Post one applied loan payment and keep its native receipt with the saved loan.
+
+        The accounts must be native accounts of the right kind: cash is a bank
+        or cash account, the loan a liability, interest and fees expenses and
+        escrow an asset, so principal can never be expensed.
+        """
+        from .loans import LoanError, SQLiteLoanStore
+        if not isinstance(loan_store, SQLiteLoanStore):
+            raise ValueError("Ledger loan posting requires a saved loan.")
+        _post_authority(approved, actor, expected_generation)
+        loan = loan_store.load(loan_id)
+        snapshot, native = self.inspect(path, encryption_password=encryption_password,
+                                        permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if loan.company_id != company_id:
+            raise ValueError("Loan belongs to a different company.")
+        lines = loan.payment_journal_splits(
+            payment_id, cash_account_id=cash_account_id, loan_account_id=loan_account_id,
+            interest_account_id=interest_account_id, fee_account_id=fee_account_id,
+            escrow_account_id=escrow_account_id)
+        account_types = {account.account_id: account.account_type for account in native.book.accounts}
+        expected_kinds = {"cash": {"BANK", "CASH"}, "principal": {"LIABILITY", "CREDIT"},
+                          "interest": {"EXPENSE"}, "fee": {"EXPENSE"}, "escrow": {"ASSET"}}
+        for account_id, _value, memo in lines:
+            role = memo.rsplit(" ", 1)[-1]
+            if account_types.get(account_id) not in expected_kinds[role]:
+                raise ValueError(f"The loan {role} account must be a native "
+                                 f"{' or '.join(sorted(expected_kinds[role])).lower()} account.")
+        payment = next(item for item in loan.payments if item.payment_id == payment_id)
+        command = PostingCommand(
+            str(uuid5(NAMESPACE_URL, f"aera:loan-payment:{company_id}:{loan.loan_id}:{payment_id}")),
+            company_id, payment.payment_date.isoformat(), snapshot.metadata["currency"],
+            f"Loan payment: {loan.loan_id} / {payment_id}",
+            tuple(SplitInput(account_id, value, memo) for account_id, value, memo in lines))
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        try:
+            loan.record_ledger_receipt(payment_id, {
+                "command_id": receipt.command_id, "generation": receipt.generation,
+                "payload_hash": receipt.payload_hash,
+                "native_transaction_id": receipt.native_transaction_id,
+                "posted_on": command.posted_on,
+                "splits": [{"account_id": split.account_id, "value": split.value, "memo": split.memo}
+                           for split in command.splits]})
+            loan_store.save(loan)
+        except LoanError as error:
+            raise LoanPostingRecoveryRequired(receipt) from error
+        return receipt
 
     def post_schedule_entry(self, path, schedule, *, entry_id, entry_date, kind, amount,
                             source_id, schedule_account_id, counter_account_id,
