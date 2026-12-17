@@ -1,0 +1,49 @@
+# Known missing items for v1 (recorded 2026-12-17)
+
+These are deliberately left open. Each one blocks only the feature named; nothing here is assumed to be zero.
+
+## Payroll and tax values (no primary source read in full)
+- State withholding rates and wage bases for all 51 jurisdictions.
+- State unemployment rates and wage bases for all 51 jurisdictions.
+- Head of Household federal withholding table (Pub 15-T 2026).
+- California FUTA credit-reduction rate (California is the only 2026 credit-reduction state per the Form 940 instructions).
+- Social Security wage base 2026: $184,500 comes from the IRS Publication 15 full read; not yet confirmed against SSA (SSA returns HTTP 403).
+- No-income-tax states, confirmation needed from each state's own page:
+  - Texas: confirmed from the full Field Guide text (old publication; re-check).
+  - Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Washington, Wyoming: unconfirmed.
+- Until these are confirmed, pay runs for the unconfirmed states refuse.
+
+## Payroll features
+- Pay-run amounts post to the ledger: the journal is validated and marked pending native, not posted.
+- Check voucher carries net pay as one line only (the check system needs positive lines); the full breakdown is on the stub.
+
+## Accounting and native
+- Native posting of invoices, bills, payments and deposits: currently records in the company file only.
+- Invoice payments and deposits do not post to the ledger (no AR or clearing account in the native path).
+- The P&L sign convention has not been checked against the native engine.
+- The native gate passes on Linux only (GnuCash 5.17, pinned); Windows is unverified.
+- M01 acceptance is not formally reviewed.
+
+## UI (not yet built or merged)
+- Transaction register and journal entry.
+- Crash recovery for in-progress edits.
+- Banking review and reconciliation screens.
+- Reports screens with filters and export.
+- Customers, vendors, invoices, bills and payments screens.
+- Company open, new and switch dialogs (currently message-only).
+- Backup and restore; settings.
+- Chart of accounts create and edit (refused until an engine operation exists).
+
+## Data and safety
+- Crash recovery (M03) and autosave.
+- Encryption (M04): deferred by decision.
+- Migration and upgrade of company files.
+- Backup and restore tests.
+
+## Packaging and legal
+- Windows installer, signing and release build.
+- License decision for distribution.
+- Dependency license audit (GnuCash GPL, PySide6 LGPL, openpyxl, pypdf, reportlab).
+
+## Deferred to a future version (by decision)
+- OCR and table-based PDF import; AI features; benchmarks; Taxora export; online and mobile access; multi-user; tax forms (W-2, W-3, 940, 941, 944, 1096, 1099); governmental reporting.
