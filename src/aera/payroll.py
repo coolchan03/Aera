@@ -1096,6 +1096,16 @@ FORM_941X_2026_04 = MappingProxyType({
                                               "12": Decimal("0.0145")}),
 })
 _941X_COPY_LINES = ("7", "15")
+FORM_944X_2025_04 = MappingProxyType({
+    "form": "944-X", "revision": "Rev. April 2025",
+    "source_id": "irs-f944x-i944x-2025-04",
+    "rates": MappingProxyType({"8": Decimal("0.124"), "11": Decimal("0.124"), "12": Decimal("0.029"),
+                               "13": Decimal("0.009")}),
+    "employer_share_rates": MappingProxyType({"8": Decimal("0.062"), "11": Decimal("0.062"),
+                                              "12": Decimal("0.0145")}),
+})
+_944X_COPY_LINES = ("7", "14")
+_944X_SUPPORTED = ("6", "7", "8", "11", "12", "13", "14")
 _941X_SUPPORTED = ("6", "7", "8", "11", "12", "13", "15")
 
 
@@ -1122,24 +1132,77 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
         raise PayrollError("Correcting quarter must be 1, 2, 3 or 4.")
     if type(discovered_on) is not date or type(filed_on) is not date or filed_on < discovered_on:
         raise PayrollError("Discovery and filing dates are required, and filing can't come first.")
-    period_end = _quarter_end(correcting_year, correcting_quarter)
-    if discovered_on <= period_end:
+    if discovered_on <= _quarter_end(correcting_year, correcting_quarter):
         raise PayrollError("A quarter can be corrected only after it ends; fix errors in the "
                            "current quarter on Form 941 itself.")
+    # Underreported tax is due by the due date of the return for the quarter the error was found.
+    found_end = _quarter_end(discovered_on.year, (discovered_on.month - 1) // 3 + 1)
+    due_month = found_end.month % 12 + 1
+    due_year = found_end.year + (1 if found_end.month == 12 else 0)
+    due_date = date(due_year, due_month, calendar.monthrange(due_year, due_month)[1])
+    return _employment_tax_correction(
+        form=form, period={"correcting_year": correcting_year,
+                           "correcting_quarter": correcting_quarter},
+        correcting_year=correcting_year, discovered_on=discovered_on, filed_on=filed_on,
+        process=process, lines=lines, explanation=explanation, source_ids=source_ids,
+        certifications=certifications, employer_share_only=employer_share_only,
+        prior_year_administrative_error=prior_year_administrative_error,
+        supported=_941X_SUPPORTED, copy_lines=_941X_COPY_LINES, subtotal_line="23",
+        due_date=due_date, remaining_required_review=(
+            "Employer identity, EIN and return you're correcting", "Line 3 when also filing Forms W-2c",
+            "Part 2 certifications, with the employee statements they rely on",
+            "Lines 41 to 43 explanations", "Part 5 signature", "Payment or credit timing"))
+
+
+def prepare_form_944x(*, correcting_year, discovered_on, filed_on, process, lines, explanation,
+                      source_ids, certifications=(), employer_share_only=(),
+                      prior_year_administrative_error=False, form=FORM_944X_2025_04):
+    """Work out a Form 944-X correction (Rev. April 2025), never a filed return.
+
+    Columns work as on Form 941-X. Supported lines are 6 (wages), 7 (federal
+    income tax, copied), 8, 11, 12 and 13 (taxed at the printed rates) and
+    14 (tax adjustments, copied); line 22 is the subtotal and line 27 the total.
+    Underreported tax is due by January 31 after the year the error was found.
+    """
+    if type(correcting_year) is not int or correcting_year < 2021:
+        raise PayrollError("Form 944-X corrections are supported for 2021 and later years.")
+    if type(discovered_on) is not date or type(filed_on) is not date or filed_on < discovered_on:
+        raise PayrollError("Discovery and filing dates are required, and filing can't come first.")
+    if discovered_on <= date(correcting_year, 12, 31):
+        raise PayrollError("A year can be corrected only after it ends; fix errors in the "
+                           "current year on Form 944 itself.")
+    return _employment_tax_correction(
+        form=form, period={"correcting_year": correcting_year},
+        correcting_year=correcting_year, discovered_on=discovered_on, filed_on=filed_on,
+        process=process, lines=lines, explanation=explanation, source_ids=source_ids,
+        certifications=certifications, employer_share_only=employer_share_only,
+        prior_year_administrative_error=prior_year_administrative_error,
+        supported=_944X_SUPPORTED, copy_lines=_944X_COPY_LINES, subtotal_line="22",
+        due_date=date(discovered_on.year + 1, 1, 31), remaining_required_review=(
+            "Employer identity, EIN and year you're correcting", "Line 3 when also filing Forms W-2c",
+            "Part 2 certifications, with the employee statements they rely on",
+            "Lines 41 to 43 explanations", "Part 5 signature", "Payment or credit timing"))
+
+
+def _employment_tax_correction(*, form, period, correcting_year, discovered_on, filed_on, process,
+                               lines, explanation, source_ids, certifications, employer_share_only,
+                               prior_year_administrative_error, supported, copy_lines,
+                               subtotal_line, due_date, remaining_required_review):
+    name = form["form"]
     if process not in ("adjusted", "claim"):
         raise PayrollError("Choose the adjusted-return process (line 1) or the claim process (line 2).")
     if not isinstance(lines, Mapping) or not lines:
         raise PayrollError("At least one line correction is required.")
-    unsupported = sorted(set(lines) - set(_941X_SUPPORTED))
+    unsupported = sorted(set(lines) - set(supported))
     if unsupported:
-        raise PayrollError(f"Form 941-X line(s) {', '.join(unsupported)} aren't supported by Aera yet.")
+        raise PayrollError(f"Form {name} line(s) {', '.join(unsupported)} aren't supported by Aera yet.")
     if not isinstance(explanation, str) or not explanation.strip():
         raise PayrollError("Line 43 needs an explanation of each correction.")
     sources = tuple(sorted({value.strip() for value in source_ids})) if isinstance(
         source_ids, (tuple, list)) and source_ids and all(
         isinstance(value, str) and value.strip() for value in source_ids) else None
     if sources is None:
-        raise PayrollError("Form 941-X corrections require nonempty source IDs.")
+        raise PayrollError(f"Form {name} corrections require nonempty source IDs.")
     allowed_certifications = {"adjusted": {"4a", "4b", "4c"}, "claim": {"5a", "5b", "5c", "5d"}}[process]
     checked = set(certifications) if isinstance(certifications, (tuple, list, set, frozenset)) else None
     if checked is None or not checked <= allowed_certifications:
@@ -1155,13 +1218,13 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
         raise PayrollError("Say whether a prior-year withholding error is administrative.")
 
     rows, column4 = {}, {}
-    for key in _941X_SUPPORTED:
+    for key in supported:
         if key not in lines:
             continue
         values = lines[key]
         if not isinstance(values, Mapping) or set(values) != {"corrected", "original"}:
             raise PayrollError(f"Line {key} needs exactly the corrected and original amounts.")
-        def reader(value, label, signed=(key == "15")):
+        def reader(value, label, signed=(key in copy_lines and key != "7")):
             if signed:
                 return _signed_money(value, label)
             amount = _money(value, label)
@@ -1179,7 +1242,7 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
                                "administrative error, where the amount reported isn't what was withheld.")
         if key in employer_only and difference >= 0:
             raise PayrollError(f"Line {key}: the employer-share-only rate applies only to a decrease.")
-        if key in _941X_COPY_LINES:
+        if key in copy_lines:
             tax = difference
         elif key in form["rates"]:
             rate = form["employer_share_rates"][key] if key in employer_only else form["rates"][key]
@@ -1204,13 +1267,7 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
                            "amounts on an adjusted return (line 1).")
     if decreases and not checked:
         raise PayrollError("Overreported tax needs the matching certification on line 4 or line 5.")
-    # Underreported tax is due by the due date of the return for the quarter the error was found.
-    found_quarter = (discovered_on.month - 1) // 3 + 1
-    found_end = _quarter_end(discovered_on.year, found_quarter)
-    due_month = found_end.month % 12 + 1
-    due_year = found_end.year + (1 if found_end.month == 12 else 0)
-    due_date = date(due_year, due_month, calendar.monthrange(due_year, due_month)[1])
-    # Overreported tax: a Form 941 filed on time is treated as filed April 15 of the next
+    # Overreported tax: a return filed on time is treated as filed April 15 of the next
     # year, and the period of limitations runs 3 years from then.
     limitation_date = date(correcting_year + 4, 4, 15)
     if decreases and filed_on > limitation_date:
@@ -1221,20 +1278,18 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
                            "use the claim process (line 2), not the adjusted return.")
     payload = {
         "form": form["form"], "revision": form["revision"], "source_id": form["source_id"],
-        "correcting_year": correcting_year, "correcting_quarter": correcting_quarter,
+        **period,
         "discovered_on": discovered_on.isoformat(), "filed_on": filed_on.isoformat(),
         "process_line": "1" if process == "adjusted" else "2",
         "certifications": tuple(sorted(checked)), "employer_share_only": tuple(sorted(employer_only)),
-        "lines": MappingProxyType(rows), "23": _format_money(line23), "27": _format_money(line27),
+        "lines": MappingProxyType(rows), subtotal_line: _format_money(line23),
+        "27": _format_money(line27),
         "amount_owed": _format_money(max(line27, Decimal("0"))),
         "credit_or_refund": _format_money(max(-line27, Decimal("0"))),
         "underreported_due_date": due_date.isoformat() if increases else None,
         "limitation_date": limitation_date.isoformat(),
         "explanation": explanation.strip(), "source_ids": sources, "complete_form": False,
-        "remaining_required_review": (
-            "Employer identity, EIN and return you're correcting", "Line 3 when also filing Forms W-2c",
-            "Part 2 certifications, with the employee statements they rely on",
-            "Lines 41 to 43 explanations", "Part 5 signature", "Payment or credit timing"),
+        "remaining_required_review": tuple(remaining_required_review),
     }
     canonical = json.dumps({**payload, "lines": {key: dict(value) for key, value in rows.items()}},
                            sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -1358,6 +1413,220 @@ def prepare_form_940_2026(annual_summary, *, employee_wages, line9_adjustment,
     payload["adjustment_source_ids"] = MappingProxyType(adjustment_sources)
     return MappingProxyType(payload)
 
+
+
+def _verify_form_sha(form, label):
+    """A prepared form's hash must still match its contents."""
+    if not isinstance(form, Mapping) or not isinstance(form.get("sha256"), str):
+        raise PayrollError(f"{label} must be a prepared form.")
+    def plain(value):
+        if isinstance(value, Mapping):
+            return {key: plain(item) for key, item in value.items()}
+        if isinstance(value, (tuple, list)):
+            return [plain(item) for item in value]
+        return value
+    body = {key: plain(value) for key, value in form.items() if key != "sha256"}
+    try:
+        canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    except (TypeError, ValueError) as error:
+        raise PayrollError(f"{label} must be a prepared form.") from error
+    if hashlib.sha256(canonical.encode("utf-8")).hexdigest() != form["sha256"]:
+        raise PayrollError(f"{label} was changed after it was prepared.")
+
+
+def prepare_amended_form_940_2026(original, annual_summary, *, explanation, explanation_source_ids,
+                                  **corrected_inputs):
+    """Work out an amended 2026 Form 940, never a filed return.
+
+    The IRS instructions say to check box a, fill in every amount that should
+    have been on the original return and attach an explanation. Aera prepares
+    the whole corrected return from the corrected inputs, then lists each line
+    that differs from the original. Line 13 is the total deposited for the
+    year, so line 14 or 15a is measured against everything already paid.
+    """
+    _verify_form_sha(original, "The original Form 940")
+    if original.get("form") != "940" or original.get("tax_year") != 2026 or original.get("amended"):
+        raise PayrollError("Amend the original 2026 Form 940 draft.")
+    if not isinstance(explanation, str) or not explanation.strip():
+        raise PayrollError("An amended Form 940 needs an explanation of why it is amended.")
+    if not isinstance(explanation_source_ids, (tuple, list)) or not explanation_source_ids or any(
+            not isinstance(item, str) or not item.strip() for item in explanation_source_ids):
+        raise PayrollError("The explanation for an amended Form 940 needs source IDs.")
+    corrected = prepare_form_940_2026(annual_summary, **corrected_inputs)
+    changes = {}
+    for line, value in corrected["lines"].items():
+        before = Decimal(original["lines"][line])
+        after = Decimal(value)
+        if before != after:
+            changes[line] = MappingProxyType({"original": _format_money(before),
+                                              "corrected": _format_money(after),
+                                              "difference": _format_money(after - before)})
+    if corrected["quarterly_liabilities"] != original["quarterly_liabilities"]:
+        changes["part_5"] = MappingProxyType({
+            "original": original["quarterly_liabilities"],
+            "corrected": corrected["quarterly_liabilities"]})
+    if not changes:
+        raise PayrollError("The corrected return matches the original; there is nothing to amend.")
+    sources = set(corrected["source_ids"]) | {item.strip() for item in explanation_source_ids}
+    payload = {key: corrected[key] for key in ("form", "revision", "tax_year", "quarterly_liabilities",
+                                               "quarterly_liability_reconciled")}
+    payload.update({
+        "amended": True, "type_of_return_boxes": ("a",), "amends_sha256": original["sha256"],
+        "lines": dict(corrected["lines"]), "adjustment_source_ids": dict(corrected["adjustment_source_ids"]),
+        "changes": {key: dict(value) for key, value in changes.items()},
+        "explanation": explanation.strip(), "source_ids": tuple(sorted(sources)),
+        "complete_form": False,
+        "remaining_required_review": tuple(corrected["remaining_required_review"]) + (
+            "Attached explanation of the amendment", "Schedule R for an aggregate return",
+            "File at the without-a-payment address unless filing electronically")})
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    payload["lines"] = MappingProxyType(payload["lines"])
+    payload["adjustment_source_ids"] = MappingProxyType(payload["adjustment_source_ids"])
+    payload["changes"] = MappingProxyType(changes)
+    return MappingProxyType(payload)
+
+
+FORMS_W2_W3_2026 = MappingProxyType({
+    "form": "W-2/W-3", "revision": "2026", "source_id": "irs-iw2w3-2026",
+    "social_security_wage_base": Decimal("184500.00"), "social_security_rate": Decimal("0.062"),
+    "medicare_rate": Decimal("0.0145"), "additional_medicare_rate": Decimal("0.009"),
+    "additional_medicare_threshold": Decimal("200000.00"),
+})
+_W2_BOXES = ("1", "2", "3", "4", "5", "6", "7")
+
+
+def prepare_forms_w2_w3_2026(employees, *, kind_of_payer, employer_returns=(),
+                             rules=FORMS_W2_W3_2026):
+    """Work out 2026 Forms W-2 and the Form W-3 totals, never filed forms.
+
+    Each employee gives boxes 1 to 7 as the payroll records show them, with
+    sources. The IRS limits in the 2026 W-2/W-3 instructions are enforced:
+    boxes 3 and 7 together stay within the $184,500 wage base, box 4 within
+    $11,439, box 5 is at least boxes 3 and 7, and boxes 4 and 6 are zero when
+    their wages are. Withholding that differs by more than a cent from the
+    rates is flagged for review, because per-pay rounding can differ.
+
+    With the year's Forms 941 (all four quarters) or its Form 944, the W-3 is
+    reconciled as the instructions ask: boxes 2, 3, 5 and 7 against the return
+    totals, and the return's social security and Medicare tax against about
+    twice boxes 4 and 6 (Additional Medicare Tax is the employee's alone).
+    """
+    if kind_of_payer not in ("941", "944"):
+        raise PayrollError("Kind of payer must be 941 or 944 for these forms.")
+    if not isinstance(employees, Mapping) or not employees:
+        raise PayrollError("At least one employee's Form W-2 amounts are required.")
+    base = rules["social_security_wage_base"]
+    max_ss_tax = (base * rules["social_security_rate"]).quantize(Decimal("0.01"))
+    forms, warnings = {}, []
+    totals = {box: Decimal("0") for box in _W2_BOXES}
+    for employee_id in sorted(employees, key=lambda value: str(value)):
+        record = employees[employee_id]
+        if not isinstance(employee_id, str) or not employee_id.strip() or not isinstance(record, Mapping) \
+                or set(record) != set(_W2_BOXES) | {"source_ids"}:
+            raise PayrollError("Each Form W-2 needs boxes 1 to 7 and source IDs.")
+        values = {}
+        for box in _W2_BOXES:
+            amount = _money(record[box], f"Form W-2 box {box}")
+            if amount.quantize(Decimal("0.01")) != amount:
+                raise PayrollError(f"Form W-2 box {box} must use cent precision.")
+            values[box] = amount
+        sources = record["source_ids"]
+        if not isinstance(sources, (tuple, list)) or not sources or any(
+                not isinstance(item, str) or not item.strip() for item in sources):
+            raise PayrollError("Each Form W-2 needs source IDs.")
+        name = employee_id.strip()
+        if name in forms:
+            raise PayrollError("Employee IDs collide after normalization.")
+        ss_wages = values["3"] + values["7"]
+        if ss_wages > base:
+            raise PayrollError(f"{name}: boxes 3 and 7 together can't exceed the "
+                               f"{_format_money(base)} social security wage base.")
+        if values["4"] > max_ss_tax:
+            raise PayrollError(f"{name}: box 4 can't exceed {_format_money(max_ss_tax)}.")
+        if values["4"] and not ss_wages:
+            raise PayrollError(f"{name}: box 4 must be zero when boxes 3 and 7 are both zero.")
+        if values["6"] and not values["5"]:
+            raise PayrollError(f"{name}: box 6 must be zero when box 5 is zero.")
+        if values["5"] < ss_wages:
+            raise PayrollError(f"{name}: box 5 can't be less than boxes 3 and 7 together.")
+        expected_4 = (ss_wages * rules["social_security_rate"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        additional = max(Decimal("0"), values["5"] - rules["additional_medicare_threshold"])
+        expected_6 = (values["5"] * rules["medicare_rate"] + additional *
+                      rules["additional_medicare_rate"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if abs(values["4"] - expected_4) > Decimal("0.01"):
+            warnings.append(f"{name}: box 4 is {_format_money(values['4'])}; 6.2% of boxes 3 and 7 "
+                            f"is {_format_money(expected_4)}.")
+        if abs(values["6"] - expected_6) > Decimal("0.01"):
+            warnings.append(f"{name}: box 6 is {_format_money(values['6'])}; the Medicare rates "
+                            f"give {_format_money(expected_6)}.")
+        for box in _W2_BOXES:
+            totals[box] += values[box]
+        forms[name] = {**{box: _format_money(values[box]) for box in _W2_BOXES},
+                       "additional_medicare_wages": _format_money(additional),
+                       "source_ids": tuple(sorted({item.strip() for item in sources}))}
+    w3 = {"c": len(forms), "b_kind_of_payer": kind_of_payer,
+          **{box: _format_money(totals[box]) for box in _W2_BOXES}}
+    reconciliation = None
+    if employer_returns:
+        reconciliation = _reconcile_w3(totals, employer_returns, kind_of_payer)
+    payload = {"form": rules["form"], "revision": rules["revision"], "tax_year": 2026,
+               "source_id": rules["source_id"], "forms_w2": forms, "form_w3": w3,
+               "warnings": tuple(warnings), "reconciliation": reconciliation,
+               "source_ids": tuple(sorted({item for form in forms.values() for item in form["source_ids"]})),
+               "complete_form": False,
+               "remaining_required_review": (
+                   "Employer and employee names, addresses, EIN and SSNs", "Box 12 codes and box 13 checkboxes",
+                   "State and local boxes 15 to 20", "Explain any return reconciliation differences",
+                   "File with the SSA by the due date and give employees their copies")}
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    payload["forms_w2"] = MappingProxyType({key: MappingProxyType(value) for key, value in forms.items()})
+    payload["form_w3"] = MappingProxyType(w3)
+    if reconciliation is not None:
+        payload["reconciliation"] = MappingProxyType({
+            key: MappingProxyType(value) if isinstance(value, dict) else value
+            for key, value in reconciliation.items()})
+    return MappingProxyType(payload)
+
+
+def _reconcile_w3(totals, employer_returns, kind_of_payer):
+    if not isinstance(employer_returns, (tuple, list)):
+        raise PayrollError("Employer returns must be a list of prepared Forms 941 or 944.")
+    for item in employer_returns:
+        _verify_form_sha(item, "An employer return")
+        if item.get("tax_year") != 2026 or item.get("amended"):
+            raise PayrollError("Reconcile with the original 2026 employer returns.")
+    keys = {"941": ("3", "5a_wages", "5b_tips", "5c_wages", ("5a_tax", "5b_tax"), "5c_tax", "5d_tax"),
+            "944": ("2", "4a_wages", "4b_tips", "4c_wages", ("4a_tax", "4b_tax"), "4c_tax", "4d_tax")}
+    if kind_of_payer == "941":
+        quarters = sorted(item.get("quarter") for item in employer_returns
+                          if item.get("form") == "941")
+        if quarters != [1, 2, 3, 4] or len(employer_returns) != 4:
+            raise PayrollError("Reconcile with all four 2026 quarterly Forms 941, once each.")
+    elif len(employer_returns) != 1 or employer_returns[0].get("form") != "944":
+        raise PayrollError("Reconcile with the one 2026 Form 944.")
+    fit, ss_wages, ss_tips, medicare_wages, ss_tax_lines, medicare_tax, additional_tax = keys[kind_of_payer]
+
+    def total(line):
+        return sum((Decimal(item["lines"][line]) for item in employer_returns), Decimal("0"))
+    returns = {"2": total(fit), "3": total(ss_wages), "5": total(medicare_wages), "7": total(ss_tips),
+               "social_security_tax": sum((total(line) for line in ss_tax_lines), Decimal("0")),
+               "medicare_tax": total(medicare_tax), "additional_medicare_tax": total(additional_tax)}
+    differences = {box: returns[box] - totals[box] for box in ("2", "3", "5", "7")}
+    # The return carries both halves of social security and Medicare tax; the W-2s carry the
+    # employee half, plus all of any Additional Medicare Tax.
+    differences["social_security_tax"] = returns["social_security_tax"] - 2 * totals["4"]
+    differences["medicare_tax"] = (returns["medicare_tax"] + returns["additional_medicare_tax"]) - (
+        2 * totals["6"] - returns["additional_medicare_tax"])
+    exact = all(not differences[box] for box in ("2", "3", "5", "7"))
+    # Per-pay rounding can leave the tax a few cents off; more than a dollar needs a reason.
+    taxes_close = all(abs(differences[key]) <= Decimal("1.00")
+                      for key in ("social_security_tax", "medicare_tax"))
+    return {"returns": {key: _format_money(value) for key, value in returns.items()},
+            "differences": {key: _format_money(value) for key, value in differences.items()},
+            "reconciled": exact and taxes_close,
+            "return_sha256": tuple(item["sha256"] for item in employer_returns)}
 
 def _line_items(values, label):
     normalized = {}

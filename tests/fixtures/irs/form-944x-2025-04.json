@@ -1,0 +1,24 @@
+{
+  "source": "Internal Revenue Service, Form 944-X (Rev. April 2025) and Instructions for Form 944-X (Rev. February 2026)",
+  "url": "https://www.irs.gov/pub/irs-pdf/i944x.pdf",
+  "form_url": "https://www.irs.gov/pub/irs-pdf/f944x.pdf",
+  "revision": "Rev. April 2025",
+  "instructions_revision": "Rev. February 2026",
+  "retrieved_on": "2026-12-17",
+  "multipliers": {
+    "line_8": "0.124", "line_8_employer_share": "0.062",
+    "line_11": "0.124", "line_11_employer_share": "0.062",
+    "line_12": "0.029", "line_12_employer_share": "0.0145",
+    "line_13": "0.009"
+  },
+  "examples": {
+    "line_6_wages_decreased": {"year": 2025, "column_1": "700.00", "column_2": "900.00", "column_3": "-200.00"},
+    "line_7_prior_year_administrative": {"year": 2025, "discovered_on": "2026-03-13", "column_1": "900.00", "column_2": "600.00", "column_3": "300.00", "column_4": "300.00"},
+    "line_8_social_security_decreased": {"year": 2025, "column_1": "700.00", "column_2": "900.00", "column_3": "-200.00", "column_4": "-24.80"},
+    "line_12_medicare_decreased": {"year": 2025, "column_1": "700.00", "column_2": "900.00", "column_3": "-200.00", "column_4": "-5.80"},
+    "period_of_limitations": {"year": 2023, "discovered_on": "2027-01-22", "file_by": "2027-04-15", "process": "claim", "overreported_wages": "350.00"}
+  },
+  "underreported_due": "January 31 of the year after the error is discovered",
+  "subtotal_line": "22",
+  "total_line": "27"
+}

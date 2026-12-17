@@ -1,0 +1,18 @@
+{
+  "source": "Internal Revenue Service, General Instructions for Forms W-2 and W-3 (2026)",
+  "url": "https://www.irs.gov/pub/irs-pdf/iw2w3.pdf",
+  "retrieved_on": "2026-12-17",
+  "values": {
+    "social_security_wage_base": "184500.00",
+    "maximum_box_4": "11439.00",
+    "social_security_rate": "0.062",
+    "medicare_rate": "0.0145",
+    "additional_medicare_rate": "0.009",
+    "additional_medicare_threshold": "200000.00"
+  },
+  "deceased_employee_example": {
+    "box_1": "10000.00", "box_2": "1500.00", "box_3": "13000.00", "box_4": "806.00",
+    "box_5": "13000.00", "box_6": "188.50"
+  },
+  "reconciliation": "Boxes 2, 3, 5 and 7 against the year's Forms 941 or 944; boxes 4 and 6 about half the return's social security and Medicare tax"
+}
