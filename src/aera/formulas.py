@@ -8,6 +8,10 @@ class FormulaError(ValueError):
     pass
 
 
+class FormulaDivisionError(FormulaError):
+    """Division by zero for the supplied values; the formula itself may still be well formed."""
+
+
 def evaluate(formula, rows):
     try:
         tree = ast.parse(formula, mode="eval")
@@ -44,7 +48,7 @@ def evaluate(formula, rows):
                     return left * right
                 return left / right
             except (DivisionByZero, InvalidOperation, ZeroDivisionError):
-                raise FormulaError("division by zero or invalid operation") from None
+                raise FormulaDivisionError("division by zero or invalid operation") from None
         raise FormulaError(f"unsupported construct: {type(node).__name__}")
 
     return walk(tree)
