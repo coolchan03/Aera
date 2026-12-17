@@ -107,6 +107,7 @@ class LoanSchedule:
         self.interest_method = interest_method
         self.start_date = start_date
         self._ledger_receipts = {}
+        self._ledger_reversals = {}
         if type(periods_per_year) is not int or periods_per_year <= 0:
             raise LoanError("Periods per year must be positive.")
         self.loan_id = loan_id.strip()
@@ -195,7 +196,8 @@ class LoanSchedule:
         source = source_id.strip()
         if source in self._source_ids:
             raise LoanError("A rate already uses this source ID.")
-        if self._payments and effective_on <= self._payments[-1].payment_date:
+        live = self._live_payments()
+        if live and effective_on <= live[-1].payment_date:
             raise LoanError("A rate cannot be effective on or before an applied payment.")
         record = {"effective_on": effective_on, "annual_rate_percent": _format(rate),
                   "source_id": source}
@@ -390,7 +392,7 @@ class LoanSchedule:
             raise LoanError("Payment was not found.")
         if any(record["payment_id"] == payment_key for record in self._reversals):
             raise LoanError("Payment was already reversed.")
-        if payment_key in self._ledger_receipts:
+        if payment_key in self._ledger_receipts and payment_key not in self._ledger_reversals:
             raise LoanError("This payment is posted to the ledger; reverse the journal first.")
         if reversal_key in self._reversal_ids or source_key in self._source_ids:
             raise LoanError("Reversal identity was already recorded.")
@@ -455,6 +457,8 @@ class LoanSchedule:
             remaining = (term_periods if term_periods is not None else 0)
             if payment_amount is None:
                 payment = level_payment(_format(self._principal), _format(rate), self._periods, term_periods)
+                if self.interest_method == "simple_daily":
+                    payment = self._solve_daily_payment(payment, first_payment_on, term_periods)
             else:
                 payment = _format(_decimal(payment_amount, "Scheduled payment"))
             projection = [dict(row) for row in self.projected_schedule(
@@ -464,6 +468,9 @@ class LoanSchedule:
                     # The last scheduled payment absorbs the cents left by rounding.
                     last = projection[-1]
                     left = Decimal(last["remaining_principal"])
+                    if left > Decimal("0.01") * term_periods:
+                        raise LoanError("The level payment leaves more than rounding on the last "
+                                        "payment; review the terms before recording them.")
                     last["principal"] = _format(Decimal(last["principal"]) + left)
                     last["payment"] = _format(Decimal(last["payment"]) + left)
                     last["remaining_principal"] = _format(Decimal("0.00"))
@@ -489,6 +496,28 @@ class LoanSchedule:
                              "payment_amount": None if payment_amount is None else payment,
                              "term_periods": term_periods})
         return _freeze(dict(revision))
+
+    def _repays(self, payment, first_payment_on, term_periods):
+        try:
+            rows = self.projected_schedule(_format(payment), first_payment_on, term_periods)
+        except LoanError:
+            return False
+        return Decimal(rows[-1]["remaining_principal"]) == 0
+
+    def _solve_daily_payment(self, estimate, first_payment_on, term_periods):
+        """The smallest payment, to the cent, that repays a daily-interest loan in the term."""
+        low, high = Decimal("0.01"), Decimal(estimate)
+        while not self._repays(high, first_payment_on, term_periods):
+            low, high = high, high * 2
+        while high - low > Decimal("0.01"):
+            middle = ((low + high) / 2).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if middle in (low, high):
+                break
+            if self._repays(middle, first_payment_on, term_periods):
+                high = middle
+            else:
+                low = middle
+        return _format(high)
 
     def reconcile_lender_statement(self, lines):
         """Compare a lender statement's payment splits with the payments applied here.
@@ -602,6 +631,34 @@ class LoanSchedule:
         self._events.append({"event": "ledger_receipt", "payment_id": payment_id, "receipt": record})
         return MappingProxyType(dict(record))
 
+    @property
+    def ledger_reversals(self):
+        return MappingProxyType({key: MappingProxyType(dict(value))
+                                 for key, value in self._ledger_reversals.items()})
+
+    def record_ledger_reversal(self, payment_id, receipt):
+        """Keep the receipt of the journal that reverses a posted payment."""
+        if payment_id not in self._ledger_receipts:
+            raise LoanError("Only a payment posted to the ledger has a journal to reverse.")
+        required = {"command_id", "generation", "payload_hash", "native_transaction_id",
+                    "posted_on", "splits"}
+        if not isinstance(receipt, dict) or set(receipt) != required:
+            raise LoanError("A loan ledger reversal receipt has an unsupported shape.")
+        record = json.loads(json.dumps(receipt, sort_keys=True))
+        original = {(split["account_id"], Decimal(split["value"]))
+                    for split in self._ledger_receipts[payment_id]["splits"]}
+        reversed_lines = {(split["account_id"], -Decimal(split["value"])) for split in record["splits"]}
+        if original != reversed_lines:
+            raise LoanError("The reversal must be the exact inverse of the posted payment.")
+        prior = self._ledger_reversals.get(payment_id)
+        if prior is not None:
+            if prior != record:
+                raise LoanError("This loan payment already has a different ledger reversal.")
+            return MappingProxyType(dict(prior))
+        self._ledger_reversals[payment_id] = record
+        self._events.append({"event": "ledger_reversal", "payment_id": payment_id, "receipt": record})
+        return MappingProxyType(dict(record))
+
     def to_payload(self):
         """The loan's opening terms and every change in the order it happened."""
         return {"schema_version": 1, "loan_id": self.loan_id,
@@ -631,7 +688,8 @@ class LoanSchedule:
                 handler = {"rate": loan.set_rate, "payment": loan.apply_payment,
                            "manual_payment": loan.apply_allocated_payment,
                            "reversal": loan.reverse_payment, "revision": loan.revise_terms,
-                           "ledger_receipt": loan.record_ledger_receipt}[event["event"]]
+                           "ledger_receipt": loan.record_ledger_receipt,
+                           "ledger_reversal": loan.record_ledger_reversal}[event["event"]]
                 handler(**args)
         except LoanError:
             raise

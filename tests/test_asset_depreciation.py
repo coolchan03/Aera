@@ -48,6 +48,20 @@ class BookDepreciationTests(unittest.TestCase):
         # March to December is 10 months of 500.00 plus July to December, 6 x 50.00.
         self.assertEqual(schedule[-1]["accumulated"], "5300.00")
 
+    def test_book_entries_close_on_a_month_end_after_a_policy(self):
+        register = register_with_truck()
+        with self.assertRaisesRegex(ValidationError, "month end"):
+            register.record_book_depreciation(TRUCK, entry_id="dep-mid", period_end=date(2026, 6, 15),
+                                              source_record_ids=("close",))
+        bare = AssetRegister()
+        bare.add_asset(asset_id=LAND, acquisition_date=date(2026, 1, 5),
+                       placed_in_service_date=date(2026, 1, 5), depreciable=True,
+                       classification_reason=None, cost="900.00", business_use_percent="100",
+                       source_record_ids=("printer",))
+        with self.assertRaisesRegex(ValidationError, "policy"):
+            bare.record_book_depreciation(LAND, entry_id="dep-1", period_end=date(2026, 1, 31),
+                                          source_record_ids=("close",))
+
     def test_rounding_never_drifts(self):
         register = AssetRegister()
         register.add_asset(asset_id=TRUCK, acquisition_date=date(2026, 1, 1),
@@ -168,6 +182,11 @@ class TaxDepreciationTests(unittest.TestCase):
                                   source_record_ids=("mileage-log-2027",))
         with self.assertRaisesRegex(ValidationError, "recapture"):
             register.tax_depreciation_schedule(TRUCK, "US-federal")
+        # The yearly report keeps going and lists the truck for review instead of failing.
+        held = register.annual_tax_depreciation(2026, "US-federal")
+        self.assertEqual((held["total"], held["assets"]), ("0", ()))
+        self.assertEqual(held["needs_review"][0]["asset_id"], TRUCK)
+        self.assertIn("recapture", held["needs_review"][0]["reason"])
 
     def test_disposal_takes_half_a_year(self):
         register = AssetRegister()
@@ -209,6 +228,17 @@ class AssetStoreAndPostingTests(unittest.TestCase):
                 connection.execute("UPDATE asset_register SET digest='0'")
             with self.assertRaisesRegex(ValidationError, "integrity"):
                 SQLiteAssetStore(path).load("fleet")
+            # A payload whose digest matches but which isn't valid is still a clean error.
+            import hashlib
+            broken = "not json"
+            with closing(sqlite3.connect(path)) as connection, connection:
+                connection.execute("UPDATE asset_register SET payload=?, digest=?",
+                                   (broken, hashlib.sha256(broken.encode()).hexdigest()))
+            with self.assertRaisesRegex(ValidationError, "could not be read"):
+                SQLiteAssetStore(path).load("fleet")
+            nested = Path(folder) / "new" / "folder" / "assets.sqlite"
+            SQLiteAssetStore(nested).save(register_with_truck("co"))
+            self.assertTrue(nested.exists())
 
     def test_depreciation_posts_expense_against_accumulated_depreciation(self):
         from aera.company import CompanyService

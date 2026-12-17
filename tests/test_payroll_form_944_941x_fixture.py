@@ -119,10 +119,18 @@ class Form941XFixtureTests(unittest.TestCase):
         with self.assertRaisesRegex(PayrollError, "certification boxes"):
             correction(certifications=("5a",))
         # Wages paid in 2022: the period of limitations closed April 15, 2026.
-        closed = dict(correcting_year=2022, discovered_on=date(2026, 4, 1))
-        correction(**closed, filed_on=date(2026, 4, 15))
+        closed = dict(correcting_year=2022, discovered_on=date(2026, 1, 2))
+        claim = dict(process="claim", certifications=("5a",))
+        correction(**closed, **claim, filed_on=date(2026, 4, 15))
         with self.assertRaisesRegex(PayrollError, "2026-04-15"):
-            correction(**closed, filed_on=date(2026, 4, 16))
+            correction(**closed, **claim, filed_on=date(2026, 4, 16))
+        # In the last 90 days (from 2026-01-16) overreported tax must use the claim process.
+        # 2026-04-15 minus 90 days is 2026-01-15, the last day the adjusted process is allowed.
+        correction(**closed, filed_on=date(2026, 1, 15))
+        with self.assertRaisesRegex(PayrollError, "last 90 days"):
+            correction(**closed, filed_on=date(2026, 1, 16))
+        with self.assertRaisesRegex(PayrollError, "cent precision"):
+            correction(lines={"6": {"corrected": "9000.005", "original": "7000.00"}})
         with self.assertRaisesRegex(PayrollError, "aren't supported"):
             correction(lines={"9": {"corrected": "1.00", "original": "0.00"}})
         with self.assertRaisesRegex(PayrollError, "after it ends"):

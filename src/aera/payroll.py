@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from collections import Counter
 from copy import deepcopy
 import calendar
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import json
@@ -1161,8 +1161,13 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
         values = lines[key]
         if not isinstance(values, Mapping) or set(values) != {"corrected", "original"}:
             raise PayrollError(f"Line {key} needs exactly the corrected and original amounts.")
-        reader = _signed_money if key == "15" else lambda value, label: _money(value, label).quantize(
-            Decimal("0.01"))
+        def reader(value, label, signed=(key == "15")):
+            if signed:
+                return _signed_money(value, label)
+            amount = _money(value, label)
+            if amount.quantize(Decimal("0.01")) != amount:
+                raise PayrollError(f"{label} must use cent precision.")
+            return amount
         corrected = reader(values["corrected"], f"Line {key} column 1")
         original = reader(values["original"], f"Line {key} column 2")
         difference = corrected - original
@@ -1211,6 +1216,9 @@ def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, fil
     if decreases and filed_on > limitation_date:
         raise PayrollError(f"The period of limitations for {correcting_year} closed on "
                            f"{limitation_date.isoformat()}, so overreported tax can't be corrected.")
+    if decreases and process == "adjusted" and filed_on > limitation_date - timedelta(days=90):
+        raise PayrollError("Overreported tax in the last 90 days of the period of limitations must "
+                           "use the claim process (line 2), not the adjusted return.")
     payload = {
         "form": form["form"], "revision": form["revision"], "source_id": form["source_id"],
         "correcting_year": correcting_year, "correcting_quarter": correcting_quarter,
@@ -3044,7 +3052,8 @@ class PayrollCalculator:
                     set(federal_income_tax) != {"label", "w4", "pay_frequency", "taxable_wages"}):
                 raise PayrollError("Federal income tax needs a label, Form W-4, pay frequency and taxable wages.")
             label = federal_income_tax["label"]
-            if not isinstance(label, str) or not label.strip() or label.strip() in deductions:
+            if (not isinstance(label, str) or not label.strip() or label.strip() in deductions
+                    or label.strip() in liabilities):
                 raise PayrollError("Federal income tax needs its own unique deduction label.")
             taxable = _money(federal_income_tax["taxable_wages"], "Federal taxable wages")
             if taxable > _money(gross, "Gross pay"):

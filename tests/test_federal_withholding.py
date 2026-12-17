@@ -130,6 +130,16 @@ class FederalWithholdingTests(unittest.TestCase):
                 tax_rules=PayrollTaxRuleBook(), federal_income_tax={
                     "label": "fit", "w4": FormW4(2024, "single_or_separate"),
                     "pay_frequency": "biweekly", "taxable_wages": "2000.00"})
+        # The withholding label can't reuse an employer liability's label either.
+        rules = PayrollTaxRuleBook()
+        rules.register(kind="futa", jurisdiction="US", version="2026", rate_percent="0.6",
+                       effective_on=date(2026, 1, 1), source_id="irs-futa-2026")
+        with self.assertRaisesRegex(PayrollError, "own unique deduction label"):
+            calculator.calculate_with_tax_rules(
+                employee_id="emp-1", pay_date=date(2026, 6, 5), gross="2100.00", rule_id="rules-2026",
+                tax_rules=rules, employer=(("fit", "futa", "US"),), federal_income_tax={
+                    "label": "fit", "w4": FormW4(2024, "single_or_separate"),
+                    "pay_frequency": "biweekly", "taxable_wages": "2000.00"})
         with self.assertRaisesRegex(PayrollError, "No sourced withholding tables"):
             calculator.calculate_with_tax_rules(
                 employee_id="emp-1", pay_date=date(2027, 1, 8), gross="2000.00", rule_id="rules-2026",

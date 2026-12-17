@@ -351,7 +351,68 @@ class CompanyService:
                 "splits": [{"account_id": split.account_id, "value": split.value, "memo": split.memo}
                            for split in command.splits]})
             loan_store.save(loan)
-        except LoanError as error:
+        except Exception as error:
+            raise LoanPostingRecoveryRequired(receipt) from error
+        return receipt
+
+    def reverse_loan_payment(self, path, loan_store, loan_id, payment_id, *, reversed_on,
+                             reversal_id, source_id, expected_generation, actor, approved=False,
+                             encryption_password=None, permissions=None):
+        """Reverse a posted loan payment: post the exact inverse journal, keep its
+        receipt, then reverse the payment in the loan schedule."""
+        from datetime import date as _date
+        from .loans import SQLiteLoanStore
+        if not isinstance(loan_store, SQLiteLoanStore):
+            raise ValueError("Ledger loan reversal requires a saved loan.")
+        if not isinstance(reversed_on, _date):
+            raise ValueError("The reversal date must be a calendar date.")
+        _post_authority(approved, actor, expected_generation)
+        loan = loan_store.load(loan_id)
+        snapshot, _native = self.inspect(path, encryption_password=encryption_password,
+                                         permissions=permissions)
+        company_id = snapshot.metadata["company_id"]
+        if loan.company_id != company_id:
+            raise ValueError("Loan belongs to a different company.")
+        posted = loan.ledger_receipts.get(payment_id)
+        if posted is None:
+            raise ValueError("Only a payment posted to the ledger has a journal to reverse.")
+        if reversed_on.isoformat() < posted["posted_on"]:
+            raise ValueError("A reversal cannot be dated before the payment it reverses.")
+        memo = f"Reversal of loan {loan.loan_id} payment {payment_id}"
+        splits = []
+        for split in posted["splits"]:
+            value = split["value"]
+            inverse = value[1:] if value.startswith("-") else "-" + value
+            splits.append(SplitInput(split["account_id"], inverse, memo))
+        receipt_shape = {"command_id": "", "generation": 0, "payload_hash": "",
+                         "native_transaction_id": "", "posted_on": reversed_on.isoformat(),
+                         "splits": [{"account_id": split.account_id, "value": split.value,
+                                     "memo": split.memo} for split in splits]}
+        # Rehearse on a copy so a payment that can't be reversed never reaches the ledger.
+        rehearsal = type(loan).from_payload(loan.to_payload())
+        if payment_id not in rehearsal.ledger_reversals:
+            rehearsal.record_ledger_reversal(payment_id, receipt_shape)
+        rehearsal.reverse_payment(payment_id, reversal_id, source_id)
+        command = PostingCommand(
+            str(uuid5(NAMESPACE_URL,
+                      f"aera:loan-payment-reversal:{company_id}:{loan.loan_id}:{payment_id}")),
+            company_id, reversed_on.isoformat(), snapshot.metadata["currency"],
+            f"Loan payment reversal: {loan.loan_id} / {payment_id}", tuple(splits))
+        receipt = self.post(path, command, expected_generation=expected_generation,
+                            actor=actor, approved=approved,
+                            encryption_password=encryption_password, permissions=permissions)
+        try:
+            if payment_id not in loan.ledger_reversals:
+                loan.record_ledger_reversal(payment_id, {
+                    "command_id": receipt.command_id, "generation": receipt.generation,
+                    "payload_hash": receipt.payload_hash,
+                    "native_transaction_id": receipt.native_transaction_id,
+                    "posted_on": command.posted_on,
+                    "splits": [{"account_id": split.account_id, "value": split.value,
+                                "memo": split.memo} for split in command.splits]})
+            loan.reverse_payment(payment_id, reversal_id, source_id)
+            loan_store.save(loan)
+        except Exception as error:
             raise LoanPostingRecoveryRequired(receipt) from error
         return receipt
 
@@ -360,7 +421,7 @@ class CompanyService:
                                 actor, approved=False, encryption_password=None, permissions=None):
         """Post one recorded book depreciation entry: debit a native expense account and
         credit a native asset (accumulated depreciation) account, then keep the receipt."""
-        from .assets_mileage import SQLiteAssetStore, ValidationError as AssetValidationError
+        from .assets_mileage import SQLiteAssetStore
         if not isinstance(asset_store, SQLiteAssetStore):
             raise ValueError("Ledger depreciation posting requires a saved asset register.")
         _post_authority(approved, actor, expected_generation)
@@ -400,7 +461,7 @@ class CompanyService:
                 "splits": [{"account_id": split.account_id, "value": split.value, "memo": split.memo}
                            for split in command.splits]})
             asset_store.save(register)
-        except AssetValidationError as error:
+        except Exception as error:
             raise DepreciationPostingRecoveryRequired(receipt) from error
         return receipt
 

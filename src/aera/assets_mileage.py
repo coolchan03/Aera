@@ -8,6 +8,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import calendar
 import hashlib
 import json
 from pathlib import Path
@@ -385,6 +386,8 @@ class AssetRegister:
     def book_schedule(self, asset_id, through):
         """Accumulated straight-line book depreciation at each month end through a date."""
         asset = self._asset(asset_id)
+        if asset.placed_in_service_date is None:
+            raise ValidationError("The asset has no placed-in-service date.")
         if not isinstance(through, date) or through < asset.placed_in_service_date:
             raise ValidationError("Schedule date is invalid.")
         rows, previous = [], Decimal("0")
@@ -419,8 +422,14 @@ class AssetRegister:
             raise ValidationError("Depreciation entry ID is required.")
         if any(entry["entry_id"] == entry_id.strip() for entry in self._book_entries):
             raise ValidationError("Depreciation entry ID already exists.")
+        if asset.asset_id not in self._book_policies:
+            raise ValidationError("Set a book depreciation policy before recording depreciation.")
+        if asset.placed_in_service_date is None:
+            raise ValidationError("The asset has no placed-in-service date.")
         if not isinstance(period_end, date) or period_end < asset.placed_in_service_date:
             raise ValidationError("Depreciation period end is invalid.")
+        if period_end.day != calendar.monthrange(period_end.year, period_end.month)[1]:
+            raise ValidationError("Book depreciation is recorded through a month end.")
         last = self._last_recorded_period(asset.asset_id)
         if last is not None and period_end <= last:
             raise ValidationError("Depreciation periods must be recorded in date order.")
@@ -596,13 +605,17 @@ class AssetRegister:
         """One jurisdiction's deductions for one tax year, each with its source evidence."""
         if type(tax_year) is not int:
             raise ValidationError("Tax year is required.")
-        rows, total = [], Decimal("0")
+        rows, review, total = [], [], Decimal("0")
         for (asset_id, attribute_year, place), attribute in sorted(self._tax_attributes.items()):
             asset = self._assets[asset_id]
             if place != jurisdiction or asset.placed_in_service_date is None \
                     or attribute_year != asset.placed_in_service_date.year:
                 continue
-            schedule = self.tax_depreciation_schedule(asset_id, jurisdiction)
+            try:
+                schedule = self.tax_depreciation_schedule(asset_id, jurisdiction)
+            except ValidationError as error:
+                review.append(MappingProxyType({"asset_id": asset_id, "reason": str(error)}))
+                continue
             row = next((item for item in schedule["years"] if item["tax_year"] == tax_year), None)
             first_year_extra = (Decimal(schedule["section_179"]) + Decimal(schedule["special_allowance"])
                                 if tax_year == attribute_year else Decimal("0"))
@@ -616,7 +629,8 @@ class AssetRegister:
                                           "source_record_ids": attribute.source_record_ids,
                                           "table_source_id": schedule["source_id"]}))
         return MappingProxyType({"tax_year": tax_year, "jurisdiction": jurisdiction,
-                                 "assets": tuple(rows), "total": format(total, "f")})
+                                 "assets": tuple(rows), "total": format(total, "f"),
+                                 "needs_review": tuple(review)})
 
     def to_payload(self):
         return {"schema_version": 1, "register_id": self.register_id, "company_id": self.company_id,
@@ -656,6 +670,13 @@ class SQLiteAssetStore:
 
     def __init__(self, path):
         self.path = Path(path)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._create()
+        except (OSError, sqlite3.Error) as error:
+            raise ValidationError(f"Asset store could not be opened: {error}") from error
+
+    def _create(self):
         with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute("CREATE TABLE IF NOT EXISTS asset_register (register_id TEXT PRIMARY KEY,"
                                " revision INTEGER NOT NULL, payload TEXT NOT NULL, digest TEXT NOT NULL)")
@@ -666,6 +687,14 @@ class SQLiteAssetStore:
         return payload, hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def load(self, register_id):
+        try:
+            return self._load(register_id)
+        except ValidationError:
+            raise
+        except (sqlite3.Error, ValueError, KeyError, TypeError) as error:
+            raise ValidationError(f"Saved asset register could not be read: {error}") from error
+
+    def _load(self, register_id):
         with closing(sqlite3.connect(self.path, timeout=10)) as connection:
             row = connection.execute("SELECT revision,payload,digest FROM asset_register WHERE register_id=?",
                                      (register_id,)).fetchone()
@@ -681,6 +710,14 @@ class SQLiteAssetStore:
     def save(self, register):
         if not isinstance(register, AssetRegister):
             raise ValidationError("An asset register is required.")
+        try:
+            return self._save(register)
+        except ValidationError:
+            raise
+        except sqlite3.Error as error:
+            raise ValidationError(f"Asset register could not be saved: {error}") from error
+
+    def _save(self, register):
         expected = getattr(register, "_store_revision", 0)
         payload, digest = self._encode(register)
         with closing(sqlite3.connect(self.path, timeout=10)) as connection, connection:

@@ -53,6 +53,31 @@ class SimpleDailyInterestTests(unittest.TestCase):
         loan.reverse_payment("p2", "p2-reversal", "bank-return-p2")
         self.assertEqual(loan.principal, "9562.00")
 
+    def test_revised_daily_loan_payment_repays_without_a_hidden_balloon(self):
+        loan = LoanSchedule("car", "1000.00", "36.50", 12, interest_method="simple_daily",
+                            start_date=date(2026, 1, 1))
+        # 36.5% a year is 1.00 a day on 1,000. Payment P on Jan 31 pays 30.00 of interest,
+        # leaving 1,030 - P. Feb 28 is 28 more days, so P must cover (1,030 - P) x 1.028:
+        # P = 1,058.84 / 2.028 = 522.1105. At 522.11 the balance is 507.89 and interest
+        # 507.89 x 0.028 = 14.22, so 522.11 clears it; at 522.10 it would leave 0.02.
+        revision = loan.revise_terms(revision_id="r1", effective_on=date(2026, 1, 1),
+                                     first_payment_on=date(2026, 1, 31), source_id="mod",
+                                     reason="Two payment payoff", term_periods=2)
+        self.assertEqual(revision["scheduled_payment"], "522.11")
+        rows = revision["projection"]
+        self.assertEqual([(row["interest"], row["payment"]) for row in rows],
+                         [("30.00", "522.11"), ("14.22", "522.11")])
+        self.assertEqual(rows[-1]["remaining_principal"], "0.00")
+
+    def test_a_rate_can_follow_a_reversed_payment(self):
+        loan = monthly_loan()
+        loan.apply_payment(date(2026, 2, 1), "1066.19", "feb")
+        loan.apply_payment(date(2026, 3, 1), "1066.19", "mar")
+        loan.reverse_payment("mar", "mar-reversal", "bank-return")
+        # The live payments end on Feb 1, so a rate from Feb 15 is allowed.
+        record = loan.set_rate(date(2026, 2, 15), "6.00", "rate-notice")
+        self.assertEqual(record["annual_rate_percent"], "6.00")
+
     def test_a_simple_interest_loan_needs_its_start_date(self):
         with self.assertRaises(LoanError):
             LoanSchedule("car", "1000.00", "5", 12, interest_method="simple_daily")
@@ -273,6 +298,27 @@ class LoanLedgerPostingTests(unittest.TestCase):
             # A posted payment can't be reversed in the loan alone.
             with self.assertRaisesRegex(LoanError, "reverse the journal"):
                 saved.reverse_payment("feb", "feb-reversal", "bank-return")
+            # Reversing the posted payment posts the exact inverse, then restores principal.
+            reversal = service.reverse_loan_payment(
+                path, store, "truck", "feb", reversed_on=date(2026, 2, 10), reversal_id="feb-rev",
+                source_id="bank-return", expected_generation=receipt.generation,
+                actor="reviewer", approved=True)
+            inverse = engine.postings[-1]
+            self.assertEqual({(split.account_id, split.value_minor) for split in inverse.splits},
+                             {("d" * 32, -75000), ("c" * 32, -12000), ("e" * 32, -3000),
+                              ("a" * 32, -20000), ("b" * 32, 110000)})
+            self.assertEqual(inverse.posted_on, date(2026, 2, 10))
+            reopened = store.load("truck")
+            self.assertEqual(reopened.principal, "12000.00")
+            self.assertEqual(reopened.ledger_reversals["feb"]["command_id"], reversal.command_id)
+            postings = len(engine.postings)
+            with self.assertRaisesRegex(LoanError, "already reversed"):
+                service.reverse_loan_payment(
+                    path, store, "truck", "feb", reversed_on=date(2026, 2, 11), reversal_id="feb-rev-2",
+                    source_id="again", expected_generation=reversal.generation,
+                    actor="reviewer", approved=True)
+            self.assertEqual(len(engine.postings), postings)
+            receipt = reversal
             foreign = LoanSchedule("van", "1000.00", "12.00", 12, company_id="another-company")
             foreign.apply_payment(date(2026, 2, 1), "100.00", "feb")
             store.save(foreign)
