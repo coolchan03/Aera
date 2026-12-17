@@ -145,6 +145,42 @@ class CompanyStore:
                 staged.unlink()
         return store
 
+    def save_records(self, text):
+        """Store the versioned records document in its own table; the envelope format is unchanged."""
+        if not isinstance(text, str) or not text:
+            raise ValueError("records must be a non-empty string")
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                connection.execute("CREATE TABLE IF NOT EXISTS records (singleton INTEGER PRIMARY KEY "
+                                   "CHECK(singleton=1), body TEXT NOT NULL, body_hash TEXT NOT NULL)")
+                connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)", (text, digest))
+                connection.execute("COMMIT")
+            except Exception:
+                connection.execute("ROLLBACK")
+                raise
+
+    def _records_row(self, connection):
+        exists = connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='records'").fetchone()
+        if exists is None:
+            return None
+        return connection.execute("SELECT body, body_hash FROM records WHERE singleton=1").fetchone()
+
+    def load_records(self):
+        with self._connection() as connection:
+            row = self._records_row(connection)
+        if row is None:
+            return None
+        if hashlib.sha256(row["body"].encode("utf-8")).hexdigest() != row["body_hash"]:
+            raise CompanyFormatError("Records checksum mismatch.")
+        return row["body"]
+
+    def records_hash(self):
+        with self._connection() as connection:
+            row = self._records_row(connection)
+        return None if row is None else row["body_hash"]
+
     @contextmanager
     def _connection(self):
         if not self.path.is_file():
