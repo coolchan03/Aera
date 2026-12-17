@@ -1,0 +1,15 @@
+{
+  "source": "Internal Revenue Service, Form 944 for 2026 and the 2026 Instructions for Form 944",
+  "url": "https://www.irs.gov/pub/irs-pdf/i944.pdf",
+  "revision": "2026",
+  "retrieved_on": "2026-12-17",
+  "values": {
+    "social_security_wage_base": "184500.00",
+    "line_4a_multiplier": "0.124",
+    "line_4b_multiplier": "0.124",
+    "line_4c_multiplier": "0.029",
+    "line_4d_multiplier": "0.009",
+    "monthly_detail_threshold": "2500.00"
+  },
+  "form_url": "https://www.irs.gov/pub/irs-pdf/f944.pdf"
+}

@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from collections.abc import Mapping
 from collections import Counter
 from copy import deepcopy
+import calendar
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
@@ -1083,6 +1084,153 @@ def prepare_form_944_2026(annual_summary, *, filing_requirement_confirmed,
     payload["lines"] = MappingProxyType(lines)
     payload["monthly_liabilities"] = (MappingProxyType(monthly) if monthly is not None else None)
     payload["taxable_wage_source_ids"] = MappingProxyType(wage_sources)
+    return MappingProxyType(payload)
+
+
+FORM_941X_2026_04 = MappingProxyType({
+    "form": "941-X", "revision": "Rev. April 2026",
+    "source_id": "irs-f941x-i941x-2026-04",
+    "rates": MappingProxyType({"8": Decimal("0.124"), "11": Decimal("0.124"), "12": Decimal("0.029"),
+                               "13": Decimal("0.009")}),
+    "employer_share_rates": MappingProxyType({"8": Decimal("0.062"), "11": Decimal("0.062"),
+                                              "12": Decimal("0.0145")}),
+})
+_941X_COPY_LINES = ("7", "15")
+_941X_SUPPORTED = ("6", "7", "8", "11", "12", "13", "15")
+
+
+def _quarter_end(year, quarter):
+    month = quarter * 3
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def prepare_form_941x(*, correcting_year, correcting_quarter, discovered_on, filed_on, process,
+                      lines, explanation, source_ids, certifications=(),
+                      employer_share_only=(), prior_year_administrative_error=False,
+                      form=FORM_941X_2026_04):
+    """Work out a Form 941-X correction (Rev. April 2026), never a filed return.
+
+    Each line takes the total corrected amount (column 1) and the amount
+    originally reported or as previously corrected (column 2). Column 3 is
+    their difference and column 4 the tax correction, at the rates printed on
+    the form. Lines for the COVID-era credits, section 3121(q) and section
+    3509 are not supported and are refused.
+    """
+    if type(correcting_year) is not int or correcting_year < 2021:
+        raise PayrollError("Form 941-X corrections are supported for 2021 and later quarters.")
+    if correcting_quarter not in (1, 2, 3, 4) or type(correcting_quarter) is not int:
+        raise PayrollError("Correcting quarter must be 1, 2, 3 or 4.")
+    if type(discovered_on) is not date or type(filed_on) is not date or filed_on < discovered_on:
+        raise PayrollError("Discovery and filing dates are required, and filing can't come first.")
+    period_end = _quarter_end(correcting_year, correcting_quarter)
+    if discovered_on <= period_end:
+        raise PayrollError("A quarter can be corrected only after it ends; fix errors in the "
+                           "current quarter on Form 941 itself.")
+    if process not in ("adjusted", "claim"):
+        raise PayrollError("Choose the adjusted-return process (line 1) or the claim process (line 2).")
+    if not isinstance(lines, Mapping) or not lines:
+        raise PayrollError("At least one line correction is required.")
+    unsupported = sorted(set(lines) - set(_941X_SUPPORTED))
+    if unsupported:
+        raise PayrollError(f"Form 941-X line(s) {', '.join(unsupported)} aren't supported by Aera yet.")
+    if not isinstance(explanation, str) or not explanation.strip():
+        raise PayrollError("Line 43 needs an explanation of each correction.")
+    sources = tuple(sorted({value.strip() for value in source_ids})) if isinstance(
+        source_ids, (tuple, list)) and source_ids and all(
+        isinstance(value, str) and value.strip() for value in source_ids) else None
+    if sources is None:
+        raise PayrollError("Form 941-X corrections require nonempty source IDs.")
+    allowed_certifications = {"adjusted": {"4a", "4b", "4c"}, "claim": {"5a", "5b", "5c", "5d"}}[process]
+    checked = set(certifications) if isinstance(certifications, (tuple, list, set, frozenset)) else None
+    if checked is None or not checked <= allowed_certifications:
+        raise PayrollError(f"For the {process} process the certification boxes are "
+                           f"{', '.join(sorted(allowed_certifications))}.")
+    employer_only = set(employer_share_only) if isinstance(
+        employer_share_only, (tuple, list, set, frozenset)) else None
+    if employer_only is None or not employer_only <= set(form["employer_share_rates"]):
+        raise PayrollError("Only lines 8, 11 and 12 can correct the employer share alone.")
+    if employer_only and not checked & {"4b", "5c"}:
+        raise PayrollError("Correcting only the employer share needs certification box 4b or 5c.")
+    if type(prior_year_administrative_error) is not bool:
+        raise PayrollError("Say whether a prior-year withholding error is administrative.")
+
+    rows, column4 = {}, {}
+    for key in _941X_SUPPORTED:
+        if key not in lines:
+            continue
+        values = lines[key]
+        if not isinstance(values, Mapping) or set(values) != {"corrected", "original"}:
+            raise PayrollError(f"Line {key} needs exactly the corrected and original amounts.")
+        reader = _signed_money if key == "15" else lambda value, label: _money(value, label).quantize(
+            Decimal("0.01"))
+        corrected = reader(values["corrected"], f"Line {key} column 1")
+        original = reader(values["original"], f"Line {key} column 2")
+        difference = corrected - original
+        row = {"column_1": _format_money(corrected), "column_2": _format_money(original),
+               "column_3": _format_money(difference)}
+        if key in ("7", "13") and difference and correcting_year < discovered_on.year \
+                and not prior_year_administrative_error:
+            raise PayrollError(f"Line {key}: withholding for a prior year can be corrected only for an "
+                               "administrative error, where the amount reported isn't what was withheld.")
+        if key in employer_only and difference >= 0:
+            raise PayrollError(f"Line {key}: the employer-share-only rate applies only to a decrease.")
+        if key in _941X_COPY_LINES:
+            tax = difference
+        elif key in form["rates"]:
+            rate = form["employer_share_rates"][key] if key in employer_only else form["rates"][key]
+            tax = (difference * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            row["rate"] = format(rate, "f")
+        else:
+            tax = None
+        if tax is not None:
+            row["column_4"] = _format_money(tax)
+            column4[key] = tax
+        rows[key] = MappingProxyType(row)
+    if employer_only - set(rows):
+        raise PayrollError("An employer-share-only line has no correction.")
+    if not any(Decimal(row["column_3"]) for row in rows.values()):
+        raise PayrollError("Every line matches what was reported; there is nothing to correct.")
+    line23 = sum(column4.values(), Decimal("0"))
+    line27 = line23
+    increases = any(value > 0 for value in column4.values())
+    decreases = any(value < 0 for value in column4.values())
+    if process == "claim" and increases:
+        raise PayrollError("The claim process is only for overreported tax; correct underreported "
+                           "amounts on an adjusted return (line 1).")
+    if decreases and not checked:
+        raise PayrollError("Overreported tax needs the matching certification on line 4 or line 5.")
+    # Underreported tax is due by the due date of the return for the quarter the error was found.
+    found_quarter = (discovered_on.month - 1) // 3 + 1
+    found_end = _quarter_end(discovered_on.year, found_quarter)
+    due_month = found_end.month % 12 + 1
+    due_year = found_end.year + (1 if found_end.month == 12 else 0)
+    due_date = date(due_year, due_month, calendar.monthrange(due_year, due_month)[1])
+    # Overreported tax: a Form 941 filed on time is treated as filed April 15 of the next
+    # year, and the period of limitations runs 3 years from then.
+    limitation_date = date(correcting_year + 4, 4, 15)
+    if decreases and filed_on > limitation_date:
+        raise PayrollError(f"The period of limitations for {correcting_year} closed on "
+                           f"{limitation_date.isoformat()}, so overreported tax can't be corrected.")
+    payload = {
+        "form": form["form"], "revision": form["revision"], "source_id": form["source_id"],
+        "correcting_year": correcting_year, "correcting_quarter": correcting_quarter,
+        "discovered_on": discovered_on.isoformat(), "filed_on": filed_on.isoformat(),
+        "process_line": "1" if process == "adjusted" else "2",
+        "certifications": tuple(sorted(checked)), "employer_share_only": tuple(sorted(employer_only)),
+        "lines": MappingProxyType(rows), "23": _format_money(line23), "27": _format_money(line27),
+        "amount_owed": _format_money(max(line27, Decimal("0"))),
+        "credit_or_refund": _format_money(max(-line27, Decimal("0"))),
+        "underreported_due_date": due_date.isoformat() if increases else None,
+        "limitation_date": limitation_date.isoformat(),
+        "explanation": explanation.strip(), "source_ids": sources, "complete_form": False,
+        "remaining_required_review": (
+            "Employer identity, EIN and return you're correcting", "Line 3 when also filing Forms W-2c",
+            "Part 2 certifications, with the employee statements they rely on",
+            "Lines 41 to 43 explanations", "Part 5 signature", "Payment or credit timing"),
+    }
+    canonical = json.dumps({**payload, "lines": {key: dict(value) for key, value in rows.items()}},
+                           sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     return MappingProxyType(payload)
 
 

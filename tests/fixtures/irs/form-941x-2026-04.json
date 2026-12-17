@@ -1,0 +1,21 @@
+{
+  "source": "Internal Revenue Service, Form 941-X and Instructions for Form 941-X (Rev. April 2026)",
+  "url": "https://www.irs.gov/pub/irs-pdf/i941x.pdf",
+  "form_url": "https://www.irs.gov/pub/irs-pdf/f941x.pdf",
+  "revision": "Rev. April 2026",
+  "retrieved_on": "2026-12-17",
+  "multipliers": {
+    "line_8": "0.124", "line_8_employer_share": "0.062",
+    "line_11": "0.124", "line_11_employer_share": "0.062",
+    "line_12": "0.029", "line_12_employer_share": "0.0145",
+    "line_13": "0.009"
+  },
+  "examples": {
+    "line_6_wages_increased": {"column_1": "10000.00", "column_2": "9000.00", "column_3": "1000.00"},
+    "line_7_prior_year_administrative": {"column_1": "9000.00", "column_2": "6000.00", "column_3": "3000.00", "column_4": "3000.00"},
+    "line_8_social_security_decreased": {"column_1": "7000.00", "column_2": "9000.00", "column_3": "-2000.00", "column_4": "-248.00"},
+    "line_12_medicare_decreased": {"column_1": "7000.00", "column_2": "9000.00", "column_3": "-2000.00", "column_4": "-58.00"},
+    "line_13_prior_year_administrative": {"column_1": "30000.00", "column_2": "3000.00", "column_3": "27000.00"}
+  },
+  "period_of_limitations_note": "Generally expired April 15, 2026, for wages paid in 2022"
+}
