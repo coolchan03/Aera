@@ -1,0 +1,377 @@
+"""Customers and vendors, invoices and bills, payments and deposits.
+
+Records only: every screen states that nothing is posted to the ledger. Widgets call
+aera.ui.services and show its refusals verbatim; no balance arithmetic happens here.
+"""
+from datetime import date
+from decimal import Decimal
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
+                               QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
+
+from aera.party_book import LEDGER_NOTE, RecordError
+from aera.ui import services
+
+NOT_POSTED = f"Records only: {LEDGER_NOTE}. No ledger effect is shown or implied."
+_KIND_NAMES = {"customer": "Customer", "vendor": "Vendor"}
+
+
+def _table(headers):
+    table = QTableWidget(0, len(headers))
+    table.setHorizontalHeaderLabels(headers)
+    table.horizontalHeader().setStretchLastSection(True)
+    table.verticalHeader().setVisible(False)
+    table.setSelectionBehavior(QTableWidget.SelectRows)
+    table.setSelectionMode(QTableWidget.SingleSelection)
+    table.setEditTriggers(QTableWidget.NoEditTriggers)
+    return table
+
+
+def _fill(table, rows):
+    table.setRowCount(0)
+    for row in rows:
+        index = table.rowCount()
+        table.insertRow(index)
+        for column, value in enumerate(row):
+            item = QTableWidgetItem(str(value))
+            if column == 0:
+                item.setData(Qt.UserRole, value)
+            table.setItem(index, column, item)
+    table.resizeColumnsToContents()
+
+
+def _party_names(workspace):
+    return {p["id"]: p["name"] for p in services.list_parties(workspace)}
+
+
+class PartyDialog(QDialog):
+    """Create or edit one customer or vendor. A refusal keeps the dialog open with the message."""
+
+    def __init__(self, workspace, parent=None, party=None):
+        super().__init__(parent)
+        self.workspace = workspace
+        self.party = party
+        self.setWindowTitle("Edit customer or vendor" if party else "New customer or vendor")
+        self.kind = QComboBox()
+        self.kind.addItem("Customer", "customer")
+        self.kind.addItem("Vendor", "vendor")
+        self.fields = {k: QLineEdit() for k in ("name", "address", "email", "phone", "default_terms")}
+        self.fields["name"].setPlaceholderText("required")
+        self.error = QLabel()
+        self.error.setWordWrap(True)
+        form = QFormLayout()
+        form.addRow("Type", self.kind)
+        for key, label in (("name", "Name"), ("address", "Address"), ("email", "Email"),
+                           ("phone", "Phone"), ("default_terms", "Default terms")):
+            form.addRow(label, self.fields[key])
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self._save)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self.error)
+        layout.addWidget(buttons)
+        if party:
+            self.kind.setCurrentIndex(self.kind.findData(party["kind"]))
+            self.kind.setEnabled(False)  # a party's kind is fixed once saved
+            for key, field in self.fields.items():
+                field.setText(party.get(key, ""))
+
+    def _save(self):
+        values = {"kind": self.kind.currentData()}
+        values.update({k: f.text() for k, f in self.fields.items()})
+        try:
+            services.save_party(self.workspace, values, party_id=self.party["id"] if self.party else None)
+        except RecordError as error:
+            self.error.setText(f"Not saved: {error}")
+            return
+        self.accept()
+
+
+class HistoryPage(QWidget):
+    """One customer or vendor: open balance, documents, payments and deposits from the saved records."""
+
+    def __init__(self, workspace, party_id):
+        super().__init__()
+        self.workspace = workspace
+        self.party_id = party_id
+        self.header = QLabel()
+        self.header.setWordWrap(True)
+        self.documents = _table(["Number", "Type", "Date", "Total", "Balance", "Status", "Ledger"])
+        self.payments = _table(["Document", "Payment", "Date", "Amount", "Ledger"])
+        self.deposits = _table(["Deposit", "Fee", "Date", "Ledger"])
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.header)
+        layout.addWidget(QLabel("Documents"))
+        layout.addWidget(self.documents)
+        layout.addWidget(QLabel("Payments"))
+        layout.addWidget(self.payments)
+        layout.addWidget(QLabel("Deposits"))
+        layout.addWidget(self.deposits)
+        self.refresh()
+
+    def refresh(self):
+        try:
+            history = services.party_history(self.workspace, self.party_id)
+        except RecordError as error:
+            self.header.setText(f"History not available: {error}")
+            return
+        party = history["party"]
+        self.header.setText(
+            f"<b>{party['name']}</b> ({_KIND_NAMES[party['kind']]})<br>"
+            f"Open balance: {history['open_balance']}<br>{NOT_POSTED}")
+        _fill(self.documents, [(d["id"], d["label"], d["posted_on"], d["total"], d["balance"], d["status"],
+                                d["ledger"]) for d in history["documents"]])
+        _fill(self.payments, [(p["doc_id"], p["payment_id"], p["posted_on"], p["amount"], p["ledger"])
+                              for p in history["payments"]])
+        _fill(self.deposits, [(d["deposit_id"], d["fee"], d["posted_on"], d["ledger"])
+                              for d in history["deposits"]])
+
+
+class PartiesPage(QWidget):
+    """Customer and vendor list with create, edit and history. Double-click opens the history."""
+
+    def __init__(self, window):
+        super().__init__()
+        self.window = window
+        self.table = _table(["Name", "Type", "Email", "Phone", "Default terms"])
+        self._party_ids = []
+        self.table.doubleClicked.connect(lambda _index: self.open_history())
+        self.new_button = QPushButton("New customer or vendor")
+        self.edit_button = QPushButton("Edit")
+        self.history_button = QPushButton("History")
+        self.new_button.clicked.connect(self.new_party)
+        self.edit_button.clicked.connect(self.edit_party)
+        self.history_button.clicked.connect(self.open_history)
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        buttons = QHBoxLayout()
+        for button in (self.new_button, self.edit_button, self.history_button):
+            buttons.addWidget(button)
+        buttons.addStretch(1)
+        layout = QVBoxLayout(self)
+        layout.addLayout(buttons)
+        layout.addWidget(self.table)
+        layout.addWidget(self.notice)
+        self.refresh()
+
+    def _workspace(self):
+        return self.window.workspace
+
+    def refresh(self):
+        ws = self._workspace()
+        if ws is None:
+            self.table.setRowCount(0)
+            self.notice.setText("No company is open. Open a company or load the demo company.")
+            return
+        parties = services.list_parties(ws)
+        _fill(self.table, [(p["name"], _KIND_NAMES[p["kind"]], p["email"], p["phone"], p["default_terms"])
+                           for p in parties])
+        self._party_ids = [p["id"] for p in parties]
+        self.notice.setText("No customers or vendors yet." if not parties else "")
+
+    def _selected_party(self):
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._party_ids):
+            self.notice.setText("Select a customer or vendor first.")
+            return None
+        return next(p for p in services.list_parties(self._workspace()) if p["id"] == self._party_ids[row])
+
+    def new_party(self):
+        dialog = PartyDialog(self._workspace(), self)
+        if dialog.exec() == QDialog.Accepted:
+            self.refresh()
+            self.window.refresh_receivables()
+
+    def edit_party(self):
+        party = self._selected_party()
+        if party is None:
+            return
+        dialog = PartyDialog(self._workspace(), self, party=party)
+        if dialog.exec() == QDialog.Accepted:
+            self.refresh()
+            self.window.refresh_receivables()
+
+    def open_history(self):
+        party = self._selected_party()
+        if party is None:
+            return
+        page = HistoryPage(self._workspace(), party["id"])
+        self.window.tabs.addTab(page, f"History: {party['name']}")
+        self.window.tabs.setCurrentWidget(page)
+
+
+class DocumentsPage(QWidget):
+    """Create invoices (customers) and bills (vendors); record payments on a document and deposits from a
+    customer. Every entry is refused with a visible message when incomplete; nothing is posted."""
+
+    def __init__(self, window):
+        super().__init__()
+        self.window = window
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(NOT_POSTED))
+
+        create_box = QGroupBox("New invoice or bill")
+        create_form = QFormLayout(create_box)
+        self.doc_kind = QComboBox()
+        self.doc_kind.addItem("Invoice (customer)", "AR")
+        self.doc_kind.addItem("Bill (vendor)", "AP")
+        self.doc_kind.currentIndexChanged.connect(lambda _i: self._fill_party_choices())
+        self.doc_party = QComboBox()
+        self.doc_date = QLineEdit(date.today().isoformat())
+        self.doc_amount = QLineEdit()
+        self.doc_amount.setPlaceholderText("0.00")
+        create_button = QPushButton("Create")
+        create_button.clicked.connect(self.create_document)
+        create_form.addRow("Type", self.doc_kind)
+        create_form.addRow("Party", self.doc_party)
+        create_form.addRow("Date (YYYY-MM-DD)", self.doc_date)
+        create_form.addRow("Amount", self.doc_amount)
+        create_form.addRow(create_button)
+        self.create_notice = QLabel()
+        self.create_notice.setWordWrap(True)
+        create_form.addRow(self.create_notice)
+
+        self.table = _table(["Number", "Type", "Party", "Date", "Total", "Balance", "Status", "Ledger"])
+        self._doc_ids = []
+        self._doc_party = {}
+        self._party_ids = []
+        self.table.setFixedHeight(180)
+
+        pay_box = QGroupBox("Record payment on selected document")
+        pay_form = QFormLayout(pay_box)
+        self.pay_amount = QLineEdit()
+        self.pay_amount.setPlaceholderText("0.00")
+        self.pay_date = QLineEdit(date.today().isoformat())
+        pay_button = QPushButton("Record payment")
+        pay_button.clicked.connect(self.record_payment)
+        pay_form.addRow("Amount", self.pay_amount)
+        pay_form.addRow("Date (YYYY-MM-DD)", self.pay_date)
+        pay_form.addRow(pay_button)
+        self.pay_notice = QLabel()
+        self.pay_notice.setWordWrap(True)
+        pay_form.addRow(self.pay_notice)
+
+        dep_box = QGroupBox("Record customer deposit")
+        dep_form = QFormLayout(dep_box)
+        self.dep_party = QComboBox()
+        self.dep_gross = QLineEdit()
+        self.dep_gross.setPlaceholderText("0.00")
+        self.dep_fee = QLineEdit("0")
+        self.dep_date = QLineEdit(date.today().isoformat())
+        dep_button = QPushButton("Record deposit")
+        dep_button.clicked.connect(self.record_deposit)
+        dep_form.addRow("Customer", self.dep_party)
+        dep_form.addRow("Gross amount", self.dep_gross)
+        dep_form.addRow("Merchant fee", self.dep_fee)
+        dep_form.addRow("Date (YYYY-MM-DD)", self.dep_date)
+        dep_form.addRow(dep_button)
+        self.dep_notice = QLabel()
+        self.dep_notice.setWordWrap(True)
+        dep_form.addRow(self.dep_notice)
+
+        history_button = QPushButton("Party history for selected document")
+        history_button.clicked.connect(self.open_history)
+        layout.addWidget(create_box)
+        layout.addWidget(QLabel("Invoices and bills"))
+        layout.addWidget(self.table)
+        layout.addWidget(history_button)
+        layout.addWidget(pay_box)
+        layout.addWidget(dep_box)
+        layout.addStretch(1)
+        self.refresh()
+
+    def _workspace(self):
+        return self.window.workspace
+
+    def _fill_party_choices(self):
+        ws = self._workspace()
+        parties = services.list_parties(ws)
+        wanted = "customer" if self.doc_kind.currentData() == "AR" else "vendor"
+        self.doc_party.clear()
+        for party in parties:
+            if party["kind"] == wanted:
+                self.doc_party.addItem(party["name"], party["id"])
+        self.dep_party.clear()
+        for party in parties:
+            if party["kind"] == "customer":
+                self.dep_party.addItem(party["name"], party["id"])
+
+    def refresh(self):
+        ws = self._workspace()
+        self._fill_party_choices()
+        if ws is None:
+            self.table.setRowCount(0)
+            return
+        names = _party_names(ws)
+        rows = services.list_documents(ws)
+        previous = self.table.currentRow()
+        _fill(self.table, [(r["id"], r["label"], names.get(r["party_id"], r["party_id"]), r["posted_on"],
+                            r["total"], r["balance"], r["status"], r["ledger"]) for r in rows])
+        self._doc_ids = [r["id"] for r in rows]
+        self._doc_party = {r["id"]: r["party_id"] for r in rows}
+        if 0 <= previous < len(rows):
+            self.table.selectRow(previous)  # keep the chosen document across a refresh
+
+    def _selected_doc(self):
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._doc_ids):
+            self.pay_notice.setText("Select an invoice or bill in the table first.")
+            return None
+        return self._doc_ids[row]
+
+    @staticmethod
+    def _show(label, text):
+        label.setText(text)
+
+    def create_document(self):
+        try:
+            doc_id = services.create_document(self._workspace(), self.doc_kind.currentData(),
+                                              self.doc_party.currentData(), self.doc_amount.text(),
+                                              self.doc_date.text())
+        except RecordError as error:
+            self._show(self.create_notice, f"Not created: {error}")
+            return
+        self._show(self.create_notice, f"Created {doc_id}. {LEDGER_NOTE.capitalize()}.")
+        self.doc_amount.clear()
+        self.refresh()
+        self.window.refresh_receivables()
+
+    def record_payment(self):
+        doc_id = self._selected_doc()
+        if doc_id is None:
+            return
+        try:
+            services.record_payment(self._workspace(), doc_id, self.pay_amount.text(), self.pay_date.text())
+        except RecordError as error:
+            self._show(self.pay_notice, f"Not recorded: {error}")
+            return
+        self._show(self.pay_notice, f"Payment recorded on {doc_id}. {LEDGER_NOTE.capitalize()}.")
+        self.pay_amount.clear()
+        self.refresh()
+        self.window.refresh_receivables()
+
+    def record_deposit(self):
+        try:
+            result = services.record_deposit(self._workspace(), self.dep_party.currentData(),
+                                             self.dep_gross.text(), self.dep_fee.text(), self.dep_date.text())
+        except RecordError as error:
+            self._show(self.dep_notice, f"Not recorded: {error}")
+            return
+        unapplied = Decimal(result["unapplied"])
+        note = f" Unapplied, held on the account: {unapplied}." if unapplied else ""
+        self._show(self.dep_notice, f"Deposit {result['deposit_id']} recorded. "
+                                    f"{LEDGER_NOTE.capitalize()}.{note}")
+        self.dep_gross.clear()
+        self.refresh()
+        self.window.refresh_receivables()
+
+    def open_history(self):
+        doc_id = self._selected_doc()
+        if doc_id is None:
+            return
+        page = HistoryPage(self._workspace(), self._doc_party[doc_id])
+        self.window.tabs.addTab(page, f"History: {doc_id}")
+        self.window.tabs.setCurrentWidget(page)

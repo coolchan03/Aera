@@ -31,6 +31,7 @@ class ReceivablesBook:
     def __init__(self):
         self._docs = {}
         self._fees = []
+        self._pay_dates = {}  # (doc_id, payment_id) -> ISO date the payment was recorded
 
     def _doc(self, doc_id):
         if doc_id not in self._docs:
@@ -54,8 +55,11 @@ class ReceivablesBook:
         except SettlementError as error:
             raise BookError(str(error)) from None
 
-    def pay(self, doc_id, payment_id, amount):
+    def pay(self, doc_id, payment_id, amount, on=""):
         self._apply(doc_id, lambda inv: apply_payment(inv, payment_id, amount))
+        if on:
+            _date.fromisoformat(on)
+            self._pay_dates[(doc_id, payment_id)] = on
 
     def credit(self, doc_id, credit_id, amount):
         self._apply(doc_id, lambda inv: apply_credit(inv, credit_id, amount))
@@ -69,14 +73,16 @@ class ReceivablesBook:
     def status(self, doc_id):
         return self._doc(doc_id).invoice.status
 
-    def deposit(self, party, gross, merchant_fee, deposit_id):
+    def deposit(self, party, gross, merchant_fee, deposit_id, on=""):
         open_items = [{"id": d_id, "party": d.party, "balance": d.invoice.balance, "date": d.posted_on}
                       for d_id, d in self._docs.items() if d.kind == "AR"]
         result = allocate_deposit(gross, open_items, party, merchant_fee)
         for allocation in result.allocations:
             self._apply(allocation.item_id,
                         lambda inv, a=allocation: apply_payment(inv, f"{deposit_id}", a.amount))
-        self._fees.append({"deposit_id": deposit_id, "party": party, "fee": result.fee})
+            if on:
+                self._pay_dates[(allocation.item_id, deposit_id)] = on
+        self._fees.append({"deposit_id": deposit_id, "party": party, "fee": result.fee, "on": on})
         return {"fee": result.fee, "allocations": [(a.item_id, a.amount) for a in result.allocations],
                 "unapplied": result.unapplied}
 
@@ -98,11 +104,13 @@ class ReceivablesBook:
             docs.append({
                 "id": d_id, "kind": d.kind, "party": d.party, "posted_on": d.posted_on,
                 "total": str(inv.total),
-                "payments": [[p.payment_id, str(p.amount)] for p in inv.payments],
+                "payments": [[p.payment_id, str(p.amount), self._pay_dates.get((d_id, p.payment_id), "")]
+                             for p in inv.payments],
                 "credits": [[c.credit_id, str(c.amount)] for c in inv.credits],
                 "refunds": [[r.refund_id, r.payment_id, str(r.amount)] for r in inv.refunds]})
         return {"documents": docs,
-                "fees": [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": str(f["fee"])}
+                "fees": [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": str(f["fee"]),
+                          "on": f.get("on", "")}
                          for f in self._fees]}
 
     @classmethod
@@ -110,10 +118,14 @@ class ReceivablesBook:
         book = cls()
         for item in data["documents"]:
             inv = Invoice(item["id"], item["party"], Decimal(item["total"]),
-                          tuple(PaymentApplication(p, Decimal(a)) for p, a in item["payments"]),
+                          tuple(PaymentApplication(p[0], Decimal(p[1])) for p in item["payments"]),
                           tuple(CreditApplication(c, Decimal(a)) for c, a in item["credits"]),
                           tuple(RefundApplication(r, p, Decimal(a)) for r, p, a in item["refunds"]))
             book._docs[item["id"]] = _Doc(item["kind"], item["party"], item["posted_on"], inv)
-        book._fees = [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": Decimal(f["fee"])}
+            for p in item["payments"]:
+                if len(p) > 2 and p[2]:
+                    book._pay_dates[(item["id"], p[0])] = p[2]
+        book._fees = [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": Decimal(f["fee"]),
+                       "on": f.get("on", "")}
                       for f in data["fees"]]
         return book

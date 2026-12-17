@@ -26,7 +26,7 @@ These are deliberately left open. Each one blocks only the feature named; nothin
 - Transaction register and journal entry.
 - Crash recovery for in-progress edits.
 - Banking review and reconciliation screens.
-- Customers, vendors, invoices, bills and payments screens.
+- Customers, vendors, invoices, bills and payments screens: built as records only (not posted to any ledger); native posting is still missing (see "Accounting and native").
 - Backup and restore.
 - Chart of accounts create and edit (refused until an engine operation exists; the native worker has none).
 - Reports need account types and cash-account categories saved in the company file (P&L, balance sheet, cash flow).

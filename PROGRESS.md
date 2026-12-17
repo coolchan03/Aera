@@ -349,3 +349,10 @@ Known limits carried across all slices:
 - Not built: chart of accounts create and edit. The native worker has no account operation (create, inspect and post only), so both stay refused. No native operation was invented.
 - Native gate was not run in this round. Tests are offline with the controlled DemoEngine.
 - Test count: full suite 930 passed, 1 skipped (baseline 880 passed, 1 skipped before this round).
+
+## 2026-12-17 Customers, vendors, invoices, bills and payments (branch v1-ar-ap, records only)
+
+- Built, records only and labelled "not posted to ledger" on every document, payment and deposit: customer and vendor contacts (name, type, address, email, phone, default terms) saved in the company file's "parties" group; create, edit and list screens; a per-party history with open balance; invoices (customers) and bills (vendors); payments on a selected document; customer deposits applied oldest-first with the merchant fee shown separately and any excess shown as unapplied.
+- Balances come only from the existing ReceivablesBook and receivables.py settlement rules. The book now keeps payment and deposit dates (older saved files still load).
+- Refused with a visible message: missing or unknown party, party of the wrong type, zero, negative, non-numeric or missing amount, missing or non-ISO date, payment over open balance, fee above gross deposit, kind change on edit. Tests: tests/test_party_book.py, tests/ui/test_receivables_pages.py.
+- Not built: native posting of invoices, bills, payments and deposits (see docs/architecture/hard-items-reference.md section C). No demo receivables were added.
