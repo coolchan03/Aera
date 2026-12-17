@@ -103,3 +103,47 @@ def parse_ofx(data: bytes):
         transactions.append(OfxTransaction(fitid, posted, amount, name,
                                            sha256(canonical.encode("utf-8")).hexdigest()))
     return OfxStatement(currency, start, end, balance, tuple(transactions))
+
+
+@dataclass(frozen=True)
+class QifRecord:
+    posted: str
+    amount: str
+    payee: str
+    memo: str
+    content_hash: str
+
+
+def parse_qif(data: bytes):
+    """Parse QIF bank transaction records (!Type:Bank). Dates are M/D/Y with optional 'yy.
+    Only the bank type is supported; other QIF types are rejected explicitly."""
+    try:
+        text = data.decode("cp1252", errors="strict")
+    except UnicodeDecodeError as error:
+        raise ImportFormatError(f"undecodable QIF: {error}") from error
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines or lines[0] != "!Type:Bank":
+        raise ImportFormatError("only !Type:Bank QIF is supported")
+    records, current = [], {}
+    for line in lines[1:]:
+        if line == "^":
+            records.append(current)
+            current = {}
+        else:
+            current[line[0]] = line[1:]
+    if current:
+        records.append(current)
+    result = []
+    for number, record in enumerate(records, start=1):
+        if "D" not in record or "T" not in record:
+            raise ImportFormatError(f"record {number}: missing date or amount")
+        month, day, year = record["D"].replace("'", "/").split("/")
+        year = int(year)
+        year = year + 2000 if year < 100 else year
+        posted = f"{year:04d}-{int(month):02d}-{int(day):02d}"
+        amount = record["T"].replace(",", "")
+        payee, memo = record.get("P", ""), record.get("M", "")
+        canonical = "\x1f".join((posted, amount, payee, memo))
+        result.append(QifRecord(posted, amount, payee, memo,
+                                sha256(canonical.encode("utf-8")).hexdigest()))
+    return result
