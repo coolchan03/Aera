@@ -201,3 +201,31 @@ def journal_for_run(run, accounts):
     lines = tuple((a, v) for a, v in raw if v != 0)
     check = validate_payroll_journal(lines)
     return FlowJournal(lines, check.balanced, check.posting_status)
+
+
+_RESULT_MONEY = ("gross", "pretax", "posttax", "fica_wages", "income_tax", "state_income_tax", "ss_employee",
+                 "medicare_employee", "additional_medicare", "ss_employer", "medicare_employer",
+                 "futa_employer", "net_pay")
+
+
+def result_to_dict(result):
+    out = {"employee_id": result.employee_id, "name": result.name, "state": result.state}
+    for key in _RESULT_MONEY:
+        out[key] = str(getattr(result, key))
+    return out
+
+
+def result_from_dict(data):
+    values = {key: Decimal(data[key]) for key in _RESULT_MONEY}
+    return EmployeeResult(data["employee_id"], data["name"], data["state"], **values)
+
+
+def pay_run_to_dict(run):
+    return {"run_id": run.run_id, "pay_date": run.pay_date.isoformat(), "year": run.year,
+            "preparer": run.preparer, "status": run.status, "approver": run.approver,
+            "results": [result_to_dict(r) for r in run.results]}
+
+
+def pay_run_from_dict(data):
+    return PayRun(data["run_id"], date.fromisoformat(data["pay_date"]), data["year"], data["preparer"],
+                  data["status"], data["approver"], tuple(result_from_dict(r) for r in data["results"]))
