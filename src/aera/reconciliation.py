@@ -155,3 +155,16 @@ def tie_out_from_rows(statement_beginning, statement_ending, prior_reconciled_en
     """Tie-out where cleared amounts come from report rows (each row has an amount)."""
     return tie_out(statement_beginning, statement_ending, prior_reconciled_ending,
                    book_beginning, [row["amount"] for row in rows])
+
+
+_DISCREPANCY_LABELS = {
+    "changed": "Amount changed after reconciliation",
+    "removed": "Reconciled item removed or moved",
+    "late": "Item added after reconciliation",
+}
+
+
+def discrepancy_rows(discrepancies):
+    """Render find_discrepancies output as report rows."""
+    return [{"item_id": d.item_id, "kind": d.kind, "label": _DISCREPANCY_LABELS[d.kind]}
+            for d in discrepancies]
