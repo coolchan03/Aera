@@ -1087,6 +1087,12 @@ class InventoryBook:
                 "occurred_on": row.get("occurred_on")}
         return _freeze(results)
 
+    @property
+    def issue_relief_claims(self):
+        """Return each durable ledger relief claim and the issue sources it binds."""
+        return MappingProxyType({claim_id: tuple(claim["source_ids"])
+                                 for claim_id, claim in sorted(self._invoice_cogs_claims.items())})
+
     def validate_invoice_cogs_claim(self, invoice_id, source_ids, request_hash):
         """Check a posting claim without reserving or mutating the inventory book."""
         invoice_key = _identifier(invoice_id, "Invoice ID")
