@@ -250,3 +250,31 @@ def parse_clipboard(text: str, required=()):
             rows.append(ImportRow(line_number, dict(zip(header, values)), _row_hash(header, values)))
         return rows
     return parse_csv(text.encode("utf-8"), required=required)
+
+
+@dataclass(frozen=True)
+class ColumnMapping:
+    name: str
+    fields: dict  # Aera field name -> source column header
+
+    def to_dict(self):
+        return {"name": self.name, "fields": dict(self.fields)}
+
+    @classmethod
+    def from_dict(cls, value):
+        return cls(value["name"], dict(value["fields"]))
+
+
+def apply_mapping(rows, mapping: ColumnMapping):
+    """Project parsed rows onto Aera field names using a saved mapping.
+    A mapping may not reference a source column the file does not have."""
+    if not rows:
+        return []
+    available = set(rows[0].fields)
+    missing = sorted(col for col in mapping.fields.values() if col not in available)
+    if missing:
+        raise ImportFormatError(f"mapping references missing columns: {', '.join(missing)}")
+    return [ImportRow(row.source_row,
+                      {aera: row.fields[src] for aera, src in mapping.fields.items()},
+                      row.content_hash)
+            for row in rows]
