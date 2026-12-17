@@ -1,0 +1,119 @@
+"""Receivables and payables book: invoice/bill lifecycle over the settlement rules in receivables.py.
+
+Works on exact Decimal amounts and never posts to a ledger. Deposits apply oldest-first, the
+merchant fee is recorded separately, and any excess is held as unapplied.
+"""
+from dataclasses import dataclass, field, replace
+from decimal import Decimal
+
+from aera.receivables import (CreditApplication, Invoice, PaymentApplication, RefundApplication,
+                              SettlementError, allocate_deposit, apply_credit, apply_payment,
+                              party_center, refund_payment)
+from datetime import date as _date
+
+
+class BookError(ValueError):
+    pass
+
+
+_KINDS = ("AR", "AP")
+
+
+@dataclass
+class _Doc:
+    kind: str
+    party: str
+    posted_on: str
+    invoice: Invoice
+
+
+class ReceivablesBook:
+    def __init__(self):
+        self._docs = {}
+        self._fees = []
+
+    def _doc(self, doc_id):
+        if doc_id not in self._docs:
+            raise BookError(f"unknown document {doc_id!r}")
+        return self._docs[doc_id]
+
+    def create(self, kind, doc_id, party, total, posted_on):
+        if kind not in _KINDS:
+            raise BookError("kind must be AR or AP")
+        if doc_id in self._docs:
+            raise BookError(f"document {doc_id!r} already exists")
+        if not isinstance(total, Decimal) or not total.is_finite() or total <= 0:
+            raise BookError("total must be a positive finite Decimal")
+        _date.fromisoformat(posted_on)
+        self._docs[doc_id] = _Doc(kind, party, posted_on, Invoice(doc_id, party, total))
+
+    def _apply(self, doc_id, operation):
+        doc = self._doc(doc_id)
+        try:
+            doc.invoice = operation(doc.invoice)
+        except SettlementError as error:
+            raise BookError(str(error)) from None
+
+    def pay(self, doc_id, payment_id, amount):
+        self._apply(doc_id, lambda inv: apply_payment(inv, payment_id, amount))
+
+    def credit(self, doc_id, credit_id, amount):
+        self._apply(doc_id, lambda inv: apply_credit(inv, credit_id, amount))
+
+    def refund(self, doc_id, payment_id, refund_id, amount):
+        self._apply(doc_id, lambda inv: refund_payment(inv, payment_id, refund_id, amount))
+
+    def balance(self, doc_id):
+        return self._doc(doc_id).invoice.balance
+
+    def status(self, doc_id):
+        return self._doc(doc_id).invoice.status
+
+    def deposit(self, party, gross, merchant_fee, deposit_id):
+        open_items = [{"id": d_id, "party": d.party, "balance": d.invoice.balance, "date": d.posted_on}
+                      for d_id, d in self._docs.items() if d.kind == "AR"]
+        result = allocate_deposit(gross, open_items, party, merchant_fee)
+        for allocation in result.allocations:
+            self._apply(allocation.item_id,
+                        lambda inv, a=allocation: apply_payment(inv, f"{deposit_id}", a.amount))
+        self._fees.append({"deposit_id": deposit_id, "party": party, "fee": result.fee})
+        return {"fee": result.fee, "allocations": [(a.item_id, a.amount) for a in result.allocations],
+                "unapplied": result.unapplied}
+
+    def summary(self, kind, as_of, buckets=(30, 60, 90)):
+        items = [{"id": d_id, "party": d.party, "balance": d.invoice.balance, "date": d.posted_on}
+                 for d_id, d in self._docs.items() if d.kind == kind and d.invoice.balance != 0]
+        parties = sorted({i["party"] for i in items})
+        out = {}
+        for party in parties:
+            center = party_center(party, items, as_of, buckets)
+            out[party] = {"total": center.total, "buckets": dict(center.buckets)}
+        return out
+
+    def to_dict(self):
+        docs = []
+        for d_id in sorted(self._docs):
+            d = self._docs[d_id]
+            inv = d.invoice
+            docs.append({
+                "id": d_id, "kind": d.kind, "party": d.party, "posted_on": d.posted_on,
+                "total": str(inv.total),
+                "payments": [[p.payment_id, str(p.amount)] for p in inv.payments],
+                "credits": [[c.credit_id, str(c.amount)] for c in inv.credits],
+                "refunds": [[r.refund_id, r.payment_id, str(r.amount)] for r in inv.refunds]})
+        return {"documents": docs,
+                "fees": [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": str(f["fee"])}
+                         for f in self._fees]}
+
+    @classmethod
+    def from_dict(cls, data):
+        book = cls()
+        for item in data["documents"]:
+            inv = Invoice(item["id"], item["party"], Decimal(item["total"]),
+                          tuple(PaymentApplication(p, Decimal(a)) for p, a in item["payments"]),
+                          tuple(CreditApplication(c, Decimal(a)) for c, a in item["credits"]),
+                          tuple(RefundApplication(r, p, Decimal(a)) for r, p, a in item["refunds"]))
+            book._docs[item["id"]] = _Doc(item["kind"], item["party"], item["posted_on"], inv)
+        book._fees = [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": Decimal(f["fee"])}
+                      for f in data["fees"]]
+        return book
