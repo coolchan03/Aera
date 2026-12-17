@@ -69,6 +69,13 @@ class ImportPostingTests(unittest.TestCase):
         self.assertIn("Synthetic deposit", cmd.description)
         self.assertIn("row 2", cmd.description)
 
+    def test_leading_plus_sign_is_normalized_and_still_validates(self):
+        rows = reviewed({2: SALES, 3: FEES})
+        plus = replace(rows[0], row=replace(rows[0].row, fields={**rows[0].row.fields, "amount": "+125.25"}))
+        cmd = self.build({}, rows=[plus, rows[1]])[0]
+        self.assertEqual([(s.account_id, s.value) for s in cmd.splits], [(BANK, "125.25"), (SALES, "-125.25")])
+        validate_posting(cmd, BOOK)
+
     def test_zero_amount_rows_are_rejected(self):
         rows = reviewed({2: SALES, 3: FEES})
         zero = replace(rows[0], row=replace(rows[0].row, fields={**rows[0].row.fields, "amount": "0.00"}))
