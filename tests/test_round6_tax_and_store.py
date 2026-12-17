@@ -24,10 +24,10 @@ class FutaCreditReductionTests(unittest.TestCase):
         self.assertIs(table.futa_credit_reduction_rates["CA"], MISSING)
         self.assertIn("irs_i940_2026_full", table.sources["futa_credit_reduction_states"])
 
-    def test_social_security_wage_base_is_flagged_unconfirmed(self):
+    def test_social_security_wage_base_is_confirmed_from_full_pub15_read(self):
         table = get_year(2026)
-        self.assertIn("ss_wage_base", table.unconfirmed)
-        self.assertNotIn("ss_rate_employee", table.unconfirmed)
+        self.assertEqual(table.ss_wage_base, Decimal("184500"))
+        self.assertNotIn("ss_wage_base", table.unconfirmed)
 
 
 class StateResearchStatusTests(unittest.TestCase):
