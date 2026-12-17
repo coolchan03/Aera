@@ -1,6 +1,7 @@
 """Gross-to-net paycheck arithmetic and its balanced journal proposal.
 No withholding rule is built in: withholdings and deductions are inputs from sourced tables."""
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 CENT = Decimal("0.01")
@@ -109,3 +110,59 @@ def reverse_paycheck(original_lines, original_run_id, reason):
     if not reason or not reason.strip():
         raise PayrollError("a reversal requires a reason")
     return Reversal(original_run_id, reason, tuple(JournalLine(l.account, -l.amount) for l in original_lines))
+
+
+class DepositError(PayrollError):
+    pass
+
+
+@dataclass(frozen=True)
+class DepositSplit:
+    account_id: str
+    amount: Decimal
+
+
+def _exact(value, name):
+    if not isinstance(value, Decimal) or not value.is_finite():
+        raise DepositError(f"{name} must be a finite Decimal")
+    return value
+
+
+def validate_deposit_splits(net_pay, splits):
+    """Caller-supplied direct-deposit split. Each amount is positive, accounts are distinct and the total must equal net pay exactly."""
+    net_pay = _exact(net_pay, "net_pay")
+    if net_pay <= 0:
+        raise DepositError("net_pay must be positive")
+    if not splits:
+        raise DepositError("at least one direct-deposit split is required")
+    seen = set()
+    result = []
+    for account_id, amount in splits:
+        if not account_id:
+            raise DepositError("split account is required")
+        if account_id in seen:
+            raise DepositError(f"duplicate destination account {account_id}")
+        seen.add(account_id)
+        amount = _exact(amount, "split amount")
+        if amount <= 0:
+            raise DepositError("split amounts must be positive")
+        result.append(DepositSplit(account_id, amount))
+    total = sum((s.amount for s in result), Decimal("0"))
+    if total != net_pay:
+        raise DepositError(f"splits total {total} does not equal net pay {net_pay}")
+    return tuple(result)
+
+
+@dataclass(frozen=True)
+class LiabilityPayment:
+    liability_id: str
+    paid_on: date
+    amount: Decimal
+    reference: str
+
+    def __post_init__(self):
+        _exact(self.amount, "payment amount")
+        if self.amount <= 0:
+            raise DepositError("payment amount must be positive")
+        if not self.reference:
+            raise DepositError("payment reference is required")
