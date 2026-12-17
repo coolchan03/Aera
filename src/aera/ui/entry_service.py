@@ -37,6 +37,11 @@ def post_command(workspace, command):
         raise PostingRefused(f"Posting refused: {error}. Nothing was posted.") from error
 
 
+def company_currency(workspace):
+    """(company_id, currency) for building commands."""
+    return _company(workspace)
+
+
 def accounts(workspace):
     """(id, name, type) for accounts that can be chosen. Empty for a real company: the UI has no account list
     for it yet, and the screens say so rather than guessing."""

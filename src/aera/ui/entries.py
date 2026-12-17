@@ -187,3 +187,40 @@ def split_command(company_id, currency, posted_on, description, lines):
     require_balanced([(a, v) for a, v, _m in lines])
     return PostingCommand(str(uuid4()), company_id, parse_date(posted_on), currency, (description or "").strip(),
                           tuple(SplitInput(a, money(v), m or "") for a, v, m in lines))
+
+
+@dataclass(frozen=True)
+class JournalTotals:
+    debits: Decimal
+    credits: Decimal
+    difference: Decimal
+
+    @property
+    def status(self):
+        if self.difference == 0:
+            return "Balanced"
+        return f"Out of balance by {money(abs(self.difference))}"
+
+
+def journal_lines(rows):
+    """rows: (account_id or None, debit_text, credit_text, memo) per journal line. Blank lines are skipped.
+    A debit is positive, a credit negative. A line with both sides or no account is refused by line number."""
+    lines = []
+    for index, (account, debit, credit, memo) in enumerate(rows, start=1):
+        debit_text = (debit or "").strip()
+        credit_text = (credit or "").strip()
+        if not debit_text and not credit_text:
+            continue
+        if debit_text and credit_text:
+            raise EntryError(f"Line {index}: enter a debit or a credit, not both.")
+        if not account:
+            raise EntryError(f"Line {index}: choose an account.")
+        value = parse_amount(debit_text) if debit_text else -parse_amount(credit_text)
+        lines.append((account, value, memo or ""))
+    return lines
+
+
+def journal_totals(lines):
+    debits = sum((v for _a, v, _m in lines if v > 0), Decimal("0"))
+    credits = sum((-v for _a, v, _m in lines if v < 0), Decimal("0"))
+    return JournalTotals(debits, credits, debits - credits)

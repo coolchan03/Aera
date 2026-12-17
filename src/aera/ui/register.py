@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout
                                QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.ui import entry_service
+from aera.ui.journal import open_journal
 from aera.ui.entries import (EntryError, difference, money, parse_amount, parse_signed, register_view,
                              require_balanced)
 
@@ -119,6 +120,8 @@ class RegisterPage(QWidget):
             widget.textChanged.connect(lambda _t: self.refresh())
         clear = QPushButton("Clear filters")
         clear.clicked.connect(self._clear_filters)
+        journal = QPushButton("Journal entry...")
+        journal.clicked.connect(lambda: open_journal(self.window))
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.forward = QLabel()
@@ -155,6 +158,7 @@ class RegisterPage(QWidget):
             filters.addWidget(QLabel(label))
             filters.addWidget(widget)
         filters.addWidget(clear)
+        filters.addWidget(journal)
         entry = QHBoxLayout()
         for widget in (self.entry_date, self.entry_description, self.entry_transfer, self.entry_deposit,
                        self.entry_withdrawal, self.split_button, self.post_button):

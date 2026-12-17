@@ -198,3 +198,80 @@ class SplitDialogTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JournalTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.win = MainWindow(Path(self.folder.name))
+        self.addCleanup(self.win.close)
+        self.win.load_demo_company()
+
+    def _journal(self):
+        from aera.ui.journal import open_journal
+        return open_journal(self.win)
+
+    def _fill(self, page, rows):
+        page.lines.setRowCount(0)
+        for account, debit, credit in rows:
+            page.add_line(account)
+            row = page.lines.rowCount() - 1
+            page.lines.item(row, 1).setText(debit)
+            page.lines.item(row, 2).setText(credit)
+
+    def test_totals_update_live_and_show_imbalance(self):
+        from aera.ui.entries import journal_lines, journal_totals
+        page = self._journal()
+        self._fill(page, [(BANK, "10.00", ""), (INCOME, "", "4.00")])
+        page.update_totals()
+        self.assertEqual(page.totals.text(), "Debits 10.00   Credits 4.00")
+        self.assertEqual(page.status.text(), "Out of balance by 6.00")
+        self.assertEqual(journal_totals(journal_lines(page._rows())).difference, Decimal("6"))
+
+    def test_unbalanced_entry_is_refused_and_not_posted(self):
+        page = self._journal()
+        before = len(read_postings(CompanyStore(self.win.workspace.path)))
+        self._fill(page, [(BANK, "10.00", ""), (INCOME, "", "4.00")])
+        page.description.setText("unbalanced")
+        page.post()
+        self.assertIn("does not balance", page.message.text())
+        self.assertEqual(len(read_postings(CompanyStore(self.win.workspace.path))), before)
+
+    def test_line_with_debit_and_credit_is_refused_by_line_number(self):
+        page = self._journal()
+        self._fill(page, [(BANK, "10.00", "10.00"), (INCOME, "", "10.00")])
+        page.post()
+        self.assertIn("Line 1: enter a debit or a credit, not both.", page.message.text())
+
+    def test_balanced_entry_posts_and_clears(self):
+        page = self._journal()
+        before = len(read_postings(CompanyStore(self.win.workspace.path)))
+        self._fill(page, [(BANK, "10.00", ""), (INCOME, "", "10.00")])
+        page.description.setText("DEMO journal: synthetic")
+        page.post()
+        self.assertEqual(page.message.text(), "Saved.")
+        self.assertEqual(len(read_postings(CompanyStore(self.win.workspace.path))), before + 1)
+        self.assertEqual(page.lines.rowCount(), 2)
+
+    def test_void_by_reversal_keeps_original_and_refuses_second_void(self):
+        page = self._journal()
+        saved = read_postings(CompanyStore(self.win.workspace.path))
+        target = saved[0]["command_id"]
+        for row in range(page.saved.rowCount()):
+            if page.saved.item(row, 3).text() == target:
+                page.saved.setCurrentCell(row, 0)
+        from aera.ui import entry_service
+        reversal = entry_service.reversal_for(self.win.workspace, target, "2026-03-20", "synthetic test")
+        entry_service.post_command(self.win.workspace, reversal)
+        after = read_postings(CompanyStore(self.win.workspace.path))
+        self.assertEqual(len(after), len(saved) + 1)
+        self.assertTrue(any(p["command_id"] == target for p in after))
+        with self.assertRaises(entry_service.PostingRefused):
+            entry_service.reversal_for(self.win.workspace, target, "2026-03-20", "again")
+
+    def test_void_needs_a_reason(self):
+        from aera.ui import entry_service
+        target = read_postings(CompanyStore(self.win.workspace.path))[0]["command_id"]
+        with self.assertRaises(entry_service.PostingRefused):
+            entry_service.reversal_for(self.win.workspace, target, "2026-03-20", "  ")
