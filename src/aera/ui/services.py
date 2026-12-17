@@ -61,6 +61,19 @@ def read_dashboard(workspace, as_of=None):
     return dashboard_summary(postings, types, as_of)
 
 
+def read_accounts(workspace):
+    """Account types, names and saved postings for the chart of accounts. Demo types only for demo files;
+    a real company has no account list in the UI yet, so it is empty and reported as such."""
+    if workspace is None:
+        return {"types": {}, "names": {}, "postings": []}
+    from aera.postings import read_postings
+    from aera.ui.demo import DEMO_ACCOUNT_NAMES, DEMO_ACCOUNT_TYPES
+    postings = read_postings(CompanyStore(workspace.path))
+    if workspace.demo:
+        return {"types": DEMO_ACCOUNT_TYPES, "names": DEMO_ACCOUNT_NAMES, "postings": postings}
+    return {"types": {}, "names": {}, "postings": postings}
+
+
 def create_company(path, name, engine):
     if engine is None:
         raise EngineUnavailable("No native GnuCash engine is configured. Set AERA_GNUCASH_PYTHON.")

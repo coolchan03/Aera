@@ -7,6 +7,7 @@ from aera.engine import NativeResult
 from aera.models import AccountView, BookView
 
 DEMO_ACCOUNT_TYPES = {"a" * 32: "ASSET", "b" * 32: "INCOME"}
+DEMO_ACCOUNT_NAMES = {"a" * 32: "DEMO bank (synthetic)", "b" * 32: "DEMO income (synthetic)"}
 
 DEMO_POSTINGS = (
     ("2026-03-01", "125.25", "DEMO receipt: synthetic customer"),

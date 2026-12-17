@@ -7,9 +7,11 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow,
-                               QMessageBox, QSplitter, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+                               QMessageBox, QPushButton, QSplitter, QTabWidget, QTableWidget,
+                               QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from aera import account_view
 from aera.ui import services
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings
 
@@ -94,6 +96,82 @@ class DashboardPage(QWidget):
                                           for r in summary["recent"]) + "</ul>")
 
 
+class HistoryPage(QWidget):
+    """Lines for one account from saved postings, with a running balance."""
+
+    def __init__(self, title, lines):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(title))
+        table = QTableWidget(len(lines), 4)
+        table.setHorizontalHeaderLabels(["Date", "Transaction", "Amount", "Balance"])
+        for row, line in enumerate(lines):
+            for col, value in enumerate((line["posted_on"], line["transaction_id"],
+                                         str(line["amount"]), str(line["balance"]))):
+                table.setItem(row, col, QTableWidgetItem(value))
+        layout.addWidget(table)
+        if not lines:
+            layout.addWidget(QLabel("No postings for this account yet."))
+
+
+class AccountsPage(QWidget):
+    """Chart of accounts grouped by type. Double-click opens history; create and edit are refused."""
+
+    def __init__(self, window):
+        super().__init__()
+        self.window = window
+        layout = QVBoxLayout(self)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Filter by name or id")
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["Account"])
+        self.tree.itemDoubleClicked.connect(self._open_history)
+        self.filter.textChanged.connect(lambda _text: self.refresh())
+        self.create_button = QPushButton("New account")
+        self.edit_button = QPushButton("Edit account")
+        self.create_button.clicked.connect(lambda: self._refuse("create"))
+        self.edit_button.clicked.connect(lambda: self._refuse("edit"))
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        row = QHBoxLayout()
+        row.addWidget(self.create_button)
+        row.addWidget(self.edit_button)
+        for widget in (self.filter, self.tree, row, self.notice):
+            layout.addLayout(row) if widget is row else layout.addWidget(widget)
+        self.refresh()
+
+    def refresh(self):
+        self.tree.clear()
+        data = services.read_accounts(self.window.workspace)
+        if not data["types"]:
+            self.notice.setText("No accounts to show. Open a company or load the demo company.")
+            return
+        for group in account_view.group_accounts(data["types"], data["names"], self.filter.text()):
+            parent = QTreeWidgetItem([group["type"]])
+            self.tree.addTopLevelItem(parent)
+            for account in group["accounts"]:
+                child = QTreeWidgetItem([account["name"]])
+                child.setData(0, Qt.UserRole, account["id"])
+                parent.addChild(child)
+            parent.setExpanded(True)
+
+    def _open_history(self, item, _column):
+        account_id = item.data(0, Qt.UserRole)
+        if account_id is None:
+            return
+        data = services.read_accounts(self.window.workspace)
+        lines = account_view.account_history(data["postings"], account_id)
+        page = HistoryPage(f"History: {data['names'].get(account_id, account_id)}", lines)
+        self.window.tabs.addTab(page, "History")
+        self.window.tabs.setCurrentWidget(page)
+
+    def _refuse(self, action):
+        try:
+            account_view.refuse_account_change(action)
+        except account_view.AccountChangeRefused as error:
+            self.notice.setText(str(error))
+
+
 class MainWindow(QMainWindow):
     def __init__(self, config_folder, engine=None):
         super().__init__()
@@ -160,6 +238,9 @@ class MainWindow(QMainWindow):
         label = next(l for l, k, _ in NAV if k == key)
         if key == "company":
             page = CompanyPage(self)
+            self.pages[key] = page
+        elif key == "accounts":
+            page = AccountsPage(self)
             self.pages[key] = page
         elif key == "dashboard":
             page = DashboardPage(self)
