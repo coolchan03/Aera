@@ -193,3 +193,12 @@ Exact incoming checkpoint paths, prepared document/path edits, source SHA-256 va
 - tests/test_native.py
 - tests/test_packed_checkpoint.py
 - tests/test_upstream_sources.py
+
+## 2026-12-17 Linux verification session
+
+Scope: re-run the foundation suite in this Linux container and fix test-setup defects. No product gate is newly accepted.
+
+- Fixed two `tests/test_company.py` tests that assumed the gitignored `.runtime/` directory exists in a fresh checkout; they now create it first, as `CompanyWorkflowTests.setUp` already does.
+- Run command: `PYTHONPATH=src python3 -m pytest -q -rs` -> 84 passed, 1 skipped (115 subtests passed). The skip is `tests/test_native.py`, the native GnuCash gate, which is not enabled (`AERA_RUN_NATIVE` unset) and is not a passing integration test.
+- Native status unchanged: the `gnucash` Python bindings are not installed in this container and no GnuCash build was attempted here. M00 build, M01 native round trip and the first end-to-end fixture remain open.
+- Still open from FOUNDATION_PLAN: closing independent reviewer findings, full on-disk storage suite, crash/power-loss injection, encryption (M04), and all feature milestones M02-M23 beyond the foundation slice.
