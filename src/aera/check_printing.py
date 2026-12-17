@@ -276,3 +276,220 @@ def export_payroll_check_pdf(vouchers, *, layout=None):
                     commands.extend(_text_command(450, y, to_date, 9))
         pages.append(commands)
     return _pdf_document(pages)
+
+
+_LAYOUT_POINTS = ("check_height", "vertical_gap", "horizontal_offset", "vertical_offset")
+_LAYOUT_FIELDS = ("check_number", "date", "payee", "amount_words", "amount_numeric", "memo")
+
+
+def layout_to_dict(layout):
+    """Plain JSON-safe form of a layout, for saving a designed check layout."""
+    if not isinstance(layout, CheckPrintLayout):
+        raise CheckPrintError("Check layout must be a CheckPrintLayout.")
+    values = {name: getattr(layout, name) for name in _LAYOUT_POINTS}
+    values.update({name: list(getattr(layout, name)) for name in _LAYOUT_FIELDS})
+    return values
+
+
+def layout_from_dict(values):
+    """Rebuild a saved layout; every measurement is checked again on load."""
+    if not isinstance(values, dict) or set(values) != set(_LAYOUT_POINTS + _LAYOUT_FIELDS):
+        raise CheckPrintError("Saved check layout fields are invalid.")
+    arguments = {name: values[name] for name in _LAYOUT_POINTS}
+    for name in _LAYOUT_FIELDS:
+        position = values[name]
+        if not isinstance(position, (list, tuple)):
+            raise CheckPrintError(f"{name} must be a check-stock coordinate pair in points.")
+        arguments[name] = tuple(position)
+    return CheckPrintLayout(**arguments)
+
+
+def export_alignment_test_pdf(layout=None):
+    """One plain-paper page for lining the layout up with real check stock.
+
+    Each of the three check outlines shows every field's label at its printed
+    position with a small crosshair at the text origin, plus quarter-inch marks
+    down the left edge. Hold the page over a blank check sheet against a light,
+    then change the offsets or field positions until each mark sits on the
+    stock's own field.
+    """
+    layout = layout or CheckPrintLayout()
+    if not isinstance(layout, CheckPrintLayout):
+        raise CheckPrintError("Check layout must be a CheckPrintLayout.")
+    if 3 * layout.check_height + 2 * layout.vertical_gap > 792:
+        raise CheckPrintError("Three checks and gaps must fit on a US Letter page.")
+    commands = []
+    for index in range(3):
+        top = index * (layout.check_height + layout.vertical_gap)
+        commands.append(f"0.5 w 36.00 {792.0 - top - layout.check_height:.2f} "
+                        f"540 {layout.check_height:.2f} re S")
+        for field in _LAYOUT_FIELDS:
+            x, y = getattr(layout, field)
+            px = 36.0 + x + layout.horizontal_offset
+            py = 792.0 - (top + y + layout.vertical_offset)
+            if not 0 <= px <= 612 or not 0 <= py <= 792:
+                raise CheckPrintError("Layout offset places printed text outside the page.")
+            commands.append(f"0.3 w {px - 4:.2f} {py:.2f} m {px + 4:.2f} {py:.2f} l S "
+                            f"{px:.2f} {py - 4:.2f} m {px:.2f} {py + 4:.2f} l S")
+            commands.extend(_text_command(px + 6, py + 2, field.replace("_", " "), 8))
+    for mark in range(0, 45):
+        y = 792.0 - mark * 18.0
+        length = 12 if mark % 4 == 0 else 6
+        commands.append(f"0.3 w 0 {y:.2f} m {length} {y:.2f} l S")
+    commands.extend(_text_command(48, 6, (
+        f"Aera alignment test: offsets {layout.horizontal_offset:+.1f} pt across, "
+        f"{layout.vertical_offset:+.1f} pt down; marks every 1/4 inch"), 8))
+    return _pdf_document([commands])
+
+
+_VOUCHER_ROWS = 12
+
+
+def export_voucher_check_pdf(vouchers, *, layout=None):
+    """Render vendor voucher checks: the check on top and two stubs below.
+
+    vouchers come from aera.check_printing.prepare_vendor_check_vouchers (or the
+    same shape): each stub lists the bills the check pays, and their paid
+    amounts must add up to the check amount exactly.
+    """
+    if not isinstance(vouchers, (tuple, list)) or not vouchers:
+        raise CheckPrintError("At least one voucher check is required.")
+    layout = layout or CheckPrintLayout()
+    if not isinstance(layout, CheckPrintLayout):
+        raise CheckPrintError("Check layout must be a CheckPrintLayout.")
+    if 3 * layout.check_height + 2 * layout.vertical_gap > 792:
+        raise CheckPrintError("The check and two stubs must fit on a US Letter page.")
+    pages = []
+    for voucher in vouchers:
+        try:
+            number, payee, issue_date = voucher["number"], voucher["payee_name"], voucher["date"]
+            amount, memo, lines = voucher["amount"], voucher.get("memo", ""), tuple(voucher["lines"])
+        except (KeyError, TypeError, AttributeError) as error:
+            raise CheckPrintError("Voucher check is incomplete.") from error
+        if not isinstance(payee, str) or not payee.strip():
+            raise CheckPrintError("A payee display name is required for every check.")
+        try:
+            day = date.fromisoformat(issue_date)
+        except (TypeError, ValueError) as error:
+            raise CheckPrintError("Check date must be an ISO calendar date.") from error
+        if not isinstance(memo, str):
+            raise CheckPrintError("Check memo must be text.")
+        words = amount_in_words(amount)
+        if not lines or len(lines) > _VOUCHER_ROWS:
+            raise CheckPrintError(f"A voucher stub lists between 1 and {_VOUCHER_ROWS} bills.")
+        rows = []
+        paid_total = Decimal("0")
+        for line in lines:
+            try:
+                reference, line_date, paid = line["reference"], line["date"], line["amount"]
+            except (KeyError, TypeError) as error:
+                raise CheckPrintError("Each voucher line needs a reference, date and amount.") from error
+            if not isinstance(reference, str) or not reference.strip() or len(reference) > 40:
+                raise CheckPrintError("Each voucher line needs a printable bill reference.")
+            if line_date is not None:
+                try:
+                    date.fromisoformat(line_date)
+                except (TypeError, ValueError) as error:
+                    raise CheckPrintError("Voucher line dates must be ISO calendar dates.") from error
+            value = _stub_amount(paid)
+            if value <= 0:
+                raise CheckPrintError("Voucher line amounts must be positive.")
+            paid_total += value
+            rows.append((reference.strip(), line_date or "", f"{value:,.2f}"))
+        if paid_total != Decimal(amount):
+            raise CheckPrintError("Voucher lines must add up to the check amount exactly.")
+        values = (number, day.isoformat(), payee.strip(), words, f"${Decimal(amount):,.2f}", memo)
+        limits = (24, 10, 60, 90, 18, 80)
+        if any(not isinstance(value, str) or len(value) > limit
+               for value, limit in zip(values, limits)):
+            raise CheckPrintError("A check field exceeds the printable length for the selected layout.")
+        if 36 + 13 * (len(rows) + 1) > layout.check_height:
+            raise CheckPrintError("Too many voucher lines to fit on the stub.")
+        commands = [f"0.5 w 36.00 {792.0 - layout.check_height:.2f} 540 {layout.check_height:.2f} re S"]
+        for field, value in zip(_LAYOUT_FIELDS, values):
+            x, y = getattr(layout, field)
+            px, py = 36.0 + x + layout.horizontal_offset, 792.0 - (y + layout.vertical_offset)
+            if not 0 <= px <= 612 or not 0 <= py <= 792:
+                raise CheckPrintError("Layout offset places printed text outside the page.")
+            commands.extend(_text_command(px, py, value))
+        for stub in (1, 2):
+            top = stub * (layout.check_height + layout.vertical_gap)
+            commands.append(f"0.5 w 36.00 {792.0 - top - layout.check_height:.2f} "
+                            f"540 {layout.check_height:.2f} re S")
+            y = 792.0 - top - 20
+            commands.extend(_text_command(48, y, f"{payee.strip()}   Check {number}   {day.isoformat()}"))
+            y -= 16
+            for label, x in (("Bill", 48), ("Due", 330), ("Paid", 450)):
+                commands.extend(_text_command(x, y, label, 9))
+            for reference, line_date, paid in rows:
+                y -= 13
+                commands.extend(_text_command(48, y, reference, 9))
+                commands.extend(_text_command(330, y, line_date, 9))
+                commands.extend(_text_command(450, y, paid, 9))
+            y -= 13
+            commands.extend(_text_command(330, y, "Check total", 9))
+            commands.extend(_text_command(450, y, f"{Decimal(amount):,.2f}", 9))
+        pages.append(commands)
+    return _pdf_document(pages)
+
+
+def prepare_vendor_check_vouchers(ar_ap_book, check_book, payments, payee_names, *, check_dates,
+                                  memos=None):
+    """Build voucher checks from issued checks and the bill payments they made.
+
+    ``payments`` maps each check number to the settlement source IDs recorded on
+    the AR/AP book when its bills were paid. Each settlement must be a payment on
+    a bill from the check's payee, may be printed on one check only, and the
+    settlements together must equal the check amount, so the stub cannot list
+    anything the check did not pay.
+    """
+    from .ar_ap import ArApBook
+    from .checks import CheckBook
+
+    if not isinstance(ar_ap_book, ArApBook) or not isinstance(check_book, CheckBook):
+        raise CheckPrintError("AR/AP and check books are required.")
+    if not isinstance(payments, dict) or not payments:
+        raise CheckPrintError("At least one check and its bill payments are required.")
+    if not isinstance(payee_names, dict) or not isinstance(check_dates, dict):
+        raise CheckPrintError("Payee names and check dates must be mappings by check number.")
+    memos = memos or {}
+    if not isinstance(memos, dict):
+        raise CheckPrintError("Check memos must be a mapping by check number.")
+    checks = {record["number"]: record for record in check_book.checks()}
+    settlements = {row["source_id"]: row for row in ar_ap_book.settlements}
+    reversed_sources = {row.get("source_id") for row in ar_ap_book.reversals}
+    used = set()
+    vouchers = []
+    for number in sorted(payments):
+        source_ids = payments[number]
+        check = checks.get(number)
+        if check is None:
+            raise CheckPrintError(f"Check {number} was not found.")
+        if check["status"] != "issued":
+            raise CheckPrintError(f"Check {number} is {check['status']} and cannot be printed.")
+        if (not isinstance(source_ids, (tuple, list)) or not source_ids or
+                any(not isinstance(source, str) or not source.strip() for source in source_ids)):
+            raise CheckPrintError(f"Check {number} needs the bill payments it made.")
+        lines = []
+        for source in (value.strip() for value in source_ids):
+            if source in used:
+                raise CheckPrintError(f"Bill payment {source} is listed on more than one check.")
+            used.add(source)
+            settlement = settlements.get(source)
+            if settlement is None or settlement["type"] != "payment":
+                raise CheckPrintError(f"Bill payment {source} was not found.")
+            if source in reversed_sources:
+                raise CheckPrintError(f"Bill payment {source} was reversed.")
+            document = ar_ap_book.document_snapshot(settlement["document_id"])
+            if document.kind != "bill" or document.counterparty_id != check["payee_id"]:
+                raise CheckPrintError(f"Bill payment {source} is not a bill from the check's payee.")
+            lines.append({"reference": document.document_id,
+                          "date": document.due_date.isoformat() if document.due_date else None,
+                          "amount": settlement["amount"]})
+        total = sum((Decimal(line["amount"]) for line in lines), Decimal("0"))
+        if total != Decimal(check["amount"]):
+            raise CheckPrintError(f"Check {number} amount does not equal the bill payments it lists.")
+        vouchers.append({"number": number, "payee_name": payee_names.get(number),
+                         "date": check_dates.get(number), "amount": check["amount"],
+                         "memo": memos.get(number, ""), "lines": lines})
+    return tuple(vouchers)
