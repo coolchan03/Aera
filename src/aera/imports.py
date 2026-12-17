@@ -43,3 +43,63 @@ def parse_csv(data: bytes, required=()):
             raise ImportFormatError(f"line {line_number}: expected {len(header)} fields, got {len(values)}")
         rows.append(ImportRow(line_number, dict(zip(header, values)), _row_hash(header, values)))
     return rows
+
+
+@dataclass(frozen=True)
+class OfxTransaction:
+    fitid: str
+    posted: str
+    amount: str
+    name: str
+    content_hash: str
+
+
+@dataclass(frozen=True)
+class OfxStatement:
+    currency: str
+    statement_start: str
+    statement_end: str
+    ledger_balance: str
+    transactions: tuple
+
+
+def _ofx_date(value):
+    digits = value[:8]
+    if len(digits) != 8 or not digits.isdigit():
+        raise ImportFormatError(f"invalid OFX date: {value!r}")
+    return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
+
+
+def _tag(block, name, required=True):
+    import re
+    match = re.search(rf"<{name}>([^<\r\n]*)", block)
+    if match is None:
+        if required:
+            raise ImportFormatError(f"missing OFX tag: {name}")
+        return None
+    return match.group(1).strip()
+
+
+def parse_ofx(data: bytes):
+    """Parse OFX 1.x SGML bank statements. Amounts stay exact decimal strings."""
+    import re
+    try:
+        text = data.decode("cp1252", errors="strict")
+    except UnicodeDecodeError as error:
+        raise ImportFormatError(f"undecodable OFX: {error}") from error
+    if "<STMTRS>" not in text:
+        raise ImportFormatError("no bank statement block (STMTRS)")
+    currency = _tag(text, "CURDEF")
+    start = _ofx_date(_tag(text, "DTSTART"))
+    end = _ofx_date(_tag(text, "DTEND"))
+    balance = _tag(text, "BALAMT")
+    transactions = []
+    for block in re.findall(r"<STMTTRN>(.*?)(?=<STMTTRN>|</BANKTRANLIST>|$)", text, re.S):
+        fitid = _tag(block, "FITID")
+        posted = _ofx_date(_tag(block, "DTPOSTED"))
+        amount = _tag(block, "TRNAMT")
+        name = _tag(block, "NAME", required=False) or ""
+        canonical = "\x1f".join((fitid, posted, amount, name))
+        transactions.append(OfxTransaction(fitid, posted, amount, name,
+                                           sha256(canonical.encode("utf-8")).hexdigest()))
+    return OfxStatement(currency, start, end, balance, tuple(transactions))
