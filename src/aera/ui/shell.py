@@ -3,11 +3,12 @@
 Widgets only call services in aera.ui.services and settings in aera.ui.settings.
 """
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QDialog, QFileDialog, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
                                QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -64,20 +65,36 @@ class CompanyPage(QWidget):
 
 
 class DashboardPage(QWidget):
-    """Balances, income and expenses from saved postings. Shows no-data text rather than zeros."""
+    """Balances, income and expenses from saved postings, plus a task card and a reconciliation card.
+    Shows no-data text rather than zeros; a value that cannot be read shows 'not available'."""
 
     def __init__(self, window):
         super().__init__()
         self.window = window
         self.body = QLabel()
         self.body.setWordWrap(True)
+        self.tasks = QTableWidget(0, 3)
+        self.tasks.setHorizontalHeaderLabels(["Task", "Outstanding", "Note"])
+        self.tasks.horizontalHeader().setStretchLastSection(True)
+        self.tasks.verticalHeader().setVisible(False)
+        self.reconciliation = QLabel()
+        self.reconciliation.setWordWrap(True)
+        tasks_box = QGroupBox("Tasks")
+        tasks_layout = QVBoxLayout(tasks_box)
+        tasks_layout.addWidget(self.tasks)
+        reconciliation_box = QGroupBox("Reconciliation")
+        reconciliation_layout = QVBoxLayout(reconciliation_box)
+        reconciliation_layout.addWidget(self.reconciliation)
         layout = QVBoxLayout(self)
         layout.addWidget(self.body)
+        layout.addWidget(tasks_box)
+        layout.addWidget(reconciliation_box)
         layout.addStretch(1)
         self.refresh()
 
     def refresh(self):
         ws = self.window.workspace
+        self._refresh_cards(ws)
         if ws is None:
             self.body.setText("No company is open. Use File > New company, Open company or Load demo company.")
             return
@@ -97,6 +114,29 @@ class DashboardPage(QWidget):
             f"Net income: {summary['net_income']}<br><b>Balances</b><ul>{rows}</ul>"
             f"<b>Recent</b><ul>" + "".join(f"<li>{r['posted_on']} {r['description']}</li>"
                                           for r in summary["recent"]) + "</ul>")
+
+    def _refresh_cards(self, ws):
+        self.tasks.setRowCount(0)
+        if ws is None:
+            self.reconciliation.setText("No company is open.")
+            return
+        for task in services.read_tasks(ws, date.today().isoformat()):
+            row = self.tasks.rowCount()
+            self.tasks.insertRow(row)
+            value = "not available" if task["value"] is None else str(task["value"])
+            for column, text in enumerate((task["label"], value, task["note"])):
+                self.tasks.setItem(row, column, QTableWidgetItem(text))
+        self.tasks.resizeColumnsToContents()
+        self.reconciliation.setText(self._reconciliation_text(services.read_reconciliation(ws)))
+
+    @staticmethod
+    def _reconciliation_text(state):
+        if state["status"] == "reconciled":
+            return (f"Last reconciliation: statement {state['statement_date']}, "
+                    f"difference {state['difference']}.")
+        if state["status"] == "not reconciled yet":
+            return "Last reconciliation: not reconciled yet."
+        return f"Last reconciliation: not available ({state.get('note', 'unknown reason')})."
 
 
 class HistoryPage(QWidget):

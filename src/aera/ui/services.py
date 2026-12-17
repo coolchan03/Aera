@@ -5,6 +5,7 @@ Widgets call these functions only. Posting and reading go through CompanyService
 import os
 import sqlite3
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
@@ -78,6 +79,65 @@ def read_accounts(workspace):
 def existing_recent(paths):
     """Recent company paths whose files still exist, in the saved order."""
     return [p for p in paths if Path(p).is_file()]
+
+
+def _read_or_none(read):
+    """(value, note). A read that fails gives (None, reason) so the UI shows 'not available', never zero."""
+    try:
+        return read(), ""
+    except (ValueError, KeyError, TypeError) as error:
+        return None, str(error)
+
+
+def read_tasks(workspace, as_of):
+    """Outstanding tasks from the saved company records. None for a value means it cannot be read here."""
+    if workspace is None:
+        return None
+    from aera.company_records import aging_summaries, load_state
+    from aera.payroll_run_store import load_pay_runs
+    store = CompanyStore(workspace.path)
+
+    def unapproved_runs():
+        return sum(1 for run in load_pay_runs(store) if run.status == "draft")
+
+    def overdue_receivables():
+        if "receivables" not in load_state(store):
+            return Decimal("0")  # no receivables recorded in this company
+        ar, _ = aging_summaries(store, as_of)
+        total = Decimal("0")
+        for center in ar.values():
+            youngest = next(iter(center["buckets"].values()))
+            total += center["total"] - youngest
+        return total
+
+    runs, runs_note = _read_or_none(unapproved_runs)
+    overdue, overdue_note = _read_or_none(overdue_receivables)
+    return [
+        {"label": "Unapproved pay runs", "value": runs, "note": runs_note or "Pay runs still in draft."},
+        {"label": "Unmatched bank lines", "value": None,
+         "note": "Bank feed lines are not saved in the company file, so they cannot be counted yet."},
+        {"label": "Receivables over 30 days old", "value": overdue,
+         "note": overdue_note or "Open customer invoices older than 30 days from their date."},
+    ]
+
+
+def read_reconciliation(workspace):
+    """Latest saved reconciliation (any account), or the reason none can be shown."""
+    if workspace is None:
+        return None
+
+    def latest():
+        from aera.company_records import load_state
+        history = load_state(CompanyStore(workspace.path)).get("reconciliation")
+        records = history.to_dict()["records"] if history is not None else []
+        if not records:
+            return {"status": "not reconciled yet"}
+        last = max(records, key=lambda r: r["sequence"])
+        return {"status": "reconciled", "statement_date": last["statement_date"],
+                "difference": last["difference"], "account_id": last["account_id"]}
+
+    value, note = _read_or_none(latest)
+    return value if value is not None else {"status": "not available", "note": note}
 
 
 def create_company(path, name, engine):
