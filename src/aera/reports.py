@@ -21,6 +21,17 @@ class Split:
             raise ReportError("split amount must be a finite Decimal")
 
 
+def apply_dimension_filters(splits, filters):
+    """Keep splits whose dimension values match every filter; missing values match UNASSIGNED only."""
+    if not filters:
+        return splits
+    for name, value in filters.items():
+        if not isinstance(name, str) or not name.strip() or not isinstance(value, str) or not value:
+            raise ReportError("dimension filters need non-blank string names and values")
+    return [s for s in splits
+            if all((s.dimensions.get(name) or UNASSIGNED) == value for name, value in filters.items())]
+
+
 @dataclass(frozen=True)
 class Figure:
     amount: Decimal
@@ -34,13 +45,14 @@ class TrialBalance:
     balances: dict  # account -> Figure
 
 
-def trial_balance(splits, as_of, source_revision):
+def trial_balance(splits, as_of, source_revision, filters=None):
     by_transaction = {}
     for s in splits:
         by_transaction[s.transaction_id] = by_transaction.get(s.transaction_id, Decimal("0")) + s.amount
     unbalanced = sorted(t for t, total in by_transaction.items() if total != 0)
     if unbalanced:
         raise ReportError(f"unbalanced transactions: {', '.join(unbalanced)}")
+    splits = apply_dimension_filters(splits, filters)
     totals, ids = {}, {}
     for s in splits:
         if s.date > as_of:
@@ -61,8 +73,9 @@ class ProfitAndLoss:
     net_income: Decimal
 
 
-def profit_and_loss(splits, account_types, start, end, source_revision):
+def profit_and_loss(splits, account_types, start, end, source_revision, filters=None):
     """Period P&L. Account types must be supplied explicitly; unclassified accounts are rejected."""
+    splits = apply_dimension_filters(splits, filters)
     in_period = [s for s in splits if start <= s.date <= end]
     missing = sorted({s.account for s in in_period} - set(account_types))
     if missing:
@@ -91,7 +104,8 @@ class BalanceSheet:
     total_equity: Decimal
 
 
-def balance_sheet(splits, account_types, as_of, source_revision):
+def balance_sheet(splits, account_types, as_of, source_revision, filters=None):
+    splits = apply_dimension_filters(splits, filters)
     included = [s for s in splits if s.date <= as_of]
     missing = sorted({s.account for s in included} - set(account_types))
     if missing:
@@ -131,7 +145,8 @@ class GeneralLedger:
     closing_balance: Decimal
 
 
-def general_ledger(splits, account, start, end, source_revision):
+def general_ledger(splits, account, start, end, source_revision, filters=None):
+    splits = apply_dimension_filters(splits, filters)
     if start > end:
         raise ReportError("period start is after period end")
     mine = sorted((s for s in splits if s.account == account), key=lambda s: (s.date, s.split_id))
@@ -178,8 +193,9 @@ class GroupedProfitAndLoss:
     groups: dict  # dimension value (or UNASSIGNED) -> ProfitAndLoss
 
 
-def profit_and_loss_by_dimension(splits, account_types, dimension, start, end, source_revision):
+def profit_and_loss_by_dimension(splits, account_types, dimension, start, end, source_revision, filters=None):
     """P&L per value of a split-level dimension. Missing values are grouped explicitly, never dropped."""
+    splits = apply_dimension_filters(splits, filters)
     if not dimension or not dimension.strip():
         raise ReportError("dimension name is required")
     buckets = {}
@@ -209,9 +225,10 @@ class CashFlowStatement:
     closing_cash: Decimal
 
 
-def cash_flow_statement(splits, cash_accounts, categories, start, end, source_revision):
+def cash_flow_statement(splits, cash_accounts, categories, start, end, source_revision, filters=None):
     """Direct-method cash flow. Each non-cash split of a cash-touching transaction contributes its
     negated amount to the category of its account; cash-to-cash transfers contribute nothing."""
+    splits = apply_dimension_filters(splits, filters)
     if any(c not in ("operating", "investing", "financing") for c in categories.values()):
         raise ReportError("categories must be operating, investing or financing")
     by_transaction = {}
