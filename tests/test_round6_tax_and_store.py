@@ -21,8 +21,9 @@ class FutaCreditReductionTests(unittest.TestCase):
     def test_2026_credit_reduction_state_is_california_from_the_full_form_940_read(self):
         table = get_year(2026)
         self.assertEqual(table.futa_credit_reduction_states, ("CA",))
-        self.assertIs(table.futa_credit_reduction_rates["CA"], MISSING)
+        self.assertEqual(table.futa_credit_reduction_rates["CA"], Decimal("0.015"))
         self.assertIn("irs_i940_2026_full", table.sources["futa_credit_reduction_states"])
+        self.assertIn("irs_f940sa_2026_full", table.sources["futa_credit_reduction_rates"])
 
     def test_social_security_wage_base_is_confirmed_from_full_pub15_read(self):
         table = get_year(2026)

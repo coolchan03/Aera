@@ -38,7 +38,8 @@ class GrossAndTaxTests(unittest.TestCase):
     def test_married_with_step2_box_checked_uses_zero_standard_withholding(self):
         r = employee_result(emp(filing_status="married", w4=W4Inputs(True, D(0), D(0), D(0), D(0))),
                             2026, no_tax_confirmed())
-        self.assertEqual(r.income_tax, D("131.85"))   # married, box checked: adjusted 52,000
+        # married, Step 2 box checked: Pub 15-T checkbox schedule (not the standard schedule), 52,000 annual
+        self.assertEqual(r.income_tax, D("156.15"))
 
     def test_hourly_overtime_is_caller_rate_and_multiplier(self):
         r = employee_result(emp(salary=None, regular_hours=D("45"), hourly_rate=D("20")), 2026,
@@ -67,9 +68,14 @@ class GrossAndTaxTests(unittest.TestCase):
         with self.assertRaises(PayrollV1Error):
             employee_result(emp(w4=None), 2026, no_tax_confirmed())
 
-    def test_head_of_household_refuses_because_its_table_is_not_encoded(self):
-        with self.assertRaises(PayrollV1Error):
-            employee_result(emp(filing_status="head_of_household"), 2026, no_tax_confirmed())
+    def test_head_of_household_uses_the_standard_schedule_with_8600_standard_withholding(self):
+        r = employee_result(emp(filing_status="head_of_household"), 2026, no_tax_confirmed())
+        self.assertEqual(r.income_tax, D("114.92"))  # 52,000 - 8,600 = 43,400 -> 2,988.00 annual / 26
+
+    def test_head_of_household_with_step2_box_uses_the_checkbox_schedule(self):
+        r = employee_result(emp(filing_status="head_of_household", w4=W4Inputs(True, D(0), D(0), D(0), D(0))),
+                            2026, no_tax_confirmed())
+        self.assertEqual(r.income_tax, D("201.31"))  # 52,000 -> 5,234.00 annual / 26
 
 
 class StateRuleTests(unittest.TestCase):
