@@ -80,6 +80,33 @@ class DefinitionStore:
             raise DefinitionError(f"definition {definition_id!r} has no version {version}")
         return match
 
+    def to_json(self):
+        """Plain JSON of every saved version, keeping stable ids and version numbers."""
+        records = []
+        for d in self.versions:
+            record = d.to_dict()
+            record["definition_id"] = d.definition_id
+            record["version"] = d.version
+            records.append(record)
+        return json.dumps({"definitions": records}, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False)
+
+    @classmethod
+    def from_json(cls, text):
+        data = json.loads(text)
+        allowed = {"name", "kind", "periods", "group_by", "formulas", "row_names",
+                   "definition_id", "version"}
+        restored = []
+        for record in data.get("definitions", []):
+            unknown = set(record) - allowed
+            if unknown:
+                raise DefinitionError(f"unknown definition fields: {', '.join(sorted(unknown))}")
+            body = {k: v for k, v in record.items() if k not in ("definition_id", "version")}
+            loaded = ReportDefinition.from_dict(body)
+            restored.append(replace(loaded, definition_id=record.get("definition_id", ""),
+                                    version=int(record.get("version", 0))))
+        return cls(tuple(restored))
+
     def save(self, definition, definition_id=None):
         definition.validate()
         if definition_id is None:
