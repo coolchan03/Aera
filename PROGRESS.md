@@ -332,3 +332,11 @@ Known limits carried across all slices:
 
 - Development now covers only items marked not-finished in this file and in MILESTONES.md. Finished slices are not rebuilt.
 - SlowBooks Pro 2026 is NOT used during development. It will be used during the audit phase to compare how a working version should behave. Findings from that comparison go into the audit record, not into copied code.
+
+## 2026-12-17 Native GnuCash gate passing on Linux (pinned 5.17)
+
+- Build: GnuCash 5.17 release (0e302675) at third_party/gnucash, built on Ubuntu 24.04 with SWIG 4.2.0, WITH_GNUCASH=OFF, WITH_PYTHON=ON, AqBanking and OFX off. The build directory is .runtime/gnucash-build (not committed).
+- Root cause of the earlier binding failure: the generated gnucash_core_c.py was an empty file written by a SWIG step that reported success. Deleting it and regenerating with the gnucash-core-c-py target fixed it.
+- Run the gate: scripts/run-native-gate.sh .runtime/gnucash-build. Result: 813 passed, 0 skipped (AERA_RUN_NATIVE=1). The native test (tests/test_native.py, 13 tests) creates a book, posts a balanced entry, saves, reopens in a separate process, checks balances, and checks that an invalid post leaves the native book unchanged.
+- Engine change: AERA_GNUCASH_BUILD_DIR passes GNC_UNINSTALLED and GNC_BUILDDIR to the worker only when set.
+- Evidence class: NATIVE, Linux, one build. M01 is not accepted until the criteria in MILESTONES.md are reviewed against this evidence (multicurrency and lots are out of scope for that gate). Windows is not verified.
