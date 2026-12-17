@@ -31,6 +31,7 @@ NAV = (
     ("Reports", "reports", "P&L, balance sheet, general ledger, trial balance and cash flow screens"),
     ("Payroll", "payroll", "pay-run creation, correction and reversal screens"),
     ("Company", "company", "company details"),
+    ("Budgets", "budgets", "budget and forecast screens over the existing budgets module"),
 )
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
 
