@@ -1,0 +1,5 @@
+# Desktop UI only. Not required by the core library or its tests.
+# PySide6 is licensed under the LGPL v3 (Qt for Python). Keep it dynamically linked and
+# include the licence notice when distributing the UI.
+PySide6==6.12.1
+pytest-qt>=4.4

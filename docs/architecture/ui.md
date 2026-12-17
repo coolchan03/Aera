@@ -1,0 +1,29 @@
+# Desktop UI architecture (round 1)
+
+## Decisions
+- Toolkit: PySide6 6.12.1 (LGPL v3), recorded in `requirements-ui.txt`, not in core requirements.
+- Code lives in `src/aera/ui/`. Widgets call services; no widget computes a figure.
+- `services.py` is the only place that opens companies and posts. It uses `CompanyService` and `CompanyStore`.
+- `settings.py` stores theme, accent, navigation visibility and last company in the user config folder
+  (`%APPDATA%\Aera` on Windows, `~/.config/aera` elsewhere, or `AERA_CONFIG_DIR`). Settings never go into a company file.
+- Demo: `load_demo` creates `<config>/demo/DEMO-Synthetic.aera` with a labelled test double engine
+  (`ui/demo.py`). It is never used for a real company. The title bar and status bar show `[DEMO]`.
+- Unbuilt areas appear in navigation and open a "Not built yet" tab that names what is missing.
+
+## Connected to real services
+- Company create/open: `CompanyStore` (read) and `CompanyService.create` when a native engine is configured.
+- Company page: real metadata, revision and file path from `CompanyStore.read()`.
+- Settings: theme, accent, navigation visibility.
+
+## Simulated
+- The demo company uses `DemoEngine`, a fixed two-account double. It is not a ledger.
+- Without `AERA_GNUCASH_PYTHON`, creating a real company is refused.
+
+## Not built yet (steps 2 to 6)
+Dashboard, chart of accounts, transaction register and journal, banking, reports, payroll screens.
+Each is a placeholder. The services they need exist in the core modules (`reports`, `export`,
+`user_flows`, `feed_import`, `reconciliation`), so later steps are wiring, not new calculations.
+
+## Platform
+Paths use `pathlib`. The shell is built from standard Qt widgets. Tests run offscreen
+(`QT_QPA_PLATFORM=offscreen`), so no display is needed.
