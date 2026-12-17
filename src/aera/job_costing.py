@@ -14,6 +14,12 @@ METHODS = {
 }
 
 
+UNSUPPORTED_METHODS = {
+    "lifo": "unsupported: LIFO is not implemented and is not claimed as a valid method",
+    "specific_identification": "unsupported: specific identification is not implemented",
+}
+
+
 class JobCostError(ValueError):
     pass
 
@@ -58,6 +64,8 @@ class MaterialIssue:
 def issue_material(lots, quantity, method):
     """Issue quantity from lots of (quantity, unit_cost). Cost is cent-rounded half-up.
     FIFO consumes lots in the order given; weighted average uses the pooled unit cost."""
+    if method in UNSUPPORTED_METHODS:
+        raise JobCostError(UNSUPPORTED_METHODS[method])
     if method not in METHODS:
         raise JobCostError(f"unknown valuation method {method!r}")
     quantity = _exact(quantity, "quantity")
