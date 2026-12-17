@@ -38,12 +38,66 @@ SOURCES = {
         "read_on": "2026-12-17",
         "note": "Search excerpt: standard FUTA 6.0% on first $7,000; 2026 credit reduction (California only)",
     },
-    "irs_pub_15t": {
+    "irs_i940_2026_full": {
+        "url": "https://www.irs.gov/pub/irs-prior/i940--2026.pdf",
+        "read_on": "2026-12-17",
+        "note": "Read in full: PDF text extracted with pdftotext; FUTA 6.0%, credit up to 5.4%, net 0.6% on first $7,000",
+    },
+    "irs_p15t_2026_full": {
+        "url": "https://www.irs.gov/pub/irs-prior/p15t--2026.pdf",
+        "read_on": "2026-12-17",
+        "note": "Read in full: PDF text extracted with pdftotext; 2026 annual percentage-method bracket rows (Married and Single). Standard withholding and Form W-4 adjustments NOT read into the table",
+    },
+    "irs_p15t_2027_listing": {
         "url": "https://www.irs.gov/pub/irs-prior/p15t--2027.pdf",
         "read_on": "2026-12-17",
-        "note": "Search result only: 2027 Pub 15-T listed; 2026 percentage-method figures NOT retrieved",
+        "note": "Read in full, but it is the 2027 edition; used only to confirm it is not the 2026 source",
     },
 }
+
+# 2026 annual payroll period percentage-method brackets (Pub 15-T 2026). Columns: lower bound,
+# tentative tax at lower bound, rate, excess-over. Adjusted annual wage must be computed by the caller.
+PERCENTAGE_ANNUAL_2026 = {
+    "married": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("19300"), Decimal("0.00"), Decimal("0.10"), Decimal("19300")),
+        (Decimal("44100"), Decimal("2480.00"), Decimal("0.12"), Decimal("44100")),
+        (Decimal("120100"), Decimal("11600.00"), Decimal("0.22"), Decimal("120100")),
+        (Decimal("230700"), Decimal("35932.00"), Decimal("0.24"), Decimal("230700")),
+        (Decimal("422850"), Decimal("82048.00"), Decimal("0.32"), Decimal("422850")),
+        (Decimal("531750"), Decimal("116896.00"), Decimal("0.35"), Decimal("531750")),
+        (Decimal("788000"), Decimal("206583.50"), Decimal("0.37"), Decimal("788000")),
+    ),
+    "single": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("7500"), Decimal("0.00"), Decimal("0.10"), Decimal("7500")),
+        (Decimal("19900"), Decimal("1240.00"), Decimal("0.12"), Decimal("19900")),
+        (Decimal("57900"), Decimal("5800.00"), Decimal("0.22"), Decimal("57900")),
+        (Decimal("113200"), Decimal("17966.00"), Decimal("0.24"), Decimal("113200")),
+        (Decimal("209275"), Decimal("41024.00"), Decimal("0.32"), Decimal("209275")),
+        (Decimal("263725"), Decimal("58448.00"), Decimal("0.35"), Decimal("263725")),
+        (Decimal("648100"), Decimal("192979.25"), Decimal("0.37"), Decimal("648100")),
+    ),
+}
+
+
+def annual_percentage_tax(adjusted_annual_wage, filing_status):
+    """Tentative annual income-tax withholding from the 2026 percentage-method bracket rows.
+    The caller supplies the adjusted annual wage; the Form W-4 adjustments are not built here."""
+    if filing_status not in PERCENTAGE_ANNUAL_2026:
+        raise TaxRulesError(f"filing status must be one of {sorted(PERCENTAGE_ANNUAL_2026)}")
+    if not isinstance(adjusted_annual_wage, Decimal) or not adjusted_annual_wage.is_finite():
+        raise TaxRulesError("adjusted_annual_wage must be a finite Decimal")
+    if adjusted_annual_wage < 0:
+        return Decimal("0.00")
+    rows = PERCENTAGE_ANNUAL_2026[filing_status]
+    chosen = rows[0]
+    for row in rows:
+        if adjusted_annual_wage >= row[0]:
+            chosen = row
+    lower, base, rate, excess_over = chosen
+    tax = base + (adjusted_annual_wage - excess_over) * rate
+    return tax.quantize(Decimal("0.01"))
 
 
 @dataclass(frozen=True)
@@ -60,6 +114,8 @@ class TaxYearDraft:
     futa_wage_base: object
     futa_net_rate: object
     income_tax_percentage_method: object
+    futa_credit_reduction_states: object
+    standard_withholding_and_w4_adjustments: object
     sources: dict = field(default_factory=dict)
 
     def missing_keys(self):
@@ -79,9 +135,13 @@ _TABLE = {
         additional_medicare_threshold=Decimal("200000"),
         futa_gross_rate=Decimal("0.060"),
         futa_wage_base=Decimal("7000"),
-        futa_net_rate=MISSING,
-        income_tax_percentage_method=MISSING,
+        futa_net_rate=Decimal("0.006"),
+        income_tax_percentage_method=PERCENTAGE_ANNUAL_2026,
+        futa_credit_reduction_states=MISSING,
+        standard_withholding_and_w4_adjustments=MISSING,
         sources={
+            "futa_net_rate": ("irs_i940_2026_full",),
+            "income_tax_percentage_method": ("irs_p15t_2026_full",),
             "ss_rate_employee": ("irs_topic_751", "ssa_cola_2026"),
             "ss_rate_employer": ("irs_topic_751", "ssa_cola_2026"),
             "ss_wage_base": ("ssa_cola_2026", "irs_topic_751"),

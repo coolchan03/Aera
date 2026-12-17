@@ -21,9 +21,19 @@ class DraftTaxTableTests(unittest.TestCase):
 
     def test_unsourced_values_are_explicit_missing_not_guessed(self):
         table = get_year(2026)
-        self.assertIs(table.futa_net_rate, MISSING)
-        self.assertIs(table.income_tax_percentage_method, MISSING)
-        self.assertIn("futa_net_rate", table.missing_keys())
+        self.assertEqual(table.futa_net_rate, Decimal("0.006"))
+        self.assertIsNot(table.income_tax_percentage_method, MISSING)
+        self.assertIs(table.futa_credit_reduction_states, MISSING)
+        self.assertIs(table.standard_withholding_and_w4_adjustments, MISSING)
+        self.assertIn("futa_credit_reduction_states", table.missing_keys())
+
+    def test_annual_percentage_method_matches_2026_bracket_rows(self):
+        from aera.tax_rules import annual_percentage_tax
+        self.assertEqual(annual_percentage_tax(Decimal("50000"), "single"), Decimal("4852.00"))
+        self.assertEqual(annual_percentage_tax(Decimal("50000"), "married"), Decimal("3188.00"))
+        self.assertEqual(annual_percentage_tax(Decimal("-5"), "single"), Decimal("0.00"))
+        with self.assertRaises(TaxRulesError):
+            annual_percentage_tax(Decimal("1"), "head_of_household")
 
     def test_unknown_year_is_rejected(self):
         with self.assertRaises(TaxRulesError):

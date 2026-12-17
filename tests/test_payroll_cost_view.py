@@ -19,10 +19,10 @@ class PayrollCostViewTests(unittest.TestCase):
         self.assertEqual(result["ss_employee"], Decimal("62.00"))
         self.assertEqual(result["ss_employer"], Decimal("62.00"))
         self.assertEqual(result["medicare_employee"], Decimal("14.50"))
-        self.assertEqual(result["futa_employer"], Decimal("60.00"))
+        self.assertEqual(result["futa_employer"], Decimal("6.00"))
         self.assertEqual(result["net_pay"], Decimal("823.50"))
-        self.assertEqual(result["management"]["total_employer_cost"], Decimal("1136.50"))
-        self.assertEqual(result["management"]["employer_taxes"], Decimal("136.50"))
+        self.assertEqual(result["management"]["total_employer_cost"], Decimal("1082.50"))
+        self.assertEqual(result["management"]["employer_taxes"], Decimal("82.50"))
         self.assertEqual(result["tax"]["employee_withholdings"], Decimal("176.50"))
         self.assertEqual(result["tax"]["employer_fica"], Decimal("76.50"))
 
@@ -32,7 +32,7 @@ class PayrollCostViewTests(unittest.TestCase):
 
     def test_futa_stops_at_its_wage_base(self):
         result = view(prior_futa_wages=Decimal("6500"))
-        self.assertEqual(result["futa_employer"], Decimal("30.00"))
+        self.assertEqual(result["futa_employer"], Decimal("3.00"))
 
     def test_additional_medicare_applies_only_above_threshold_and_is_employee_only(self):
         result = view(gross=Decimal("2000.00"), prior_medicare_wages=Decimal("199000"))
@@ -43,10 +43,10 @@ class PayrollCostViewTests(unittest.TestCase):
         with self.assertRaises(TaxRulesError):
             view(income_tax_withholding=None)
 
-    def test_futa_is_reported_at_gross_rate_with_credit_flag(self):
+    def test_futa_uses_net_rate_after_full_credit_for_2026(self):
         result = view()
-        self.assertTrue(result["futa_credit_applied"] is False)
-        self.assertEqual(result["futa_rate_used"], Decimal("0.060"))
+        self.assertTrue(result["futa_credit_applied"])
+        self.assertEqual(result["futa_rate_used"], Decimal("0.006"))
 
 
 if __name__ == "__main__":
