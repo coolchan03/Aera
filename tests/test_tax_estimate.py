@@ -26,10 +26,17 @@ class EmployerPayrollEstimateTests(unittest.TestCase):
             self.assertTrue(line["sources"])
 
     def test_missing_table_values_are_excluded_and_reported(self):
+        from aera.tax_rules import MISSING, get_year
+        table = get_year(2026)
         result = estimate_employer_payroll_taxes(2026, [D("50000")])
         keys = {l["key"] for l in result["lines"]}
+        excluded = {m["key"] for m in result["not_estimated"]}
+        # Income-tax withholding is never estimated by this module.
         self.assertNotIn("income_tax_withholding", keys)
-        self.assertIn("income_tax_withholding", {m["key"] for m in result["not_estimated"]})
+        # Exclusion must track the table: reported only when the table value is MISSING.
+        self.assertEqual("income_tax_withholding" in excluded,
+                         table.income_tax_percentage_method is MISSING)
+        self.assertEqual("futa_net" in excluded, table.futa_net_rate is MISSING)
 
     def test_unknown_year_and_bad_wages_are_rejected(self):
         with self.assertRaises(TaxEstimateError):
