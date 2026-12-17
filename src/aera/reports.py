@@ -244,3 +244,31 @@ def cash_flow_statement(splits, cash_accounts, categories, start, end, source_re
     figure = lambda k: ActivityFigure(totals[k], tuple(ids[k]))
     return CashFlowStatement(start, end, source_revision, figure("operating"), figure("investing"),
                              figure("financing"), opening, net, opening + net)
+
+
+@dataclass(frozen=True)
+class PeriodColumn:
+    period: object
+    report: ProfitAndLoss
+
+
+@dataclass(frozen=True)
+class PeriodProfitAndLoss:
+    columns: tuple
+    income_rows: tuple
+    expense_rows: tuple
+
+
+def period_profit_and_loss(splits, account_types, periods, source_revision):
+    """One P&L column per period in the requested order. Periods may overlap (e.g. month and YTD)."""
+    periods = list(periods)
+    if not periods:
+        raise ReportError("at least one period is required")
+    labels = [p.label for p in periods]
+    if len(set(labels)) != len(labels):
+        raise ReportError("period labels must be unique")
+    columns = tuple(PeriodColumn(p, profit_and_loss(splits, account_types, p.start, p.end, source_revision))
+                    for p in periods)
+    return PeriodProfitAndLoss(columns,
+                               tuple(sorted({a for c in columns for a in c.report.income})),
+                               tuple(sorted({a for c in columns for a in c.report.expenses})))
