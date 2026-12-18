@@ -283,9 +283,9 @@ def check_new_transaction(transaction, posting, expected):
             "Native transaction is not exactly balanced.")
     return actual
 
-def post(gnc, session, metadata, posting, book_view, objects):
-    # ValidatedPosting is constructible Python data. Reuse the central validator
-    # at this process boundary so it cannot become an alternate posting route.
+def canonical_posting(posting, book_view, metadata):
+    """Re-run the central validator on a posting received at the process boundary.
+    ValidatedPosting is constructible Python data, so the check is repeated here."""
     require(posting["currency"] == metadata["currency"] == "USD"
             and posting["fraction"] == metadata["fraction"] == 100, "Unsupported posting currency.")
     splits = []
@@ -301,6 +301,10 @@ def post(gnc, session, metadata, posting, book_view, objects):
                            tuple(AccountView(**item) for item in book_view["accounts"]))
     checked = validate_posting(command, native_book)
     require(checked.as_dict() == posting, "Native request differs from the canonical validated command.")
+    return checked
+
+def post(gnc, session, metadata, posting, book_view, objects):
+    checked = canonical_posting(posting, book_view, metadata)
     when = checked.posted_on
     transaction = gnc.Transaction(session.book)
     transaction.BeginEdit()
@@ -334,6 +338,93 @@ def post(gnc, session, metadata, posting, book_view, objects):
         if transaction.IsOpen():
             transaction.RollbackEdit()
         raise
+
+def native_transaction(gnc, book, identity):
+    query = gnc.Query()
+    try:
+        query.search_for("Trans")
+        query.set_book(book)
+        found = [gnc.Transaction(instance=item) for item in query.run()]
+    finally:
+        query.destroy()
+    matches = [t for t in found if guid(t) == identity]
+    require(len(matches) == 1, "Transaction to change does not exist in the native book.")
+    return matches[0]
+
+def require_not_reconciled_unless(before_transactions, identity, override):
+    """A transaction with any reconciled split needs an explicit override. Returns whether one was touched."""
+    old = {t["id"]: t for t in before_transactions}
+    require(identity in old, "Transaction to change does not exist in the native book.")
+    touched = any(s["reconcile"] == "y" for s in old[identity]["splits"])
+    require(override or not touched,
+            "The transaction touches a reconciled split; an explicit override is required.")
+    return touched
+
+def edit_transaction(gnc, session, objects, before, identity, posting, override):
+    """Replace the description, date and splits of one posted transaction. The transaction identity is kept."""
+    require_not_reconciled_unless(before["transactions"], identity, override)
+    transaction = native_transaction(gnc, session.book, identity)
+    when = date.fromisoformat(posting["posted_on"])
+    transaction.BeginEdit()
+    expected = {}
+    try:
+        transaction.SetDate(when.day, when.month, when.year)
+        transaction.SetDescription(posting["description"])
+        for split in list(transaction.GetSplitList()):
+            split.Destroy()
+        for item in posting["splits"]:
+            split = gnc.Split(session.book)
+            split.SetParent(transaction)
+            split.SetAccount(objects[item["account_id"]])
+            split.SetMemo(item["memo"])
+            value = gnc.GncNumeric(item["value_minor"], posting["fraction"])
+            require(value.check() == 0, "Invalid native numeric before mutation.")
+            split.SetAmount(value)
+            split.SetValue(value)
+            expected[guid(split)] = item
+        transaction.CommitEdit()
+        session.raise_backend_errors("CommitEdit")
+        require(not transaction.IsOpen(), "Native transaction edit did not close.")
+        check_new_transaction(transaction, posting, expected)
+    except BaseException:
+        if transaction.IsOpen():
+            transaction.RollbackEdit()
+        raise
+
+def delete_transaction(gnc, session, before, identity, override):
+    require_not_reconciled_unless(before["transactions"], identity, override)
+    transaction = native_transaction(gnc, session.book, identity)
+    transaction.BeginEdit()
+    transaction.Destroy()
+    transaction.CommitEdit()
+    session.raise_backend_errors("CommitEdit")
+
+def require_transaction_edit(before, after, target, posting):
+    """Read-back: the target has the requested fields; every other transaction and account is unchanged."""
+    require(after["accounts"] == before["accounts"], "Native edit changed the account catalogue.")
+    old = {t["id"]: t for t in before["transactions"]}
+    new = {t["id"]: t for t in after["transactions"]}
+    require(set(new) == set(old), "Native edit changed the transaction identity set.")
+    for key, value in old.items():
+        if key != target:
+            require(new[key] == value, "Native edit modified another transaction.")
+    changed = new[target]
+    require(changed["description"] == posting["description"] and changed["posted_on"] == posting["posted_on"]
+            and changed["currency"] == posting["currency"], "Native read-back differs from the requested edit.")
+
+def require_transaction_delete(before, after, target):
+    require(after["accounts"] == before["accounts"], "Native delete changed the account catalogue.")
+    old = {t["id"]: t for t in before["transactions"]}
+    new = {t["id"]: t for t in after["transactions"]}
+    require(target in old and target not in new and set(new) == set(old) - {target},
+            "Native read-back still contains the deleted transaction or lost another one.")
+    for key, value in new.items():
+        require(value == old[key], "Native delete modified another transaction.")
+
+def transaction_identity_or_fail(value):
+    require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value) and value != "0" * 32,
+            "Transaction identity must be a 32-character hexadecimal GUID.")
+    return value
 
 def reconcile_splits(gnc, session, objects, before, account_id, request):
     """Set reconcile flag 'y' and the reconciled date on the named splits of one account. Refused unless the
@@ -452,6 +543,23 @@ def execute(request):
                     "Native posting changed the transaction identity set unexpectedly.")
             require(all(new[key] == value for key, value in old.items()),
                     "Native posting modified a prior transaction.")
+            details = after
+        elif request["operation"] == "edit_transaction":
+            identity = transaction_identity_or_fail(request["transaction_id"])
+            override = request["override_reconciled"]
+            require(type(override) is bool, "Override flag must be a boolean.")
+            posting = canonical_posting(request["posting"], book_view, metadata).as_dict()
+            edit_transaction(gnc, session, objects, before, identity, posting, override)
+            book_view, after, _ = state(gnc, session.book, metadata)
+            require_transaction_edit(before, after, identity, posting)
+            details = after
+        elif request["operation"] == "delete_transaction":
+            identity = transaction_identity_or_fail(request["transaction_id"])
+            override = request["override_reconciled"]
+            require(type(override) is bool, "Override flag must be a boolean.")
+            delete_transaction(gnc, session, before, identity, override)
+            book_view, after, _ = state(gnc, session.book, metadata)
+            require_transaction_delete(before, after, identity)
             details = after
         elif request["operation"] == "reconcile":
             account_identity = account_identity_or_fail(request["account_id"])

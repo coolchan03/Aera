@@ -6,6 +6,7 @@ exact decimal strings. Encoding is deterministic, so equal records produce equal
 import json
 from decimal import Decimal
 
+from aera.audit_log import AuditError, verify_chain
 from aera.ar_ap import ReceivablesBook
 from aera.budgets import BudgetBook, BudgetVersion
 from aera.bank_lines import BankLineBook
@@ -19,7 +20,7 @@ from aera.snapshots import ReportSnapshot
 SCHEMA_VERSION = 1
 _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collections",
 "adjustments", "receivables", "payroll", "postings", "pay_runs", "bank_lines", "parties",
-"chart", "arap_links")
+"chart", "arap_links", "audit")
 
 
 class RecordsError(ValueError):
@@ -76,6 +77,8 @@ def encode_records(records):
         out["chart"] = records["chart"]
     if "arap_links" in records:
         out["arap_links"] = records["arap_links"]
+    if "audit" in records:
+        out["audit"] = verify_chain(records["audit"])
     return json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -132,4 +135,9 @@ def decode_records(text):
         out["chart"] = data["chart"]
     if "arap_links" in data:
         out["arap_links"] = data["arap_links"]
+    if "audit" in data:
+        try:
+            out["audit"] = verify_chain(data["audit"])
+        except AuditError as error:
+            raise RecordsError(f"audit log failed verification: {error}") from None
     return out
