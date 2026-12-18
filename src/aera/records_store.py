@@ -20,7 +20,7 @@ from aera.snapshots import ReportSnapshot
 SCHEMA_VERSION = 1
 _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collections",
 "adjustments", "receivables", "payroll", "postings", "pay_runs", "bank_lines", "parties",
-"chart", "arap_links", "audit")
+"chart", "arap_links", "audit", "import_mappings")
 
 
 class RecordsError(ValueError):
@@ -79,6 +79,8 @@ def encode_records(records):
         out["arap_links"] = records["arap_links"]
     if "audit" in records:
         out["audit"] = verify_chain(records["audit"])
+    if "import_mappings" in records:
+        out["import_mappings"] = records["import_mappings"]
     return json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -140,4 +142,6 @@ def decode_records(text):
             out["audit"] = verify_chain(data["audit"])
         except AuditError as error:
             raise RecordsError(f"audit log failed verification: {error}") from None
+    if "import_mappings" in data:
+        out["import_mappings"] = data["import_mappings"]
     return out

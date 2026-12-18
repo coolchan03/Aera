@@ -5,13 +5,15 @@ CompanyService.post. Refusals are shown in the notice line and nothing is writte
 """
 import os
 from datetime import date, timedelta
+from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
-                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from aera import bank_review
+from aera import bank_file_import, bank_review
 from aera.bank_review import BankReviewError
+from aera.bank_file_import import BankFileError, FORMATS
+from aera.imports import ColumnMapping
 from aera.company_records import load_state
 from aera.reconciliation import ReconciliationHistory
 from aera.storage import CompanyStore
@@ -19,6 +21,61 @@ from aera.ui import entry_service
 
 ACTOR = "aera-desktop-banking"
 COLUMNS = ("Date", "Description", "Amount", "Status", "Offset or entry")
+FILE_FILTER = "Bank files (*.ofx *.qfx *.qif *.csv)"
+
+
+class ColumnMappingDialog(QDialog):
+    """Choose which CSV columns hold the date, amount and payee. Shown only when no mapping is saved."""
+
+    def __init__(self, header, guess, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Map CSV columns")
+        layout = QFormLayout(self)
+        self.combos = {}
+        for field, label in (("date", "Date column (YYYY-MM-DD)"), ("amount", "Amount column"),
+                             ("payee", "Payee or description column (optional)")):
+            combo = QComboBox()
+            if field == "payee":
+                combo.addItem("(none)", None)
+            for name in header:
+                combo.addItem(name, name)
+            index = combo.findData(guess.get(field))
+            if index >= 0:
+                combo.setCurrentIndex(index)
+            self.combos[field] = combo
+            layout.addRow(label, combo)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addRow(buttons)
+
+    def mapping(self):
+        fields = {field: combo.currentData() for field, combo in self.combos.items()}
+        return ColumnMapping("bank-file", {field: name for field, name in fields.items() if name})
+
+
+class BankFilePreviewDialog(QDialog):
+    """Detected format and the first rows of the file, shown before anything is imported."""
+
+    def __init__(self, preview, account_label, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Import bank file")
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(f"Detected format: {preview.format} (confidence {preview.confidence:.2f}). "
+                                f"Bank account: {account_label}. Rows in file: {preview.row_count}. "
+                                f"Showing the first {len(preview.sample)}."))
+        table = QTableWidget(len(preview.sample), len(preview.header))
+        table.setHorizontalHeaderLabels(list(preview.header))
+        table.verticalHeader().setVisible(False)
+        for r, row in enumerate(preview.sample):
+            for c, text in enumerate(row):
+                table.setItem(r, c, QTableWidgetItem(text))
+        table.resizeColumnsToContents()
+        layout.addWidget(table)
+        buttons = QDialogButtonBox()
+        buttons.addButton("Import", QDialogButtonBox.AcceptRole).clicked.connect(self.accept)
+        buttons.addButton(QDialogButtonBox.Cancel).clicked.connect(self.reject)
+        layout.addWidget(buttons)
 
 
 def _account_label(names, account_id):
@@ -46,7 +103,8 @@ class BankingPage(QWidget):
         self.buttons = {}
         self.sync_adapter = None  # None means the live SimpleFIN adapter; tests inject a local fixture adapter
         row = QHBoxLayout()
-        for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Categorise...", self._on_categorise),
+        for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Import bank file...", self._on_import_file),
+                               ("Categorise...", self._on_categorise),
                                ("Match to entry...", self._on_match), ("Post line", self._on_post),
                                ("Reconcile...", self._on_reconcile)):
             button = QPushButton(label)
@@ -170,6 +228,73 @@ class BankingPage(QWidget):
         if not ok:
             raise BankReviewError("No bank account chosen. Nothing was synced.")
         return choices[labels.index(picked)][0]
+
+    # --- file import (OFX/QFX, QIF, CSV) -------------------------------------
+    def _on_import_file(self):
+        try:
+            if self.workspace is None:
+                raise BankFileError("No company is open. Nothing was imported.")
+            path, _ = QFileDialog.getOpenFileName(self, "Import bank file", "", FILE_FILTER)
+            if not path:
+                return
+            try:
+                data = Path(path).read_bytes()
+            except OSError as error:
+                raise BankFileError(f"Could not read the file: {error}. Nothing was imported.") from None
+            self.import_bytes(data, Path(path).name)
+        except (BankFileError, BankReviewError) as error:
+            self._show(str(error))
+
+    def import_bytes(self, data, filename, *, fmt=None, bank_account_id=None):
+        """Format, account and mapping choices, then the preview. Nothing is written until the user confirms."""
+        try:
+            fmt = fmt or bank_file_import.resolve_format(data, filename)
+            if fmt is None:
+                picked, ok = QInputDialog.getItem(self, "Import bank file",
+                                                  "The format could not be detected. Choose the format:",
+                                                  list(FORMATS), 0, False)
+                if not ok:
+                    raise BankFileError("Import cancelled. Nothing was imported.")
+                fmt = picked
+            account = bank_account_id or self._choose_bank_account()
+            mapping = None
+            if fmt == "csv":
+                mapping = bank_file_import.saved_mapping(self._store(), account)
+                if mapping is None:
+                    header = bank_file_import.csv_header(data)
+                    dialog = ColumnMappingDialog(header, bank_file_import.guess_mapping(header), self)
+                    if dialog.exec() != QDialog.Accepted:
+                        raise BankFileError("Import cancelled. Nothing was imported.")
+                    mapping = dialog.mapping()
+            bank_file_import.parse_file(data, fmt, mapping)  # refuses bad rows before the preview
+            preview = bank_file_import.inspect_file(data, filename, fmt)
+            label = _account_label(self._names(), account)
+            preview_dialog = BankFilePreviewDialog(preview, label, self)
+            if preview_dialog.exec() != QDialog.Accepted:
+                raise BankFileError("Import cancelled. Nothing was imported.")
+        except BankFileError as error:
+            self._show(str(error))
+            return
+        except BankReviewError as error:
+            self._show(str(error))
+            return
+        self.do_import_file(data, fmt, account, mapping)
+
+    def do_import_file(self, data, fmt, bank_account_id, mapping=None):
+        store = self._store()
+        try:
+            counts = bank_file_import.import_bank_file(store, data=data, fmt=fmt, bank_account_id=bank_account_id,
+                                                       granted_by=ACTOR, mapping=mapping)
+            if fmt == "csv":
+                bank_file_import.save_mapping(store, bank_account_id, mapping)
+        except (BankFileError, BankReviewError) as error:
+            self._show(str(error))
+            self.refresh()
+            return None
+        self.refresh()
+        self._show(f"File import complete. Fetched {counts['fetched']}, added {counts['added']}, "
+                   f"already known {counts['duplicates']}, changed (needs review) {counts['changed_needs_review']}, "
+                   f"unmatched now {counts['unmatched']}.")
 
     def do_sync(self, access_url, bank_account_id, since):
         try:
