@@ -2,6 +2,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from fractions import Fraction
+import gzip
 import json
 import os
 from pathlib import Path
@@ -55,6 +56,18 @@ def guid(entity):
     require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value) and value != "0" * 32,
             "Native entity has an invalid identity.")
     return value
+
+def dangling_split_accounts(book_path):
+    """Split account references in the saved XML that have no account in the file.
+
+    Checked before GnuCash opens the file: its loader silently repairs such a split
+    by creating an Orphan-USD account, which would otherwise look valid afterwards."""
+    data = Path(book_path).read_bytes()
+    if data[:2] == b"\x1f\x8b":
+        data = gzip.decompress(data)
+    refs = set(re.findall(rb'<split:account type="guid">([0-9a-f]{32})</split:account>', data))
+    ids = set(re.findall(rb'<act:id type="guid">([0-9a-f]{32})</act:id>', data))
+    return refs - ids
 
 def numeric(value):
     require(value.check() == 0, "Native engine returned an invalid exact numeric.")
@@ -391,6 +404,8 @@ def execute(request):
     path = Path(request["book_path"]).resolve()
     # Native URI parsing does not percent-decode Windows paths. Preserve spaces.
     uri = "xml:///" + path.as_posix().lstrip("/")
+    if request["operation"] != "create":
+        require(not dangling_split_accounts(path), "A native split refers to an orphan account.")
     mode = gnc.SessionOpenMode.SESSION_NEW_STORE if request["operation"] == "create" else gnc.SessionOpenMode.SESSION_NORMAL_OPEN
     session = None
     try:
