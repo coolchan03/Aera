@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.ui import entry_service, recovery
@@ -98,12 +98,22 @@ class SplitDialog(QDialog):
 class PostingChangeDialog(QDialog):
     """Edit or delete of one posted entry. The reason is required; the dialog does not accept without one."""
 
-    def __init__(self, title, *, description=None, posted_on=None, summary=None, parent=None):
+    def __init__(self, title, *, description=None, posted_on=None, summary=None, warning_lines=(), parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
         layout = QVBoxLayout(self)
         if summary:
             layout.addWidget(QLabel(summary))
+        # Saved bank lines that point to this posting. Shown before the change; the change needs an explicit tick.
+        self.warning = None
+        self.confirm = None
+        if warning_lines:
+            self.warning = QLabel(bank_line_warning(warning_lines))
+            self.warning.setWordWrap(True)
+            self.warning.setObjectName("bankLineWarning")
+            layout.addWidget(self.warning)
+            self.confirm = QCheckBox("I have read the bank lines above and confirm this change")
+            layout.addWidget(self.confirm)
         self.description = None
         self.posted_on = None
         if description is not None:
@@ -136,7 +146,18 @@ class PostingChangeDialog(QDialog):
         if not self.reason.text().strip():
             self.error.setText("A reason is required. Nothing was changed.")
             return
+        if self.confirm is not None and not self.confirm.isChecked():
+            self.error.setText("Confirm the bank lines above before saving. Nothing was changed.")
+            return
         self.accept()
+
+
+def bank_line_warning(lines):
+    """Plain text naming each saved bank line that points to the posting. Amounts are exact decimal text."""
+    rows = [f"  {line['provider_id']}  {line['date']}  {line['amount']}  {line['description']}" for line in lines]
+    return ("This entry is the posting for these saved bank lines:\n" + "\n".join(rows) + "\n"
+            "The bank lines stay in the feed. Reconciliation will list this change and show the effect on the "
+            "beginning balance.")
 
 
 class RegisterPage(QWidget):
@@ -331,8 +352,13 @@ class RegisterPage(QWidget):
         if item is None:
             self.row_error.setText("Select a posted entry first. Nothing was changed.")
             return
+        try:
+            lines = entry_service.bank_lines_for_posting(ws, item.command_id)
+        except entry_service.PostingRefused as error:
+            self.row_error.setText(str(error))
+            return
         dialog = PostingChangeDialog("Edit posted entry", description=item.description, posted_on=item.posted_on,
-                                     parent=self)
+                                     warning_lines=lines, parent=self)
         if dialog.exec() != QDialog.Accepted:
             return
         values = dialog.values()
@@ -356,7 +382,12 @@ class RegisterPage(QWidget):
         if item is None:
             self.row_error.setText("Select a posted entry first. Nothing was changed.")
             return
-        dialog = PostingChangeDialog("Delete posted entry", parent=self,
+        try:
+            lines = entry_service.bank_lines_for_posting(ws, item.command_id)
+        except entry_service.PostingRefused as error:
+            self.row_error.setText(str(error))
+            return
+        dialog = PostingChangeDialog("Delete posted entry", parent=self, warning_lines=lines,
                                      summary=f"Delete {item.posted_on} {item.description}? "
                                              "The entry is removed from the ledger and the reason is kept in the audit "
                                              "history.")
