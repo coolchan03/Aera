@@ -22,7 +22,7 @@ from test_payroll_v1 import emp, no_tax_confirmed
 
 class CliPayRunTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         folder = Path(self.tmp.name)
         self.path = folder / "payroll-cli.aera"
         CompanyStore.create(self.path, META, b"controlled fixture")

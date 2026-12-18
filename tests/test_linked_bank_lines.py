@@ -27,7 +27,7 @@ REASON = "Synthetic correction"
 
 class _SetupMixin(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "linked-bank.aera"
         self.engine = ReplayLedger([_transaction(OTHER_TXN, "2026-03-03", "Synthetic plain receipt", 500)])

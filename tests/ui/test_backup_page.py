@@ -17,7 +17,7 @@ DIALOG = "aera.ui.backup_page.QFileDialog.getSaveFileName"
 
 class BackupPageTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.root = Path(self.folder.name)
         self.win = MainWindow(self.root / "config")

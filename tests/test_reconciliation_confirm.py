@@ -48,7 +48,7 @@ def tx(pid, amount, date):
 
 class ConfirmedReconciliationTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "synthetic.aera"
         self.service = CompanyService(DemoEngine())
@@ -167,7 +167,7 @@ if __name__ == "__main__":
 
 class ReviewTextAndWatchTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "synthetic.aera"
         CompanyService(DemoEngine()).create(self.path, name="Synthetic Watch")

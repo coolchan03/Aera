@@ -36,7 +36,7 @@ def _post_synthetic(path):
 
 class ReportFigureTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.demo = services.load_demo(self.folder.name)
         self.real_path = Path(self.folder.name) / "Synthetic Real.aera"
@@ -119,7 +119,7 @@ class ReportFigureTests(unittest.TestCase):
 
 class ExportTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.demo = services.load_demo(self.folder.name)
         self.win = MainWindow(Path(self.folder.name) / "config")

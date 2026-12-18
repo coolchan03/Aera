@@ -46,7 +46,7 @@ def new_company(folder):
 
 class ReopenBetweenStepsTests(unittest.TestCase):
     def test_reconciliation_history_persists_across_reopen(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             path = new_company(folder)
             def add(h):
                 h.record(account_id="bank-1", statement_date="2026-01-31", ending_balance=D("100.00"),
@@ -63,7 +63,7 @@ class ReopenBetweenStepsTests(unittest.TestCase):
             self.assertEqual(history.latest("bank-1").ending_balance, D("140.00"))
 
     def test_templates_budgets_collections_and_adjustments_each_survive_reopen(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             path = new_company(folder)
             definition = ReportDefinition(name="Q1", kind="profit_and_loss",
                                           periods=({"label": "Q1", "start": "2026-01-01", "end": "2026-03-31"},),
@@ -93,14 +93,14 @@ class ReopenBetweenStepsTests(unittest.TestCase):
             self.assertEqual(load_state(CompanyStore(path))["adjustments"][0].status, "approved")
 
     def test_empty_company_loads_empty_state(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             self.assertEqual(load_state(CompanyStore(new_company(folder))), {})
 
 
 class ArApAgingFromFileTests(unittest.TestCase):
     def test_summaries_come_from_the_saved_book(self):
         from aera.ar_ap import ReceivablesBook
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             path = new_company(folder)
             def seed(book):
                 book.create("AR", "INV-1", "cust-1", D("1000.00"), "2026-01-05")
@@ -131,7 +131,7 @@ class BankFeedPathTests(unittest.TestCase):
         cls.server.server_close()
 
     def test_fetch_review_post_with_sync_state_saved_and_reopened(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             path = new_company(folder)
             port = self.server.server_address[1]
             cred = Credential("simplefin", f"http://user:secret@127.0.0.1:{port}/simplefin")

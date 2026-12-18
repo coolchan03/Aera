@@ -23,7 +23,7 @@ VENDOR = {"kind": "vendor", "name": "Synthetic Vendor", "address": "", "email": 
 
 class PartyRecordTests(unittest.TestCase):
     def test_customer_and_vendor_saved_listed_and_edited(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             store = new_store(folder)
             cust = save_party(store, CUSTOMER)
             save_party(store, VENDOR)
@@ -34,7 +34,7 @@ class PartyRecordTests(unittest.TestCase):
             self.assertEqual({p["name"] for p in list_parties(store)}, {"Renamed Customer", "Synthetic Vendor"})
 
     def test_party_refusals_save_nothing(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             store = new_store(folder)
             cases = [
                 (dict(CUSTOMER, name="   "), "name is required"),
@@ -49,7 +49,7 @@ class PartyRecordTests(unittest.TestCase):
             self.assertEqual(list_parties(store), [])
 
     def test_kind_cannot_change_on_edit(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             store = new_store(folder)
             cust = save_party(store, CUSTOMER)
             with self.assertRaisesRegex(RecordError, "cannot become a vendor"):
@@ -59,7 +59,7 @@ class PartyRecordTests(unittest.TestCase):
 
 class DocumentTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.store = new_store(self.folder.name)
         self.cust = save_party(self.store, CUSTOMER)["id"]
@@ -121,7 +121,7 @@ class DocumentTests(unittest.TestCase):
 
 class RefusalTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.store = new_store(self.folder.name)
         self.cust = save_party(self.store, CUSTOMER)["id"]

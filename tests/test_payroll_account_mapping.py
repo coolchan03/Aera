@@ -19,7 +19,7 @@ from test_payroll_v1 import emp, no_tax_confirmed
 
 class PayrollMappingTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / "payroll-map.aera"
         self.service = CompanyService(ControlledLedgerEngine())

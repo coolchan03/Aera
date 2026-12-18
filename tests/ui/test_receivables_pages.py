@@ -30,7 +30,7 @@ def _texts(widget):
 
 class ReceivablesScreenTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.win = MainWindow(Path(self.folder.name))
         self.addCleanup(self.win.close)

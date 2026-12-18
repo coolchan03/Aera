@@ -19,7 +19,7 @@ def _all_text(page):
 
 class TaxesPageTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.win = MainWindow(Path(self.folder.name) / "config")
         self.addCleanup(self.win.close)

@@ -10,11 +10,11 @@ from aera.ui.settings import Settings, SettingsError, config_dir, load_settings,
 
 class SettingsTests(unittest.TestCase):
     def test_defaults_when_no_file(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             self.assertEqual(load_settings(folder), Settings())
 
     def test_round_trip_in_config_folder(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             s = Settings(theme="dark", accent="#aa3300", nav_visible=False, last_company="x")
             path = save_settings(folder, s)
             self.assertEqual(path.name, "settings.json")
@@ -29,7 +29,7 @@ class SettingsTests(unittest.TestCase):
             Settings(nav_visible="yes")
 
     def test_unknown_keys_and_bad_json_rejected(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             Path(folder, "settings.json").write_text(json.dumps({"secret": 1}), encoding="utf-8")
             with self.assertRaises(SettingsError):
                 load_settings(folder)

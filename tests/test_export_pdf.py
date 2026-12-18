@@ -16,7 +16,7 @@ ROWS = [["Section", "Account", "Amount"], ["Income", "Sales", "500.00"], ["Expen
 
 
 def extract(pdf_bytes):
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         path = Path(folder) / "out.pdf"
         path.write_bytes(pdf_bytes)
         return subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout

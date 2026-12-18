@@ -45,7 +45,7 @@ class ControlledEngine:
 
 class SavedPayrollPostingTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.path = Path(self.tmp.name) / "payroll.aera"
         self.store = CompanyStore.create(self.path, META, b"controlled fixture")
         self.accounts = account_ids()

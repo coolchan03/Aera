@@ -104,7 +104,7 @@ def _fill(description=None, posted_on=None, reason=REASON):
 
 class RegisterChangeTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "register.aera"
         self.engine = RegisterLedgerDouble()

@@ -19,7 +19,7 @@ APP = QApplication.instance() or QApplication([])
 
 class SettingsPageTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.config = Path(self.folder.name) / "config"
         self.win = MainWindow(self.config, engine=DemoEngine())

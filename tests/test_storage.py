@@ -20,7 +20,7 @@ class StorageTests(unittest.TestCase):
     def setUpClass(cls):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"
         runtime.mkdir(exist_ok=True)
-        cls.tmp = tempfile.TemporaryDirectory(prefix="storage-tests-", dir=runtime)
+        cls.tmp = tempfile.TemporaryDirectory(prefix="storage-tests-", dir=runtime, ignore_cleanup_errors=True)
 
     @classmethod
     def tearDownClass(cls):

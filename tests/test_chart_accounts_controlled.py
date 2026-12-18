@@ -100,7 +100,7 @@ class ControlledLedgerEngine:
 
 class ControlledAccountTests(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.engine = ControlledLedgerEngine()
@@ -260,7 +260,7 @@ class ReportsFromSavedChartTests(unittest.TestCase):
         from aera.models import PostingCommand, SplitInput
         from aera.postings import post_and_record
         from aera.ui import report_view
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "Reports.aera"
         engine = ControlledLedgerEngine()
@@ -279,7 +279,7 @@ class ReportsFromSavedChartTests(unittest.TestCase):
 
 class ServiceChartTests(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 

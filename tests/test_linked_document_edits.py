@@ -66,7 +66,7 @@ class FakeLedger(DemoEngine):
 
 class LinkedDocumentEditTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "linked.aera"
         seed = [_transaction(INVOICE_TXN, "2026-03-02", "Synthetic invoice INV-1", 1000),

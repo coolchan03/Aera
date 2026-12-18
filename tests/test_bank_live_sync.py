@@ -61,7 +61,7 @@ class LiveSyncTests(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.path = Path(self.folder.name) / "Live sync.aera"
         CompanyService(DemoEngine()).create(self.path, name="Synthetic live sync")
         self.store = CompanyStore(self.path)

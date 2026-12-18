@@ -43,7 +43,7 @@ def make_history_unverifiable(store, path):
 
 class FreshCompanyTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "fresh.aera"
         CompanyService(DemoEngine()).create(self.path, name="Synthetic Fresh")
@@ -70,7 +70,7 @@ class FreshCompanyTests(unittest.TestCase):
 
 class OlderFileWithoutAuditGroupTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "older.aera"
         CompanyService(DemoEngine()).create(self.path, name="Synthetic Older")
