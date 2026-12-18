@@ -104,6 +104,24 @@ class GnuCashEngine:
         _expect_account(result, account_id, expected)
         return result
 
+    def reconcile(self, payload, metadata, *, account_id, split_ids, statement_date, beginning, ending):
+        """Set the native reconcile flag ('y') and reconciled date on the named splits of one account.
+        The worker refuses a statement that does not tie. Read-back must show every named split reconciled."""
+        request = {"split_ids": list(split_ids), "statement_date": statement_date,
+                   "beginning": beginning, "ending": ending}
+        candidate = self._run("reconcile", metadata, payload, account_id=account_id, reconcile=request)
+        result = self._verify_saved(candidate, metadata)
+        wanted = set(split_ids)
+        found = {}
+        for transaction in result.details.get("transactions", ()):
+            for split in transaction["splits"]:
+                if split["id"] in wanted:
+                    found[split["id"]] = split
+        if set(found) != wanted or any(s["reconcile"] != "y" or not s["reconciled_at"].startswith(statement_date)
+                                       for s in found.values()):
+            raise NativeEngineError("Native read-back does not show the requested reconciliation.")
+        return result
+
     def post(self, payload, metadata, posting):
         if not isinstance(posting, ValidatedPosting):
             raise TypeError("Native posting requires a validated command.")
