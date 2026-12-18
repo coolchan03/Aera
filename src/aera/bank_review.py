@@ -251,7 +251,7 @@ def reconciliation_watch(store, *, as_of, audit_entries=None):
         changes = reconciliation_changes(entries, last, as_of)
     except ChangeError as error:
         return ChangeWatch((), (), f"Change history cannot be verified: {error}", last)
-    return ChangeWatch(changes, tuple(c for c in changes if c.touched_reconciled), None, last)
+    return ChangeWatch(changes, tuple(c for c in changes if c.reconciled_touched), None, last)
 
 
 def review_text(preview):
@@ -263,7 +263,7 @@ def review_text(preview):
     else:
         lines.append("Changes since the last reconciliation:")
         for change in balance.changes:
-            scope = "reconciled split" if change.touched_reconciled else "not reconciled"
+            scope = "reconciled split" if change.reconciled_touched else "not reconciled"
             lines.append(f"  #{change.sequence} {change.action} {change.transaction_id} ({scope}); "
                          f"effect on bank {change.effect_on(preview.account_id)}; reason: {change.reason}; "
                          f"by {change.actor}")

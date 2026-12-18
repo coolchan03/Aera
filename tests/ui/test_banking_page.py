@@ -120,11 +120,15 @@ class BankingPageTests(unittest.TestCase):
 
     def test_warning_is_visible_at_the_top_when_a_reconciled_transaction_changed(self):
         workspace, page = self._demo_with_feed([])
-        entries = [{"sequence": 1, "timestamp_utc": "2026-04-02T12:00:00+00:00", "actor": "synthetic-user",
-                    "command_id": "cmd-1", "action": "delete", "transaction_id": "txn-1",
-                    "before": {"accounts": [BANK], "values": ["5.00"], "dates": [], "description": "Synthetic"},
-                    "after": None, "reason": "Synthetic removal", "touched_reconciled": True,
-                    "hash": "synthetic-hash-1", "prev_hash": ""}]
+        from aera.audit_log import _hash_of
+        entry = {"sequence": 1, "timestamp": "2026-04-02T12:00:00+00:00", "actor": "synthetic-user",
+                 "command_id": "cmd-1", "action": "delete", "transaction_id": "txn-1",
+                 "before": {"posted_on": "2026-04-02", "description": "Synthetic",
+                            "splits": [{"account_id": BANK, "value": "5.00", "memo": ""}]},
+                 "after": {}, "reason": "Synthetic removal", "reconciled_touched": True,
+                 "previous_hash": "0" * 64}
+        entry["entry_hash"] = _hash_of(entry)
+        entries = [entry]
         with patch.object(bank_review, "saved_audit_entries", return_value=entries):
             page.refresh()
         self.assertFalse(page.warning.isHidden())

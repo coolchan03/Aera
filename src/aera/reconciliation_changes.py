@@ -1,8 +1,8 @@
 """Changes to posted transactions since the last reconciliation.
 
 Pure exact-Decimal logic over audit entries (the append-only, hash-chained "audit" records group). Entry fields:
-sequence, timestamp_utc, actor, command_id, action ("edit" or "delete"), transaction_id, before, after, reason,
-touched_reconciled, hash, prev_hash. Refuses rather than guessing: a missing or unverifiable history raises
+sequence, timestamp, actor, command_id, action ("edit" or "delete"), transaction_id, before, after, reason,
+reconciled_touched, hash, previous_hash. Refuses rather than guessing: a missing or unverifiable history raises
 ChangeError and is never reported as zero changes.
 
 Effect of a change on one account is before minus after (a delete's after is empty, so its effect is the prior
@@ -27,13 +27,13 @@ class Effect:
 @dataclass(frozen=True)
 class ChangeLine:
     sequence: int
-    timestamp_utc: str
+    timestamp: str
     actor: str
     command_id: str
     action: str
     transaction_id: str
     reason: str
-    touched_reconciled: bool
+    reconciled_touched: bool
     effects: tuple  # of Effect
 
     def effect_on(self, account_id):
@@ -72,35 +72,30 @@ def _where(entry, sequence):
 
 
 def _values(obj, label, where):
-    """accounts and values of one side of a change: values parallel to accounts, or a mapping by account."""
-    if not isinstance(obj, dict):
+    """Net value per account of one audit snapshot: {"posted_on", "description", "splits": [{"account_id", "value"}]}.
+    An empty object means no side (for example the after side of a delete). Several splits on one account are summed."""
+    if obj == {}:
+        return {}
+    if not isinstance(obj, dict) or not isinstance(obj.get("splits"), list):
         raise ChangeError(f"{where}: {label} is missing")
-    accounts = obj.get("accounts")
-    values = obj.get("values")
-    if not isinstance(accounts, list) or not all(isinstance(a, str) and a for a in accounts):
-        raise ChangeError(f"{where}: {label}.accounts must be a list of account ids")
-    if isinstance(values, dict):
-        if set(values) != set(accounts):
-            raise ChangeError(f"{where}: {label}.values must have one value per account")
-        pairs = [(a, values[a]) for a in accounts]
-    elif isinstance(values, list) and len(values) == len(accounts):
-        pairs = list(zip(accounts, values))
-    else:
-        raise ChangeError(f"{where}: {label}.values must have one value per account")
-    if len(set(accounts)) != len(accounts):
-        raise ChangeError(f"{where}: {label} lists an account twice")
-    return {account: _dec(value, f"{where}: {label} value") for account, value in pairs}
+    totals = {}
+    for index, split in enumerate(obj["splits"], start=1):
+        account = split.get("account_id") if isinstance(split, dict) else None
+        if not isinstance(account, str) or not account:
+            raise ChangeError(f"{where}: {label} split {index} has no account_id")
+        totals[account] = totals.get(account, Decimal(0)) + _dec(split.get("value"), f"{where}: {label} value")
+    return totals
 
 
 def _timestamp_date(text, where):
     if not isinstance(text, str):
-        raise ChangeError(f"{where}: timestamp_utc is missing")
+        raise ChangeError(f"{where}: timestamp is missing")
     try:
         moment = datetime.fromisoformat(text)
     except ValueError:
-        raise ChangeError(f"{where}: timestamp_utc is not an ISO timestamp") from None
+        raise ChangeError(f"{where}: timestamp is not an ISO timestamp") from None
     if moment.tzinfo is None:
-        raise ChangeError(f"{where}: timestamp_utc must include a UTC offset")
+        raise ChangeError(f"{where}: timestamp must include a UTC offset")
     return moment.astimezone(timezone.utc).date()
 
 
@@ -114,7 +109,7 @@ def _text(entry, key, where):
 def verify_chain(entries, hasher=None):
     """Check that entries form an unbroken chain in stored order. Returns the number of entries.
 
-    Sequences must run 1, 2, 3 ... and each prev_hash must equal the previous entry's hash. If a hasher is given
+    Sequences must run 1, 2, 3 ... and each previous_hash must equal the previous entry's hash. If a hasher is given
     (a callable taking an entry without its hash fields and returning the expected hash), each hash is recomputed.
     Without a hasher only linkage is checked; the hash contents are not verified here.
     """
@@ -128,16 +123,16 @@ def verify_chain(entries, hasher=None):
         where = f"audit entry at sequence {sequence!r}"
         if isinstance(sequence, bool) or sequence != index:
             raise ChangeError(f"sequence {index} is missing or out of order (found {sequence!r})")
-        digest = entry.get("hash")
-        prev_hash = entry.get("prev_hash")
+        digest = entry.get("entry_hash")
+        previous_hash = entry.get("previous_hash")
         if not isinstance(digest, str) or not digest:
             raise ChangeError(f"{where}: hash is missing")
-        if not isinstance(prev_hash, str):
-            raise ChangeError(f"{where}: prev_hash is missing")
-        if previous is not None and prev_hash != previous:
-            raise ChangeError(f"{where}: prev_hash does not match the hash of sequence {index - 1}")
+        if not isinstance(previous_hash, str):
+            raise ChangeError(f"{where}: previous_hash is missing")
+        if previous is not None and previous_hash != previous:
+            raise ChangeError(f"{where}: previous_hash does not match the hash of sequence {index - 1}")
         if hasher is not None:
-            body = {k: v for k, v in entry.items() if k not in ("hash", "prev_hash")}
+            body = {k: v for k, v in entry.items() if k != "entry_hash"}
             if hasher(body) != digest:
                 raise ChangeError(f"{where}: hash does not match the recorded content")
         previous = digest
@@ -148,8 +143,8 @@ def _effects(entry, where):
     action = entry.get("action")
     before = _values(entry.get("before"), "before", where)
     if action == "delete":
-        if entry.get("after") is not None:
-            raise ChangeError(f"{where}: a delete must have after set to null")
+        if entry.get("after") not in (None, {}):
+            raise ChangeError(f"{where}: a delete must have no after side")
         after = {}
     elif action == "edit":
         if entry.get("after") is None:
@@ -163,9 +158,11 @@ def _effects(entry, where):
 
 
 def reconciliation_changes(audit_entries, last_reconciled_on, statement_date, *, hasher=None):
+    if hasher is None:
+        from aera.audit_log import _hash_of as hasher
     """Every audit entry dated after last_reconciled_on (None for never) and on or before statement_date.
 
-    Dates are the UTC date of timestamp_utc. The whole chain is verified first, so a broken history
+    Dates are the UTC date of timestamp. The whole chain is verified first, so a broken history
     refuses the call. Returns ChangeLine tuples in sequence order.
     """
     verify_chain(audit_entries, hasher=hasher)
@@ -178,23 +175,23 @@ def reconciliation_changes(audit_entries, last_reconciled_on, statement_date, *,
     for entry in audit_entries:
         sequence = entry["sequence"]
         where = _where(entry, sequence)
-        day = _timestamp_date(entry.get("timestamp_utc"), where)
+        day = _timestamp_date(entry.get("timestamp"), where)
         if start is not None and day <= start:
             continue
         if day > end:
             continue
-        touched = entry.get("touched_reconciled")
+        touched = entry.get("reconciled_touched")
         if not isinstance(touched, bool):
-            raise ChangeError(f"{where}: touched_reconciled must be true or false")
+            raise ChangeError(f"{where}: reconciled_touched must be true or false")
         lines.append(ChangeLine(
             sequence=sequence,
-            timestamp_utc=entry["timestamp_utc"],
+            timestamp=entry["timestamp"],
             actor=_text(entry, "actor", where),
             command_id=_text(entry, "command_id", where),
             action=entry["action"],
             transaction_id=_text(entry, "transaction_id", where),
             reason=_text(entry, "reason", where),
-            touched_reconciled=touched,
+            reconciled_touched=touched,
             effects=_effects(entry, where),
         ))
     return tuple(lines)
@@ -207,7 +204,7 @@ def beginning_balance(previous_ending, changes, account_id):
     is an explicit zero and no_changes is True, so the caller can say so.
     """
     previous = _dec(previous_ending, "previous_ending")
-    reconciled = tuple(c for c in changes if c.touched_reconciled)
+    reconciled = tuple(c for c in changes if c.reconciled_touched)
     adjustment = sum((-c.effect_on(account_id) for c in reconciled), Decimal("0"))
     return BeginningBalance(
         account_id=account_id,
@@ -222,8 +219,8 @@ def beginning_balance(previous_ending, changes, account_id):
 
 def change_record(change, account_id):
     """JSON-ready form of one confirmed change, for the reconciliation record. Amounts are exact strings."""
-    return {"sequence": change.sequence, "timestamp_utc": change.timestamp_utc, "actor": change.actor,
+    return {"sequence": change.sequence, "timestamp": change.timestamp, "actor": change.actor,
             "command_id": change.command_id, "action": change.action,
             "transaction_id": change.transaction_id, "reason": change.reason,
-            "touched_reconciled": change.touched_reconciled,
+            "reconciled_touched": change.reconciled_touched,
             "effect": str(change.effect_on(account_id))}

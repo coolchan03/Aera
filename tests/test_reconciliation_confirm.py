@@ -6,6 +6,7 @@ import unittest
 from decimal import Decimal as D
 from pathlib import Path
 
+from aera.audit_log import _hash_of
 from aera import bank_review
 from aera.bank_review import BankReviewError
 from aera.company import CompanyService
@@ -23,8 +24,9 @@ INCOME = DemoEngine.INCOME
 
 def side(bank, income=None):
     """Synthetic split values for the demo bank account and income account."""
-    return {"accounts": [BANK, INCOME], "values": [bank, income if income is not None else str(-D(bank))],
-            "dates": ["2026-04-15"], "description": "Synthetic"}
+    income = income if income is not None else str(-D(bank))
+    return {"posted_on": "2026-04-15", "description": "Synthetic", "splits": [
+        {"account_id": BANK, "value": bank, "memo": ""}, {"account_id": INCOME, "value": income, "memo": ""}]}
 
 CONSENT = Consent(provider="synthetic-provider", granted_by="owner", scope="read-transactions")
 CRED = Credential("synthetic-provider", "SYNTHETIC-SECRET")
@@ -111,7 +113,7 @@ class ConfirmedReconciliationTests(unittest.TestCase):
         self.assertEqual(saved["reason"], "Synthetic amount correction")
         self.assertEqual(saved["actor"], "synthetic-user")
         self.assertEqual(record.difference, D("0"))
-        self.assertTrue(saved["touched_reconciled"])
+        self.assertTrue(saved["reconciled_touched"])
         reloaded = decode_records(encode_records({"reconciliation": load_state(self.store)["reconciliation"]}))
         self.assertEqual(reloaded["reconciliation"].latest(BANK).changes, record.changes)
 
@@ -127,7 +129,7 @@ class ConfirmedReconciliationTests(unittest.TestCase):
 
     def test_refused_when_chain_is_broken(self):
         entries = chain(entry("2026-04-15", "delete", side("10.00", "-10.00"), None, touched=True))
-        entries[0]["prev_hash"] = None
+        entries[0]["previous_hash"] = None
         with self.assertRaises(BankReviewError) as ctx:
             self._preview_with_entries(entries)
         self.assertIn("cannot be verified", str(ctx.exception))

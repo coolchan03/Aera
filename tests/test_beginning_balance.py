@@ -69,7 +69,7 @@ class BeginningBalanceTests(unittest.TestCase):
 
     def test_broken_history_never_reaches_a_balance(self):
         entries = chain(entry("2026-04-02", "delete", side("1.00"), None, touched=True))
-        entries[0]["prev_hash"] = None
+        entries[0]["previous_hash"] = None
         with self.assertRaises(ChangeError):
             reconciliation_changes(entries, "2026-03-31", "2026-04-30")
 

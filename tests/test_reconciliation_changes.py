@@ -1,7 +1,8 @@
+from aera.audit_log import _hash_of
 """Changes to posted transactions since the last reconciliation. Synthetic audit entries only.
 
-Audit entries follow the audited-edits record shape: sequence, timestamp_utc, actor, command_id, action,
-transaction_id, before, after, reason, touched_reconciled, hash, prev_hash.
+Audit entries follow the audited-edits record shape: sequence, timestamp, actor, command_id, action,
+transaction_id, before, after, reason, reconciled_touched, hash, previous_hash.
 """
 import unittest
 from decimal import Decimal as D
@@ -13,28 +14,28 @@ INCOME = "acct-income"
 
 
 def side(bank, income=None):
-    accounts = [BANK, INCOME]
-    values = [bank, income if income is not None else str(-D(bank))]
-    return {"accounts": accounts, "values": values, "dates": ["2026-04-02"], "description": "Synthetic"}
+    income = income if income is not None else str(-D(bank))
+    return {"posted_on": "2026-04-02", "description": "Synthetic", "splits": [
+        {"account_id": BANK, "value": bank, "memo": ""}, {"account_id": INCOME, "value": income, "memo": ""}]}
 
 
 def chain(*entries):
-    """Fill in hash and prev_hash so the chain links; hashes are synthetic labels, not a real digest."""
+    """Fill in hash and previous_hash so the chain links; hashes are synthetic labels, not a real digest."""
     out, prev = [], ""
     for number, entry in enumerate(entries, start=1):
         item = dict(entry)
         item["sequence"] = number
-        item["hash"] = f"synthetic-hash-{number}"
-        item["prev_hash"] = prev
-        prev = item["hash"]
+        item["previous_hash"] = prev
+        item["entry_hash"] = _hash_of({k: v for k, v in item.items() if k != "entry_hash"})
+        prev = item["entry_hash"]
         out.append(item)
     return out
 
 
 def entry(day, action, before, after=None, *, touched=False, transaction="txn-1", reason="Synthetic correction"):
-    return {"timestamp_utc": f"{day}T12:00:00+00:00", "actor": "synthetic-user",
+    return {"timestamp": f"{day}T12:00:00+00:00", "actor": "synthetic-user",
             "command_id": "cmd-" + transaction, "action": action, "transaction_id": transaction,
-            "before": before, "after": after, "reason": reason, "touched_reconciled": touched}
+            "before": before, "after": after, "reason": reason, "reconciled_touched": touched}
 
 
 class ReconciliationChangesTests(unittest.TestCase):
@@ -72,13 +73,12 @@ class ReconciliationChangesTests(unittest.TestCase):
         (change,) = reconciliation_changes(entries, None, "2026-04-30")
         self.assertEqual(change.effect_on("acct-other"), D("0"))
 
-    def test_values_may_be_a_mapping_keyed_by_account(self):
-        before = {"accounts": [BANK, INCOME], "values": {BANK: "10.00", INCOME: "-10.00"},
-                  "dates": [], "description": "Synthetic"}
-        after = {"accounts": [BANK, INCOME], "values": {BANK: "12.00", INCOME: "-12.00"},
-                 "dates": [], "description": "Synthetic"}
-        (change,) = reconciliation_changes(chain(entry("2026-04-02", "edit", before, after)), None, "2026-04-30")
-        self.assertEqual(change.effect_on(BANK), D("-2.00"))
+    def test_several_splits_on_one_account_are_summed(self):
+        before = {"posted_on": "2026-04-02", "description": "Synthetic", "splits": [
+            {"account_id": BANK, "value": "4.00", "memo": ""}, {"account_id": BANK, "value": "6.00", "memo": ""},
+            {"account_id": INCOME, "value": "-10.00", "memo": ""}]}
+        (change,) = reconciliation_changes(chain(entry("2026-04-02", "delete", before, {})), None, "2026-04-30")
+        self.assertEqual(change.effect_on(BANK), D("10.00"))
 
     def test_missing_audit_history_is_refused_not_reported_as_no_changes(self):
         with self.assertRaises(ChangeError) as ctx:
@@ -91,9 +91,9 @@ class ReconciliationChangesTests(unittest.TestCase):
             {**good, "action": "rename"},
             {**good, "reason": "   "},
             {**good, "transaction_id": ""},
-            {**good, "touched_reconciled": "yes"},
+            {**good, "reconciled_touched": "yes"},
             {**good, "before": {"accounts": [BANK], "values": ["1.00"]}, "after": None,
-             "action": "delete", "timestamp_utc": "2026-04-02T12:00:00"},
+             "action": "delete", "timestamp": "2026-04-02T12:00:00"},
             {**good, "before": {"accounts": [BANK], "values": [1.0]}},
             {**good, "before": {"accounts": [BANK], "values": ["NaN"]}},
             {**good, "action": "edit", "after": None},
@@ -106,7 +106,7 @@ class ReconciliationChangesTests(unittest.TestCase):
 
     def test_naive_timestamp_is_refused(self):
         bad = chain(entry("2026-04-02", "delete", side("1.00"), None))
-        bad[0]["timestamp_utc"] = "2026-04-02T12:00:00"
+        bad[0]["timestamp"] = "2026-04-02T12:00:00"
         with self.assertRaises(ChangeError):
             reconciliation_changes(bad, None, "2026-04-30")
 
@@ -116,10 +116,10 @@ class ChainVerificationTests(unittest.TestCase):
         self.assertEqual(verify_chain(chain(entry("2026-04-02", "delete", side("1.00"), None),
                                             entry("2026-04-03", "delete", side("2.00"), None))), 2)
 
-    def test_broken_prev_hash_is_refused_with_reason(self):
+    def test_broken_previous_hash_is_refused_with_reason(self):
         entries = chain(entry("2026-04-02", "delete", side("1.00"), None),
                         entry("2026-04-03", "delete", side("2.00"), None))
-        entries[1]["prev_hash"] = "synthetic-wrong"
+        entries[1]["previous_hash"] = "synthetic-wrong"
         with self.assertRaises(ChangeError) as ctx:
             verify_chain(entries)
         self.assertIn("sequence 2", str(ctx.exception))
@@ -133,18 +133,16 @@ class ChainVerificationTests(unittest.TestCase):
 
     def test_failed_chain_stops_reconciliation_changes(self):
         entries = chain(entry("2026-04-02", "delete", side("1.00"), None))
-        entries[0]["hash"] = ""
+        entries[0]["entry_hash"] = ""
         with self.assertRaises(ChangeError):
             reconciliation_changes(entries, None, "2026-04-30")
 
     def test_hasher_detects_altered_content(self):
         entries = chain(entry("2026-04-02", "delete", side("1.00"), None))
-        digest = lambda e: "synthetic-hash-" + str(e["sequence"])  # noqa: E731
-        self.assertEqual(verify_chain(entries, hasher=digest), 1)
+        self.assertEqual(verify_chain(entries, hasher=_hash_of), 1)
         entries[0]["reason"] = "Changed after the fact"
-        digest_of_content = lambda e: "synthetic-" + e["reason"]  # noqa: E731
         with self.assertRaises(ChangeError):
-            verify_chain(entries, hasher=digest_of_content)
+            verify_chain(entries, hasher=_hash_of)
 
 
 if __name__ == "__main__":
