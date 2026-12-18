@@ -76,6 +76,32 @@ class NativeArApTests(unittest.TestCase):
             self.assertEqual(sorted(types[s["account_id"]] for s in paid["splits"]), ["BANK", "PAYABLE"])
             self.assertEqual(len(details["transactions"]), 2)
 
+    def test_deposit_with_fee_and_excess_posts_natively_once(self):
+        runtime = Path(__file__).resolve().parents[1] / ".runtime"
+        with tempfile.TemporaryDirectory(prefix="native-arap-", dir=runtime) as folder:
+            engine, service, path, customer, _ = self._company(folder)
+            inv = party_book.create_document(CompanyStore(path), "AR", customer, "125.20", "2026-03-01")
+            ap.post_document(service, path, inv, actor="synthetic-test")
+            # Gross 150.00, fee 3.00: net 147.00. Invoice takes 125.20, excess 21.80 held as a credit.
+            result = party_book.record_deposit(CompanyStore(path), customer, "150.00", "3.00", "2026-04-02")
+            deposit_id = result["deposit_id"]
+            link = ap.post_deposit(service, path, deposit_id, actor="synthetic-test")
+            self.assertEqual(ap.post_deposit(service, path, deposit_id, actor="synthetic-test"), link)
+            details = self._transactions(engine, path)
+            self.assertEqual(len(details["transactions"]), 2)
+            types = {a["id"]: a["type"] for a in details["accounts"]}
+            txn = self._by_id(details, link.native_transaction_id)
+            self.assertEqual(txn["posted_on"], "2026-04-02")
+            by_type = {types[s["account_id"]]: s["value"]["num"] * 100 // s["value"]["denom"]
+                       for s in txn["splits"]}
+            self.assertEqual(by_type, {"BANK": 14700, "EXPENSE": 300, "RECEIVABLE": -15000})
+            self.assertEqual(sum(by_type.values()), 0)
+            rows = party_book.list_documents(CompanyStore(path), "AR")
+            self.assertEqual(rows[0]["ledger"], f"posted native {ap.read_links(CompanyStore(path))[inv].native_transaction_id}")
+            # The deposit's application to the invoice must not post again as a payment.
+            with self.assertRaises(ap.ArapPostingError):
+                ap.post_payment(service, path, inv, deposit_id, actor="synthetic-test")
+
 
 if __name__ == "__main__":
     unittest.main()
