@@ -68,6 +68,10 @@ def _actor(value):
     if not isinstance(value, str) or not value.strip() or len(value) > 200:
         raise ValueError("An explicit actor is required.")
 
+# Event names for edits and deletes of posted transactions (the legacy event rows; reconciliation reads them).
+_TRANSACTION_EVENT = {"edit": "transaction.edited", "delete": "transaction.deleted"}
+
+
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -371,7 +375,7 @@ class CompanyStore:
                                "WHERE singleton=1", (generation, native_payload, digest))
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
                                "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
-                               ("transaction." + audit["action"] + "d", actor.strip(), entry["timestamp"],
+                               (_TRANSACTION_EVENT[audit["action"]], actor.strip(), entry["timestamp"],
                                 generation, before.payload_hash, digest,
                                 _json({"command_id": command_id, "transaction_id": native_transaction_id,
                                        "audit_sequence": entry["sequence"], "request_hash": request_hash})))

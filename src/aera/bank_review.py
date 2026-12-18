@@ -380,9 +380,10 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
         # Same statement, same cleared lines: the same native request, answered with its earlier receipt.
         cleared = [line for line in book.lines if line.provider_id in earlier.cleared_ids]
         start = begin if earlier.beginning is None else earlier.beginning
+        native_start = start if earlier.adjusted_beginning is None else earlier.adjusted_beginning
         _, receipt, changed = _write_native_reconciliation(
             store, service, book, cleared, statement_date, start, earlier.ending_balance, actor,
-            changed_ids=_changed_line_ids(earlier.changes))
+            changed_ids=_changed_line_ids(earlier.changes), native_begin=native_start)
         return {"cleared": len(earlier.cleared_ids), "statement_date": statement_date, "difference": Decimal(0),
                 "changed": list(changed), "generation": _generation(receipt, _snapshot_generation(store)),
                 "replayed": True}
@@ -399,7 +400,7 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
     _confirmed_or_refuse(preview, confirmed)
     snapshot, receipt, changed = _write_native_reconciliation(
         store, service, book, cleared, statement_date, begin, end, actor, preview=preview,
-        changed_ids=_changed_line_ids(_record_changes(preview)))
+        changed_ids=_changed_line_ids(_record_changes(preview)), native_begin=preview.balance.adjusted)
     return {"cleared": len(cleared), "statement_date": statement_date, "difference": Decimal(0),
             "changed": list(changed), "generation": _generation(receipt, snapshot.generation)}
 
@@ -410,12 +411,15 @@ def _changed_line_ids(change_records):
 
 
 def _write_native_reconciliation(store, service, book, cleared, statement_date, begin, end, actor, preview=None,
-                                 changed_ids=frozenset()):
+                                 changed_ids=frozenset(), native_begin=None):
     """Mark the bank splits of the cleared lines natively and record the receipt. Returns (snapshot, receipt, changed).
     A cleared line whose posting was changed or removed by a recorded change (changed_ids) is not refused: it stays a
     cleared item, is listed as a change, and gets no native flag. The command ID is derived from the company, account,
     statement and split identities, so a repeated request returns the receipt of the first. The history record is
     written only for a new reconciliation (preview given). With no split left to flag, no native call is made."""
+    # The native tie-out uses the adjusted beginning balance (it includes changes to reconciled splits). The history
+    # record keeps the statement beginning as entered.
+    native_begin = begin if native_begin is None else native_begin
     entries = {p["command_id"]: p for p in read_postings(store)}
     snapshot, native = service.inspect(store.path)
     transactions = {t["id"]: t for t in native.details["transactions"]}
@@ -442,12 +446,12 @@ def _write_native_reconciliation(store, service, book, cleared, statement_date, 
     receipt = None
     if split_ids:
         command_id = str(uuid5(NAMESPACE_URL, "aera-native-recn:" + snapshot.metadata["company_id"] + ":"
-                               + book.bank_account_id + ":" + statement_date + ":" + str(end) + ":" + str(begin)
+                               + book.bank_account_id + ":" + statement_date + ":" + str(end) + ":" + str(native_begin)
                                + ":" + ",".join(sorted(split_ids))))
         try:
             receipt = service.reconcile_splits(store.path, command_id=command_id, account_id=book.bank_account_id,
                                                split_ids=split_ids, statement_date=statement_date,
-                                               beginning=str(begin), ending=str(end),
+                                               beginning=str(native_begin), ending=str(end),
                                                expected_generation=snapshot.generation, actor=actor, approved=True)
         except (ValueError, PermissionError) as error:
             raise BankReviewError(f"Native reconcile refused: {error}") from None

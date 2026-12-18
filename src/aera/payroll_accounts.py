@@ -102,8 +102,19 @@ def partial_accounts(store):
     return {k: v["account_id"] for k, v in read_mapping(_store(store))["roles"].items()}
 
 
+DEMO_POSTING_REFUSAL = ("Demo payroll accounts are [DEMO] records, not GnuCash accounts. A demo pay run cannot be "
+                        "posted to the native book. Nothing was posted.")
+
+
+def refuse_demo_mapping(store):
+    """Raise PayrollAccountError when any payroll role is mapped to a demo record. Checked before any native call."""
+    if any(v.get("demo") for v in read_mapping(_store(store))["roles"].values()):
+        raise PayrollAccountError(DEMO_POSTING_REFUSAL)
+
+
 def posting_accounts(store):
     """Every role's account id. Raises PayrollAccountError naming each unset role; posting is then refused."""
+    refuse_demo_mapping(store)
     mapping = partial_accounts(store)
     missing = [role for role in PAYROLL_ROLES if role.key not in mapping]
     if missing:

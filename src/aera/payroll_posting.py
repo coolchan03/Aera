@@ -12,6 +12,7 @@ import uuid
 
 from aera.engine import NativeRuntimeUnavailable
 from aera.models import PostingCommand, SplitInput
+from aera.payroll_accounts import refuse_demo_mapping
 from aera.payroll_run_store import load_pay_runs, save_pay_run
 from aera.payroll_v1 import PayrollV1Error, approve_run, journal_for_run
 from aera.storage import CompanyStore
@@ -66,6 +67,7 @@ def post_saved_pay_run(service, path, run_id, accounts, *, expected_generation, 
     was recorded natively returns that receipt (CompanyService.post is keyed by the run's command ID),
     so one run never yields two transactions. Refusals raise before anything is saved."""
     store = CompanyStore(path)
+    refuse_demo_mapping(store)
     run = saved_run(store, run_id)
     if run.journal_status == POSTED and run.native_transaction_id:
         return run
