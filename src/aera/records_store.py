@@ -19,7 +19,7 @@ from aera.snapshots import ReportSnapshot
 SCHEMA_VERSION = 1
 _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collections",
 "adjustments", "receivables", "payroll", "postings", "pay_runs", "bank_lines", "parties",
-"chart", "arap_links")
+"chart", "arap_links", "import_mappings")
 
 
 class RecordsError(ValueError):
@@ -76,6 +76,8 @@ def encode_records(records):
         out["chart"] = records["chart"]
     if "arap_links" in records:
         out["arap_links"] = records["arap_links"]
+    if "import_mappings" in records:
+        out["import_mappings"] = records["import_mappings"]
     return json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -132,4 +134,6 @@ def decode_records(text):
         out["chart"] = data["chart"]
     if "arap_links" in data:
         out["arap_links"] = data["arap_links"]
+    if "import_mappings" in data:
+        out["import_mappings"] = data["import_mappings"]
     return out
