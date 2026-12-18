@@ -22,7 +22,7 @@ def emp(**changes):
 
 
 def no_tax_confirmed():
-    return StateRules(confirmed={"TX": ("https://example.invalid/synthetic-primary-source", "2026-12-17")})
+    return StateRules()  # sourced table in tax_rules (TX, FL, NV, SD confirmed)
 
 
 class GrossAndTaxTests(unittest.TestCase):
@@ -90,9 +90,35 @@ class StateRuleTests(unittest.TestCase):
         self.assertIn("not confirmed", str(cm.exception))
 
     def test_no_tax_state_with_confirmed_source_has_zero_state_withholding(self):
-        rules = StateRules(confirmed={"FL": ("https://example.invalid/fl", "2026-12-17")})
-        r = employee_result(emp(state="FL"), 2026, rules)
+        r = employee_result(emp(state="FL"), 2026, StateRules())
         self.assertEqual(r.state_income_tax, D("0.00"))
+
+    def test_confirmed_states_come_from_the_sourced_table(self):
+        from aera.tax_rules import NO_WAGE_TAX_CONFIRMED_SOURCES, SOURCES, no_wage_tax_confirmations
+        rules = StateRules()
+        self.assertEqual(set(rules.confirmed), set(NO_WAGE_TAX_CONFIRMED_SOURCES))
+        self.assertEqual(rules.confirmed, no_wage_tax_confirmations())
+        for code, keys in NO_WAGE_TAX_CONFIRMED_SOURCES.items():
+            url, read_on = rules.confirmed[code]
+            self.assertEqual(url, SOURCES[keys[0]]["url"])
+            self.assertEqual(read_on, SOURCES[keys[0]]["read_on"])
+
+    def test_states_not_confirmed_by_a_full_primary_read_refuse_the_run(self):
+        from aera.tax_rules import NO_WAGE_TAX_UNCONFIRMED
+        for code in NO_WAGE_TAX_UNCONFIRMED:
+            with self.subTest(state=code):
+                with self.assertRaises(PayrollV1Error) as cm:
+                    employee_result(emp(state=code), 2026, StateRules())
+                self.assertIn("not confirmed", str(cm.exception))
+        self.assertEqual(set(StateRules().unconfirmed_states()), set(NO_WAGE_TAX_UNCONFIRMED))
+
+    def test_w4_step3_and_step4_adjustments_follow_worksheet_1a(self):
+        # Synthetic: 52,000 annual (2,000 biweekly). Adjusted = 52000 + 1000 - (500 + 8600) = 43900.
+        # Standard tax = 1240 + (43900 - 19900) * 0.12 = 4120.00; per period 4120/26 = 158.4615.
+        # Step 3 credit 260/26 = 10 subtracted; Step 4(c) 10 added -> 158.46.
+        w4 = W4Inputs(step2_box=False, step3=D("260"), step4a=D("1000"), step4b=D("500"), step4c=D("10"))
+        r = employee_result(emp(w4=w4), 2026, StateRules())
+        self.assertEqual(r.income_tax, D("158.46"))
 
 
 class RunApprovalAndJournalTests(unittest.TestCase):

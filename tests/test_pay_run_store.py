@@ -21,7 +21,7 @@ def run_draft(run_id="RUN-1"):
     emp = EmployeeInput("E-1", "Synthetic Employee", "TX", "single", 26, None, D("0"), None, D("2000.00"),
                         D("40"), D("1.5"), W4Inputs(False, D("0"), D("0"), D("0"), D("0")),
                         (), (), D("0"), D("0"), D("0"))
-    rules = StateRules(confirmed={"TX": ("https://example.invalid/synthetic-primary-source", "2026-12-17")})
+    rules = StateRules()  # sourced table: TX is confirmed
     return run_payroll(run_id, date(2026, 1, 15), (emp,), "prep.user", 2026, rules)
 
 

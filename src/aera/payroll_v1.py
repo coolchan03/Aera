@@ -13,9 +13,12 @@ from decimal import Decimal, ROUND_HALF_UP
 from aera.payroll import PayrollError, payroll_cost_view
 from aera.payroll_flow import FlowJournal
 from aera.payroll_records import validate_payroll_journal
-from aera.tax_rules import STANDARD_WITHHOLDING_2026, annual_percentage_tax, get_year
+from aera.tax_rules import (STANDARD_WITHHOLDING_2026, annual_percentage_tax, get_year,
+                            no_wage_tax_confirmations)
 
 CENT = Decimal("0.01")
+# v1 scope list of no-wage-income-tax states. Only states in tax_rules.NO_WAGE_TAX_CONFIRMED_SOURCES
+# are confirmed from a primary source; the rest refuse the run.
 NO_WAGE_INCOME_TAX_STATES = ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY")
 FILING_STATUSES = ("single", "married", "head_of_household")  # married means Married Filing Jointly
 JOURNAL_KEYS = ("wages", "employer_tax", "withholding", "fica", "futa", "deductions", "net_pay")
@@ -61,8 +64,12 @@ class EmployeeInput:
 
 @dataclass(frozen=True)
 class StateRules:
-    """confirmed maps a no-income-tax state code to (primary source URL, read date)."""
-    confirmed: dict = field(default_factory=dict)
+    """confirmed maps a no-income-tax state code to (primary source URL, read date).
+    Defaults to the sourced table in tax_rules; a state missing from it refuses the run."""
+    confirmed: dict = field(default_factory=no_wage_tax_confirmations)
+
+    def unconfirmed_states(self):
+        return tuple(s for s in NO_WAGE_INCOME_TAX_STATES if s not in self.confirmed)
 
 
 @dataclass(frozen=True)

@@ -30,8 +30,48 @@ SOURCES = {
     },
     "ssa_cola_2026": {
         "url": "https://www.ssa.gov/oact/cola/cbb.html",
-        "read_on": "2026-12-17",
-        "note": "NOT read: SSA page returned HTTP 403 on two attempts. The $184,500 figure is from a search excerpt of a secondary article (journalofaccountancy.com); unconfirmed",
+        "read_on": "2026-12-18",
+        "note": "NOT read: SSA page returned HTTP 403 on two attempts (2026-12-17) and again on 2026-12-18 (curl, browser user agent). The SSA figure is not confirmed; the $184,500 value is confirmed from IRS Pub 15 (2026) only (irs_pub15_2026_full)",
+    },
+    "tx_comptroller_small_biz_2025": {
+        "url": "https://comptroller.texas.gov/economy/fiscal-notes/industry/2025/small-biz-info/",
+        "read_on": "2026-12-18",
+        "note": "Read in full (curl, text extracted from HTML): 'Texas has no state income tax.' Comptroller's current 2025 small-business page. Replaces the 1996 Field Guide as the Texas no-income-tax source",
+    },
+    "fl_dor_faq_1466": {
+        "url": "https://floridarevenue.com/faq/Pages/FAQDetails.aspx?FAQID=1466",
+        "read_on": "2026-12-18",
+        "note": "Read in full (curl, text extracted): 'Florida does not impose a personal income tax, so there are no filing requirements.' Florida Department of Revenue FAQ",
+    },
+    "fl_dor_gt800025": {
+        "url": "https://floridarevenue.com/Forms_library/current/brochure/gt800025.pdf",
+        "read_on": "2026-12-18",
+        "note": "Read in full (pdftotext -layout, GT-800025 Tax Information for New Residents): 'Florida does not impose personal income tax, inheritance tax, gift taxes...'",
+    },
+    "nv_tax_income_in_nevada": {
+        "url": "https://tax.nv.gov/about-nevada-department-of-taxation/income-tax-in-nevada/",
+        "read_on": "2026-12-18",
+        "note": "Read in full (curl, text extracted): 'Nevada residents do not pay state tax on income earned from salaries, wages, or similar compensation.' Nevada Department of Taxation",
+    },
+    "sd_dor_taxes": {
+        "url": "https://dor.sd.gov/individuals/taxes/",
+        "read_on": "2026-12-18",
+        "note": "Read in full (curl, text extracted): 'South Dakota is one of seven states that does not impose a state income tax.' South Dakota Department of Revenue. General statement; no separate wage-specific sentence on this page",
+    },
+    "ak_dor_annual_report_2023": {
+        "url": "https://www.tax.alaska.gov/programs/programs/reports/AnnualReport.aspx?Year=2023",
+        "read_on": "2026-12-18",
+        "note": "Read (curl, text extracted): history line '1980 - The Legislature repealed the parts of AS 43.20 that impose the individual income tax'. Historical only; no current statement on wages. NOT used to confirm Alaska",
+    },
+    "irs_p15_2026_ss_wage_base_recheck": {
+        "url": "https://www.irs.gov/pub/irs-prior/p15--2026.pdf",
+        "read_on": "2026-12-18",
+        "note": "Re-read (pdftotext -layout, 2026-12-18): 'The social security wage base limit is $184,500' (three places). Confirms the value from IRS Pub 15 only",
+    },
+    "irs_p15t_2026_w4_steps_full": {
+        "url": "https://www.irs.gov/pub/irs-prior/p15t--2026.pdf",
+        "read_on": "2026-12-18",
+        "note": "Read in full (pdftotext -layout, 2026-12-18): Worksheet 1A annual lines 1d-1i (Step 4(a) added, Step 4(b) and standard withholding subtracted), 2a-2h tentative, 3a-3c Step 3 credit divided by periods, 4a-4b Step 4(c) added. Step 3 and Step 4 amounts are entered per employee; the publication gives no table values for them",
     },
     "paychex_futa_2026": {
         "url": "https://www.paychex.com/sites/default/files/2026-11/2026%20FUTA%20Credit%20Reductions_%28YE26%29.pdf",
@@ -79,6 +119,28 @@ SOURCES = {
         "note": "Read in full, but it is the 2027 edition; used only to confirm it is not the 2026 source",
     },
 }
+
+# No-wage-income-tax states with a primary source read in full (keys into SOURCES). Any state not
+# listed here is unconfirmed: pay runs for it refuse. Not confirmed (no full primary read obtained):
+# AK (only a 1980 repeal history line), NH and WA (dor pages returned HTTP 403), TN (GEN-34 page
+# returned HTTP 403), WY (no statement found on the agency pages read).
+NO_WAGE_TAX_CONFIRMED_SOURCES = {
+    "FL": ("fl_dor_faq_1466", "fl_dor_gt800025"),
+    "NV": ("nv_tax_income_in_nevada",),
+    "SD": ("sd_dor_taxes",),
+    "TX": ("tx_comptroller_small_biz_2025",),
+}
+NO_WAGE_TAX_UNCONFIRMED = ("AK", "NH", "TN", "WA", "WY")
+
+
+def no_wage_tax_confirmations():
+    """State code -> (primary source URL, read date) for states confirmed to have no tax on wages."""
+    out = {}
+    for code, keys in NO_WAGE_TAX_CONFIRMED_SOURCES.items():
+        first = SOURCES[keys[0]]
+        out[code] = (first["url"], first["read_on"])
+    return out
+
 
 # Pub 15-T 2026 Worksheet 1A standard withholding amounts (Step 2 box not checked).
 STANDARD_WITHHOLDING_2026 = {"married": Decimal("12900"), "single": Decimal("8600"),
@@ -233,13 +295,13 @@ _TABLE = {
             "income_tax_percentage_method": ("irs_p15t_2026_full",),
             "ss_rate_employee": ("irs_topic_751_full",),
             "ss_rate_employer": ("irs_topic_751_full",),
-            "ss_wage_base": ("irs_pub15_2026_full",),
+            "ss_wage_base": ("irs_pub15_2026_full", "irs_p15_2026_ss_wage_base_recheck"),
             "medicare_rate": ("irs_topic_751_full",),
             "additional_medicare_rate": ("irs_topic_751_full",),
             "additional_medicare_threshold": ("irs_topic_751_full",),
             "futa_credit_reduction_states": ("irs_i940_2026_full",),
             "futa_credit_reduction_rates": ("irs_f940sa_2026_full",),
-            "standard_withholding_and_w4_adjustments": ("irs_p15t_2026_worksheet_1a",),
+            "standard_withholding_and_w4_adjustments": ("irs_p15t_2026_worksheet_1a", "irs_p15t_2026_w4_steps_full"),
             "futa_gross_rate": ("paychex_futa_2026",),
             "futa_wage_base": ("paychex_futa_2026",),
         },
