@@ -95,6 +95,50 @@ class SplitDialog(QDialog):
         self.accept()
 
 
+class PostingChangeDialog(QDialog):
+    """Edit or delete of one posted entry. The reason is required; the dialog does not accept without one."""
+
+    def __init__(self, title, *, description=None, posted_on=None, summary=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        layout = QVBoxLayout(self)
+        if summary:
+            layout.addWidget(QLabel(summary))
+        self.description = None
+        self.posted_on = None
+        if description is not None:
+            layout.addWidget(QLabel("Description"))
+            self.description = QLineEdit(description)
+            layout.addWidget(self.description)
+        if posted_on is not None:
+            layout.addWidget(QLabel("Date (YYYY-MM-DD)"))
+            self.posted_on = QLineEdit(posted_on)
+            layout.addWidget(self.posted_on)
+        self.reason = QLineEdit()
+        self.reason.setPlaceholderText("Reason for this change (required)")
+        self.error = QLabel()
+        self.error.setWordWrap(True)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttons.button(QDialogButtonBox.Ok).setText("Save change")
+        self.buttons.accepted.connect(self._accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(QLabel("Reason"))
+        layout.addWidget(self.reason)
+        layout.addWidget(self.error)
+        layout.addWidget(self.buttons)
+
+    def values(self):
+        return {"description": None if self.description is None else self.description.text(),
+                "posted_on": None if self.posted_on is None else self.posted_on.text(),
+                "reason": self.reason.text().strip()}
+
+    def _accept(self):
+        if not self.reason.text().strip():
+            self.error.setText("A reason is required. Nothing was changed.")
+            return
+        self.accept()
+
+
 class RegisterPage(QWidget):
     def __init__(self, window, account_id=None):
         super().__init__()
@@ -126,6 +170,14 @@ class RegisterPage(QWidget):
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.forward = QLabel()
+
+        self.edit_button = QPushButton("Edit...")
+        self.edit_button.setToolTip("Edit the description or date of the selected posted entry")
+        self.edit_button.clicked.connect(self._on_edit)
+        self.delete_button = QPushButton("Delete...")
+        self.delete_button.setToolTip("Delete the selected posted entry (a reason is required)")
+        self.delete_button.clicked.connect(self._on_delete)
+        self._rows = ()
 
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(list(COLUMNS))
@@ -172,6 +224,11 @@ class RegisterPage(QWidget):
         layout.addWidget(self.notice)
         layout.addLayout(filters)
         layout.addWidget(self.forward)
+        row_actions = QHBoxLayout()
+        row_actions.addWidget(self.edit_button)
+        row_actions.addWidget(self.delete_button)
+        row_actions.addStretch(1)
+        layout.addLayout(row_actions)
         layout.addWidget(self.table, 1)
         layout.addLayout(entry)
         layout.addWidget(self.row_error)
@@ -236,6 +293,7 @@ class RegisterPage(QWidget):
         self._fill(view)
 
     def _fill(self, view):
+        self._rows = view.rows
         self.table.setRowCount(len(view.rows))
         self.forward.setText(f"Balance brought forward: {money(view.brought_forward)}"
                              if self.date_from.text().strip() else "")
@@ -255,6 +313,66 @@ class RegisterPage(QWidget):
             widget.setEnabled(enabled)
 
     # --- actions ------------------------------------------------------
+    def _selected_entry(self):
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._rows):
+            return None
+        return self._rows[row]
+
+    def _on_edit(self):
+        self.row_error.setText("")
+        ws = self.window.workspace
+        try:
+            entry_service.check_change_allowed(ws)
+        except entry_service.PostingRefused as error:
+            self.row_error.setText(str(error))
+            return
+        item = self._selected_entry()
+        if item is None:
+            self.row_error.setText("Select a posted entry first. Nothing was changed.")
+            return
+        dialog = PostingChangeDialog("Edit posted entry", description=item.description, posted_on=item.posted_on,
+                                     parent=self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        values = dialog.values()
+        try:
+            entry_service.edit_posting(ws, item.command_id, description=values["description"],
+                                       posted_on=values["posted_on"], reason=values["reason"])
+        except entry_service.PostingRefused as error:
+            self.row_error.setText(str(error))
+            return
+        self._after_change("Entry changed. The change and its reason are in the audit history.")
+
+    def _on_delete(self):
+        self.row_error.setText("")
+        ws = self.window.workspace
+        try:
+            entry_service.check_change_allowed(ws)
+        except entry_service.PostingRefused as error:
+            self.row_error.setText(str(error))
+            return
+        item = self._selected_entry()
+        if item is None:
+            self.row_error.setText("Select a posted entry first. Nothing was changed.")
+            return
+        dialog = PostingChangeDialog("Delete posted entry", parent=self,
+                                     summary=f"Delete {item.posted_on} {item.description}? "
+                                             "The entry is removed from the ledger and the reason is kept in the audit "
+                                             "history.")
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            entry_service.delete_posting(ws, item.command_id, reason=dialog.values()["reason"])
+        except entry_service.PostingRefused as error:
+            self.row_error.setText(str(error))
+            return
+        self._after_change("Entry deleted. The reason is in the audit history.")
+
+    def _after_change(self, text):
+        self.refresh()
+        self.row_error.setText(text)
+
     def _sort_by(self, column):
         key = SORT_KEYS[column]
         if key is None:

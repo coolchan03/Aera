@@ -3,6 +3,8 @@
 Posting goes through aera.postings.post_and_record, which uses CompanyService.post (approval, generation
 check, validate_posting, receipts). Without a native engine nothing is posted and the reason is returned.
 """
+from uuid import uuid4
+
 from aera.import_posting import reverse_batch
 from aera.models import PostingCommand, SplitInput
 from aera.postings import post_and_record, read_postings
@@ -92,3 +94,54 @@ def reversal_for(workspace, command_id, reversal_date, reason):
     if any(p["command_id"] == reversal.command_id for p in saved_postings(workspace)):
         raise PostingRefused("This entry has already been voided by a reversal.")
     return reversal
+
+
+CHANGE_ACTOR = "aera-desktop-ui"
+
+
+def check_change_allowed(workspace):
+    """Refuses before any reason is asked for: no company, a demo company, or no native engine."""
+    if workspace is None:
+        raise PostingRefused("No company is open. Nothing was changed.")
+    if workspace.demo:
+        raise PostingRefused("[DEMO] Demo companies do not change posted transactions. Nothing was changed.")
+    if workspace.service is None:
+        raise PostingRefused("Changing a posting needs the native GnuCash engine, which is not configured "
+                             "(AERA_GNUCASH_PYTHON). Nothing was changed.")
+
+
+def _saved_native_id(workspace, command_id):
+    saved = next((p for p in saved_postings(workspace) if p["command_id"] == command_id), None)
+    if saved is None:
+        raise PostingRefused("That entry is not in the saved postings. Nothing was changed.")
+    if not saved.get("native_transaction_id"):
+        raise PostingRefused("That entry is not linked to a native transaction. Nothing was changed.")
+    return saved, saved["native_transaction_id"]
+
+
+def edit_posting(workspace, command_id, *, description, posted_on, reason):
+    """Edit the description and date of a saved posting through CompanyService.edit_transaction. The splits are
+    kept. Refusals (reconciled, linked document, closed period, bad text) come back as PostingRefused with the
+    service's message; nothing is written."""
+    check_change_allowed(workspace)
+    saved, native_id = _saved_native_id(workspace, command_id)
+    splits = tuple(SplitInput(account, value) for account, value in saved["splits"])
+    try:
+        return workspace.service.edit_transaction(
+            workspace.path, command_id=str(uuid4()), transaction_id=native_id, description=description,
+            posted_on=posted_on, splits=splits, reason=reason,
+            expected_generation=CompanyStore(workspace.path).read().generation, actor=CHANGE_ACTOR, approved=True)
+    except (ValueError, PermissionError) as error:
+        raise PostingRefused(f"Change refused: {error}") from None
+
+
+def delete_posting(workspace, command_id, *, reason):
+    """Delete a saved posting through CompanyService.delete_transaction. Refusals come back as PostingRefused."""
+    check_change_allowed(workspace)
+    _saved, native_id = _saved_native_id(workspace, command_id)
+    try:
+        return workspace.service.delete_transaction(
+            workspace.path, command_id=str(uuid4()), transaction_id=native_id, reason=reason,
+            expected_generation=CompanyStore(workspace.path).read().generation, actor=CHANGE_ACTOR, approved=True)
+    except (ValueError, PermissionError) as error:
+        raise PostingRefused(f"Change refused: {error}") from None

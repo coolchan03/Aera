@@ -328,7 +328,7 @@ class CompanyStore:
             return result
 
     def publish_audited_change(self, *, expected_generation, command_id, request_hash, native_payload,
-                               native_transaction_id, actor, audit, arap_links=None):
+                               native_transaction_id, actor, audit, groups=None):
         """Publish one edit or delete of a posted transaction. The native payload, the idempotency receipt,
         the legacy event row and the audit entry (records group "audit") commit in one transaction, so a failed
         audit write leaves the prior company state in place. audit carries action, transaction_id, before,
@@ -355,11 +355,13 @@ class CompanyStore:
             fields = {"actor": actor.strip(), "command_id": command_id, **audit}
             text, entry = audit_log.append_entry(None if current is None else current["body"], fields,
                                                  timestamp=_now())
-            if arap_links is not None:
-                # Link rows changed by this same change (for example an override marking them broken) are
-                # written in the same records document, so they commit with the audit entry.
+            if groups:
+                # Records groups changed by this same change (arap_links marked broken, saved postings edited or
+                # removed) are written in the same records document, so they commit with the audit entry.
+                if not set(groups) <= {"arap_links", "postings"}:
+                    raise ValueError("Only the arap_links and postings groups can change with a transaction.")
                 raw = json.loads(text)
-                raw["arap_links"] = arap_links
+                raw.update(groups)
                 text = json.dumps(raw, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
             digest_text = hashlib.sha256(text.encode("utf-8")).hexdigest()
             connection.execute("CREATE TABLE IF NOT EXISTS records (singleton INTEGER PRIMARY KEY "
