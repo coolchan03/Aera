@@ -15,7 +15,9 @@ from decimal import Decimal, InvalidOperation
 from aera.ar_ap import BookError, ReceivablesBook
 from aera.company_records import load_state, update_group
 
-LEDGER_NOTE = "not posted to ledger"
+from aera.arap_posting import PENDING as LEDGER_NOTE, ledger_label, links_from_state, read_links  # noqa: E402
+
+
 PARTY_KINDS = {"customer": "AR", "vendor": "AP"}
 _DOC_PREFIX = {"AR": "INV", "AP": "BILL"}
 _KIND_LABEL = {"AR": "Invoice", "AP": "Bill"}
@@ -228,15 +230,18 @@ def record_deposit(store, party_id, gross, merchant_fee, posted_on):
 def list_documents(store, kind=None):
     """Invoices and bills from the saved book, with live balances. Each row says it is not posted."""
     book = load_state(store).get("receivables") or ReceivablesBook()
+    links = read_links(store)
     rows = []
     for doc in book.to_dict()["documents"]:
         if kind is not None and doc["kind"] != kind:
             continue
+        link = links.get(doc["id"])
         rows.append({
             "id": doc["id"], "kind": doc["kind"], "label": _KIND_LABEL[doc["kind"]],
             "party_id": doc["party"], "posted_on": doc["posted_on"], "total": doc["total"],
             "balance": str(book.balance(doc["id"])), "status": book.status(doc["id"]),
-            "ledger": LEDGER_NOTE,
+            "ledger": ledger_label(link),
+            "native_transaction_id": link.native_transaction_id if link else "",
         })
     return sorted(rows, key=lambda r: (r["posted_on"], r["id"]))
 
@@ -252,11 +257,14 @@ def party_history(store, party_id):
     kind = PARTY_KINDS[party["kind"]]
     data = book.to_dict()
     documents = [d for d in data["documents"] if d["party"] == party_id]
+    links = links_from_state(state)
     payments = []
     for doc in documents:
         for payment_id, amount, on in doc["payments"]:
+            link = links.get(f"{doc['id']}/{payment_id}")
             payments.append({"doc_id": doc["id"], "payment_id": payment_id, "posted_on": on,
-                             "amount": amount, "ledger": LEDGER_NOTE})
+                             "amount": amount, "ledger": ledger_label(link),
+                             "native_transaction_id": link.native_transaction_id if link else ""})
     deposits = [f for f in data["fees"] if f["party"] == party_id]
     open_items = book.summary(kind, _OPEN_UNTIL).get(party_id)
     return {
@@ -264,7 +272,8 @@ def party_history(store, party_id):
         "open_balance": open_items["total"] if open_items else Decimal("0"),
         "documents": [
             {"id": d["id"], "label": _KIND_LABEL[d["kind"]], "posted_on": d["posted_on"], "total": d["total"],
-             "balance": str(book.balance(d["id"])), "status": book.status(d["id"]), "ledger": LEDGER_NOTE}
+             "balance": str(book.balance(d["id"])), "status": book.status(d["id"]),
+             "ledger": ledger_label(links.get(d["id"]))}
             for d in documents],
         "payments": sorted(payments, key=lambda p: (p["posted_on"], p["payment_id"])),
         "deposits": [{"deposit_id": f["deposit_id"], "fee": f["fee"], "posted_on": f["on"],

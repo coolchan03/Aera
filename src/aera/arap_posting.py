@@ -1,0 +1,214 @@
+"""Native posting for invoices, bills, customer payments and vendor bill payments.
+
+Accounting rule (v1, simplest correct path). Every document becomes an ordinary GnuCash journal:
+  invoice        Dr Accounts Receivable  / Cr Income
+  customer pay   Dr Bank                 / Cr Accounts Receivable
+  bill           Dr Expense              / Cr Accounts Payable
+  bill payment   Dr Accounts Payable     / Cr Bank
+Customer and vendor identity stays in Aera's party records; the GnuCash side uses accounts only.
+The account used for each role is the first non-placeholder account of the required type in the native
+chart. Missing accounts are refused with their type named; nothing is created silently.
+
+A payment posts only after its invoice or bill has its own native transaction, so a receivable or
+payable is never driven negative by a payment that has no document behind it.
+
+Every posting goes through CompanyService.post. Command IDs are derived from the company and the
+document (or payment), so a retry returns the existing receipt and never posts twice. The saved link
+(group "arap_ledger") is written after the native publish; a crash between the two is repaired by the
+next retry, which returns the same receipt and then writes the link.
+"""
+from dataclasses import asdict, dataclass
+from decimal import Decimal, InvalidOperation
+import uuid
+
+from aera.engine import NativeRuntimeUnavailable
+from aera.models import PostingCommand, SplitInput
+from aera.company_records import update_group
+from aera.storage import CompanyStore
+
+LINK_GROUP = "arap_links"
+PENDING = "pending native"
+POSTED = "posted native"
+_NAMESPACE = uuid.UUID("3b8e2c4d-9f1a-4c6e-8d2b-7a5f0e9c1d24")
+
+# role -> (native account type, human label used in refusals)
+ROLES = {
+    "receivable": ("RECEIVABLE", "accounts receivable"),
+    "payable": ("PAYABLE", "accounts payable"),
+    "income": ("INCOME", "income"),
+    "expense": ("EXPENSE", "expense"),
+    "bank": ("BANK", "bank"),
+}
+
+
+class ArapPostingError(ValueError):
+    """A refusal with a message the UI shows verbatim. Nothing was posted."""
+
+
+@dataclass(frozen=True)
+class Link:
+    key: str
+    kind: str
+    doc_id: str
+    payment_id: str
+    command_id: str
+    native_transaction_id: str
+    posted_on: str
+
+
+def choose_accounts(native_accounts):
+    """role -> account_id from the native book. Raises ArapPostingError naming the first missing type."""
+    chosen = {}
+    for role, (account_type, label) in ROLES.items():
+        matches = sorted((a for a in native_accounts
+                          if a.account_type == account_type and not a.placeholder),
+                         key=lambda a: a.account_id)
+        if not matches:
+            raise ArapPostingError(
+                f"The chart has no non-placeholder {account_type} account for {label}. "
+                f"Add one under Accounts, then post again. Nothing was posted.")
+        chosen[role] = matches[0].account_id
+    return chosen
+
+
+def _money(text):
+    try:
+        value = Decimal(str(text).strip())
+    except (InvalidOperation, ValueError):
+        raise ArapPostingError("Amount is not a valid decimal number. Nothing was posted.") from None
+    if not value.is_finite() or value <= 0:
+        raise ArapPostingError("Amount must be a positive number. Nothing was posted.")
+    if value.as_tuple().exponent < -2:
+        raise ArapPostingError("Amount has more than two decimal places. Nothing was posted.")
+    return f"{value:.2f}"
+
+
+def command_id_for(company_id, key):
+    return str(uuid.uuid5(_NAMESPACE, f"{company_id}:{key}"))
+
+
+def _journal(command_id, company_id, posted_on, description, debit_account, credit_account, amount):
+    value = _money(amount)
+    negative = "-" + value
+    return PostingCommand(command_id, company_id, posted_on, "USD", description,
+                          (SplitInput(debit_account, value), SplitInput(credit_account, negative)),
+                          kind="document")
+
+
+def document_command(doc, accounts, company_id):
+    """Invoice (AR kind) or bill (AP kind) as an ordinary two-split journal."""
+    key = doc["id"]
+    if doc["kind"] == "AR":
+        return _journal(command_id_for(company_id, key), company_id, doc["posted_on"],
+                        f"Invoice {doc['id']}", accounts["receivable"], accounts["income"], doc["total"])
+    if doc["kind"] == "AP":
+        return _journal(command_id_for(company_id, key), company_id, doc["posted_on"],
+                        f"Bill {doc['id']}", accounts["expense"], accounts["payable"], doc["total"])
+    raise ArapPostingError("Unknown document kind. Nothing was posted.")
+
+
+def payment_command(doc, payment_id, amount, on, accounts, company_id):
+    """Customer payment (Dr Bank / Cr AR) or vendor bill payment (Dr AP / Cr Bank)."""
+    key = f"{doc['id']}/{payment_id}"
+    if not on:
+        raise ArapPostingError("Payment has no date. Nothing was posted.")
+    if doc["kind"] == "AR":
+        return _journal(command_id_for(company_id, "payment:" + key), company_id, on,
+                        f"Payment {payment_id} on invoice {doc['id']}",
+                        accounts["bank"], accounts["receivable"], amount)
+    if doc["kind"] == "AP":
+        return _journal(command_id_for(company_id, "bill-payment:" + key), company_id, on,
+                        f"Bill payment {payment_id} on bill {doc['id']}",
+                        accounts["payable"], accounts["bank"], amount)
+    raise ArapPostingError("Unknown document kind. Nothing was posted.")
+
+
+def links_from_state(state):
+    """key -> Link for every saved native posting of a document or payment."""
+    return {row["key"]: Link(**row) for row in state.get(LINK_GROUP, [])}
+
+
+def read_links(store):
+    from aera.company_records import load_state
+    return links_from_state(load_state(store))
+
+
+def ledger_label(link):
+    """Shown per record: the native transaction id once posted, otherwise 'pending native'."""
+    if link is None or not link.native_transaction_id:
+        return PENDING
+    return f"{POSTED} {link.native_transaction_id}"
+
+
+def _save_link(store, link):
+    def append(rows):
+        kept = [r for r in rows if r["key"] != link.key]
+        return kept + [asdict(link)], None
+    update_group(store, LINK_GROUP, list, append)
+
+
+def _document(store, doc_id):
+    from aera.ar_ap import ReceivablesBook
+    from aera.company_records import load_state
+    book = load_state(store).get("receivables") or ReceivablesBook()
+    for doc in book.to_dict()["documents"]:
+        if doc["id"] == doc_id:
+            return doc
+    raise ArapPostingError(f"No invoice or bill {doc_id!r} in this company. Nothing was posted.")
+
+
+def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, actor):
+    """One native publish for one record. A saved link is returned without a native call."""
+    if service is None:
+        raise ArapPostingError(
+            f"The GnuCash engine is not configured, so {label} was not posted and stays {PENDING}.")
+    store = CompanyStore(path)
+    existing = read_links(store).get(key)
+    if existing is not None and existing.native_transaction_id:
+        return existing
+    try:
+        snapshot, native = service.inspect(path)
+        accounts = choose_accounts(native.book.accounts)
+        command = make_command(accounts, snapshot.metadata["company_id"])
+        receipt = service.post(path, command, expected_generation=snapshot.generation,
+                               actor=actor, approved=True)
+    except NativeRuntimeUnavailable:
+        raise ArapPostingError(
+            f"The GnuCash engine is unavailable, so {label} was not posted and stays {PENDING}.") from None
+    if not receipt.native_transaction_id:
+        raise ArapPostingError(f"Native post returned no transaction id; {label} is not marked posted.")
+    link = Link(key, kind, doc_id, payment_id, command.command_id,
+                receipt.native_transaction_id, command.posted_on)
+    _save_link(CompanyStore(path), link)
+    return link
+
+
+def post_document(service, path, doc_id, *, actor):
+    """Post an invoice (AR) or bill (AP) natively. Returns its Link."""
+    store = CompanyStore(path)
+    doc = _document(store, doc_id)
+    label = f"{'invoice' if doc['kind'] == 'AR' else 'bill'} {doc_id}"
+    return _post(service, path, key=doc_id, kind=doc["kind"], doc_id=doc_id, payment_id="",
+                 label=label, actor=actor,
+                 make_command=lambda accounts, company: document_command(doc, accounts, company))
+
+
+def post_payment(service, path, doc_id, payment_id, *, actor):
+    """Post one payment against a document that is itself posted natively. Returns its Link."""
+    store = CompanyStore(path)
+    doc = _document(store, doc_id)
+    if doc["kind"] not in ("AR", "AP"):
+        raise ArapPostingError("Unknown document kind. Nothing was posted.")
+    document_link = read_links(store).get(doc_id)
+    if document_link is None or not document_link.native_transaction_id:
+        raise ArapPostingError(
+            f"Post {doc_id} to the ledger before posting its payments. Nothing was posted.")
+    match = [p for p in doc["payments"] if p[0] == payment_id]
+    if len(match) != 1:
+        raise ArapPostingError(f"No payment {payment_id!r} on {doc_id}. Nothing was posted.")
+    _, amount, on = match[0]
+    label = f"payment {payment_id} on {doc_id}"
+    return _post(service, path, key=f"{doc_id}/{payment_id}", kind="payment", doc_id=doc_id,
+                 payment_id=payment_id, label=label, actor=actor,
+                 make_command=lambda accounts, company: payment_command(
+                     doc, payment_id, amount, on, accounts, company))

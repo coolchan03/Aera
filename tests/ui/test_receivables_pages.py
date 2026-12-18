@@ -82,7 +82,7 @@ class ReceivablesScreenTests(unittest.TestCase):
         page.doc_amount.setText("1000.00")
         page.doc_date.setText("2026-01-05")
         page.create_document()
-        self.assertIn("Not posted to ledger", page.create_notice.text())
+        self.assertIn("Pending native until posted", page.create_notice.text())
         self.assertEqual(page.table.rowCount(), 1)
         page.table.selectRow(0)
         page.pay_amount.setText("250.00")
@@ -95,6 +95,18 @@ class ReceivablesScreenTests(unittest.TestCase):
         self.assertIsInstance(history, HistoryPage)
         self.assertIn("Open balance: 750.00", _texts(history))
         self.assertIn(LEDGER_NOTE, _texts(history))
+
+    def test_post_without_native_engine_is_refused_and_stays_pending(self):
+        services.save_party(self.win.workspace, CUSTOMER)
+        page = DocumentsPage(self.win)
+        page.doc_amount.setText("80.00")
+        page.doc_date.setText("2026-01-05")
+        page.create_document()
+        page.table.selectRow(0)
+        page.post_selected()
+        self.assertIn("Not posted", page.post_notice.text())
+        self.assertIn("pending native", page.post_notice.text())
+        self.assertEqual(page.table.item(0, 7).text(), LEDGER_NOTE)
 
     def test_payment_over_balance_is_refused_visibly(self):
         services.save_party(self.win.workspace, CUSTOMER)
