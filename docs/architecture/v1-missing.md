@@ -52,7 +52,7 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 - **controlled-only**: the banking review screen (categorise, match, post). The screen is tested with the controlled engine. Posting goes through the common boundary, which has native tests, but the screen has no native UI test.
 - **built**: changes to a posting that a saved bank line points to are not refused. The register Edit and Delete dialogs list each such bank line and need an explicit tick before saving. The audit entry records the bank lines (`linked_bank_lines`). Reconciliation keeps the line as a cleared item, lists the change with its bank lines, reason, actor and effect, and states that the beginning balance differs because of user changes when a reconciled posting changed. A line with no posting and no recorded change is still refused. Evidence: `tests/test_linked_bank_lines.py` (controlled double, including a reconciled-posting change), `tests/ui/test_linked_bank_lines_ui.py` (offscreen Qt, controlled double), `tests/test_native_linked_bank_lines.py` (real GnuCash: unreconciled delete listed, statement ties, unexplained line refused). **native-verified** for the unreconciled delete and the refusal only. A reconciled posting changed on the real engine, and the register warning on the real engine, are not yet tested.
 - **after v1 (moved by owner decision 2026-12-18), work continuing**: live SimpleFIN sync in the UI. The adapters are stubs (`src/aera/simplefin.py`, `src/aera/bank_adapters.py`): no network call and no token storage.
-- **open**: OFX, QIF and CSV import into the review screen. Parsers exist in `src/aera/imports.py` and related modules, but they are not wired to the review screen.
+- **built, controlled-only**: OFX, QIF and CSV import into the review screen ("Import bank file...", with format detection, a column-mapping dialog, a preview before anything is saved, and saved mappings). Covered by `tests/ui/test_banking_file_import.py` and `tests/test_bank_file_import.py` (default suite). Not run on the native engine. Earlier notes saying it was not wired were out of date.
 
 ## Screens and tools
 
@@ -96,6 +96,6 @@ Source: `src/aera/tax_rules.py`, `NO_WAGE_TAX_UNCONFIRMED`.
 
 ## Remaining v1 work, summarised
 
-- Open: SimpleFIN live sync in the UI; OFX, QIF and CSV import into the review screen; desktop backup and restore screen; chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; migration of real company files; dependency license audit; the SS wage base SSA confirmation is blocked, but the 2026 federal table reconciliation is open.
+- Open: SimpleFIN live sync in the UI (after v1); chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; migration of real company files; dependency license audit; the SS wage base SSA confirmation is blocked, but the 2026 federal table reconciliation is open.
 - Blocked on the Windows machine: Windows native verification, the installer and the release build.
 - Blocked on an owner decision: license decision.
