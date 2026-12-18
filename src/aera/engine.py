@@ -128,6 +128,31 @@ class GnuCashEngine:
         candidate = self._run("post", metadata, payload, posting=posting.as_dict())
         return self._verify_saved(candidate, metadata)
 
+    def edit_transaction(self, payload, metadata, transaction_id, posting, *, override_reconciled):
+        """Replace the description, date and splits of one posted transaction (identity kept).
+        posting is a ValidatedPosting. The worker refuses a reconciled transaction unless override_reconciled."""
+        if not isinstance(posting, ValidatedPosting):
+            raise TypeError("Native edit requires a validated command.")
+        if type(override_reconciled) is not bool:
+            raise TypeError("Override flag must be a boolean.")
+        candidate = self._run("edit_transaction", metadata, payload, transaction_id=transaction_id,
+                              posting=posting.as_dict(), override_reconciled=override_reconciled)
+        result = self._verify_saved(candidate, metadata)
+        if result.transaction_id != transaction_id:
+            raise NativeEngineError("Native edit returned a different transaction identity.")
+        return result
+
+    def delete_transaction(self, payload, metadata, transaction_id, *, override_reconciled):
+        """Delete one posted transaction. The worker refuses a reconciled transaction unless override_reconciled."""
+        if type(override_reconciled) is not bool:
+            raise TypeError("Override flag must be a boolean.")
+        candidate = self._run("delete_transaction", metadata, payload, transaction_id=transaction_id,
+                              override_reconciled=override_reconciled)
+        result = self._verify_saved(candidate, metadata)
+        if any(t["id"] == transaction_id for t in result.details.get("transactions", ())):
+            raise NativeEngineError("Native delete left the transaction in the book.")
+        return result
+
     def _verify_saved(self, candidate, metadata):
         # _run starts a fresh subprocess for every invocation. Inspection opens
         # the exact serialized candidate in a second isolated native worker.
