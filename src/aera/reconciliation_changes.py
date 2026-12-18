@@ -87,7 +87,7 @@ def _values(obj, label, where):
     return totals
 
 
-def _timestamp_date(text, where):
+def _timestamp_moment(text, where):
     if not isinstance(text, str):
         raise ChangeError(f"{where}: timestamp is missing")
     try:
@@ -96,7 +96,11 @@ def _timestamp_date(text, where):
         raise ChangeError(f"{where}: timestamp is not an ISO timestamp") from None
     if moment.tzinfo is None:
         raise ChangeError(f"{where}: timestamp must include a UTC offset")
-    return moment.astimezone(timezone.utc).date()
+    return moment.astimezone(timezone.utc)
+
+
+def _timestamp_date(text, where):
+    return _timestamp_moment(text, where).date()
 
 
 def _text(entry, key, where):
@@ -157,12 +161,16 @@ def _effects(entry, where):
                  for account in accounts)
 
 
-def reconciliation_changes(audit_entries, last_reconciled_on, statement_date, *, hasher=None):
+def reconciliation_changes(audit_entries, last_reconciled_on, statement_date, *, hasher=None,
+                           last_reconciled_at=None):
     if hasher is None:
         from aera.audit_log import _hash_of as hasher
-    """Every audit entry dated after last_reconciled_on (None for never) and on or before statement_date.
+    """Every audit entry after the last reconciliation and on or before statement_date.
 
-    Dates are the UTC date of timestamp. The whole chain is verified first, so a broken history
+    When last_reconciled_at (UTC ISO-8601 with offset, the time the last reconciliation was saved) is given, an
+    entry counts when its timestamp is strictly later than that instant, so a change made later the same UTC day
+    is listed. Without it (older records) an entry counts when its UTC date is after last_reconciled_on (None for
+    never). Entries after statement_date are never listed. The whole chain is verified first, so a broken history
     refuses the call. Returns ChangeLine tuples in sequence order.
     """
     verify_chain(audit_entries, hasher=hasher)
@@ -171,12 +179,19 @@ def reconciliation_changes(audit_entries, last_reconciled_on, statement_date, *,
         start = date.fromisoformat(last_reconciled_on) if last_reconciled_on else None
     except (TypeError, ValueError):
         raise ChangeError("Dates must be YYYY-MM-DD.") from None
+    cutoff = None
+    if last_reconciled_at is not None:
+        cutoff = _timestamp_moment(last_reconciled_at, "last reconciliation time")
     lines = []
     for entry in audit_entries:
         sequence = entry["sequence"]
         where = _where(entry, sequence)
-        day = _timestamp_date(entry.get("timestamp"), where)
-        if start is not None and day <= start:
+        moment = _timestamp_moment(entry.get("timestamp"), where)
+        day = moment.date()
+        if cutoff is not None:
+            if moment <= cutoff:
+                continue
+        elif start is not None and day <= start:
             continue
         if day > end:
             continue

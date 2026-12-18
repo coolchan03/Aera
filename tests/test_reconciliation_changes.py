@@ -111,6 +111,46 @@ class ReconciliationChangesTests(unittest.TestCase):
             reconciliation_changes(bad, None, "2026-04-30")
 
 
+class SameDayWindowTests(unittest.TestCase):
+    """A reconciliation stores its UTC time. Only changes made after that moment are listed, so a change made
+    later on the same UTC day is not lost. Records without a time keep the date-only rule."""
+
+    def test_change_made_later_the_same_day_is_listed(self):
+        early = entry("2026-04-30", "edit", side("10.00"), side("11.00"))
+        early["timestamp"] = "2026-04-30T09:00:00+00:00"   # before the reconciliation
+        later = entry("2026-04-30", "delete", side("20.00"), None)
+        later["timestamp"] = "2026-04-30T15:30:00+00:00"   # later the same day
+        entries = chain(early, later)
+        result = reconciliation_changes(entries, "2026-04-30", "2026-05-31",
+                                        last_reconciled_at="2026-04-30T12:00:00.250000+00:00")
+        self.assertEqual([c.sequence for c in result], [2])
+
+    def test_change_at_exactly_the_reconciliation_instant_is_not_listed(self):
+        item = entry("2026-04-30", "delete", side("20.00"), None)
+        item["timestamp"] = "2026-04-30T12:00:00+00:00"
+        entries = chain(item)
+        self.assertEqual(reconciliation_changes(entries, "2026-04-30", "2026-05-31",
+                                                last_reconciled_at="2026-04-30T12:00:00+00:00"), ())
+
+    def test_timestamp_window_uses_utc_across_offsets(self):
+        item = entry("2026-04-30", "delete", side("20.00"), None)
+        item["timestamp"] = "2026-04-30T20:00:00-05:00"   # 2026-05-01T01:00Z, after the cutoff
+        entries = chain(item)
+        self.assertEqual(len(reconciliation_changes(entries, "2026-04-30", "2026-05-31",
+                                                    last_reconciled_at="2026-04-30T12:00:00+00:00")), 1)
+
+    def test_without_a_time_the_date_rule_still_applies(self):
+        entries = chain(entry("2026-04-30", "delete", side("20.00"), None))
+        self.assertEqual(reconciliation_changes(entries, "2026-04-30", "2026-05-31"), ())
+        self.assertEqual(len(reconciliation_changes(entries, "2026-04-29", "2026-05-31")), 1)
+
+    def test_naive_reconciliation_time_is_refused(self):
+        entries = chain(entry("2026-04-30", "delete", side("20.00"), None))
+        with self.assertRaises(ChangeError):
+            reconciliation_changes(entries, "2026-04-30", "2026-05-31",
+                                   last_reconciled_at="2026-04-30T12:00:00")
+
+
 class ChainVerificationTests(unittest.TestCase):
     def test_valid_chain_passes(self):
         self.assertEqual(verify_chain(chain(entry("2026-04-02", "delete", side("1.00"), None),

@@ -229,5 +229,60 @@ class ReviewActionTests(unittest.TestCase):
         self.assertEqual(second.cleared_ids, ())
 
 
+
+class SameDayChangeWindowTests(unittest.TestCase):
+    """A change made later the same UTC day as a reconciliation is listed at the next reconciliation."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.path = Path(self.folder.name) / "synthetic.aera"
+        self.service = CompanyService(DemoEngine())
+        self.service.create(self.path, name="Synthetic Same Day")
+        self.store = CompanyStore(self.path)
+        bank_review.sync_into_company(self.store, adapter=FakeAdapter([tx("p1", "-10.00", "Synthetic", "2026-03-02")]),
+                                      credential=CRED, consent=CONSENT, since="2026-01-01", bank_account_id=BANK)
+        bank_review.categorise(self.store, "p1", INCOME, {INCOME})
+        bank_review.post_line(self.store, self.service, "p1", actor="test")
+
+    @staticmethod
+    def _audit(timestamp, sequence, previous_hash):
+        from aera.audit_log import _hash_of
+        entry = {"sequence": sequence, "timestamp": timestamp, "actor": "synthetic-user", "command_id": "cmd-1",
+                 "action": "delete", "transaction_id": "txn-1",
+                 "before": {"posted_on": "2026-03-02", "description": "Synthetic", "splits": [
+                     {"account_id": BANK, "value": "5.00", "memo": ""}, {"account_id": INCOME, "value": "-5.00",
+                                                                           "memo": ""}]},
+                 "after": {}, "reason": "Synthetic removal", "reconciled_touched": True,
+                 "previous_hash": previous_hash}
+        entry["entry_hash"] = _hash_of(entry)
+        return entry
+
+    def test_change_made_later_the_same_day_as_the_reconciliation_is_listed(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        saved_at = datetime(2026, 3, 31, 12, 0, tzinfo=timezone.utc)
+        preview = bank_review.reconciliation_preview(self.store, statement_date="2026-03-31", beginning="100.00",
+                                                     ending="90.00", audit_entries=[])
+        with patch.object(bank_review, "_utc_now", return_value=saved_at.isoformat()):
+            bank_review.reconcile_account(self.store, "2026-03-31", "100.00", "90.00", audit_entries=[],
+                                          confirmed=preview)
+        saved = load_state(self.store)["reconciliation"].latest(BANK)
+        self.assertEqual(saved.reconciled_at, saved_at.isoformat())
+        self.assertEqual(saved.beginning, D("100.00"))
+        # Made at 15:00 UTC on the same day, after the save at 12:00 UTC.
+        later = [self._audit("2026-03-31T15:00:00+00:00", 1, "0" * 64)]
+        # Made before the save on the same day: must not be listed.
+        earlier = [self._audit("2026-03-31T09:00:00+00:00", 1, "0" * 64)]
+        watch_later = bank_review.reconciliation_watch(self.store, as_of="2026-04-30", audit_entries=later)
+        watch_earlier = bank_review.reconciliation_watch(self.store, as_of="2026-04-30", audit_entries=earlier)
+        self.assertEqual([c.sequence for c in watch_later.changes], [1])
+        self.assertEqual(watch_earlier.changes, ())
+        preview = bank_review.reconciliation_preview(self.store, statement_date="2026-04-30", beginning="90.00",
+                                                     ending="85.00", audit_entries=later)
+        self.assertEqual([c.sequence for c in preview.balance.changes], [1])
+        self.assertEqual(preview.balance.adjustment, D("-5.00"))
+        self.assertTrue(preview.balanced)
+
 if __name__ == "__main__":
     unittest.main()

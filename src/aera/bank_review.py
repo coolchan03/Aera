@@ -9,7 +9,7 @@ Reconciliation records the controlled-engine result in the existing Reconciliati
 GnuCash's native reconcile flags: that is not wired in the native worker.
 """
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import NAMESPACE_URL, uuid5
 
@@ -28,6 +28,12 @@ from aera.storage import CompanyStore
 
 class BankReviewError(ValueError):
     """Refused with a reason. Nothing was written when this is raised."""
+
+
+def _utc_now():
+    """The moment a reconciliation is saved, with microseconds and a UTC offset. Changes later than this are
+    the ones the next reconciliation must list."""
+    return datetime.now(timezone.utc).isoformat()
 
 
 def read_book(store):
@@ -212,7 +218,8 @@ def reconciliation_preview(store, *, statement_date, beginning, ending, audit_en
         raise BankReviewError("Change history is not available in this company file, so changes since the last "
                               "reconciliation cannot be shown. Nothing was saved.")
     try:
-        changes = reconciliation_changes(entries, last_date, statement_date)
+        changes = reconciliation_changes(entries, last_date, statement_date,
+                                         last_reconciled_at=latest.reconciled_at if latest is not None else None)
     except ChangeError as error:
         raise BankReviewError(f"Change history cannot be verified: {error}. Nothing was saved.") from None
     balance = beginning_balance(previous_ending, changes, account)
@@ -243,12 +250,13 @@ def reconciliation_watch(store, *, as_of, audit_entries=None):
         return None
     latest = (load_state(store).get("reconciliation") or ReconciliationHistory()).latest(book.bank_account_id)
     last = latest.statement_date if latest is not None else None
+    last_at = latest.reconciled_at if latest is not None else None
     entries = saved_audit_entries(store) if audit_entries is None else audit_entries
     if entries is None:
         return ChangeWatch((), (), "Change history is not available in this company file, so changes to posted "
                                    "transactions cannot be checked.", last)
     try:
-        changes = reconciliation_changes(entries, last, as_of)
+        changes = reconciliation_changes(entries, last, as_of, last_reconciled_at=last_at)
     except ChangeError as error:
         return ChangeWatch((), (), f"Change history cannot be verified: {error}", last)
     return ChangeWatch(changes, tuple(c for c in changes if c.reconciled_touched), None, last)
@@ -350,7 +358,8 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
     update_group(store, "reconciliation", ReconciliationHistory,
                  lambda h: (h, h.record(book.bank_account_id, statement_date, end, Decimal(0), ids,
                                         adjusted_beginning=preview.balance.adjusted,
-                                        changes=_record_changes(preview))))
+                                        changes=_record_changes(preview),
+                                        reconciled_at=_utc_now(), beginning=begin)))
     return {"cleared": len(ids), "statement_date": statement_date, "difference": Decimal(0),
             "generation": receipt.generation}
 
@@ -366,4 +375,5 @@ def reconcile_account(store, statement_date, beginning, ending, *, audit_entries
                         lambda h: (h, h.record(preview.account_id, statement_date, preview.ending,
                                                preview.difference, preview.cleared_ids,
                                                adjusted_beginning=preview.balance.adjusted,
-                                               changes=_record_changes(preview))))
+                                               changes=_record_changes(preview),
+                                               reconciled_at=_utc_now(), beginning=preview.beginning)))
