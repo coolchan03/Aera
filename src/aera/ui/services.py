@@ -361,3 +361,63 @@ def post_payment(workspace, doc_id, payment_id):
                                          actor=POST_ACTOR)
     except arap_posting.ArapPostingError as error:
         raise RecordError(str(error)) from None
+
+
+# --- budgets (saved in the company file's records; actuals come from saved postings) ---
+
+BUDGET_ACTOR = "aera-ui"
+
+
+def budget_book(workspace):
+    """Saved budget versions of the open company. Empty when none are saved or no company is open."""
+    from aera.budgets import BudgetBook
+    from aera.company_records import load_state
+    if workspace is None:
+        return BudgetBook()
+    return load_state(CompanyStore(workspace.path)).get("budgets", BudgetBook())
+
+
+def save_budget_rows(workspace, name, rows, reason=""):
+    """Save a budget as a new version. rows are (account, "YYYY-MM", amount text) triples; amounts are
+    parsed as exact decimals here. A revision needs a reason. Raises BudgetError on any refusal."""
+    from decimal import Decimal, InvalidOperation
+    from aera.budgets import BudgetBook, BudgetError
+    from aera.company_records import update_group
+    if workspace is None:
+        raise BudgetError("No company is open. Nothing was saved.")
+    lines = {}
+    for account, period, amount in rows:
+        try:
+            value = Decimal(amount.strip())
+        except (InvalidOperation, AttributeError):
+            raise BudgetError(f"amount {amount!r} for {account} {period} is not a number") from None
+        if (account, period) in lines:
+            raise BudgetError(f"{account} {period} is listed twice")
+        lines[(account.strip(), period.strip())] = value
+
+    def mutate(book):
+        return book.save(name, lines, created_by=BUDGET_ACTOR, reason=reason)
+
+    return update_group(CompanyStore(workspace.path), "budgets", BudgetBook, mutate)
+
+
+def period_actuals(workspace):
+    """Actual amounts per (account, "YYYY-MM") from saved postings, in ledger sign (debit positive)."""
+    from decimal import Decimal
+    from aera.dashboard import postings_to_splits
+    from aera.postings import read_postings
+    if workspace is None:
+        return {}
+    totals = {}
+    for split in postings_to_splits(read_postings(CompanyStore(workspace.path))):
+        key = (split.account, split.date[:7])
+        totals[key] = totals.get(key, Decimal("0")) + split.amount
+    return totals
+
+
+def budget_variance(workspace, name, version=None):
+    """(BudgetVersion, variance rows) for a saved budget; the latest version unless one is named."""
+    from aera.budgets import variance_report
+    book = budget_book(workspace)
+    budget = book.latest(name) if version is None else book.get(name, version)
+    return budget, variance_report(budget, period_actuals(workspace))
