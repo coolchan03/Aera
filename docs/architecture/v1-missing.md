@@ -30,7 +30,10 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 ## Accounting and native
 
 - **native-verified**: invoices and bills post to the native ledger, and so do their payments (`tests/test_native_arap.py`).
-- **open**: customer deposits do not post to the ledger. No deposit or clearing posting path exists yet. `party_book.record_deposit` writes records only, and the screen labels them "not posted to ledger".
+- **native-verified, partly built**: customer deposits post to the ledger as one balanced journal (`arap_posting.deposit_command`, `post_deposit`). Dr Bank (gross less fee) / Dr Fee expense (fee, when any) / Cr Accounts Receivable (gross: the amount applied to invoices plus any unapplied excess, which shows as a customer credit). Accounts are the first non-placeholder RECEIVABLE, BANK and, only with a fee, EXPENSE account; a missing type is refused by name and nothing is created. Each applied invoice must be posted natively first. Retry with the same deposit returns the saved link. Evidence: `tests/test_native_arap.py` (real book) and `tests/test_deposit_posting.py` (builder, controlled service double). Use "Post deposit to ledger" on the party history page; each deposit shows "posted native <id>" or "pending native: <reason>".
+  - **Open decision, fee**: the receivables book applies only the net amount (`allocate_deposit`), so on a deposit with a fee the book leaves the fee open on the invoice, while the ledger clears the full gross from receivables. A balanced journal needs this; the book and ledger differ by the fee until the owner decides the rule.
+  - Applications to invoices are posted only with the deposit. `post_payment` refuses `DEP-` payment ids, and the party history no longer lists them as payments.
+  - Deposits recorded before gross amounts were saved (older files) show "pending native" with the reason and cannot be posted.
 - **native-verified**: the P&L sign convention. Native credit-normal income is negative, and the report shows it as positive income (`tests/test_native_pl_signs.py`).
 - **native-verified**: P&L, balance sheet, trial balance, general ledger and cash flow on a real synthetic company, checked against hand-computed figures (`tests/test_native_reports_real_company.py`). The balance sheet previously dropped bank, cash, receivable, credit-card and payable accounts. That is fixed and covered by `tests/test_balance_sheet.py`.
 - **built**: cash flow is refused, not shown as zero, when a cash movement touches an equity, asset or liability account. Those accounts have no cash-flow category yet (see Reports below).
@@ -88,6 +91,6 @@ Source: `src/aera/tax_rules.py`, `NO_WAGE_TAX_UNCONFIRMED`.
 
 ## Remaining v1 work, summarised
 
-- Open: customer deposit posting; SimpleFIN live sync in the UI; OFX, QIF and CSV import into the review screen; desktop backup and restore screen; chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; migration of real company files; dependency license audit; the SS wage base SSA confirmation is blocked, but the 2026 federal table reconciliation is open.
+- Open: SimpleFIN live sync in the UI; OFX, QIF and CSV import into the review screen; desktop backup and restore screen; chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; migration of real company files; dependency license audit; the SS wage base SSA confirmation is blocked, but the 2026 federal table reconciliation is open.
 - Blocked on the Windows machine: Windows native verification, the installer and the release build.
 - Blocked on an owner decision: license decision.
