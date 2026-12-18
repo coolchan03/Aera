@@ -1,0 +1,57 @@
+# UNVERIFIED: written without a Windows machine; must be run on Windows before use.
+# PyInstaller spec for the Aera desktop UI, Windows build only (onedir).
+#
+# Build from the repository root, inside the build venv:
+#   pyinstaller --noconfirm --distpath dist --workpath .runtime\pyinstaller packaging\aera-windows.spec
+#
+# Entry point: src/aera/ui/__main__.py, which creates the QApplication and shows aera.ui.shell.MainWindow.
+# GnuCash is NOT bundled. The native engine is a separate interpreter chosen at run time through
+# AERA_GNUCASH_PYTHON (see src/aera/ui/services.py), so the frozen app runs without it and reports
+# the native engine as unavailable. The UI reads no design-system or schema files at run time.
+# PySide6 (LGPL v3) is collected by PyInstaller's own hooks and stays dynamically linked.
+import os
+
+ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))
+
+a = Analysis(
+    [os.path.join(ROOT, "src", "aera", "ui", "__main__.py")],
+    pathex=[os.path.join(ROOT, "src")],
+    binaries=[],
+    datas=[],
+    hiddenimports=[],
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+)
+
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="Aera",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    name="Aera",
+)
