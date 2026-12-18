@@ -410,3 +410,13 @@ Known limits carried across all slices:
 - Evidence, controlled: tests/test_deposit_gross_clearing.py (7 tests: 125.20 / 150.00 / 3.00 example, book balance 0.00, legacy detection and unchanged round trip, needs-review label and refusal with no native call, gross check in builder). Updated old net-rule assertions in tests/test_deposits_and_centers.py, tests/test_ar_ap_lifecycle.py, tests/test_party_book.py, tests/test_user_flows.py, tests/test_deposit_posting.py.
 - Evidence, native: tests/test_native_arap.py deposit round trip now also asserts the invoice balance is 0.00 and status paid. Native gate: `scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build` (GnuCash build on Linux) gave 1327 passed, 0 skipped, 337 subtests passed, exit 0. Default suite: 1268 passed, 59 skipped (native-only), exit 0.
 - Owner to confirm: the correction path for old net-basis deposits (reverse and re-record, or accept and rewrite with an audit entry).
+
+## 2026-12-18 linked bank-line changes (branch linked-delete-warn, worktree /home/user/Aera-ldw, local only)
+
+- Owner decision applied: changing or deleting a posting that a saved bank line points to is allowed, not refused. The service reports those lines (`CompanyService.bank_lines_for_transaction`), records them in the audit entry as `linked_bank_lines`, and keeps the audit entry.
+- Reconciliation: a cleared bank line whose posting was changed or removed by a recorded change is listed as a change, stays a cleared item, and gets no native flag. Its effect on a reconciled posting enters the adjusted beginning balance through the existing change mechanism. A line with no posting and no recorded change is still refused ("not linked to a native transaction").
+- Register: Edit and Delete show the linked bank lines and need an explicit tick before saving. Banking review states when the beginning balance differs because of user changes and lists each change.
+- Commits on linked-delete-warn: 36f486dc (service), 1e479200 (reconciliation), ee0d18ad (UI). Not pushed.
+- Evidence, default suite (`PYTHONPATH=src QT_QPA_PLATFORM=offscreen python3 -m pytest -q`): 1299 passed, 61 skipped, 332 subtests passed, exit 0. Baseline before this work: 1284 passed, 59 skipped, exit 0.
+- Evidence, native gate (`scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build`, final code): 1360 passed, 337 subtests passed, exit 0, including tests/test_native_linked_bank_lines.py (unreconciled delete listed with the statement tying; unexplained line refused).
+- Not verified: a reconciled posting changed on the real GnuCash engine; the register warning on the real engine (UI tests use the controlled double); the UI UX Pro Max design-system review for the new dialog text.
