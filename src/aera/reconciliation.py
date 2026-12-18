@@ -98,6 +98,8 @@ class ReconciliationRecord:
     cleared_ids: tuple
     adjusted_beginning: Optional[Decimal] = None  # None for records made before change review existed
     changes: tuple = ()  # confirmed changes to posted transactions since the previous reconciliation
+    reconciled_at: Optional[str] = None  # UTC ISO-8601 with offset; None for records made before it was stored
+    beginning: Optional[Decimal] = None  # statement beginning balance as entered; None for older records
 
 
 class ReconciliationHistory:
@@ -107,12 +109,15 @@ class ReconciliationHistory:
         self._records = []
 
     def record(self, account_id, statement_date, ending_balance, difference, cleared_ids, *,
-               adjusted_beginning=None, changes=()):
+               adjusted_beginning=None, changes=(), reconciled_at=None, beginning=None):
         ending = _dec(ending_balance, "ending_balance")
         diff = _dec(difference, "difference")
         adjusted = None if adjusted_beginning is None else _dec(adjusted_beginning, "adjusted_beginning")
+        start = None if beginning is None else _dec(beginning, "beginning")
+        stamp = None if reconciled_at is None else _utc_moment(reconciled_at, "reconciled_at")
         rec = ReconciliationRecord(len(self._records) + 1, account_id, statement_date,
-                                   ending, diff, tuple(cleared_ids), adjusted, tuple(dict(c) for c in changes))
+                                   ending, diff, tuple(cleared_ids), adjusted, tuple(dict(c) for c in changes),
+                                   stamp, start)
         self._records.append(rec)
         return rec
 
@@ -138,7 +143,9 @@ class ReconciliationHistory:
                 cleared_ids=tuple(item["cleared_ids"]),
                 adjusted_beginning=(None if item.get("adjusted_beginning") is None
                                     else _dec(item["adjusted_beginning"], "adjusted_beginning")),
-                changes=tuple(dict(c) for c in item.get("changes", []))))
+                changes=tuple(dict(c) for c in item.get("changes", [])),
+                reconciled_at=item.get("reconciled_at"),
+                beginning=(None if item.get("beginning") is None else _dec(item["beginning"], "beginning"))))
         return history
 
     def to_json(self):
@@ -158,7 +165,23 @@ def _record_to_dict(r):
     if r.adjusted_beginning is not None:
         out["adjusted_beginning"] = str(r.adjusted_beginning)
         out["changes"] = [dict(c) for c in r.changes]
+    if r.reconciled_at is not None:
+        out["reconciled_at"] = r.reconciled_at
+    if r.beginning is not None:
+        out["beginning"] = str(r.beginning)
     return out
+
+
+def _utc_moment(text, name):
+    """A timestamp that must carry a UTC offset. Returned as the text stored, normalised to UTC."""
+    from datetime import datetime, timedelta, timezone
+    try:
+        moment = datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        raise ReconciliationError(f"{name} must be an ISO-8601 timestamp") from None
+    if moment.utcoffset() != timedelta(0):
+        raise ReconciliationError(f"{name} must be UTC with an explicit offset")
+    return moment.astimezone(timezone.utc).isoformat()
 
 
 def tie_out_rows(result, statement_ending):

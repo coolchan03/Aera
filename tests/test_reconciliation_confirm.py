@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from decimal import Decimal as D
 from pathlib import Path
+from unittest.mock import patch
 
 from aera.audit_log import _hash_of
 from aera import bank_review
@@ -58,8 +59,10 @@ class ConfirmedReconciliationTests(unittest.TestCase):
         bank_review.categorise(self.store, "p1", INCOME, {INCOME})
         bank_review.post_line(self.store, self.service, "p1", actor="test")
         # Opening reconciliation (no prior record): 100.00 with -10.00 cleared ties to 90.00.
-        bank_review.reconcile_account(self.store, "2026-03-31", "100.00", "90.00", audit_entries=[],
-                                      confirmed=self._preview("2026-03-31", "100.00", "90.00", []))
+        # Saved on the statement date (UTC) so later synthetic changes on 2026-04-15 fall after it.
+        with patch.object(bank_review, "_utc_now", return_value="2026-03-31T18:00:00+00:00"):
+            bank_review.reconcile_account(self.store, "2026-03-31", "100.00", "90.00", audit_entries=[],
+                                          confirmed=self._preview("2026-03-31", "100.00", "90.00", []))
 
     def _preview(self, date, begin, end, entries):
         return bank_review.reconciliation_preview(self.store, statement_date=date, beginning=begin,

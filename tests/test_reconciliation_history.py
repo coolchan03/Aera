@@ -59,3 +59,27 @@ class HistoryTests(unittest.TestCase):
             history.record(account_id="a1", statement_date="2026-01-31",
                                ending_balance=100.0, difference=Decimal("0"),
                                cleared_ids=())
+
+
+class ReconciledAtRecordTests(unittest.TestCase):
+    def test_reconciled_time_and_beginning_are_stored_and_round_trip(self):
+        history = ReconciliationHistory()
+        history.record("acct", "2026-04-30", "90.00", "0.00", ("p1",), adjusted_beginning="100.00", changes=(),
+                       reconciled_at="2026-04-30T12:00:00.000001+00:00", beginning="100.00")
+        restored = ReconciliationHistory.from_json(history.to_json())
+        latest = restored.latest("acct")
+        self.assertEqual(latest.reconciled_at, "2026-04-30T12:00:00.000001+00:00")
+        self.assertEqual(latest.beginning, Decimal("100.00"))
+        self.assertEqual(restored.to_json(), history.to_json())
+
+    def test_records_written_before_the_time_was_stored_have_none(self):
+        data = {"records": [{"sequence": 1, "account_id": "acct", "statement_date": "2026-03-31",
+                             "ending_balance": "90.00", "difference": "0.00", "cleared_ids": ["p1"]}]}
+        latest = ReconciliationHistory.from_dict(data).latest("acct")
+        self.assertIsNone(latest.reconciled_at)
+        self.assertIsNone(latest.beginning)
+
+    def test_naive_reconciled_time_is_refused(self):
+        with self.assertRaises(ReconciliationError):
+            ReconciliationHistory().record("acct", "2026-04-30", "90.00", "0.00", (),
+                                           reconciled_at="2026-04-30T12:00:00")

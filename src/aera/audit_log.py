@@ -22,6 +22,11 @@ GENESIS_HASH = "0" * 64
 ACTIONS = ("edit", "delete")
 ENTRY_FIELDS = ("sequence", "timestamp", "actor", "command_id", "action", "transaction_id",
                 "before", "after", "reason", "reconciled_touched", "previous_hash", "entry_hash")
+# Optional: entries written before linked-document overrides existed do not carry it. A change made with an
+# owner override lists each invoice, bill or payment link it broke: {"key", "kind", "doc_id", "payment_id",
+# "native_transaction_id"}.
+OPTIONAL_FIELDS = ("linked_documents_broken",)
+_LINK_FIELDS = ("key", "kind", "doc_id", "payment_id", "native_transaction_id")
 _GUID = re.compile(r"[0-9a-f]{32}\Z")
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 MAX_REASON = 500
@@ -69,10 +74,26 @@ def _snapshot(value, label):
     return value
 
 
+_REQUIRED_FIELDS = {"actor", "command_id", "action", "transaction_id", "before", "after", "reason",
+                    "reconciled_touched"}
+
+
+def _check_links(links):
+    if not isinstance(links, list):
+        raise AuditError("Linked documents must be a list.")
+    for link in links:
+        if not isinstance(link, dict) or set(link) != set(_LINK_FIELDS):
+            raise AuditError("A linked document record has unexpected fields.")
+        if not all(isinstance(link[key], str) for key in _LINK_FIELDS):
+            raise AuditError("A linked document record must contain text fields.")
+
+
 def _check_fields(fields):
-    if set(fields) != {"actor", "command_id", "action", "transaction_id", "before", "after", "reason",
-                       "reconciled_touched"}:
+    extra = set(fields) - _REQUIRED_FIELDS
+    if not _REQUIRED_FIELDS <= set(fields) or not extra <= set(OPTIONAL_FIELDS):
         raise AuditError("Audit fields are incomplete or unexpected.")
+    if "linked_documents_broken" in fields:
+        _check_links(fields["linked_documents_broken"])
     if not isinstance(fields["actor"], str) or not fields["actor"].strip() or len(fields["actor"]) > 200:
         raise AuditError("An explicit actor is required.")
     try:
@@ -105,6 +126,9 @@ def make_entry(fields, *, sequence, previous_hash, timestamp):
              "transaction_id": fields["transaction_id"], "before": fields["before"], "after": fields["after"],
              "reason": fields["reason"].strip(), "reconciled_touched": fields["reconciled_touched"],
              "previous_hash": previous_hash}
+    if "linked_documents_broken" in fields:
+        entry["linked_documents_broken"] = [{key: link[key] for key in _LINK_FIELDS}
+                                            for link in fields["linked_documents_broken"]]
     entry["entry_hash"] = _hash_of(entry)
     return entry
 
@@ -115,7 +139,8 @@ def verify_chain(entries):
         raise AuditError("Audit group must be a list.")
     previous = GENESIS_HASH
     for position, entry in enumerate(entries, start=1):
-        if not isinstance(entry, dict) or set(entry) != set(ENTRY_FIELDS):
+        keys = set(entry) if isinstance(entry, dict) else set()
+        if not isinstance(entry, dict) or not set(ENTRY_FIELDS) <= keys <= set(ENTRY_FIELDS) | set(OPTIONAL_FIELDS):
             raise AuditError("Audit entry has unexpected fields.")
         if entry["sequence"] != position:
             raise AuditError("Audit sequence is broken.")
@@ -129,8 +154,7 @@ def verify_chain(entries):
             raise AuditError("Audit timestamp is invalid.") from None
         if stamp.utcoffset() != timedelta(0):
             raise AuditError("Audit timestamp must be UTC.")
-        _check_fields({key: entry[key] for key in ("actor", "command_id", "action", "transaction_id",
-                                                   "before", "after", "reason", "reconciled_touched")})
+        _check_fields({key: entry[key] for key in keys & (_REQUIRED_FIELDS | set(OPTIONAL_FIELDS))})
         previous = entry["entry_hash"]
     return entries
 
