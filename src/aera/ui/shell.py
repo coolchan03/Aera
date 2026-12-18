@@ -21,6 +21,7 @@ from aera.engine import NativeEngineError, NativeRuntimeUnavailable
 from aera.ui import recovery, register, services
 from aera.ui.banking import BankingPage
 from aera.ui.backup_page import BackupPage
+from aera.ui.assets_page import AssetsLoansPage
 from aera.ui.budgets_page import BudgetsPage
 from aera.ui.taxes_page import TaxesPage
 from aera.ui.services import EngineUnavailable
@@ -44,6 +45,7 @@ NAV = (
     ("Company", "company", "company details"),
     ("Budgets", "budgets", "budget and forecast screens over the existing budgets module"),
     ("Taxes", "taxes", "employer payroll tax estimate from the draft table; not for filing"),
+    ("Assets and loans", "assets", "fixed-asset and loan register: needs record groups in the company file"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
 )
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
@@ -406,6 +408,9 @@ class MainWindow(QMainWindow):
             self.pages[key] = page
         elif key == "taxes":
             page = TaxesPage(self)
+            self.pages[key] = page
+        elif key == "assets":
+            page = AssetsLoansPage(self)
             self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)
