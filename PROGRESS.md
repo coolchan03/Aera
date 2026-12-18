@@ -395,3 +395,11 @@ Known limits carried across all slices:
 - Evidence, native (GnuCash 5.17, Linux): tests/test_native_arap.py::test_deposit_with_fee_and_excess_posts_natively_once (synthetic; retry adds nothing; balances 14700 / 300 / -15000 cents).
 - Evidence, controlled: tests/test_deposit_posting.py (18 tests: exact builder amounts, refusals, facts, service double, demo refusal).
 
+
+## 2026-12-18 v1-final (branch v1-final, worktree /home/user/Aera-final, local only)
+
+- Fresh companies: a new company saves an empty audit group. A file with no audit group is "no changes" only when its event history shows no transaction edit or delete; otherwise reconciliation is refused with a message. Tests: tests/test_fresh_company_reconciliation.py. Evidence class: controlled (DemoEngine) and synthetic storage.
+- Linked-document override: the arap_links row is marked broken (broken_by = change command ID, never deleted) in the same write as the audit entry; the refusal without override is unchanged. No owner or role model added. Tests: tests/test_linked_document_edits.py.
+- Register: Edit and Delete on a posted row, required reason, refusals shown with the service message, [DEMO] refusal for demo companies. Saved postings follow the native change in the same write. Tests: tests/ui/test_register_changes.py (controlled double, offscreen Qt).
+- Native gate: `scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build`: 1336 passed, 337 subtests passed, exit 0 (Linux, uninstalled build).
+- Default suite: `PYTHONPATH=src QT_QPA_PLATFORM=offscreen python3 -m pytest -q`: 1277 passed, 59 skipped, 332 subtests passed, exit 0.
