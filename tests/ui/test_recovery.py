@@ -34,7 +34,7 @@ def ask_with(choice):
 
 class RecoveryTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.config = Path(self.folder.name) / "config"
 

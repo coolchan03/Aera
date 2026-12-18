@@ -18,7 +18,7 @@ def cmd(company_id, amount, day="2026-03-01"):
 
 class PostingReadbackTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "Readback.aera"
         self.service = CompanyService(DemoEngine())

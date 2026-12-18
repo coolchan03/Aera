@@ -27,7 +27,7 @@ def run_draft(run_id="RUN-1"):
 
 class PayRunStoreTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "company.aera"
         self.store = CompanyStore.create(self.path, META, b"opaque native fixture v1")
 

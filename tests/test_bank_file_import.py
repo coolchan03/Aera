@@ -26,7 +26,7 @@ def fixture(name):
 
 class BankFileImportTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "Synthetic.aera"
         CompanyService(DemoEngine()).create(self.path, name="Synthetic File Import")

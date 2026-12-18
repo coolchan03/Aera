@@ -3,6 +3,7 @@
 A new company saves an empty audit group, so reconciling it with no edits succeeds and says there are no changes.
 An older file with no audit group is treated as "no changes" only when its event history shows no edit or delete;
 otherwise the reconciliation is refused with a message."""
+from contextlib import closing
 import json
 import sqlite3
 import tempfile
@@ -35,7 +36,7 @@ def make_history_unverifiable(store, path):
     raw = json.loads(store.load_records())
     del raw["audit"]
     store.save_records(json.dumps(raw, sort_keys=True, separators=(",", ":")))
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,before_hash,after_hash,"
                            "details) VALUES(?,?,?,?,?,?,?)",
                            ("transaction.edited", "synthetic", "2026-03-01T00:00:00+00:00", 1, None, "0" * 64, "{}"))
@@ -43,7 +44,7 @@ def make_history_unverifiable(store, path):
 
 class FreshCompanyTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "fresh.aera"
         CompanyService(DemoEngine()).create(self.path, name="Synthetic Fresh")
@@ -70,7 +71,7 @@ class FreshCompanyTests(unittest.TestCase):
 
 class OlderFileWithoutAuditGroupTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "older.aera"
         CompanyService(DemoEngine()).create(self.path, name="Synthetic Older")
@@ -83,7 +84,7 @@ class OlderFileWithoutAuditGroupTests(unittest.TestCase):
         self.store.save_records(json.dumps(raw, sort_keys=True, separators=(",", ":")))
 
     def _add_legacy_event(self, action):
-        with sqlite3.connect(self.path) as connection:
+        with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,before_hash,after_hash,"
                                "details) VALUES(?,?,?,?,?,?,?)",
                                (action, "synthetic", "2026-03-01T00:00:00+00:00", 1, None, "0" * 64, "{}"))

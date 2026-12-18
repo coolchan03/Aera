@@ -65,7 +65,7 @@ class PackageValidationTests(unittest.TestCase):
 @unittest.skipIf(shutil.which("pdftotext") is None, "pdftotext missing; this is not a passing PDF package test")
 class PackagePdfTests(unittest.TestCase):
     def pages(self, pdf_bytes):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "p.pdf"
             path.write_bytes(pdf_bytes)
             text = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout

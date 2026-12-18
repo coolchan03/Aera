@@ -81,7 +81,7 @@ class RecordRoundTripTests(unittest.TestCase):
 
 class CompanyStoreRecordsTests(unittest.TestCase):
     def test_records_survive_a_simulated_restart_with_identical_hashes(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "synthetic.aera"
             CompanyStore.create(path, {"company_id": str(uuid4())}, b"synthetic native bytes")
             store = CompanyStore(path)
@@ -94,7 +94,7 @@ class CompanyStoreRecordsTests(unittest.TestCase):
             self.assertEqual(decode_records(reopened.load_records())["collections"], {"INV-1": "reminded"})
 
     def test_missing_records_load_as_none(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "synthetic.aera"
             CompanyStore.create(path, {"company_id": str(uuid4())}, b"synthetic native bytes")
             self.assertIsNone(CompanyStore(path).load_records())

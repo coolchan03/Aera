@@ -25,7 +25,7 @@ def _make_company(folder, name):
 
 class OpenNewSwitchTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.win = MainWindow(Path(self.folder.name) / "config", engine=DemoEngine())
         self.addCleanup(self.win.close)
@@ -94,7 +94,7 @@ class OpenNewSwitchTests(unittest.TestCase):
 
 class SwitcherTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.config = Path(self.folder.name) / "config"
         self.win = MainWindow(self.config, engine=DemoEngine())

@@ -86,7 +86,7 @@ class BankLineBookTests(unittest.TestCase):
 
 class SyncTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "synthetic.aera"
         CompanyService(DemoEngine()).create(self.path, name="Synthetic Sync")
@@ -125,7 +125,7 @@ class SyncTests(unittest.TestCase):
 
 class ReviewActionTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "synthetic.aera"
         self.service = CompanyService(DemoEngine())
@@ -234,7 +234,7 @@ class SameDayChangeWindowTests(unittest.TestCase):
     """A change made later the same UTC day as a reconciliation is listed at the next reconciliation."""
 
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "synthetic.aera"
         self.service = CompanyService(DemoEngine())

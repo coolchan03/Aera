@@ -45,7 +45,7 @@ class StateResearchStatusTests(unittest.TestCase):
 
 class PayrollStoreTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.tmp = tempfile.TemporaryDirectory()
         self.store = CompanyStore.create(Path(self.tmp.name) / "co.aera", META, b"opaque native fixture v1")
 
     def tearDown(self):

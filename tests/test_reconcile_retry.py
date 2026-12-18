@@ -56,7 +56,7 @@ class ReplayLedger(FakeLedger):
 
 class RetryTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "synthetic.aera"
         self.engine = ReplayLedger()
