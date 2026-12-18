@@ -300,6 +300,37 @@ def _record_changes(preview):
     return tuple(change_record(c, preview.account_id) for c in preview.balance.changes)
 
 
+def _candidate_ids(book, statement_date):
+    """Posted or matched lines dated on or before the statement, whether or not already cleared."""
+    return tuple(line.provider_id for line in book.lines
+                 if line.status in ("posted", "matched") and line.date <= statement_date)
+
+
+def earlier_reconciliation(store, statement_date, beginning, ending):
+    """The saved reconciliation that this exact statement produced, or None.
+
+    It matches when it is the latest record of the bank account, with the same statement date and ending balance,
+    the same beginning (when the record stored one), and the cleared lines are exactly the lines this statement
+    would clear. A retry of such a statement is answered with that earlier result, not refused for lack of
+    cleared lines. Nothing is written."""
+    book = read_book(store)
+    if book is None or book.bank_account_id is None:
+        return None
+    try:
+        begin, end = Decimal(beginning), Decimal(ending)
+    except (TypeError, InvalidOperation):
+        return None
+    history = load_state(store).get("reconciliation") or ReconciliationHistory()
+    latest = history.latest(book.bank_account_id)
+    if latest is None or latest.statement_date != statement_date or latest.ending_balance != end:
+        return None
+    if latest.beginning is not None and latest.beginning != begin:
+        return None
+    if set(latest.cleared_ids) != set(_candidate_ids(book, statement_date)):
+        return None
+    return latest
+
+
 def reconcile_native(store, service, *, statement_date, beginning, ending, actor, audit_entries=None,
                      confirmed=None):
     """Native reconciliation: the cleared lines' splits get GnuCash's reconcile flag and reconciled date.
@@ -316,6 +347,15 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
         begin, end = Decimal(beginning), Decimal(ending)
     except (ValueError, InvalidOperation):
         raise BankReviewError("Statement date must be YYYY-MM-DD and balances must be decimals.") from None
+    earlier = earlier_reconciliation(store, statement_date, beginning, ending)
+    if earlier is not None and earlier.cleared_ids:
+        # Same statement, same cleared lines: the same native request, answered with its earlier receipt.
+        cleared = [line for line in book.lines if line.provider_id in earlier.cleared_ids]
+        start = begin if earlier.beginning is None else earlier.beginning
+        _, receipt = _write_native_reconciliation(store, service, book, cleared, statement_date, start,
+                                                  earlier.ending_balance, actor)
+        return {"cleared": len(earlier.cleared_ids), "statement_date": statement_date, "difference": Decimal(0),
+                "generation": receipt.generation, "replayed": True}
     state = load_state(store)
     history = state.get("reconciliation") or ReconciliationHistory()
     cleared_before = {cid for record in history.records(book.bank_account_id) for cid in record.cleared_ids}
@@ -327,6 +367,16 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
     preview = reconciliation_preview(store, statement_date=statement_date, beginning=beginning, ending=ending,
                                      audit_entries=audit_entries)
     _confirmed_or_refuse(preview, confirmed)
+    _, receipt = _write_native_reconciliation(store, service, book, cleared, statement_date, begin, end, actor,
+                                              preview=preview)
+    return {"cleared": len(cleared), "statement_date": statement_date, "difference": Decimal(0),
+            "generation": receipt.generation}
+
+
+def _write_native_reconciliation(store, service, book, cleared, statement_date, begin, end, actor, preview=None):
+    """Mark the bank splits of the cleared lines natively and record the receipt. Returns (snapshot, receipt).
+    The command ID is derived from the company, account, statement and split identities, so a repeated request
+    returns the receipt of the first. The history record is written only for a new reconciliation (preview given)."""
     entries = {p["command_id"]: p for p in read_postings(store)}
     snapshot, native = service.inspect(store.path)
     transactions = {t["id"]: t for t in native.details["transactions"]}
@@ -355,19 +405,24 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
                                            expected_generation=snapshot.generation, actor=actor, approved=True)
     except (ValueError, PermissionError) as error:
         raise BankReviewError(f"Native reconcile refused: {error}") from None
-    update_group(store, "reconciliation", ReconciliationHistory,
-                 lambda h: (h, h.record(book.bank_account_id, statement_date, end, Decimal(0), ids,
-                                        adjusted_beginning=preview.balance.adjusted,
-                                        changes=_record_changes(preview),
-                                        reconciled_at=_utc_now(), beginning=begin)))
-    return {"cleared": len(ids), "statement_date": statement_date, "difference": Decimal(0),
-            "generation": receipt.generation}
+    if preview is not None:
+        ids = tuple(line.provider_id for line in cleared)
+        update_group(store, "reconciliation", ReconciliationHistory,
+                     lambda h: (h, h.record(book.bank_account_id, statement_date, end, Decimal(0), ids,
+                                            adjusted_beginning=preview.balance.adjusted,
+                                            changes=_record_changes(preview),
+                                            reconciled_at=_utc_now(), beginning=begin)))
+    return snapshot, receipt
 
 
 def reconcile_account(store, statement_date, beginning, ending, *, audit_entries=None, confirmed=None):
     """Controlled-engine reconciliation. The caller passes the preview it showed the user as confirmed. Saved only
     when the confirmation matches the current preview and the statement ties to the adjusted beginning balance.
-    The confirmed changes and adjusted beginning are stored in the reconciliation record."""
+    The confirmed changes and adjusted beginning are stored in the reconciliation record. A retry of a statement
+    already saved with the same cleared lines returns that saved record and writes nothing."""
+    earlier = earlier_reconciliation(store, statement_date, beginning, ending)
+    if earlier is not None:
+        return earlier
     preview = reconciliation_preview(store, statement_date=statement_date, beginning=beginning, ending=ending,
                                      audit_entries=audit_entries)
     _confirmed_or_refuse(preview, confirmed)

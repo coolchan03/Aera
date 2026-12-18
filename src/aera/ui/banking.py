@@ -401,6 +401,10 @@ class BankingPage(QWidget):
             if not ok:
                 return
             statement_date, begin, ending = statement_date.strip(), begin.strip(), ending.strip()
+            if bank_review.earlier_reconciliation(self._store(), statement_date, begin, ending) is not None:
+                # Already saved with the same cleared lines: report the earlier result, do not confirm again.
+                self.do_reconcile(statement_date, begin, ending, confirmed=None)
+                return
             preview = bank_review.reconciliation_preview(self._store(), statement_date=statement_date,
                                                          beginning=begin, ending=ending)
             if not preview.balanced:
