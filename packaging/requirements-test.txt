@@ -1,0 +1,4 @@
+# UNVERIFIED: written without a Windows machine; must be run on Windows before use.
+# Test runner for the default suite. Install after requirements-ui.txt.
+# 9.1.1 is the version the Linux default-suite run used; 9.2.0 is newer on PyPI.
+pytest==9.1.1

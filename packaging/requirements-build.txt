@@ -1,0 +1,4 @@
+# UNVERIFIED: written without a Windows machine; must be run on Windows before use.
+# Build-only tooling for the Windows desktop package. Not required by the app or its tests.
+# Checked on PyPI: pyinstaller 6.22.3 is the latest release with a win_amd64 wheel.
+pyinstaller==6.22.3
