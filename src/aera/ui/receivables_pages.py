@@ -104,8 +104,11 @@ class HistoryPage(QWidget):
         self.payments = _table(["Document", "Payment", "Date", "Amount", "Ledger"])
         self.deposits = _table(["Deposit", "Fee", "Date", "Ledger"])
         self._payment_rows = []
+        self._deposit_rows = []
         self.post_payment_button = QPushButton("Post selected payment to ledger")
         self.post_payment_button.clicked.connect(self.post_selected_payment)
+        self.post_deposit_button = QPushButton("Post deposit to ledger")
+        self.post_deposit_button.clicked.connect(self.post_selected_deposit)
         self.post_notice = QLabel()
         self.post_notice.setWordWrap(True)
         layout = QVBoxLayout(self)
@@ -118,6 +121,7 @@ class HistoryPage(QWidget):
         layout.addWidget(self.post_notice)
         layout.addWidget(QLabel("Deposits"))
         layout.addWidget(self.deposits)
+        layout.addWidget(self.post_deposit_button)
         self.refresh()
 
     def refresh(self):
@@ -135,6 +139,7 @@ class HistoryPage(QWidget):
         self._payment_rows = history["payments"]
         _fill(self.payments, [(p["doc_id"], p["payment_id"], p["posted_on"], p["amount"], p["ledger"])
                               for p in history["payments"]])
+        self._deposit_rows = history["deposits"]
         _fill(self.deposits, [(d["deposit_id"], d["fee"], d["posted_on"], d["ledger"])
                               for d in history["deposits"]])
 
@@ -151,6 +156,21 @@ class HistoryPage(QWidget):
             self._show_post(f"Not posted: {error}")
             return
         self._show_post(f"Payment {payment['payment_id']} posted to the ledger as transaction "
+                        f"{link.native_transaction_id}.")
+        self.refresh()
+
+    def post_selected_deposit(self):
+        row = self.deposits.currentRow()
+        if row < 0 or row >= len(self._deposit_rows):
+            self._show_post("Select a deposit in the table first.")
+            return
+        deposit = self._deposit_rows[row]
+        try:
+            link = services.post_deposit(self.workspace, deposit["deposit_id"])
+        except RecordError as error:
+            self._show_post(f"Deposit {deposit['deposit_id']} not posted: {error}")
+            return
+        self._show_post(f"Deposit {deposit['deposit_id']} posted to the ledger as transaction "
                         f"{link.native_transaction_id}.")
         self.refresh()
 

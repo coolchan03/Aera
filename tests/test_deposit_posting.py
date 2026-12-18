@@ -2,6 +2,7 @@
 Controlled doubles only: these do NOT verify the native ledger (see tests/test_native_arap.py)."""
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from uuid import uuid4
@@ -103,14 +104,17 @@ class DepositBuilderTests(unittest.TestCase):
         self.assertIn("EXPENSE", str(raised.exception))
 
 
+def synthetic_company(folder):
+    path = Path(folder) / "Synthetic.aera"
+    CompanyStore.create(path, {"company_id": COMPANY, "name": "Synthetic", "currency": "USD",
+                               "fraction": 100}, b"synthetic-payload")
+    store = CompanyStore(path)
+    customer = party_book.save_party(store, {"kind": "customer", "name": "Synthetic customer"})
+    return path, store, customer["id"]
+
+
 class DepositFactsTests(unittest.TestCase):
-    def company(self, folder):
-        path = Path(folder) / "Synthetic.aera"
-        CompanyStore.create(path, {"company_id": COMPANY, "name": "Synthetic", "currency": "USD",
-                                   "fraction": 100}, b"synthetic-payload")
-        store = CompanyStore(path)
-        customer = party_book.save_party(store, {"kind": "customer", "name": "Synthetic customer"})
-        return path, store, customer["id"]
+    company = staticmethod(synthetic_company)
 
     def test_book_records_gross_and_excess_and_facts_read_them_back(self):
         with tempfile.TemporaryDirectory(prefix="deposit-facts-") as folder:
@@ -135,6 +139,78 @@ class DepositFactsTests(unittest.TestCase):
             with self.assertRaises(ap.ArapPostingError) as raised:
                 ap.deposit_facts(store, "DEP-OLD")
             self.assertIn("gross", str(raised.exception))
+
+
+class _FakeService:
+    """Controlled double: same command id returns the stored receipt, as CompanyService.post does."""
+
+    def __init__(self, accounts):
+        self.accounts = accounts
+        self.posts = []
+        self.receipts = {}
+        self.generation = 0
+
+    def inspect(self, path):
+        snapshot = SimpleNamespace(metadata={"company_id": COMPANY}, generation=self.generation)
+        return snapshot, SimpleNamespace(book=SimpleNamespace(accounts=self.accounts))
+
+    def post(self, path, command, *, expected_generation, actor, approved):
+        if command.command_id not in self.receipts:
+            self.posts.append(command)
+            self.receipts[command.command_id] = SimpleNamespace(native_transaction_id=str(uuid4()))
+            self.generation += 1
+        return self.receipts[command.command_id]
+
+
+class DepositServiceTests(unittest.TestCase):
+    company = staticmethod(synthetic_company)
+
+    def accounts(self):
+        return (AccountView(str(uuid4()), COMPANY, "USD", 100, "RECEIVABLE"),
+                AccountView(str(uuid4()), COMPANY, "USD", 100, "BANK"),
+                AccountView(str(uuid4()), COMPANY, "USD", 100, "EXPENSE"),
+                AccountView(str(uuid4()), COMPANY, "USD", 100, "INCOME"),
+                AccountView(str(uuid4()), COMPANY, "USD", 100, "PAYABLE"))
+
+    def test_deposit_posts_once_and_history_shows_the_status(self):
+        with tempfile.TemporaryDirectory(prefix="deposit-service-") as folder:
+            path, store, customer = self.company(folder)
+            inv = party_book.create_document(store, "AR", customer, "125.20", "2026-03-01")
+            service = _FakeService(self.accounts())
+            ap.post_document(service, path, inv, actor="synthetic-test")
+            result = party_book.record_deposit(store, customer, "150.00", "3.00", "2026-04-02")
+            history = party_book.party_history(store, customer)
+            self.assertEqual(history["deposits"][0]["ledger"], "pending native")
+            link = ap.post_deposit(service, path, result["deposit_id"], actor="synthetic-test")
+            again = ap.post_deposit(service, path, result["deposit_id"], actor="synthetic-test")
+            self.assertEqual(link, again)
+            self.assertEqual(len(service.posts), 2)  # the invoice and the deposit, once each
+            history = party_book.party_history(store, customer)
+            self.assertEqual(history["deposits"][0]["ledger"], f"posted native {link.native_transaction_id}")
+            self.assertEqual(history["payments"], [])  # the deposit application is not a separate payment
+
+    def test_pending_deposit_shows_the_reason(self):
+        with tempfile.TemporaryDirectory(prefix="deposit-service-") as folder:
+            path, store, customer = self.company(folder)
+            party_book.create_document(store, "AR", customer, "125.20", "2026-03-01")
+            result = party_book.record_deposit(store, customer, "50.00", "0", "2026-04-02")
+            label = party_book.party_history(store, customer)["deposits"][0]["ledger"]
+            self.assertTrue(label.startswith("pending native: "), label)
+            self.assertIn("Post invoice INV-0001 to the ledger before posting deposit", label)
+            with self.assertRaises(ap.ArapPostingError):
+                ap.post_deposit(_FakeService(self.accounts()), path, result["deposit_id"], actor="t")
+
+    def test_payment_guard_refuses_deposit_applications(self):
+        with self.assertRaises(ap.ArapPostingError):
+            ap.post_payment(None, "unused", "INV-0001", "DEP-12345678", actor="t")
+
+    def test_demo_workspace_is_refused_before_posting(self):
+        from aera.party_book import RecordError
+        from aera.ui import services
+        demo = SimpleNamespace(demo=True, service=None, path="unused")
+        with self.assertRaises(RecordError) as raised:
+            services.post_deposit(demo, "DEP-12345678")
+        self.assertIn("Demo companies", str(raised.exception))
 
 
 if __name__ == "__main__":
