@@ -25,7 +25,7 @@ CRED = Credential("synthetic-provider", "SYNTHETIC-SECRET")
 REASON = "Synthetic correction"
 
 
-class LinkedBankLineTests(unittest.TestCase):
+class _SetupMixin(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
@@ -53,6 +53,8 @@ class LinkedBankLineTests(unittest.TestCase):
             self.path, command_id=str(uuid4()), transaction_id=transaction_id or self.native_id, reason=REASON,
             expected_generation=self._generation(), actor="synthetic-owner", approved=True)
 
+
+class LinkedBankLineTests(_SetupMixin):
     def test_bank_lines_for_a_posting_are_reported_before_any_change(self):
         lines = self.service.bank_lines_for_transaction(self.path, self.native_id)
         self.assertEqual([line["provider_id"] for line in lines], ["p1"])
@@ -88,6 +90,75 @@ class LinkedBankLineTests(unittest.TestCase):
         self._delete(transaction_id=OTHER_TXN)
         self.assertEqual(self._audit()[0]["linked_bank_lines"], [])
 
+
+class ReconcileAfterChangeTests(_SetupMixin):
+    """A bank line whose posting was changed or removed is a change on the reconciliation review, not a refusal."""
+
+    def _reconcile_controlled(self, statement_date, beginning, ending, confirmed=True):
+        preview = bank_review.reconciliation_preview(self.store, statement_date=statement_date, beginning=beginning,
+                                                     ending=ending)
+        return bank_review.reconcile_account(self.store, statement_date, beginning, ending,
+                                             confirmed=preview if confirmed else None)
+
+    def test_controlled_unreconciled_posting_deleted_is_listed_and_does_not_refuse(self):
+        preview = bank_review.reconciliation_preview(self.store, statement_date="2026-12-31", beginning="0.00",
+                                                     ending="-10.00")
+        self.assertEqual(preview.balance.adjusted, D("0.00"))
+        self._delete()
+        preview = bank_review.reconciliation_preview(self.store, statement_date="2026-12-31", beginning="0.00",
+                                                     ending="-10.00")
+        self.assertEqual([c.transaction_id for c in preview.balance.changes], [self.native_id])
+        self.assertEqual(preview.balance.changes[0].bank_lines, ("p1",))
+        self.assertEqual(preview.balance.adjusted, D("0.00"))
+        self.assertTrue(preview.balanced)
+        saved = bank_review.reconcile_account(self.store, "2026-12-31", "0.00", "-10.00", confirmed=preview)
+        self.assertEqual(saved.changes[0]["bank_lines"], ["p1"])
+        self.assertEqual(saved.adjusted_beginning, D("0.00"))
+
+    def test_a_line_with_no_posting_and_no_recorded_change_is_still_refused(self):
+        from aera.company_records import update_group
+        update_group(self.store, "postings", list, lambda _old: ([], None))
+        with self.assertRaises(bank_review.BankReviewError) as ctx:
+            bank_review.reconcile_native(self.store, self.service, statement_date="2026-03-31", beginning="0.00",
+                                         ending="-10.00", actor="synthetic-test", audit_entries=[],
+                                         confirmed=bank_review.reconciliation_preview(
+                                             self.store, statement_date="2026-03-31", beginning="0.00",
+                                             ending="-10.00", audit_entries=[]))
+        self.assertIn("not linked to a native transaction", str(ctx.exception))
+
+    def test_review_says_changes_do_not_move_an_unreconciled_beginning(self):
+        self._delete()
+        preview = bank_review.reconciliation_preview(self.store, statement_date="2026-12-31", beginning="0.00",
+                                                     ending="-10.00")
+        text = "\n".join(bank_review.review_text(preview))
+        self.assertIn("They do not change the beginning balance.", text)
+        self.assertIn("reason: " + REASON, text)
+        self.assertIn("by synthetic-owner", text)
+        self.assertIn("bank lines p1", text)
+        self.assertIn("Adjusted beginning balance: 0.00.", text)
+
+
+class ReconciledChangeTests(_SetupMixin):
+    def test_a_change_to_a_reconciled_posting_moves_the_beginning_and_the_review_says_why(self):
+        # The controlled double sets GnuCash's reconcile flag, so the posting is a reconciled one.
+        bank_review.reconcile_native(self.store, self.service, statement_date="2026-12-31", beginning="0.00",
+                                     ending="-10.00", actor="synthetic-test",
+                                     confirmed=bank_review.reconciliation_preview(
+                                         self.store, statement_date="2026-12-31", beginning="0.00",
+                                         ending="-10.00"))
+        self.service.delete_transaction(
+            self.path, command_id=str(uuid4()), transaction_id=self.native_id, reason=REASON,
+            expected_generation=self._generation(), actor="synthetic-owner", approved=True,
+            override_reconciled=True)
+        preview = bank_review.reconciliation_preview(self.store, statement_date="2026-12-31", beginning="-10.00",
+                                                     ending="0.00")
+        self.assertEqual(preview.balance.adjustment, D("10.00"))
+        self.assertEqual(preview.balance.adjusted, D("0.00"))
+        self.assertTrue(preview.balanced)
+        text = "\n".join(bank_review.review_text(preview))
+        self.assertIn("The beginning balance differs from the last reconciliation because of changes made by the "
+                      "user, listed below.", text)
+        self.assertIn("(reconciled split)", text)
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,7 @@ class ChangeLine:
     reason: str
     reconciled_touched: bool
     effects: tuple  # of Effect
+    bank_lines: tuple = ()  # provider IDs of saved bank lines whose posting this change changed or removed
 
     def effect_on(self, account_id):
         """Effect on one account. An account the transaction does not touch has an effect of exactly zero."""
@@ -143,6 +144,20 @@ def verify_chain(entries, hasher=None):
     return len(entries)
 
 
+def _bank_line_ids(entry, where):
+    links = entry.get("linked_bank_lines")
+    if links is None:
+        return ()
+    if not isinstance(links, list):
+        raise ChangeError(f"{where}: linked bank lines must be a list")
+    ids = []
+    for link in links:
+        if not isinstance(link, dict) or not isinstance(link.get("provider_id"), str) or not link["provider_id"]:
+            raise ChangeError(f"{where}: a linked bank line has no provider_id")
+        ids.append(link["provider_id"])
+    return tuple(ids)
+
+
 def _effects(entry, where):
     action = entry.get("action")
     before = _values(entry.get("before"), "before", where)
@@ -208,6 +223,7 @@ def reconciliation_changes(audit_entries, last_reconciled_on, statement_date, *,
             reason=_text(entry, "reason", where),
             reconciled_touched=touched,
             effects=_effects(entry, where),
+            bank_lines=_bank_line_ids(entry, where),
         ))
     return tuple(lines)
 
@@ -238,4 +254,5 @@ def change_record(change, account_id):
             "command_id": change.command_id, "action": change.action,
             "transaction_id": change.transaction_id, "reason": change.reason,
             "reconciled_touched": change.reconciled_touched,
+            "bank_lines": list(change.bank_lines),
             "effect": str(change.effect_on(account_id))}
