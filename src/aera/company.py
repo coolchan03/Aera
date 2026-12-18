@@ -12,6 +12,7 @@ import hashlib
 import json
 
 from .account_changes import account_identity, create_spec, update_changes
+from .company_records import load_state
 from .reconciliation import Item, reconcile as reconcile_statement
 from .chart_records import save_chart
 from .models import PostingCommand, SplitInput
@@ -89,6 +90,18 @@ def _transaction_snapshot(transaction):
     return {"posted_on": transaction["posted_on"], "description": transaction["description"],
             "splits": [{"account_id": s["account_id"], "value": _decimal_text(s["value"]), "memo": s["memo"]}
                        for s in transaction["splits"]]}
+
+def _linked_documents(store, transaction_id):
+    """Saved invoice, bill and payment links (group arap_links) whose native transaction is transaction_id."""
+    rows = load_state(store).get("arap_links") or []
+    return [{"key": r["key"], "kind": r["kind"], "doc_id": r["doc_id"], "payment_id": r["payment_id"],
+             "native_transaction_id": r["native_transaction_id"]}
+            for r in rows if r.get("native_transaction_id") == transaction_id]
+
+def _document_label(link):
+    if link["kind"] == "payment":
+        return f"payment {link['payment_id']} on {link['doc_id']}"
+    return f"{'invoice' if link['kind'] == 'AR' else 'bill'} {link['doc_id']}"
 
 def _post_authority(approved, actor, expected_generation):
     if approved is not True:
@@ -246,25 +259,34 @@ class CompanyService:
             split_count=len(split_ids))
 
     def edit_transaction(self, path, *, command_id, transaction_id, description, posted_on, splits, reason,
-                         expected_generation, actor, approved=False, override_reconciled=False):
+                         expected_generation, actor, approved=False, override_reconciled=False,
+                         override_linked_documents=False):
         """Replace the description, date and splits of a posted transaction. Written natively and audited in
-        one publication under command_id. A transaction with a reconciled split needs override_reconciled."""
+        one publication under command_id. A transaction with a reconciled split needs override_reconciled.
+        A transaction posted for an invoice, bill or payment is refused unless override_linked_documents
+        is set; the override is recorded as broken links in the audit entry."""
         return self._change_transaction(
             path, action="edit", command_id=command_id, transaction_id=transaction_id, description=description,
             posted_on=posted_on, splits=splits, reason=reason, expected_generation=expected_generation,
-            actor=actor, approved=approved, override_reconciled=override_reconciled)
+            actor=actor, approved=approved, override_reconciled=override_reconciled,
+            override_linked_documents=override_linked_documents)
 
     def delete_transaction(self, path, *, command_id, transaction_id, reason, expected_generation, actor,
-                           approved=False, override_reconciled=False):
-        """Delete a posted transaction. Written natively and audited in one publication under command_id."""
+                           approved=False, override_reconciled=False, override_linked_documents=False):
+        """Delete a posted transaction. Written natively and audited in one publication under command_id.
+        Linked invoice, bill or payment postings need override_linked_documents (see edit_transaction)."""
         return self._change_transaction(
             path, action="delete", command_id=command_id, transaction_id=transaction_id, description=None,
             posted_on=None, splits=None, reason=reason, expected_generation=expected_generation, actor=actor,
-            approved=approved, override_reconciled=override_reconciled)
+            approved=approved, override_reconciled=override_reconciled,
+            override_linked_documents=override_linked_documents)
 
     def _change_transaction(self, path, *, action, command_id, transaction_id, description, posted_on, splits,
-                            reason, expected_generation, actor, approved, override_reconciled):
+                            reason, expected_generation, actor, approved, override_reconciled,
+                            override_linked_documents=False):
         _post_authority(approved, actor, expected_generation)
+        if type(override_linked_documents) is not bool:
+            raise ValueError("Linked-document override flag must be a boolean.")
         try:
             if UUID(command_id).int == 0:
                 raise ValueError
@@ -288,6 +310,7 @@ class CompanyService:
                                      tuple(splits))
             posting = validate_posting(command, native.book)
         request = {"action": action, "transaction_id": transaction_id, "override_reconciled": override_reconciled,
+                   "override_linked_documents": override_linked_documents,
                    "reason": reason, "posting": posting.as_dict() if posting is not None else None}
         request_hash = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"),
                                                  allow_nan=False).encode("utf-8")).hexdigest()
@@ -305,6 +328,11 @@ class CompanyService:
         if touched and not override_reconciled:
             raise ValueError("The transaction touches a reconciled split; an explicit override is required. "
                              "Nothing was written.")
+        linked = _linked_documents(store, transaction_id)
+        if linked and not override_linked_documents:
+            labels = "; ".join(_document_label(link) for link in linked)
+            raise ValueError(f"This transaction is the posting for {labels}. Nothing was written. Change or "
+                             "delete the document instead, or an owner override is required to break the link.")
         if snapshot.closed_through is not None and date.fromisoformat(target["posted_on"]) <= snapshot.closed_through:
             raise PeriodLocked("The transaction is in a closed accounting period.")
         if action == "edit":
@@ -328,7 +356,7 @@ class CompanyService:
         else:
             after = {}
         audit = {"action": action, "transaction_id": transaction_id, "before": before, "after": after,
-                 "reason": reason, "reconciled_touched": touched}
+                 "reason": reason, "reconciled_touched": touched, "linked_documents_broken": linked}
         return store.publish_audited_change(
             expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
             native_payload=result.native_payload, native_transaction_id=transaction_id, actor=actor.strip(),
