@@ -141,6 +141,37 @@ class LinkedDocumentEditTests(unittest.TestCase):
         self.assertEqual(entry["action"], "delete")
         self.assertEqual([link["key"] for link in entry["linked_documents_broken"]], ["INV-1"])
 
+    def _link_rows(self):
+        return load_state(self.store).get("arap_links") or []
+
+    def test_override_marks_the_arap_link_row_broken_and_keeps_the_row(self):
+        receipt = self._edit(override_linked_documents=True)
+        (row,) = self._link_rows()
+        self.assertEqual(row["key"], "INV-1")
+        self.assertEqual(row["native_transaction_id"], INVOICE_TXN)
+        self.assertEqual(row["broken_by"], receipt.command_id)
+        (entry,) = self._audit_entries()
+        self.assertEqual([link["key"] for link in entry["linked_documents_broken"]], ["INV-1"])
+
+    def test_override_delete_marks_the_arap_link_row_broken(self):
+        receipt = self._delete(override_linked_documents=True)
+        (row,) = self._link_rows()
+        self.assertEqual(row["broken_by"], receipt.command_id)
+
+    def test_refused_change_leaves_the_arap_link_row_unbroken(self):
+        with self.assertRaises(ValueError):
+            self._edit()
+        (row,) = self._link_rows()
+        self.assertEqual(row.get("broken_by", ""), "")
+
+    def test_a_broken_link_is_recorded_once_and_no_longer_blocks_later_changes(self):
+        self._edit(override_linked_documents=True)
+        second = self._delete()
+        (row,) = self._link_rows()
+        self.assertNotEqual(row["broken_by"], second.command_id)
+        self.assertEqual(len(self._audit_entries()), 2)
+        self.assertEqual(self._audit_entries()[1]["linked_documents_broken"], [])
+
     def test_unlinked_transaction_changes_without_override_and_audit_lists_no_broken_links(self):
         self._edit(transaction_id=OTHER_TXN)
         (entry,) = self._audit_entries()

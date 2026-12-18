@@ -55,6 +55,9 @@ class Link:
     command_id: str
     native_transaction_id: str
     posted_on: str
+    # Set (recorded, never deleted) when an owner override changed the posting this link points to:
+    # the command ID of that change. A broken link no longer blocks later changes.
+    broken_by: str = ""
 
 
 def choose_accounts(native_accounts):

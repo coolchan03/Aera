@@ -97,7 +97,7 @@ def _linked_documents(store, transaction_id):
     rows = load_state(store).get("arap_links") or []
     return [{"key": r["key"], "kind": r["kind"], "doc_id": r["doc_id"], "payment_id": r["payment_id"],
              "native_transaction_id": r["native_transaction_id"]}
-            for r in rows if r.get("native_transaction_id") == transaction_id]
+            for r in rows if r.get("native_transaction_id") == transaction_id and not r.get("broken_by")]
 
 def _document_label(link):
     if link["kind"] == "payment":
@@ -360,10 +360,16 @@ class CompanyService:
             after = {}
         audit = {"action": action, "transaction_id": transaction_id, "before": before, "after": after,
                  "reason": reason, "reconciled_touched": touched, "linked_documents_broken": linked}
+        arap_links = None
+        if linked:
+            # The override breaks each linked row: it is marked with this command, not deleted.
+            broken = {link["key"] for link in linked}
+            arap_links = [dict(r, broken_by=command_id) if r["key"] in broken and not r.get("broken_by") else r
+                          for r in (load_state(store).get("arap_links") or [])]
         return store.publish_audited_change(
             expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
             native_payload=result.native_payload, native_transaction_id=transaction_id, actor=actor.strip(),
-            audit=audit)
+            audit=audit, arap_links=arap_links)
 
     def inspect(self, path):
         snapshot = CompanyStore(company_path(path)).read()
