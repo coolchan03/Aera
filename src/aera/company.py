@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 import hashlib
 import json
 
@@ -14,7 +15,7 @@ from .account_changes import account_identity, create_spec, update_changes
 from .reconciliation import Item, reconcile as reconcile_statement
 from .chart_records import save_chart
 from .models import PostingCommand, SplitInput
-from .storage import CompanyStore, RevisionConflict
+from .storage import CompanyStore, PeriodLocked, RevisionConflict
 from .templates import TEMPLATES
 from .validation import _native_text, validate_posting
 
@@ -70,6 +71,24 @@ def command_from_dict(value):
     return PostingCommand(value["command_id"], value["company_id"], value["posted_on"],
                           value["currency"], value["description"], tuple(splits),
                           value.get("kind", "journal"))
+
+def _native_guid(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{32}", value) or value == "0" * 32:
+        raise ValueError("A native transaction identity is required.")
+    return value
+
+def _decimal_text(numeric):
+    exact = Fraction(numeric["num"], numeric["denom"]) * 100
+    if exact.denominator != 1:
+        raise ValueError("Native value is not a whole number of cents.")
+    cents = exact.numerator
+    return ("-" if cents < 0 else "") + f"{abs(cents) // 100}.{abs(cents) % 100:02d}"
+
+def _transaction_snapshot(transaction):
+    """Audit snapshot: date, description and each split's account, exact value and memo."""
+    return {"posted_on": transaction["posted_on"], "description": transaction["description"],
+            "splits": [{"account_id": s["account_id"], "value": _decimal_text(s["value"]), "memo": s["memo"]}
+                       for s in transaction["splits"]]}
 
 def _post_authority(approved, actor, expected_generation):
     if approved is not True:
@@ -225,6 +244,95 @@ class CompanyService:
             expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
             native_payload=result.native_payload, account_id=account_id, actor=actor.strip(),
             split_count=len(split_ids))
+
+    def edit_transaction(self, path, *, command_id, transaction_id, description, posted_on, splits, reason,
+                         expected_generation, actor, approved=False, override_reconciled=False):
+        """Replace the description, date and splits of a posted transaction. Written natively and audited in
+        one publication under command_id. A transaction with a reconciled split needs override_reconciled."""
+        return self._change_transaction(
+            path, action="edit", command_id=command_id, transaction_id=transaction_id, description=description,
+            posted_on=posted_on, splits=splits, reason=reason, expected_generation=expected_generation,
+            actor=actor, approved=approved, override_reconciled=override_reconciled)
+
+    def delete_transaction(self, path, *, command_id, transaction_id, reason, expected_generation, actor,
+                           approved=False, override_reconciled=False):
+        """Delete a posted transaction. Written natively and audited in one publication under command_id."""
+        return self._change_transaction(
+            path, action="delete", command_id=command_id, transaction_id=transaction_id, description=None,
+            posted_on=None, splits=None, reason=reason, expected_generation=expected_generation, actor=actor,
+            approved=approved, override_reconciled=override_reconciled)
+
+    def _change_transaction(self, path, *, action, command_id, transaction_id, description, posted_on, splits,
+                            reason, expected_generation, actor, approved, override_reconciled):
+        _post_authority(approved, actor, expected_generation)
+        try:
+            if UUID(command_id).int == 0:
+                raise ValueError
+        except (TypeError, ValueError, AttributeError):
+            raise ValueError("A command ID (UUID) is required.") from None
+        transaction_id = _native_guid(transaction_id)
+        if type(override_reconciled) is not bool:
+            raise ValueError("Override flag must be a boolean.")
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
+            raise ValueError("A reason of 1 to 500 characters is required. Nothing was written.")
+        reason = reason.strip()
+        store = CompanyStore(company_path(path))
+        snapshot = store.read()
+        native = self.engine.inspect(snapshot.native_payload, snapshot.metadata)
+        metadata = snapshot.metadata
+        posting = None
+        if action == "edit":
+            if not isinstance(splits, (list, tuple)) or not splits:
+                raise ValueError("An edit needs splits.")
+            command = PostingCommand(command_id, metadata["company_id"], posted_on, "USD", description,
+                                     tuple(splits))
+            posting = validate_posting(command, native.book)
+        request = {"action": action, "transaction_id": transaction_id, "override_reconciled": override_reconciled,
+                   "reason": reason, "posting": posting.as_dict() if posting is not None else None}
+        request_hash = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"),
+                                                 allow_nan=False).encode("utf-8")).hexdigest()
+        # Retries are answered from the receipt before the target is looked up again: a deleted transaction
+        # is no longer in the book.
+        existing = store.get_receipt(command_id, request_hash)
+        if existing is not None:
+            return existing
+        if snapshot.generation != expected_generation:
+            raise RevisionConflict("Company changed; reload and validate again.")
+        target = next((t for t in native.details["transactions"] if t["id"] == transaction_id), None)
+        if target is None:
+            raise ValueError("The transaction is not in this company. Nothing was written.")
+        touched = any(s["reconcile"] == "y" for s in target["splits"])
+        if touched and not override_reconciled:
+            raise ValueError("The transaction touches a reconciled split; an explicit override is required. "
+                             "Nothing was written.")
+        if snapshot.closed_through is not None and date.fromisoformat(target["posted_on"]) <= snapshot.closed_through:
+            raise PeriodLocked("The transaction is in a closed accounting period.")
+        if action == "edit":
+            posting = validate_posting(command, native.book, snapshot.closed_through)
+        before = _transaction_snapshot(target)
+        if action == "edit":
+            result = self.engine.edit_transaction(snapshot.native_payload, metadata, transaction_id, posting,
+                                                  override_reconciled=override_reconciled)
+        else:
+            result = self.engine.delete_transaction(snapshot.native_payload, metadata, transaction_id,
+                                                    override_reconciled=override_reconciled)
+        if result.book.company_id != metadata["company_id"]:
+            raise ValueError("Native worker returned a different company.")
+        old_others = {t["id"]: t for t in native.details["transactions"] if t["id"] != transaction_id}
+        new_others = {t["id"]: t for t in result.details["transactions"] if t["id"] != transaction_id}
+        if old_others != new_others:
+            raise ValueError("Native change altered another transaction; publication refused.")
+        if action == "edit":
+            changed = next(t for t in result.details["transactions"] if t["id"] == transaction_id)
+            after = _transaction_snapshot(changed)
+        else:
+            after = {}
+        audit = {"action": action, "transaction_id": transaction_id, "before": before, "after": after,
+                 "reason": reason, "reconciled_touched": touched}
+        return store.publish_audited_change(
+            expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
+            native_payload=result.native_payload, native_transaction_id=transaction_id, actor=actor.strip(),
+            audit=audit)
 
     def inspect(self, path):
         snapshot = CompanyStore(company_path(path)).read()
