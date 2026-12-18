@@ -11,6 +11,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 from aera.payroll import PayrollError, payroll_cost_view
+from aera.payroll_roles import PAYROLL_ROLES
 from aera.payroll_flow import FlowJournal
 from aera.payroll_records import validate_payroll_journal
 from aera.tax_rules import (STANDARD_WITHHOLDING_2026, annual_percentage_tax, get_year,
@@ -187,7 +188,7 @@ def approve_run(run, approver):
 def journal_for_run(run, accounts):
     if run.status != "approved":
         raise PayrollV1Error(f"the journal needs an approved run; this run is {run.status}")
-    missing = [k for k in JOURNAL_KEYS if k not in accounts]
+    missing = [role.label for role in PAYROLL_ROLES if role.key not in accounts]
     if missing:
         raise PayrollV1Error(f"missing journal accounts: {', '.join(missing)}")
     r = run.results

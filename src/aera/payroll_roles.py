@@ -1,0 +1,36 @@
+"""Payroll journal account roles (pure, no storage imports). Keys match payroll_v1.journal_for_run."""
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class PayrollRole:
+    key: str
+    label: str
+    allowed_types: tuple
+    create_type: str
+    default_name: str
+
+
+PAYROLL_ROLES = (
+    PayrollRole("wages", "Gross wages expense", ("EXPENSE",), "EXPENSE", "Payroll Gross Wages"),
+    PayrollRole("employer_tax", "Employer payroll tax expense", ("EXPENSE",), "EXPENSE",
+                "Payroll Employer Taxes Expense"),
+    PayrollRole("withholding", "Federal income tax withholding payable", ("LIABILITY", "PAYABLE"),
+                "LIABILITY", "Payroll Federal Income Tax Withheld"),
+    PayrollRole("fica", "Social Security and Medicare payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
+                "Payroll Social Security and Medicare Payable"),
+    PayrollRole("futa", "FUTA payable", ("LIABILITY", "PAYABLE"), "LIABILITY", "Payroll FUTA Payable"),
+    PayrollRole("deductions", "Employee deductions payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
+                "Payroll Employee Deductions Payable"),
+    PayrollRole("net_pay", "Net pay (bank or clearing)", ("BANK", "CASH", "ASSET"), "ASSET",
+                "Payroll Net Pay Clearing"),
+)
+
+ROLE_KEYS = tuple(role.key for role in PAYROLL_ROLES)
+
+
+def role_by_key(key):
+    for role in PAYROLL_ROLES:
+        if role.key == key:
+            return role
+    raise ValueError(f"unknown payroll role {key!r}")

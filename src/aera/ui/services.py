@@ -97,9 +97,12 @@ def pay_runs(workspace):
 
 
 def payroll_accounts(workspace):
-    """Native account IDs for the payroll journal. No company stores these yet, so this is empty and
-    posting is refused with the list of missing journal accounts; no account is assumed."""
-    return {}
+    """Role-to-account mapping saved in the company file (records group "payroll_accounts"). Only mapped
+    roles appear; an unset role makes posting refuse with that role's name. Empty when no company is open."""
+    if workspace is None:
+        return {}
+    from aera.payroll_accounts import partial_accounts
+    return partial_accounts(CompanyStore(workspace.path))
 
 
 def approve_pay_run(workspace, run_id, approver):
