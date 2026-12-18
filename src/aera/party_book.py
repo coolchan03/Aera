@@ -270,10 +270,21 @@ def party_history(store, party_id):
                              "native_transaction_id": link.native_transaction_id if link else ""})
     deposits = [f for f in data["fees"] if f["party"] == party_id]
     deposit_rows = []
+    corrections = list(state.get("deposit_corrections") or [])
+    replaced = {r["replaces_deposit_id"]: r["replaced_by_deposit_id"] for r in corrections}
+    replaces = {r["replaced_by_deposit_id"]: r["replaces_deposit_id"] for r in corrections}
     for f in deposits:
         link = links.get(f"deposit:{f['deposit_id']}")
         reason = ""
         review = False
+        if f["deposit_id"] in replaced:
+            # The saved deposit is left as it was; its history says it was reversed and by which deposit.
+            deposit_rows.append({"deposit_id": f["deposit_id"], "fee": f["fee"], "posted_on": f["on"],
+                                 "ledger": f"reversed and replaced by {replaced[f['deposit_id']]}",
+                                 "reason": "", "needs_review": False, "correctable": False,
+                                 "replaces_deposit_id": "",
+                                 "native_transaction_id": link.native_transaction_id if link else ""})
+            continue
         if link is None or not link.native_transaction_id:
             try:
                 deposit_facts(store, f["deposit_id"])
@@ -284,7 +295,8 @@ def party_history(store, party_id):
         if reason:
             label = f"{'needs review' if review else LEDGER_NOTE}: {reason}"
         deposit_rows.append({"deposit_id": f["deposit_id"], "fee": f["fee"], "posted_on": f["on"],
-                             "ledger": label, "reason": reason,
+                             "ledger": label, "reason": reason, "needs_review": review,
+                             "correctable": review, "replaces_deposit_id": replaces.get(f["deposit_id"], ""),
                              "native_transaction_id": link.native_transaction_id if link else ""})
     open_items = book.summary(kind, _OPEN_UNTIL).get(party_id)
     return {

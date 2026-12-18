@@ -189,6 +189,11 @@ class DepositNeedsReview(ArapPostingError):
     """A saved deposit that must be reviewed by a person before it can post. Its saved state is unchanged."""
 
 
+def read_corrections(store):
+    from aera.company_records import load_state
+    return list(load_state(store).get("deposit_corrections") or [])
+
+
 def _legacy_net_ids(data):
     """Legacy net-basis deposit ids, read from a saved book dict (same rule as ReceivablesBook)."""
     from aera.ar_ap import GROSS_BASIS
@@ -204,6 +209,11 @@ def deposit_facts(store, deposit_id):
     fee_row = next((f for f in data["fees"] if f["deposit_id"] == deposit_id), None)
     if fee_row is None:
         raise ArapPostingError(f"No deposit {deposit_id!r} in this company. Nothing was posted.")
+    replaced = next((r for r in read_corrections(store) if r["replaces_deposit_id"] == deposit_id), None)
+    if replaced is not None:
+        raise ArapPostingError(
+            f"Deposit {deposit_id} is reversed and replaced by {replaced['replaced_by_deposit_id']}. "
+            "Post that deposit instead. Nothing was posted.")
     if deposit_id in _legacy_net_ids(data):
         raise DepositNeedsReview(
             f"Deposit {deposit_id} was recorded before invoices were cleared by the gross amount: its "
