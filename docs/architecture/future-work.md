@@ -1,0 +1,47 @@
+# Future work: what is missing, why, and what it needs
+
+Recorded 2026-12-18 on branch claude/adoring-johnson-3328wm. Companion to [v1-missing.md](v1-missing.md) (v1 status) and [v1-scope.md](v1-scope.md). Each item says why it is not done and what is needed to finish it. Nothing here is verified on Windows unless stated.
+
+## Blocked on a Windows machine or the owner
+
+- **Windows desktop run of Aera.exe.** Built by GitHub Actions (run 50340856347, commit 36b4a79f), tested only on the Windows runner. Needs: the owner runs the exe and reports results.
+- **Native GnuCash tests on Windows.** The native gate runs only on Linux. Needs: a Windows build of GnuCash 5.17 and the native gate run there. Until then the exe cannot open or create a real company.
+- **Native tests for the banking review screen, reconciled-posting changes on the real engine, and payroll account auto-create on Windows.** Written or partly written on Linux; run after v1 per owner decision.
+- **M01 acceptance.** Native evidence exists on Linux; Windows row still open. Needs: owner decision to accept as Linux-only or wait for Windows.
+- **Release notes for a full (non-pre) release.** Needs: Windows run results.
+
+## Blocked on an external source or input
+
+- **Live SimpleFIN sync.** Adapters are stubs (`src/aera/simplefin.py`, `src/aera/bank_adapters.py`); no network call and no token storage. Tested only against fixtures. Needs: a real SimpleFIN access token from the owner, then a live check. Moved after v1 by owner decision.
+- **Social Security wage base 2026 ($184,500).** Taken from IRS Publication 15; SSA page returned HTTP 403, so not confirmed against the primary SSA source. Pay runs use it now (temporary). Needs: an accessible SSA source, or owner acceptance of the IRS figure.
+- **Federal 2026 percentage tables and FUTA net rate.** Records conflict: v1-scope says Pub 15-T was read in full; M17 record says the tables are missing. Needs: one reconciled reading from the primary source, and a decision on which record is right.
+- **Sales-tax base-state table footnotes (a), (b), (c).** Not applied; their meaning was not supplied. Needs: owner to supply the footnote text.
+
+## Parked by owner decision
+
+- **Five no-wage-tax states without a confirmed primary source:** Alaska, New Hampshire, Tennessee, Washington, Wyoming. Pay runs for these refuse until confirmed. Needs: a full primary-source read of each state's rule, recorded with source URL and read date in `src/aera/tax_rules.py`.
+- **Encryption and multi-user access.** Deferred. The Company and Help pages state they are not in this version. Needs: a later milestone (M03/M04) and an owner decision on the design.
+- **Benchmarking and AI features** (M20 to M23 and related). Paused.
+
+## Deferred past v1 by owner decision
+
+- **Chart-of-accounts moves, placeholder changes, deletion and chart import.** Refused today; no UI for them. Needs: the account-move rules designed (balances, children, transaction history), then native tests.
+- **Real company file migration.** Only the format-upgrade framework and a version-1 test layout exist (`src/aera/migrations.py`). Needs: real sample files from the owner (synthetic only in the repo) and an upgrade path per format version.
+- **Dependency license audit and distribution license decision (M23).** Needs: owner decision. GnuCash (GPL), PySide6 (LGPL), openpyxl, pypdf, reportlab to be listed with licenses and a notice file.
+- **Pub 15-T conflict.** See the federal tables item above; deferred as an owner decision.
+
+## Known limits in the current v1 build (not blocked, but unfinished)
+
+- **Old net-basis deposits:** blocked from posting and marked "needs review". Fix is the owner-chosen reverse-and-re-record correction, which exists. Limit: the reversal is a counter-journal, not an audit-chain entry; a separate `deposit_corrections` record carries the audit fields. Needs: owner decision whether to keep this or move it into the audit chain.
+- **Overrides of linked-document changes:** any caller passing the approval flag can override. Needs: an owner/role model. Deferred by owner.
+- **Attachments:** memory-only, not saved in the company file. Needs: a storage design in the records group, then an UI test.
+- **Loans and assets calculators:** in-memory; not saved in the company file, and no screen for them. The early milestone branches (worktree-agent-a427bc169114cfd1e, worktree-agent-a9b1da8ce26f789ef) hold loan amortization, accruals, check register and fund features that were never merged, because they delete about 33,000 lines from the current code. Needs: a deliberate port of the wanted parts onto the current code.
+- **Cash flow:** refused, not shown as zero, when a cash movement touches equity, asset or liability accounts. Needs: a cash-flow category for those accounts.
+- **Audit back-dating:** statements do not list same-day changes made later, because the audit uses the real clock. Needs: owner answer on the intended behaviour.
+- **Live payroll state-withholding and state unemployment:** out of v1 scope. Not calculated; pay runs refuse states with a wage income tax. Needs: a future tax-rules milestone with primary sources for all states.
+- **Printed checks and stubs layout:** the check voucher carries net pay as one line only. Needs: the check-printer format confirmed with the owner.
+
+## Process items
+
+- **UI design review** against AGENTS.md (UI UX Pro Max review) is not done. Needs: the review run and its findings applied.
+- **Demonstration data** is labelled `[DEMO]`; keep it that way in any release.
