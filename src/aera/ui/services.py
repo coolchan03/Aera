@@ -503,3 +503,78 @@ def read_postings_for(workspace):
     if workspace is None:
         return []
     return read_postings(CompanyStore(workspace.path))
+
+
+# --- payroll account set-up (create missing, or map existing) ---------------------------------------
+
+def _payroll_chart_accounts(workspace):
+    """(account id, name, type) for the open real company's saved chart; demo uses its [DEMO] entries."""
+    from aera.chart_records import read_chart
+    chart = read_chart(CompanyStore(workspace.path))
+    if chart is None:
+        return []
+    return [(a["account_id"], a["name"], a["account_type"]) for a in chart["accounts"]]
+
+
+def payroll_role_rows(workspace):
+    """One row per payroll role: key, label, allowed types, the mapped account and its status."""
+    from aera.payroll_accounts import PAYROLL_ROLES, read_mapping
+    if workspace is None:
+        return []
+    mapping = read_mapping(CompanyStore(workspace.path))["roles"]
+    names = {a: (n, t) for a, n, t in _payroll_chart_accounts(workspace)}
+    rows = []
+    for role in PAYROLL_ROLES:
+        entry = mapping.get(role.key)
+        account_id, name, status = "", "", "unset"
+        if entry is not None:
+            account_id = entry["account_id"]
+            if entry.get("demo"):
+                name, status = entry["name"], "mapped [DEMO]"
+            elif account_id in names and names[account_id][1] in role.allowed_types:
+                name, status = names[account_id][0], "mapped"
+            else:
+                status = "mapped account missing or wrong type"
+        rows.append({"key": role.key, "label": role.label, "types": role.allowed_types,
+                     "account_id": account_id, "account_name": name, "status": status})
+    return rows
+
+
+def payroll_account_choices(workspace, key):
+    """Existing accounts of a role's allowed types: (account id, name) pairs."""
+    from aera.payroll_accounts import role_by_key
+    if workspace is None:
+        return []
+    allowed = role_by_key(key).allowed_types
+    return [(i, n) for i, n, t in _payroll_chart_accounts(workspace) if t in allowed]
+
+
+def create_payroll_accounts(workspace, actor=None):
+    """Create the payroll role accounts that are not mapped yet. Native on a real company (needs the
+    engine); controlled [DEMO] records on the demo. Returns the (role, account id) pairs created."""
+    from aera.payroll_accounts import PayrollAccountError, create_missing_accounts
+    if workspace is None:
+        raise PayrollAccountError("no company is open")
+    if workspace.demo:
+        return create_missing_accounts(None, workspace.path, actor=ACCOUNT_ACTOR, demo=True)
+    if workspace.service is None:
+        raise PayrollAccountError("no native engine is configured (AERA_GNUCASH_PYTHON); no accounts were created")
+    return create_missing_accounts(workspace.service, workspace.path, actor=ACCOUNT_ACTOR)
+
+
+def set_payroll_account(workspace, key, account_id, reason=""):
+    """Map a payroll role to an existing account. Refused for the demo; a changed mapping needs a reason."""
+    from aera.payroll_accounts import PayrollAccountError, set_role
+    if workspace is None:
+        raise PayrollAccountError("no company is open")
+    if workspace.demo:
+        raise PayrollAccountError("demo payroll accounts cannot be remapped; set them up on a real company")
+    set_role(CompanyStore(workspace.path), key, account_id, actor=ACCOUNT_ACTOR, reason=reason)
+
+
+def clear_payroll_account(workspace, key, reason=""):
+    """Unset a payroll role's mapping. Needs a reason; future postings of that role are then refused."""
+    from aera.payroll_accounts import PayrollAccountError, clear_role
+    if workspace is None or workspace.demo:
+        raise PayrollAccountError("payroll accounts can only be unset on a real company")
+    clear_role(CompanyStore(workspace.path), key, actor=ACCOUNT_ACTOR, reason=reason)

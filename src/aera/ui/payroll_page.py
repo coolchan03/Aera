@@ -2,15 +2,19 @@
 Post to ledger for an approved run. Figures and decisions come from aera.ui.services; this widget only
 lays out the table, the actions and the notice.
 """
-from PySide6.QtWidgets import (QHBoxLayout, QInputDialog, QLabel, QPushButton, QTableWidget,
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
 
 from aera.engine import NativeEngineError
+from aera.payroll_accounts import PayrollAccountError
 from aera.payroll_posting import PENDING, POSTED
 from aera.payroll_v1 import PayrollV1Error
 from aera.ui import services
 
 COLUMNS = ("Run", "Pay date", "Run status", "Journal status", "Native transaction")
+ROLE_COLUMNS = ("Payroll role", "Needs account type", "Account", "Status")
+SETUP_CHOICES = ("Create missing accounts", "Map existing accounts")
+UNSET = "(unset)"
 
 
 def journal_text(run):
@@ -38,6 +42,14 @@ class PayrollPage(QWidget):
         self.approve_button.clicked.connect(self.approve_selected)
         self.post_button = QPushButton("Post to ledger")
         self.post_button.clicked.connect(self.post_selected)
+        self.setup_button = QPushButton("Set up payroll accounts")
+        self.setup_button.clicked.connect(self.set_up_accounts)
+        self.role_table = QTableWidget(0, len(ROLE_COLUMNS))
+        self.role_table.setHorizontalHeaderLabels(list(ROLE_COLUMNS))
+        self.role_table.horizontalHeader().setStretchLastSection(True)
+        self.role_table.verticalHeader().setVisible(False)
+        self.save_mapping_button = QPushButton("Save mapping")
+        self.save_mapping_button.clicked.connect(self.save_mapping)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
 
@@ -45,10 +57,16 @@ class PayrollPage(QWidget):
         actions.addWidget(self.approve_button)
         actions.addWidget(self.post_button)
         actions.addStretch(1)
+        setup = QHBoxLayout()
+        setup.addWidget(self.setup_button)
+        setup.addStretch(1)
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addWidget(self.accounts_note)
+        layout.addLayout(setup)
+        layout.addWidget(self.role_table)
+        layout.addWidget(self.save_mapping_button)
         layout.addLayout(actions)
         layout.addWidget(self.table)
         layout.addWidget(self.notice)
@@ -74,15 +92,88 @@ class PayrollPage(QWidget):
                 self.table.setItem(row, column, QTableWidgetItem(value))
         if not runs:
             self.notice.setText("No pay runs are saved in this company yet.")
-        accounts = services.payroll_accounts(self.window.workspace)
+        self._refresh_roles()
         if self.window.workspace is None:
             self.accounts_note.setText("No company is open.")
-        elif not accounts:
+        elif all(row["status"] == "unset" for row in self.role_table_rows):
             self.accounts_note.setText("This company has no payroll journal accounts saved yet, so "
                                        "posting to the ledger is refused until they are set.")
+        elif any(row["status"] != "mapped" and row["status"] != "mapped [DEMO]" for row in self.role_table_rows):
+            self.accounts_note.setText("Some payroll journal accounts are not set, so posting to the ledger "
+                                       "is refused until every role has an account.")
         else:
             self.accounts_note.setText("")
         self._sync_buttons()
+
+    def _refresh_roles(self):
+        self.role_table_rows = services.payroll_role_rows(self.window.workspace)
+        self.role_table.setRowCount(len(self.role_table_rows))
+        for row, info in enumerate(self.role_table_rows):
+            self.role_table.setItem(row, 0, QTableWidgetItem(info["label"]))
+            self.role_table.setItem(row, 1, QTableWidgetItem(" or ".join(info["types"])))
+            combo = QComboBox()
+            combo.addItem(UNSET, "")
+            choices = services.payroll_account_choices(self.window.workspace, info["key"])
+            for account_id, name in choices:
+                combo.addItem(name, account_id)
+            index = combo.findData(info["account_id"]) if info["account_id"] else 0
+            combo.setCurrentIndex(max(index, 0))
+            combo.setEnabled(self.window.workspace is not None and not self.window.workspace.demo)
+            self.role_table.setCellWidget(row, 2, combo)
+            self.role_table.setItem(row, 3, QTableWidgetItem(info["status"]))
+        self.save_mapping_button.setEnabled(self.window.workspace is not None and not self.window.workspace.demo)
+
+    def set_up_accounts(self):
+        """Two choices: create the missing payroll accounts, or map existing accounts in the table."""
+        choice, ok = QInputDialog.getItem(self, "Set up payroll accounts",
+                                          "Choose how the payroll journal gets its accounts:",
+                                          list(SETUP_CHOICES), 0, False)
+        if not ok:
+            return
+        message = "Pick an account for each role in the table, then press Save mapping."
+        if choice == SETUP_CHOICES[0]:
+            try:
+                created = services.create_payroll_accounts(self.window.workspace)
+            except (PayrollAccountError, NativeEngineError, ValueError) as error:
+                message = f"Accounts not created: {error}"
+            else:
+                prefix = "[DEMO] " if self.window.workspace.demo else ""
+                message = (f"{prefix}Created {len(created)} payroll account(s); "
+                           f"{len(self.role_table_rows) - len(created)} role(s) were already set.")
+        self.refresh()
+        self.notice.setText(message)
+
+    def save_mapping(self):
+        """Save each role whose picked account differs from the saved one. Changing or unsetting an
+        existing mapping asks for a reason; the failure of one role does not hide the others."""
+        problems = []
+        saved = 0
+        for row, info in enumerate(self.role_table_rows):
+            combo = self.role_table.cellWidget(row, 2)
+            picked = combo.currentData() or ""
+            if picked == info["account_id"]:
+                continue
+            reason = ""
+            if info["account_id"]:
+                reason, ok = QInputDialog.getText(self, "Reason for change",
+                                                  f"Why change the account for {info['label']}?")
+                if not ok or not reason.strip():
+                    problems.append(f"{info['label']}: no reason given, unchanged")
+                    continue
+            try:
+                if picked:
+                    services.set_payroll_account(self.window.workspace, info["key"], picked, reason)
+                else:
+                    services.clear_payroll_account(self.window.workspace, info["key"], reason)
+            except (PayrollAccountError, ValueError) as error:
+                problems.append(str(error))
+            else:
+                saved += 1
+        message = f"Saved {saved} payroll role mapping(s)."
+        if problems:
+            message += " Not saved: " + "; ".join(problems)
+        self.refresh()
+        self.notice.setText(message)
 
     def _sync_buttons(self):
         run = self._selected_run()
