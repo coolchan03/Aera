@@ -25,8 +25,11 @@ ENTRY_FIELDS = ("sequence", "timestamp", "actor", "command_id", "action", "trans
 # Optional: entries written before linked-document overrides existed do not carry it. A change made with an
 # owner override lists each invoice, bill or payment link it broke: {"key", "kind", "doc_id", "payment_id",
 # "native_transaction_id"}.
-OPTIONAL_FIELDS = ("linked_documents_broken",)
+OPTIONAL_FIELDS = ("linked_documents_broken", "linked_bank_lines")
 _LINK_FIELDS = ("key", "kind", "doc_id", "payment_id", "native_transaction_id")
+# A change lists each saved bank line whose posting it changed or removed: {"provider_id", "command_id"}. The line
+# itself is kept; reconciliation shows it as a change instead of refusing.
+_BANK_LINE_FIELDS = ("provider_id", "command_id")
 _GUID = re.compile(r"[0-9a-f]{32}\Z")
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 MAX_REASON = 500
@@ -88,12 +91,24 @@ def _check_links(links):
             raise AuditError("A linked document record must contain text fields.")
 
 
+def _check_bank_lines(lines):
+    if not isinstance(lines, list):
+        raise AuditError("Linked bank lines must be a list.")
+    for line in lines:
+        if not isinstance(line, dict) or set(line) != set(_BANK_LINE_FIELDS):
+            raise AuditError("A linked bank line record has unexpected fields.")
+        if not all(isinstance(line[key], str) and line[key] for key in _BANK_LINE_FIELDS):
+            raise AuditError("A linked bank line record must contain text fields.")
+
+
 def _check_fields(fields):
     extra = set(fields) - _REQUIRED_FIELDS
     if not _REQUIRED_FIELDS <= set(fields) or not extra <= set(OPTIONAL_FIELDS):
         raise AuditError("Audit fields are incomplete or unexpected.")
     if "linked_documents_broken" in fields:
         _check_links(fields["linked_documents_broken"])
+    if "linked_bank_lines" in fields:
+        _check_bank_lines(fields["linked_bank_lines"])
     if not isinstance(fields["actor"], str) or not fields["actor"].strip() or len(fields["actor"]) > 200:
         raise AuditError("An explicit actor is required.")
     try:
@@ -129,6 +144,9 @@ def make_entry(fields, *, sequence, previous_hash, timestamp):
     if "linked_documents_broken" in fields:
         entry["linked_documents_broken"] = [{key: link[key] for key in _LINK_FIELDS}
                                             for link in fields["linked_documents_broken"]]
+    if "linked_bank_lines" in fields:
+        entry["linked_bank_lines"] = [{key: line[key] for key in _BANK_LINE_FIELDS}
+                                      for line in fields["linked_bank_lines"]]
     entry["entry_hash"] = _hash_of(entry)
     return entry
 
