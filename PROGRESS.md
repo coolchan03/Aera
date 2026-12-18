@@ -372,3 +372,16 @@ Known limits carried across all slices:
 - Evidence, native (GnuCash 5.17, Linux, uninstalled build): tests/test_native_accounts.py, 7 tests, pass with scripts/run-native-gate.sh. Full native gate: 1016 passed.
 - Evidence, controlled: tests/test_chart_accounts_controlled.py (labelled in-memory double, not a ledger) and tests/ui/test_account_changes.py. These cover rules, idempotency, the saved chart and P&L from the saved chart. The read-back check of the real adapter is tested with a mismatched worker response.
 - Test count, non-native: 1006 passed, 10 skipped (native tests skipped without the gate).
+
+## 2026-12-18 v1 closeout (branch v1-closeout, worktree /home/user/Aera-close, local only)
+
+- Reports on a real company, native: tests/test_native_reports_real_company.py creates a synthetic company through the native engine, posts through CompanyService with saved postings, and checks trial balance, P&L, balance sheet, general ledger and cash flow through the same run_report path the screens use. Figures are hand-computed in the test docstring. Evidence class NATIVE, Linux. Cash flow is refused (not zero) when a cash movement touches an equity account.
+- Defect found and fixed: the balance sheet dropped BANK, CASH, RECEIVABLE, CREDIT and PAYABLE accounts, which real companies save, so totals were wrong. Each type now maps to a section, and an unknown type is refused. Covered by tests/test_balance_sheet.py (2 new tests, controlled and synthetic).
+- Deferral notice: the Company page always shows that file encryption and multi-user access are not in this version; Help has "What is not in this version" with the same text. Covered by tests/ui/test_shell.py (3 new tests, offscreen Qt).
+- Status doc: docs/architecture/v1-missing.md rewritten with a status for each item (built, native-verified, controlled-only, partly built, blocked, open). Five unconfirmed no-wage-tax states (AK, NH, TN, WA, WY) are under "Parked by decision". Stale entries corrected: native reconcile flags, payroll posting, invoice and bill payment posting, and the P&L sign check are native-verified.
+- Verified counts (exit codes read directly):
+  - Default suite: `PYTHONPATH=src QT_QPA_PLATFORM=offscreen python3 -m pytest -q` gives 1127 passed, 24 skipped, 306 subtests passed, exit 0. Before this session: 1122 passed, 23 skipped, exit 0.
+  - Native gate: `scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build` gives 1151 passed, 306 subtests passed, exit 0. Before this session: 1145 passed, exit 0.
+- Still open for v1: customer deposit posting; SimpleFIN live sync in the UI; OFX, QIF and CSV import into the review screen; desktop backup and restore screen; chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; real company file migration; dependency license audit. The 2026 federal table records conflict (v1-scope vs PROGRESS M17) and need one reconciled source reading.
+- Blocked: Windows native verification, the installer and the release build (no Windows machine). License decision (owner). SS wage base 2026 SSA confirmation (SSA HTTP 403).
+- Not verified: anything on Windows. The native gate has been run on Linux only.

@@ -8,7 +8,8 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication, QLabel
 
 from aera.ui.settings import load_settings
-from aera.ui.shell import MainWindow, NAV, MENUS
+from aera.ui.shell import MainWindow, NAV, MENUS, VERSION_SCOPE_NOTICE
+from unittest import mock
 
 APP = QApplication.instance() or QApplication([])
 
@@ -42,6 +43,28 @@ class ShellTests(unittest.TestCase):
         count = self.win.tabs.count()
         self.win.open_page("reports")
         self.assertEqual(self.win.tabs.count(), count)
+
+    def test_company_page_states_encryption_and_multiuser_are_not_in_this_version(self):
+        self.win.open_page("company")
+        notice = self.win.pages["company"].scope
+        self.assertEqual(notice.text(), VERSION_SCOPE_NOTICE)
+        self.assertIn("Not in this version", notice.text())
+        self.assertIn("file encryption", notice.text())
+        self.assertIn("multi-user access", notice.text())
+
+    def test_deferral_notice_is_visible_with_a_demo_company_open(self):
+        self.win.load_demo_company()
+        self.win.open_page("company")
+        self.assertIn("multi-user access", self.win.pages["company"].scope.text())
+
+    def test_help_menu_shows_the_deferral_notice(self):
+        titles = [a.text() for a in self.win.menus["Help"].actions()]
+        self.assertIn("What is not in this version", titles)
+        action = next(a for a in self.win.menus["Help"].actions() if a.text() == "What is not in this version")
+        with mock.patch("aera.ui.shell.QMessageBox.information") as shown:
+            action.trigger()
+        shown.assert_called_once()
+        self.assertEqual(shown.call_args.args[2], VERSION_SCOPE_NOTICE)
 
     def test_demo_is_labelled_in_title_and_status_bar(self):
         self.win.load_demo_company()

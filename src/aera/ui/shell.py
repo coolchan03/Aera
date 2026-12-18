@@ -43,6 +43,13 @@ NAV = (
 )
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
 
+# Shown on the Company page and under Help. Mirrors docs/architecture/v1-scope.md ("Not in v1").
+VERSION_SCOPE_NOTICE = (
+    "Not in this version: file encryption and multi-user access. Company files are saved as plain files "
+    "on this computer, and only one user can work in a company file at a time. Encryption and "
+    "multi-user access are planned for a later version."
+)
+
 
 class NotBuiltPage(QWidget):
     def __init__(self, title, missing):
@@ -60,9 +67,13 @@ class CompanyPage(QWidget):
         self.window = window
         self.body = QLabel()
         self.body.setWordWrap(True)
+        self.scope = QLabel(VERSION_SCOPE_NOTICE)
+        self.scope.setWordWrap(True)
+        self.scope.setObjectName("version-scope-notice")
         layout = QVBoxLayout(self)
         layout.addWidget(self.body)
         layout.addStretch(1)
+        layout.addWidget(self.scope)
         self.refresh()
 
     def refresh(self):
@@ -330,7 +341,7 @@ class MainWindow(QMainWindow):
                      ("Settings...", self.open_settings_page, "Ctrl+,"),
                      ("Quit", self.close, "Ctrl+Q")],
             "Window": [("Toggle navigation", self.toggle_navigation)],
-            "Help": [("About Aera", self.show_about)],
+            "Help": [("About Aera", self.show_about), ("What is not in this version", self.show_version_scope)],
             "Edit": [("Use light theme", lambda: self.set_theme("light")),
                      ("Use dark theme", lambda: self.set_theme("dark"))],
         }
@@ -542,6 +553,9 @@ class MainWindow(QMainWindow):
 
     def show_about(self):
         QMessageBox.information(self, "About Aera", "Aera desktop shell. Built on GnuCash as the sole ledger.")
+
+    def show_version_scope(self):
+        QMessageBox.information(self, "Not in this version", VERSION_SCOPE_NOTICE)
 
     def show_message(self, text):
         self.statusBar().showMessage(text, 10000)
