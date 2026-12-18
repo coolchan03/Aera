@@ -1,0 +1,50 @@
+# UNVERIFIED until the first run: builds the Windows desktop exe on a GitHub Windows runner.
+# Runs the default test suite on Windows, then packages dist/Aera with PyInstaller and uploads it
+# as a workflow artifact. GnuCash is NOT built here; the native engine is unavailable in this build.
+name: windows-build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/adoring-johnson-3328wm]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ui.txt -r packaging/requirements-test.txt -r packaging/requirements-build.txt
+
+      - name: Run default test suite on Windows
+        shell: bash
+        env:
+          PYTHONPATH: src
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+
+      - name: Build the exe with PyInstaller
+        shell: bash
+        run: |
+          python -m PyInstaller --noconfirm --distpath dist --workpath build packaging/aera-windows.spec
+
+      - name: Check the exe was produced
+        shell: bash
+        run: test -f dist/Aera/Aera.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aera-windows
+          path: dist/Aera
+          if-no-files-found: error
