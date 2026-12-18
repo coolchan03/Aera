@@ -377,6 +377,39 @@ def post_deposit(workspace, deposit_id):
         raise RecordError(str(error)) from None
 
 
+DEMO_CORRECTION_REFUSAL = "[DEMO] Demo companies do not post corrections to a ledger. Nothing was changed."
+
+
+def preview_deposit_correction(workspace, deposit_id):
+    """What correcting this needs-review deposit would do. Refusals raise RecordError; nothing is saved."""
+    from aera import deposit_correction
+    from aera.party_book import RecordError
+    if workspace is None:
+        raise RecordError("No company is open. Nothing was changed.")
+    if workspace.demo:
+        raise RecordError(DEMO_CORRECTION_REFUSAL)
+    try:
+        return deposit_correction.preview(CompanyStore(workspace.path), deposit_id)
+    except deposit_correction.CorrectionRefused as error:
+        raise RecordError(str(error)) from None
+
+
+def correct_deposit(workspace, deposit_id, command_id, reason):
+    """Reverse a needs-review deposit and record it on the gross basis. Refusals raise RecordError."""
+    from aera import arap_posting as ap
+    from aera import deposit_correction
+    from aera.party_book import RecordError
+    if workspace is None:
+        raise RecordError("No company is open. Nothing was changed.")
+    if workspace.demo:
+        raise RecordError(DEMO_CORRECTION_REFUSAL)
+    try:
+        return deposit_correction.correct_legacy_deposit(
+            workspace.path, deposit_id, command_id, reason, True, service=workspace.service, actor=POST_ACTOR)
+    except (deposit_correction.CorrectionRefused, ap.ArapPostingError) as error:
+        raise RecordError(str(error)) from None
+
+
 # --- budgets (saved in the company file's records; actuals come from saved postings) ---
 
 BUDGET_ACTOR = "aera-ui"
