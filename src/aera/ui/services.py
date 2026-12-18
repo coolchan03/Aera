@@ -421,3 +421,45 @@ def budget_variance(workspace, name, version=None):
     book = budget_book(workspace)
     budget = book.latest(name) if version is None else book.get(name, version)
     return budget, variance_report(budget, period_actuals(workspace))
+
+
+# --- backup and restore (aera.backup; restores always write a new file) ---
+
+def backup_root(config_folder):
+    """Folder that holds the timestamped backups, kept beside the app settings."""
+    return Path(config_folder) / "backups"
+
+
+def create_backup(workspace, root):
+    """Copy the open company file into a new verified backup folder under root."""
+    from aera.backup import backup_company
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was backed up.")
+    return backup_company(workspace.path, root)
+
+
+def list_backups(root):
+    """Backup folders under root, newest first. Each entry says whether it verifies; a folder that fails
+    verification is listed as not verified with the reason, never hidden."""
+    from aera.backup import BackupError, MANIFEST_NAME, verify_backup
+    root = Path(root)
+    if not root.is_dir():
+        return []
+    entries = []
+    for folder in sorted((p for p in root.iterdir() if p.is_dir()), reverse=True):
+        if not (folder / MANIFEST_NAME).exists() and not any(folder.iterdir()):
+            continue
+        try:
+            manifest = verify_backup(folder)
+            entries.append({"folder": str(folder), "verified": True, "created_at": manifest["created_at"],
+                            "file": manifest["file"], "generation": manifest["generation"], "error": ""})
+        except (BackupError, OSError, ValueError) as error:
+            entries.append({"folder": str(folder), "verified": False, "created_at": "", "file": "",
+                            "generation": None, "error": str(error)})
+    return entries
+
+
+def restore_backup_to(folder, destination):
+    """Restore a verified backup to destination. Never overwrites: an existing file is refused."""
+    from aera.backup import restore_backup
+    return restore_backup(folder, destination, confirm_overwrite=False)
