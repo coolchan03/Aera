@@ -46,3 +46,10 @@ Paths use `pathlib`. The shell is built from standard Qt widgets. Tests run offs
 - Simulated: demo company on `DemoEngine`. Demo account types exist only for the labelled demo file.
 - Refused: chart of accounts create and edit (no native account operation).
 - Not connected: unmatched bank lines (not saved in the company file), class filter (postings carry no classes).
+
+## Round 4 status (ui-missing-pages)
+- Connected: Budgets (versions saved in the company file's records; variance from saved postings);
+  Backup and restore (`aera.backup`; restores write a new file and never overwrite); Taxes (employer
+  payroll tax estimate from the draft table, labelled "estimate, not for filing", user-entered wages).
+- Not built: Assets and loans (the calculators exist but no record group stores them); Attachments
+  (`aera.attachments` is in-memory only; the page lists transactions as "not stored").
