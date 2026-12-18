@@ -7,8 +7,8 @@ import os
 from datetime import date, timedelta
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import bank_review
 from aera.bank_review import BankReviewError
@@ -29,6 +29,10 @@ class BankingPage(QWidget):
     def __init__(self, window):
         super().__init__()
         self.window = window
+        self.warning = QLabel()
+        self.warning.setWordWrap(True)
+        self.warning.setStyleSheet("font-weight: bold; color: #8a1c1c;")
+        self.warning.hide()
         self.header = QLabel()
         self.header.setWordWrap(True)
         self.table = QTableWidget(0, len(COLUMNS))
@@ -51,6 +55,7 @@ class BankingPage(QWidget):
             row.addWidget(button)
         row.addStretch(1)
         layout = QVBoxLayout(self)
+        layout.addWidget(self.warning)
         layout.addWidget(self.header)
         layout.addWidget(self.table)
         layout.addLayout(row)
@@ -71,13 +76,35 @@ class BankingPage(QWidget):
     def _names(self):
         return {acct_id: name for acct_id, name, _type in entry_service.accounts(self.workspace)}
 
+    def _update_warning(self, book):
+        """Top-of-screen warning: changes to posted transactions since the last reconciliation."""
+        watch = None
+        if book is not None and book.bank_account_id is not None:
+            watch = bank_review.reconciliation_watch(self._store(), as_of=date.today().isoformat())
+        if watch is None:
+            self.warning.hide()
+            return
+        flag = "[DEMO] " if self.workspace.demo else ""
+        if watch.problem:
+            text = f"{flag}Warning: {watch.problem} Reconciliation is refused until the history can be checked."
+        elif watch.reconciled_changes:
+            text = (f"{flag}Warning: {len(watch.reconciled_changes)} change(s) to reconciled transactions since the "
+                    f"last reconciliation. The next reconciliation will show them and the adjusted beginning balance.")
+        else:
+            self.warning.hide()
+            return
+        self.warning.setText(text)
+        self.warning.show()
+
     def refresh(self):
         self.table.setRowCount(0)
         ws = self.workspace
         if ws is None:
+            self.warning.hide()
             self.header.setText("No company is open.")
             return
         book = self._book()
+        self._update_warning(book)
         if book is None:
             self.header.setText("Bank feed: not available. No feed has been synced into this company file.")
             return
@@ -248,22 +275,44 @@ class BankingPage(QWidget):
             statement_date, ok = QInputDialog.getText(self, "Reconcile", "Statement date (YYYY-MM-DD):")
             if not ok:
                 return
-            self.do_reconcile(statement_date.strip(), begin.strip(), ending.strip())
+            statement_date, begin, ending = statement_date.strip(), begin.strip(), ending.strip()
+            preview = bank_review.reconciliation_preview(self._store(), statement_date=statement_date,
+                                                         beginning=begin, ending=ending)
+            if not preview.balanced:
+                self._show("\n".join(bank_review.review_text(preview)))
+                return
+            if not self.confirm_reconciliation(preview):
+                self._show("Reconciliation not saved: the changes were not confirmed. Nothing was saved.")
+                return
+            self.do_reconcile(statement_date, begin, ending, confirmed=preview)
         except BankReviewError as error:
             self._show(str(error))
 
-    def do_reconcile(self, statement_date, beginning, ending):
+    def confirm_reconciliation(self, preview):
+        """Show the changes, the adjusted beginning balance and the tie-out. True only on explicit confirmation."""
+        flag = "[DEMO] " if self.workspace is not None and self.workspace.demo else ""
+        box = QMessageBox(self)
+        box.setWindowTitle("Confirm reconciliation")
+        box.setIcon(QMessageBox.Warning if preview.balance.reconciled_changes else QMessageBox.Question)
+        box.setText(flag + "Confirm this reconciliation?")
+        box.setInformativeText("\n".join(bank_review.review_text(preview)))
+        box.setStandardButtons(QMessageBox.Save | QMessageBox.Cancel)
+        box.setDefaultButton(QMessageBox.Cancel)
+        return box.exec() == QMessageBox.Save
+
+    def do_reconcile(self, statement_date, beginning, ending, *, confirmed=None):
         """A real company writes GnuCash's reconcile flags natively. The demo company keeps the controlled
-        engine path, labelled [DEMO]."""
+        engine path, labelled [DEMO]. Nothing is saved without a confirmed preview of the same figures."""
         if self.workspace is None or self.workspace.demo:
-            self._attempt(bank_review.reconcile_account, self._store(), statement_date, beginning, ending,
+            self._attempt(lambda: bank_review.reconcile_account(self._store(), statement_date, beginning, ending,
+                                                                confirmed=confirmed),
                           done="[DEMO] Reconciliation recorded in the demo company file (controlled engine). "
                                "No GnuCash flags were written for demo data.")
             return
         try:
             result = bank_review.reconcile_native(self._store(), self.workspace.service,
                                                   statement_date=statement_date, beginning=beginning,
-                                                  ending=ending, actor=ACTOR)
+                                                  ending=ending, actor=ACTOR, confirmed=confirmed)
         except BankReviewError as error:
             self._show(str(error))
             self.refresh()

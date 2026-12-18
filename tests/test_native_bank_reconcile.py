@@ -58,15 +58,23 @@ class NativeBankReconcileTests(unittest.TestCase):
         transaction = next(t for t in native.details["transactions"] if t["id"] == entry["native_transaction_id"])
         return next(s["reconcile"] for s in transaction["splits"] if s["account_id"] == self.bank.account_id)
 
+    def _native(self, *, statement_date, beginning, ending, actor):
+        """Show the preview, then confirm it. The synthetic company has no audit history."""
+        preview = bank_review.reconciliation_preview(self.store, statement_date=statement_date, beginning=beginning,
+                                                     ending=ending, audit_entries=[])
+        return bank_review.reconcile_native(self.store, self.service, statement_date=statement_date,
+                                            beginning=beginning, ending=ending, actor=actor,
+                                            audit_entries=[], confirmed=preview)
+
     def test_cleared_native_lines_are_marked_and_a_retry_adds_nothing(self):
         self._post_line("nb-1", self.income.account_id)
-        result = bank_review.reconcile_native(self.store, self.service, statement_date="2026-03-31",
+        result = self._native(statement_date="2026-03-31",
                                               beginning="0.00", ending="-10.00", actor="synthetic-test")
         self.assertEqual(result["cleared"], 1)
         self.assertEqual(self._bank_split_flag("nb-1"), "y")
         before = self.store.read()
         with self.assertRaises(BankReviewError):
-            bank_review.reconcile_native(self.store, self.service, statement_date="2026-03-31",
+            self._native(statement_date="2026-03-31",
                                          beginning="-10.00", ending="-10.00", actor="synthetic-test")
         self.assertEqual(self.store.read().payload_hash, before.payload_hash)
 
@@ -74,7 +82,7 @@ class NativeBankReconcileTests(unittest.TestCase):
         self._post_line("nb-1", self.income.account_id)
         before = self.store.read()
         with self.assertRaises(BankReviewError) as ctx:
-            bank_review.reconcile_native(self.store, self.service, statement_date="2026-03-31",
+            self._native(statement_date="2026-03-31",
                                          beginning="0.00", ending="-9.00", actor="synthetic-test")
         self.assertIn("does not tie", str(ctx.exception).lower())
         self.assertEqual(self.store.read().payload_hash, before.payload_hash)
@@ -82,8 +90,8 @@ class NativeBankReconcileTests(unittest.TestCase):
 
     def test_a_later_statement_cannot_clear_the_same_line_twice(self):
         self._post_line("nb-1", self.income.account_id)
-        bank_review.reconcile_native(self.store, self.service, statement_date="2026-03-31",
+        self._native(statement_date="2026-03-31",
                                      beginning="0.00", ending="-10.00", actor="synthetic-test")
         with self.assertRaises(BankReviewError):
-            bank_review.reconcile_native(self.store, self.service, statement_date="2026-03-31",
+            self._native(statement_date="2026-03-31",
                                          beginning="-10.00", ending="15.00", actor="synthetic-test")

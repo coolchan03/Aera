@@ -201,14 +201,21 @@ class ReviewActionTests(unittest.TestCase):
     def company_id(self):
         return self.store.read().metadata["company_id"]
 
+    def _reconcile(self, statement_date, beginning, ending):
+        """Show the preview, then confirm it (no audit entries: the synthetic company has no edits)."""
+        preview = bank_review.reconciliation_preview(self.store, statement_date=statement_date, beginning=beginning,
+                                                     ending=ending, audit_entries=[])
+        return bank_review.reconcile_account(self.store, statement_date, beginning, ending, audit_entries=[],
+                                             confirmed=preview)
+
     def test_reconciliation_saves_only_when_it_ties(self):
         bank_review.categorise(self.store, "p1", INCOME, {INCOME})
         bank_review.post_line(self.store, self.service, "p1", actor="test")   # -10.00 on 2026-03-02
         with self.assertRaises(BankReviewError) as ctx:
-            bank_review.reconcile_account(self.store, "2026-03-31", "100.00", "95.00")
+            self._reconcile("2026-03-31", "100.00", "95.00")
         self.assertIn("does not tie", str(ctx.exception))
         self.assertNotIn("reconciliation", load_state(self.store))
-        bank_review.reconcile_account(self.store, "2026-03-31", "100.00", "90.00")
+        self._reconcile("2026-03-31", "100.00", "90.00")
         history = load_state(self.store)["reconciliation"]
         record = history.latest(BANK)
         self.assertEqual((record.statement_date, record.difference, record.cleared_ids), ("2026-03-31", D("0"), ("p1",)))
@@ -216,8 +223,8 @@ class ReviewActionTests(unittest.TestCase):
     def test_reconciliation_does_not_clear_the_same_line_twice(self):
         bank_review.categorise(self.store, "p1", INCOME, {INCOME})
         bank_review.post_line(self.store, self.service, "p1", actor="test")
-        bank_review.reconcile_account(self.store, "2026-03-31", "100.00", "90.00")
-        bank_review.reconcile_account(self.store, "2026-04-30", "90.00", "90.00")  # nothing new to clear, ties
+        self._reconcile("2026-03-31", "100.00", "90.00")
+        self._reconcile("2026-04-30", "90.00", "90.00")  # nothing new to clear, ties
         second = load_state(self.store)["reconciliation"].latest(BANK)
         self.assertEqual(second.cleared_ids, ())
 
