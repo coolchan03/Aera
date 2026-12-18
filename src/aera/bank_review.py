@@ -15,7 +15,8 @@ from uuid import NAMESPACE_URL, uuid5
 
 from aera.bank_lines import BankLineBook, BankLineError, empty_book
 from aera.company_records import load_state, update_group
-from aera.feeds import FeedError, sync_feed
+from aera.feeds import Consent, Credential, FeedError, sync_feed
+from aera.simplefin import SimpleFinAdapter
 from aera.imports import ImportRow
 from aera.import_posting import ImportPostingError, ReviewedRow, build_commands
 from aera.postings import post_and_record, read_postings
@@ -52,6 +53,31 @@ def sync_into_company(store, *, adapter, credential, consent, since, bank_accoun
     return {"fetched": len(result.new) + len(result.duplicates) + len(result.changed),
             "added": added, "duplicates": len(result.duplicates),
             "changed_needs_review": len(result.changed), "unmatched": book.unmatched_count()}
+
+
+SIMPLEFIN_ENV = "AERA_SIMPLEFIN_ACCESS_URL"
+
+
+def access_url_from_environment(environ):
+    """The SimpleFIN access URL named by the environment, or None. Never stored by Aera."""
+    value = (environ or {}).get(SIMPLEFIN_ENV, "")
+    return value.strip() or None
+
+
+def sync_simplefin(store, *, access_url, bank_account_id, since, granted_by, adapter=None):
+    """Live SimpleFIN sync. The access URL is used for this call only and is not saved. Failures are raised
+    as BankReviewError with the adapter's distinct message; nothing is saved on failure."""
+    if not access_url or not access_url.strip():
+        raise BankReviewError("No SimpleFIN access URL was given. Nothing was synced.")
+    if not granted_by or not isinstance(granted_by, str):
+        raise BankReviewError("The bank connection needs an owner name for consent. Nothing was synced.")
+    consent = Consent("simplefin", granted_by, "read-transactions")
+    credential = Credential("simplefin", access_url.strip())
+    try:
+        return sync_into_company(store, adapter=adapter or SimpleFinAdapter(), credential=credential,
+                                 consent=consent, since=since, bank_account_id=bank_account_id)
+    except FeedError as error:
+        raise BankReviewError(str(error)) from None
 
 
 def _book(store):

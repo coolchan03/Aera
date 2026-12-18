@@ -3,8 +3,11 @@
 Every write goes through aera.bank_review, which saves through the company file and posts through
 CompanyService.post. Refusals are shown in the notice line and nothing is written.
 """
+import os
+from datetime import date, timedelta
+
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import bank_review
@@ -37,9 +40,11 @@ class BankingPage(QWidget):
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.buttons = {}
+        self.sync_adapter = None  # None means the live SimpleFIN adapter; tests inject a local fixture adapter
         row = QHBoxLayout()
-        for label, handler in (("Categorise...", self._on_categorise), ("Match to entry...", self._on_match),
-                               ("Post line", self._on_post), ("Reconcile...", self._on_reconcile)):
+        for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Categorise...", self._on_categorise),
+                               ("Match to entry...", self._on_match), ("Post line", self._on_post),
+                               ("Reconcile...", self._on_reconcile)):
             button = QPushButton(label)
             button.clicked.connect(handler)
             self.buttons[label] = button
@@ -106,6 +111,52 @@ class BankingPage(QWidget):
         self.notice.setText(text)
 
     # --- actions (dialogs only choose values; the do_* methods do the work) ----
+    def _on_sync(self):
+        """Ask for the SimpleFIN access URL (or read the environment variable), then sync. The URL is held
+        only in this call and is never saved to the company file."""
+        try:
+            if self.workspace is None:
+                raise BankReviewError("No company is open. Nothing was synced.")
+            access_url = bank_review.access_url_from_environment(os.environ)
+            if access_url is None:
+                access_url, ok = QInputDialog.getText(self, "Sync SimpleFIN",
+                                                      "SimpleFIN access URL (used for this sync only, not saved):",
+                                                      QLineEdit.Password)
+                if not ok:
+                    return
+            bank_account_id = self._choose_bank_account()
+            since = (date.today() - timedelta(days=90)).isoformat()
+            self.do_sync(access_url, bank_account_id, since)
+        except BankReviewError as error:
+            self._show(str(error))
+
+    def _choose_bank_account(self):
+        book = self._book()
+        if book is not None and book.bank_account_id:
+            return book.bank_account_id
+        choices = [(a, n) for a, n, t in entry_service.accounts(self.workspace) if t in ("BANK", "CASH", "CREDIT", "ASSET")]
+        if not choices:
+            raise BankReviewError("No bank, cash or credit account exists to receive these lines. Nothing was synced.")
+        labels = [f"{name} ({acct_id})" for acct_id, name in choices]
+        picked, ok = QInputDialog.getItem(self, "Sync SimpleFIN", "Bank account for this feed:", labels, 0, False)
+        if not ok:
+            raise BankReviewError("No bank account chosen. Nothing was synced.")
+        return choices[labels.index(picked)][0]
+
+    def do_sync(self, access_url, bank_account_id, since):
+        try:
+            counts = bank_review.sync_simplefin(self._store(), access_url=access_url,
+                                                bank_account_id=bank_account_id, since=since,
+                                                granted_by=ACTOR, adapter=self.sync_adapter)
+        except BankReviewError as error:
+            self._show(str(error))
+            self.refresh()
+            return
+        self.refresh()
+        self._show(f"SimpleFIN sync complete. Fetched {counts['fetched']}, added {counts['added']}, "
+                   f"already known {counts['duplicates']}, changed (needs review) {counts['changed_needs_review']}, "
+                   f"unmatched now {counts['unmatched']}.")
+
     def _on_categorise(self):
         try:
             provider_id = self.selected_provider_id()
