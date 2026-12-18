@@ -463,3 +463,21 @@ def restore_backup_to(folder, destination):
     """Restore a verified backup to destination. Never overwrites: an existing file is refused."""
     from aera.backup import restore_backup
     return restore_backup(folder, destination, confirm_overwrite=False)
+
+
+# --- taxes (estimate only; aera.tax_estimate over the draft table in aera.tax_rules) ---
+
+def tax_estimate(year, wages_text):
+    """Employer payroll tax estimate for a year from comma-separated wages per employee. Raises
+    TaxEstimateError for bad input or a year with no draft table; nothing is saved."""
+    from decimal import Decimal, InvalidOperation
+    from aera.tax_estimate import TaxEstimateError, estimate_employer_payroll_taxes
+    wages = []
+    for part in wages_text.split(","):
+        if not part.strip():
+            continue
+        try:
+            wages.append(Decimal(part.strip()))
+        except InvalidOperation:
+            raise TaxEstimateError(f"wage {part.strip()!r} is not a number") from None
+    return estimate_employer_payroll_taxes(year, wages)

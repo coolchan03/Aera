@@ -22,6 +22,7 @@ from aera.ui import recovery, register, services
 from aera.ui.banking import BankingPage
 from aera.ui.backup_page import BackupPage
 from aera.ui.budgets_page import BudgetsPage
+from aera.ui.taxes_page import TaxesPage
 from aera.ui.services import EngineUnavailable
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
 from aera.ui.payroll_page import PayrollPage
@@ -42,6 +43,7 @@ NAV = (
     ("Payroll", "payroll", "pay-run creation, correction and reversal screens"),
     ("Company", "company", "company details"),
     ("Budgets", "budgets", "budget and forecast screens over the existing budgets module"),
+    ("Taxes", "taxes", "employer payroll tax estimate from the draft table; not for filing"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
 )
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
@@ -401,6 +403,9 @@ class MainWindow(QMainWindow):
             self.pages[key] = page
         elif key == "backup":
             page = BackupPage(self)
+            self.pages[key] = page
+        elif key == "taxes":
+            page = TaxesPage(self)
             self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)
