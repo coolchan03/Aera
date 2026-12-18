@@ -10,6 +10,8 @@ import re
 import sqlite3
 from uuid import UUID, uuid4
 
+from . import audit_log
+
 APPLICATION_ID = 0x41455241
 FORMAT_VERSION = 2
 MAX_PAYLOAD = 256 * 1024 * 1024
@@ -153,6 +155,9 @@ class CompanyStore:
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
+                row = self._records_row(connection)
+                # Stored audit entries may be extended but never changed or removed.
+                audit_log.check_append_only(None if row is None else row["body"], text)
                 connection.execute("CREATE TABLE IF NOT EXISTS records (singleton INTEGER PRIMARY KEY "
                                    "CHECK(singleton=1), body TEXT NOT NULL, body_hash TEXT NOT NULL)")
                 connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)", (text, digest))
@@ -318,6 +323,50 @@ class CompanyStore:
                                (action, actor, _now(), generation, before.payload_hash, digest,
                                 _json({"command_id": command_id, "account_id": account_id,
                                        "request_hash": request_hash})))
+            connection.execute("INSERT INTO receipts VALUES(?,?,?)",
+                               (command_id, request_hash, _json(result.__dict__)))
+            return result
+
+    def publish_audited_change(self, *, expected_generation, command_id, request_hash, native_payload,
+                               native_transaction_id, actor, audit):
+        """Publish one edit or delete of a posted transaction. The native payload, the idempotency receipt,
+        the legacy event row and the audit entry (records group "audit") commit in one transaction, so a failed
+        audit write leaves the prior company state in place. audit carries action, transaction_id, before,
+        after, reason and reconciled_touched; the store adds the UTC timestamp, actor and command ID."""
+        _revision(expected_generation)
+        command_id = _identity(command_id)
+        _identity(native_transaction_id)
+        _actor(actor)
+        if not isinstance(audit, dict) or audit.get("transaction_id") != native_transaction_id:
+            raise ValueError("Audit entry must name the changed transaction.")
+        if not isinstance(request_hash, str) or not re.fullmatch("[0-9a-f]{64}", request_hash):
+            raise ValueError("A canonical SHA-256 command hash is required.")
+        digest = _payload(native_payload)
+        with self._write() as connection:
+            existing = self._receipt(connection, command_id, request_hash)
+            if existing is not None:
+                return existing
+            before = self._snapshot(connection)
+            if before.generation != expected_generation:
+                raise RevisionConflict("Company changed; reload and validate again.")
+            generation = before.generation + 1
+            result = Receipt(command_id, generation, digest, native_transaction_id)
+            current = self._records_row(connection)
+            fields = {"actor": actor.strip(), "command_id": command_id, **audit}
+            text, entry = audit_log.append_entry(None if current is None else current["body"], fields,
+                                                 timestamp=_now())
+            digest_text = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            connection.execute("CREATE TABLE IF NOT EXISTS records (singleton INTEGER PRIMARY KEY "
+                               "CHECK(singleton=1), body TEXT NOT NULL, body_hash TEXT NOT NULL)")
+            connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)", (text, digest_text))
+            connection.execute("UPDATE company_state SET generation=?,native_payload=?,payload_hash=? "
+                               "WHERE singleton=1", (generation, native_payload, digest))
+            connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
+                               "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
+                               ("transaction." + audit["action"] + "d", actor.strip(), entry["timestamp"],
+                                generation, before.payload_hash, digest,
+                                _json({"command_id": command_id, "transaction_id": native_transaction_id,
+                                       "audit_sequence": entry["sequence"], "request_hash": request_hash})))
             connection.execute("INSERT INTO receipts VALUES(?,?,?)",
                                (command_id, request_hash, _json(result.__dict__)))
             return result
