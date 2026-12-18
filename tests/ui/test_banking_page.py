@@ -18,6 +18,7 @@ from aera.ui import services
 from aera.ui.banking import BankingPage
 from aera.ui.demo import DemoEngine
 from aera.ui.shell import MainWindow
+from tests.test_fresh_company_reconciliation import make_history_unverifiable
 
 APP = QApplication.instance() or QApplication([])
 BANK = DemoEngine.BANK
@@ -143,6 +144,7 @@ class BankingPageTests(unittest.TestCase):
 
     def test_reconcile_without_change_history_is_refused_and_nothing_is_saved(self):
         workspace, page = self._demo_with_feed([])
+        make_history_unverifiable(CompanyStore(workspace.path), workspace.path)
         page.do_reconcile("2026-03-31", "0.00", "0.00")
         self.assertIn("Change history is not available", page.notice.text())
         self.assertNotIn("reconciliation", load_state(CompanyStore(workspace.path)))

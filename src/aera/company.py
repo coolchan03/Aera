@@ -15,6 +15,7 @@ from .account_changes import account_identity, create_spec, update_changes
 from .company_records import load_state
 from .reconciliation import Item, reconcile as reconcile_statement
 from .chart_records import save_chart
+from .records_store import encode_records
 from .models import PostingCommand, SplitInput
 from .storage import CompanyStore, PeriodLocked, RevisionConflict
 from .templates import TEMPLATES
@@ -130,6 +131,8 @@ class CompanyService:
         metadata.update({"security": "plaintext-development",
                          "native_engine": native.details.get("runtime", {"name": "GnuCash"})})
         store = CompanyStore.create(path, metadata, native.native_payload)
+        # A new company starts with an empty audit group, so it can reconcile with no changes.
+        store.save_records(encode_records({"audit": []}))
         if native.details.get("accounts"):
             # Account types and cash accounts are saved from the native chart so reports can read them.
             save_chart(store, native.details["accounts"])

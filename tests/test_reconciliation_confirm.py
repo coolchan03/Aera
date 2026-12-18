@@ -17,6 +17,7 @@ from aera.records_store import decode_records, encode_records
 from aera.reconciliation import ReconciliationHistory
 from aera.storage import CompanyStore
 from aera.ui.demo import DemoEngine
+from tests.test_fresh_company_reconciliation import make_history_unverifiable
 from tests.test_reconciliation_changes import chain, entry
 
 BANK = DemoEngine.BANK
@@ -126,6 +127,7 @@ class ConfirmedReconciliationTests(unittest.TestCase):
         self.assertIn("previous reconciled ending", str(ctx.exception))
 
     def test_refused_when_history_is_missing_and_nothing_is_saved(self):
+        make_history_unverifiable(self.store, self.path)
         with self.assertRaises(BankReviewError) as ctx:
             self._preview_with_entries(None)
         self.assertIn("not available", str(ctx.exception))
@@ -196,6 +198,7 @@ class ReviewTextAndWatchTests(unittest.TestCase):
         watch = bank_review.reconciliation_watch(self.store, as_of="2026-04-30", audit_entries=entries)
         self.assertEqual(len(watch.reconciled_changes), 1)
         self.assertIsNone(watch.problem)
+        make_history_unverifiable(self.store, self.path)
         missing = bank_review.reconciliation_watch(self.store, as_of="2026-04-30", audit_entries=None)
         self.assertIn("not available", missing.problem)
         self.assertEqual(missing.changes, ())

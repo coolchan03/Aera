@@ -171,8 +171,22 @@ def post_line(store, service, provider_id, *, actor):
 
 
 def saved_audit_entries(store):
-    """Saved audit entries (the "audit" records group), or None when the company file has none."""
-    return load_state(store).get("audit")
+    """Saved audit entries (the "audit" records group). A new company saves an empty group. A file with no group
+    counts as "no changes" only when its event history shows no edit or delete of a posted transaction; otherwise,
+    or when that history cannot be read, None is returned and the caller refuses."""
+    entries = load_state(store).get("audit")
+    if entries is not None:
+        return entries
+    return [] if _no_edit_history(store) else None
+
+
+def _no_edit_history(store):
+    """True only when the company's event history readably shows no transaction edit or delete (fail closed)."""
+    try:
+        events = store.audit_events()
+    except Exception:
+        return False
+    return not any(str(event.get("action", "")).startswith("transaction.") for event in events)
 
 
 @dataclass(frozen=True)
