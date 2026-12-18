@@ -5,11 +5,12 @@ aera.ui.services and show its refusals verbatim; no balance arithmetic happens h
 """
 from datetime import date
 from decimal import Decimal
+import uuid
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
-                               QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
-                               QWidget)
+                               QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.party_book import LEDGER_NOTE, RecordError
 from aera.ui import services
@@ -109,6 +110,9 @@ class HistoryPage(QWidget):
         self.post_payment_button.clicked.connect(self.post_selected_payment)
         self.post_deposit_button = QPushButton("Post deposit to ledger")
         self.post_deposit_button.clicked.connect(self.post_selected_deposit)
+        self.correct_button = QPushButton("Correct to gross basis")
+        self.correct_button.clicked.connect(self.correct_selected_deposit)
+        self._correction_commands = {}  # deposit id -> command id, kept so a retry adds nothing new
         self.post_notice = QLabel()
         self.post_notice.setWordWrap(True)
         layout = QVBoxLayout(self)
@@ -122,6 +126,7 @@ class HistoryPage(QWidget):
         layout.addWidget(QLabel("Deposits"))
         layout.addWidget(self.deposits)
         layout.addWidget(self.post_deposit_button)
+        layout.addWidget(self.correct_button)
         self.refresh()
 
     def refresh(self):
@@ -172,6 +177,50 @@ class HistoryPage(QWidget):
             return
         self._show_post(f"Deposit {deposit['deposit_id']} posted to the ledger as transaction "
                         f"{link.native_transaction_id}.")
+        self.refresh()
+
+    def correct_selected_deposit(self):
+        """Reverse a needs-review (net-basis) deposit and record it on the gross basis, after a reason and a
+        confirmation that lists the reversal and the new deposit."""
+        row = self.deposits.currentRow()
+        if row < 0 or row >= len(self._deposit_rows):
+            self._show_post("Select a deposit in the table first.")
+            return
+        deposit = self._deposit_rows[row]
+        if not deposit.get("correctable"):
+            self._show_post(f"Deposit {deposit['deposit_id']} does not need a correction. Nothing was changed.")
+            return
+        reason, ok = QInputDialog.getText(self, "Correct to gross basis",
+                                          "Reason for the correction (required):")
+        if not ok or not reason.strip():
+            self._show_post("A reason is required. Nothing was changed.")
+            return
+        try:
+            plan = services.preview_deposit_correction(self.workspace, deposit["deposit_id"])
+        except RecordError as error:
+            self._show_post(f"Not corrected: {error}")
+            return
+        applied = "; ".join(f"{doc} {amount}" for doc, amount in plan["applied"]) or "none"
+        reversed_text = "; ".join(f"{doc} {amount}" for doc, amount in plan["reversed"]) or "none"
+        text = (f"Reverse deposit {plan['deposit_id']} (gross {plan['gross']}, fee {plan['fee']}, "
+                f"dated {plan['on']}).\n"
+                f"Reversed applications on invoices: {reversed_text}.\n\n"
+                "Record the same gross amount again as a new deposit (its id is assigned when confirmed): "
+                f"applied to {applied}; unapplied {plan['unapplied']}.\n\n"
+                "The old deposit stays in the file, marked as reversed and replaced.")
+        answer = QMessageBox.question(self, "Correct to gross basis", text)
+        if answer != QMessageBox.StandardButton.Yes:
+            self._show_post("Correction cancelled. Nothing was changed.")
+            return
+        command_id = self._correction_commands.setdefault(deposit["deposit_id"], str(uuid.uuid4()))
+        try:
+            saved = services.correct_deposit(self.workspace, deposit["deposit_id"], command_id, reason)
+        except RecordError as error:
+            self._show_post(f"Not corrected: {error}")
+            return
+        self._correction_commands.pop(deposit["deposit_id"], None)
+        self._show_post(f"Deposit {deposit['deposit_id']} reversed and replaced by "
+                        f"{saved['replaced_by_deposit_id']}. New deposit: {saved['new_deposit_ledger']}")
         self.refresh()
 
     def _show_post(self, text):
