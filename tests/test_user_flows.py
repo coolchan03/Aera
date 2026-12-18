@@ -130,9 +130,9 @@ class InvoiceFlowTests(_Base):
         before = invoice_state(self.path, "2026-03-31", (30, 60))
         after = invoice_state(self.path, "2026-03-31", (30, 60))
         self.assertEqual(before, after)
-        self.assertEqual(before["balances"]["INV-1"], "215.00")
+        self.assertEqual(before["balances"]["INV-1"], "200.00")  # 700 open, cleared by 500 gross
         self.assertEqual(before["balances"]["INV-2"], "200.00")
-        self.assertEqual(before["ar"]["cust-1"]["total"], "415.00")
+        self.assertEqual(before["ar"]["cust-1"]["total"], "400.00")
         self.assertEqual(before["fees"][0]["fee"], "15.00")
 
 

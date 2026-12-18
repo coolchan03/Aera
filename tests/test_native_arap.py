@@ -82,7 +82,7 @@ class NativeArApTests(unittest.TestCase):
             engine, service, path, customer, _ = self._company(folder)
             inv = party_book.create_document(CompanyStore(path), "AR", customer, "125.20", "2026-03-01")
             ap.post_document(service, path, inv, actor="synthetic-test")
-            # Gross 150.00, fee 3.00: net 147.00. Invoice takes 125.20, excess 21.80 held as a credit.
+            # Gross 150.00, fee 3.00 (an expense). Invoice clears by gross 125.20; excess 24.80 held as a credit.
             result = party_book.record_deposit(CompanyStore(path), customer, "150.00", "3.00", "2026-04-02")
             deposit_id = result["deposit_id"]
             link = ap.post_deposit(service, path, deposit_id, actor="synthetic-test")
@@ -97,6 +97,8 @@ class NativeArApTests(unittest.TestCase):
             self.assertEqual(by_type, {"BANK": 14700, "EXPENSE": 300, "RECEIVABLE": -15000})
             self.assertEqual(sum(by_type.values()), 0)
             rows = party_book.list_documents(CompanyStore(path), "AR")
+            self.assertEqual(rows[0]["balance"], "0.00")  # the invoice is cleared in the book by the gross
+            self.assertEqual(rows[0]["status"], "paid")
             self.assertEqual(rows[0]["ledger"], f"posted native {ap.read_links(CompanyStore(path))[inv].native_transaction_id}")
             # The deposit's application to the invoice must not post again as a payment.
             with self.assertRaises(ap.ArapPostingError):

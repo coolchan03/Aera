@@ -15,8 +15,8 @@ from decimal import Decimal, InvalidOperation
 from aera.ar_ap import BookError, ReceivablesBook
 from aera.company_records import load_state, update_group
 
-from aera.arap_posting import (DEPOSIT_PREFIX, PENDING as LEDGER_NOTE, ArapPostingError, deposit_facts,
-                               ledger_label, links_from_state, read_links)
+from aera.arap_posting import (DEPOSIT_PREFIX, PENDING as LEDGER_NOTE, ArapPostingError, DepositNeedsReview,
+                               deposit_facts, ledger_label, links_from_state, read_links)
 
 
 PARTY_KINDS = {"customer": "AR", "vendor": "AP"}
@@ -273,14 +273,16 @@ def party_history(store, party_id):
     for f in deposits:
         link = links.get(f"deposit:{f['deposit_id']}")
         reason = ""
+        review = False
         if link is None or not link.native_transaction_id:
             try:
                 deposit_facts(store, f["deposit_id"])
             except ArapPostingError as error:
                 reason = str(error).replace(" Nothing was posted.", "")
+                review = isinstance(error, DepositNeedsReview)
         label = ledger_label(link)
         if reason:
-            label = f"{LEDGER_NOTE}: {reason}"
+            label = f"{'needs review' if review else LEDGER_NOTE}: {reason}"
         deposit_rows.append({"deposit_id": f["deposit_id"], "fee": f["fee"], "posted_on": f["on"],
                              "ledger": label, "reason": reason,
                              "native_transaction_id": link.native_transaction_id if link else ""})
