@@ -227,6 +227,33 @@ def reconciliation_preview(store, *, statement_date, beginning, ending, audit_en
                                  difference=result.difference, balanced=result.balanced)
 
 
+@dataclass(frozen=True)
+class ChangeWatch:
+    """Changes to posted transactions since the last reconciliation, for the warning on the banking screen."""
+    changes: tuple
+    reconciled_changes: tuple  # the subset that touched reconciled splits
+    problem: object  # str when history is missing or unverifiable, else None
+    last_reconciled_on: object
+
+
+def reconciliation_watch(store, *, as_of, audit_entries=None):
+    """None when no feed or bank account exists. Otherwise the changes up to as_of, or the reason they are unknown."""
+    book = read_book(store)
+    if book is None or book.bank_account_id is None:
+        return None
+    latest = (load_state(store).get("reconciliation") or ReconciliationHistory()).latest(book.bank_account_id)
+    last = latest.statement_date if latest is not None else None
+    entries = saved_audit_entries(store) if audit_entries is None else audit_entries
+    if entries is None:
+        return ChangeWatch((), (), "Change history is not available in this company file, so changes to posted "
+                                   "transactions cannot be checked.", last)
+    try:
+        changes = reconciliation_changes(entries, last, as_of)
+    except ChangeError as error:
+        return ChangeWatch((), (), f"Change history cannot be verified: {error}", last)
+    return ChangeWatch(changes, tuple(c for c in changes if c.touched_reconciled), None, last)
+
+
 def review_text(preview):
     """Plain lines describing exactly what the user is asked to confirm. Every amount is an exact decimal string."""
     balance = preview.balance

@@ -118,6 +118,25 @@ class BankingPageTests(unittest.TestCase):
         page._on_post()
         self.assertIn("native GnuCash engine", page.notice.text())
 
+    def test_warning_is_visible_at_the_top_when_a_reconciled_transaction_changed(self):
+        workspace, page = self._demo_with_feed([])
+        entries = [{"sequence": 1, "timestamp_utc": "2026-04-02T12:00:00+00:00", "actor": "synthetic-user",
+                    "command_id": "cmd-1", "action": "delete", "transaction_id": "txn-1",
+                    "before": {"accounts": [BANK], "values": ["5.00"], "dates": [], "description": "Synthetic"},
+                    "after": None, "reason": "Synthetic removal", "touched_reconciled": True,
+                    "hash": "synthetic-hash-1", "prev_hash": ""}]
+        with patch.object(bank_review, "saved_audit_entries", return_value=entries):
+            page.refresh()
+        self.assertFalse(page.warning.isHidden())
+        self.assertIn("Warning: 1 change(s) to reconciled transactions", page.warning.text())
+        self.assertIs(page.layout().itemAt(0).widget(), page.warning)
+
+    def test_no_warning_when_no_reconciled_transaction_changed(self):
+        workspace, page = self._demo_with_feed([])
+        with patch.object(bank_review, "saved_audit_entries", return_value=[]):
+            page.refresh()
+        self.assertTrue(page.warning.isHidden())
+
     def test_reconcile_without_change_history_is_refused_and_nothing_is_saved(self):
         workspace, page = self._demo_with_feed([])
         page.do_reconcile("2026-03-31", "0.00", "0.00")

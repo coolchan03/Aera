@@ -185,3 +185,12 @@ class ReviewTextAndWatchTests(unittest.TestCase):
         self.assertIn("reason: Synthetic duplicate removed", text)
         self.assertIn("by synthetic-user", text)
         self.assertIn("Adjusted beginning balance: -12.50", text)
+
+    def test_watch_flags_reconciled_changes_and_reports_missing_history(self):
+        entries = chain(entry("2026-04-15", "delete", side("5.00", "-5.00"), None, touched=True))
+        watch = bank_review.reconciliation_watch(self.store, as_of="2026-04-30", audit_entries=entries)
+        self.assertEqual(len(watch.reconciled_changes), 1)
+        self.assertIsNone(watch.problem)
+        missing = bank_review.reconciliation_watch(self.store, as_of="2026-04-30", audit_entries=None)
+        self.assertIn("not available", missing.problem)
+        self.assertEqual(missing.changes, ())

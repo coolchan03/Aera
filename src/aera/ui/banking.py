@@ -29,6 +29,10 @@ class BankingPage(QWidget):
     def __init__(self, window):
         super().__init__()
         self.window = window
+        self.warning = QLabel()
+        self.warning.setWordWrap(True)
+        self.warning.setStyleSheet("font-weight: bold; color: #8a1c1c;")
+        self.warning.hide()
         self.header = QLabel()
         self.header.setWordWrap(True)
         self.table = QTableWidget(0, len(COLUMNS))
@@ -51,6 +55,7 @@ class BankingPage(QWidget):
             row.addWidget(button)
         row.addStretch(1)
         layout = QVBoxLayout(self)
+        layout.addWidget(self.warning)
         layout.addWidget(self.header)
         layout.addWidget(self.table)
         layout.addLayout(row)
@@ -71,13 +76,35 @@ class BankingPage(QWidget):
     def _names(self):
         return {acct_id: name for acct_id, name, _type in entry_service.accounts(self.workspace)}
 
+    def _update_warning(self, book):
+        """Top-of-screen warning: changes to posted transactions since the last reconciliation."""
+        watch = None
+        if book is not None and book.bank_account_id is not None:
+            watch = bank_review.reconciliation_watch(self._store(), as_of=date.today().isoformat())
+        if watch is None:
+            self.warning.hide()
+            return
+        flag = "[DEMO] " if self.workspace.demo else ""
+        if watch.problem:
+            text = f"{flag}Warning: {watch.problem} Reconciliation is refused until the history can be checked."
+        elif watch.reconciled_changes:
+            text = (f"{flag}Warning: {len(watch.reconciled_changes)} change(s) to reconciled transactions since the "
+                    f"last reconciliation. The next reconciliation will show them and the adjusted beginning balance.")
+        else:
+            self.warning.hide()
+            return
+        self.warning.setText(text)
+        self.warning.show()
+
     def refresh(self):
         self.table.setRowCount(0)
         ws = self.workspace
         if ws is None:
+            self.warning.hide()
             self.header.setText("No company is open.")
             return
         book = self._book()
+        self._update_warning(book)
         if book is None:
             self.header.setText("Bank feed: not available. No feed has been synced into this company file.")
             return
