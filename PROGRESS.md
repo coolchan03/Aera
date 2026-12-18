@@ -385,3 +385,13 @@ Known limits carried across all slices:
 - Still open for v1: customer deposit posting; SimpleFIN live sync in the UI; OFX, QIF and CSV import into the review screen; desktop backup and restore screen; chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; real company file migration; dependency license audit. The 2026 federal table records conflict (v1-scope vs PROGRESS M17) and need one reconciled source reading.
 - Blocked: Windows native verification, the installer and the release build (no Windows machine). License decision (owner). SS wage base 2026 SSA confirmation (SSA HTTP 403).
 - Not verified: anything on Windows. The native gate has been run on Linux only.
+
+## 2026-12-18 customer deposits native posting (branch deposits-native, worktree /home/user/Aera-dep, local only)
+
+- Built: a customer deposit posts to the GnuCash ledger as one balanced journal (Dr Bank gross less fee, Dr Fee expense when a fee is given, Cr Accounts Receivable for gross). Applied and unapplied amounts come from receivables.py through ReceivablesBook; no new allocation logic. The deposit record now keeps gross and unapplied (older saved deposits still load and show as pending).
+- Built: "Post deposit to ledger" on the party history page; each deposit shows "posted native <id>" or "pending native: <reason>". Service `ui.services.post_deposit` refuses demo companies.
+- Account choice: first non-placeholder RECEIVABLE, BANK and (only with a fee) EXPENSE account, the same automatic rule as arap_posting. A missing type is refused by name. No account is created.
+- Open decision: with a fee, the book applies only the net amount, so the book leaves the fee open on the invoice while the ledger clears the gross. Documented in docs/architecture/v1-missing.md.
+- Evidence, native (GnuCash 5.17, Linux): tests/test_native_arap.py::test_deposit_with_fee_and_excess_posts_natively_once (synthetic; retry adds nothing; balances 14700 / 300 / -15000 cents).
+- Evidence, controlled: tests/test_deposit_posting.py (18 tests: exact builder amounts, refusals, facts, service double, demo refusal).
+

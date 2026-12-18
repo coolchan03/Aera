@@ -363,6 +363,17 @@ def post_payment(workspace, doc_id, payment_id):
         raise RecordError(str(error)) from None
 
 
+def post_deposit(workspace, deposit_id):
+    """Post one customer deposit (bank, fee and receivable journal) to GnuCash. Refusals raise RecordError."""
+    from aera import arap_posting
+    from aera.party_book import RecordError
+    _post_refusal_guard(workspace)
+    try:
+        return arap_posting.post_deposit(workspace.service, workspace.path, deposit_id, actor=POST_ACTOR)
+    except arap_posting.ArapPostingError as error:
+        raise RecordError(str(error)) from None
+
+
 # --- budgets (saved in the company file's records; actuals come from saved postings) ---
 
 BUDGET_ACTOR = "aera-ui"

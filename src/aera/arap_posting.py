@@ -27,6 +27,7 @@ from aera.company_records import update_group
 from aera.storage import CompanyStore
 
 LINK_GROUP = "arap_links"
+DEPOSIT_PREFIX = "DEP-"  # deposit ids from party_book; their applications post with the deposit
 PENDING = "pending native"
 POSTED = "posted native"
 _NAMESPACE = uuid.UUID("3b8e2c4d-9f1a-4c6e-8d2b-7a5f0e9c1d24")
@@ -58,8 +59,21 @@ class Link:
 
 def choose_accounts(native_accounts):
     """role -> account_id from the native book. Raises ArapPostingError naming the first missing type."""
+    return choose_roles(native_accounts, ROLES)
+
+
+def deposit_roles(*, fee):
+    """Deposits need a bank and a receivable; an expense account only when a merchant fee is posted."""
+    roles = {"receivable": ROLES["receivable"], "bank": ROLES["bank"]}
+    if fee:
+        roles["expense"] = ROLES["expense"]
+    return roles
+
+
+def choose_roles(native_accounts, roles):
+    """role -> account_id for the given roles. Raises ArapPostingError naming the first missing type."""
     chosen = {}
-    for role, (account_type, label) in ROLES.items():
+    for role, (account_type, label) in roles.items():
         matches = sorted((a for a in native_accounts
                           if a.account_type == account_type and not a.placeholder),
                          key=lambda a: a.account_id)
@@ -69,6 +83,19 @@ def choose_accounts(native_accounts):
                 f"Add one under Accounts, then post again. Nothing was posted.")
         chosen[role] = matches[0].account_id
     return chosen
+
+
+def _cents(text, label, *, allow_zero):
+    try:
+        value = Decimal(str(text).strip())
+    except (InvalidOperation, ValueError):
+        raise ArapPostingError(f"{label} is not a valid decimal number. Nothing was posted.") from None
+    if not value.is_finite() or value < 0 or (value == 0 and not allow_zero):
+        raise ArapPostingError(f"{label} must be {'zero or ' if allow_zero else ''}a positive number. "
+                               "Nothing was posted.")
+    if value.as_tuple().exponent < -2:
+        raise ArapPostingError(f"{label} has more than two decimal places. Nothing was posted.")
+    return value.quantize(Decimal("0.01"))
 
 
 def _money(text):
@@ -123,6 +150,85 @@ def payment_command(doc, payment_id, amount, on, accounts, company_id):
     raise ArapPostingError("Unknown document kind. Nothing was posted.")
 
 
+def deposit_command(deposit, accounts, company_id):
+    """Customer deposit as one balanced journal.
+
+    deposit: dict with deposit_id, on, gross, fee, applied (sum over invoices) and unapplied (excess).
+    Dr Bank (gross less fee, what the bank receives) / Dr Fee expense (fee) / Cr Accounts Receivable
+    (gross: applied to invoices plus the unapplied excess held as a customer credit). The fee is part of
+    the receivable credit so the journal balances; the receivables book applies only the net amount, so
+    the book's invoice balance keeps the fee open. That mismatch is documented in docs/architecture.
+    """
+    gross = _cents(deposit["gross"], "Deposit", allow_zero=False)
+    fee = _cents(deposit["fee"], "Merchant fee", allow_zero=True)
+    applied = _cents(deposit["applied"], "Applied amount", allow_zero=True)
+    unapplied = _cents(deposit["unapplied"], "Unapplied amount", allow_zero=True)
+    if fee > gross:
+        raise ArapPostingError("Merchant fee cannot exceed the gross deposit. Nothing was posted.")
+    if applied + unapplied != gross - fee:
+        raise ArapPostingError("Applied and unapplied amounts do not add up to the deposit less fee. "
+                               "Nothing was posted.")
+    if fee > 0 and "expense" not in accounts:
+        raise ArapPostingError("The chart has no non-placeholder EXPENSE account for the merchant fee. "
+                               "Add one under Accounts, then post again. Nothing was posted.")
+    splits = []
+    net = gross - fee
+    if net > 0:
+        splits.append(SplitInput(accounts["bank"], f"{net:.2f}"))
+    if fee > 0:
+        splits.append(SplitInput(accounts["expense"], f"{fee:.2f}"))
+    splits.append(SplitInput(accounts["receivable"], f"-{gross:.2f}"))
+    return PostingCommand(command_id_for(company_id, "deposit:" + deposit["deposit_id"]), company_id,
+                          deposit["on"], "USD", f"Deposit {deposit['deposit_id']}", tuple(splits),
+                          kind="document")
+
+
+def deposit_facts(store, deposit_id):
+    """The saved deposit's amounts, and the invoices it was applied to. Refuses what cannot be posted."""
+    from aera.company_records import load_state
+    from aera.ar_ap import ReceivablesBook
+    data = (load_state(store).get("receivables") or ReceivablesBook()).to_dict()
+    fee_row = next((f for f in data["fees"] if f["deposit_id"] == deposit_id), None)
+    if fee_row is None:
+        raise ArapPostingError(f"No deposit {deposit_id!r} in this company. Nothing was posted.")
+    if "gross" not in fee_row:
+        raise ArapPostingError(
+            f"Deposit {deposit_id} was recorded before gross amounts were saved, so it cannot be posted. "
+            "Nothing was posted.")
+    if not fee_row.get("on"):
+        raise ArapPostingError(f"Deposit {deposit_id} has no date. Nothing was posted.")
+    applied = Decimal("0")
+    documents = []
+    for doc in data["documents"]:
+        for payment_id, amount, _on in doc["payments"]:
+            if payment_id == deposit_id:
+                if doc["kind"] != "AR":
+                    raise ArapPostingError(f"Deposit {deposit_id} is applied to a bill. Nothing was posted.")
+                applied += Decimal(amount)
+                documents.append(doc["id"])
+    links = read_links(store)
+    for doc_id in documents:
+        link = links.get(doc_id)
+        if link is None or not link.native_transaction_id:
+            raise ArapPostingError(
+                f"Post invoice {doc_id} to the ledger before posting deposit {deposit_id}. Nothing was posted.")
+    return {"deposit_id": deposit_id, "on": fee_row["on"], "gross": str(fee_row["gross"]),
+            "fee": str(fee_row["fee"]), "applied": str(applied), "unapplied": str(fee_row["unapplied"]),
+            "documents": documents}
+
+
+def post_deposit(service, path, deposit_id, *, actor):
+    """Post one customer deposit natively. Returns its Link. A saved link is returned without a native call."""
+    store = CompanyStore(path)
+    facts = deposit_facts(store, deposit_id)
+    fee_positive = Decimal(facts["fee"]) > 0
+    label = f"deposit {deposit_id}"
+    return _post(service, path, key="deposit:" + deposit_id, kind="deposit", doc_id="",
+                 payment_id=deposit_id, label=label, actor=actor,
+                 roles=deposit_roles(fee=fee_positive),
+                 make_command=lambda accounts, company: deposit_command(facts, accounts, company))
+
+
 def links_from_state(state):
     """key -> Link for every saved native posting of a document or payment."""
     return {row["key"]: Link(**row) for row in state.get(LINK_GROUP, [])}
@@ -157,7 +263,7 @@ def _document(store, doc_id):
     raise ArapPostingError(f"No invoice or bill {doc_id!r} in this company. Nothing was posted.")
 
 
-def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, actor):
+def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, actor, roles=None):
     """One native publish for one record. A saved link is returned without a native call."""
     if service is None:
         raise ArapPostingError(
@@ -168,7 +274,7 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
         return existing
     try:
         snapshot, native = service.inspect(path)
-        accounts = choose_accounts(native.book.accounts)
+        accounts = choose_roles(native.book.accounts, ROLES if roles is None else roles)
         command = make_command(accounts, snapshot.metadata["company_id"])
         receipt = service.post(path, command, expected_generation=snapshot.generation,
                                actor=actor, approved=True)
@@ -195,6 +301,9 @@ def post_document(service, path, doc_id, *, actor):
 
 def post_payment(service, path, doc_id, payment_id, *, actor):
     """Post one payment against a document that is itself posted natively. Returns its Link."""
+    if payment_id.startswith(DEPOSIT_PREFIX):
+        raise ArapPostingError(
+            f"{payment_id} is a customer deposit. Post the deposit to the ledger instead. Nothing was posted.")
     store = CompanyStore(path)
     doc = _document(store, doc_id)
     if doc["kind"] not in ("AR", "AP"):

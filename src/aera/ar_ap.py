@@ -82,7 +82,8 @@ class ReceivablesBook:
                         lambda inv, a=allocation: apply_payment(inv, f"{deposit_id}", a.amount))
             if on:
                 self._pay_dates[(allocation.item_id, deposit_id)] = on
-        self._fees.append({"deposit_id": deposit_id, "party": party, "fee": result.fee, "on": on})
+        self._fees.append({"deposit_id": deposit_id, "party": party, "fee": result.fee, "on": on,
+                           "gross": gross, "unapplied": result.unapplied})
         return {"fee": result.fee, "allocations": [(a.item_id, a.amount) for a in result.allocations],
                 "unapplied": result.unapplied}
 
@@ -110,7 +111,9 @@ class ReceivablesBook:
                 "refunds": [[r.refund_id, r.payment_id, str(r.amount)] for r in inv.refunds]})
         return {"documents": docs,
                 "fees": [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": str(f["fee"]),
-                          "on": f.get("on", "")}
+                          "on": f.get("on", ""),
+                          **({"gross": str(f["gross"]), "unapplied": str(f["unapplied"])}
+                             if "gross" in f else {})}
                          for f in self._fees]}
 
     @classmethod
@@ -126,6 +129,8 @@ class ReceivablesBook:
                 if len(p) > 2 and p[2]:
                     book._pay_dates[(item["id"], p[0])] = p[2]
         book._fees = [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": Decimal(f["fee"]),
-                       "on": f.get("on", "")}
+                       "on": f.get("on", ""),
+                       **({"gross": Decimal(f["gross"]), "unapplied": Decimal(f["unapplied"])}
+                          if "gross" in f else {})}
                       for f in data["fees"]]
         return book

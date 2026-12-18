@@ -15,7 +15,8 @@ from decimal import Decimal, InvalidOperation
 from aera.ar_ap import BookError, ReceivablesBook
 from aera.company_records import load_state, update_group
 
-from aera.arap_posting import PENDING as LEDGER_NOTE, ledger_label, links_from_state, read_links  # noqa: E402
+from aera.arap_posting import (DEPOSIT_PREFIX, PENDING as LEDGER_NOTE, ArapPostingError, deposit_facts,
+                               ledger_label, links_from_state, read_links)
 
 
 PARTY_KINDS = {"customer": "AR", "vendor": "AP"}
@@ -261,11 +262,28 @@ def party_history(store, party_id):
     payments = []
     for doc in documents:
         for payment_id, amount, on in doc["payments"]:
+            if payment_id.startswith(DEPOSIT_PREFIX):
+                continue  # deposit applications are shown and posted as deposits
             link = links.get(f"{doc['id']}/{payment_id}")
             payments.append({"doc_id": doc["id"], "payment_id": payment_id, "posted_on": on,
                              "amount": amount, "ledger": ledger_label(link),
                              "native_transaction_id": link.native_transaction_id if link else ""})
     deposits = [f for f in data["fees"] if f["party"] == party_id]
+    deposit_rows = []
+    for f in deposits:
+        link = links.get(f"deposit:{f['deposit_id']}")
+        reason = ""
+        if link is None or not link.native_transaction_id:
+            try:
+                deposit_facts(store, f["deposit_id"])
+            except ArapPostingError as error:
+                reason = str(error).replace(" Nothing was posted.", "")
+        label = ledger_label(link)
+        if reason:
+            label = f"{LEDGER_NOTE}: {reason}"
+        deposit_rows.append({"deposit_id": f["deposit_id"], "fee": f["fee"], "posted_on": f["on"],
+                             "ledger": label, "reason": reason,
+                             "native_transaction_id": link.native_transaction_id if link else ""})
     open_items = book.summary(kind, _OPEN_UNTIL).get(party_id)
     return {
         "party": party,
@@ -276,7 +294,6 @@ def party_history(store, party_id):
              "ledger": ledger_label(links.get(d["id"]))}
             for d in documents],
         "payments": sorted(payments, key=lambda p: (p["posted_on"], p["payment_id"])),
-        "deposits": [{"deposit_id": f["deposit_id"], "fee": f["fee"], "posted_on": f["on"],
-                      "ledger": LEDGER_NOTE} for f in deposits],
+        "deposits": deposit_rows,
         "ledger": LEDGER_NOTE,
     }
