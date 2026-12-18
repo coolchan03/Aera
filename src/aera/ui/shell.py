@@ -22,6 +22,7 @@ from aera.ui import recovery, register, services
 from aera.ui.banking import BankingPage
 from aera.ui.backup_page import BackupPage
 from aera.ui.assets_page import AssetsLoansPage
+from aera.ui.attachments_page import AttachmentsPage
 from aera.ui.budgets_page import BudgetsPage
 from aera.ui.taxes_page import TaxesPage
 from aera.ui.services import EngineUnavailable
@@ -45,6 +46,7 @@ NAV = (
     ("Company", "company", "company details"),
     ("Budgets", "budgets", "budget and forecast screens over the existing budgets module"),
     ("Taxes", "taxes", "employer payroll tax estimate from the draft table; not for filing"),
+    ("Attachments", "attachments", "source documents per transaction: needs attachment storage in the company file"),
     ("Assets and loans", "assets", "fixed-asset and loan register: needs record groups in the company file"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
 )
@@ -412,6 +414,9 @@ class MainWindow(QMainWindow):
         elif key == "assets":
             page = AssetsLoansPage(self)
             self.pages[key] = page
+        elif key == "attachments":
+            page = AttachmentsPage(self)
+            self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)
             page = NotBuiltPage(label, missing)
@@ -421,7 +426,7 @@ class MainWindow(QMainWindow):
 
     def refresh_receivables(self):
         """Refresh the customer, vendor and invoice screens after any change or company switch."""
-        for key in ("parties", "documents", "budgets", "backup"):
+        for key in ("parties", "documents", "budgets", "backup", "attachments"):
             if key in self.pages:
                 self.pages[key].refresh()
 

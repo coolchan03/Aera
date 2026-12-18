@@ -481,3 +481,11 @@ def tax_estimate(year, wages_text):
         except InvalidOperation:
             raise TaxEstimateError(f"wage {part.strip()!r} is not a number") from None
     return estimate_employer_payroll_taxes(year, wages)
+
+
+def read_postings_for(workspace):
+    """Saved postings of the open company, oldest first. Empty when no company is open."""
+    from aera.postings import read_postings
+    if workspace is None:
+        return []
+    return read_postings(CompanyStore(workspace.path))
