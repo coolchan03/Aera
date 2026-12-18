@@ -21,6 +21,7 @@ from aera.imports import ImportRow
 from aera.import_posting import ImportPostingError, ReviewedRow, build_commands
 from aera.postings import post_and_record, read_postings
 from aera.reconciliation import Item, ReconciliationHistory, reconcile
+from aera.reconciliation_changes import ChangeError, beginning_balance, change_record, reconciliation_changes
 from aera.records_store import encode_records
 from aera.storage import CompanyStore
 
@@ -163,7 +164,109 @@ def post_line(store, service, provider_id, *, actor):
     return receipt
 
 
-def reconcile_native(store, service, *, statement_date, beginning, ending, actor):
+def saved_audit_entries(store):
+    """Saved audit entries (the "audit" records group), or None when the company file has none."""
+    return load_state(store).get("audit")
+
+
+@dataclass(frozen=True)
+class ReconciliationPreview:
+    """What the user must see and confirm before a reconciliation is saved. Nothing here is written."""
+    account_id: str
+    statement_date: str
+    last_reconciled_on: object  # str or None
+    beginning: Decimal  # statement beginning balance as entered
+    ending: Decimal
+    balance: object  # reconciliation_changes.BeginningBalance
+    cleared_ids: tuple
+    difference: Decimal
+    balanced: bool
+
+    def fingerprint(self):
+        """Identifies exactly what was shown. A confirmation is valid only for an identical fingerprint."""
+        return (self.account_id, self.statement_date, str(self.beginning), str(self.ending),
+                str(self.balance.adjusted), tuple(c.sequence for c in self.balance.changes), self.cleared_ids)
+
+
+def reconciliation_preview(store, *, statement_date, beginning, ending, audit_entries=None):
+    """Changes since the last reconciliation, the adjusted beginning balance and the tie-out. Refuses when the
+    history is missing or unverifiable, or when the beginning does not continue the previous reconciliation."""
+    book = _book(store)
+    if book.bank_account_id is None:
+        raise BankReviewError("No bank account is chosen for this feed. Nothing was saved.")
+    try:
+        date.fromisoformat(statement_date)
+        begin, end = Decimal(beginning), Decimal(ending)
+    except (ValueError, InvalidOperation):
+        raise BankReviewError("Statement date must be YYYY-MM-DD and balances must be decimals.") from None
+    account = book.bank_account_id
+    history = load_state(store).get("reconciliation") or ReconciliationHistory()
+    latest = history.latest(account)
+    if latest is not None and begin != latest.ending_balance:
+        raise BankReviewError(f"Statement beginning {begin} does not equal the previous reconciled ending "
+                              f"{latest.ending_balance}. Nothing was saved.")
+    previous_ending = latest.ending_balance if latest is not None else begin
+    last_date = latest.statement_date if latest is not None else None
+    entries = saved_audit_entries(store) if audit_entries is None else audit_entries
+    if entries is None:
+        raise BankReviewError("Change history is not available in this company file, so changes since the last "
+                              "reconciliation cannot be shown. Nothing was saved.")
+    try:
+        changes = reconciliation_changes(entries, last_date, statement_date)
+    except ChangeError as error:
+        raise BankReviewError(f"Change history cannot be verified: {error}. Nothing was saved.") from None
+    balance = beginning_balance(previous_ending, changes, account)
+    cleared_before = {cid for record in history.records(account) for cid in record.cleared_ids}
+    cleared = [line for line in book.lines
+               if line.status in ("posted", "matched") and line.date <= statement_date
+               and line.provider_id not in cleared_before]
+    result = reconcile(balance.adjusted, end, [Item(line.provider_id, line.amount) for line in cleared])
+    return ReconciliationPreview(account_id=account, statement_date=statement_date, last_reconciled_on=last_date,
+                                 beginning=begin, ending=end, balance=balance,
+                                 cleared_ids=tuple(line.provider_id for line in cleared),
+                                 difference=result.difference, balanced=result.balanced)
+
+
+def review_text(preview):
+    """Plain lines describing exactly what the user is asked to confirm. Every amount is an exact decimal string."""
+    balance = preview.balance
+    lines = [f"Statement date {preview.statement_date}. Previous reconciled ending: {balance.previous_ending}."]
+    if balance.no_changes:
+        lines.append("No changes since the last reconciliation.")
+    else:
+        lines.append("Changes since the last reconciliation:")
+        for change in balance.changes:
+            scope = "reconciled split" if change.touched_reconciled else "not reconciled"
+            lines.append(f"  #{change.sequence} {change.action} {change.transaction_id} ({scope}); "
+                         f"effect on bank {change.effect_on(preview.account_id)}; reason: {change.reason}; "
+                         f"by {change.actor}")
+    lines.append(f"Changes to reconciled splits: {balance.adjustment}.")
+    lines.append(f"Adjusted beginning balance: {balance.adjusted}.")
+    lines.append(f"Statement ending balance: {preview.ending}. Cleared items: {len(preview.cleared_ids)}. "
+                 f"Difference: {preview.difference}.")
+    if not preview.balanced:
+        lines.append("The statement does not tie, so nothing can be saved.")
+    return lines
+
+
+def _confirmed_or_refuse(preview, confirmed):
+    if confirmed is None:
+        raise BankReviewError("Review the changes and confirm the adjusted beginning balance before saving. "
+                              "Nothing was saved.")
+    if confirmed.fingerprint() != preview.fingerprint():
+        raise BankReviewError("The changes or balances changed since they were shown. Review them again. "
+                              "Nothing was saved.")
+    if not preview.balanced:
+        raise BankReviewError(f"Difference {preview.difference}: the statement does not tie to the adjusted "
+                              f"beginning balance {preview.balance.adjusted}. Nothing was saved.")
+
+
+def _record_changes(preview):
+    return tuple(change_record(c, preview.account_id) for c in preview.balance.changes)
+
+
+def reconcile_native(store, service, *, statement_date, beginning, ending, actor, audit_entries=None,
+                     confirmed=None):
     """Native reconciliation: the cleared lines' splits get GnuCash's reconcile flag and reconciled date.
     Cleared lines are posted or matched lines dated on or before the statement date and not cleared before.
     Refused (nothing written) unless the statement ties exactly. A retry of the same request is idempotent."""
@@ -186,6 +289,9 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
                and line.provider_id not in cleared_before]
     if not cleared:
         raise BankReviewError("No cleared lines are waiting for this statement. Nothing was saved.")
+    preview = reconciliation_preview(store, statement_date=statement_date, beginning=beginning, ending=ending,
+                                     audit_entries=audit_entries)
+    _confirmed_or_refuse(preview, confirmed)
     entries = {p["command_id"]: p for p in read_postings(store)}
     snapshot, native = service.inspect(store.path)
     transactions = {t["id"]: t for t in native.details["transactions"]}
@@ -215,31 +321,22 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
     except (ValueError, PermissionError) as error:
         raise BankReviewError(f"Native reconcile refused: {error}") from None
     update_group(store, "reconciliation", ReconciliationHistory,
-                 lambda h: (h, h.record(book.bank_account_id, statement_date, end, Decimal(0), ids)))
+                 lambda h: (h, h.record(book.bank_account_id, statement_date, end, Decimal(0), ids,
+                                        adjusted_beginning=preview.balance.adjusted,
+                                        changes=_record_changes(preview))))
     return {"cleared": len(ids), "statement_date": statement_date, "difference": Decimal(0),
             "generation": receipt.generation}
 
 
-def reconcile_account(store, statement_date, beginning, ending):
-    """Controlled-engine reconciliation: cleared lines are posted or matched lines dated on or before the
-    statement date and not already cleared by an earlier record. Saved only when the difference is zero."""
-    book = _book(store)
-    if book.bank_account_id is None:
-        raise BankReviewError("No bank account is chosen for this feed. Nothing was saved.")
-    try:
-        date.fromisoformat(statement_date)
-        begin, end = Decimal(beginning), Decimal(ending)
-    except (ValueError, InvalidOperation):
-        raise BankReviewError("Statement date must be YYYY-MM-DD and balances must be decimals.") from None
-    history = load_state(store).get("reconciliation") or ReconciliationHistory()
-    cleared_before = {cid for record in history.records(book.bank_account_id) for cid in record.cleared_ids}
-    cleared = [line for line in book.lines
-               if line.status in ("posted", "matched") and line.date <= statement_date
-               and line.provider_id not in cleared_before]
-    result = reconcile(begin, end, [Item(line.provider_id, line.amount) for line in cleared])
-    if not result.balanced:
-        raise BankReviewError(f"Difference {result.difference}: the statement does not tie. "
-                              "Nothing was saved.")
-    ids = tuple(line.provider_id for line in cleared)
+def reconcile_account(store, statement_date, beginning, ending, *, audit_entries=None, confirmed=None):
+    """Controlled-engine reconciliation. The caller passes the preview it showed the user as confirmed. Saved only
+    when the confirmation matches the current preview and the statement ties to the adjusted beginning balance.
+    The confirmed changes and adjusted beginning are stored in the reconciliation record."""
+    preview = reconciliation_preview(store, statement_date=statement_date, beginning=beginning, ending=ending,
+                                     audit_entries=audit_entries)
+    _confirmed_or_refuse(preview, confirmed)
     return update_group(store, "reconciliation", ReconciliationHistory,
-                        lambda h: (h, h.record(book.bank_account_id, statement_date, end, result.difference, ids)))
+                        lambda h: (h, h.record(preview.account_id, statement_date, preview.ending,
+                                               preview.difference, preview.cleared_ids,
+                                               adjusted_beginning=preview.balance.adjusted,
+                                               changes=_record_changes(preview))))

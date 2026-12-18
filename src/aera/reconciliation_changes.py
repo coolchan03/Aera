@@ -218,3 +218,12 @@ def beginning_balance(previous_ending, changes, account_id):
         reconciled_changes=reconciled,
         no_changes=len(changes) == 0,
     )
+
+
+def change_record(change, account_id):
+    """JSON-ready form of one confirmed change, for the reconciliation record. Amounts are exact strings."""
+    return {"sequence": change.sequence, "timestamp_utc": change.timestamp_utc, "actor": change.actor,
+            "command_id": change.command_id, "action": change.action,
+            "transaction_id": change.transaction_id, "reason": change.reason,
+            "touched_reconciled": change.touched_reconciled,
+            "effect": str(change.effect_on(account_id))}

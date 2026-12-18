@@ -5,11 +5,13 @@ import tempfile
 import unittest
 from decimal import Decimal as D
 from pathlib import Path
+from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication, QLabel, QTableWidget
 
 from aera import bank_review
 from aera.company import CompanyService
+from aera.company_records import load_state
 from aera.feeds import Consent, Credential, FeedTransaction
 from aera.storage import CompanyStore
 from aera.ui import services
@@ -116,9 +118,19 @@ class BankingPageTests(unittest.TestCase):
         page._on_post()
         self.assertIn("native GnuCash engine", page.notice.text())
 
-    def test_reconcile_notice_says_controlled_engine(self):
+    def test_reconcile_without_change_history_is_refused_and_nothing_is_saved(self):
         workspace, page = self._demo_with_feed([])
         page.do_reconcile("2026-03-31", "0.00", "0.00")
+        self.assertIn("Change history is not available", page.notice.text())
+        self.assertNotIn("reconciliation", load_state(CompanyStore(workspace.path)))
+
+    def test_reconcile_notice_says_controlled_engine(self):
+        workspace, page = self._demo_with_feed([])
+        with patch.object(bank_review, "saved_audit_entries", return_value=[]):
+            page.do_reconcile("2026-03-31", "0.00", "0.00",
+                              confirmed=bank_review.reconciliation_preview(
+                                  CompanyStore(workspace.path), statement_date="2026-03-31", beginning="0.00",
+                                  ending="0.00", audit_entries=[]))
         self.assertIn("[DEMO]", page.notice.text())
         self.assertIn("controlled engine", page.notice.text())
         self.assertIn("No GnuCash flags were written", page.notice.text())

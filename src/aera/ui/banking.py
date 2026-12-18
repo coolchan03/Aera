@@ -7,8 +7,8 @@ import os
 from datetime import date, timedelta
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QPushButton,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import bank_review
 from aera.bank_review import BankReviewError
@@ -248,22 +248,44 @@ class BankingPage(QWidget):
             statement_date, ok = QInputDialog.getText(self, "Reconcile", "Statement date (YYYY-MM-DD):")
             if not ok:
                 return
-            self.do_reconcile(statement_date.strip(), begin.strip(), ending.strip())
+            statement_date, begin, ending = statement_date.strip(), begin.strip(), ending.strip()
+            preview = bank_review.reconciliation_preview(self._store(), statement_date=statement_date,
+                                                         beginning=begin, ending=ending)
+            if not preview.balanced:
+                self._show("\n".join(bank_review.review_text(preview)))
+                return
+            if not self.confirm_reconciliation(preview):
+                self._show("Reconciliation not saved: the changes were not confirmed. Nothing was saved.")
+                return
+            self.do_reconcile(statement_date, begin, ending, confirmed=preview)
         except BankReviewError as error:
             self._show(str(error))
 
-    def do_reconcile(self, statement_date, beginning, ending):
+    def confirm_reconciliation(self, preview):
+        """Show the changes, the adjusted beginning balance and the tie-out. True only on explicit confirmation."""
+        flag = "[DEMO] " if self.workspace is not None and self.workspace.demo else ""
+        box = QMessageBox(self)
+        box.setWindowTitle("Confirm reconciliation")
+        box.setIcon(QMessageBox.Warning if preview.balance.reconciled_changes else QMessageBox.Question)
+        box.setText(flag + "Confirm this reconciliation?")
+        box.setInformativeText("\n".join(bank_review.review_text(preview)))
+        box.setStandardButtons(QMessageBox.Save | QMessageBox.Cancel)
+        box.setDefaultButton(QMessageBox.Cancel)
+        return box.exec() == QMessageBox.Save
+
+    def do_reconcile(self, statement_date, beginning, ending, *, confirmed=None):
         """A real company writes GnuCash's reconcile flags natively. The demo company keeps the controlled
-        engine path, labelled [DEMO]."""
+        engine path, labelled [DEMO]. Nothing is saved without a confirmed preview of the same figures."""
         if self.workspace is None or self.workspace.demo:
-            self._attempt(bank_review.reconcile_account, self._store(), statement_date, beginning, ending,
+            self._attempt(lambda: bank_review.reconcile_account(self._store(), statement_date, beginning, ending,
+                                                                confirmed=confirmed),
                           done="[DEMO] Reconciliation recorded in the demo company file (controlled engine). "
                                "No GnuCash flags were written for demo data.")
             return
         try:
             result = bank_review.reconcile_native(self._store(), self.workspace.service,
                                                   statement_date=statement_date, beginning=beginning,
-                                                  ending=ending, actor=ACTOR)
+                                                  ending=ending, actor=ACTOR, confirmed=confirmed)
         except BankReviewError as error:
             self._show(str(error))
             self.refresh()

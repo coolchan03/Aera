@@ -1,6 +1,7 @@
 """Bank reconciliation checks. Pure exact-decimal logic; never forces a balance."""
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Optional
 
 
 class ReconciliationError(ValueError):
@@ -95,6 +96,8 @@ class ReconciliationRecord:
     ending_balance: Decimal
     difference: Decimal
     cleared_ids: tuple
+    adjusted_beginning: Optional[Decimal] = None  # None for records made before change review existed
+    changes: tuple = ()  # confirmed changes to posted transactions since the previous reconciliation
 
 
 class ReconciliationHistory:
@@ -103,11 +106,13 @@ class ReconciliationHistory:
     def __init__(self):
         self._records = []
 
-    def record(self, account_id, statement_date, ending_balance, difference, cleared_ids):
+    def record(self, account_id, statement_date, ending_balance, difference, cleared_ids, *,
+               adjusted_beginning=None, changes=()):
         ending = _dec(ending_balance, "ending_balance")
         diff = _dec(difference, "difference")
+        adjusted = None if adjusted_beginning is None else _dec(adjusted_beginning, "adjusted_beginning")
         rec = ReconciliationRecord(len(self._records) + 1, account_id, statement_date,
-                                   ending, diff, tuple(cleared_ids))
+                                   ending, diff, tuple(cleared_ids), adjusted, tuple(dict(c) for c in changes))
         self._records.append(rec)
         return rec
 
@@ -119,11 +124,7 @@ class ReconciliationHistory:
         return matching[-1] if matching else None
 
     def to_dict(self):
-        return {"records": [
-            {"sequence": r.sequence, "account_id": r.account_id,
-             "statement_date": r.statement_date, "ending_balance": str(r.ending_balance),
-             "difference": str(r.difference), "cleared_ids": list(r.cleared_ids)}
-            for r in self._records]}
+        return {"records": [_record_to_dict(r) for r in self._records]}
 
     @classmethod
     def from_dict(cls, data):
@@ -134,7 +135,10 @@ class ReconciliationHistory:
                 statement_date=item["statement_date"],
                 ending_balance=_dec(item["ending_balance"], "ending_balance"),
                 difference=_dec(item["difference"], "difference"),
-                cleared_ids=tuple(item["cleared_ids"])))
+                cleared_ids=tuple(item["cleared_ids"]),
+                adjusted_beginning=(None if item.get("adjusted_beginning") is None
+                                    else _dec(item["adjusted_beginning"], "adjusted_beginning")),
+                changes=tuple(dict(c) for c in item.get("changes", []))))
         return history
 
     def to_json(self):
@@ -145,6 +149,16 @@ class ReconciliationHistory:
     def from_json(cls, text):
         import json
         return cls.from_dict(json.loads(text))
+
+
+def _record_to_dict(r):
+    out = {"sequence": r.sequence, "account_id": r.account_id,
+           "statement_date": r.statement_date, "ending_balance": str(r.ending_balance),
+           "difference": str(r.difference), "cleared_ids": list(r.cleared_ids)}
+    if r.adjusted_beginning is not None:
+        out["adjusted_beginning"] = str(r.adjusted_beginning)
+        out["changes"] = [dict(c) for c in r.changes]
+    return out
 
 
 def tie_out_rows(result, statement_ending):
