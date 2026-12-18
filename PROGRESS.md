@@ -410,3 +410,11 @@ Known limits carried across all slices:
 - Evidence, controlled: tests/test_deposit_gross_clearing.py (7 tests: 125.20 / 150.00 / 3.00 example, book balance 0.00, legacy detection and unchanged round trip, needs-review label and refusal with no native call, gross check in builder). Updated old net-rule assertions in tests/test_deposits_and_centers.py, tests/test_ar_ap_lifecycle.py, tests/test_party_book.py, tests/test_user_flows.py, tests/test_deposit_posting.py.
 - Evidence, native: tests/test_native_arap.py deposit round trip now also asserts the invoice balance is 0.00 and status paid. Native gate: `scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build` (GnuCash build on Linux) gave 1327 passed, 0 skipped, 337 subtests passed, exit 0. Default suite: 1268 passed, 59 skipped (native-only), exit 0.
 - Owner to confirm: the correction path for old net-basis deposits (reverse and re-record, or accept and rewrite with an audit entry).
+## 2026-12-18 payroll accounts (branch payroll-accounts, worktree /home/user/Aera-pacc, local only)
+
+- Built: payroll journal account roles (`payroll_roles.py`, seven roles matching the journal keys); set-up on the payroll page with two paths, create missing accounts or map existing accounts with a role table and status; mapping saved in records group `payroll_accounts` with type checks, reasons for changes, and history; unset roles block posting and the message names the role.
+- Evidence, controlled: tests/test_payroll_accounts.py, tests/test_payroll_account_mapping.py (labelled controlled ledger double, not GnuCash), tests/ui/test_payroll_accounts_page.py (offscreen Qt).
+- Not run on the real book: auto-create was not run against any real native company. Demo payroll accounts are labelled `[DEMO]` records only.
+- Owner decision carried in: set-up is one of two choices, the user picks. Nothing already in the chart is renamed.
+- Native gate: `scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build`: 1365 passed, 0 skipped, 355 subtests passed, exit 0 (Linux, uninstalled build).
+- Default suite: `PYTHONPATH=src QT_QPA_PLATFORM=offscreen python3 -m pytest -q`: 1306 passed, 59 skipped, 350 subtests passed, exit 0.
