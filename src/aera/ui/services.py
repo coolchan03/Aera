@@ -361,3 +361,131 @@ def post_payment(workspace, doc_id, payment_id):
                                          actor=POST_ACTOR)
     except arap_posting.ArapPostingError as error:
         raise RecordError(str(error)) from None
+
+
+# --- budgets (saved in the company file's records; actuals come from saved postings) ---
+
+BUDGET_ACTOR = "aera-ui"
+
+
+def budget_book(workspace):
+    """Saved budget versions of the open company. Empty when none are saved or no company is open."""
+    from aera.budgets import BudgetBook
+    from aera.company_records import load_state
+    if workspace is None:
+        return BudgetBook()
+    return load_state(CompanyStore(workspace.path)).get("budgets", BudgetBook())
+
+
+def save_budget_rows(workspace, name, rows, reason=""):
+    """Save a budget as a new version. rows are (account, "YYYY-MM", amount text) triples; amounts are
+    parsed as exact decimals here. A revision needs a reason. Raises BudgetError on any refusal."""
+    from decimal import Decimal, InvalidOperation
+    from aera.budgets import BudgetBook, BudgetError
+    from aera.company_records import update_group
+    if workspace is None:
+        raise BudgetError("No company is open. Nothing was saved.")
+    lines = {}
+    for account, period, amount in rows:
+        try:
+            value = Decimal(amount.strip())
+        except (InvalidOperation, AttributeError):
+            raise BudgetError(f"amount {amount!r} for {account} {period} is not a number") from None
+        if (account, period) in lines:
+            raise BudgetError(f"{account} {period} is listed twice")
+        lines[(account.strip(), period.strip())] = value
+
+    def mutate(book):
+        return book.save(name, lines, created_by=BUDGET_ACTOR, reason=reason)
+
+    return update_group(CompanyStore(workspace.path), "budgets", BudgetBook, mutate)
+
+
+def period_actuals(workspace):
+    """Actual amounts per (account, "YYYY-MM") from saved postings, in ledger sign (debit positive)."""
+    from decimal import Decimal
+    from aera.dashboard import postings_to_splits
+    from aera.postings import read_postings
+    if workspace is None:
+        return {}
+    totals = {}
+    for split in postings_to_splits(read_postings(CompanyStore(workspace.path))):
+        key = (split.account, split.date[:7])
+        totals[key] = totals.get(key, Decimal("0")) + split.amount
+    return totals
+
+
+def budget_variance(workspace, name, version=None):
+    """(BudgetVersion, variance rows) for a saved budget; the latest version unless one is named."""
+    from aera.budgets import variance_report
+    book = budget_book(workspace)
+    budget = book.latest(name) if version is None else book.get(name, version)
+    return budget, variance_report(budget, period_actuals(workspace))
+
+
+# --- backup and restore (aera.backup; restores always write a new file) ---
+
+def backup_root(config_folder):
+    """Folder that holds the timestamped backups, kept beside the app settings."""
+    return Path(config_folder) / "backups"
+
+
+def create_backup(workspace, root):
+    """Copy the open company file into a new verified backup folder under root."""
+    from aera.backup import backup_company
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was backed up.")
+    return backup_company(workspace.path, root)
+
+
+def list_backups(root):
+    """Backup folders under root, newest first. Each entry says whether it verifies; a folder that fails
+    verification is listed as not verified with the reason, never hidden."""
+    from aera.backup import BackupError, MANIFEST_NAME, verify_backup
+    root = Path(root)
+    if not root.is_dir():
+        return []
+    entries = []
+    for folder in sorted((p for p in root.iterdir() if p.is_dir()), reverse=True):
+        if not (folder / MANIFEST_NAME).exists() and not any(folder.iterdir()):
+            continue
+        try:
+            manifest = verify_backup(folder)
+            entries.append({"folder": str(folder), "verified": True, "created_at": manifest["created_at"],
+                            "file": manifest["file"], "generation": manifest["generation"], "error": ""})
+        except (BackupError, OSError, ValueError) as error:
+            entries.append({"folder": str(folder), "verified": False, "created_at": "", "file": "",
+                            "generation": None, "error": str(error)})
+    return entries
+
+
+def restore_backup_to(folder, destination):
+    """Restore a verified backup to destination. Never overwrites: an existing file is refused."""
+    from aera.backup import restore_backup
+    return restore_backup(folder, destination, confirm_overwrite=False)
+
+
+# --- taxes (estimate only; aera.tax_estimate over the draft table in aera.tax_rules) ---
+
+def tax_estimate(year, wages_text):
+    """Employer payroll tax estimate for a year from comma-separated wages per employee. Raises
+    TaxEstimateError for bad input or a year with no draft table; nothing is saved."""
+    from decimal import Decimal, InvalidOperation
+    from aera.tax_estimate import TaxEstimateError, estimate_employer_payroll_taxes
+    wages = []
+    for part in wages_text.split(","):
+        if not part.strip():
+            continue
+        try:
+            wages.append(Decimal(part.strip()))
+        except InvalidOperation:
+            raise TaxEstimateError(f"wage {part.strip()!r} is not a number") from None
+    return estimate_employer_payroll_taxes(year, wages)
+
+
+def read_postings_for(workspace):
+    """Saved postings of the open company, oldest first. Empty when no company is open."""
+    from aera.postings import read_postings
+    if workspace is None:
+        return []
+    return read_postings(CompanyStore(workspace.path))

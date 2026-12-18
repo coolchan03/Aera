@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication, QLabel
 
 from aera.ui.settings import load_settings
-from aera.ui.shell import MainWindow, NAV, MENUS, VERSION_SCOPE_NOTICE
+from aera.ui.shell import MainWindow, NAV, MENUS, VERSION_SCOPE_NOTICE, NotBuiltPage
 from unittest import mock
 
 APP = QApplication.instance() or QApplication([])
@@ -32,8 +32,7 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(labels, [label for label, _, _ in NAV])
 
     def test_unbuilt_pages_say_not_built_and_show_no_numbers(self):
-        self.win.open_page("budgets")
-        page = self.win.tabs.currentWidget()
+        page = NotBuiltPage("Sample", "a missing module")
         texts = [label.text() for label in page.findChildren(QLabel)]
         self.assertTrue(any("Not built yet" in t for t in texts))
         self.assertFalse(any(ch.isdigit() for t in texts if "Not built yet" in t for ch in t.split("Missing")[0]))
