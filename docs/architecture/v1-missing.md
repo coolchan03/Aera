@@ -25,7 +25,8 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 ## Payroll features
 
 - **built, controlled-verified**: payroll journal accounts. Seven roles (`src/aera/payroll_roles.py`) match the journal keys: gross wages expense, employer payroll tax expense, federal withholding payable, Social Security and Medicare payable, FUTA payable, employee deductions payable, net pay (bank or clearing). There is no separate SUTA role because the journal has no SUTA line. Set-up (`src/aera/payroll_accounts.py`) offers two paths on the payroll page: **create missing accounts** (native through the account create path on a real company; labelled `[DEMO]` records on the demo, not native accounts; idempotent; existing accounts are never renamed, and a default name already in use gets " (Aera)" appended) or **map existing accounts** (a table per role, offering only accounts of the allowed type). The mapping is saved in records group `payroll_accounts`; a change needs a reason and is kept in its history, and affects future postings only. An unset role blocks posting and the message names the role. Tests: tests/test_payroll_accounts.py, tests/test_payroll_account_mapping.py (controlled double, not native), tests/ui/test_payroll_accounts_page.py (offscreen).
-  - **Not verified**: auto-create has not been run on the real native book; only the controlled double and the native gate test suite were run. Demo remapping is refused. Net pay default is an ASSET clearing account.
+  - **native-verified**: auto-create on a real synthetic GnuCash book adds one account per role, the accounts exist natively, and a repeat run adds none (`tests/test_native_payroll_accounts.py`, native gate). Demo remapping is refused. Net pay default is an ASSET clearing account.
+  - **TEMPORARY**: the payroll numbers in `src/aera/payroll_v1.py` and `tax_rules.py` used for v1 testing are placeholders until the primary sources are confirmed (SS wage base is unconfirmed; see Payroll and tax values).
 - **native-verified**: approved pay-run journals post to the native book (`tests/test_payroll_posting_native.py` reads back a balanced synthetic journal).
 - **built, with a limit**: the check voucher carries net pay as one line only, because the check system needs positive lines. The full earnings and deduction breakdown is on the pay stub.
 
@@ -50,7 +51,7 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 - **native-verified**: reconciliation writes GnuCash's reconcile flag and date on the cleared split only (`tests/test_native_reconcile.py`, `tests/test_native_bank_reconcile.py`). Earlier notes that said the flag was not written are out of date.
 - **controlled-only**: the banking review screen (categorise, match, post). The screen is tested with the controlled engine. Posting goes through the common boundary, which has native tests, but the screen has no native UI test.
 - **built**: changes to a posting that a saved bank line points to are not refused. The register Edit and Delete dialogs list each such bank line and need an explicit tick before saving. The audit entry records the bank lines (`linked_bank_lines`). Reconciliation keeps the line as a cleared item, lists the change with its bank lines, reason, actor and effect, and states that the beginning balance differs because of user changes when a reconciled posting changed. A line with no posting and no recorded change is still refused. Evidence: `tests/test_linked_bank_lines.py` (controlled double, including a reconciled-posting change), `tests/ui/test_linked_bank_lines_ui.py` (offscreen Qt, controlled double), `tests/test_native_linked_bank_lines.py` (real GnuCash: unreconciled delete listed, statement ties, unexplained line refused). **native-verified** for the unreconciled delete and the refusal only. A reconciled posting changed on the real engine, and the register warning on the real engine, are not yet tested.
-- **open**: live SimpleFIN sync in the UI. The adapters are stubs (`src/aera/simplefin.py`, `src/aera/bank_adapters.py`): no network call and no token storage.
+- **after v1 (moved by owner decision 2026-12-18), work continuing**: live SimpleFIN sync in the UI. The adapters are stubs (`src/aera/simplefin.py`, `src/aera/bank_adapters.py`): no network call and no token storage.
 - **open**: OFX, QIF and CSV import into the review screen. Parsers exist in `src/aera/imports.py` and related modules, but they are not wired to the review screen.
 
 ## Screens and tools
@@ -61,7 +62,7 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 - **built**: dashboard task and reconciliation cards, and the unmatched bank lines card, all read from saved records.
 - **built**: customers, vendors, invoices, bills and payments screens. Each document shows its ledger posting state.
 - **built, CLI only**: company backup and restore (`aera backup`, `src/aera/backup.py`, `tests/test_backup.py`). The manifest SHA-256 is verified before restore. There is no desktop screen for it.
-- **open**: backup and restore screen in the desktop app.
+- **built**: backup and restore screen in the desktop app (`src/aera/ui/backup_page.py`, `tests/ui/test_backup_page.py`). Earlier notes listing it as open were out of date.
 - **built**: the Company page and the Help menu state that file encryption and multi-user access are not in this version.
 
 ## Data and safety
