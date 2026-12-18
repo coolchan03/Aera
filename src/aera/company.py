@@ -5,10 +5,13 @@ import re
 import sqlite3
 from uuid import UUID, uuid4
 
+from datetime import date
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 
 from .account_changes import account_identity, create_spec, update_changes
+from .reconciliation import Item, reconcile as reconcile_statement
 from .chart_records import save_chart
 from .models import PostingCommand, SplitInput
 from .storage import CompanyStore, RevisionConflict
@@ -166,6 +169,62 @@ class CompanyService:
             action=action_name)
         save_chart(store, result.details["accounts"])
         return published
+
+    def reconcile_splits(self, path, *, command_id, account_id, split_ids, statement_date, beginning, ending,
+                         expected_generation, actor, approved=False):
+        """Mark the named splits of one native account as reconciled on statement_date. Refused unless the
+        statement ties exactly (aera.reconciliation.reconcile). Idempotent by command ID: a retry with the same
+        content returns the existing receipt; the same ID with other content is a conflict."""
+        _post_authority(approved, actor, expected_generation)
+        if not isinstance(command_id, str) or not command_id:
+            raise ValueError("A command ID is required.")
+        account_id = account_identity(account_id)
+        if not isinstance(split_ids, (list, tuple)) or not split_ids or len(set(split_ids)) != len(split_ids):
+            raise ValueError("Reconcile needs at least one split, each named once.")
+        split_ids = sorted(account_identity(item) for item in split_ids)
+        try:
+            date.fromisoformat(statement_date)
+            begin, end = Decimal(beginning), Decimal(ending)
+        except (TypeError, ValueError, InvalidOperation):
+            raise ValueError("Statement date must be YYYY-MM-DD and balances must be decimals.") from None
+        if not begin.is_finite() or not end.is_finite():
+            raise ValueError("Statement balances must be finite.")
+        store = CompanyStore(company_path(path))
+        snapshot = store.read()
+        native = self.engine.inspect(snapshot.native_payload, snapshot.metadata)
+        request = {"action": "reconcile", "account_id": account_id, "split_ids": split_ids,
+                   "statement_date": statement_date, "beginning": str(begin), "ending": str(end)}
+        request_hash = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"),
+                                                 allow_nan=False).encode("utf-8")).hexdigest()
+        existing = store.get_receipt(command_id, request_hash)
+        if existing is not None:
+            return existing
+        if snapshot.generation != expected_generation:
+            raise RevisionConflict("Company changed; reload and validate again.")
+        if account_id not in {a.account_id for a in native.book.accounts}:
+            raise ValueError("The account to reconcile is not in this company.")
+        by_id = {s["id"]: (t, s) for t in native.details["transactions"] for s in t["splits"]}
+        items = []
+        for split_id in split_ids:
+            if split_id not in by_id or by_id[split_id][1]["account_id"] != account_id:
+                raise ValueError("A split does not belong to the account being reconciled. Nothing was written.")
+            split = by_id[split_id][1]
+            if split["reconcile"] == "y" and split["reconciled_at"][:10] != statement_date:
+                raise ValueError("A split is already reconciled on another date. Nothing was written.")
+            value = split["value"]
+            items.append(Item(split_id, Decimal(value["num"]) / Decimal(value["denom"])))
+        outcome = reconcile_statement(begin, end, items)
+        if not outcome.balanced:
+            raise ValueError(f"Difference {outcome.difference}: the statement does not tie. Nothing was written.")
+        result = self.engine.reconcile(snapshot.native_payload, snapshot.metadata, account_id=account_id,
+                                       split_ids=split_ids, statement_date=statement_date,
+                                       beginning=str(begin), ending=str(end))
+        if result.book.company_id != snapshot.metadata["company_id"]:
+            raise ValueError("Native worker returned a different company.")
+        return store.publish_reconciliation(
+            expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
+            native_payload=result.native_payload, account_id=account_id, actor=actor.strip(),
+            split_count=len(split_ids))
 
     def inspect(self, path):
         snapshot = CompanyStore(company_path(path)).read()

@@ -15,7 +15,8 @@ from uuid import NAMESPACE_URL, uuid5
 
 from aera.bank_lines import BankLineBook, BankLineError, empty_book
 from aera.company_records import load_state, update_group
-from aera.feeds import FeedError, sync_feed
+from aera.feeds import Consent, Credential, FeedError, sync_feed
+from aera.simplefin import SimpleFinAdapter
 from aera.imports import ImportRow
 from aera.import_posting import ImportPostingError, ReviewedRow, build_commands
 from aera.postings import post_and_record, read_postings
@@ -52,6 +53,31 @@ def sync_into_company(store, *, adapter, credential, consent, since, bank_accoun
     return {"fetched": len(result.new) + len(result.duplicates) + len(result.changed),
             "added": added, "duplicates": len(result.duplicates),
             "changed_needs_review": len(result.changed), "unmatched": book.unmatched_count()}
+
+
+SIMPLEFIN_ENV = "AERA_SIMPLEFIN_ACCESS_URL"
+
+
+def access_url_from_environment(environ):
+    """The SimpleFIN access URL named by the environment, or None. Never stored by Aera."""
+    value = (environ or {}).get(SIMPLEFIN_ENV, "")
+    return value.strip() or None
+
+
+def sync_simplefin(store, *, access_url, bank_account_id, since, granted_by, adapter=None):
+    """Live SimpleFIN sync. The access URL is used for this call only and is not saved. Failures are raised
+    as BankReviewError with the adapter's distinct message; nothing is saved on failure."""
+    if not access_url or not access_url.strip():
+        raise BankReviewError("No SimpleFIN access URL was given. Nothing was synced.")
+    if not granted_by or not isinstance(granted_by, str):
+        raise BankReviewError("The bank connection needs an owner name for consent. Nothing was synced.")
+    consent = Consent("simplefin", granted_by, "read-transactions")
+    credential = Credential("simplefin", access_url.strip())
+    try:
+        return sync_into_company(store, adapter=adapter or SimpleFinAdapter(), credential=credential,
+                                 consent=consent, since=since, bank_account_id=bank_account_id)
+    except FeedError as error:
+        raise BankReviewError(str(error)) from None
 
 
 def _book(store):
@@ -135,6 +161,63 @@ def post_line(store, service, provider_id, *, actor):
     current = _book(store)
     _save(store, current.mark_posted(provider_id, command.command_id))
     return receipt
+
+
+def reconcile_native(store, service, *, statement_date, beginning, ending, actor):
+    """Native reconciliation: the cleared lines' splits get GnuCash's reconcile flag and reconciled date.
+    Cleared lines are posted or matched lines dated on or before the statement date and not cleared before.
+    Refused (nothing written) unless the statement ties exactly. A retry of the same request is idempotent."""
+    book = _book(store)
+    if book.bank_account_id is None:
+        raise BankReviewError("No bank account is chosen for this feed. Nothing was saved.")
+    if service is None:
+        raise BankReviewError("Native reconcile needs the GnuCash engine, which is not configured "
+                              "(AERA_GNUCASH_PYTHON). Nothing was saved.")
+    try:
+        date.fromisoformat(statement_date)
+        begin, end = Decimal(beginning), Decimal(ending)
+    except (ValueError, InvalidOperation):
+        raise BankReviewError("Statement date must be YYYY-MM-DD and balances must be decimals.") from None
+    state = load_state(store)
+    history = state.get("reconciliation") or ReconciliationHistory()
+    cleared_before = {cid for record in history.records(book.bank_account_id) for cid in record.cleared_ids}
+    cleared = [line for line in book.lines
+               if line.status in ("posted", "matched") and line.date <= statement_date
+               and line.provider_id not in cleared_before]
+    if not cleared:
+        raise BankReviewError("No cleared lines are waiting for this statement. Nothing was saved.")
+    entries = {p["command_id"]: p for p in read_postings(store)}
+    snapshot, native = service.inspect(store.path)
+    transactions = {t["id"]: t for t in native.details["transactions"]}
+    split_ids = []
+    for line in cleared:
+        entry = entries.get(line.command_id)
+        if entry is None or not entry.get("native_transaction_id"):
+            raise BankReviewError(f"Line {line.provider_id} is not linked to a native transaction. "
+                                  "Nothing was saved.")
+        transaction = transactions.get(entry["native_transaction_id"])
+        bank = [s for s in (transaction or {}).get("splits", []) if s["account_id"] == book.bank_account_id]
+        if len(bank) != 1:
+            raise BankReviewError(f"Line {line.provider_id} has no single bank split natively. Nothing was saved.")
+        value = Decimal(bank[0]["value"]["num"]) / Decimal(bank[0]["value"]["denom"])
+        if value != line.amount:
+            raise BankReviewError(f"Line {line.provider_id} differs from its native split. Nothing was saved.")
+        split_ids.append(bank[0]["id"])
+    ids = tuple(line.provider_id for line in cleared)
+    command_id = str(uuid5(NAMESPACE_URL, "aera-native-recn:" + snapshot.metadata["company_id"] + ":"
+                           + book.bank_account_id + ":" + statement_date + ":" + str(end) + ":" + str(begin)
+                           + ":" + ",".join(sorted(split_ids))))
+    try:
+        receipt = service.reconcile_splits(store.path, command_id=command_id, account_id=book.bank_account_id,
+                                           split_ids=split_ids, statement_date=statement_date,
+                                           beginning=str(begin), ending=str(end),
+                                           expected_generation=snapshot.generation, actor=actor, approved=True)
+    except (ValueError, PermissionError) as error:
+        raise BankReviewError(f"Native reconcile refused: {error}") from None
+    update_group(store, "reconciliation", ReconciliationHistory,
+                 lambda h: (h, h.record(book.bank_account_id, statement_date, end, Decimal(0), ids)))
+    return {"cleared": len(ids), "statement_date": statement_date, "difference": Decimal(0),
+            "generation": receipt.generation}
 
 
 def reconcile_account(store, statement_date, beginning, ending):

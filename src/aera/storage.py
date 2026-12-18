@@ -322,6 +322,40 @@ class CompanyStore:
                                (command_id, request_hash, _json(result.__dict__)))
             return result
 
+    def publish_reconciliation(self, *, expected_generation, command_id, request_hash, native_payload,
+                               account_id, actor, split_count):
+        """Publish one native reconciliation write. Same idempotency and generation rules as publish().
+        The receipt keeps the reconciled account identity in its native_transaction_id field."""
+        _revision(expected_generation)
+        command_id = _identity(command_id)
+        if not isinstance(account_id, str) or not re.fullmatch("[0-9a-f]{32}", account_id) or account_id == "0" * 32:
+            raise ValueError("A native account identity is required.")
+        _actor(actor)
+        if type(split_count) is not int or split_count < 1:
+            raise ValueError("A reconciliation needs at least one split.")
+        if not isinstance(request_hash, str) or not re.fullmatch("[0-9a-f]{64}", request_hash):
+            raise ValueError("A canonical SHA-256 command hash is required.")
+        digest = _payload(native_payload)
+        with self._write() as connection:
+            existing = self._receipt(connection, command_id, request_hash)
+            if existing is not None:
+                return existing
+            before = self._snapshot(connection)
+            if before.generation != expected_generation:
+                raise RevisionConflict("Company changed; reload and validate again.")
+            generation = before.generation + 1
+            result = Receipt(command_id, generation, digest, account_id)
+            connection.execute("UPDATE company_state SET generation=?,native_payload=?,payload_hash=? "
+                               "WHERE singleton=1", (generation, native_payload, digest))
+            connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
+                               "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
+                               ("reconciliation.native_written", actor, _now(), generation, before.payload_hash,
+                                digest, _json({"command_id": command_id, "account_id": account_id,
+                                               "split_count": split_count, "request_hash": request_hash})))
+            connection.execute("INSERT INTO receipts VALUES(?,?,?)",
+                               (command_id, request_hash, _json(result.__dict__)))
+            return result
+
     def save_draft(self, draft_id, payload, expected_revision):
         _revision(expected_revision)
         if not isinstance(draft_id, str) or not draft_id.strip() or len(draft_id) > 128:

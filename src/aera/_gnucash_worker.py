@@ -1,5 +1,6 @@
 """One native operation per process. Never used as an independent ledger."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
 from fractions import Fraction
 import json
 import os
@@ -13,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aera.account_changes import EDITABLE_TYPES, account_identity as checked_account_identity, create_spec, update_changes
 from aera.models import AccountView, BookView, PostingCommand, SplitInput
 from aera.validation import validate_posting
+from aera.reconciliation import Item, reconcile as reconcile_statement
 
 class RuntimeUnavailable(RuntimeError):
     pass
@@ -320,6 +322,67 @@ def post(gnc, session, metadata, posting, book_view, objects):
             transaction.RollbackEdit()
         raise
 
+def reconcile_splits(gnc, session, objects, before, account_id, request):
+    """Set reconcile flag 'y' and the reconciled date on the named splits of one account. Refused unless the
+    statement ties exactly. A split already reconciled on the same date is left as it is (idempotent)."""
+    require(account_id in objects, "Reconcile account does not exist in the native book.")
+    account = objects[account_id]
+    require(isinstance(request, dict) and set(request) == {"split_ids", "statement_date", "beginning", "ending"},
+            "Invalid reconcile request.")
+    ids = request["split_ids"]
+    require(isinstance(ids, list) and ids and len(set(ids)) == len(ids), "Reconcile needs unique split identities.")
+    statement = date.fromisoformat(request["statement_date"])
+    wanted = {guid(split): split for split in account.GetSplitList() if guid(split) in ids}
+    require(set(wanted) == set(ids), "A reconcile split does not belong to this account.")
+    items = []
+    for split_id in ids:
+        split = wanted[split_id]
+        value = fraction(split.GetValue())
+        items.append(Item(split_id, Decimal(value.numerator) / Decimal(value.denominator)))
+        if split.GetReconcile() == "y":
+            require(split.GetDateReconciled().date() == statement,
+                    "A split is already reconciled on another date.")
+    outcome = reconcile_statement(Decimal(request["beginning"]), Decimal(request["ending"]), items)
+    require(outcome.balanced, "Statement does not tie: native reconcile refused.")
+    pending = [split for split in wanted.values() if split.GetReconcile() != "y"]
+    when = int(datetime(statement.year, statement.month, statement.day, 12, tzinfo=timezone.utc).timestamp())
+    for split in pending:
+        transaction = split.GetParent()
+        transaction.BeginEdit()
+        split.SetReconcile("y")
+        split.SetDateReconciledSecs(when)
+        transaction.CommitEdit()
+        session.raise_backend_errors("CommitEdit")
+
+def require_reconcile_only(before, after, request):
+    """Read-back: the named splits are reconciled on the statement date; nothing else changed."""
+    require(after["accounts"] == before["accounts"], "Native reconcile changed the account catalogue.")
+    require(after["balances"] == before["balances"], "Native reconcile changed a balance.")
+    old = {t["id"]: t for t in before["transactions"]}
+    new = {t["id"]: t for t in after["transactions"]}
+    require(set(old) == set(new), "Native reconcile changed the transaction identity set.")
+    targets = set(request["split_ids"])
+    seen = set()
+    for key, transaction in old.items():
+        changed = new[key]
+        require([s["id"] for s in transaction["splits"]] == [s["id"] for s in changed["splits"]],
+                "Native reconcile changed split identities.")
+        for old_split, new_split in zip(transaction["splits"], changed["splits"]):
+            if new_split["id"] in targets:
+                seen.add(new_split["id"])
+                require(new_split["reconcile"] == "y"
+                        and new_split["reconciled_at"].startswith(request["statement_date"]),
+                        "Native read-back does not show the reconciled split.")
+                comparable = dict(new_split, reconcile=old_split["reconcile"],
+                                  reconciled_at=old_split["reconciled_at"])
+                require(comparable == old_split, "Native reconcile changed more than the flag and date.")
+            else:
+                require(new_split == old_split, "Native reconcile modified an unrelated split.")
+        base = {k: v for k, v in changed.items() if k != "splits"}
+        require(base == {k: v for k, v in transaction.items() if k != "splits"},
+                "Native reconcile changed transaction fields.")
+    require(seen == targets, "Native read-back is missing a reconciled split.")
+
 def execute(request):
     gnc, version, dll_handles = runtime(request)
     metadata = request["metadata"]
@@ -374,6 +437,12 @@ def execute(request):
                     "Native posting changed the transaction identity set unexpectedly.")
             require(all(new[key] == value for key, value in old.items()),
                     "Native posting modified a prior transaction.")
+            details = after
+        elif request["operation"] == "reconcile":
+            account_identity = account_identity_or_fail(request["account_id"])
+            reconcile_splits(gnc, session, objects, before, account_identity, request["reconcile"])
+            book_view, after, _ = state(gnc, session.book, metadata)
+            require_reconcile_only(before, after, request["reconcile"])
             details = after
         elif request["operation"] in ("create", "inspect"):
             details = before

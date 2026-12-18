@@ -18,6 +18,26 @@ _LOOPBACK = frozenset({"127.0.0.1", "localhost"})
 _TIMEOUT_SECONDS = 20
 
 
+class SimpleFinNetworkError(FeedError):
+    """The service could not be reached (DNS, connection, timeout)."""
+
+
+class SimpleFinAuthError(FeedError):
+    """The access URL's credentials were rejected (HTTP 401 or 403). Re-link the bank connection."""
+
+
+class SimpleFinRateLimitError(FeedError):
+    """The service refused for rate limiting (HTTP 429). Try again later."""
+
+
+class SimpleFinMalformedError(FeedError):
+    """The service answered, but the response was not the documented SimpleFIN shape."""
+
+
+class SimpleFinProviderError(FeedError):
+    """The service answered with a provider error or an unexpected HTTP status."""
+
+
 def _epoch_start(since):
     try:
         day = date.fromisoformat(since)
@@ -55,25 +75,46 @@ class SimpleFinAdapter:
         request = urllib.request.Request(url, headers={"Authorization": f"Basic {token}"})
         try:
             with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
-                body = json.loads(response.read().decode("utf-8"))
+                raw = response.read().decode("utf-8")
         except urllib.error.HTTPError as error:
-            raise FeedError(f"SimpleFIN request failed with HTTP {error.code}") from None
+            if error.code in (401, 403):
+                raise SimpleFinAuthError("SimpleFIN rejected the access URL (bad or revoked credentials, "
+                                         f"HTTP {error.code}). Nothing was saved.") from None
+            if error.code == 429:
+                raise SimpleFinRateLimitError("SimpleFIN rate limit reached (HTTP 429). Try again later. "
+                                              "Nothing was saved.") from None
+            raise SimpleFinProviderError(f"SimpleFIN returned HTTP {error.code}. Nothing was saved.") from None
         except (urllib.error.URLError, OSError):
-            raise FeedError("SimpleFIN request could not complete") from None
+            raise SimpleFinNetworkError("Could not reach SimpleFIN. Check the connection and try again. "
+                                        "Nothing was saved.") from None
+        try:
+            body = json.loads(raw)
         except ValueError:
-            raise FeedError("SimpleFIN response was not valid JSON") from None
+            raise SimpleFinMalformedError("SimpleFIN response was not valid JSON. Nothing was saved.") from None
+        if not isinstance(body, dict) or not isinstance(body.get("accounts", []), list):
+            raise SimpleFinMalformedError("SimpleFIN response has an unexpected shape. Nothing was saved.")
         if body.get("errors"):
-            raise FeedError("SimpleFIN reported: " + "; ".join(str(e) for e in body["errors"]))
+            raise SimpleFinProviderError("SimpleFIN reported: " + "; ".join(str(e) for e in body["errors"])
+                                         + ". Nothing was saved.")
         out = []
         for account in body.get("accounts", []):
+            if not isinstance(account, dict) or not isinstance(account.get("transactions", []), list):
+                raise SimpleFinMalformedError("SimpleFIN account has an unexpected shape. Nothing was saved.")
             for tx in account.get("transactions", []):
+                if not isinstance(tx, dict) or "id" not in tx or "posted" not in tx:
+                    raise SimpleFinMalformedError("SimpleFIN transaction is missing id or date. Nothing was saved.")
                 if tx.get("pending"):
                     continue  # pending items may still change; they are not imported
                 try:
                     amount = Decimal(str(tx["amount"]))
                 except (KeyError, InvalidOperation):
-                    raise FeedError("SimpleFIN transaction has no valid amount") from None
-                posted = datetime.fromtimestamp(int(tx["posted"]), tz=timezone.utc).date().isoformat()
+                    raise SimpleFinMalformedError("SimpleFIN transaction has no valid amount. "
+                                                  "Nothing was saved.") from None
+                try:
+                    posted = datetime.fromtimestamp(int(tx["posted"]), tz=timezone.utc).date().isoformat()
+                except (TypeError, ValueError, OverflowError, OSError):
+                    raise SimpleFinMalformedError("SimpleFIN transaction has an invalid date. "
+                                                  "Nothing was saved.") from None
                 out.append(FeedTransaction(str(tx["id"]), posted, amount, str(tx.get("description", ""))))
         return tuple(out)
 

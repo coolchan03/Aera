@@ -119,8 +119,9 @@ class BankingPageTests(unittest.TestCase):
     def test_reconcile_notice_says_controlled_engine(self):
         workspace, page = self._demo_with_feed([])
         page.do_reconcile("2026-03-31", "0.00", "0.00")
+        self.assertIn("[DEMO]", page.notice.text())
         self.assertIn("controlled engine", page.notice.text())
-        self.assertIn("not written", page.notice.text())
+        self.assertIn("No GnuCash flags were written", page.notice.text())
 
 
 if __name__ == "__main__":
