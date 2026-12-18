@@ -283,11 +283,17 @@ def review_text(preview):
     if balance.no_changes:
         lines.append("No changes since the last reconciliation.")
     else:
-        lines.append("Changes since the last reconciliation:")
+        if balance.adjustment != 0:
+            lines.append("The beginning balance differs from the last reconciliation because of changes made by the "
+                         "user, listed below.")
+        else:
+            lines.append("Changes were made by the user since the last reconciliation, listed below. They do not "
+                         "change the beginning balance.")
         for change in balance.changes:
             scope = "reconciled split" if change.reconciled_touched else "not reconciled"
+            bank = f"; bank lines {', '.join(change.bank_lines)}" if change.bank_lines else ""
             lines.append(f"  #{change.sequence} {change.action} {change.transaction_id} ({scope}); "
-                         f"effect on bank {change.effect_on(preview.account_id)}; reason: {change.reason}; "
+                         f"effect on bank {change.effect_on(preview.account_id)}{bank}; reason: {change.reason}; "
                          f"by {change.actor}")
     lines.append(f"Changes to reconciled splits: {balance.adjustment}.")
     lines.append(f"Adjusted beginning balance: {balance.adjusted}.")
@@ -345,6 +351,14 @@ def earlier_reconciliation(store, statement_date, beginning, ending):
     return latest
 
 
+def _generation(receipt, fallback):
+    return fallback if receipt is None else receipt.generation
+
+
+def _snapshot_generation(store):
+    return CompanyStore(store.path).read().generation
+
+
 def reconcile_native(store, service, *, statement_date, beginning, ending, actor, audit_entries=None,
                      confirmed=None):
     """Native reconciliation: the cleared lines' splits get GnuCash's reconcile flag and reconciled date.
@@ -366,10 +380,12 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
         # Same statement, same cleared lines: the same native request, answered with its earlier receipt.
         cleared = [line for line in book.lines if line.provider_id in earlier.cleared_ids]
         start = begin if earlier.beginning is None else earlier.beginning
-        _, receipt = _write_native_reconciliation(store, service, book, cleared, statement_date, start,
-                                                  earlier.ending_balance, actor)
+        _, receipt, changed = _write_native_reconciliation(
+            store, service, book, cleared, statement_date, start, earlier.ending_balance, actor,
+            changed_ids=_changed_line_ids(earlier.changes))
         return {"cleared": len(earlier.cleared_ids), "statement_date": statement_date, "difference": Decimal(0),
-                "generation": receipt.generation, "replayed": True}
+                "changed": list(changed), "generation": _generation(receipt, _snapshot_generation(store)),
+                "replayed": True}
     state = load_state(store)
     history = state.get("reconciliation") or ReconciliationHistory()
     cleared_before = {cid for record in history.records(book.bank_account_id) for cid in record.cleared_ids}
@@ -381,52 +397,67 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
     preview = reconciliation_preview(store, statement_date=statement_date, beginning=beginning, ending=ending,
                                      audit_entries=audit_entries)
     _confirmed_or_refuse(preview, confirmed)
-    _, receipt = _write_native_reconciliation(store, service, book, cleared, statement_date, begin, end, actor,
-                                              preview=preview)
+    snapshot, receipt, changed = _write_native_reconciliation(
+        store, service, book, cleared, statement_date, begin, end, actor, preview=preview,
+        changed_ids=_changed_line_ids(_record_changes(preview)))
     return {"cleared": len(cleared), "statement_date": statement_date, "difference": Decimal(0),
-            "generation": receipt.generation}
+            "changed": list(changed), "generation": _generation(receipt, snapshot.generation)}
 
 
-def _write_native_reconciliation(store, service, book, cleared, statement_date, begin, end, actor, preview=None):
-    """Mark the bank splits of the cleared lines natively and record the receipt. Returns (snapshot, receipt).
-    The command ID is derived from the company, account, statement and split identities, so a repeated request
-    returns the receipt of the first. The history record is written only for a new reconciliation (preview given)."""
+def _changed_line_ids(change_records):
+    """Provider IDs of bank lines named by recorded changes (reconciliation records or confirmed previews)."""
+    return {line_id for change in change_records for line_id in change.get("bank_lines", [])}
+
+
+def _write_native_reconciliation(store, service, book, cleared, statement_date, begin, end, actor, preview=None,
+                                 changed_ids=frozenset()):
+    """Mark the bank splits of the cleared lines natively and record the receipt. Returns (snapshot, receipt, changed).
+    A cleared line whose posting was changed or removed by a recorded change (changed_ids) is not refused: it stays a
+    cleared item, is listed as a change, and gets no native flag. The command ID is derived from the company, account,
+    statement and split identities, so a repeated request returns the receipt of the first. The history record is
+    written only for a new reconciliation (preview given). With no split left to flag, no native call is made."""
     entries = {p["command_id"]: p for p in read_postings(store)}
     snapshot, native = service.inspect(store.path)
     transactions = {t["id"]: t for t in native.details["transactions"]}
     split_ids = []
+    changed = []
     for line in cleared:
         entry = entries.get(line.command_id)
-        if entry is None or not entry.get("native_transaction_id"):
+        linked = entry is not None and bool(entry.get("native_transaction_id"))
+        transaction = transactions.get(entry["native_transaction_id"]) if linked else None
+        bank = [s for s in (transaction or {}).get("splits", []) if s["account_id"] == book.bank_account_id]
+        value = (Decimal(bank[0]["value"]["num"]) / Decimal(bank[0]["value"]["denom"])) if len(bank) == 1 else None
+        if line.provider_id in changed_ids and value != line.amount:
+            changed.append(line.provider_id)
+            continue
+        if not linked:
             raise BankReviewError(f"Line {line.provider_id} is not linked to a native transaction. "
                                   "Nothing was saved.")
-        transaction = transactions.get(entry["native_transaction_id"])
-        bank = [s for s in (transaction or {}).get("splits", []) if s["account_id"] == book.bank_account_id]
         if len(bank) != 1:
             raise BankReviewError(f"Line {line.provider_id} has no single bank split natively. Nothing was saved.")
-        value = Decimal(bank[0]["value"]["num"]) / Decimal(bank[0]["value"]["denom"])
         if value != line.amount:
             raise BankReviewError(f"Line {line.provider_id} differs from its native split. Nothing was saved.")
         split_ids.append(bank[0]["id"])
     ids = tuple(line.provider_id for line in cleared)
-    command_id = str(uuid5(NAMESPACE_URL, "aera-native-recn:" + snapshot.metadata["company_id"] + ":"
-                           + book.bank_account_id + ":" + statement_date + ":" + str(end) + ":" + str(begin)
-                           + ":" + ",".join(sorted(split_ids))))
-    try:
-        receipt = service.reconcile_splits(store.path, command_id=command_id, account_id=book.bank_account_id,
-                                           split_ids=split_ids, statement_date=statement_date,
-                                           beginning=str(begin), ending=str(end),
-                                           expected_generation=snapshot.generation, actor=actor, approved=True)
-    except (ValueError, PermissionError) as error:
-        raise BankReviewError(f"Native reconcile refused: {error}") from None
+    receipt = None
+    if split_ids:
+        command_id = str(uuid5(NAMESPACE_URL, "aera-native-recn:" + snapshot.metadata["company_id"] + ":"
+                               + book.bank_account_id + ":" + statement_date + ":" + str(end) + ":" + str(begin)
+                               + ":" + ",".join(sorted(split_ids))))
+        try:
+            receipt = service.reconcile_splits(store.path, command_id=command_id, account_id=book.bank_account_id,
+                                               split_ids=split_ids, statement_date=statement_date,
+                                               beginning=str(begin), ending=str(end),
+                                               expected_generation=snapshot.generation, actor=actor, approved=True)
+        except (ValueError, PermissionError) as error:
+            raise BankReviewError(f"Native reconcile refused: {error}") from None
     if preview is not None:
-        ids = tuple(line.provider_id for line in cleared)
         update_group(store, "reconciliation", ReconciliationHistory,
                      lambda h: (h, h.record(book.bank_account_id, statement_date, end, Decimal(0), ids,
                                             adjusted_beginning=preview.balance.adjusted,
                                             changes=_record_changes(preview),
                                             reconciled_at=_utc_now(), beginning=begin)))
-    return snapshot, receipt
+    return snapshot, receipt, tuple(changed)
 
 
 def reconcile_account(store, statement_date, beginning, ending, *, audit_entries=None, confirmed=None):

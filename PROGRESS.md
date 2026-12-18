@@ -418,3 +418,13 @@ Known limits carried across all slices:
 - Owner decision carried in: set-up is one of two choices, the user picks. Nothing already in the chart is renamed.
 - Native gate: `scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build`: 1365 passed, 0 skipped, 355 subtests passed, exit 0 (Linux, uninstalled build).
 - Default suite: `PYTHONPATH=src QT_QPA_PLATFORM=offscreen python3 -m pytest -q`: 1306 passed, 59 skipped, 350 subtests passed, exit 0.
+
+## 2026-12-18 linked bank-line changes (branch linked-delete-warn, worktree /home/user/Aera-ldw, local only)
+
+- Owner decision applied: changing or deleting a posting that a saved bank line points to is allowed, not refused. The service reports those lines (`CompanyService.bank_lines_for_transaction`), records them in the audit entry as `linked_bank_lines`, and keeps the audit entry.
+- Reconciliation: a cleared bank line whose posting was changed or removed by a recorded change is listed as a change, stays a cleared item, and gets no native flag. Its effect on a reconciled posting enters the adjusted beginning balance through the existing change mechanism. A line with no posting and no recorded change is still refused ("not linked to a native transaction").
+- Register: Edit and Delete show the linked bank lines and need an explicit tick before saving. Banking review states when the beginning balance differs because of user changes and lists each change.
+- Commits on linked-delete-warn: 36f486dc (service), 1e479200 (reconciliation), ee0d18ad (UI). Not pushed.
+- Evidence, default suite (`PYTHONPATH=src QT_QPA_PLATFORM=offscreen python3 -m pytest -q`): 1299 passed, 61 skipped, 332 subtests passed, exit 0. Baseline before this work: 1284 passed, 59 skipped, exit 0.
+- Evidence, native gate (`scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build`, final code): 1360 passed, 337 subtests passed, exit 0, including tests/test_native_linked_bank_lines.py (unreconciled delete listed with the statement tying; unexplained line refused).
+- Not verified: a reconciled posting changed on the real GnuCash engine; the register warning on the real engine (UI tests use the controlled double); the UI UX Pro Max design-system review for the new dialog text.

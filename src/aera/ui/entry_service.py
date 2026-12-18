@@ -119,6 +119,12 @@ def _saved_native_id(workspace, command_id):
     return saved, saved["native_transaction_id"]
 
 
+def bank_lines_for_posting(workspace, command_id):
+    """Saved bank lines that point to this posting, for the warning before a change is confirmed."""
+    _saved, native_id = _saved_native_id(workspace, command_id)
+    return workspace.service.bank_lines_for_transaction(workspace.path, native_id)
+
+
 def edit_posting(workspace, command_id, *, description, posted_on, reason):
     """Edit the description and date of a saved posting through CompanyService.edit_transaction. The splits are
     kept. Refusals (reconciled, linked document, closed period, bad text) come back as PostingRefused with the

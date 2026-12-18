@@ -99,6 +99,18 @@ def _linked_documents(store, transaction_id):
              "native_transaction_id": r["native_transaction_id"]}
             for r in rows if r.get("native_transaction_id") == transaction_id and not r.get("broken_by")]
 
+def _bank_lines_pointing(store, transaction_id):
+    """Saved bank lines whose posting is this native transaction (the line's command ID is the saved posting's)."""
+    state = load_state(store)
+    command_ids = {p.get("command_id") for p in (state.get("postings") or [])
+                   if p.get("native_transaction_id") == transaction_id}
+    book = state.get("bank_lines")
+    if book is None or not command_ids:
+        return []
+    return [{"provider_id": line.provider_id, "command_id": line.command_id, "date": line.date,
+             "amount": format(line.amount, "f"), "description": line.description, "status": line.status}
+            for line in book.lines if line.command_id in command_ids]
+
 def _document_label(link):
     if link["kind"] == "payment":
         return f"payment {link['payment_id']} on {link['doc_id']}"
@@ -341,6 +353,7 @@ class CompanyService:
         if action == "edit":
             posting = validate_posting(command, native.book, snapshot.closed_through)
         before = _transaction_snapshot(target)
+        pointing = _bank_lines_pointing(store, transaction_id)
         if action == "edit":
             result = self.engine.edit_transaction(snapshot.native_payload, metadata, transaction_id, posting,
                                                   override_reconciled=override_reconciled)
@@ -359,7 +372,9 @@ class CompanyService:
         else:
             after = {}
         audit = {"action": action, "transaction_id": transaction_id, "before": before, "after": after,
-                 "reason": reason, "reconciled_touched": touched, "linked_documents_broken": linked}
+                 "reason": reason, "reconciled_touched": touched, "linked_documents_broken": linked,
+                 "linked_bank_lines": [{"provider_id": line["provider_id"], "command_id": line["command_id"]}
+                                       for line in pointing]}
         groups = {}
         if linked:
             # The override breaks each linked row: it is marked with this command, not deleted.
@@ -380,6 +395,10 @@ class CompanyService:
             expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
             native_payload=result.native_payload, native_transaction_id=transaction_id, actor=actor.strip(),
             audit=audit, groups=groups or None)
+
+    def bank_lines_for_transaction(self, path, transaction_id):
+        """Saved bank lines that point to this posting. Shown as a warning before a change is confirmed."""
+        return _bank_lines_pointing(CompanyStore(company_path(path)), _native_guid(transaction_id))
 
     def inspect(self, path):
         snapshot = CompanyStore(company_path(path)).read()
