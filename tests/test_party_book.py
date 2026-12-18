@@ -102,7 +102,7 @@ class DocumentTests(unittest.TestCase):
         create_document(self.store, "AR", self.cust, "200.00", "2026-02-20")
         result = record_deposit(self.store, self.cust, "1500.00", "15.00", "2026-03-01")
         self.assertEqual(result["fee"], D("15.00"))
-        self.assertEqual(result["unapplied"], D("285.00"))  # 1500 - 15 fee - 1200 applied
+        self.assertEqual(result["unapplied"], D("300.00"))  # 1500 gross - 1200 applied; fee is an expense
         rows = {r["id"]: r for r in list_documents(self.store)}
         self.assertEqual(rows["INV-0001"]["balance"], "0.00")
         self.assertEqual(rows["INV-0002"]["balance"], "0.00")

@@ -18,11 +18,11 @@ class DepositTests(unittest.TestCase):
         self.assertEqual(applied, {"INV-1": Decimal("100.00"), "INV-2": Decimal("20.00")})
         self.assertEqual(result.unapplied, Decimal("0.00"))
 
-    def test_merchant_fee_reduces_net_applied_amount(self):
+    def test_merchant_fee_does_not_reduce_applied_amount(self):
         result = allocate_deposit(Decimal("100.00"), OPEN, party="cust-1",
                                merchant_fee=Decimal("3.00"))
         self.assertEqual(result.fee, Decimal("3.00"))
-        self.assertEqual(sum(a.amount for a in result.allocations), Decimal("97.00"))
+        self.assertEqual(sum(a.amount for a in result.allocations), Decimal("100.00"))
         self.assertEqual(result.unapplied, Decimal("0.00"))
 
     def test_overpayment_is_held_as_unapplied_credit(self):

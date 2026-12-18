@@ -17,6 +17,7 @@ class BookError(ValueError):
 
 
 _KINDS = ("AR", "AP")
+GROSS_BASIS = "gross"  # deposits saved from this rule on: invoices cleared by the gross amount
 
 
 @dataclass
@@ -83,9 +84,15 @@ class ReceivablesBook:
             if on:
                 self._pay_dates[(allocation.item_id, deposit_id)] = on
         self._fees.append({"deposit_id": deposit_id, "party": party, "fee": result.fee, "on": on,
-                           "gross": gross, "unapplied": result.unapplied})
+                           "gross": gross, "unapplied": result.unapplied, "basis": GROSS_BASIS})
         return {"fee": result.fee, "allocations": [(a.item_id, a.amount) for a in result.allocations],
                 "unapplied": result.unapplied}
+
+    def legacy_net_deposits(self):
+        """Deposit ids saved before invoices were cleared by gross. Their applications and history are
+        left exactly as saved; they must be reviewed before anything posts for them."""
+        return [f["deposit_id"] for f in self._fees
+                if "gross" in f and f.get("basis") != GROSS_BASIS and f["fee"] > 0]
 
     def summary(self, kind, as_of, buckets=(30, 60, 90)):
         items = [{"id": d_id, "party": d.party, "balance": d.invoice.balance, "date": d.posted_on}
@@ -113,7 +120,8 @@ class ReceivablesBook:
                 "fees": [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": str(f["fee"]),
                           "on": f.get("on", ""),
                           **({"gross": str(f["gross"]), "unapplied": str(f["unapplied"])}
-                             if "gross" in f else {})}
+                             if "gross" in f else {}),
+                          **({"basis": f["basis"]} if "basis" in f else {})}
                          for f in self._fees]}
 
     @classmethod
@@ -131,6 +139,7 @@ class ReceivablesBook:
         book._fees = [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": Decimal(f["fee"]),
                        "on": f.get("on", ""),
                        **({"gross": Decimal(f["gross"]), "unapplied": Decimal(f["unapplied"])}
-                          if "gross" in f else {})}
+                          if "gross" in f else {}),
+                      **({"basis": f["basis"]} if "basis" in f else {})}
                       for f in data["fees"]]
         return book

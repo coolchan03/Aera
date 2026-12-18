@@ -155,9 +155,8 @@ def deposit_command(deposit, accounts, company_id):
 
     deposit: dict with deposit_id, on, gross, fee, applied (sum over invoices) and unapplied (excess).
     Dr Bank (gross less fee, what the bank receives) / Dr Fee expense (fee) / Cr Accounts Receivable
-    (gross: applied to invoices plus the unapplied excess held as a customer credit). The fee is part of
-    the receivable credit so the journal balances; the receivables book applies only the net amount, so
-    the book's invoice balance keeps the fee open. That mismatch is documented in docs/architecture.
+    (gross). The merchant fee is an expense; invoices are cleared by the gross, so applied plus the
+    unapplied excess equals the gross deposit.
     """
     gross = _cents(deposit["gross"], "Deposit", allow_zero=False)
     fee = _cents(deposit["fee"], "Merchant fee", allow_zero=True)
@@ -165,8 +164,8 @@ def deposit_command(deposit, accounts, company_id):
     unapplied = _cents(deposit["unapplied"], "Unapplied amount", allow_zero=True)
     if fee > gross:
         raise ArapPostingError("Merchant fee cannot exceed the gross deposit. Nothing was posted.")
-    if applied + unapplied != gross - fee:
-        raise ArapPostingError("Applied and unapplied amounts do not add up to the deposit less fee. "
+    if applied + unapplied != gross:
+        raise ArapPostingError("Applied and unapplied amounts do not add up to the gross deposit. "
                                "Nothing was posted.")
     if fee > 0 and "expense" not in accounts:
         raise ArapPostingError("The chart has no non-placeholder EXPENSE account for the merchant fee. "
@@ -183,6 +182,17 @@ def deposit_command(deposit, accounts, company_id):
                           kind="document")
 
 
+class DepositNeedsReview(ArapPostingError):
+    """A saved deposit that must be reviewed by a person before it can post. Its saved state is unchanged."""
+
+
+def _legacy_net_ids(data):
+    """Legacy net-basis deposit ids, read from a saved book dict (same rule as ReceivablesBook)."""
+    from aera.ar_ap import GROSS_BASIS
+    return {f["deposit_id"] for f in data["fees"]
+            if "gross" in f and f.get("basis") != GROSS_BASIS and Decimal(f["fee"]) > 0}
+
+
 def deposit_facts(store, deposit_id):
     """The saved deposit's amounts, and the invoices it was applied to. Refuses what cannot be posted."""
     from aera.company_records import load_state
@@ -191,6 +201,11 @@ def deposit_facts(store, deposit_id):
     fee_row = next((f for f in data["fees"] if f["deposit_id"] == deposit_id), None)
     if fee_row is None:
         raise ArapPostingError(f"No deposit {deposit_id!r} in this company. Nothing was posted.")
+    if deposit_id in _legacy_net_ids(data):
+        raise DepositNeedsReview(
+            f"Deposit {deposit_id} was recorded before invoices were cleared by the gross amount: its "
+            "invoices were reduced by the net amount after the merchant fee. Review it and decide how to "
+            "correct it before posting. Nothing was posted.")
     if "gross" not in fee_row:
         raise ArapPostingError(
             f"Deposit {deposit_id} was recorded before gross amounts were saved, so it cannot be posted. "

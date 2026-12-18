@@ -38,7 +38,7 @@ class DepositBuilderTests(unittest.TestCase):
         self.assertEqual(command.kind, "document")
 
     def test_fee_is_expense_and_bank_receives_gross_less_fee(self):
-        command = ap.deposit_command(deposit("100.00", "3.00", "97.00", "0"), self.accounts, COMPANY)
+        command = ap.deposit_command(deposit("100.00", "3.00", "100.00", "0"), self.accounts, COMPANY)
         self.assertEqual(values(command), {self.accounts["bank"]: "97.00",
                                            self.accounts["expense"]: "3.00",
                                            self.accounts["receivable"]: "-100.00"})
@@ -49,14 +49,14 @@ class DepositBuilderTests(unittest.TestCase):
                                            self.accounts["receivable"]: "-150.00"})
 
     def test_fee_and_excess_together(self):
-        command = ap.deposit_command(deposit("100.00", "3.00", "50.00", "47.00"), self.accounts, COMPANY)
+        command = ap.deposit_command(deposit("100.00", "3.00", "50.00", "50.00"), self.accounts, COMPANY)
         self.assertEqual(values(command), {self.accounts["bank"]: "97.00",
                                            self.accounts["expense"]: "3.00",
                                            self.accounts["receivable"]: "-100.00"})
         self.assertEqual(sum(Decimal(s.value) for s in command.splits), Decimal("0"))
 
     def test_fee_equal_to_gross_leaves_no_bank_split(self):
-        command = ap.deposit_command(deposit("100.00", "100.00", "0", "0"), self.accounts, COMPANY)
+        command = ap.deposit_command(deposit("100.00", "100.00", "100.00", "0"), self.accounts, COMPANY)
         self.assertEqual(values(command), {self.accounts["expense"]: "100.00",
                                            self.accounts["receivable"]: "-100.00"})
 
@@ -71,9 +71,11 @@ class DepositBuilderTests(unittest.TestCase):
         command = ap.deposit_command(deposit("10.00", "0", "10.00", "0"), accounts, COMPANY)
         self.assertEqual(len(command.splits), 2)
 
-    def test_applied_plus_unapplied_must_equal_gross_less_fee(self):
+    def test_applied_plus_unapplied_must_equal_gross(self):
         with self.assertRaises(ap.ArapPostingError):
             ap.deposit_command(deposit("100.00", "3.00", "50.00", "40.00"), self.accounts, COMPANY)
+        with self.assertRaises(ap.ArapPostingError):
+            ap.deposit_command(deposit("100.00", "3.00", "50.00", "47.00"), self.accounts, COMPANY)
 
     def test_fee_larger_than_gross_is_refused(self):
         with self.assertRaises(ap.ArapPostingError):
@@ -126,7 +128,7 @@ class DepositFactsTests(unittest.TestCase):
             self.assertEqual(facts["gross"], "150.00")
             self.assertEqual(facts["fee"], "3.00")
             self.assertEqual(facts["applied"], "100.00")
-            self.assertEqual(facts["unapplied"], "47.00")
+            self.assertEqual(facts["unapplied"], "50.00")  # gross 150 less 100 applied; fee is an expense
             self.assertEqual(facts["documents"], [inv])
             self.assertEqual(facts["on"], "2026-04-02")
 

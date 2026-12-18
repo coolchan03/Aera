@@ -31,7 +31,7 @@ class ArLifecycleTests(unittest.TestCase):
                               deposit_id="DEP-1")
         self.assertEqual(result["fee"], D("15.00"))
         self.assertEqual(result["unapplied"], D("0.00"))
-        self.assertEqual(book.balance("INV-1"), D("515.00"))
+        self.assertEqual(book.balance("INV-1"), D("500.00"))  # cleared by gross 500; fee is an expense
         self.assertEqual(book.balance("INV-2"), D("200.00"))
 
     def test_deposit_larger_than_open_balance_is_held_unapplied(self):

@@ -145,17 +145,19 @@ def _require_money(*values):
 
 
 def allocate_deposit(gross, open_items, party, merchant_fee=Decimal("0")):
+    """Apply the GROSS deposit oldest-first. The merchant fee is an expense, not a reduction of the
+    customer's invoice, so invoices clear by gross; the fee is carried on the result. Any gross left
+    after all open items is returned as unapplied (a customer credit)."""
     _require_money(gross, merchant_fee)
     if gross < 0 or merchant_fee < 0:
         raise ValueError("Gross and fee must be non-negative")
     if merchant_fee > gross:
         raise ValueError("Merchant fee cannot exceed the gross deposit")
-    net = gross - merchant_fee
     candidates = sorted(
         (i for i in open_items if i["party"] == party and i["balance"] > 0),
         key=lambda i: (date.fromisoformat(i["date"]), i["id"]))
     allocations = []
-    remaining = net
+    remaining = gross
     for item in candidates:
         if remaining == 0:
             break

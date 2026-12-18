@@ -395,3 +395,10 @@ Known limits carried across all slices:
 - Evidence, native (GnuCash 5.17, Linux): tests/test_native_arap.py::test_deposit_with_fee_and_excess_posts_natively_once (synthetic; retry adds nothing; balances 14700 / 300 / -15000 cents).
 - Evidence, controlled: tests/test_deposit_posting.py (18 tests: exact builder amounts, refusals, facts, service double, demo refusal).
 
+## 2026-12-18 deposit fee decision (branch deposit-fee, worktree /home/user/Aera-fee, local only)
+
+- Decided: a merchant fee is an expense. Invoices are cleared by the GROSS deposit amount, not the net. `receivables.allocate_deposit` applies gross oldest-first; the fee stays on the deposit record and posts as Dr Fee expense. The receivables book and the ledger now agree (Dr Bank net, Dr Fee expense, Cr AR gross).
+- Built: deposits saved from this rule carry `basis: gross`. Older deposits with a fee are detected (`ReceivablesBook.legacy_net_deposits`), left unchanged, shown as "needs review: <reason>" and refused for posting (`DepositNeedsReview`). Nothing is rewritten silently; the owner must decide the correction.
+- Evidence, controlled: tests/test_deposit_gross_clearing.py (7 tests: 125.20 / 150.00 / 3.00 example, book balance 0.00, legacy detection and unchanged round trip, needs-review label and refusal with no native call, gross check in builder). Updated old net-rule assertions in tests/test_deposits_and_centers.py, tests/test_ar_ap_lifecycle.py, tests/test_party_book.py, tests/test_user_flows.py, tests/test_deposit_posting.py.
+- Evidence, native: tests/test_native_arap.py deposit round trip now also asserts the invoice balance is 0.00 and status paid. Native gate: `scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build` (GnuCash build on Linux) gave 1327 passed, 0 skipped, 337 subtests passed, exit 0. Default suite: 1268 passed, 59 skipped (native-only), exit 0.
+- Owner to confirm: the correction path for old net-basis deposits (reverse and re-record, or accept and rewrite with an audit entry).
