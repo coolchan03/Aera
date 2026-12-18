@@ -9,6 +9,10 @@ from .models import (AccountView, BookView, PostingCommand, SplitInput,
 MAX_NATIVE_NUMERATOR = (1 << 63) - 1
 POSTABLE_TYPES = frozenset({"BANK", "CASH", "ASSET", "LIABILITY", "CREDIT",
                             "EQUITY", "INCOME", "EXPENSE"})
+# Receivable and payable accounts take lines only from invoice and bill postings (kind "document").
+# Ordinary journals still refuse them, so AR/AP balances cannot be changed without a document.
+_KINDS = ("journal", "document")
+_DOCUMENT_ONLY_TYPES = frozenset({"RECEIVABLE", "PAYABLE"})
 AMOUNT = re.compile(r"(-?)([0-9]{1,19})(?:\.([0-9]{1,18}))?\Z")
 ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
@@ -70,8 +74,8 @@ def validate_posting(command, book, closed_through=None):
         issues.append(Issue("entry.id", "command_id", "A permanent nonzero UUID is required."))
     if not _valid_id(command.company_id) or command.company_id != book.company_id:
         issues.append(Issue("entry.company", "company_id", "Command must belong to this company."))
-    if command.kind != "journal":
-        issues.append(Issue("entry.kind", "kind", "Only ordinary posting journals are supported here."))
+    if command.kind not in _KINDS:
+        issues.append(Issue("entry.kind", "kind", "Only ordinary journals and document postings are supported here."))
     posted_on = None
     if isinstance(command.posted_on, str) and ISO_DATE.fullmatch(command.posted_on):
         try:
@@ -120,7 +124,8 @@ def validate_posting(command, book, closed_through=None):
         else:
             if account.company_id != book.company_id:
                 issues.append(Issue("account.company", path, "Account belongs to another company."))
-            if account.placeholder or account.inactive or account.account_type not in POSTABLE_TYPES:
+            allowed = POSTABLE_TYPES | (_DOCUMENT_ONLY_TYPES if command.kind == "document" else frozenset())
+            if account.placeholder or account.inactive or account.account_type not in allowed:
                 issues.append(Issue("account.nonpostable", path, "Account is not available for ordinary posting."))
             if account.currency != book.currency or account.fraction != book.fraction:
                 issues.append(Issue("account.currency", path, "Account commodity/precision must match the book."))
@@ -137,4 +142,4 @@ def validate_posting(command, book, closed_through=None):
     if issues:
         raise ValidationError(issues)
     return ValidatedPosting(str(UUID(command.command_id)), command.company_id, posted_on, command.currency,
-                            book.fraction, command.description.strip(), tuple(validated))
+                            book.fraction, command.description.strip(), tuple(validated), command.kind)

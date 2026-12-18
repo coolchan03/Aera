@@ -52,13 +52,14 @@ class ValidatedPosting:
     fraction: int
     description: str
     splits: tuple[ValidatedSplit, ...]
+    kind: str = "journal"
 
     def as_dict(self):
         return {
             "command_id": self.command_id, "company_id": self.company_id,
             "posted_on": self.posted_on.isoformat(), "currency": self.currency,
             "fraction": self.fraction, "description": self.description,
-            "kind": "journal",
+            "kind": self.kind,
             "splits": [{"account_id": s.account_id, "value_minor": s.value_minor,
                         "memo": s.memo} for s in self.splits],
         }
