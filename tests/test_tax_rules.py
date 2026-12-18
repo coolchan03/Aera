@@ -41,6 +41,25 @@ class DraftTaxTableTests(unittest.TestCase):
         with self.assertRaises(TaxRulesError):
             annual_percentage_tax(Decimal("1"), "single", "bogus")
 
+    def test_every_sourced_key_resolves_to_a_read_source(self):
+        from aera.tax_rules import SOURCES, NO_WAGE_TAX_CONFIRMED_SOURCES, NO_WAGE_TAX_UNCONFIRMED
+        table = get_year(2026)
+        for field_name, keys in table.sources.items():
+            for key in keys:
+                self.assertIn(key, SOURCES, f"{field_name} -> {key}")
+                self.assertTrue(SOURCES[key]["read_on"], key)
+        for codes in NO_WAGE_TAX_CONFIRMED_SOURCES.values():
+            for key in codes:
+                self.assertIn(key, SOURCES)
+        self.assertFalse(set(NO_WAGE_TAX_CONFIRMED_SOURCES) & set(NO_WAGE_TAX_UNCONFIRMED))
+
+    def test_ss_wage_base_is_from_irs_pub15_and_ssa_is_not_confirmed(self):
+        from aera.tax_rules import SOURCES
+        table = get_year(2026)
+        self.assertEqual(table.ss_wage_base, Decimal("184500"))
+        self.assertIn("irs_pub15_2026_full", table.sources["ss_wage_base"])
+        self.assertIn("403", SOURCES["ssa_cola_2026"]["note"])
+
     def test_unknown_year_is_rejected(self):
         with self.assertRaises(TaxRulesError):
             get_year(1999)
