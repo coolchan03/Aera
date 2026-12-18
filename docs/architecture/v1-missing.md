@@ -1,52 +1,93 @@
-# Known missing items for v1 (recorded 2026-12-17)
+# v1 status and remaining items
 
-These are deliberately left open. Each one blocks only the feature named; nothing here is assumed to be zero.
+Recorded 2026-12-18 on branch v1-closeout. Supersedes the 2026-12-17 list. Scope is in [v1-scope.md](v1-scope.md).
 
-## Payroll and tax values (no primary source read in full)
-- State withholding rates and wage bases for all 51 jurisdictions.
-- State unemployment rates and wage bases for all 51 jurisdictions.
-- Social Security wage base 2026: $184,500 comes from the IRS Publication 15 full read; not yet confirmed against SSA (SSA returns HTTP 403).
-- No-income-tax states, confirmation needed from each state's own page:
-  - Texas: confirmed from the full Field Guide text (old publication; re-check).
-  - Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Washington, Wyoming: unconfirmed.
-- Until these are confirmed, pay runs for the unconfirmed states refuse.
+## Status vocabulary
+
+- **built**: implemented and covered by default-suite tests (synthetic fixtures or controlled doubles).
+- **native-verified**: covered by a test that passed under the native gate (`scripts/run-native-gate.sh`, real pinned GnuCash 5.17 build, Linux only).
+- **controlled-only**: works only against the controlled DemoEngine or an in-memory double, not against the native engine.
+- **partly built**: some of the item exists; the remainder is named in the same entry.
+- **blocked**: cannot be finished without an external input (a primary source, a Windows machine, an owner decision). The input is named in the entry.
+- **open**: not built and not blocked. This is v1 work that remains.
+- **parked by decision**: deliberately outside v1. Not open work. Listed under its own heading below.
+
+The native gate runs on Linux only. Nothing here is verified on Windows.
+
+## Payroll and tax values
+
+- **blocked**: Social Security wage base 2026 ($184,500, from the IRS Publication 15 full read). The SSA page returned HTTP 403, so the value is not confirmed against the primary SSA source. Pay runs use the value now; v1-scope requires confirmation before use.
+- **open**: 2026 federal tables. v1-scope says the Pub 15-T 2026 percentage tables were read in full. PROGRESS M17 (2026-12-17) says the percentage-method tables and the FUTA net rate after state credit are missing. The two records conflict and need one reconciled reading against the primary source.
+- **built, refused by design**: state income-tax withholding is not in v1. A pay run for an employee in a state with a wage income tax is refused with a message. Nothing is assumed to be zero.
+- **not in v1 scope**: state withholding rates and wage bases for all 51 jurisdictions, and state unemployment rates and wage bases. v1-scope lists only the no-income-tax states and federal taxes for payroll, so pay runs do not use these values.
+- **built**: no-income-tax states with a confirmed primary source. Each rule carries its source URL and read date. Confirmed: Florida, Nevada, South Dakota and Texas (`src/aera/tax_rules.py`, `NO_WAGE_TAX_CONFIRMED_SOURCES`). Texas uses the 2025 Comptroller small-business page, which replaced the older Field Guide as its source.
 
 ## Payroll features
-- Pay-run amounts post to the ledger: the journal is validated and marked pending native, not posted.
-- Check voucher carries net pay as one line only (the check system needs positive lines); the full breakdown is on the stub.
+
+- **native-verified**: approved pay-run journals post to the native book (`tests/test_payroll_posting_native.py` reads back a balanced synthetic journal).
+- **built, with a limit**: the check voucher carries net pay as one line only, because the check system needs positive lines. The full earnings and deduction breakdown is on the pay stub.
 
 ## Accounting and native
-- Native posting of invoices, bills, payments and deposits: currently records in the company file only.
-- Invoice payments and deposits do not post to the ledger (no AR or clearing account in the native path).
-- The P&L sign convention has not been checked against the native engine.
-- The native gate passes on Linux only (GnuCash 5.17, pinned); Windows is unverified.
-- M01 acceptance is not formally reviewed.
 
-## UI (not yet built or merged)
-- Transaction register and journal entry.
-- Crash recovery for in-progress edits.
-- Banking review screen is built (categorise, match, post, controlled-engine reconciliation). Native GnuCash reconcile flags are not written; the native worker only reads them. A live feed sync in the UI is not built.
-- Customers, vendors, invoices, bills and payments screens.
-- Banking review and reconciliation screens.
-- Customers, vendors, invoices, bills and payments screens: built as records only (not posted to any ledger); native posting is still missing (see "Accounting and native").
-- Backup and restore.
-- Chart of accounts create and edit (refused until an engine operation exists; the native worker has none).
-- Reports need account types and cash-account categories saved in the company file (P&L, balance sheet, cash flow).
-- Dashboard reads saved bank lines (bank_lines group) and reconciliation records; "not available" until a feed is synced.
-- Chart of accounts: create and edit are built through the native engine. Still open: moving an account to another parent, placeholder changes, deletion, and importing a chart.
-- Account types and cash accounts are saved in the company file (records group "chart") for new native companies. Companies created before this change have no saved chart and show the reason.
-- Unmatched bank lines and reconciliation records need to be readable for the dashboard (bank feed lines are not saved in the company file).
+- **native-verified**: invoices and bills post to the native ledger, and so do their payments (`tests/test_native_arap.py`).
+- **open**: customer deposits do not post to the ledger. No deposit or clearing posting path exists yet. `party_book.record_deposit` writes records only, and the screen labels them "not posted to ledger".
+- **native-verified**: the P&L sign convention. Native credit-normal income is negative, and the report shows it as positive income (`tests/test_native_pl_signs.py`).
+- **native-verified**: P&L, balance sheet, trial balance, general ledger and cash flow on a real synthetic company, checked against hand-computed figures (`tests/test_native_reports_real_company.py`). The balance sheet previously dropped bank, cash, receivable, credit-card and payable accounts. That is fixed and covered by `tests/test_balance_sheet.py`.
+- **built**: cash flow is refused, not shown as zero, when a cash movement touches an equity, asset or liability account. Those accounts have no cash-flow category yet (see Reports below).
+- **native-verified**: chart of accounts create and edit (`tests/test_native_accounts.py`).
+- **open**: chart of accounts. Moving an account to another parent, placeholder changes, deletion and importing a chart are not built. They stay refused.
+- **open**: M01 acceptance review. The native evidence exists (Linux, GnuCash 5.17), but the criteria in MILESTONES.md have not been reviewed against it.
+- **blocked**: Windows native verification. The native gate has been run on Linux only, and there is no Windows machine for this work.
+
+## Banking and reconciliation
+
+- **native-verified**: reconciliation writes GnuCash's reconcile flag and date on the cleared split only (`tests/test_native_reconcile.py`, `tests/test_native_bank_reconcile.py`). Earlier notes that said the flag was not written are out of date.
+- **controlled-only**: the banking review screen (categorise, match, post). The screen is tested with the controlled engine. Posting goes through the common boundary, which has native tests, but the screen has no native UI test.
+- **open**: live SimpleFIN sync in the UI. The adapters are stubs (`src/aera/simplefin.py`, `src/aera/bank_adapters.py`): no network call and no token storage.
+- **open**: OFX, QIF and CSV import into the review screen. Parsers exist in `src/aera/imports.py` and related modules, but they are not wired to the review screen.
+
+## Screens and tools
+
+- **built**: transaction register and journal entry. Posting goes through `post_and_record`, which uses the native engine when one is configured. UI tests use the controlled engine.
+- **built**: crash recovery and autosave for unsaved register and journal drafts (`src/aera/ui/recovery.py`, `tests/ui/test_recovery.py`), including the conflict and unreadable-autosave cases.
+- **built**: reports screens (P&L, balance sheet, general ledger, trial balance, cash flow) with CSV, HTML, XLSX and PDF export. Native figures are verified as above.
+- **built**: dashboard task and reconciliation cards, and the unmatched bank lines card, all read from saved records.
+- **built**: customers, vendors, invoices, bills and payments screens. Each document shows its ledger posting state.
+- **built, CLI only**: company backup and restore (`aera backup`, `src/aera/backup.py`, `tests/test_backup.py`). The manifest SHA-256 is verified before restore. There is no desktop screen for it.
+- **open**: backup and restore screen in the desktop app.
+- **built**: the Company page and the Help menu state that file encryption and multi-user access are not in this version.
 
 ## Data and safety
-- Crash recovery (M03) and autosave.
-- Encryption (M04): deferred by decision.
-- Migration and upgrade of company files.
-- Backup and restore tests.
+
+- **partly built**: migration and upgrade of company files. The format upgrade framework and a version-1 test layout exist (`src/aera/migrations.py`, `tests/test_migrations.py`). No upgrade path for real company files beyond that is built or tested.
+- **built**: backup and restore library tests (see above).
 
 ## Packaging and legal
-- Windows installer, signing and release build.
-- License decision for distribution.
-- Dependency license audit (GnuCash GPL, PySide6 LGPL, openpyxl, pypdf, reportlab).
 
-## Deferred to a future version (by decision)
-- OCR and table-based PDF import; AI features; benchmarks; Taxora export; online and mobile access; multi-user; tax forms (W-2, W-3, 940, 941, 944, 1096, 1099); governmental reporting.
+- **blocked**: Windows installer, signing and release build. `packaging/aera-windows.spec` exists, but the build has not been run on Windows. Needs a Windows machine.
+- **blocked**: license decision for distribution (M23). This is an owner decision.
+- **open**: dependency license audit (GnuCash GPL, PySide6 LGPL, openpyxl, pypdf, reportlab).
+
+## Parked by decision
+
+These five states are in the v1 no-wage-tax list, but no full primary-source read has confirmed them. Pay runs for them refuse until a source is confirmed. The owner has decided to table them for now. They are not open work for v1.
+
+- Alaska (AK)
+- New Hampshire (NH)
+- Tennessee (TN)
+- Washington (WA)
+- Wyoming (WY)
+
+Source: `src/aera/tax_rules.py`, `NO_WAGE_TAX_UNCONFIRMED`.
+
+## Deferred to a future version (outside v1 scope)
+
+- Encryption (M04) and roles: deferred by decision. v1 says so in the UI.
+- Multi-user access: outside v1.
+- OCR and table-based PDF import; AI features; benchmarks; Taxora export; online and mobile access; tax forms (W-2, W-3, 940, 941, 944, 1096, 1099); state unemployment reporting; governmental reporting.
+
+## Remaining v1 work, summarised
+
+- Open: customer deposit posting; SimpleFIN live sync in the UI; OFX, QIF and CSV import into the review screen; desktop backup and restore screen; chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; migration of real company files; dependency license audit; the SS wage base SSA confirmation is blocked, but the 2026 federal table reconciliation is open.
+- Blocked on the Windows machine: Windows native verification, the installer and the release build.
+- Blocked on an owner decision: license decision.
