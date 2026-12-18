@@ -130,11 +130,35 @@ def validate_posting(command, book, closed_through=None):
         if units is not None:
             validated.append(ValidatedSplit(split.account_id, units, split.memo))
     if len(validated) == len(raw_splits) and raw_splits:
-        if sum(s.value_minor for s in validated) != 0:
-            issues.append(Issue("entry.unbalanced", "splits", "Debits and credits must balance exactly."))
-        if sum(abs(s.value_minor) for s in validated) > MAX_NATIVE_NUMERATOR:
-            issues.append(Issue("amount.overflow", "splits", "Aggregate values exceed the safe native numeric range."))
+        issues.extend(_balance_issues([s.value_minor for s in validated]))
     if issues:
         raise ValidationError(issues)
     return ValidatedPosting(str(UUID(command.command_id)), command.company_id, posted_on, command.currency,
                             book.fraction, command.description.strip(), tuple(validated))
+
+def _balance_issues(units):
+    """The single balance rule: exact zero sum and a bounded aggregate. Shared by every journal producer."""
+    issues = []
+    if sum(units) != 0:
+        issues.append(Issue("entry.unbalanced", "splits", "Debits and credits must balance exactly."))
+    if sum(abs(u) for u in units) > MAX_NATIVE_NUMERATOR:
+        issues.append(Issue("amount.overflow", "splits", "Aggregate values exceed the safe native numeric range."))
+    return issues
+
+def validate_split_values(values, fraction=100):
+    """Common journal-line rule for producers that build raw lines outside a PostingCommand (for example
+    payroll). values: plain exact decimal strings. Applies the same format, precision, zero, overflow and
+    balance rules as validate_posting and returns the integer minor units, or raises ValidationError."""
+    issues = []
+    scale = _scale(fraction)
+    if scale is None:
+        raise ValidationError([Issue("book.precision", "currency", "Unsupported native currency fraction.")])
+    if not isinstance(values, (tuple, list)) or not 2 <= len(values) <= 500:
+        raise ValidationError([Issue("entry.splits", "splits", "Provide between 2 and 500 posting splits.")])
+    units = [_minor_units(value, fraction, scale, f"splits[{index}].value", issues)
+             for index, value in enumerate(values)]
+    if not issues:
+        issues.extend(_balance_issues(units))
+    if issues:
+        raise ValidationError(issues)
+    return tuple(units)

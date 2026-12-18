@@ -257,7 +257,8 @@ class NativeInspectionBoundaryTests(unittest.TestCase):
     @staticmethod
     def fixture(*, child_currency="USD", child_fraction=100, child_scu=100,
                 child_namespace="CURRENCY", root_scu=100, transaction_namespace=None,
-                transaction_currency="USD", transaction_fraction=100):
+                transaction_currency="USD", transaction_fraction=100,
+                split_values=(1, -1), orphan_split=False):
         from types import SimpleNamespace
         from datetime import datetime, timezone
         kinds = ("ROOT", "BANK", "CASH", "ASSET", "LIABILITY", "CREDIT", "EQUITY",
@@ -311,15 +312,18 @@ class NativeInspectionBoundaryTests(unittest.TestCase):
             currency = SimpleNamespace(get_namespace=lambda: transaction_namespace,
                 get_mnemonic=lambda: transaction_currency, get_fraction=lambda: transaction_fraction)
 
-            def split(identity, value):
+            orphan = account("9" * 32, "BANK", None, "USD", 100, 100)  # not in the account tree
+
+            def split(identity, value, target=child):
                 return SimpleNamespace(
                     GetGUID=lambda: SimpleNamespace(to_string=lambda: identity),
-                    GetAccount=lambda: child, GetLot=lambda: None,
+                    GetAccount=lambda: target, GetLot=lambda: None,
                     GetValue=lambda: numeric(value), GetAmount=lambda: numeric(value),
                     GetMemo=lambda: "", GetAction=lambda: "", GetReconcile=lambda: "n",
                     GetDateReconciled=lambda: datetime(1970, 1, 1, tzinfo=timezone.utc))
 
-            splits = [split("e" * 32, 1), split("f" * 32, -1)]
+            splits = [split("e" * 32, split_values[0], orphan if orphan_split else child),
+                      split("f" * 32, split_values[1])]
             transaction = SimpleNamespace(
                 GetCurrency=lambda: currency, GetSplitList=lambda: list(splits),
                 GetGUID=lambda: SimpleNamespace(to_string=lambda: _PROTOCOL_TX),
@@ -394,6 +398,20 @@ class NativeTransactionUnitBoundaryTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(NativeInvariantError):
                 _, book, _, _ = NativeInspectionBoundaryTests.fixture(**args)
                 check_new_transaction(book.synthetic_transaction, posting, expected)
+
+    def test_state_rejects_existing_imbalanced_transaction(self):
+        from aera._gnucash_worker import NativeInvariantError, state
+        gnc, book, metadata, _ = NativeInspectionBoundaryTests.fixture(
+            transaction_namespace="CURRENCY", split_values=(1, -2))
+        with self.assertRaisesRegex(NativeInvariantError, "unbalanced"):
+            state(gnc, book, metadata)
+
+    def test_state_rejects_orphan_split_in_existing_transaction(self):
+        from aera._gnucash_worker import NativeInvariantError, state
+        gnc, book, metadata, _ = NativeInspectionBoundaryTests.fixture(
+            transaction_namespace="CURRENCY", orphan_split=True)
+        with self.assertRaisesRegex(NativeInvariantError, "orphan"):
+            state(gnc, book, metadata)
 
     def test_matching_transaction_units_are_accepted_at_both_call_sites(self):
         from aera._gnucash_worker import state, check_new_transaction

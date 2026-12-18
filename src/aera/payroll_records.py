@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from aera.validation import ValidationError, validate_split_values
+
+PAYROLL_FRACTION = 100  # USD, the only currency the native foundation supports
 EMPLOYEE_STATUSES = ("active", "inactive")
 EARNING_KINDS = ("regular", "overtime", "benefit_employer", "deduction_employee")
 
@@ -70,18 +73,14 @@ class JournalCheck:
 
 
 def validate_payroll_journal(lines):
-    """lines: (account, signed_amount). Exact sum must be zero; zero-only journals are rejected."""
+    """lines: (account, signed Decimal amount). Delegates to the common posting rule
+    (aera.validation.validate_split_values): exact format, currency precision, no zero splits,
+    exact zero sum. Rejections are re-raised as PayrollRecordError."""
     if not lines:
         raise PayrollRecordError("journal has no lines")
-    total = Decimal("0")
-    nonzero = False
-    for account, amount in lines:
-        _exact(amount, f"amount on {account}")
-        if amount != 0:
-            nonzero = True
-        total += amount
-    if not nonzero:
-        raise PayrollRecordError("journal has no non-zero lines")
-    if total != 0:
-        raise PayrollRecordError(f"journal does not balance by {total}")
+    values = [format(_exact(amount, f"amount on {account}"), "f") for account, amount in lines]
+    try:
+        validate_split_values(values, PAYROLL_FRACTION)
+    except ValidationError as error:
+        raise PayrollRecordError("payroll journal rejected: " + str(error)) from error
     return JournalCheck(True, "pending native")
