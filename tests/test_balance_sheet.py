@@ -43,6 +43,37 @@ class BalanceSheetTests(unittest.TestCase):
         with self.assertRaises(ReportError):
             balance_sheet(splits(), {"Checking": "ASSET"}, "2026-01-31", 4)
 
+    def test_native_bank_cash_receivable_credit_and_payable_types_are_not_dropped(self):
+        # Real companies save native account types (see aera.chart_records). Bank, cash and receivable
+        # accounts are assets; credit card and payable accounts are liabilities. None may vanish.
+        types = {"Bank": "BANK", "Cash": "CASH", "Debtors": "RECEIVABLE", "Card": "CREDIT",
+                 "Vendors": "PAYABLE", "Capital": "EQUITY", "Sales": "INCOME"}
+        data = [
+            Split("a", "t1", "2026-01-01", "Bank", D("100.00")),
+            Split("b", "t1", "2026-01-01", "Capital", D("-100.00")),
+            Split("c", "t2", "2026-01-02", "Cash", D("20.00")),
+            Split("d", "t2", "2026-01-02", "Sales", D("-20.00")),
+            Split("e", "t3", "2026-01-03", "Debtors", D("30.00")),
+            Split("f", "t3", "2026-01-03", "Sales", D("-30.00")),
+            Split("g", "t4", "2026-01-04", "Bank", D("5.00")),
+            Split("h", "t4", "2026-01-04", "Card", D("-5.00")),
+            Split("i", "t5", "2026-01-05", "Sales", D("-7.00")),
+            Split("j", "t5", "2026-01-05", "Vendors", D("7.00")),
+        ]
+        bs = balance_sheet(data, types, "2026-01-31", 4)
+        self.assertEqual(bs.assets["Bank"].amount, D("105.00"))
+        self.assertEqual(bs.assets["Cash"].amount, D("20.00"))
+        self.assertEqual(bs.assets["Debtors"].amount, D("30.00"))
+        self.assertEqual(bs.liabilities["Card"].amount, D("5.00"))
+        self.assertEqual(bs.liabilities["Vendors"].amount, D("-7.00"))
+        self.assertEqual(bs.total_assets, D("155.00"))
+        self.assertEqual(bs.total_liabilities + bs.total_equity + bs.current_earnings, bs.total_assets)
+
+    def test_unknown_native_type_is_rejected_not_dropped(self):
+        with self.assertRaises(ReportError):
+            balance_sheet([Split("a", "t1", "2026-01-01", "Shares", D("10.00"))],
+                          {"Shares": "STOCK"}, "2026-01-31", 4)
+
 
 if __name__ == "__main__":
     unittest.main()

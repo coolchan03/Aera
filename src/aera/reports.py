@@ -104,22 +104,38 @@ class BalanceSheet:
     total_equity: Decimal
 
 
+# Balance-sheet section for each account type. Real companies save native GnuCash types (BANK, CASH,
+# RECEIVABLE, CREDIT, PAYABLE) as well as the generic ones; every type must map or the report refuses.
+BALANCE_SHEET_SECTION = {
+    "ASSET": "ASSET", "BANK": "ASSET", "CASH": "ASSET", "RECEIVABLE": "ASSET",
+    "LIABILITY": "LIABILITY", "CREDIT": "LIABILITY", "PAYABLE": "LIABILITY",
+    "EQUITY": "EQUITY",
+    "INCOME": "INCOME", "EXPENSE": "EXPENSE",
+}
+
+
 def balance_sheet(splits, account_types, as_of, source_revision, filters=None):
     splits = apply_dimension_filters(splits, filters)
     included = [s for s in splits if s.date <= as_of]
     missing = sorted({s.account for s in included} - set(account_types))
     if missing:
         raise ReportError(f"accounts without a type: {', '.join(missing)}")
+    unknown = sorted({s.account for s in included
+                      if account_types[s.account] not in BALANCE_SHEET_SECTION})
+    if unknown:
+        raise ReportError(f"accounts with an unsupported type: {', '.join(unknown)}")
     totals, ids = {}, {}
     for s in included:
         totals[s.account] = totals.get(s.account, Decimal("0")) + s.amount
         ids.setdefault(s.account, []).append(s.split_id)
 
     def section(kind, sign):
-        return {a: Figure(sign * t, tuple(ids[a])) for a, t in totals.items() if account_types[a] == kind}
+        return {a: Figure(sign * t, tuple(ids[a])) for a, t in totals.items()
+                if BALANCE_SHEET_SECTION[account_types[a]] == kind}
 
     assets, liabilities, equity = section("ASSET", 1), section("LIABILITY", -1), section("EQUITY", -1)
-    earnings = -sum((t for a, t in totals.items() if account_types[a] in ("INCOME", "EXPENSE")), Decimal("0"))
+    earnings = -sum((t for a, t in totals.items()
+                     if BALANCE_SHEET_SECTION[account_types[a]] in ("INCOME", "EXPENSE")), Decimal("0"))
     total = lambda d: sum((f.amount for f in d.values()), Decimal("0"))
     return BalanceSheet(as_of, source_revision, assets, liabilities, equity, earnings,
                         total(assets), total(liabilities), total(equity))
