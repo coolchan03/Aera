@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout
 from aera.party_book import LEDGER_NOTE, RecordError
 from aera.ui import services
 
-NOT_POSTED = f"Records only: {LEDGER_NOTE}. No ledger effect is shown or implied."
+NOT_POSTED = (f"Ledger: records are {LEDGER_NOTE} until posted with their button. "
+              "A posted record shows its GnuCash transaction id.")
 _KIND_NAMES = {"customer": "Customer", "vendor": "Vendor"}
 
 
@@ -102,12 +103,19 @@ class HistoryPage(QWidget):
         self.documents = _table(["Number", "Type", "Date", "Total", "Balance", "Status", "Ledger"])
         self.payments = _table(["Document", "Payment", "Date", "Amount", "Ledger"])
         self.deposits = _table(["Deposit", "Fee", "Date", "Ledger"])
+        self._payment_rows = []
+        self.post_payment_button = QPushButton("Post selected payment to ledger")
+        self.post_payment_button.clicked.connect(self.post_selected_payment)
+        self.post_notice = QLabel()
+        self.post_notice.setWordWrap(True)
         layout = QVBoxLayout(self)
         layout.addWidget(self.header)
         layout.addWidget(QLabel("Documents"))
         layout.addWidget(self.documents)
         layout.addWidget(QLabel("Payments"))
         layout.addWidget(self.payments)
+        layout.addWidget(self.post_payment_button)
+        layout.addWidget(self.post_notice)
         layout.addWidget(QLabel("Deposits"))
         layout.addWidget(self.deposits)
         self.refresh()
@@ -124,10 +132,30 @@ class HistoryPage(QWidget):
             f"Open balance: {history['open_balance']}<br>{NOT_POSTED}")
         _fill(self.documents, [(d["id"], d["label"], d["posted_on"], d["total"], d["balance"], d["status"],
                                 d["ledger"]) for d in history["documents"]])
+        self._payment_rows = history["payments"]
         _fill(self.payments, [(p["doc_id"], p["payment_id"], p["posted_on"], p["amount"], p["ledger"])
                               for p in history["payments"]])
         _fill(self.deposits, [(d["deposit_id"], d["fee"], d["posted_on"], d["ledger"])
                               for d in history["deposits"]])
+
+
+    def post_selected_payment(self):
+        row = self.payments.currentRow()
+        if row < 0 or row >= len(self._payment_rows):
+            self._show_post("Select a payment in the table first.")
+            return
+        payment = self._payment_rows[row]
+        try:
+            link = services.post_payment(self.workspace, payment["doc_id"], payment["payment_id"])
+        except RecordError as error:
+            self._show_post(f"Not posted: {error}")
+            return
+        self._show_post(f"Payment {payment['payment_id']} posted to the ledger as transaction "
+                        f"{link.native_transaction_id}.")
+        self.refresh()
+
+    def _show_post(self, text):
+        self.post_notice.setText(text)
 
 
 class PartiesPage(QWidget):
@@ -274,10 +302,16 @@ class DocumentsPage(QWidget):
 
         history_button = QPushButton("Party history for selected document")
         history_button.clicked.connect(self.open_history)
+        post_button = QPushButton("Post selected to ledger")
+        post_button.clicked.connect(self.post_selected)
+        self.post_notice = QLabel()
+        self.post_notice.setWordWrap(True)
         layout.addWidget(create_box)
         layout.addWidget(QLabel("Invoices and bills"))
         layout.addWidget(self.table)
         layout.addWidget(history_button)
+        layout.addWidget(post_button)
+        layout.addWidget(self.post_notice)
         layout.addWidget(pay_box)
         layout.addWidget(dep_box)
         layout.addStretch(1)
@@ -334,7 +368,7 @@ class DocumentsPage(QWidget):
         except RecordError as error:
             self._show(self.create_notice, f"Not created: {error}")
             return
-        self._show(self.create_notice, f"Created {doc_id}. {LEDGER_NOTE.capitalize()}.")
+        self._show(self.create_notice, f"Created {doc_id}. {LEDGER_NOTE.capitalize()} until posted.")
         self.doc_amount.clear()
         self.refresh()
         self.window.refresh_receivables()
@@ -348,7 +382,7 @@ class DocumentsPage(QWidget):
         except RecordError as error:
             self._show(self.pay_notice, f"Not recorded: {error}")
             return
-        self._show(self.pay_notice, f"Payment recorded on {doc_id}. {LEDGER_NOTE.capitalize()}.")
+        self._show(self.pay_notice, f"Payment recorded on {doc_id}. {LEDGER_NOTE.capitalize()} until posted.")
         self.pay_amount.clear()
         self.refresh()
         self.window.refresh_receivables()
@@ -365,6 +399,19 @@ class DocumentsPage(QWidget):
         self._show(self.dep_notice, f"Deposit {result['deposit_id']} recorded. "
                                     f"{LEDGER_NOTE.capitalize()}.{note}")
         self.dep_gross.clear()
+        self.refresh()
+        self.window.refresh_receivables()
+
+    def post_selected(self):
+        doc_id = self._selected_doc()
+        if doc_id is None:
+            return
+        try:
+            link = services.post_document(self._workspace(), doc_id)
+        except RecordError as error:
+            self._show(self.post_notice, f"Not posted: {error}")
+            return
+        self._show(self.post_notice, f"{doc_id} posted to the ledger as transaction {link.native_transaction_id}.")
         self.refresh()
         self.window.refresh_receivables()
 

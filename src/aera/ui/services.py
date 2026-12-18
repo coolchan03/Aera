@@ -327,3 +327,37 @@ def record_deposit(workspace, party_id, gross, merchant_fee, posted_on):
 def party_history(workspace, party_id):
     from aera import party_book
     return party_book.party_history(_records_store(workspace), party_id)
+
+
+POST_ACTOR = "aera-ui"
+
+
+def _post_refusal_guard(workspace):
+    from aera.party_book import RecordError
+    if workspace is None:
+        raise RecordError("No company is open. Nothing was posted.")
+    if workspace.demo:
+        raise RecordError("Demo companies do not post to a ledger. Nothing was posted.")
+
+
+def post_document(workspace, doc_id):
+    """Post an invoice or bill to GnuCash. Refusals raise RecordError with nothing posted."""
+    from aera import arap_posting
+    from aera.party_book import RecordError
+    _post_refusal_guard(workspace)
+    try:
+        return arap_posting.post_document(workspace.service, workspace.path, doc_id, actor=POST_ACTOR)
+    except arap_posting.ArapPostingError as error:
+        raise RecordError(str(error)) from None
+
+
+def post_payment(workspace, doc_id, payment_id):
+    """Post one payment on a posted invoice or bill to GnuCash."""
+    from aera import arap_posting
+    from aera.party_book import RecordError
+    _post_refusal_guard(workspace)
+    try:
+        return arap_posting.post_payment(workspace.service, workspace.path, doc_id, payment_id,
+                                         actor=POST_ACTOR)
+    except arap_posting.ArapPostingError as error:
+        raise RecordError(str(error)) from None
