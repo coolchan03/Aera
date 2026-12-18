@@ -83,7 +83,8 @@ class BankingPage(QWidget):
             return
         names = self._names()
         bank = _account_label(names, book.bank_account_id) if book.bank_account_id else "not chosen"
-        self.header.setText(f"Bank account: {bank}. Lines: {len(book.lines)}. "
+        flag = "[DEMO] " if ws.demo else ""
+        self.header.setText(f"{flag}Bank account: {bank}. Lines: {len(book.lines)}. "
                             f"Unmatched: {book.unmatched_count()}.")
         for line in book.lines:
             row = self.table.rowCount()
@@ -252,9 +253,25 @@ class BankingPage(QWidget):
             self._show(str(error))
 
     def do_reconcile(self, statement_date, beginning, ending):
-        self._attempt(bank_review.reconcile_account, self._store(), statement_date, beginning, ending,
-                      done="Reconciliation recorded in the Aera company file (controlled engine). GnuCash's native "
-                           "reconcile flags were not written: that is not wired in the native worker.")
+        """A real company writes GnuCash's reconcile flags natively. The demo company keeps the controlled
+        engine path, labelled [DEMO]."""
+        if self.workspace is None or self.workspace.demo:
+            self._attempt(bank_review.reconcile_account, self._store(), statement_date, beginning, ending,
+                          done="[DEMO] Reconciliation recorded in the demo company file (controlled engine). "
+                               "No GnuCash flags were written for demo data.")
+            return
+        try:
+            result = bank_review.reconcile_native(self._store(), self.workspace.service,
+                                                  statement_date=statement_date, beginning=beginning,
+                                                  ending=ending, actor=ACTOR)
+        except BankReviewError as error:
+            self._show(str(error))
+            self.refresh()
+            return
+        self.refresh()
+        self._show(f"Reconciled natively in GnuCash: {result['cleared']} cleared line(s) marked reconciled on "
+                   f"{result['statement_date']}; difference {result['difference']}. "
+                   f"Company generation {result['generation']}.")
 
     def _attempt(self, action, *args, done=None):
         """Run one write. A refusal is shown and nothing is claimed; success refreshes the table."""
