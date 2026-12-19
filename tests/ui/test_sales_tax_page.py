@@ -9,6 +9,7 @@ from uuid import uuid4
 from PySide6.QtWidgets import QApplication
 
 from aera import party_book, sales_tax_store
+from aera.state_sales_tax_rates import JURISDICTIONS
 from aera.storage import CompanyStore
 from aera.ui import services
 from aera.ui.receivables_pages import DocumentsPage, HistoryPage
@@ -98,6 +99,76 @@ class SalesTaxPageTests(unittest.TestCase):
         exemption_dialog.expires.setText("")
         self.assertEqual(exemption_dialog.values(), {"customer_id": "c1", "certificate": "CERT-9",
                                                      "reason": "Synthetic", "expires_on": ""})
+
+    def test_state_rate_combo_lists_all_jurisdictions(self):
+        page = self._demo_page()
+        self.assertEqual(page.state_rate.count(), 51)
+        self.assertEqual(page.state_rate.count(), len(JURISDICTIONS))
+        tx = page.state_rate.findData("TX")
+        self.assertGreaterEqual(tx, 0)
+        self.assertIn("Texas (TX) 6.25%", page.state_rate.itemText(tx))
+        ak = page.state_rate.findData("AK")
+        self.assertIn("no general statewide sales tax", page.state_rate.itemText(ak))
+        self.assertEqual(page.state_rate.itemData(0), JURISDICTIONS[0].code)
+
+    def test_state_rate_fields_fit_store_limits_for_all_jurisdictions(self):
+        page = SalesTaxPage(self.win)
+        for item in JURISDICTIONS:
+            fields = page.state_rate_fields(item.code)
+            self.assertEqual(set(fields), {"name", "rate_percent", "payable_account_id", "source_note", "active"})
+            self.assertTrue(fields["name"])
+            self.assertEqual(fields["payable_account_id"], "")
+            self.assertTrue(fields["active"])
+            self.assertTrue(fields["source_note"])
+            self.assertLessEqual(len(fields["source_note"]), 300)
+            self.assertIn(item.agency, fields["source_note"])
+            self.assertIn(item.url, fields["source_note"])
+            if item.rate_percent is None:
+                self.assertIsNone(fields["rate_percent"])
+            else:
+                self.assertEqual(fields["rate_percent"], str(item.rate_percent))
+        tx = page.state_rate_fields("TX")
+        self.assertEqual(tx["name"], "Texas state sales tax")
+        self.assertEqual(tx["rate_percent"], "6.25")
+        self.assertIn("Texas Comptroller of Public Accounts", tx["source_note"])
+        self.assertIn("https://comptroller.texas.gov/taxes/sales/", tx["source_note"])
+        self.assertEqual(tx["source_note"], "Texas Comptroller of Public Accounts — "
+                         "https://comptroller.texas.gov/taxes/sales/ (checked 2026-12-19)")
+        self.assertIsNone(page.state_rate_fields("ZZ"))
+        self.assertIsNone(page.state_rate_fields(None))
+
+    def test_no_statewide_rate_state_refuses_without_saving(self):
+        page = self._demo_page()
+        index = page.state_rate.findData("AK")
+        page.state_rate.setCurrentIndex(index)
+        page._on_new_rate_from_state()
+        self.assertIn("Alaska has no general statewide sales tax", page.notice.text())
+        self.assertIn("Nothing was saved", page.notice.text())
+        self.assertEqual(page.rates.rowCount(), 0)
+        self.assertEqual(sales_tax_store.list_rates(CompanyStore(self.win.workspace.path)), [])
+
+    def test_prefilled_dialog_and_save_state_rate(self):
+        page = self._demo_page()
+        accounts = page._accounts()
+        fields = page.state_rate_fields("TX")
+        dialog = RateDialog(accounts, None, prefill=fields)
+        self.assertEqual(dialog.name.text(), "Texas state sales tax")
+        self.assertEqual(dialog.percent.text(), "6.25")
+        self.assertEqual(dialog.source.text(), fields["source_note"])
+        self.assertTrue(dialog.active.isChecked())
+        self.assertEqual(dialog.values()["name"], "Texas state sales tax")
+        self.assertEqual(dialog.values()["rate_percent"], "6.25")
+        self.assertEqual(dialog.values()["source_note"], fields["source_note"])
+        dialog.payable.setCurrentIndex(dialog.payable.findData(DemoEngine.BANK))
+        saved = page.do_save_rate(dialog.values())
+        self.assertIsNotNone(saved)
+        self.assertEqual(page.rates.rowCount(), 1)
+        self.assertEqual(page.rates.item(0, 0).text(), "Texas state sales tax")
+        self.assertEqual(page.rates.item(0, 1).text(), "6.25")
+        self.assertIn("Texas Comptroller of Public Accounts", page.rates.item(0, 3).text())
+        self.assertIsNone(page.do_save_rate(dict(dialog.values(), payable_account_id=DemoEngine.BANK)))
+        self.assertIn("already exists", page.notice.text())
+        self.assertEqual(page.rates.rowCount(), 1)
 
 
 class SalesTaxDocumentsUiTests(unittest.TestCase):

@@ -24,7 +24,7 @@ _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collec
 "attachments", "assets", "loans", "bank_rules", "recurring", "purchases", "inventory", "nonprofit",
 "time_tracking", "sales_tax", "vehicles", "prepaid", "jobs", "leases", "vendor_tax",
 "estimates", "functional_expenses", "hr", "recurring_docs", "expense_reports", "state_tax_pay",
-"report_footnotes", "state_sales_tax", "mobile_sync")
+"report_footnotes", "state_sales_tax", "mobile_sync", "tax_form_info")
 
 
 class RecordsError(ValueError):
@@ -137,6 +137,8 @@ def encode_records(records):
         out["state_sales_tax"] = records["state_sales_tax"]
     if "mobile_sync" in records:
         out["mobile_sync"] = records["mobile_sync"]
+    if "tax_form_info" in records:
+        out["tax_form_info"] = records["tax_form_info"]
     return json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -252,4 +254,6 @@ def decode_records(text):
         out["state_sales_tax"] = data["state_sales_tax"]
     if "mobile_sync" in data:
         out["mobile_sync"] = data["mobile_sync"]
+    if "tax_form_info" in data:
+        out["tax_form_info"] = data["tax_form_info"]
     return out

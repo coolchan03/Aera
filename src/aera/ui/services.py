@@ -38,12 +38,24 @@ class Workspace:
 
 
 def engine_from_environment(stage_root):
-    """The native engine is used only when explicitly configured through AERA_GNUCASH_PYTHON."""
+    """Build the native engine from AERA_GNUCASH_PYTHON, or from a bundled gnucash-runtime folder.
+
+    AERA_GNUCASH_PYTHON is an explicit choice and wins. Without it, a validated folder named
+    gnucash-runtime next to the app (or the project .runtime folder in development) is used.
+    Returns None when neither is present: the app then runs without the native engine. A bundled
+    folder that exists but is damaged raises aera.bundled_runtime.BundledRuntimeError.
+    """
     python = os.environ.get("AERA_GNUCASH_PYTHON", "")
-    if not python:
+    if python:
+        from aera.engine import GnuCashEngine
+        return GnuCashEngine(Path(python), Path(stage_root))
+    from aera.bundled_runtime import find_runtime
+    bundle = find_runtime()
+    if bundle is None:
         return None
     from aera.engine import GnuCashEngine
-    return GnuCashEngine(Path(python), Path(stage_root))
+    return GnuCashEngine(bundle.python, Path(stage_root), module_paths=bundle.module_paths,
+                         dll_paths=bundle.dll_paths, build_dir=bundle.build_dir)
 
 
 def read_dashboard(workspace, as_of=None):
@@ -267,7 +279,8 @@ def run_report(workspace, kind, start, end, account=None, hide_zero=False):
 
 def create_company(path, name, engine):
     if engine is None:
-        raise EngineUnavailable("No native GnuCash engine is configured. Set AERA_GNUCASH_PYTHON.")
+        raise EngineUnavailable("No native GnuCash engine is configured. Set AERA_GNUCASH_PYTHON, "
+                                 "or add a bundled runtime folder named gnucash-runtime next to the app.")
     path = Path(path)
     if path.exists():
         raise ValueError(f"{path.name} already exists; choose a new file name.")
@@ -714,7 +727,8 @@ def create_payroll_accounts(workspace, actor=None):
     if workspace.demo:
         return create_missing_accounts(None, workspace.path, actor=ACCOUNT_ACTOR, demo=True)
     if workspace.service is None:
-        raise PayrollAccountError("no native engine is configured (AERA_GNUCASH_PYTHON); no accounts were created")
+        raise PayrollAccountError("no native engine is configured (set AERA_GNUCASH_PYTHON or add a "
+                                  "bundled gnucash-runtime folder); no accounts were created")
     return create_missing_accounts(workspace.service, workspace.path, actor=ACCOUNT_ACTOR)
 
 

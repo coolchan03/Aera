@@ -58,7 +58,7 @@ def _expect_account(result, account_id, expected):
 
 class GnuCashEngine:
     def __init__(self, python_executable: Path, stage_root: Path, *,
-                 module_paths=None, dll_paths=None, timeout=90):
+                 module_paths=None, dll_paths=None, build_dir=None, timeout=90):
         self.python_executable = Path(python_executable).absolute()
         self.stage_root = Path(stage_root).absolute()
         if module_paths is None:
@@ -68,8 +68,10 @@ class GnuCashEngine:
         self.module_paths = tuple(str(Path(p).absolute()) for p in module_paths)
         self.dll_paths = tuple(str(Path(p).absolute()) for p in dll_paths)
         # An uninstalled GnuCash build (for example a source-tree build) needs GNC_UNINSTALLED
-        # and GNC_BUILDDIR to find its backends. They are passed only when this is set explicitly.
-        build_dir = os.environ.get("AERA_GNUCASH_BUILD_DIR", "")
+        # and GNC_BUILDDIR to find its backends. They are passed only when this is set explicitly
+        # (the build_dir argument, or the AERA_GNUCASH_BUILD_DIR environment value).
+        if build_dir is None:
+            build_dir = os.environ.get("AERA_GNUCASH_BUILD_DIR", "")
         self.build_dir = str(Path(build_dir).absolute()) if build_dir else None
         if type(timeout) not in (int, float) or timeout <= 0:
             raise ValueError("Native worker timeout must be positive.")

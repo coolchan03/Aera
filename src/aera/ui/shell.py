@@ -52,6 +52,7 @@ from aera.ui.payroll_summary_page import PayrollSummaryPage
 from aera.ui.state_tax_page import StateTaxPage
 from aera.ui.check_print_page import CheckPrintPage
 from aera.ui.mobile_sync_page import MobileSyncPage
+from aera.ui.tax_forms_page import TaxFormsPage
 from aera.ui.period_lock_page import PeriodLockPage
 from aera.ui.sales_tax_report_page import SalesTaxReportPage
 from aera.ui.search_page import SearchPage
@@ -97,6 +98,7 @@ NAV = (
     ("State tax payments", "state_tax", "state wages and state tax withheld from saved pay runs, with payment details you type"),
     ("Check printer", "check_print", "choose a blank check type, fill one check and print a PDF"),
     ("Mobile sync", "mobile_sync", "export and import a sync file for the Aera Mobile Android app"),
+    ("Tax forms", "tax_forms", "draft W-2, W-3, 1099-NEC and 1099-MISC worksheets from saved records; not for filing"),
     ("Company", "company", "company details"),
     ("Budgets", "budgets", "budget and forecast screens over the existing budgets module"),
     ("Taxes", "taxes", "employer payroll tax estimate from the draft table; not for filing"),
@@ -639,6 +641,9 @@ class MainWindow(QMainWindow):
         elif key == "mobile_sync":
             page = MobileSyncPage(self)
             self.pages[key] = page
+        elif key == "tax_forms":
+            page = TaxFormsPage(self)
+            self.pages[key] = page
         elif key == "forecast":
             page = ForecastPage(self)
             self.pages[key] = page
@@ -677,7 +682,7 @@ class MainWindow(QMainWindow):
     def new_company_requested(self):
         if self.engine is None:
             self.show_message("New company needs the native GnuCash engine, which is not configured "
-                              "(set AERA_GNUCASH_PYTHON). Nothing was created.")
+                              "(set AERA_GNUCASH_PYTHON or add the bundled gnucash-runtime folder). Nothing was created.")
             return
         path, _ = QFileDialog.getSaveFileName(self, "New company", self._start_dir(), COMPANY_FILTER)
         if not path:
@@ -791,6 +796,8 @@ class MainWindow(QMainWindow):
             self.pages["check_print"].refresh()
         if "mobile_sync" in self.pages:
             self.pages["mobile_sync"].refresh()
+        if "tax_forms" in self.pages:
+            self.pages["tax_forms"].refresh()
         if "forecast" in self.pages:
             self.pages["forecast"].refresh()
         if "fund_summary" in self.pages:

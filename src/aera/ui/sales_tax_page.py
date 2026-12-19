@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from aera import party_book, sales_tax_store
 from aera.sales_tax_store import SalesTaxStoreError
+from aera.state_sales_tax_rates import JURISDICTIONS, reference
 from aera.storage import CompanyStore
 from aera.ui import entry_service, services
 
@@ -41,7 +42,7 @@ def _account_label(names, account_id):
 class RateDialog(QDialog):
     """New or edited sales tax rate: name, percent, payable account, source note, active."""
 
-    def __init__(self, accounts, rate=None, parent=None):
+    def __init__(self, accounts, rate=None, parent=None, prefill=None):
         super().__init__(parent)
         self.setWindowTitle("Edit sales tax rate" if rate is not None else "New sales tax rate")
         self.name = QLineEdit()
@@ -72,6 +73,14 @@ class RateDialog(QDialog):
                 self.payable.setCurrentIndex(index)
             self.source.setText(rate["source_note"])
             self.active.setChecked(bool(rate["active"]))
+        elif prefill is not None:
+            self.name.setText(str(prefill.get("name") or ""))
+            self.percent.setText("" if prefill.get("rate_percent") is None else str(prefill["rate_percent"]))
+            self.source.setText(str(prefill.get("source_note") or ""))
+            self.active.setChecked(bool(prefill.get("active", True)))
+            index = self.payable.findData(prefill.get("payable_account_id") or "")
+            if index >= 0:
+                self.payable.setCurrentIndex(index)
 
     def values(self):
         return {"name": self.name.text(), "rate_percent": self.percent.text(),
@@ -133,9 +142,24 @@ class SalesTaxPage(QWidget):
             self.buttons[label] = button
             row.addWidget(button)
         row.addStretch(1)
+        state_row = QHBoxLayout()
+        state_row.addWidget(QLabel("State rate reference"))
+        self.state_rate = QComboBox()
+        for item in JURISDICTIONS:
+            if item.rate_percent is None:
+                label = f"{item.name} ({item.code}) no general statewide sales tax"
+            else:
+                label = f"{item.name} ({item.code}) {item.rate_percent}%"
+            self.state_rate.addItem(label, item.code)
+        state_row.addWidget(self.state_rate)
+        self.state_rate_button = QPushButton("New rate from state...")
+        self.state_rate_button.clicked.connect(self._on_new_rate_from_state)
+        state_row.addWidget(self.state_rate_button)
+        state_row.addStretch(1)
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addWidget(self.status)
+        layout.addLayout(state_row)
         layout.addWidget(QLabel("Sales tax rates"))
         layout.addWidget(self.rates)
         layout.addLayout(row)
@@ -246,6 +270,22 @@ class SalesTaxPage(QWidget):
             return None
         return self._exemption_ids[row]
 
+    # --- state rate reference ---------------------------------------------
+    def state_rate_fields(self, code):
+        """Prefill fields for a company rate from a researched state reference, or None for an unknown code.
+        The user still chooses the payable account and saves the rate; nothing is saved here."""
+        ref = reference(code)
+        if ref is None:
+            return None
+        source = f"{ref['agency']} — {ref['url']} (checked {ref['checked']})"
+        if len(source) > 300:
+            source = f"{ref['agency']} — {ref['url']}"
+        if len(source) > 300:
+            source = source[:300]
+        return {"name": f"{ref['name']} state sales tax",
+                "rate_percent": None if ref["rate_percent"] is None else str(ref["rate_percent"]),
+                "payable_account_id": "", "source_note": source, "active": True}
+
     # --- actions (dialogs only choose values; do_* methods do the work) ---
     def do_save_rate(self, fields, rate_id=None):
         try:
@@ -333,6 +373,26 @@ class SalesTaxPage(QWidget):
                                 "Nothing was saved.")
             return
         dialog = RateDialog(accounts, None, self)
+        if dialog.exec() == QDialog.Accepted:
+            self.do_save_rate(dialog.values())
+
+    def _on_new_rate_from_state(self):
+        code = self.state_rate.currentData()
+        fields = self.state_rate_fields(code)
+        if fields is None:
+            self.notice.setText("Unknown state code. Nothing was saved.")
+            return
+        if fields["rate_percent"] is None:
+            ref = reference(code)
+            self.notice.setText(f"{ref['name']} has no general statewide sales tax. "
+                                "Add a local rate yourself with its source. Nothing was saved.")
+            return
+        accounts = self._accounts()
+        if not accounts:
+            self.notice.setText("No accounts to choose from: this company has no account list yet. "
+                                "Nothing was saved.")
+            return
+        dialog = RateDialog(accounts, None, self, prefill=fields)
         if dialog.exec() == QDialog.Accepted:
             self.do_save_rate(dialog.values())
 
