@@ -1,8 +1,10 @@
 # Aera Mobile (Android companion app)
 
-Status: source and build workflow written on 2026-12-19. **Not compiled yet.** The authoring
-environment has no Java or Android SDK. The first compile happens on GitHub Actions
-(`.github/workflows/android-build.yml`), and no phone test has been done.
+Status: source and build workflow written on 2026-12-19. **Compiled by GitHub Actions only.** The
+authoring environment has no Java or Android SDK, so the first compile ran on GitHub Actions:
+run 50544651711 of `.github/workflows/android-build.yml` succeeded and uploaded the artifact
+`aera-android` (contains `app-debug.apk`). The APK has **not** been installed on a phone or
+emulator and no sync round trip on a device has been done yet.
 
 ## What the app does
 
