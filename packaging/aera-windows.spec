@@ -17,7 +17,7 @@ a = Analysis(
     [os.path.join(ROOT, "src", "aera", "ui", "__main__.py")],
     pathex=[os.path.join(ROOT, "src")],
     binaries=[],
-    datas=[],
+    datas=[(os.path.join(ROOT, "docs", "licenses", "THIRD_PARTY_NOTICES.md"), "licenses")],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

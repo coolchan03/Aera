@@ -1,6 +1,6 @@
 # v1 status and remaining items
 
-Recorded 2026-12-18 on branch v1-closeout. Supersedes the 2026-12-17 list. Scope is in [v1-scope.md](v1-scope.md).
+Recorded 2026-12-18 on branch v1-closeout; updated 2026-12-18 after the production push on main d2efe1be (default suite 1380 passed, 74 skipped, 396 subtests passed, exit 0). Supersedes the 2026-12-17 list. Scope is in [v1-scope.md](v1-scope.md).
 
 ## Status vocabulary
 
@@ -16,17 +16,17 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 
 ## Payroll and tax values
 
-- **blocked**: Social Security wage base 2026 ($184,500, from the IRS Publication 15 full read). The SSA page returned HTTP 403, so the value is not confirmed against the primary SSA source. Pay runs use the value now; v1-scope requires confirmation before use.
-- **open**: 2026 federal tables. v1-scope says the Pub 15-T 2026 percentage tables were read in full. PROGRESS M17 (2026-12-17) says the percentage-method tables and the FUTA net rate after state credit are missing. The two records conflict and need one reconciled reading against the primary source.
+- **built, confirmed**: Social Security wage base 2026 ($184,500). The SSA Office of the Chief Actuary Contribution and Benefit Base page (https://www.ssa.gov/oact/COLA/cbb.html) was read on 2026-12-18 and lists 2026 = $184,500; it agrees with the IRS Publication 15 full read. Recorded in `tax_rules.SOURCES["ssa_cola_2026"]` and in the `ss_wage_base` sources; the temporary mark is removed. Tests: `tests/test_tax_rules.py`.
+- **built, confirmed**: 2026 federal tables. `src/aera/tax_rules.py` carries the Pub 15-T 2026 percentage-method tables, standard withholding amounts and the FUTA net rate after state credit (0.6% on $7,000 from Form 940, with the California credit reduction), and `src/aera/payroll_v1.py` uses them. The earlier M17 note that the tables were missing was stale; the record conflict is reconciled in favour of the primary-source read. Tests: `tests/test_tax_rules.py`, `tests/test_payroll_v1.py`.
 - **built, refused by design**: state income-tax withholding is not in v1. A pay run for an employee in a state with a wage income tax is refused with a message. Nothing is assumed to be zero.
 - **not in v1 scope**: state withholding rates and wage bases for all 51 jurisdictions, and state unemployment rates and wage bases. v1-scope lists only the no-income-tax states and federal taxes for payroll, so pay runs do not use these values.
-- **built**: no-income-tax states with a confirmed primary source. Each rule carries its source URL and read date. Confirmed: Florida, Nevada, South Dakota and Texas (`src/aera/tax_rules.py`, `NO_WAGE_TAX_CONFIRMED_SOURCES`). Texas uses the 2025 Comptroller small-business page, which replaced the older Field Guide as its source.
+- **built**: no-income-tax states with a confirmed primary source. Each rule carries its source URL and read date. Confirmed: Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas, Washington and Wyoming (`src/aera/tax_rules.py`, `NO_WAGE_TAX_CONFIRMED_SOURCES`; `NO_WAGE_TAX_UNCONFIRMED` is empty). The five formerly parked states were confirmed on 2026-12-18: AK DOR personal income page, NH DRA W-2 wages page, TN Revenue GEN-34, WA DOR income tax page, and the Wyoming Legislature LSO Title 39 tax structure slides (Individual Income Tax 0%). Texas uses the 2025 Comptroller small-business page, which replaced the older Field Guide as its source. Tests: `tests/test_tax_rules.py`, `tests/test_payroll_v1.py`.
 
 ## Payroll features
 
 - **built, controlled-verified**: payroll journal accounts. Seven roles (`src/aera/payroll_roles.py`) match the journal keys: gross wages expense, employer payroll tax expense, federal withholding payable, Social Security and Medicare payable, FUTA payable, employee deductions payable, net pay (bank or clearing). There is no separate SUTA role because the journal has no SUTA line. Set-up (`src/aera/payroll_accounts.py`) offers two paths on the payroll page: **create missing accounts** (native through the account create path on a real company; labelled `[DEMO]` records on the demo, not native accounts; idempotent; existing accounts are never renamed, and a default name already in use gets " (Aera)" appended) or **map existing accounts** (a table per role, offering only accounts of the allowed type). The mapping is saved in records group `payroll_accounts`; a change needs a reason and is kept in its history, and affects future postings only. An unset role blocks posting and the message names the role. Tests: tests/test_payroll_accounts.py, tests/test_payroll_account_mapping.py (controlled double, not native), tests/ui/test_payroll_accounts_page.py (offscreen).
   - **native-verified**: auto-create on a real synthetic GnuCash book adds one account per role, the accounts exist natively, and a repeat run adds none (`tests/test_native_payroll_accounts.py`, native gate). Demo remapping is refused. Net pay default is an ASSET clearing account.
-  - **TEMPORARY**: the payroll numbers in `src/aera/payroll_v1.py` and `tax_rules.py` used for v1 testing are placeholders until the primary sources are confirmed (SS wage base is unconfirmed; see Payroll and tax values).
+  - **confirmed**: the payroll numbers in `src/aera/payroll_v1.py` and `tax_rules.py` come from the recorded primary sources (Pub 15-T 2026 tables, Pub 15, Form 940, SSA wage base; see Payroll and tax values). No placeholder figure remains.
 - **native-verified**: approved pay-run journals post to the native book (`tests/test_payroll_posting_native.py` reads back a balanced synthetic journal).
 - **built, with a limit**: the check voucher carries net pay as one line only, because the check system needs positive lines. The full earnings and deduction breakdown is on the pay stub.
 
@@ -40,9 +40,9 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
   - Deposits recorded before gross amounts were saved (older files) show "pending native" with the reason and cannot be posted.
 - **native-verified**: the P&L sign convention. Native credit-normal income is negative, and the report shows it as positive income (`tests/test_native_pl_signs.py`).
 - **native-verified**: P&L, balance sheet, trial balance, general ledger and cash flow on a real synthetic company, checked against hand-computed figures (`tests/test_native_reports_real_company.py`). The balance sheet previously dropped bank, cash, receivable, credit-card and payable accounts. That is fixed and covered by `tests/test_balance_sheet.py`.
-- **built**: cash flow is refused, not shown as zero, when a cash movement touches an equity, asset or liability account. Those accounts have no cash-flow category yet (see Reports below).
+- **built**: cash-flow categories for all account types (`reports.CASH_FLOW_DEFAULT`, `default_cash_flow_categories()`): income, expense, receivable, payable, credit, bank and cash are operating; asset is investing; liability and equity are financing; an unknown type is refused. The cash-flow report uses the map and no longer refuses equity, asset or liability movements. Tests: `tests/test_cash_flow.py`; `tests/test_native_reports_real_company.py` was updated but not run here (no GnuCash runtime).
 - **native-verified**: chart of accounts create and edit (`tests/test_native_accounts.py`).
-- **open**: chart of accounts. Moving an account to another parent, placeholder changes, deletion and importing a chart are not built. They stay refused.
+- **built, controlled-only for the new operations**: chart of accounts move to another parent, placeholder changes, deletion (refused for ROOT, accounts with children or postings) and CSV chart import (`src/aera/chart_import.py`; required columns name,type; optional code,parent_code,placeholder). UI: parent and placeholder in AccountDialog, Delete account, Import chart. Tests: `tests/test_chart_accounts_controlled.py`, `tests/test_chart_import.py`, `tests/ui/test_account_changes.py`. The worker operations in `src/aera/_gnucash_worker.py` are written but **not native-verified**: `tests/test_native_accounts.py` does not cover them and there is no GnuCash runtime in the build container.
 - **open**: M01 acceptance review. The native evidence exists (Linux, GnuCash 5.17), but the criteria in MILESTONES.md have not been reviewed against it.
 - **blocked**: Windows native verification. The native gate has been run on Linux only, and there is no Windows machine for this work.
 
@@ -51,8 +51,9 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 - **native-verified**: reconciliation writes GnuCash's reconcile flag and date on the cleared split only (`tests/test_native_reconcile.py`, `tests/test_native_bank_reconcile.py`). Earlier notes that said the flag was not written are out of date.
 - **controlled-only**: the banking review screen (categorise, match, post). The screen is tested with the controlled engine. Posting goes through the common boundary, which has native tests, but the screen has no native UI test.
 - **built**: changes to a posting that a saved bank line points to are not refused. The register Edit and Delete dialogs list each such bank line and need an explicit tick before saving. The audit entry records the bank lines (`linked_bank_lines`). Reconciliation keeps the line as a cleared item, lists the change with its bank lines, reason, actor and effect, and states that the beginning balance differs because of user changes when a reconciled posting changed. A line with no posting and no recorded change is still refused. Evidence: `tests/test_linked_bank_lines.py` (controlled double, including a reconciled-posting change), `tests/ui/test_linked_bank_lines_ui.py` (offscreen Qt, controlled double), `tests/test_native_linked_bank_lines.py` (real GnuCash: unreconciled delete listed, statement ties, unexplained line refused). **native-verified** for the unreconciled delete and the refusal only. A reconciled posting changed on the real engine, and the register warning on the real engine, are not yet tested.
-- **after v1 (moved by owner decision 2026-12-18), work continuing**: live SimpleFIN sync in the UI. The adapters are stubs (`src/aera/simplefin.py`, `src/aera/bank_adapters.py`): no network call and no token storage.
+- **built; live check open**: live SimpleFIN sync. `src/aera/simplefin.py` makes real HTTPS calls (redirect and plain HTTP refused except the explicit local test option), and "Sync SimpleFIN..." on the banking review screen reads `AERA_SIMPLEFIN_ACCESS_URL`, a saved token or asks for the URL masked. The URL is never saved in the company file. On Windows a successful sync can save the URL protected by user-scoped DPAPI (`src/aera/secret_store.py`); other platforms refuse protected saving and use the environment variable. "Forget saved SimpleFIN token" removes it. Tested against fixture HTTP servers and with an injected protector: `tests/ui/test_banking_sync_button.py`, `tests/test_secret_store.py`, `tests/test_simplefin.py`. Not verified: a live run with the owner's real token, and the DPAPI path on Windows (no Windows machine).
 - **built, controlled-only**: OFX, QIF and CSV import into the review screen ("Import bank file...", with format detection, a column-mapping dialog, a preview before anything is saved, and saved mappings). Covered by `tests/ui/test_banking_file_import.py` and `tests/test_bank_file_import.py` (default suite). Not run on the native engine. Earlier notes saying it was not wired were out of date.
+- **built**: bank categorisation rules (`src/aera/bank_rules.py`, records group `bank_rules`): direction (money in / out / both), account scope (all accounts or one), 1 to 5 conditions on description or exact amount joined by All or Any (contains, does not contain, is exactly), category account, and optional auto-post. First match in priority order wins; rules move up and down. Rules run on sync, on file import and from "Apply rules", only on unmatched lines, and CSV export/import is on the rules dialog. Auto-post posts through the common posting path; without an engine the line stays categorised and the notice says so. Tests: `tests/test_bank_rules.py`, `tests/ui/test_bank_rules_ui.py`.
 
 ## Screens and tools
 
@@ -61,8 +62,10 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 - **built**: reports screens (P&L, balance sheet, general ledger, trial balance, cash flow) with CSV, HTML, XLSX and PDF export. Native figures are verified as above.
 - **built**: dashboard task and reconciliation cards, and the unmatched bank lines card, all read from saved records.
 - **built**: customers, vendors, invoices, bills and payments screens. Each document shows its ledger posting state.
-- **built, CLI only**: company backup and restore (`aera backup`, `src/aera/backup.py`, `tests/test_backup.py`). The manifest SHA-256 is verified before restore. There is no desktop screen for it.
-- **built**: backup and restore screen in the desktop app (`src/aera/ui/backup_page.py`, `tests/ui/test_backup_page.py`). Earlier notes listing it as open were out of date.
+- **built**: company backup and restore (`aera backup`, `src/aera/backup.py`, `tests/test_backup.py`). The manifest SHA-256 is verified before restore. Rotation (`prune_backups`) keeps the newest N verified backups and removes only older verified backups; corrupt or unrelated folders are skipped and reported.
+- **built**: backup and restore screen in the desktop app (`src/aera/ui/backup_page.py`, `tests/ui/test_backup_page.py`), with automatic backup on company open, keep count (1 to 100) and an external backup folder.
+- **built**: attachments saved in the company file (`src/aera/attachment_store.py`; records group `attachments`; up to 50 per saved transaction, 10 MB each; SHA-256 and size verified on read; duplicate id/content and unsafe names refused), with Add, Save as and Remove on `src/aera/ui/attachments_page.py`. Tests: `tests/test_attachment_store.py`, `tests/ui/test_attachments_page.py`.
+- **built**: assets and loans saved in the company file (`src/aera/asset_loan_store.py`; records groups `assets`, `loans`; straight-line book schedule and monthly amortization), with add/remove dialogs and schedule tables on `src/aera/ui/assets_page.py`. Tests: `tests/test_asset_loan_store.py`, `tests/ui/test_assets_page.py`.
 - **built**: the Company page and the Help menu state that file encryption and multi-user access are not in this version.
 
 ## Data and safety
@@ -74,19 +77,11 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 
 - **blocked**: Windows installer, signing and release build. `packaging/aera-windows.spec` exists, but the build has not been run on Windows. Needs a Windows machine.
 - **blocked**: license decision for distribution (M23). This is an owner decision.
-- **open**: dependency license audit (GnuCash GPL, PySide6 LGPL, openpyxl, pypdf, reportlab).
+- **built**: dependency license inventory and notices (`docs/licenses/THIRD_PARTY_NOTICES.md`, `evidence/licenses/inventory.json`): GnuCash 5.17 GPL-2.0-or-later, PySide6/shiboken6 LGPL-3.0, openpyxl/et_xmlfile MIT, pypdf BSD-3-Clause, reportlab BSD, Pillow MIT-CMU, pytest/pytest-qt MIT, PyInstaller GPL-2.0-or-later with exception. The notice file is included in `packaging/aera-windows.spec`. The distribution license decision remains blocked on the owner.
 
 ## Parked by decision
 
-These five states are in the v1 no-wage-tax list, but no full primary-source read has confirmed them. Pay runs for them refuse until a source is confirmed. The owner has decided to table them for now. They are not open work for v1.
-
-- Alaska (AK)
-- New Hampshire (NH)
-- Tennessee (TN)
-- Washington (WA)
-- Wyoming (WY)
-
-Source: `src/aera/tax_rules.py`, `NO_WAGE_TAX_UNCONFIRMED`.
+None. The five formerly parked no-wage-tax states (Alaska, New Hampshire, Tennessee, Washington, Wyoming) were confirmed from primary sources on 2026-12-18 and moved into `NO_WAGE_TAX_CONFIRMED_SOURCES`; `NO_WAGE_TAX_UNCONFIRMED` is empty. Encryption, multi-user access and the other items deferred by owner decision are listed under "Deferred to a future version" below.
 
 ## Deferred to a future version (outside v1 scope)
 
@@ -96,6 +91,6 @@ Source: `src/aera/tax_rules.py`, `NO_WAGE_TAX_UNCONFIRMED`.
 
 ## Remaining v1 work, summarised
 
-- Open: SimpleFIN live sync in the UI (after v1); chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; migration of real company files; dependency license audit; the SS wage base SSA confirmation is blocked, but the 2026 federal table reconciliation is open.
-- Blocked on the Windows machine: Windows native verification, the installer and the release build.
-- Blocked on an owner decision: license decision.
+- Open: native tests for chart-of-accounts moves, placeholders and deletion; native tests for banking review screens; live SimpleFIN check with the owner's token; M01 acceptance review; migration of real company files (needs owner sample files); UI design review; company-file encryption, passwords and roles; state withholding and SUI tables for states with a wage tax.
+- Blocked on the Windows machine: Windows native verification, a DPAPI run, the installer and the release build.
+- No longer blocked (2026-12-19): check printer screen with blank check type choice is built (owner alignment test open); report footnotes are built and separate from sales tax; state sales tax reference table is researched with official sources. Open owner items: distribution license (owner has no preference), deposit-correction audit-chain choice, audit back-dating.

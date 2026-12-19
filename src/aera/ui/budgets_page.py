@@ -5,15 +5,19 @@ records). Actuals are the sums of saved postings per account and month, in ledge
 only lays out the controls, the tables and the notice.
 """
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from aera import budget_tools
 from aera.budgets import BudgetError
+from aera import report_footnotes
+from aera.storage import CompanyStore
 from aera.ui import services
 
 VARIANCE_COLUMNS = ("Account", "Period", "Budget", "Actual", "Variance (actual - budget)", "Percent",
                     "Budget version")
 LINE_COLUMNS = ("Account", "Period (YYYY-MM)", "Amount")
+COMPARE_COLUMNS = ("Account", "Period", "Version A", "Version B", "Difference (B - A)")
 SIGN_NOTE = ("Sign: amounts are in ledger sign, debit positive. Variance is actual minus budget, so a "
              "positive variance means more debit (or less credit) than budgeted.")
 NO_BUDGETS = "No budgets saved yet. Enter lines below, name the budget and save to create version 1."
@@ -49,6 +53,14 @@ class BudgetsPage(QWidget):
         self.budget_choice.currentIndexChanged.connect(self._budget_changed)
         self.version_choice = QComboBox()
         self.version_choice.currentIndexChanged.connect(lambda _i: self.refresh_variance())
+        self.compare_a = QComboBox()
+        self.compare_b = QComboBox()
+        self.compare_button = QPushButton("Compare")
+        self.compare_button.clicked.connect(self._on_compare)
+        self.export_button = QPushButton("Export CSV...")
+        self.export_button.clicked.connect(self._on_export)
+        self.comparison = _table(COMPARE_COLUMNS)
+        self.compare_totals = QLabel()
         self.name_edit = QLineEdit()
         self.name_edit.setPlaceholderText("Budget name")
         self.reason_edit = QLineEdit()
@@ -81,6 +93,15 @@ class BudgetsPage(QWidget):
         save_row.addWidget(self.name_edit)
         save_row.addWidget(self.reason_edit)
         save_row.addWidget(self.save_button)
+        save_row.addWidget(self.export_button)
+
+        compare_row = QHBoxLayout()
+        compare_row.addWidget(QLabel("Compare version"))
+        compare_row.addWidget(self.compare_a)
+        compare_row.addWidget(QLabel("with"))
+        compare_row.addWidget(self.compare_b)
+        compare_row.addWidget(self.compare_button)
+        compare_row.addStretch(1)
 
         self.notice = QLabel()
         self.notice.setWordWrap(True)
@@ -95,6 +116,10 @@ class BudgetsPage(QWidget):
         layout.addLayout(editor_actions)
         layout.addWidget(self.lines)
         layout.addLayout(save_row)
+        layout.addWidget(QLabel("Compare saved versions"))
+        layout.addLayout(compare_row)
+        layout.addWidget(self.comparison)
+        layout.addWidget(self.compare_totals)
         layout.addWidget(self.notice)
         self.refresh()
 
@@ -122,15 +147,23 @@ class BudgetsPage(QWidget):
         if not names:
             self.status.setText(self._demo_prefix() + NO_BUDGETS)
             self.version_choice.clear()
+            self.compare_a.clear()
+            self.compare_b.clear()
             self.variance.setRowCount(0)
+            self.comparison.setRowCount(0)
+            self.compare_totals.setText("")
             return
         self._budget_changed()
 
     def _clear(self):
         self.budget_choice.clear()
         self.version_choice.clear()
+        self.compare_a.clear()
+        self.compare_b.clear()
         self.variance.setRowCount(0)
         self.lines.setRowCount(0)
+        self.comparison.setRowCount(0)
+        self.compare_totals.setText("")
 
     def _budget_changed(self):
         name = self.budget_choice.currentText()
@@ -144,6 +177,16 @@ class BudgetsPage(QWidget):
             self.version_choice.addItem(f"v{v.version} by {v.created_by}", v.version)
         self.version_choice.setCurrentIndex(len(history) - 1)
         self.version_choice.blockSignals(False)
+        self.compare_a.clear()
+        self.compare_b.clear()
+        for v in history:
+            self.compare_a.addItem(f"v{v.version}", v.version)
+            self.compare_b.addItem(f"v{v.version}", v.version)
+        if history:
+            self.compare_a.setCurrentIndex(0)
+            self.compare_b.setCurrentIndex(len(history) - 1)
+        self.comparison.setRowCount(0)
+        self.compare_totals.setText("")
         self.refresh_variance()
 
     def refresh_variance(self):
@@ -223,3 +266,78 @@ class BudgetsPage(QWidget):
         if index >= 0:
             self.budget_choice.setCurrentIndex(index)
         self.notice.setText(f"Saved {saved.name} as version {saved.version}.")
+
+    # --- export and comparison -------------------------------------------
+    def do_export(self, path, version=None):
+        """Write the loaded budget version (or latest) as CSV. Returns True when written."""
+        ws = self.window.workspace
+        name = self.budget_choice.currentText()
+        if ws is None:
+            self.notice.setText("No company is open. Nothing was exported.")
+            return False
+        if not name:
+            self.notice.setText("No saved budget is selected. Nothing was exported.")
+            return False
+        if version is None:
+            version = self.version_choice.currentData()
+        try:
+            text = budget_tools.budget_csv(services.budget_book(ws), name, version)
+        except budget_tools.BudgetToolsError as error:
+            self.notice.setText(f"Not exported: {error}")
+            return False
+        try:
+            notes = report_footnotes.notes_for_store(CompanyStore(ws.path))
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(report_footnotes.append_csv_footnotes(text, notes))
+        except OSError as error:
+            self.notice.setText(f"Not exported: {error}")
+            return False
+        self.notice.setText(f"Exported {name} to {path}.")
+        return True
+
+    def do_compare(self, v1, v2):
+        """Compare two saved versions of the loaded budget and fill the comparison table.
+        Returns the comparison dict, or None with the reason in the notice."""
+        ws = self.window.workspace
+        name = self.budget_choice.currentText()
+        self.comparison.setRowCount(0)
+        self.compare_totals.setText("")
+        if ws is None:
+            self.notice.setText("No company is open. Nothing was compared.")
+            return None
+        if not name:
+            self.notice.setText("No saved budget is selected. Nothing was compared.")
+            return None
+        try:
+            result = budget_tools.compare_versions(services.budget_book(ws), name, v1, v2)
+        except budget_tools.BudgetToolsError as error:
+            self.notice.setText(f"Not compared: {error}")
+            return None
+        for row in result["rows"]:
+            index = self.comparison.rowCount()
+            self.comparison.insertRow(index)
+            values = (row["account"], row["period"], str(row["amount_a"]), str(row["amount_b"]),
+                      str(row["difference"]))
+            for column, value in enumerate(values):
+                self.comparison.setItem(index, column, QTableWidgetItem(value))
+        self.comparison.resizeColumnsToContents()
+        self.compare_totals.setText(f"Totals: version {result['version_a']} {result['total_a']}, "
+                                    f"version {result['version_b']} {result['total_b']}, "
+                                    f"difference {result['total_difference']}.")
+        self.notice.setText(f"Compared version {result['version_a']} with version {result['version_b']} "
+                            f"of {result['name']}.")
+        return result
+
+    def _on_compare(self):
+        if self.compare_a.count() == 0 or self.compare_b.count() == 0:
+            self.notice.setText("No saved versions are available to compare.")
+            return
+        self.do_compare(self.compare_a.currentData(), self.compare_b.currentData())
+
+    def _on_export(self):
+        if self.window.workspace is None or not self.budget_choice.currentText():
+            self.notice.setText("No saved budget is selected. Nothing was exported.")
+            return
+        path, _filter = QFileDialog.getSaveFileName(self, "Export budget CSV", "budget.csv", "CSV (*.csv)")
+        if path:
+            self.do_export(path)

@@ -51,7 +51,11 @@ class ControlledLedgerEngine:
     @staticmethod
     def _details(state):
         accounts = [dict(a, currency="USD", fraction=100, hidden=False) for a in state["accounts"]]
-        return {"accounts": sorted(accounts, key=lambda a: a["id"]), "transactions": [],
+        transactions = [{"id": "tx-" + p.get("command_id", str(i)),
+                         "splits": [{"account_id": s["account_id"], "memo": s.get("memo", "")}
+                                    for s in p.get("splits", [])]}
+                        for i, p in enumerate(state.get("postings", []))]
+        return {"accounts": sorted(accounts, key=lambda a: a["id"]), "transactions": transactions,
                 "balances": {a["id"]: {"num": 0, "denom": 1} for a in state["accounts"]}}
 
     def create(self, profile, template):
@@ -95,6 +99,12 @@ class ControlledLedgerEngine:
             if account["id"] == account_id:
                 for key, value in changes.items():
                     account["type" if key == "account_type" else key] = value
+        return NativeResult(self._dump(state), self._view(state), None, self._details(state), account_id)
+
+    def delete_account(self, payload, metadata, account_id):
+        self.operations.append("delete_account")
+        state = self._load(payload)
+        state["accounts"] = [a for a in state["accounts"] if a["id"] != account_id]
         return NativeResult(self._dump(state), self._view(state), None, self._details(state), account_id)
 
 
@@ -214,9 +224,99 @@ class ControlledAccountTests(unittest.TestCase):
                                         actor="synthetic-test", approved=True)
         with self.assertRaises(ValueError):
             self.service.update_account(self.path, command_id=_cmd("u-field"), account_id=self._template_id("1020"),
-                                        changes={"placeholder": True}, expected_generation=0,
+                                        changes={"unknown_field": True}, expected_generation=0,
+                                        actor="synthetic-test", approved=True)
+        with self.assertRaises(ValueError):
+            self.service.update_account(self.path, command_id=_cmd("u-badph"), account_id=self._template_id("1020"),
+                                        changes={"placeholder": "yes"}, expected_generation=0,
                                         actor="synthetic-test", approved=True)
         self.assertEqual(self.engine.operations, [])
+
+    def test_move_account_to_another_parent_updates_the_saved_chart(self):
+        account = self.service.create_account(self.path, command_id=_cmd("m-base"), name="Petty cash",
+                                              account_type="CASH", parent_id=self._template_id("1000"),
+                                              code="1050", expected_generation=0, actor="synthetic-test",
+                                              approved=True).native_transaction_id
+        other_parent = self._template_id("2000")  # a placeholder group in another section
+        receipt = self.service.update_account(self.path, command_id=_cmd("m-1"), account_id=account,
+                                              changes={"parent_id": other_parent}, expected_generation=1,
+                                              actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.native_transaction_id, account)
+        chart = chart_records.read_chart(self.store)
+        moved = next(a for a in chart["accounts"] if a["account_id"] == account)
+        self.assertEqual(moved["parent_id"], other_parent)
+
+    def test_move_refuses_self_descendant_and_unknown_parent(self):
+        parent = self._template_id("1000")
+        child = self._template_id("1010")
+        for index, target in enumerate((parent, child, "f" * 32)):
+            with self.subTest(target=target):
+                with self.assertRaises(ValueError):
+                    self.service.update_account(self.path, command_id=_cmd(f"m-bad-{index}"),
+                                                account_id=parent, changes={"parent_id": target},
+                                                expected_generation=0, actor="synthetic-test", approved=True)
+        self.assertEqual(self.engine.operations, [])
+
+    def test_placeholder_can_be_set_on_an_empty_account_and_is_refused_after_posting(self):
+        from aera.models import PostingCommand, SplitInput
+        new_id = self.service.create_account(self.path, command_id=_cmd("p-base"), name="Rent",
+                                             account_type="EXPENSE", parent_id=self._template_id("5000"),
+                                             code="5999", expected_generation=0, actor="synthetic-test",
+                                             approved=True).native_transaction_id
+        self.service.update_account(self.path, command_id=_cmd("p-on"), account_id=new_id,
+                                    changes={"placeholder": True}, expected_generation=1,
+                                    actor="synthetic-test", approved=True)
+        chart = chart_records.read_chart(self.store)
+        self.assertTrue(next(a for a in chart["accounts"] if a["account_id"] == new_id)["placeholder"])
+        other = self.service.create_account(self.path, command_id=_cmd("p-other"), name="Office rent",
+                                            account_type="EXPENSE", parent_id=self._template_id("5000"),
+                                            code="5998", expected_generation=2, actor="synthetic-test",
+                                            approved=True).native_transaction_id
+        company = self.store.read().metadata["company_id"]
+        command = PostingCommand(_cmd("p-post"), company, "2026-03-01", "USD", "Synthetic rent",
+                                 (SplitInput(other, "10.00"), SplitInput(self._template_id("1010"), "-10.00")))
+        self.service.post(self.path, command, expected_generation=3, actor="synthetic-test", approved=True)
+        with self.assertRaises(ValueError) as raised:
+            self.service.update_account(self.path, command_id=_cmd("p-bad"), account_id=other,
+                                        changes={"placeholder": True}, expected_generation=4,
+                                        actor="synthetic-test", approved=True)
+        self.assertIn("postings", str(raised.exception))
+
+    def test_delete_empty_account_and_refuse_parent_root_or_account_with_postings(self):
+        from aera.models import PostingCommand, SplitInput
+        new_id = self.service.create_account(self.path, command_id=_cmd("d-base"), name="Old savings",
+                                             account_type="BANK", parent_id=self._template_id("1000"),
+                                             code="1060", expected_generation=0, actor="synthetic-test",
+                                             approved=True).native_transaction_id
+        receipt = self.service.delete_account(self.path, command_id=_cmd("d-go"), account_id=new_id,
+                                              expected_generation=1, actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.native_transaction_id, new_id)
+        chart = chart_records.read_chart(self.store)
+        self.assertNotIn(new_id, {a["account_id"] for a in chart["accounts"]})
+        self.assertEqual(self.engine.operations[-1], "delete_account")
+        root = chart["root_id"]
+        for index, (account_id, gen) in enumerate(((self._template_id("1000"), 2), (root, 2))):
+            with self.subTest(kind="refuse", account=account_id):
+                with self.assertRaises(ValueError):
+                    self.service.delete_account(self.path, command_id=_cmd(f"d-bad-{index}"),
+                                                account_id=account_id, expected_generation=gen,
+                                                actor="synthetic-test", approved=True)
+        used = self.service.create_account(self.path, command_id=_cmd("d-used"), name="Used bank",
+                                           account_type="BANK", parent_id=self._template_id("1000"),
+                                           code="1070", expected_generation=2, actor="synthetic-test",
+                                           approved=True).native_transaction_id
+        company = self.store.read().metadata["company_id"]
+        command = PostingCommand(_cmd("d-post"), company, "2026-03-02", "USD", "Synthetic receipt",
+                                 (SplitInput(used, "5.00"), SplitInput(self._template_id("4100"), "-5.00")))
+        self.service.post(self.path, command, expected_generation=3, actor="synthetic-test", approved=True)
+        deletes_before = self.engine.operations.count("delete_account")
+        with self.assertRaises(ValueError) as raised:
+            self.service.delete_account(self.path, command_id=_cmd("d-used-go"), account_id=used,
+                                        expected_generation=4, actor="synthetic-test", approved=True)
+        self.assertIn("postings", str(raised.exception))
+        self.assertEqual(self.engine.operations.count("delete_account"), deletes_before)
+        chart = chart_records.read_chart(CompanyStore(self.path))
+        self.assertIn(used, {a["account_id"] for a in chart["accounts"]})
 
 
 class ReadBackAdapterTests(unittest.TestCase):

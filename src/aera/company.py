@@ -161,12 +161,19 @@ class CompanyService:
                        approved=False):
         account_id = account_identity(account_id)
         checked = update_changes(changes)
+        if isinstance(changes, dict) and "parent_id" in changes and changes["parent_id"] == account_id:
+            raise ValueError("An account cannot be moved under itself.")
         return self._account_change(path, command_id, "update", checked, account_id,
                                     expected_generation, actor, approved)
 
+    def delete_account(self, path, *, command_id, account_id, expected_generation, actor, approved=False):
+        """Delete one empty account (no splits, no child accounts) through the native engine."""
+        return self._account_change(path, command_id, "delete", {}, account_identity(account_id),
+                                    expected_generation, actor, approved)
+
     def _account_change(self, path, command_id, action, body, account_id, expected_generation, actor, approved):
-        """Create or edit one account through the native engine. Idempotent by command id. The request
-        hash covers the full request, so a reused command id with other content is a conflict."""
+        """Create, edit or delete one account through the native engine. Idempotent by command id. The
+        request hash covers the full request, so a reused command id with other content is a conflict."""
         _post_authority(approved, actor, expected_generation)
         if not isinstance(command_id, str) or not command_id:
             raise ValueError("A command ID is required.")
@@ -192,21 +199,51 @@ class CompanyService:
             result = self.engine.create_account(snapshot.native_payload, snapshot.metadata, body)
             action_name = "account.created"
             target = result.account_id
-        else:
+        elif action == "update":
             if account_id not in accounts or accounts[account_id]["type"] == "ROOT":
                 raise ValueError("The account to edit is not in this company.")
             if "code" in body and body["code"] and any(
                     a["code"] == body["code"] and a["id"] != account_id for a in accounts.values()):
                 raise ValueError("An account with this code already exists.")
+            if "parent_id" in body:
+                parent_id = body["parent_id"]
+                if parent_id not in accounts:
+                    raise ValueError("The new parent account is not in this company.")
+                walk, seen = parent_id, set()
+                while walk is not None and walk not in seen:
+                    if walk == account_id:
+                        raise ValueError("An account cannot be moved under itself or its own child.")
+                    seen.add(walk)
+                    walk = accounts[walk].get("parent_id") if walk in accounts else None
+            if body.get("placeholder") is True:
+                has_splits = any(s["account_id"] == account_id
+                                 for t in native.details.get("transactions", ()) for s in t["splits"])
+                if has_splits:
+                    raise ValueError("An account with postings cannot become a placeholder.")
             result = self.engine.update_account(snapshot.native_payload, snapshot.metadata, account_id, body)
             action_name = "account.updated"
+            target = account_id
+        else:  # delete
+            if account_id not in accounts or accounts[account_id]["type"] == "ROOT":
+                raise ValueError("The account to delete is not in this company.")
+            if any(a.get("parent_id") == account_id for a in accounts.values()):
+                raise ValueError("An account with child accounts cannot be deleted.")
+            if any(s["account_id"] == account_id
+                   for t in native.details.get("transactions", ()) for s in t["splits"]):
+                raise ValueError("An account with postings cannot be deleted.")
+            result = self.engine.delete_account(snapshot.native_payload, snapshot.metadata, account_id)
+            action_name = "account.deleted"
             target = account_id
         if result.book.company_id != snapshot.metadata["company_id"]:
             raise ValueError("Native worker returned a different company.")
         if action == "create" and result.account_id in accounts:
             raise ValueError("Native worker reused an existing account identity.")
+        if action == "delete" and result.account_id != account_id:
+            raise ValueError("Native worker deleted a different account.")
         # Every account other than the target must be unchanged by the native operation.
         after = {a["id"]: a for a in result.details["accounts"]}
+        if action == "delete" and target in after:
+            raise ValueError("Native account deletion left the account in the book; publication refused.")
         for key, old in accounts.items():
             if key != target and after.get(key) != old:
                 raise ValueError("Native account change altered another account; publication refused.")

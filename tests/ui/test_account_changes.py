@@ -29,7 +29,7 @@ class AccountChangeTests(unittest.TestCase):
         CompanyService(DemoEngine()).create(path, name="Synthetic")
         before = path.read_bytes()
         ws = services.open_company(path, None)
-        for action in ("create", "edit"):
+        for action in ("create", "edit", "delete"):
             with self.assertRaises(account_view.AccountChangeRefused) as raised:
                 services.change_account(ws, action)
             self.assertIn("no native engine is configured", str(raised.exception))
@@ -48,6 +48,8 @@ class AccountChangeTests(unittest.TestCase):
         self.assertIn("not available", page.notice.text())
         page.edit_button.click()
         self.assertIn("edit", page.notice.text())
+        page.delete_button.click()
+        self.assertIn("not available", page.notice.text())
         self.assertIsNone(self.win.workspace)
 
     def test_dialog_offers_chart_parents_and_returns_create_values(self):
@@ -70,6 +72,41 @@ class AccountChangeTests(unittest.TestCase):
         self.assertEqual(values["parent_id"], "c" * 32)
         self.assertFalse(values["placeholder"])
         self.assertEqual(len(dialog.command_id), 36)
+
+    def test_edit_dialog_returns_parent_and_placeholder_and_excludes_self_and_children(self):
+        from aera.ui.shell import AccountDialog
+        chart = {"root_id": "c" * 32, "accounts": [
+            {"account_id": "1" * 32, "name": "Assets", "code": "1000", "account_type": "ASSET",
+             "parent_id": "c" * 32, "placeholder": True},
+            {"account_id": "2" * 32, "name": "Operating bank", "code": "1010", "account_type": "BANK",
+             "parent_id": "1" * 32, "placeholder": False},
+            {"account_id": "3" * 32, "name": "Savings", "code": "1020", "account_type": "BANK",
+             "parent_id": "1" * 32, "placeholder": False},
+            {"account_id": "4" * 32, "name": "Sub group", "code": "1030", "account_type": "ASSET",
+             "parent_id": "1" * 32, "placeholder": True}], "cash_accounts": []}
+        dialog = AccountDialog("edit", {"chart": chart}, "1" * 32)
+        self.addCleanup(dialog.deleteLater)
+        choices = [dialog.parent.itemData(i) for i in range(dialog.parent.count())]
+        self.assertNotIn("1" * 32, choices)  # the account itself
+        self.assertIn("c" * 32, choices)
+        self.assertNotIn("2" * 32, choices)  # non-placeholder accounts are not parent choices
+        self.assertTrue(dialog.placeholder.isChecked())
+        values = dialog.values()
+        self.assertEqual(values["parent_id"], "c" * 32)
+        self.assertTrue(values["placeholder"])
+
+    def test_edit_dialog_excludes_a_child_placeholder_from_parent_choices(self):
+        from aera.ui.shell import AccountDialog
+        chart = {"root_id": "c" * 32, "accounts": [
+            {"account_id": "1" * 32, "name": "Group", "code": "1000", "account_type": "ASSET",
+             "parent_id": "c" * 32, "placeholder": True},
+            {"account_id": "4" * 32, "name": "Child group", "code": "1030", "account_type": "ASSET",
+             "parent_id": "1" * 32, "placeholder": True}], "cash_accounts": []}
+        dialog = AccountDialog("edit", {"chart": chart}, "1" * 32)
+        self.addCleanup(dialog.deleteLater)
+        choices = [dialog.parent.itemData(i) for i in range(dialog.parent.count())]
+        self.assertNotIn("4" * 32, choices)
+        self.assertIn("c" * 32, choices)
 
 
 if __name__ == "__main__":

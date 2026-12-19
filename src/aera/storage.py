@@ -306,7 +306,7 @@ class CompanyStore:
         if not isinstance(account_id, str) or not re.fullmatch("[0-9a-f]{32}", account_id) or account_id == "0" * 32:
             raise ValueError("A native account identity is required.")
         _actor(actor)
-        if action not in ("account.created", "account.updated"):
+        if action not in ("account.created", "account.updated", "account.deleted"):
             raise ValueError("Unknown account change action.")
         if not isinstance(request_hash, str) or not re.fullmatch("[0-9a-f]{64}", request_hash):
             raise ValueError("A canonical SHA-256 command hash is required.")

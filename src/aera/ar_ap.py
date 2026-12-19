@@ -26,6 +26,21 @@ class _Doc:
     party: str
     posted_on: str
     invoice: Invoice
+    number: str = ""
+    terms: str = ""
+    due_on: str = ""
+    lines: tuple = ()  # ((description, Decimal amount), ...)
+    # Sales tax on an invoice: total = subtotal + tax_amount. Zero and blank when no tax applies.
+    subtotal: object = None  # Decimal or None (None means subtotal equals total)
+    tax_rate_id: str = ""
+    tax_rate_name: str = ""
+    tax_rate_percent: str = ""
+    tax_amount: object = None  # Decimal or None
+    # Purchase tax on a bill (sales tax charged by the vendor): total = subtotal + purchase_tax_amount.
+    purchase_tax_percent: str = ""
+    purchase_tax_account_id: str = ""
+    purchase_tax_source: str = ""
+    purchase_tax_amount: object = None  # Decimal or None
 
 
 class ReceivablesBook:
@@ -39,7 +54,10 @@ class ReceivablesBook:
             raise BookError(f"unknown document {doc_id!r}")
         return self._docs[doc_id]
 
-    def create(self, kind, doc_id, party, total, posted_on):
+    def create(self, kind, doc_id, party, total, posted_on, number=None, terms="", due_on="", lines=(),
+               subtotal=None, tax_rate_id="", tax_rate_name="", tax_rate_percent="", tax_amount=None,
+               purchase_tax_percent="", purchase_tax_account_id="", purchase_tax_source="",
+               purchase_tax_amount=None):
         if kind not in _KINDS:
             raise BookError("kind must be AR or AP")
         if doc_id in self._docs:
@@ -47,7 +65,53 @@ class ReceivablesBook:
         if not isinstance(total, Decimal) or not total.is_finite() or total <= 0:
             raise BookError("total must be a positive finite Decimal")
         _date.fromisoformat(posted_on)
-        self._docs[doc_id] = _Doc(kind, party, posted_on, Invoice(doc_id, party, total))
+        if due_on:
+            if _date.fromisoformat(due_on) < _date.fromisoformat(posted_on):
+                raise BookError("due date cannot be before the document date")
+        clean_tax = None
+        clean_purchase = None
+        clean_subtotal = None
+        purchase_text = str(purchase_tax_percent or "")
+        purchase_account = str(purchase_tax_account_id or "")
+        purchase_source = str(purchase_tax_source or "")
+        if (purchase_tax_amount is not None or purchase_text or purchase_account or purchase_source):
+            if kind != "AP":
+                raise BookError("purchase tax applies to bills only")
+            if (purchase_tax_amount is None or subtotal is None or not purchase_text
+                    or not purchase_account or not purchase_source):
+                raise BookError("purchase tax needs a subtotal, percent, account and source")
+            if tax_amount is not None or tax_rate_id:
+                raise BookError("a document cannot carry both sales tax and purchase tax")
+            if not isinstance(subtotal, Decimal) or not isinstance(purchase_tax_amount, Decimal):
+                raise BookError("subtotal and purchase tax amount must be Decimals")
+            if (not subtotal.is_finite() or not purchase_tax_amount.is_finite() or subtotal <= 0
+                    or purchase_tax_amount <= 0):
+                raise BookError("subtotal and purchase tax must be positive")
+            if subtotal + purchase_tax_amount != total:
+                raise BookError("subtotal plus purchase tax does not add up to the total")
+            clean_purchase = purchase_tax_amount
+            clean_subtotal = subtotal
+        elif tax_amount is not None or tax_rate_id:
+            if tax_amount is None or subtotal is None or not tax_rate_id:
+                raise BookError("a tax rate needs a subtotal and a tax amount")
+            if not isinstance(subtotal, Decimal) or not isinstance(tax_amount, Decimal):
+                raise BookError("subtotal and tax amount must be Decimals")
+            if not subtotal.is_finite() or not tax_amount.is_finite() or subtotal <= 0 or tax_amount < 0:
+                raise BookError("subtotal must be positive and tax must not be negative")
+            if subtotal + tax_amount != total:
+                raise BookError("subtotal plus tax does not add up to the total")
+            clean_tax = tax_amount
+            clean_subtotal = subtotal
+        clean_lines = tuple((str(description), Decimal(amount)) for description, amount in lines)
+        self._docs[doc_id] = _Doc(kind, party, posted_on, Invoice(doc_id, party, total),
+                                  number=str(number or doc_id), terms=str(terms or ""), due_on=str(due_on or ""),
+                                  lines=clean_lines, subtotal=clean_subtotal,
+                                  tax_rate_id=str(tax_rate_id or ""), tax_rate_name=str(tax_rate_name or ""),
+                                  tax_rate_percent=str(tax_rate_percent or ""), tax_amount=clean_tax,
+                                  purchase_tax_percent=purchase_text if clean_purchase is not None else "",
+                                  purchase_tax_account_id=purchase_account if clean_purchase is not None else "",
+                                  purchase_tax_source=purchase_source if clean_purchase is not None else "",
+                                  purchase_tax_amount=clean_purchase)
 
     def _apply(self, doc_id, operation):
         doc = self._doc(doc_id)
@@ -115,7 +179,21 @@ class ReceivablesBook:
                 "payments": [[p.payment_id, str(p.amount), self._pay_dates.get((d_id, p.payment_id), "")]
                              for p in inv.payments],
                 "credits": [[c.credit_id, str(c.amount)] for c in inv.credits],
-                "refunds": [[r.refund_id, r.payment_id, str(r.amount)] for r in inv.refunds]})
+                "refunds": [[r.refund_id, r.payment_id, str(r.amount)] for r in inv.refunds],
+                **({"number": d.number} if d.number and d.number != d_id else {}),
+                **({"terms": d.terms} if d.terms else {}),
+                **({"due_on": d.due_on} if d.due_on else {}),
+                **({"lines": [[description, str(amount)] for description, amount in d.lines]}
+                   if d.lines else {}),
+                **({"subtotal": str(d.subtotal), "tax_rate_id": d.tax_rate_id,
+                    "tax_rate_name": d.tax_rate_name, "tax_rate_percent": d.tax_rate_percent,
+                    "tax_amount": str(d.tax_amount)}
+                   if d.tax_amount and d.tax_amount != 0 else {}),
+                **({"subtotal": str(d.subtotal), "purchase_tax_percent": d.purchase_tax_percent,
+                    "purchase_tax_account_id": d.purchase_tax_account_id,
+                    "purchase_tax_source": d.purchase_tax_source,
+                    "purchase_tax_amount": str(d.purchase_tax_amount)}
+                   if d.purchase_tax_amount and d.purchase_tax_amount != 0 else {})})
         return {"documents": docs,
                 "fees": [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": str(f["fee"]),
                           "on": f.get("on", ""),
@@ -132,7 +210,58 @@ class ReceivablesBook:
                           tuple(PaymentApplication(p[0], Decimal(p[1])) for p in item["payments"]),
                           tuple(CreditApplication(c, Decimal(a)) for c, a in item["credits"]),
                           tuple(RefundApplication(r, p, Decimal(a)) for r, p, a in item["refunds"]))
-            book._docs[item["id"]] = _Doc(item["kind"], item["party"], item["posted_on"], inv)
+            lines = tuple((str(line[0]), Decimal(line[1])) for line in item.get("lines", []))
+            subtotal = tax_amount = purchase_amount = None
+            p_percent = p_account = p_source = ""
+            sales_present = any(k in item for k in ("tax_rate_id", "tax_rate_name", "tax_rate_percent", "tax_amount"))
+            purchase_present = any(k in item for k in ("purchase_tax_percent", "purchase_tax_account_id",
+                                                       "purchase_tax_source", "purchase_tax_amount"))
+            if sales_present and purchase_present:
+                raise BookError("a saved document carries both sales tax and purchase tax")
+            if sales_present:
+                if not all(k in item for k in ("subtotal", "tax_rate_id", "tax_amount")):
+                    raise BookError("a saved invoice has incomplete sales tax fields")
+                try:
+                    subtotal = Decimal(item["subtotal"])
+                    tax_amount = Decimal(item["tax_amount"])
+                except Exception:
+                    raise BookError("a saved invoice has an invalid sales tax amount") from None
+                if (not subtotal.is_finite() or not tax_amount.is_finite() or subtotal <= 0
+                        or tax_amount < 0 or subtotal + tax_amount != inv.total):
+                    raise BookError("a saved invoice's subtotal and tax do not add up to its total")
+                if not str(item["tax_rate_id"] or "").strip():
+                    raise BookError("a saved invoice has sales tax but no tax rate id")
+            elif purchase_present:
+                if item["kind"] != "AP":
+                    raise BookError("a saved invoice cannot carry purchase tax")
+                required = ("subtotal", "purchase_tax_percent", "purchase_tax_account_id",
+                            "purchase_tax_source", "purchase_tax_amount")
+                if not all(k in item for k in required):
+                    raise BookError("a saved bill has incomplete purchase tax fields")
+                try:
+                    subtotal = Decimal(item["subtotal"])
+                    purchase_amount = Decimal(item["purchase_tax_amount"])
+                except Exception:
+                    raise BookError("a saved bill has an invalid purchase tax amount") from None
+                if (not subtotal.is_finite() or not purchase_amount.is_finite() or subtotal <= 0
+                        or purchase_amount <= 0 or subtotal + purchase_amount != inv.total):
+                    raise BookError("a saved bill's subtotal and purchase tax do not add up to its total")
+                p_percent = str(item["purchase_tax_percent"] or "").strip()
+                p_account = str(item["purchase_tax_account_id"] or "").strip()
+                p_source = str(item["purchase_tax_source"] or "").strip()
+                if not p_percent or not p_account or not p_source:
+                    raise BookError("a saved bill has purchase tax but misses its percent, account or source")
+            elif "subtotal" in item:
+                raise BookError("a saved document has a subtotal but no tax fields")
+            book._docs[item["id"]] = _Doc(item["kind"], item["party"], item["posted_on"], inv,
+                                          number=item.get("number") or item["id"], terms=item.get("terms", ""),
+                                          due_on=item.get("due_on", ""), lines=lines, subtotal=subtotal,
+                                          tax_rate_id=str(item.get("tax_rate_id", "") or ""),
+                                          tax_rate_name=str(item.get("tax_rate_name", "") or ""),
+                                          tax_rate_percent=str(item.get("tax_rate_percent", "") or ""),
+                                          tax_amount=tax_amount, purchase_tax_percent=p_percent,
+                                          purchase_tax_account_id=p_account, purchase_tax_source=p_source,
+                                          purchase_tax_amount=purchase_amount)
             for p in item["payments"]:
                 if len(p) > 2 and p[2]:
                     book._pay_dates[(item["id"], p[0])] = p[2]

@@ -2,11 +2,12 @@
 one to a new file. Restores never overwrite: an existing destination is refused. Work is done by
 aera.ui.services over aera.backup; this widget only lays out the controls and the notice.
 """
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QLabel, QPushButton,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                               QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.backup import BackupError
 from aera.ui import services
@@ -36,6 +37,17 @@ class BackupPage(QWidget):
         self.backup_button.clicked.connect(self.create_backup)
         self.restore_button = QPushButton("Restore selected to new file...")
         self.restore_button.clicked.connect(self.restore_selected)
+        self.auto_backup = QCheckBox("Back up automatically when a real company is opened")
+        self.auto_backup.setChecked(self.window.settings.auto_backup)
+        self.backup_keep = QSpinBox()
+        self.backup_keep.setRange(1, 100)
+        self.backup_keep.setValue(self.window.settings.backup_keep)
+        self.backup_folder = QLineEdit(self.window.settings.backup_folder)
+        self.backup_folder.setPlaceholderText("Empty: backups folder beside the app settings")
+        browse = QPushButton("Browse...")
+        browse.clicked.connect(self.choose_backup_folder)
+        self.save_settings_button = QPushButton("Save backup settings")
+        self.save_settings_button.clicked.connect(self.save_backup_settings)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
 
@@ -43,19 +55,50 @@ class BackupPage(QWidget):
         actions.addWidget(self.backup_button)
         actions.addWidget(self.restore_button)
         actions.addStretch(1)
+        settings_row = QHBoxLayout()
+        settings_row.addWidget(QLabel("Keep last"))
+        settings_row.addWidget(self.backup_keep)
+        settings_row.addWidget(QLabel("backups in"))
+        settings_row.addWidget(self.backup_folder)
+        settings_row.addWidget(browse)
+        settings_row.addWidget(self.save_settings_button)
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addWidget(self.status)
         layout.addWidget(self.live_note)
         layout.addLayout(actions)
+        layout.addWidget(self.auto_backup)
+        layout.addLayout(settings_row)
         layout.addWidget(self.table)
         layout.addWidget(self.notice)
         layout.addStretch(1)
         self.refresh()
 
     def _root(self):
-        return services.backup_root(self.window.config_folder)
+        return services.backup_root(self.window.config_folder, self.window.settings.backup_folder)
+
+    def choose_backup_folder(self):
+        start = self.backup_folder.text().strip() or str(Path.home())
+        chosen = QFileDialog.getExistingDirectory(self, "Backup folder", start)
+        if chosen:
+            self.backup_folder.setText(chosen)
+
+    def save_backup_settings(self):
+        folder = self.backup_folder.text().strip()
+        if folder and not Path(folder).is_dir():
+            self.notice.setText("Backup folder does not exist. Backup settings were not saved.")
+            return False
+        try:
+            updated = replace(self.window.settings, auto_backup=self.auto_backup.isChecked(),
+                              backup_keep=self.backup_keep.value(), backup_folder=folder)
+        except ValueError as error:
+            self.notice.setText(f"Backup settings were not saved: {error}")
+            return False
+        self.window._save(updated)
+        self.refresh()
+        self.notice.setText("Backup settings saved.")
+        return True
 
     def refresh(self):
         ws = self.window.workspace
@@ -92,11 +135,14 @@ class BackupPage(QWidget):
 
     def create_backup(self):
         try:
-            result = services.create_backup(self.window.workspace, self._root())
+            result = services.create_backup(self.window.workspace, self._root(),
+                                            keep=self.window.settings.backup_keep)
         except (BackupError, OSError, ValueError) as error:
             self.notice.setText(f"Backup not created: {error}")
             return
-        self.notice.setText(f"Backup created and verified: {result['folder']}")
+        pruned = len(result.get("pruned", ()))
+        self.notice.setText(f"Backup created and verified: {result['folder']}" +
+                            (f" Old backups removed by rotation: {pruned}." if pruned else ""))
         self.refresh()
 
     def restore_selected(self):

@@ -439,3 +439,315 @@ Known limits carried across all slices:
 - Evidence, native: tests/test_native_deposit_correction.py on the real GnuCash book (synthetic journal stand-in): balances bank 147.00, expense 3.00, receivable -24.80, every journal balances, retry adds no native transaction.
 - Gate counts: native `scripts/run-native-gate.sh /home/user/Aera/.runtime/gnucash-build`: 1396 passed, 0 skipped, 355 subtests passed, exit 0. Default `PYTHONPATH=src QT_QPA_PLATFORM=offscreen python3 -m pytest -q`: 1334 passed, 62 skipped, 350 subtests passed, exit 0.
 - Not verified: the correction on a real legacy file with a real native journal created by the old code (the native test uses a synthetic stand-in); the UI on the real engine; the Qt dialog text against the UI UX Pro Max review.
+
+## 2026-12-18 production push on main d2efe1be (chat branch freebuff/d57045b37d855896eb476b0b, uncommitted)
+
+Base: origin/main d2efe1be (newest). Full default suite after all changes: 1380 passed, 74 skipped, 396 subtests passed, exit 0 (baseline on d2efe1be: 1329 passed, 74 skipped, 350 subtests passed). Native gate not run in this container (no GnuCash runtime); native-only tests are skipped. Nothing verified on Windows.
+
+Built and verified in the default suite:
+- Attachments saved in the company file (v1.1 #3): `src/aera/attachment_store.py` stores up to 50 attachments per saved transaction in records group `attachments` (base64 bytes, SHA-256 and size checked on read, 10 MB per file, duplicate id/content and unsafe names refused). `src/aera/ui/attachments_page.py` can add, save as and remove. Tests: tests/test_attachment_store.py, tests/ui/test_attachments_page.py.
+- Assets and loans saved in the company file (v1.1 #4): `src/aera/asset_loan_store.py` (records groups `assets`, `loans`), straight-line book schedule and monthly loan amortization shown on `src/aera/ui/assets_page.py`; services list/add/remove in `ui/services.py`. Tests: tests/test_asset_loan_store.py, tests/ui/test_assets_page.py.
+- Cash-flow categories for all account types (v1.1 #5): `reports.CASH_FLOW_DEFAULT` and `default_cash_flow_categories()` map income/expense/receivable/payable/credit/bank/cash to operating, asset to investing, liability/equity to financing; unknown types are refused. `ui/report_view.py` uses the map. Tests: tests/test_cash_flow.py; tests/test_native_reports_real_company.py updated (not run natively here).
+- Chart of accounts move, placeholder, delete and CSV chart import (v1.2 #1): `account_changes.py`, `company.py`, `engine.py`, `storage.py`, `account_view.py`, new `chart_import.py`; worker `_gnucash_worker.py` has move/placeholder/delete but these worker changes are NOT native-verified. UI: AccountDialog parent/placeholder, Delete account, Import chart. Tests: tests/test_chart_accounts_controlled.py, tests/test_chart_import.py, tests/ui/test_account_changes.py.
+- Backup rotation and automatic external backups (v2.0 M04 part): `backup.prune_backups`, `backup_company(..., keep)`; settings `auto_backup`, `backup_keep`, `backup_folder`; backup page controls and `_auto_backup` on company open. Tests: tests/test_backup.py, tests/ui/test_backup_page.py.
+- SimpleFIN access URL protected storage (v1.1 #1 part): new `src/aera/secret_store.py` saves the URL encrypted with Windows user-scoped DPAPI and refuses saving on other platforms (use AERA_SIMPLEFIN_ACCESS_URL there); banking screen uses a saved token without a prompt, offers to save after a successful sync on Windows, and has "Forget saved SimpleFIN token". Tests: tests/test_secret_store.py (injected protector; Windows DPAPI not run), tests/ui/test_banking_sync_button.py (offscreen Qt, fixture HTTP server).
+- Tax sources confirmed on 2026-12-18: SSA COLA page (https://www.ssa.gov/oact/COLA/cbb.html) lists 2026 contribution and benefit base $184,500, agrees with IRS Pub 15 (recorded in `tax_rules.SOURCES["ssa_cola_2026"]` and the ss_wage_base sources; the unconfirmed mark is removed). No-wage-tax states AK, NH, TN, WA and WY moved from unconfirmed to confirmed using primary sources read on 2026-12-18 (AK DOR, NH DRA, TN Revenue GEN-34, WA DOR, WY Legislature LSO Title 39 tax structure slides). `NO_WAGE_TAX_UNCONFIRMED` is now empty, so all nine v1 no-wage-tax states run with zero state withholding. Tests: tests/test_tax_rules.py, tests/test_payroll_v1.py.
+- 2026 federal tables record reconciled: `src/aera/tax_rules.py` already carries the 2026 Pub 15-T percentage method tables, standard withholding amounts, FUTA gross 6.0% and net 0.6% on $7,000 (IRS Pub 15, Pub 15-T and Form 940 read in full) and `payroll_v1.py` uses them; tests/test_tax_rules.py checks the table values. The older M17 "tables missing" note was stale.
+- License inventory and notices (v2.0 M23 part): `docs/licenses/THIRD_PARTY_NOTICES.md` and `evidence/licenses/inventory.json` list GnuCash 5.17 (GPL-2.0-or-later), PySide6/shiboken6 (LGPL-3.0), openpyxl/et_xmlfile (MIT), pypdf (BSD-3-Clause), reportlab (BSD), Pillow (MIT-CMU), pytest/pytest-qt (MIT) and PyInstaller (GPL-2.0-or-later with exception); `packaging/aera-windows.spec` includes the notice file. The distribution license decision is still an owner decision.
+
+Not done or not verified: Windows exe with a GnuCash engine, Windows native gate, installer signing, live SimpleFIN run with the owner's token, Windows DPAPI run, native account move/placeholder/delete and the updated native cash-flow test, company-file encryption/passwords/roles (M04), full state withholding and SUI tables (v2.0 payroll depth), real company-file migration (needs owner sample files), UI design review, owner decisions (license, M01, deposit correction audit chain, audit back-dating, check layout, sales-tax footnotes).
+
+## 2026-12-18 bank categorisation rules (same branch, uncommitted)
+
+- Built: `src/aera/bank_rules.py` saves rules in records group `bank_rules`, upgraded to the QuickBooks Online rule shape: direction (money in / out / both), account scope (all bank accounts or one account), 1 to 5 conditions on description (the only text saved per line, so it is also the raw bank text) or exact absolute amount with Contains / Doesn't contain / Is exactly, All (AND) or Any (OR), a category account, priority order (first match wins, move up/down), optional auto-post (off by default), and CSV export/import. Older contains/excludes rules still load. Rules are refused when invalid.
+- Applied: `bank_review.apply_rules` categorises unmatched lines only; already categorised, matched or posted lines are never changed. A matching rule whose category account is not in the chart of accounts refuses the whole run and saves nothing. Auto-post rules also post through `post_line` / the common posting path; without an engine the line stays categorised and the notice reports the count and reason. No other line is posted.
+- UI (`src/aera/ui/banking.py`): "Rules..." dialog lists rules and adds, edits, removes, moves up/down and exports/imports CSV; rule dialog has direction, account scope, match mode, condition rows (field, operator, value), category and auto-post. "Apply rules" runs them now; saved rules also run automatically after a SimpleFIN sync and after a bank file import. Notice text reports counts.
+- Evidence: tests/test_bank_rules.py (matching, All/Any, direction, scope, amount, priority order, early layout load, save/update/remove/move, records round trip, damaged rule refused, CSV export/import and whole-import refusal on a bad row, apply only unmatched, auto-post posted and auto-post without engine) and tests/ui/test_bank_rules_ui.py (buttons, save/apply, auto-post, auto-apply on sync and OFX import, refusals, move, export/import, rule dialog rows, rules dialog). Both pass; full default suite 1418 passed, 74 skipped, 396 subtests passed, exit 0.
+- Not verified: the dialogs were not viewed on screen (offscreen Qt tests only); auto-post on the real GnuCash engine is not run here.
+- Docs: docs/ROADMAP.md (v1.1 item 11), docs/architecture/v1-missing.md, docs/architecture/future-work.md.
+
+## 2026-12-19 first parity wave: documents, reports, recurring (same branch, uncommitted)
+
+Full default suite after all three slices: 1489 passed, 74 skipped, 419 subtests passed in 20.56s, exit 0. Native GnuCash tests not run here (no GnuCash runtime); nothing verified on Windows.
+
+Documents (invoices and bills):
+- Document numbers are saved on the record (`INV-0001`, `BILL-0001`) and shown in the tables; older records without them still load.
+- Payment terms and due date: `party_book.parse_terms()` reads `Net N`, a plain day count and `Due on receipt`; blank terms use the party's default terms; explicit due date must be on or after the posted date; bad terms refuse. Fields saved on the document, optional on old records.
+- Line items: optional lines (description, positive amount) must sum exactly to the total; saved and shown in the history.
+- PDF: new `src/aera/document_pdf.py` (`invoice_pdf`, `statement_pdf`) using reportlab; History page has Print document PDF and Print statement PDF buttons; creation dialog has terms, due date and line table. `services.create_document` passes terms/due_on/lines.
+- Tests: tests/test_document_flow.py, tests/test_document_pdf.py, tests/ui/test_documents_flow_ui.py.
+
+Reports:
+- New `src/aera/books_check.py` (`books_check`): trial balance balanced, known account types, balance sheet balances, cash flow ties to cash accounts, unposted documents; `ok=None` means not available and is never a pass; no subledger-to-control-account claim is made because no mapping exists.
+- Report screen: Books Check report; "Hide zero rows" checkbox (zero account rows only, totals stay); double-click drill-down (`DrilldownDialog`, `drilldown()`) shows the saved splits behind a detail row, or says no drill-down. `services.run_report(..., hide_zero=False)` passes saved receivables book and links for the check.
+- Tests: tests/test_books_check.py, tests/test_report_drilldown.py, tests/test_report_hide_zero.py, tests/ui/test_reports_tools.py.
+
+Recurring transactions:
+- New `src/aera/recurring.py` (records group `recurring`): balanced templates with name, description, lines, frequency (weekly/monthly/quarterly/yearly), next date, pause/resume; `advance_date` clamps month-end; `enter_now` posts through `post_and_record` with a deterministic command id per template and date, so a retry adds nothing; no-engine and paused refusals write nothing.
+- New `src/aera/ui/recurring_page.py` and a Recurring entry in the shell navigation; New/Edit dialog with account lines.
+- Tests: tests/test_recurring.py, tests/ui/test_recurring_page.py.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); recurring posting and document posting ran on the controlled/demo engine only, not native GnuCash; PDFs were checked by text extraction only, not by eye.
+
+Still open from the full parity list: Windows engine and installer, encryption/roles/multi-user, online/mobile/API, inventory, purchase/expense flows, payroll state rules and forms, HR, nonprofit mode screens and donor documents, sales tax, email/online payments, bank pay, IIF/QBO migration, and more. This wave covers a small part of that list.
+
+## 2026-12-19 second parity wave: purchases, email, inventory (same branch, uncommitted)
+
+Full default suite after all three slices: 1559 passed, 74 skipped, 462 subtests passed in 27.03s, exit 0. Native GnuCash tests not run here; nothing verified on Windows.
+
+Purchases:
+- New `src/aera/purchases.py` (records group `purchases`): purchase orders (numbered PO-0001, lines must add up to the total, terms/due date) stay nonposting; `convert_po_to_bill` creates one real bill through `party_book.create_document` and refuses a second conversion; vendor credits (VC-0001) apply to an open AP bill of the same vendor through the saved ReceivablesBook credit and refuse over-credit or wrong-vendor bills; paid-now expenses (EXP-0001, 1 to 50 lines) post one balanced journal through `post_and_record` with a deterministic command id (retry adds nothing); `void_expense` needs a reason, posts the exact reversal and refuses a second void.
+- New `src/aera/ui/purchases_page.py` and Purchases nav entry. Tests: tests/test_purchases.py, tests/ui/test_purchases_page.py.
+- Not posted to ledger yet: converted bills and vendor credits (same as other AR/AP records); expenses do post.
+
+Email:
+- New `src/aera/email_send.py`: SMTP settings in `email.json` in the user config folder (never in the company file); password from AERA_SMTP_PASSWORD or Windows DPAPI secret store, never written to settings; STARTTLS/SSL/none; attachments as PDF built by `document_pdf`; errors have the password redacted. `email_document` and `email_statement` send an invoice/bill or a statement to the party's saved email.
+- UI: Email (SMTP) group on the Settings page; Email document / Email statement buttons on the party history page. Tests: tests/test_email_send.py, tests/ui/test_email_ui.py. No real SMTP server was contacted.
+
+Inventory:
+- New `src/aera/inventory.py` (records group `inventory`): items (optional unique SKU, product/service, sale and purchase accounts, track stock, reorder point), weighted-average receive, issue at average cost with COGS to cents, adjust count with reason, stock value, reorder flag; refuses over-issue, negative counts, deleting items with movements; `sale_cost` computes COGS without changing stock.
+- New `src/aera/ui/inventory_page.py`, wired as the Inventory nav entry. Tests: tests/test_inventory.py, tests/ui/test_inventory_page.py.
+- Limit: inventory and COGS do not post to the ledger yet; the screen says so.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); posting ran on the controlled/demo engine only, not native GnuCash; no real email was sent; no native inventory posting exists yet.
+
+Next waves still open: encryption/roles/multi-user, online/mobile/API, payroll state rules and tax forms, HR, nonprofit mode screens and donor documents, sales tax, online payments, bank bill pay, IIF/QBO export/import, inventory ledger posting, Windows engine/installer, and more.
+
+## 2026-12-19 third parity wave: donations, collections, analytics (same branch, uncommitted)
+
+Full default suite after all three slices: 1600 passed, 74 skipped, 462 subtests passed in 19.04s, exit 0. Native GnuCash tests not run here; nothing verified on Windows.
+
+Donations (records group `nonprofit`):
+- New `src/aera/nonprofit_store.py`: donors and gifts saved and validated; gifts carry receipt numbers R-YYYY-0001 sequential per year and are never deleted; fund totals split by unrestricted, temporarily restricted and permanently restricted; donor gift history and year totals. Gifts do not post to the ledger.
+- New `src/aera/nonprofit_pdf.py`: donation receipt PDF (includes the no-goods-or-services sentence) and year-end giving statement PDF. New `src/aera/ui/donations_page.py` and Donations nav entry.
+- Tests: tests/test_nonprofit_store.py, tests/test_nonprofit_pdf.py, tests/ui/test_donations_page.py.
+
+Collections:
+- New `src/aera/collections_reminders.py`: overdue customer invoices from saved AR balances (due date or invoice date), grouped by customer, reminder letter PDF (no invented fees or interest), and email reminder with the PDF attached through `email_send`.
+- New `src/aera/ui/collections_page.py` and Collections nav entry. Tests: tests/test_collections_reminders.py, tests/ui/test_collections_page.py.
+
+Analytics:
+- New `src/aera/analytics.py`: snapshot with last N months revenue trend (income, expenses, net), current-year expenses by category, AR and AP aging from the saved receivables book, open AR/AP cash picture, and period bounds (last 12 months, this year, this quarter). Customer revenue is not computed because saved postings carry no customer dimension.
+- New `src/aera/ui/analytics_page.py` and Analytics nav entry, tables only (no charts). Tests: tests/test_analytics.py, tests/ui/test_analytics_page.py.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); posting paths ran on the controlled/demo engine only; no real email was sent; PDFs were checked by text extraction only.
+
+## 2026-12-19 fourth parity wave: inventory posting, time, export/import, credit memos (same branch, uncommitted)
+
+Full default suite after all four slices: 1663 passed, 74 skipped, 487 subtests passed in 19.89s, exit 0. Native GnuCash tests not run here; nothing verified on Windows. The runner restarted mid-wave and cancelled two workers before they wrote files; both were restarted from scratch and are included below.
+
+Inventory ledger posting:
+- Items can carry optional Inventory asset, COGS and Adjustment accounts. With a company service and the needed accounts set, `receive_stock`, `issue_stock` and `adjust_stock` post one balanced journal each through `post_and_record` with deterministic command ids and a movement-position retry guard; without a service they behave as before (record-only). Posting rules: receive debits inventory and credits adjustment (else COGS); issue debits COGS and credits inventory; adjust up debits inventory and credits adjustment (else COGS); adjust down debits adjustment (else COGS) and credits inventory. Missing accounts or engine refusals save nothing. Inventory item dialog gained the three account pickers; screen says when posting happens.
+- Tests: tests/test_inventory_posting.py, tests/ui/test_inventory_page.py updated. Limit: receive has no separate payable account on the item yet.
+
+Time tracking:
+- New `src/aera/time_tracking.py` (records group `time_tracking`): entries with person, customer, hours, rate, billable flag; amount rounded half-up to cents; unbilled summaries; `invoice_unbilled_time` creates a real saved AR invoice with one line per entry and marks entries billed. Non-billable entries are never invoiced. Invoices are records and are not posted to a ledger. New Time nav page.
+- Tests: tests/test_time_tracking.py, tests/ui/test_time_page.py.
+
+Export and import:
+- New `src/aera/iif_export.py`: deterministic IIF text with header, accounts (from saved chart, mapped to QuickBooks account type names), customers, vendors and GENERAL JOURNAL transactions with split lines; tabs/newlines sanitized. Round trip tested with Aera's own IIF parser; no QuickBooks Desktop was used.
+- New `src/aera/list_transfer.py`: customers and vendors CSV export/import with header `kind,name,address,email,phone,default_terms`; every row validated and duplicates refused by name before saving anything. New Export and import nav page.
+- Tests: tests/test_iif_export.py, tests/test_list_transfer.py, tests/ui/test_data_transfer_page.py.
+
+Credit memos:
+- `party_book.record_credit` applies a credit memo through the saved ReceivablesBook credit path (ids CM- for invoices, BC- for bills), refuses over-credit and bad amounts, and lists credits on document rows and party history.
+- Documents page has Record credit memo...; History page has a Credits table. Credits are records only and do not post to the ledger; the optional date is validated but not stored.
+- Tests: tests/test_credit_memo.py, tests/ui/test_credit_memo_ui.py.
+
+Not verified: new and changed screens were not viewed on screen (offscreen Qt only); posting ran on the controlled/demo engine only; no native GnuCash run; no QuickBooks Desktop import test.
+
+## 2026-12-19 fifth parity wave: sales tax, vehicles, audit log, prepaids (same branch, uncommitted)
+
+Full default suite after all four slices: 1729 passed, 74 skipped, 504 subtests passed in 23.17s, exit 0. Native GnuCash tests not run here; nothing verified on Windows. The runner restarted mid-wave and cancelled the Prepaid worker before it wrote files; the prepaid module, screen and tests were written by the main agent afterwards.
+
+Sales tax (records group `sales_tax`):
+- New `src/aera/sales_tax_store.py`: company-defined rates (name, percent up to 4 dp, payable account, required source note, active flag) and customer exemption certificates (customer, certificate, reason, optional expiry). No rate or jurisdiction value is built in. A rate used by a saved invoice refuses removal and must be deactivated. `tax_for` rounds half-up to cents.
+- Invoices: `create_document(..., tax_rate_id=None)` takes the amount as the subtotal when a rate is given, adds tax to the total, refuses bills, inactive or missing rates, and exempt customers on the invoice date; lines must add up to the subtotal. Tax fields are saved on the document, optional on old records. `services.create_document` passes `tax_rate_id`.
+- Posting: a taxed invoice posts three splits: debit receivable total, credit income subtotal, credit the rate's payable account tax. No-tax postings are unchanged.
+- PDF shows Subtotal, Sales tax (name and percent) and Total only when tax is present. Documents page has a sales tax combo for invoices and an exemption hint; new Sales tax nav page lists rates, exemptions and tax collected per rate.
+- Tests: tests/test_sales_tax_setup.py, tests/test_invoice_sales_tax.py, tests/ui/test_sales_tax_page.py.
+
+Mileage and vehicles (records group `vehicles`):
+- New `src/aera/vehicle_store.py`: vehicles and trips (date, purpose, miles, description, optional odometer readings with a 0.5 mile consistency check), totals by purpose/vehicle/year, business use percent, and a yearly summary. No mileage rate is built in: a rate without a source text is refused; with both, deduction = business miles x rate rounded to cents via `mileage.claim_deduction`. Records only.
+- New `src/aera/ui/vehicle_page.py` and Mileage and vehicles nav entry. Tests: tests/test_vehicle_store.py, tests/ui/test_vehicle_page.py.
+
+Audit log:
+- New `src/aera/audit_view.py`: saved database audit events (newest first) and hash-chained records audit entries with verification; an unverifiable or unreadable chain is reported, never raised to the screen; CSV export of events.
+- New `src/aera/ui/audit_page.py` and Audit log nav entry. Tests: tests/test_audit_view.py, tests/ui/test_audit_page.py.
+
+Prepaid expenses (records group `prepaid`):
+- New `src/aera/prepaid_store.py`: prepaid records with description, payee, cost, start date, months (1..120), expense account, optional prepaid account. Schedule computed on read: monthly amount rounded half-up to cents, final month takes the exact remainder so rows sum to the cost; month-end dates clamp. As-of amortized, remaining and next date. Nothing posts to the ledger.
+- New `src/aera/ui/prepaid_page.py` and Prepaid expenses nav entry. Tests: tests/test_prepaid_store.py, tests/ui/test_prepaid_page.py.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); tax posting ran on the controlled fake service only, not native GnuCash; no sales tax filing or rates were invented; prepaids and vehicles do not post to the ledger.
+
+## 2026-12-19 sixth parity wave: jobs, leases, vendor W-9/1099, search, prepaid posting, inventory payable (same branch, uncommitted)
+
+Full default suite after all six slices: 1806 passed, 74 skipped, 504 subtests passed, exit 0. The run took 393.96s because the shared disk was slow during it; earlier the same suite took about 23s. Native GnuCash tests did not run here; nothing was verified on Windows. The worker split hit the account-wide subagent limit, so the main agent built the inventory payable slice itself.
+
+Jobs and projects (records group `jobs`):
+- New `src/aera/job_store.py`: jobs (name, customer, status open/closed, start and end date, contract amount, note) and job costs (job, date, category, amount, description, billable, invoiced). `job_summary` gives total cost, cost by category, billable and uninvoiced billable totals, contract amount and margin. Removing a job with costs is refused; a non-billable cost cannot be marked invoiced. Nothing posts to the ledger.
+- New `src/aera/ui/jobs_page.py`, Jobs and projects nav entry. Tests: `tests/test_job_store.py`, `tests/ui/test_jobs_page.py`.
+
+Leases (records group `leases`):
+- New `src/aera/lease_store.py`: saved rule records (user's rule reference, term and present-value thresholds, no defaults) and lease inputs; classification uses `aera.leases.classify_lease` and names the rule reference. A rule used by a lease cannot be removed. Records only; not an accounting-standard determination.
+- New `src/aera/ui/leases_page.py`, Leases nav entry. Tests: `tests/test_lease_store.py`, `tests/ui/test_leases_page.py`.
+
+Vendor W-9 and 1099 tracking (records group `vendor_tax`):
+- New `src/aera/vendor_tax_store.py`: 1099 eligibility with a required reason, W-9 state (missing, requested, received) through `aera.vendors`, masked last four digits only, paid totals per vendor per calendar year from saved vendor bill payments, and a needs-W-9 summary using a threshold the user types with a required source. No built-in threshold and no tax form. Paid-now purchase expenses and undated refunds are not counted.
+- New `src/aera/ui/vendor_tax_page.py`, Vendor W-9 and 1099 nav entry. Tests: `tests/test_vendor_tax_store.py`, `tests/ui/test_vendor_tax_page.py`.
+
+Global search:
+- New `src/aera/search.py`: read-only search of parties, invoices, bills, payments, credits, deposits, purchase orders, vendor credits, expenses, inventory items, attachment metadata, saved ledger postings and account names. Missing or damaged sources are skipped; results are sorted, de-duplicated and capped; nothing is written.
+- New `src/aera/ui/search_page.py`, Search nav entry. Tests: `tests/test_search.py`, `tests/ui/test_search_page.py`.
+
+Prepaid posting (opt-in):
+- `src/aera/prepaid_store.py` adds `post_amortization(store, prepaid_id, through_date, *, service, actor)`: posts one balanced journal per due schedule row (debit expense account, credit prepaid account) through `post_and_record` with a deterministic command id; a repeat adds nothing; rows already posted are saved on the record. Records saved before this change load with no posted rows. A record with posted entries cannot be edited or removed. No engine or no prepaid account refuses and saves nothing.
+- `src/aera/ui/prepaid_page.py` adds a through-date field, a Post due entries button and a Posted column in the schedule. Tests: new `tests/test_prepaid_posting.py` and `tests/ui/test_prepaid_posting_page.py`.
+
+Inventory payable account:
+- `src/aera/inventory.py` adds optional `payable_account_id` on items; `receive_stock` credits the payable account when set (else the old adjustment/COGS rule). Issue and adjust rules do not change. Old saved items without the field still load. The account must be an ordinary postable account (a LIABILITY account): the common validator refuses RECEIVABLE/PAYABLE control accounts for ordinary journals.
+- `src/aera/ui/inventory_page.py` adds the payable account combo and a hint. Tests: new `tests/test_inventory_payable.py`, updated `tests/ui/test_inventory_page.py`.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); posting ran on the controlled test engines only, not native GnuCash; no lease thresholds, 1099 thresholds or tax forms were invented.
+
+## 2026-12-19 seventh parity wave: estimates, purchase tax, sales tax report, functional expenses, HR, period lock (same branch, uncommitted)
+
+Full default suite after all six slices: 1875 passed, 74 skipped, 504 subtests passed in 472.79s (0:07:52), exit 0. The run was slow because the shared disk was slow during it. Native GnuCash tests did not run here; nothing was verified on Windows. Five slices came from workers; the main agent built the period lock slice.
+
+Estimates (records group `estimates`):
+- New `src/aera/estimate_store.py`: numbered estimates (EST-0001, counter saved so numbers are never reused), customer from saved parties, date, optional expiry and terms, line items whose exact sum is the total, status open/converted/refused/expired. `convert_to_invoice` creates one saved invoice through `party_book.create_document` and marks the estimate converted. Converted estimates cannot be edited, removed or converted twice. Nothing posts to the ledger.
+- New `src/aera/ui/estimates_page.py`, Estimates nav entry. Tests: `tests/test_estimate_store.py`, `tests/ui/test_estimates_page.py`.
+
+Purchase tax on bills (existing core files):
+- `party_book.create_document` accepts typed bill tax: percent above 0 and at most 100 with at most 4 decimals, a required source text and a required tax account. Amount stays the subtotal; tax rounds half-up to cents; total is subtotal plus tax; tax that rounds to zero is saved as no tax. Invoices refuse these arguments. Old saved bills without the fields still load.
+- `ar_ap.py` saves and validates the four new fields and uses subtotal plus tax as the bill total and open balance. `arap_posting.py` posts a taxed bill as debit expense subtotal, debit tax account tax, credit AP total. `document_pdf.py` shows Subtotal, Purchase tax (percent and source) and Total only when taxed. The bill form gets percent, account and source fields; `services.create_document` passes them through. The tax account is checked by the ledger engine at posting, not when the bill is saved.
+- Tests: `tests/test_bill_purchase_tax.py`, `tests/ui/test_bill_purchase_tax_ui.py`.
+
+Sales tax period report (read-only):
+- New `src/aera/sales_tax_report.py`: for a period, sums saved invoices by saved tax rate (count, taxable sales, tax collected) and compares with saved ledger posting credits to each rate's payable account in the period; shows the difference and untaxed invoice counts; CSV export. No tax return or form is produced; credits and refunds are not netted.
+- New `src/aera/ui/sales_tax_report_page.py`, Sales tax report nav entry. Tests: `tests/test_sales_tax_report.py`, `tests/ui/test_sales_tax_report_page.py`.
+
+Functional expenses (records group `functional_expenses`):
+- New `src/aera/functional_expenses.py`: expense pools with amount, optional period and user-typed percentages for program, management and fundraising that must sum to exactly 100 (no defaults). Allocation rounds in cents with the largest-remainder method so amounts always sum to the pool amount; summary totals, percent of total and CSV export. Nothing posts to the ledger and no Form 990 is produced.
+- New `src/aera/ui/functional_page.py`, Functional expenses nav entry. Tests: `tests/test_functional_expenses.py`, `tests/ui/test_functional_page.py`.
+
+HR (records group `hr`):
+- New `src/aera/hr_store.py`: employee directory (name, role, dates, contact, active/inactive) separate from payroll tax records, and a PTO ledger (accrual, used, adjustment) with exact 2-decimal hours and a balance that cannot go below zero. Removing an employee with PTO entries is refused; editing PTO by removal is refused if it would make the balance negative. Nothing posts to the ledger and no pay or tax is computed.
+- New `src/aera/ui/hr_page.py`, HR nav entry. Tests: `tests/test_hr_store.py`, `tests/ui/test_hr_page.py`.
+
+Period lock:
+- New `src/aera/ui/period_lock_page.py`: shows the company lock date and moves it forward using `CompanyStore.close_period` (writes an audit event). Needs a typed date, an actor name and a ticked confirmation; the same date, a backward date and bad input save nothing. Reopening a locked period is not available in this version.
+- Period lock nav entry. Tests: `tests/ui/test_period_lock_page.py`.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); posting ran on the controlled test engines only, not native GnuCash; no tax rates, thresholds or forms were invented; spend or stock adjustments were not tried against a locked period in the UI.
+
+## 2026-12-19 eighth parity wave: asset and loan posting, estimate PDF and email, receive bill link, recurring invoices, reorder report, PO PDF and email (same branch, uncommitted)
+
+Full default suite after all six slices: 1949 passed, 74 skipped, 504 subtests passed in 432.09s (0:07:12), exit 0. Native GnuCash tests did not run here; nothing was verified on Windows.
+
+Asset and loan ledger posting (opt-in):
+- `asset_loan_store.py` adds optional posting accounts on assets (asset cost, accumulated depreciation, depreciation expense) and loans (loan liability, interest expense, payment from bank); old saved records load with blank accounts and empty posted lists.
+- `post_depreciation(store, asset_id, through_year, *, service, actor)` posts one balanced journal per due year (debit depreciation expense, credit accumulated depreciation) dated on the last day of that 12-month depreciation year, with deterministic command ids; a repeat adds nothing. `post_loan_payments(store, loan_id, through_period, *, service, actor)` posts one journal per due month (debit loan liability for principal, debit interest expense when above zero, credit the payment account) dated on the month due, month-end clamped. Missing engine or accounts refuse and save nothing; earlier posted journals stay when a later one fails; records with posted entries cannot be removed.
+- `ui/assets_page.py` adds account combos in both dialogs, through-year and through-period fields, Post depreciation and Post loan payments buttons, and a Posted column. There is no edit path for saved assets or loans, so posting accounts are chosen when the record is added. Tests: `tests/test_asset_loan_posting.py`, `tests/ui/test_asset_loan_posting_page.py`.
+
+Estimate PDF and email:
+- New `src/aera/estimate_pdf.py`: one-page estimate PDF with number, dates, customer, lines, total, note, terms and a "Not an invoice" footer. The estimates page adds Save PDF and Email estimate buttons with an Email to field (defaults to the saved customer email); the PDF is attached as EST-0001.pdf. Tests: `tests/test_estimate_pdf.py`, extended `tests/ui/test_estimates_page.py`.
+
+Bill from stock receive:
+- `inventory.py` movements can carry an optional bill link on receive movements; old data loads unchanged. `create_bill_for_receive(store, item_id, movement_index, vendor_id, *, terms="")` creates one saved vendor bill for a receive value through `party_book.create_document` and saves its id on the movement; zero or negative receives, non-receive movements, already linked moves, non-vendors and bad indexes are refused. Nothing posts, and stock does not change. The inventory page adds a Create bill from receive action and dialog. Tests: `tests/test_inventory_bill_link.py`, `tests/ui/test_inventory_bill_link_page.py`.
+
+Recurring invoices (records group `recurring_docs`):
+- New `src/aera/recurring_docs.py`: numbered templates (RINV-0001, counter saved), customer from saved parties, lines with exact total, terms, frequency (weekly, monthly, quarterly, yearly), next date and paused flag. `create_now` creates one saved invoice through `party_book.create_document` and advances the next date; an early manual run advances from the chosen date, the same rule as recurring transactions. Nothing posts to the ledger.
+- New `src/aera/ui/recurring_docs_page.py`, Recurring invoices nav entry. Tests: `tests/test_recurring_docs.py`, `tests/ui/test_recurring_docs_page.py`.
+
+Reorder report:
+- New `src/aera/reorder.py`: tracked items below their reorder point with the factual shortfall (no suggested order rule is invented); `create_po_for_item` saves one purchase order for a typed quantity, unit cost, vendor and date through `purchases.create_po`. Nothing posts to the ledger.
+- New `src/aera/ui/reorder_page.py`, Reorder report nav entry. Tests: `tests/test_reorder.py`, `tests/ui/test_reorder_page.py`.
+
+Purchase order PDF and email:
+- New `src/aera/purchase_order_pdf.py`: one-page purchase order PDF with vendor, dates, terms, lines, total, note and a "Not a bill" footer. The purchases page adds Save PDF and Email PO buttons (defaults to the vendor's saved email; attaches NUMBER.pdf). Tests: `tests/test_purchase_order_pdf.py`, `tests/ui/test_purchase_order_pdf_ui.py`.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); posting ran on the controlled test engines only, not native GnuCash; no real mail server was contacted (email paths use a fake transport in tests); no rates or rules were invented.
+
+## 2026-12-19 ninth parity wave: asset/loan edit and disposal, gift posting, payroll summary, pay bills, expense reports, vendor expense totals (same branch, uncommitted)
+
+Full default suite after all six slices: 2026 passed, 74 skipped, 521 subtests passed in 431.66s (0:07:11), exit 0. Native GnuCash tests did not run here; nothing was verified on Windows.
+
+Asset and loan edit, asset disposal:
+- `asset_loan_store.py`: `update_asset` and `update_loan` use the same validation as add, keep posted markers, and refuse when posted entries exist. Assets gain optional disposal fields (disposed, disposal date, proceeds, note) with old saved records loading as not disposed. `disposal_summary` and `dispose_asset_record` compute accumulated depreciation from full schedule years ended on or before the disposal date (no partial year) and gain or loss with `aera.depreciation.dispose_asset`. Disposal posts nothing to the ledger; a disposed asset cannot be posted or edited, and its schedule is not recalculated.
+- `ui/assets_page.py` adds Edit asset, Edit loan and Dispose asset buttons, prefilled dialogs and a Disposed column. Tests: `tests/test_asset_disposal_record.py`, `tests/ui/test_asset_edit_page.py`.
+
+Gift posting (opt-in):
+- `nonprofit_store.py`: gifts gain optional deposit and revenue accounts plus posted, command id and posted date; old saved gifts load with blanks and unposted. `set_gift_posting_accounts` is refused after posting. `post_gift` posts one balanced journal (debit deposit account, credit revenue account) on the gift date with a deterministic command id; a repeat adds nothing; missing engine or accounts refuse and save nothing.
+- `ui/donations_page.py` adds account combos in the gift dialog, Set posting accounts, Post gift to ledger buttons and a Posted column. Tests: `tests/test_nonprofit_posting.py`, `tests/ui/test_nonprofit_posting_page.py`.
+
+Payroll summary (read-only):
+- New `src/aera/payroll_summary.py`: adds only the amounts saved in pay-run results into calendar quarters Q1 to Q4 and year totals, with distinct employee counts, per-run rows, limit notes and CSV export. No tax rules are applied and no tax form is produced; damaged saved runs raise `PayrollSummaryError`. The page table shows Social Security and Medicare as employee plus employer amounts; the CSV keeps them separate.
+- New `src/aera/ui/payroll_summary_page.py`, Payroll summary nav entry. Tests: `tests/test_payroll_summary.py`, `tests/ui/test_payroll_summary_page.py`.
+
+Pay bills:
+- New `src/aera/pay_bills.py`: open vendor bills with exact open balances from `party_book.list_documents`, bill detail and saved payments. New `src/aera/ui/pay_bills_page.py`: open bills table, payments table, Record payment and Post payment buttons using `services.record_payment` and `services.post_payment`; a payment that cannot post stays recorded as pending native and the notice says so.
+- Pay bills nav entry. Tests: `tests/test_pay_bills.py`, `tests/ui/test_pay_bills_page.py`.
+
+Expense reports (records group `expense_reports`):
+- New `src/aera/expense_reports.py`: numbered reports (ER-0001, saved counter) with a typed employee name, purpose, date, lines with positive 2-decimal amounts and exact total, and a workflow: draft to submitted to approved or refused, then reimbursed with date and reference; refused reopens to draft. Draft-only edit and remove. Summary by year and status, CSV export. Nothing posts to the ledger.
+- New `src/aera/ui/expense_reports_page.py`, Expense reports nav entry. Tests: `tests/test_expense_reports.py`, `tests/ui/test_expense_reports_page.py`.
+
+Vendor paid totals include paid-now expenses:
+- `purchases.py` paid-now expenses gain an optional vendor id (blank or a saved vendor); old saved expenses load with a blank value. `vendor_tax_store.paid_by_vendor` now adds non-voided paid-now expenses dated in the year to the vendor's total, on top of bill payments; refunds are still not deducted. The expense dialog has a vendor combo and the vendor tax page notes were updated. Tests: new `tests/test_vendor_tax_expenses.py`, extended page tests.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); posting ran on the controlled test engines only, not native GnuCash; no rates, rules or forms were invented.
+
+## 2026-12-19 tenth parity wave: expense reimbursement posting, budget tools, forecast, fund summary, pay stub PDFs, PO close/reopen (same branch, uncommitted)
+
+Full default suite after all six slices: 2094 passed, 74 skipped, 529 subtests passed in 528.74s (0:08:48), exit 0. Native GnuCash tests did not run here; nothing was verified on Windows.
+
+Expense report reimbursement posting (opt-in):
+- `expense_reports.py`: lines gain an optional account, reports gain a payment account and saved posted markers; old saved reports load with blanks and unposted. `post_reimbursement(store, report_id, *, service, actor, on=None, ref="", payment_account_id=None)` posts one balanced journal from an approved report (debit each line account, credit the payment account for the total) on the given date with a deterministic command id, then saves posted, command id, posted date, status reimbursed, reimbursement date and reference. A repeat returns already_posted and adds nothing; every refusal saves nothing. Manual `reimburse_report` still works.
+- `ui/expense_reports_page.py` adds account combos per line and payment account, a Post reimbursement button and dialog, a Posted column and an Account column in the lines table. Tests: `tests/test_expense_report_posting.py`, `tests/ui/test_expense_report_posting_page.py`.
+
+Budget tools:
+- New `src/aera/budget_tools.py`: `resolve_version`, `budget_csv` (Account, Period, Amount; amounts rounded half-up to 2 decimals) and `compare_versions` (union of lines, difference B minus A, totals). The budgets page adds Export CSV and version A/B comparison with a table, totals and notice. Tests: `tests/test_budget_tools.py`, `tests/ui/test_budget_tools_page.py`.
+
+Forecast (read-only):
+- New `src/aera/forecast_report.py`: monthly totals of saved invoices (AR) or bills (AP) over a history window ending at an as-of month, mean forecast through `aera.forecasts.forecast_from_inputs`, horizon rows, limits and CSV. No growth or seasonality is assumed; saved totals include saved tax.
+- New `src/aera/ui/forecast_page.py`, Forecast nav entry. Tests: `tests/test_forecast_report.py`, `tests/ui/test_forecast_page.py`.
+
+Fund summary (read-only):
+- New `src/aera/fund_report.py`: saved gifts by fund and restriction class with gift counts, posted counts and posted totals, unposted total, optional year filter, totals, limits and CSV. Nothing is written and no tax claim or Form 990 is made.
+- New `src/aera/ui/fund_summary_page.py`, Fund summary nav entry. Tests: `tests/test_fund_report.py`, `tests/ui/test_fund_summary_page.py`.
+
+Pay stub PDF export:
+- The Payroll page adds a Save pay stubs button (enabled for approved runs) and `do_save_stubs(run_id, folder, period_start=None, period_end=None, check_numbers=None)`: writes one PDF per employee result into an existing folder with safe file names, rendering all stubs in memory first so a refusal writes nothing. Without pay period dates the stub shows the pay date; without check numbers it shows "not issued". The default layout is letter size and does not claim printer or check-stock alignment.
+- Tests: `tests/ui/test_payroll_stubs_page.py`.
+
+Purchase order close and reopen:
+- `purchases.py`: purchase orders gain status closed; `close_po` and `reopen_po` with refusals for converted, already closed, not closed and unknown orders; converting a closed PO is refused until it is reopened. The purchases page adds Close PO and Reopen PO buttons and notices. PDF and email still work for closed orders.
+- Tests: `tests/test_po_status.py`, `tests/ui/test_po_status_page.py`.
+
+Not verified: new screens were not viewed on screen (offscreen Qt only); posting ran on the controlled test engines only, not native GnuCash; the folder picker was not exercised; no rates, rules or forms were invented.
+
+## 2026-12-19 state payroll tax payment worksheet, GitHub pre-release (same branch, uncommitted)
+
+State tax payment worksheet:
+- New `src/aera/state_tax_report.py`: from saved pay-run results for a year, adds gross wages, employee count and saved state income tax withheld by employee state and calendar quarter. No tax rules are applied. This version runs payroll only for states with no wage income tax, so state income tax withheld is zero for every supported state. State unemployment tax and other state taxes are not calculated.
+- Payment details per state (agency name, payment website, phone, account reference, notes, source of the details) are typed by the user and saved in records group `state_tax_pay`. Agency and source are required; a website must start with http:// or https://; bad input saves nothing. Aera supplies no rate, due date, address or website. CSV export: State, Quarter, Employees, Gross wages, State income tax withheld, plus a TOTAL row.
+- New `src/aera/ui/state_tax_page.py`, State tax payments nav entry: year field, worksheet table, saved payment details table, edit/save/remove payment details, CSV export.
+- Tests: `tests/test_state_tax_report.py`, `tests/ui/test_state_tax_page.py`. Focus run with the payroll summary tests: 22 passed. Full default suite after the change: 2105 passed, 74 skipped, 529 subtests passed in 530.90s (0:08:50), exit 0.
+- Not verified: the screen was not viewed on a real display (offscreen Qt only); no tax rate, due date or state form was invented.
+
+Release attempt:
+- Created GitHub pre-release `v1.0.0-pre1` on the repository `coolchan03/Aera` at `main` (d2efe1be), marked pre-release. It contains the source at `main` only; the wave 1 to 11 work on this branch is uncommitted and not in the release. No binary asset is attached. Windows was not verified.
+
+
+## 2026-12-19 session: report footnotes, check printer, state sales tax, mobile sync
+
+- Report footnotes (`src/aera/report_footnotes.py`, group `report_footnotes`): company-wide editable lines, default "These reports have not been audited."; Reports page shows them, has an edit/reset control, and includes them in CSV/HTML/XLSX/PDF exports; other report page CSV exports include them (sales tax report, payroll summary, fund summary, functional, forecast, budgets, expense reports, audit, state tax).
+- Check printer screen (`src/aera/check_stock.py`, `src/aera/ui/check_print_page.py`, "Check printer" nav): 4 blank check templates, field table in mm, one-check PDF through the in-memory check flow. Not saved in the company file; positions unverified against real check stock.
+- State sales tax (`src/aera/state_sales_tax_rates.py`): 51 researched jurisdictions (state-level general rate or none, local-tax status, official agency, official source URL, checked 2026-12-19). Reference only, not applied to invoices. Local sales tax lines typed by the user (state, locality, rate percent 0-20, source, notes) saved in group `state_sales_tax`; shown on State tax payments page and CSV. Maine local-tax status marked unverified.
+- Mobile two-way sync (`src/aera/mobile_sync.py`, `src/aera/ui/mobile_sync_page.py`, "Mobile sync" nav, `docs/architecture/mobile-sync.md`): pack `aera.mobile-sync/v1`, base snapshot kept in group `mobile_sync`, pure three-way merge with conflict refusal; add/update/delete applied through CompanyService post/edit/delete. Tested on the controlled test double only; no native GnuCash run. Limit: no transaction boundary across several service calls, so a mid-import refusal can leave earlier changes applied.
+- Aera Mobile Android app (`android/`, `docs/architecture/android-app.md`) and `.github/workflows/android-build.yml`: Java, Android framework only, sync pack open/export, accounts + transactions, add/edit/delete with balanced signed splits. NOT compiled in this environment (no Java/Android SDK); build and phone test open.
+- Blank IRS forms received from owner as reference: W-2 (2026), W-3 (2027), 1099-NEC (Rev. 12-2026), 1099-MISC (Rev. 12-2026), W-9 (Rev. 3-2024). Not added to Git; no form generation built.
+- Owner decisions recorded in `docs/ROADMAP.md` and `docs/architecture/future-work.md`: footnotes separate from sales tax; state sales tax researched + local line typed by user; GnuCash should be bundled in the app when needed (open, needs runtime build); QuickBooks/GnuCash file conversion deferred to a future version; check printer needs blank check type choice (built); distribution and encryption/password choices: no preference; mobile reopened.
+- Checks: focused run of all new and touched test files -> 125 passed, exit 0. Full default suite result is in /tmp/full12.log for this session.

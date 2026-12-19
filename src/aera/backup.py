@@ -54,8 +54,9 @@ def _copy_under_read_lock(source, staged):
     return source_digest
 
 
-def backup_company(company_file, backup_root, *, now=None):
-    """Copy company_file into a new timestamped folder under backup_root and verify the copy."""
+def backup_company(company_file, backup_root, *, now=None, keep=None):
+    """Copy company_file into a new timestamped folder under backup_root and verify the copy.
+    When keep is given, old verified backups under backup_root are pruned to at most keep folders."""
     store = CompanyStore(company_file)
     if not store.path.is_file():
         raise FileNotFoundError(store.path)
@@ -91,7 +92,41 @@ def backup_company(company_file, backup_root, *, now=None):
     }
     (folder / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
     verify_backup(folder)
-    return {"folder": str(folder), **manifest}
+    result = {"folder": str(folder), **manifest}
+    if keep is not None:
+        result["pruned"] = prune_backups(backup_root, keep)["removed"]
+    return result
+
+
+def prune_backups(backup_root, keep):
+    """Delete the oldest verified backups under backup_root until at most keep remain.
+
+    Only folders whose manifest and copy verify are deleted. A folder that fails verification (or has
+    no manifest) is left in place and listed under skipped, never deleted. Returns the removed, kept
+    and skipped folder paths."""
+    if type(keep) is not int or isinstance(keep, bool) or keep < 1:
+        raise BackupError("keep must be a whole number of at least 1")
+    root = Path(backup_root).absolute()
+    if not root.is_dir():
+        return {"removed": [], "kept": [], "skipped": []}
+    verified, skipped = [], []
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+        if not (folder / MANIFEST_NAME).is_file():
+            continue  # not a backup folder; leave unrelated folders alone
+        try:
+            manifest = verify_backup(folder)
+        except (BackupError, OSError, ValueError) as error:
+            skipped.append({"folder": str(folder), "reason": str(error)})
+            continue
+        verified.append((manifest["created_at"], folder.name, folder))
+    verified.sort()  # oldest first by creation time, then folder name
+    excess = verified[:-keep] if len(verified) > keep else []
+    removed = []
+    for _created, _name, folder in excess:
+        shutil.rmtree(folder)
+        removed.append(str(folder))
+    kept = [str(folder) for _created, _name, folder in verified[len(excess):]]
+    return {"removed": removed, "kept": kept, "skipped": skipped}
 
 
 def verify_backup(folder):

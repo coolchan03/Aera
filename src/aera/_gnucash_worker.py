@@ -236,7 +236,8 @@ def create_account(gnc, session, metadata, spec, objects, before):
     return guid(account)
 
 def update_account(gnc, session, objects, account_id, changes, before):
-    """Edit name, code, description or type. A type change needs an account with no splits."""
+    """Edit name, code, description, type, parent or placeholder. A type change needs an account with
+    no splits. Moving an account refuses a missing parent or a move under itself or its descendants."""
     account = objects.get(account_id)
     require(account is not None, "Account to edit does not exist in the native book.")
     require(account.GetType() != gnc.ACCT_TYPE_ROOT, "The native root account cannot be edited.")
@@ -247,7 +248,25 @@ def update_account(gnc, session, objects, account_id, changes, before):
         current = next(a["type"] for a in before["accounts"] if a["id"] == account_id)
         if changes["account_type"] != current:
             require(not account.GetSplitList(), "Account type can change only while the account has no splits.")
+    if "parent_id" in changes:
+        new_parent = objects.get(changes["parent_id"])
+        require(new_parent is not None, "New parent account does not exist in the native book.")
+        require(new_parent.GetType() != gnc.ACCT_TYPE_TRADING, "Native trading accounts are unsupported.")
+        parents = {a["id"]: a["parent_id"] for a in before["accounts"]}
+        walk, seen = changes["parent_id"], set()
+        while walk is not None and walk not in seen:
+            require(walk != account_id, "An account cannot be moved under itself or its own child.")
+            seen.add(walk)
+            walk = parents.get(walk)
+    if changes.get("placeholder") is True:
+        require(not account.GetSplitList(), "An account with splits cannot become a placeholder.")
+    old_parent = account.get_parent()
+    moving = "parent_id" in changes and changes["parent_id"] != guid(old_parent)
     account.BeginEdit()
+    if moving:
+        new_parent = objects[changes["parent_id"]]
+        old_parent.BeginEdit()
+        new_parent.BeginEdit()
     if "name" in changes:
         account.SetName(changes["name"])
     if "code" in changes:
@@ -256,7 +275,33 @@ def update_account(gnc, session, objects, account_id, changes, before):
         account.SetDescription(changes["description"])
     if "account_type" in changes:
         account.SetType(getattr(gnc, "ACCT_TYPE_" + changes["account_type"]))
+    if "placeholder" in changes:
+        account.SetPlaceholder(changes["placeholder"])
+    if moving:
+        old_parent.remove_child(account)
+        new_parent.append_child(account)
     account.CommitEdit()
+    if moving:
+        new_parent.CommitEdit()
+        old_parent.CommitEdit()
+    session.raise_backend_errors("CommitEdit")
+    return account_id
+
+def delete_account(gnc, session, objects, account_id, before):
+    """Delete one empty account (no splits, no child accounts) from the native book."""
+    account = objects.get(account_id)
+    require(account is not None, "Account to delete does not exist in the native book.")
+    require(account.GetType() != gnc.ACCT_TYPE_ROOT, "The native root account cannot be deleted.")
+    require(not any(a["parent_id"] == account_id for a in before["accounts"]),
+            "An account with child accounts cannot be deleted.")
+    require(not account.GetSplitList(), "An account with postings cannot be deleted.")
+    parent = account.get_parent()
+    require(parent is not None, "An account without a parent cannot be deleted.")
+    parent.BeginEdit()
+    account.BeginEdit()
+    parent.remove_child(account)
+    account.Destroy()
+    parent.CommitEdit()
     session.raise_backend_errors("CommitEdit")
     return account_id
 
@@ -533,6 +578,14 @@ def execute(request):
             _require_account_fields(after, account_identity, {
                 ("type" if k == "account_type" else k): v for k, v in changes.items()})
             details = after
+        elif request["operation"] == "delete_account":
+            account_identity = account_identity_or_fail(request["account_id"])
+            delete_account(gnc, session, objects, account_identity, before)
+            book_view, after, _ = state(gnc, session.book, metadata)
+            _require_only_account_changed(before, after, account_identity, created=False, deleted=True)
+            require(not any(a["id"] == account_identity for a in after["accounts"]),
+                    "Native account delete left the account in the book.")
+            details = after
         elif request["operation"] == "post":
             identity = post(gnc, session, metadata, request["posting"], book_view, objects)
             book_view, after, _ = state(gnc, session.book, metadata)
@@ -595,12 +648,15 @@ def account_identity_or_fail(value):
     require(isinstance(value, str), "Account identity must be text.")
     return checked_account_identity(value)
 
-def _require_only_account_changed(before, after, target, *, created):
+def _require_only_account_changed(before, after, target, *, created, deleted=False):
     old = {a["id"]: a for a in before["accounts"]}
     new = {a["id"]: a for a in after["accounts"]}
     if created:
         require(target not in old and set(new) == set(old) | {target},
                 "Native account create changed the account set unexpectedly.")
+    elif deleted:
+        require(target in old and set(new) == set(old) - {target},
+                "Native account delete changed the account set unexpectedly.")
     else:
         require(target in old and set(new) == set(old), "Native account edit changed the account set.")
     for key, value in old.items():

@@ -218,7 +218,23 @@ def change_account(workspace, action, *, command_id=None, account_id=None, **fie
         return workspace.service.update_account(
             path, command_id=command_id, account_id=account_id, changes=fields,
             expected_generation=expected, actor=ACCOUNT_ACTOR, approved=True)
+    if action == "delete":
+        return workspace.service.delete_account(
+            path, command_id=command_id, account_id=account_id,
+            expected_generation=expected, actor=ACCOUNT_ACTOR, approved=True)
     raise AccountChangeRefused(f"Account {action} is not available.")
+
+
+def import_chart_csv(workspace, csv_text):
+    """Import accounts from CSV text through the native account-create path. Refused for the demo,
+    for a company without an engine, and for any invalid row before the first account is created."""
+    from aera.account_view import AccountChangeRefused, check_account_change
+    from aera.chart_import import ChartImportError, import_chart_csv as _import
+    check_account_change(workspace, "create")
+    try:
+        return _import(workspace.service, workspace.path, csv_text, actor=ACCOUNT_ACTOR, approved=True)
+    except ChartImportError:
+        raise
 
 
 def report_accounts(workspace):
@@ -231,16 +247,22 @@ def report_accounts(workspace):
     return [(a, names.get(a) or a) for a in accounts]
 
 
-def run_report(workspace, kind, start, end, account=None):
-    """One report over the saved postings. Demo types come only from the labelled demo file."""
+def run_report(workspace, kind, start, end, account=None, hide_zero=False):
+    """One report over the saved postings. Demo types come only from the labelled demo file. Books Check
+    also reads the saved receivables book and posting links from the company file."""
+    from aera.company_records import load_state
     from aera.postings import read_postings
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
-    postings = read_postings(CompanyStore(workspace.path))
+    store = CompanyStore(workspace.path)
+    postings = read_postings(store)
     types, names, cash = company_types(workspace)
+    state = load_state(store)
     return report_view.build_report(kind, postings, start=start, end=end, types=types, names=names,
-                                    demo=workspace.demo, account=account, cash_accounts=cash)
+                                    demo=workspace.demo, account=account, cash_accounts=cash,
+                                    hide_zero=hide_zero, receivables_book=state.get("receivables"),
+                                    links=state.get("arap_links", []))
 
 
 def create_company(path, name, engine):
@@ -312,14 +334,28 @@ def list_documents(workspace, kind=None):
     return party_book.list_documents(CompanyStore(workspace.path), kind)
 
 
-def create_document(workspace, kind, party_id, amount, posted_on):
+def create_document(workspace, kind, party_id, amount, posted_on, terms=None, due_on=None, lines=None,
+                    tax_rate_id=None, purchase_tax_percent=None, purchase_tax_account_id=None,
+                    purchase_tax_source=None):
+    """Create one invoice or bill with optional terms, due date, line items, an invoice sales tax rate
+    or a bill's typed purchase tax percent, account and source. Refusals raise RecordError."""
     from aera import party_book
-    return party_book.create_document(_records_store(workspace), kind, party_id, amount, posted_on)
+    return party_book.create_document(_records_store(workspace), kind, party_id, amount, posted_on,
+                                      terms=terms, due_on=due_on, lines=lines, tax_rate_id=tax_rate_id,
+                                      purchase_tax_percent=purchase_tax_percent,
+                                      purchase_tax_account_id=purchase_tax_account_id,
+                                      purchase_tax_source=purchase_tax_source)
 
 
 def record_payment(workspace, doc_id, amount, posted_on):
     from aera import party_book
     return party_book.record_payment(_records_store(workspace), doc_id, amount, posted_on)
+
+
+def record_credit(workspace, doc_id, amount, posted_on=None):
+    """Apply a credit memo to one invoice or bill. Refusals raise RecordError and save nothing."""
+    from aera import party_book
+    return party_book.record_credit(_records_store(workspace), doc_id, amount, posted_on)
 
 
 def record_deposit(workspace, party_id, gross, merchant_fee, posted_on):
@@ -472,17 +508,18 @@ def budget_variance(workspace, name, version=None):
 
 # --- backup and restore (aera.backup; restores always write a new file) ---
 
-def backup_root(config_folder):
-    """Folder that holds the timestamped backups, kept beside the app settings."""
-    return Path(config_folder) / "backups"
+def backup_root(config_folder, folder=""):
+    """Folder that holds the timestamped backups: the configured folder, or <config folder>/backups."""
+    return Path(folder) if folder else Path(config_folder) / "backups"
 
 
-def create_backup(workspace, root):
-    """Copy the open company file into a new verified backup folder under root."""
+def create_backup(workspace, root, keep=None):
+    """Copy the open company file into a new verified backup folder under root. When keep is given,
+    old verified backups are pruned to at most keep."""
     from aera.backup import backup_company
     if workspace is None:
         raise ValueError("No company is open. Nothing was backed up.")
-    return backup_company(workspace.path, root)
+    return backup_company(workspace.path, root, keep=keep)
 
 
 def list_backups(root):
@@ -510,6 +547,92 @@ def restore_backup_to(folder, destination):
     """Restore a verified backup to destination. Never overwrites: an existing file is refused."""
     from aera.backup import restore_backup
     return restore_backup(folder, destination, confirm_overwrite=False)
+
+
+# --- attachments (saved in the company file's records group "attachments") ---
+
+def list_attachments(workspace):
+    """Saved attachments per transaction, verified: {transaction_id: (metadata, ...)}."""
+    from aera.attachment_store import list_attachments as _list
+    if workspace is None:
+        return {}
+    return _list(CompanyStore(workspace.path))
+
+
+def add_attachment(workspace, transaction_id, file_name, data, attachment_id=None):
+    """Save one file inside the company file under a saved transaction. Returns its metadata."""
+    from aera.attachment_store import add_attachment as _add
+    from aera.attachments import AttachmentError
+    if workspace is None:
+        raise AttachmentError("No company is open. Nothing was saved.")
+    return _add(CompanyStore(workspace.path), transaction_id,
+                attachment_id or uuid4().hex, file_name, data)
+
+
+def attachment_data(workspace, transaction_id, attachment_id):
+    """Verified bytes of one saved attachment."""
+    from aera.attachment_store import get_attachment
+    from aera.attachments import AttachmentError
+    if workspace is None:
+        raise AttachmentError("No company is open.")
+    return get_attachment(CompanyStore(workspace.path), transaction_id, attachment_id)
+
+
+def remove_attachment(workspace, transaction_id, attachment_id):
+    """Remove one saved attachment from the company file."""
+    from aera.attachment_store import remove_attachment as _remove
+    from aera.attachments import AttachmentError
+    if workspace is None:
+        raise AttachmentError("No company is open. Nothing was removed.")
+    return _remove(CompanyStore(workspace.path), transaction_id, attachment_id)
+
+
+# --- fixed assets and loans (saved in the company file's records groups "assets" and "loans") ---
+
+def list_assets(workspace):
+    """Saved fixed assets with their straight-line book schedules. Empty when none are saved."""
+    from aera.asset_loan_store import list_assets as _list
+    return [] if workspace is None else _list(CompanyStore(workspace.path))
+
+
+def add_asset(workspace, fields):
+    """Save one fixed asset. Refusals raise AssetStoreError and save nothing."""
+    from aera.asset_loan_store import add_asset as _add
+    from aera.asset_loan_store import AssetStoreError
+    if workspace is None:
+        raise AssetStoreError("No company is open. Nothing was saved.")
+    return _add(CompanyStore(workspace.path), fields)
+
+
+def remove_asset(workspace, asset_id):
+    from aera.asset_loan_store import remove_asset as _remove
+    from aera.asset_loan_store import AssetStoreError
+    if workspace is None:
+        raise AssetStoreError("No company is open. Nothing was removed.")
+    return _remove(CompanyStore(workspace.path), asset_id)
+
+
+def list_loans(workspace):
+    """Saved loans with their monthly amortization schedule. Empty when none are saved."""
+    from aera.asset_loan_store import list_loans as _list
+    return [] if workspace is None else _list(CompanyStore(workspace.path))
+
+
+def add_loan(workspace, fields):
+    """Save one loan. Refusals raise AssetStoreError and save nothing."""
+    from aera.asset_loan_store import add_loan as _add
+    from aera.asset_loan_store import AssetStoreError
+    if workspace is None:
+        raise AssetStoreError("No company is open. Nothing was saved.")
+    return _add(CompanyStore(workspace.path), fields)
+
+
+def remove_loan(workspace, loan_id):
+    from aera.asset_loan_store import remove_loan as _remove
+    from aera.asset_loan_store import AssetStoreError
+    if workspace is None:
+        raise AssetStoreError("No company is open. Nothing was removed.")
+    return _remove(CompanyStore(workspace.path), loan_id)
 
 
 # --- taxes (estimate only; aera.tax_estimate over the draft table in aera.tax_rules) ---

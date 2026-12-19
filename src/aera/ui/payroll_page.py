@@ -2,10 +2,15 @@
 Post to ledger for an approved run. Figures and decisions come from aera.ui.services; this widget only
 lays out the table, the actions and the notice.
 """
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QPushButton,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
 
 from aera.engine import NativeEngineError
+from aera.pay_stubs import PayStubError, StubLayout, render_stub_pdf
 from aera.payroll_accounts import PayrollAccountError
 from aera.payroll_posting import PENDING, POSTED
 from aera.payroll_v1 import PayrollV1Error
@@ -15,6 +20,27 @@ COLUMNS = ("Run", "Pay date", "Run status", "Journal status", "Native transactio
 ROLE_COLUMNS = ("Payroll role", "Needs account type", "Account", "Status")
 SETUP_CHOICES = ("Create missing accounts", "Map existing accounts")
 UNSET = "(unset)"
+# Letter-size page geometry for the stub PDFs. Nothing here claims printer or check-stock alignment.
+STUB_LAYOUT = StubLayout(page_width=Decimal("612"), page_height=Decimal("792"), left=Decimal("54"),
+                         top=Decimal("720"), line_height=Decimal("16"), font_size=Decimal("11"))
+DEFAULT_CHECK_TEXT = "not issued"
+
+
+def _safe_name(text):
+    """File-name-safe text: ASCII letters, digits, dash and underscore only."""
+    cleaned = "".join(ch if (ch.isascii() and (ch.isalnum() or ch in "-_")) else "_" for ch in str(text))
+    return cleaned.strip("_")[:80] or "x"
+
+
+def _stub_date(value, label):
+    if value is None or value == "":
+        return None
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value).strip())
+    except ValueError:
+        raise PayStubError(f"{label} must be YYYY-MM-DD. Nothing was saved.") from None
 
 
 def journal_text(run):
@@ -42,6 +68,8 @@ class PayrollPage(QWidget):
         self.approve_button.clicked.connect(self.approve_selected)
         self.post_button = QPushButton("Post to ledger")
         self.post_button.clicked.connect(self.post_selected)
+        self.stubs_button = QPushButton("Save pay stubs...")
+        self.stubs_button.clicked.connect(self.save_stubs_selected)
         self.setup_button = QPushButton("Set up payroll accounts")
         self.setup_button.clicked.connect(self.set_up_accounts)
         self.role_table = QTableWidget(0, len(ROLE_COLUMNS))
@@ -56,6 +84,7 @@ class PayrollPage(QWidget):
         actions = QHBoxLayout()
         actions.addWidget(self.approve_button)
         actions.addWidget(self.post_button)
+        actions.addWidget(self.stubs_button)
         actions.addStretch(1)
         setup = QHBoxLayout()
         setup.addWidget(self.setup_button)
@@ -180,6 +209,85 @@ class PayrollPage(QWidget):
         self.approve_button.setEnabled(run is not None and run.status == "draft")
         self.post_button.setEnabled(run is not None and run.status == "approved"
                                     and run.journal_status != POSTED)
+        self.stubs_button.setEnabled(run is not None and run.status == "approved")
+
+    def do_save_stubs(self, run_id, folder, period_start=None, period_end=None, check_numbers=None):
+        """Write one stub PDF per employee result of one approved pay run into an existing folder.
+        Returns the written paths, or None on a refusal (nothing is written on refusal).
+        The saved run has no pay period, so without period dates the stub shows the pay date as a
+        single-day period. Without a check number the stub shows 'not issued'.
+        """
+        run = next((item for item in self._runs() if item.run_id == run_id), None)
+        if run is None:
+            self.notice.setText("No saved pay run with that id. Nothing was saved.")
+            return None
+        if not run.results:
+            self.notice.setText("This pay run has no employee results. Nothing was saved.")
+            return None
+        text = str(folder or "").strip()
+        folder_path = Path(text) if text else None
+        if folder_path is None or not folder_path.is_dir():
+            self.notice.setText("Choose an existing folder for the pay stubs. Nothing was saved.")
+            return None
+        try:
+            start = _stub_date(period_start, "Pay period start") or run.pay_date
+            end = _stub_date(period_end, "Pay period end") or start
+        except PayStubError as error:
+            self.notice.setText(str(error))
+            return None
+        notes = []
+        if period_start in (None, "") and period_end in (None, ""):
+            notes.append("The pay period is shown as the pay date because the saved run has no pay period.")
+        mapping = check_numbers if isinstance(check_numbers, dict) else {}
+        rendered = []
+        used_names = set()
+        for result in run.results:
+            number = mapping.get(result.employee_id, DEFAULT_CHECK_TEXT)
+            number = " ".join(str(number).split()) or DEFAULT_CHECK_TEXT
+            try:
+                pdf = render_stub_pdf(result, run, (start, end), number, STUB_LAYOUT)
+            except (PayStubError, UnicodeEncodeError, ValueError) as error:
+                self.notice.setText(f"Pay stubs not saved: {error}. Nothing was saved.")
+                return None
+            base = f"{_safe_name(run.run_id)}-{_safe_name(result.employee_id)}-stub"
+            name = base
+            suffix = 2
+            while name.casefold() in used_names:
+                name = f"{base}-{suffix}"
+                suffix += 1
+            used_names.add(name.casefold())
+            target = folder_path / f"{name}.pdf"
+            try:
+                target.parent.resolve().relative_to(folder_path.resolve())
+            except ValueError:
+                self.notice.setText("A stub file name leaves the chosen folder. Nothing was saved.")
+                return None
+            rendered.append((target, pdf))
+        written = []
+        for target, pdf in rendered:
+            try:
+                target.write_bytes(pdf)
+            except OSError as error:
+                self.notice.setText(f"Saved {len(written)} of {len(rendered)} pay stubs, then failed: {error}.")
+                return written
+            written.append(str(target))
+        message = f"Saved {len(written)} pay stub PDF(s) to {folder_path}."
+        if notes:
+            message += " " + " ".join(notes)
+        if any(result.employee_id not in mapping for result in run.results):
+            message += f" Check number shows '{DEFAULT_CHECK_TEXT}' where none was given."
+        self.notice.setText(message)
+        return written
+
+    def save_stubs_selected(self):
+        run = self._selected_run()
+        if run is None:
+            self.notice.setText("Select a pay run first. Nothing was saved.")
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Choose a folder for pay stub PDFs")
+        if not folder:
+            return
+        self.do_save_stubs(run.run_id, folder)
 
     def approve_selected(self):
         run = self._selected_run()

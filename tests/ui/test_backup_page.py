@@ -60,6 +60,54 @@ class BackupPageTests(unittest.TestCase):
         page.restore_selected()
         self.assertIn("Select a backup", page.notice.text())
 
+    def test_backup_settings_save_and_rotation_keeps_the_newest(self):
+        from aera.ui.settings import load_settings
+        external = self.root / "external-drive"
+        external.mkdir()
+        self.win.load_demo_company()
+        self.win.open_page("backup")
+        page = self.win.tabs.currentWidget()
+        backup_dir = self.root / "rotation"
+        backup_dir.mkdir()
+        page.auto_backup.setChecked(True)
+        page.backup_keep.setValue(2)
+        page.backup_folder.setText(str(backup_dir))
+        page.save_backup_settings()
+        self.assertIn("Backup settings saved", page.notice.text())
+        saved = load_settings(self.root / "config")
+        self.assertEqual((saved.auto_backup, saved.backup_keep, saved.backup_folder),
+                         (True, 2, str(backup_dir)))
+        for _ in range(3):
+            page.create_backup()
+        self.assertEqual(page.table.rowCount(), 2)
+        self.assertIn("Old backups removed by rotation: 1", page.notice.text())
+        self.assertEqual(len(list(backup_dir.iterdir())), 2)
+
+    def test_missing_backup_folder_is_refused(self):
+        self.win.open_page("backup")
+        page = self.win.tabs.currentWidget()
+        page.backup_folder.setText(str(self.root / "missing"))
+        self.assertFalse(page.save_backup_settings())
+        self.assertIn("does not exist", page.notice.text())
+
+    def test_enabled_auto_backup_runs_when_a_real_company_opens(self):
+        from aera.company import CompanyService
+        from aera.ui.demo import DemoEngine
+        from aera.ui.settings import Settings, save_settings
+        backup_dir = self.root / "auto"
+        backup_dir.mkdir()
+        save_settings(self.root / "config", Settings(auto_backup=True, backup_keep=1,
+                                                      backup_folder=str(backup_dir)))
+        company = self.root / "real" / "Synthetic.aera"
+        company.parent.mkdir()
+        CompanyService(DemoEngine()).create(company, name="Synthetic auto backup")
+        window = MainWindow(self.root / "config", engine=DemoEngine())
+        self.addCleanup(window.close)
+        window.open_company_path(company)
+        backups = list(backup_dir.iterdir())
+        self.assertEqual(len(backups), 1)
+        self.assertIn("Automatic backup created and verified", window.statusBar().currentMessage())
+
 
 if __name__ == "__main__":
     unittest.main()

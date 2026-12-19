@@ -1,12 +1,12 @@
 """Backup and restore of synthetic .aera company files (controlled envelope, opaque payload)."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
-from aera.backup import BackupError, backup_company, restore_backup, verify_backup
+from aera.backup import BackupError, backup_company, prune_backups, restore_backup, verify_backup
 from aera.storage import CompanyStore
 
 COMPANY = "11111111-1111-4111-8111-111111111111"
@@ -116,6 +116,44 @@ class BackupRestoreTests(unittest.TestCase):
         CompanyStore.create(other, {**META, "company_id": "22222222-2222-4222-8222-222222222222"}, b"OTHER")
         restore_backup(folder, other, confirm_overwrite=True)
         self.assertEqual(CompanyStore(other).read().metadata["company_id"], COMPANY)
+
+    def test_backup_with_keep_prunes_the_oldest_verified_backups(self):
+        root = self.root / "rotated"
+        for index in range(4):
+            backup_company(self.company, root, now=WHEN + timedelta(minutes=index))
+        result = backup_company(self.company, root, now=WHEN + timedelta(minutes=4), keep=2)
+        self.assertEqual(len(result["pruned"]), 3)
+        remaining = sorted(p.name for p in root.iterdir())
+        self.assertEqual(len(remaining), 2)
+        self.assertTrue(remaining[0].endswith("T120300123456Z"))
+        self.assertTrue(remaining[1].endswith("T120400123456Z"))
+        for folder in root.iterdir():
+            verify_backup(folder)
+
+    def test_rotation_leaves_corrupt_and_unrelated_folders_alone(self):
+        root = self.root / "rotated"
+        backup_company(self.company, root, now=WHEN)
+        corrupt = Path(backup_company(self.company, root, now=WHEN + timedelta(minutes=1))["folder"])
+        data = bytearray((corrupt / "Synthetic.aera").read_bytes())
+        data[-1] ^= 0xFF
+        (corrupt / "Synthetic.aera").write_bytes(bytes(data))
+        unrelated = root / "not-a-backup"
+        unrelated.mkdir()
+        backup_company(self.company, root, now=WHEN + timedelta(minutes=2))
+        result = prune_backups(root, 1)
+        self.assertEqual(len(result["removed"]), 1)
+        self.assertEqual(len(result["kept"]), 1)
+        self.assertEqual([Path(s["folder"]).name for s in result["skipped"]], [corrupt.name])
+        self.assertIn("corrupt", result["skipped"][0]["reason"])
+        self.assertTrue(corrupt.is_dir())
+        self.assertTrue(unrelated.is_dir())
+        self.assertEqual(len([p for p in root.iterdir() if p.is_dir() and p != unrelated]), 2)
+
+    def test_rotation_refuses_a_bad_keep_value(self):
+        for keep in (0, -1, "2", True, 1.5):
+            with self.subTest(keep=keep):
+                with self.assertRaises(BackupError):
+                    prune_backups(self.root / "none", keep)
 
 
 if __name__ == "__main__":

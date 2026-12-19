@@ -112,6 +112,14 @@ class StateRuleTests(unittest.TestCase):
                 self.assertIn("not confirmed", str(cm.exception))
         self.assertEqual(set(StateRules().unconfirmed_states()), set(NO_WAGE_TAX_UNCONFIRMED))
 
+    def test_all_nine_v1_no_wage_tax_states_run_with_zero_state_withholding(self):
+        rules = StateRules()
+        self.assertEqual(rules.unconfirmed_states(), ())
+        for code in ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY"):
+            with self.subTest(state=code):
+                result = employee_result(emp(state=code), 2026, rules)
+                self.assertEqual(result.state_income_tax, D("0.00"))
+
     def test_w4_step3_and_step4_adjustments_follow_worksheet_1a(self):
         # Synthetic: 52,000 annual (2,000 biweekly). Adjusted = 52000 + 1000 - (500 + 8600) = 43900.
         # Standard tax = 1240 + (43900 - 19900) * 0.12 = 4120.00; per period 4120/26 = 158.4615.

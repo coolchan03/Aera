@@ -53,12 +53,28 @@ class DraftTaxTableTests(unittest.TestCase):
                 self.assertIn(key, SOURCES)
         self.assertFalse(set(NO_WAGE_TAX_CONFIRMED_SOURCES) & set(NO_WAGE_TAX_UNCONFIRMED))
 
-    def test_ss_wage_base_is_from_irs_pub15_and_ssa_is_not_confirmed(self):
+    def test_ss_wage_base_is_confirmed_from_irs_pub15_and_the_primary_ssa_source(self):
         from aera.tax_rules import SOURCES
         table = get_year(2026)
         self.assertEqual(table.ss_wage_base, Decimal("184500"))
         self.assertIn("irs_pub15_2026_full", table.sources["ss_wage_base"])
-        self.assertIn("403", SOURCES["ssa_cola_2026"]["note"])
+        self.assertIn("ssa_cola_2026", table.sources["ss_wage_base"])
+        self.assertEqual(SOURCES["ssa_cola_2026"]["url"], "https://www.ssa.gov/oact/COLA/cbb.html")
+        self.assertIn("184,500", SOURCES["ssa_cola_2026"]["note"])
+        self.assertEqual(table.unconfirmed, ())
+
+    def test_all_nine_no_wage_tax_states_are_confirmed_and_none_are_unconfirmed(self):
+        from aera.tax_rules import NO_WAGE_TAX_CONFIRMED_SOURCES, NO_WAGE_TAX_UNCONFIRMED, no_wage_tax_confirmations
+        expected = {"AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY"}
+        self.assertEqual(set(NO_WAGE_TAX_CONFIRMED_SOURCES), expected)
+        self.assertEqual(NO_WAGE_TAX_UNCONFIRMED, ())
+        confirmations = no_wage_tax_confirmations()
+        self.assertEqual(set(confirmations), expected)
+        for code, (url, read_on) in confirmations.items():
+            self.assertTrue(url.startswith("https://"), code)
+            self.assertEqual(read_on, "2026-12-18", code)
+        for keys in NO_WAGE_TAX_CONFIRMED_SOURCES.values():
+            self.assertTrue(all(k in __import__("aera.tax_rules", fromlist=["SOURCES"]).SOURCES for k in keys))
 
     def test_unknown_year_is_rejected(self):
         with self.assertRaises(TaxRulesError):

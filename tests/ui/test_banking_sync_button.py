@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from PySide6.QtWidgets import QApplication, QLineEdit
+from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox
 
 from aera import bank_review
 from aera.simplefin import SimpleFinAdapter
@@ -92,6 +92,66 @@ class BankingSyncButtonTests(unittest.TestCase):
             self.page._on_sync()
         ask.assert_not_called()
         self.assertIn("added", self._notice())
+
+    def test_saved_protected_token_is_used_without_a_prompt(self):
+        with mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch("aera.ui.banking.secret_store.load_secret", return_value=self._url("ok")), \
+                mock.patch("aera.ui.banking.QInputDialog.getText") as ask, \
+                mock.patch.object(type(self.page), "_choose_bank_account", return_value="a" * 32):
+            os.environ.pop("AERA_SIMPLEFIN_ACCESS_URL", None)
+            self.page._on_sync()
+        ask.assert_not_called()
+        self.assertIn("added 2", self._notice())
+        self.assertNotIn(SECRET, self._notice())
+
+    def test_entered_url_can_be_saved_with_protected_storage_after_success(self):
+        with mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch("aera.ui.banking.secret_store.supported", return_value=True), \
+                mock.patch("aera.ui.banking.secret_store.load_secret", return_value=None), \
+                mock.patch("aera.ui.banking.secret_store.save_secret") as save, \
+                mock.patch("aera.ui.banking.QInputDialog.getText", return_value=(self._url("ok"), True)), \
+                mock.patch("aera.ui.banking.QMessageBox.question", return_value=QMessageBox.Yes) as question, \
+                mock.patch.object(type(self.page), "_choose_bank_account", return_value="a" * 32):
+            os.environ.pop("AERA_SIMPLEFIN_ACCESS_URL", None)
+            self.page._on_sync()
+        question.assert_called_once()
+        save.assert_called_once_with(self.win.config_folder, "simplefin", self._url("ok"))
+        self.assertIn("saved on this computer", self._notice())
+        self.assertNotIn(SECRET, self._notice())
+
+    def test_failed_sync_does_not_offer_to_save_the_url(self):
+        with mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch("aera.ui.banking.secret_store.supported", return_value=True), \
+                mock.patch("aera.ui.banking.secret_store.load_secret", return_value=None), \
+                mock.patch("aera.ui.banking.secret_store.save_secret") as save, \
+                mock.patch("aera.ui.banking.QInputDialog.getText", return_value=(self._url("auth"), True)), \
+                mock.patch("aera.ui.banking.QMessageBox.question") as question, \
+                mock.patch.object(type(self.page), "_choose_bank_account", return_value="a" * 32):
+            os.environ.pop("AERA_SIMPLEFIN_ACCESS_URL", None)
+            self.page._on_sync()
+        question.assert_not_called()
+        save.assert_not_called()
+        self.assertIn("rejected", self._notice().lower())
+
+    def test_declining_the_question_does_not_save(self):
+        with mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch("aera.ui.banking.secret_store.supported", return_value=True), \
+                mock.patch("aera.ui.banking.secret_store.load_secret", return_value=None), \
+                mock.patch("aera.ui.banking.secret_store.save_secret") as save, \
+                mock.patch("aera.ui.banking.QInputDialog.getText", return_value=(self._url("ok"), True)), \
+                mock.patch("aera.ui.banking.QMessageBox.question", return_value=QMessageBox.No), \
+                mock.patch.object(type(self.page), "_choose_bank_account", return_value="a" * 32):
+            os.environ.pop("AERA_SIMPLEFIN_ACCESS_URL", None)
+            self.page._on_sync()
+        save.assert_not_called()
+        self.assertIn("added 2", self._notice())
+
+    def test_forget_saved_token_button_removes_it(self):
+        self.assertIn("Forget saved SimpleFIN token", self.page.buttons)
+        with mock.patch("aera.ui.banking.secret_store.clear_secret", return_value=True) as clear:
+            self.page._on_forget_token()
+        clear.assert_called_once_with(self.win.config_folder)
+        self.assertIn("removed from this computer", self._notice())
 
     def test_each_failure_is_shown_distinctly(self):
         shown = {}

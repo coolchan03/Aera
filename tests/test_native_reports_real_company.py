@@ -139,13 +139,13 @@ class NativeRealCompanyReportTests(unittest.TestCase):
             self.assertEqual(cf_rows["Net change in cash"], "312.15")
             self.assertEqual(cf_rows["Closing cash"], "362.15")
 
-            # A cash movement against an equity account has no cash-flow category yet: the report
-            # must say so, not show a figure.
+            # A cash movement against an equity account is financing by default (owner contribution).
             post("i", "2026-11-01", "Owner cash contribution", [(bank, "10.00"), (equity, "-10.00")])
-            cf_refused = services.run_report(workspace, "cash_flow", start, end)
-            self.assertEqual(cf_refused.state, "unavailable")
-            self.assertEqual(cf_refused.rows, ())
-            self.assertIn("cash-flow category", cf_refused.reason)
+            cf_financing = services.run_report(workspace, "cash_flow", start, end)
+            self.assertEqual(cf_financing.state, "ok", cf_financing.reason)
+            rows = {row[0]: row[1] for row in cf_financing.rows[1:]}
+            self.assertEqual(rows["Financing"], "10.00")
+            self.assertEqual(rows["Closing cash"], "372.15")
 
 
 if __name__ == "__main__":

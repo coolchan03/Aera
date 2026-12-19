@@ -1,0 +1,5 @@
+// UNVERIFIED: written without a Java/Android SDK in the authoring environment.
+// The first compile happens in GitHub Actions (.github/workflows/android-build.yml).
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

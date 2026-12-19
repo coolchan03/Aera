@@ -8,9 +8,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from aera import bank_file_import, bank_review
+from aera import bank_file_import, bank_review, bank_rules, secret_store
 from aera.bank_review import BankReviewError
 from aera.bank_file_import import BankFileError, FORMATS
 from aera.imports import ColumnMapping
@@ -82,6 +82,254 @@ def _account_label(names, account_id):
     return names.get(account_id, account_id)
 
 
+RULE_COLUMNS = ("Conditions", "Category", "Direction", "Account scope", "Auto-post")
+RULE_NOTE = ("Rules are checked top to bottom; the first match wins. Each rule has 1 to 5 conditions on the "
+             "description (the only text saved per line) or on the exact amount, joined by All (AND) or Any "
+             "(OR). Rules only change unmatched lines. Auto-post is off unless you tick it.")
+RULE_FILTER = "CSV files (*.csv)"
+
+
+class RuleDialog(QDialog):
+    """New or edited rule: direction, account scope, All/Any conditions and the category (plus auto-post)."""
+
+    def __init__(self, accounts, rule=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Edit rule" if rule is not None else "New rule")
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        self.direction = QComboBox()
+        for value in bank_rules.DIRECTIONS:
+            self.direction.addItem(bank_rules.DIRECTION_LABELS[value], value)
+        self.scope = QComboBox()
+        self.scope.addItem("All bank accounts", None)
+        for acct_id, name, acct_type in accounts:
+            if acct_type in ("BANK", "CASH", "CREDIT", "ASSET"):
+                self.scope.addItem(f"{name} ({acct_id})", acct_id)
+        self.match = QComboBox()
+        for value in bank_rules.MATCHES:
+            self.match.addItem(bank_rules.MATCH_LABELS[value], value)
+        form.addRow("Direction", self.direction)
+        form.addRow("Account scope", self.scope)
+        form.addRow("Conditions match", self.match)
+        layout.addLayout(form)
+        self.conditions = QTableWidget(0, 3)
+        self.conditions.setHorizontalHeaderLabels(["Field", "Operator", "Value"])
+        self.conditions.horizontalHeader().setStretchLastSection(True)
+        self.conditions.verticalHeader().setVisible(False)
+        layout.addWidget(self.conditions)
+        row = QHBoxLayout()
+        self.add_condition_button = QPushButton("Add condition")
+        self.remove_condition_button = QPushButton("Remove condition")
+        self.add_condition_button.clicked.connect(lambda: self.add_condition())
+        self.remove_condition_button.clicked.connect(self._remove_condition)
+        row.addWidget(self.add_condition_button)
+        row.addWidget(self.remove_condition_button)
+        row.addStretch(1)
+        layout.addLayout(row)
+        form2 = QFormLayout()
+        self.category = QComboBox()
+        for acct_id, name, _type in accounts:
+            self.category.addItem(f"{name} ({acct_id})", acct_id)
+        self.auto_post = QCheckBox("Post automatically (categorise and post matching lines)")
+        form2.addRow("Category account", self.category)
+        form2.addRow("", self.auto_post)
+        layout.addLayout(form2)
+        if rule is not None:
+            self.direction.setCurrentIndex(max(self.direction.findData(rule.direction), 0))
+            self.scope.setCurrentIndex(max(self.scope.findData(rule.scope_account_id), 0))
+            self.match.setCurrentIndex(max(self.match.findData(rule.match), 0))
+            for condition in rule.conditions:
+                self.add_condition(condition.field, condition.operator, condition.value)
+            self.category.setCurrentIndex(max(self.category.findData(rule.category_account_id), 0))
+            self.auto_post.setChecked(rule.auto_post)
+        else:
+            self.add_condition()
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def add_condition(self, field="description", operator="contains", value=""):
+        """Append one condition row (field combo, operator combo, value text)."""
+        row = self.conditions.rowCount()
+        self.conditions.insertRow(row)
+        field_box = QComboBox()
+        for name in bank_rules.FIELDS:
+            field_box.addItem(bank_rules.FIELD_LABELS[name], name)
+        field_box.setCurrentIndex(max(field_box.findData(field), 0))
+        op_box = QComboBox()
+        for name in bank_rules.OPERATORS:
+            op_box.addItem(bank_rules.OPERATOR_LABELS[name], name)
+        op_box.setCurrentIndex(max(op_box.findData(operator), 0))
+        self.conditions.setCellWidget(row, 0, field_box)
+        self.conditions.setCellWidget(row, 1, op_box)
+        self.conditions.setCellWidget(row, 2, QLineEdit(value))
+
+    def _remove_condition(self):
+        row = self.conditions.currentRow()
+        if row >= 0:
+            self.conditions.removeRow(row)
+
+    def values(self):
+        conditions = []
+        for row in range(self.conditions.rowCount()):
+            field_box = self.conditions.cellWidget(row, 0)
+            op_box = self.conditions.cellWidget(row, 1)
+            value_edit = self.conditions.cellWidget(row, 2)
+            value = value_edit.text().strip() if value_edit is not None else ""
+            if not value:
+                continue  # an empty row is not a condition
+            conditions.append((field_box.currentData(), op_box.currentData(), value))
+        return {"conditions": conditions, "category_account_id": self.category.currentData(),
+                "direction": self.direction.currentData(), "scope_account_id": self.scope.currentData(),
+                "match": self.match.currentData(), "auto_post": self.auto_post.isChecked()}
+
+
+class RulesDialog(QDialog):
+    """Saved rules in priority order with add, edit, remove, move and CSV export/import."""
+
+    def __init__(self, page, parent=None):
+        super().__init__(parent)
+        self.page = page
+        self.setWindowTitle("Categorisation rules")
+        layout = QVBoxLayout(self)
+        note = QLabel(RULE_NOTE)
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.table = QTableWidget(0, len(RULE_COLUMNS))
+        self.table.setHorizontalHeaderLabels(list(RULE_COLUMNS))
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        layout.addWidget(self.table)
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        row = QHBoxLayout()
+        for label, handler in (("Add rule...", self._on_add), ("Edit rule...", self._on_edit),
+                               ("Remove rule", self._on_remove), ("Move up", lambda: self._move(-1)),
+                               ("Move down", lambda: self._move(1)), ("Export rules...", self._on_export),
+                               ("Import rules...", self._on_import)):
+            button = QPushButton(label)
+            button.clicked.connect(handler)
+            row.addWidget(button)
+        row.addStretch(1)
+        layout.addLayout(row)
+        layout.addWidget(self.notice)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.refresh()
+
+    def refresh(self):
+        self.table.setRowCount(0)
+        names = self.page._names()
+        try:
+            rules = self.page.list_rules()
+        except bank_rules.BankRuleError as error:
+            self.notice.setText(str(error))
+            return
+        for rule in rules:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            values = (rule.describe(), _account_label(names, rule.category_account_id),
+                      bank_rules.DIRECTION_LABELS[rule.direction],
+                      "All bank accounts" if rule.scope_account_id is None else _account_label(names, rule.scope_account_id),
+                      "yes" if rule.auto_post else "no")
+            for column, text in enumerate(values):
+                item = QTableWidgetItem(text)
+                item.setData(Qt.UserRole, rule.rule_id)
+                self.table.setItem(row, column, item)
+        if not rules:
+            self.notice.setText("No rules saved. Add a rule to categorise unmatched lines.")
+
+    def selected_rule(self):
+        row = self.table.currentRow()
+        if row < 0:
+            return None
+        rule_id = self.table.item(row, 0).data(Qt.UserRole)
+        return next((r for r in self.page.list_rules() if r.rule_id == rule_id), None)
+
+    def _accounts(self):
+        accounts = entry_service.accounts(self.page.workspace)
+        if not accounts:
+            self.notice.setText("No accounts to choose from: this company has no account list yet. "
+                                "Nothing was saved.")
+        return accounts
+
+    def _on_add(self):
+        accounts = self._accounts()
+        if not accounts:
+            return
+        dialog = RuleDialog(accounts, None, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        rule = self.page.do_save_rule(**dialog.values())
+        self.refresh()
+        self.notice.setText("Rule saved. Use Apply rules to categorise unmatched lines." if rule
+                            else self.page.notice.text())
+
+    def _on_edit(self):
+        rule = self.selected_rule()
+        if rule is None:
+            self.notice.setText("Select a rule first. Nothing was changed.")
+            return
+        accounts = self._accounts()
+        if not accounts:
+            return
+        dialog = RuleDialog(accounts, rule, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        saved = self.page.do_save_rule(rule_id=rule.rule_id, **dialog.values())
+        self.refresh()
+        self.notice.setText("Rule updated. Use Apply rules to categorise unmatched lines." if saved
+                            else self.page.notice.text())
+
+    def _on_remove(self):
+        rule = self.selected_rule()
+        if rule is None:
+            self.notice.setText("Select a rule first. Nothing was removed.")
+            return
+        removed = self.page.do_remove_rule(rule.rule_id)
+        self.refresh()
+        self.notice.setText("Rule removed. Lines it categorised keep their category." if removed
+                            else self.page.notice.text())
+
+    def _move(self, offset):
+        rule = self.selected_rule()
+        if rule is None:
+            self.notice.setText("Select a rule first. Nothing was moved.")
+            return
+        if self.page.do_move_rule(rule.rule_id, offset) is None:
+            self.notice.setText(self.page.notice.text())
+            return
+        self.refresh()
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, 0).data(Qt.UserRole) == rule.rule_id:
+                self.table.selectRow(row)
+                break
+        self.notice.setText("Rule moved. The first matching rule still wins.")
+
+    def _on_export(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Export rules", "aera-rules.csv", RULE_FILTER)
+        if path:
+            self.page.do_export_rules(path)
+            self.notice.setText(self.page.notice.text())
+
+    def _on_import(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import rules", "", RULE_FILTER)
+        if not path:
+            return
+        try:
+            text = Path(path).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError) as error:
+            self.notice.setText(f"Rules not imported: could not read the file: {error}.")
+            return
+        self.page.do_import_rules(text)
+        self.refresh()
+        self.notice.setText(self.page.notice.text())
+
+
 class BankingPage(QWidget):
     def __init__(self, window):
         super().__init__()
@@ -103,8 +351,10 @@ class BankingPage(QWidget):
         self.buttons = {}
         self.sync_adapter = None  # None means the live SimpleFIN adapter; tests inject a local fixture adapter
         row = QHBoxLayout()
-        for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Import bank file...", self._on_import_file),
+        for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Forget saved SimpleFIN token", self._on_forget_token),
+                               ("Import bank file...", self._on_import_file),
                                ("Categorise...", self._on_categorise),
+                               ("Rules...", self._on_rules), ("Apply rules", self._on_apply_rules),
                                ("Match to entry...", self._on_match), ("Post line", self._on_post),
                                ("Reconcile...", self._on_reconcile)):
             button = QPushButton(label)
@@ -198,23 +448,56 @@ class BankingPage(QWidget):
 
     # --- actions (dialogs only choose values; the do_* methods do the work) ----
     def _on_sync(self):
-        """Ask for the SimpleFIN access URL (or read the environment variable), then sync. The URL is held
-        only in this call and is never saved to the company file."""
+        """Use the environment variable, else a saved protected token (Windows DPAPI), else ask for the
+        access URL. A new URL is offered for protected saving only after a successful sync. The URL is
+        never written to the company file."""
         try:
             if self.workspace is None:
                 raise BankReviewError("No company is open. Nothing was synced.")
+            entered = False
             access_url = bank_review.access_url_from_environment(os.environ)
             if access_url is None:
+                try:
+                    access_url = secret_store.load_secret(self.window.config_folder)
+                except secret_store.SecretStoreError as error:
+                    raise BankReviewError(f"Saved SimpleFIN token is not usable: {error} Nothing was synced.") from None
+            if access_url is None:
                 access_url, ok = QInputDialog.getText(self, "Sync SimpleFIN",
-                                                      "SimpleFIN access URL (used for this sync only, not saved):",
+                                                      "SimpleFIN access URL (not saved to the company file):",
                                                       QLineEdit.Password)
                 if not ok:
                     return
+                entered = True
             bank_account_id = self._choose_bank_account()
             since = (date.today() - timedelta(days=90)).isoformat()
-            self.do_sync(access_url, bank_account_id, since)
-        except BankReviewError as error:
+            if self.do_sync(access_url, bank_account_id, since) and entered and secret_store.supported():
+                answer = QMessageBox.question(
+                    self, "Remember SimpleFIN access URL",
+                    "Save this access URL on this computer, protected by Windows for your user account? "
+                    "It is stored outside the company file.")
+                if answer == QMessageBox.Yes:
+                    try:
+                        secret_store.save_secret(self.window.config_folder, secret_store.SECRET_NAME, access_url)
+                        self._show(self.notice.text() + " Access URL saved on this computer (protected).")
+                    except secret_store.SecretStoreError as error:
+                        self._show(self.notice.text() + f" Access URL not saved: {error}")
+        except (BankReviewError, secret_store.SecretStoreError) as error:
             self._show(str(error))
+
+    def _on_forget_token(self):
+        """Remove the saved protected SimpleFIN token from this computer. Nothing in the company file changes."""
+        try:
+            removed = secret_store.clear_secret(self.window.config_folder)
+        except secret_store.SecretStoreError as error:
+            self._show(str(error))
+            return
+        if not secret_store.supported() and not removed:
+            self._show("No saved SimpleFIN token on this computer. Protected token storage is Windows only; "
+                       "use AERA_SIMPLEFIN_ACCESS_URL here.")
+        elif removed:
+            self._show("Saved SimpleFIN token removed from this computer. The company file was not changed.")
+        else:
+            self._show("No saved SimpleFIN token on this computer.")
 
     def _choose_bank_account(self):
         book = self._book()
@@ -292,9 +575,12 @@ class BankingPage(QWidget):
             self.refresh()
             return None
         self.refresh()
+        extra = self._auto_apply_rules()
+        if extra:
+            self.refresh()
         self._show(f"File import complete. Fetched {counts['fetched']}, added {counts['added']}, "
                    f"already known {counts['duplicates']}, changed (needs review) {counts['changed_needs_review']}, "
-                   f"unmatched now {counts['unmatched']}.")
+                   f"unmatched now {counts['unmatched']}." + extra)
 
     def do_sync(self, access_url, bank_account_id, since):
         try:
@@ -304,11 +590,15 @@ class BankingPage(QWidget):
         except BankReviewError as error:
             self._show(str(error))
             self.refresh()
-            return
+            return False
         self.refresh()
+        extra = self._auto_apply_rules()
+        if extra:
+            self.refresh()
         self._show(f"SimpleFIN sync complete. Fetched {counts['fetched']}, added {counts['added']}, "
                    f"already known {counts['duplicates']}, changed (needs review) {counts['changed_needs_review']}, "
-                   f"unmatched now {counts['unmatched']}.")
+                   f"unmatched now {counts['unmatched']}." + extra)
+        return True
 
     def _on_categorise(self):
         try:
@@ -332,6 +622,141 @@ class BankingPage(QWidget):
     def _categorise(self, provider_id, account_id):
         known = {acct_id for acct_id, _n, _t in entry_service.accounts(self.workspace)}
         bank_review.categorise(self._store(), provider_id, account_id, known)
+
+    # --- categorisation rules -----------------------------------------------
+    def list_rules(self):
+        if self.workspace is None:
+            return ()
+        return bank_review.list_rules(self._store())
+
+    def do_save_rule(self, conditions, category_account_id, direction="any", scope_account_id=None, match="all",
+                     auto_post=False, rule_id=None):
+        """Save one rule. Returns the rule, or None when refused (the notice then gives the reason)."""
+        try:
+            if self.workspace is None:
+                raise bank_rules.BankRuleError("No company is open. Nothing was saved.")
+            rule = bank_rules.make_rule(conditions=conditions, category_account_id=category_account_id,
+                                        direction=direction, scope_account_id=scope_account_id, match=match,
+                                        auto_post=auto_post, rule_id=rule_id)
+            known = {acct_id for acct_id, _n, _t in entry_service.accounts(self.workspace)}
+            if rule.category_account_id not in known:
+                raise bank_rules.BankRuleError("Choose a category account from the chart of accounts. "
+                                               "Nothing was saved.")
+            if rule.scope_account_id is not None and rule.scope_account_id not in known:
+                raise bank_rules.BankRuleError("Rule account scope is not in the chart of accounts. "
+                                               "Nothing was saved.")
+            bank_review.save_bank_rule(self._store(), rule)
+        except (bank_rules.BankRuleError, BankReviewError) as error:
+            self._show(str(error))
+            return None
+        self._show("Rule saved. Use Apply rules to categorise unmatched lines." if rule_id is None
+                   else "Rule updated. Use Apply rules to categorise unmatched lines.")
+        return rule
+
+    def do_remove_rule(self, rule_id):
+        try:
+            if self.workspace is None:
+                raise bank_rules.BankRuleError("No company is open. Nothing was removed.")
+            bank_review.remove_bank_rule(self._store(), rule_id)
+        except (bank_rules.BankRuleError, BankReviewError) as error:
+            self._show(str(error))
+            return False
+        self._show("Rule removed. Lines it categorised keep their category.")
+        return True
+
+    def do_move_rule(self, rule_id, offset):
+        """Move a rule up (-1) or down (+1) in priority order. Returns the saved rules, or None."""
+        try:
+            if self.workspace is None:
+                raise bank_rules.BankRuleError("No company is open. Nothing was moved.")
+            rules = bank_review.move_bank_rule(self._store(), rule_id, offset)
+        except (bank_rules.BankRuleError, BankReviewError) as error:
+            self._show(str(error))
+            return None
+        self._show("Rule order saved. The first matching rule wins.")
+        return rules
+
+    def do_export_rules(self, path):
+        """Write the saved rules to a CSV file. Returns the path, or None when refused."""
+        try:
+            if self.workspace is None:
+                raise bank_rules.BankRuleError("No company is open. Nothing was exported.")
+            text = bank_review.export_bank_rules_csv(self._store())
+            Path(path).write_text(text, encoding="utf-8")
+        except (bank_rules.BankRuleError, BankReviewError, OSError) as error:
+            self._show(f"Rules not exported: {error}")
+            return None
+        self._show(f"Rules exported to {Path(path).name} ({len(self.list_rules())} rule(s)).")
+        return path
+
+    def do_import_rules(self, text):
+        """Add rules from CSV text. One bad row adds nothing. Returns the number added, or None."""
+        try:
+            if self.workspace is None:
+                raise bank_rules.BankRuleError("No company is open. Nothing was imported.")
+            added = bank_review.import_bank_rules_csv(self._store(), text)
+        except (bank_rules.BankRuleError, BankReviewError) as error:
+            self._show(str(error))
+            return None
+        self._show(f"Rules imported: {added} rule(s) added. Use Apply rules to categorise unmatched lines.")
+        return added
+
+    def _rule_notice(self, result):
+        text = (f"Rules: {result['categorised']} line(s) categorised by {result['rules']} rule(s). "
+                f"{result['unmatched']} line(s) remain unmatched.")
+        if result["auto_posted"]:
+            text += f" {result['auto_posted']} posted automatically by auto-post rules."
+        if result["unposted"]:
+            reason = result["errors"][0] if result["errors"] else "posting was refused"
+            text += f" {result['unposted']} auto-post line(s) were not posted: {reason}"
+        return text
+
+    def do_apply_rules(self):
+        """Categorise unmatched lines with the saved rules; auto-post rules also post. Returns counts or None."""
+        try:
+            if self.workspace is None:
+                raise BankReviewError("No company is open. Nothing was changed.")
+            known = {acct_id for acct_id, _n, _t in entry_service.accounts(self.workspace)}
+            result = bank_review.apply_rules(self._store(), known, service=self.workspace.service, actor=ACTOR)
+        except (bank_rules.BankRuleError, BankReviewError) as error:
+            self._show(str(error))
+            self.refresh()
+            return None
+        self.refresh()
+        self._show(self._rule_notice(result))
+        return result
+
+    def _on_rules(self):
+        if self.workspace is None:
+            self._show("No company is open. Nothing was changed.")
+            return
+        window = self.window
+        dialog = RulesDialog(self, window)
+        dialog.exec()
+        self.refresh()
+
+    def _on_apply_rules(self):
+        self.do_apply_rules()
+
+    def _auto_apply_rules(self):
+        """Run the saved rules after a sync or file import. Returns text to add to the notice, or empty."""
+        ws = self.workspace
+        if ws is None:
+            return ""
+        known = {acct_id for acct_id, _n, _t in entry_service.accounts(ws)}
+        try:
+            result = bank_review.apply_rules(self._store(), known, service=ws.service, actor=ACTOR)
+        except (bank_rules.BankRuleError, BankReviewError) as error:
+            return f" Rules were not applied: {error}"
+        extra = ""
+        if result["categorised"]:
+            extra += f" Rules categorised {result['categorised']} line(s)."
+        if result["auto_posted"]:
+            extra += f" {result['auto_posted']} posted automatically by auto-post rules."
+        if result["unposted"]:
+            reason = result["errors"][0] if result["errors"] else "posting was refused"
+            extra += f" {result['unposted']} auto-post line(s) were not posted: {reason}"
+        return extra
 
     def _on_match(self):
         try:

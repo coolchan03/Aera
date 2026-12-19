@@ -104,6 +104,16 @@ class GnuCashEngine:
         _expect_account(result, account_id, expected)
         return result
 
+    def delete_account(self, payload, metadata, account_id):
+        """Delete an empty account. Read-back must show it gone with every other account unchanged."""
+        candidate = self._run("delete_account", metadata, payload, account_id=account_id)
+        result = self._verify_saved(candidate, metadata)
+        if result.account_id != account_id:
+            raise NativeEngineError("Native delete returned a different account identity.")
+        if any(a["id"] == account_id for a in result.details.get("accounts", ())):
+            raise NativeEngineError("Native delete left the account in the book.")
+        return result
+
     def reconcile(self, payload, metadata, *, account_id, split_ids, statement_date, beginning, ending):
         """Set the native reconcile flag ('y') and reconciled date on the named splits of one account.
         The worker refuses a statement that does not tie. Read-back must show every named split reconciled."""

@@ -35,10 +35,19 @@ class Settings:
     last_company: str = ""
     recent_companies: tuple = ()  # company file paths, most recent first; never demo files
     default_folder: str = ""  # where open, new and switch dialogs start; empty means the home folder
+    auto_backup: bool = False  # back up a real company file when it is opened
+    backup_keep: int = 10  # how many verified backups to keep when pruning; 1..100
+    backup_folder: str = ""  # external backup folder; empty means <config folder>/backups
 
     def __post_init__(self):
         if not isinstance(self.default_folder, str):
             raise SettingsError("default_folder must be a path")
+        if not isinstance(self.auto_backup, bool):
+            raise SettingsError("auto_backup must be true or false")
+        if type(self.backup_keep) is not int or isinstance(self.backup_keep, bool) or not 1 <= self.backup_keep <= 100:
+            raise SettingsError("backup_keep must be a whole number from 1 to 100")
+        if not isinstance(self.backup_folder, str):
+            raise SettingsError("backup_folder must be a path")
         if self.theme not in _THEMES:
             raise SettingsError("theme must be light or dark")
         if not isinstance(self.accent, str) or not _HEX.match(self.accent):

@@ -29,9 +29,34 @@ SOURCES = {
         "note": "Search excerpt: Social Security and Medicare rates, 2026",
     },
     "ssa_cola_2026": {
-        "url": "https://www.ssa.gov/oact/cola/cbb.html",
+        "url": "https://www.ssa.gov/oact/COLA/cbb.html",
         "read_on": "2026-12-18",
-        "note": "NOT read: SSA page returned HTTP 403 on two attempts (2026-12-17) and again on 2026-12-18 (curl, browser user agent). The SSA figure is not confirmed; the $184,500 value is confirmed from IRS Pub 15 (2026) only (irs_pub15_2026_full)",
+        "note": "Read on 2026-12-18 (SSA Office of the Chief Actuary page text): the Contribution and Benefit Base table lists 2026 = $184,500 (and 2027 = $192,300). Confirms the 2026 Social Security wage base from the primary SSA source; agrees with IRS Pub 15 (irs_pub15_2026_full)",
+    },
+    "ak_dor_personal_income": {
+        "url": "https://tax.alaska.gov/programs/programs/index.aspx?10001",
+        "read_on": "2026-12-18",
+        "note": "Read on 2026-12-18 (Alaska Department of Revenue, Tax Division, Personal Income page): 'The State of Alaska currently does not have an individual income tax, therefore no employee withholding for state income tax is required.'",
+    },
+    "nh_dra_w2_wages": {
+        "url": "https://www.revenue.nh.gov/taxes-glance/interest-dividends-tax",
+        "read_on": "2026-12-18",
+        "note": "Read on 2026-12-18 (New Hampshire Department of Revenue Administration): 'The State of New Hampshire does not have an income tax on an individual's reported W-2 wages.' Interest and Dividends Tax repealed for periods beginning after 2024-12-31",
+    },
+    "tn_revenue_gen34": {
+        "url": "https://revenue.support.tn.gov/hc/en-us/articles/360057595051-GEN-34-Income-Tax-Withholding",
+        "read_on": "2026-12-18",
+        "note": "Read on 2026-12-18 (Tennessee Department of Revenue, GEN-34 Income Tax Withholding): 'Tennessee has no state income tax on earned income and therefore has no withholding requirements.'",
+    },
+    "wa_dor_income_tax": {
+        "url": "https://dor.wa.gov/taxes-rates/income-tax",
+        "read_on": "2026-12-18",
+        "note": "Read on 2026-12-18 (Washington Department of Revenue, Income tax): 'Washington does not currently have an individual income tax.' The page states a new 9.9% income tax on adjusted gross income above $1 million starts 2028-01-01; it does not tax wages for 2026",
+    },
+    "wy_lso_tax_structure_2025": {
+        "url": "https://wyoleg.gov/InterimCommittee/2025/03-202506032-01WyomingtaxstructureratesandcollectionsJune32025.pdf",
+        "read_on": "2026-12-18",
+        "note": "Read on 2026-12-18 (Wyoming Legislature, Legislative Service Office, 'Wyoming Statutory Tax Structure: Title 39', June 3, 2025, slide 9): 'Individual Income Tax 0% (Note Art. 15, Sec. 18) $0'; the rates table lists no Wyoming individual income tax",
     },
     "tx_comptroller_small_biz_2025": {
         "url": "https://comptroller.texas.gov/economy/fiscal-notes/industry/2025/small-biz-info/",
@@ -120,17 +145,20 @@ SOURCES = {
     },
 }
 
-# No-wage-income-tax states with a primary source read in full (keys into SOURCES). Any state not
-# listed here is unconfirmed: pay runs for it refuse. Not confirmed (no full primary read obtained):
-# AK (only a 1980 repeal history line), NH and WA (dor pages returned HTTP 403), TN (GEN-34 page
-# returned HTTP 403), WY (no statement found on the agency pages read).
+# No-wage-income-tax states with a primary source read (keys into SOURCES). Any state not listed
+# here is unconfirmed: pay runs for it refuse. All nine v1 no-wage-tax states are now confirmed.
 NO_WAGE_TAX_CONFIRMED_SOURCES = {
+    "AK": ("ak_dor_personal_income",),
     "FL": ("fl_dor_faq_1466", "fl_dor_gt800025"),
     "NV": ("nv_tax_income_in_nevada",),
+    "NH": ("nh_dra_w2_wages",),
     "SD": ("sd_dor_taxes",),
+    "TN": ("tn_revenue_gen34",),
     "TX": ("tx_comptroller_small_biz_2025",),
+    "WA": ("wa_dor_income_tax",),
+    "WY": ("wy_lso_tax_structure_2025",),
 }
-NO_WAGE_TAX_UNCONFIRMED = ("AK", "NH", "TN", "WA", "WY")
+NO_WAGE_TAX_UNCONFIRMED = ()
 
 
 def no_wage_tax_confirmations():
@@ -295,7 +323,7 @@ _TABLE = {
             "income_tax_percentage_method": ("irs_p15t_2026_full",),
             "ss_rate_employee": ("irs_topic_751_full",),
             "ss_rate_employer": ("irs_topic_751_full",),
-            "ss_wage_base": ("irs_pub15_2026_full", "irs_p15_2026_ss_wage_base_recheck"),
+            "ss_wage_base": ("irs_pub15_2026_full", "irs_p15_2026_ss_wage_base_recheck", "ssa_cola_2026"),
             "medicare_rate": ("irs_topic_751_full",),
             "additional_medicare_rate": ("irs_topic_751_full",),
             "additional_medicare_threshold": ("irs_topic_751_full",),

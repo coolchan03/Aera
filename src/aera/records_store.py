@@ -20,7 +20,11 @@ from aera.snapshots import ReportSnapshot
 SCHEMA_VERSION = 1
 _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collections",
 "adjustments", "receivables", "payroll", "postings", "pay_runs", "bank_lines", "parties",
-"chart", "arap_links", "audit", "import_mappings", "payroll_accounts", "deposit_corrections")
+"chart", "arap_links", "audit", "import_mappings", "payroll_accounts", "deposit_corrections",
+"attachments", "assets", "loans", "bank_rules", "recurring", "purchases", "inventory", "nonprofit",
+"time_tracking", "sales_tax", "vehicles", "prepaid", "jobs", "leases", "vendor_tax",
+"estimates", "functional_expenses", "hr", "recurring_docs", "expense_reports", "state_tax_pay",
+"report_footnotes", "state_sales_tax", "mobile_sync")
 
 
 class RecordsError(ValueError):
@@ -85,6 +89,54 @@ def encode_records(records):
         out["payroll_accounts"] = records["payroll_accounts"]
     if "deposit_corrections" in records:
         out["deposit_corrections"] = records["deposit_corrections"]
+    if "attachments" in records:
+        out["attachments"] = records["attachments"]
+    if "assets" in records:
+        out["assets"] = records["assets"]
+    if "loans" in records:
+        out["loans"] = records["loans"]
+    if "bank_rules" in records:
+        out["bank_rules"] = records["bank_rules"]
+    if "recurring" in records:
+        out["recurring"] = records["recurring"]
+    if "purchases" in records:
+        out["purchases"] = records["purchases"]
+    if "inventory" in records:
+        out["inventory"] = records["inventory"]
+    if "nonprofit" in records:
+        out["nonprofit"] = records["nonprofit"]
+    if "time_tracking" in records:
+        out["time_tracking"] = records["time_tracking"]
+    if "sales_tax" in records:
+        out["sales_tax"] = records["sales_tax"]
+    if "vehicles" in records:
+        out["vehicles"] = records["vehicles"]
+    if "prepaid" in records:
+        out["prepaid"] = records["prepaid"]
+    if "jobs" in records:
+        out["jobs"] = records["jobs"]
+    if "leases" in records:
+        out["leases"] = records["leases"]
+    if "vendor_tax" in records:
+        out["vendor_tax"] = records["vendor_tax"]
+    if "estimates" in records:
+        out["estimates"] = records["estimates"]
+    if "functional_expenses" in records:
+        out["functional_expenses"] = records["functional_expenses"]
+    if "hr" in records:
+        out["hr"] = records["hr"]
+    if "recurring_docs" in records:
+        out["recurring_docs"] = records["recurring_docs"]
+    if "expense_reports" in records:
+        out["expense_reports"] = records["expense_reports"]
+    if "state_tax_pay" in records:
+        out["state_tax_pay"] = records["state_tax_pay"]
+    if "report_footnotes" in records:
+        out["report_footnotes"] = records["report_footnotes"]
+    if "state_sales_tax" in records:
+        out["state_sales_tax"] = records["state_sales_tax"]
+    if "mobile_sync" in records:
+        out["mobile_sync"] = records["mobile_sync"]
     return json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -152,4 +204,52 @@ def decode_records(text):
         out["payroll_accounts"] = data["payroll_accounts"]
     if "deposit_corrections" in data:
         out["deposit_corrections"] = data["deposit_corrections"]
+    if "attachments" in data:
+        out["attachments"] = data["attachments"]
+    if "assets" in data:
+        out["assets"] = data["assets"]
+    if "loans" in data:
+        out["loans"] = data["loans"]
+    if "bank_rules" in data:
+        out["bank_rules"] = data["bank_rules"]
+    if "recurring" in data:
+        out["recurring"] = data["recurring"]
+    if "purchases" in data:
+        out["purchases"] = data["purchases"]
+    if "inventory" in data:
+        out["inventory"] = data["inventory"]
+    if "nonprofit" in data:
+        out["nonprofit"] = data["nonprofit"]
+    if "time_tracking" in data:
+        out["time_tracking"] = data["time_tracking"]
+    if "sales_tax" in data:
+        out["sales_tax"] = data["sales_tax"]
+    if "vehicles" in data:
+        out["vehicles"] = data["vehicles"]
+    if "prepaid" in data:
+        out["prepaid"] = data["prepaid"]
+    if "jobs" in data:
+        out["jobs"] = data["jobs"]
+    if "leases" in data:
+        out["leases"] = data["leases"]
+    if "vendor_tax" in data:
+        out["vendor_tax"] = data["vendor_tax"]
+    if "estimates" in data:
+        out["estimates"] = data["estimates"]
+    if "functional_expenses" in data:
+        out["functional_expenses"] = data["functional_expenses"]
+    if "hr" in data:
+        out["hr"] = data["hr"]
+    if "recurring_docs" in data:
+        out["recurring_docs"] = data["recurring_docs"]
+    if "expense_reports" in data:
+        out["expense_reports"] = data["expense_reports"]
+    if "state_tax_pay" in data:
+        out["state_tax_pay"] = data["state_tax_pay"]
+    if "report_footnotes" in data:
+        out["report_footnotes"] = data["report_footnotes"]
+    if "state_sales_tax" in data:
+        out["state_sales_tax"] = data["state_sales_tax"]
+    if "mobile_sync" in data:
+        out["mobile_sync"] = data["mobile_sync"]
     return out

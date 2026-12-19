@@ -63,6 +63,27 @@ class CashFlowTests(unittest.TestCase):
         tb = trial_balance(splits(), as_of="2026-01-31", source_revision=8)
         self.assertEqual(run().closing_cash, sum((tb.balances[a].amount for a in CASH), D("0")))
 
+    def test_default_categories_cover_equity_asset_and_liability_types(self):
+        from aera.reports import default_cash_flow_categories
+        types = {"Income": "INCOME", "Rent": "EXPENSE", "Equipment": "ASSET", "Loan": "LIABILITY",
+                 "Capital": "EQUITY", "Card": "CREDIT", "AP": "PAYABLE", "AR": "RECEIVABLE"}
+        cats = default_cash_flow_categories(types)
+        self.assertEqual(cats["Capital"], "financing")
+        self.assertEqual(cats["Loan"], "financing")
+        self.assertEqual(cats["Equipment"], "investing")
+        self.assertEqual(cats["AP"], "operating")
+        self.assertEqual(cats["AR"], "operating")
+        cf = cash_flow_statement(splits(), CASH, {**cats, "Income": "operating", "Rent": "operating",
+                                                  "Equipment": "investing", "Loan": "financing",
+                                                  "Capital": "financing"},
+                                 "2026-01-01", "2026-01-31", 8)
+        self.assertEqual(cf.closing_cash, D("1300.00"))
+
+    def test_default_categories_refuse_an_unknown_account_type(self):
+        from aera.reports import default_cash_flow_categories
+        with self.assertRaises(ReportError):
+            default_cash_flow_categories({"Mystery": "ROOT"})
+
     def test_report_records_revision_and_period(self):
         cf = run()
         self.assertEqual((cf.source_revision, cf.start, cf.end), (8, "2026-01-01", "2026-01-31"))

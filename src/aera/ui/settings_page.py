@@ -7,9 +7,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout, QWidget)
 
+from aera import email_send
+from aera.email_send import EmailError, EmailSettings
 from aera.ui.settings import SettingsError
 
 
@@ -55,6 +57,37 @@ class SettingsPage(QWidget):
         layout.addWidget(self.recent)
         layout.addWidget(clear)
 
+        email_box = QGroupBox("Email (SMTP)")
+        email_form = QFormLayout(email_box)
+        email = EmailSettings()
+        try:
+            email = email_send.load_email_settings(window.config_folder)
+        except EmailError:
+            pass  # a damaged email file is reported when email settings are saved
+        self.email_host = QLineEdit(email.host)
+        self.email_host.setPlaceholderText("e.g. smtp.example.com")
+        self.email_port = QLineEdit(str(email.port))
+        self.email_security = QComboBox()
+        self.email_security.addItems(list(email_send.SECURITY))
+        self.email_security.setCurrentText(email.security)
+        self.email_username = QLineEdit(email.username)
+        self.email_sender = QLineEdit(email.sender)
+        self.email_sender.setPlaceholderText("sender address, e.g. billing@example.com")
+        self.email_password = QLineEdit()
+        self.email_password.setEchoMode(QLineEdit.Password)
+        self.email_password.setPlaceholderText("left blank keeps the saved password; Windows only, else use "
+                                               "AERA_SMTP_PASSWORD")
+        email_form.addRow("SMTP host", self.email_host)
+        email_form.addRow("Port", self.email_port)
+        email_form.addRow("Security", self.email_security)
+        email_form.addRow("Username", self.email_username)
+        email_form.addRow("From address", self.email_sender)
+        email_form.addRow("Password", self.email_password)
+        self.email_notice = QLabel()
+        self.email_notice.setWordWrap(True)
+        layout.addWidget(email_box)
+        layout.addWidget(self.email_notice)
+
         save = QPushButton("Save settings")
         save.clicked.connect(self.save)
         layout.addWidget(save)
@@ -94,4 +127,38 @@ class SettingsPage(QWidget):
             self.notice.setText(f"Settings were not saved: {error}")
             return
         self.window.apply_settings(updated)
-        self.notice.setText("Settings saved.")
+        email_note = self._save_email()
+        self.notice.setText("Settings saved." + (f" {email_note}" if email_note else ""))
+
+    def _save_email(self):
+        """Save the SMTP settings when any email field is filled. Never stores the password in email.json."""
+        host = self.email_host.text().strip()
+        username = self.email_username.text().strip()
+        sender = self.email_sender.text().strip()
+        password = self.email_password.text()
+        if not (host or username or sender or password):
+            self.email_notice.setText("")
+            return ""
+        try:
+            port_text = self.email_port.text().strip()
+            try:
+                port = int(port_text)
+            except ValueError:
+                raise EmailError("SMTP port must be a whole number from 1 to 65535.") from None
+            settings = EmailSettings(host=host, port=port, security=self.email_security.currentText(),
+                                     username=username, sender=sender)
+            email_send.save_email_settings(self.window.config_folder, settings)
+        except EmailError as error:
+            self.email_notice.setText(f"Email settings were not saved: {error}")
+            return f"Email settings were not saved: {error}"
+        note = "Email settings saved."
+        if password:
+            try:
+                email_send.save_password(self.window.config_folder, password)
+            except EmailError as error:
+                self.email_notice.setText(f"Email settings saved. Password not saved: {error}")
+                return f"Email settings saved. Password not saved: {error}"
+            self.email_password.clear()
+            note += " Password saved on this computer (protected)."
+        self.email_notice.setText(note)
+        return note

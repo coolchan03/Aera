@@ -1,0 +1,23 @@
+{
+  "recorded_on": "2026-12-18",
+  "method": "Read package metadata (importlib.metadata) in the Linux test environment and the pinned requirements files; no legal advice is given.",
+  "dependencies": [
+    {"name": "GnuCash", "version": "5.17", "pinned_commit": "0e302675fff4bf6dccf62ba876c7d306b7152d0e", "license": "GPL-2.0-or-later", "role": "native ledger engine (separate process); required for real companies", "source": "third_party/gnucash/LICENSE"},
+    {"name": "PySide6", "version": "6.12.1", "license": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only", "license_used": "LGPL-3.0-only", "role": "desktop UI (dynamically linked)", "source": "requirements-ui.txt"},
+    {"name": "shiboken6", "version": "6.12.1", "license": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only", "role": "PySide6 binding runtime", "source": "PySide6 dependency"},
+    {"name": "openpyxl", "version": "3.1.5", "license": "MIT", "role": "XLSX bank import and report export", "source": "requirements-ui.txt"},
+    {"name": "et_xmlfile", "version": "2.0.0", "license": "MIT", "role": "openpyxl dependency", "source": "openpyxl dependency"},
+    {"name": "pypdf", "version": "6.17.0", "license": "BSD-3-Clause", "role": "PDF text-layer bank statement import", "source": "requirements-ui.txt"},
+    {"name": "reportlab", "version": "5.0.1", "license": "BSD-3-Clause", "role": "PDF report and package export", "source": "requirements-ui.txt"},
+    {"name": "Pillow", "version": "13.0.0", "license": "MIT-CMU (HPND)", "role": "reportlab dependency", "source": "reportlab dependency"},
+    {"name": "pytest", "version": "pinned 9.1.1; Linux run used 9.2.0", "license": "MIT", "role": "test runner (development only)", "source": "packaging/requirements-test.txt"},
+    {"name": "pytest-qt", "version": "4.5.0", "license": "MIT", "role": "Qt test plugin (development only)", "source": "requirements-ui.txt"},
+    {"name": "PyInstaller", "version": "6.22.3", "license": "GPL-2.0-or-later with bootloader exception", "role": "Windows build tool (build only)", "source": "packaging/requirements-build.txt"}
+  ],
+  "notices_file": "docs/licenses/THIRD_PARTY_NOTICES.md",
+  "open_decisions": [
+    "License for distributing the combined Aera application (owner, M23).",
+    "Whether GnuCash 5.17 is bundled with the Windows app or installed separately (owner plus Windows build).",
+    "Third-party notices for a full GnuCash build come from the chosen GnuCash distribution and were not enumerated here."
+  ]
+}

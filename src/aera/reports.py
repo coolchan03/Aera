@@ -241,6 +241,27 @@ class CashFlowStatement:
     closing_cash: Decimal
 
 
+# Default direct-method cash-flow category for each account type. A caller can pass its own
+# categories mapping instead; an account with no category is still refused, never guessed.
+CASH_FLOW_DEFAULT = {
+    "INCOME": "operating", "EXPENSE": "operating",
+    "RECEIVABLE": "operating", "PAYABLE": "operating", "CREDIT": "operating",
+    "BANK": "operating", "CASH": "operating",
+    "ASSET": "investing",
+    "LIABILITY": "financing", "EQUITY": "financing",
+}
+
+
+def default_cash_flow_categories(account_types):
+    """Cash-flow category for every account from its type. Equity and liability movements are
+    financing; non-cash asset movements are investing; income, expense, receivable, payable, credit
+    card, bank and cash accounts are operating. An unknown type is refused."""
+    unknown = sorted({t for t in account_types.values() if t not in CASH_FLOW_DEFAULT})
+    if unknown:
+        raise ReportError(f"accounts with an unsupported type for cash flow: {', '.join(unknown)}")
+    return {account: CASH_FLOW_DEFAULT[kind] for account, kind in account_types.items()}
+
+
 def cash_flow_statement(splits, cash_accounts, categories, start, end, source_revision, filters=None):
     """Direct-method cash flow. Each non-cash split of a cash-touching transaction contributes its
     negated amount to the category of its account; cash-to-cash transfers contribute nothing."""

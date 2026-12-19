@@ -28,7 +28,38 @@ from aera.ui.taxes_page import TaxesPage
 from aera.ui.services import EngineUnavailable
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
 from aera.ui.payroll_page import PayrollPage
+from aera.ui.analytics_page import AnalyticsPage
+from aera.ui.audit_page import AuditPage
+from aera.ui.prepaid_page import PrepaidPage
+from aera.ui.sales_tax_page import SalesTaxPage
+from aera.ui.vehicle_page import VehiclePage
+from aera.ui.collections_page import CollectionsPage
+from aera.ui.time_page import TimePage
+from aera.ui.data_transfer_page import DataTransferPage
+from aera.ui.donations_page import DonationsPage
+from aera.ui.estimates_page import EstimatesPage
+from aera.ui.expense_reports_page import ExpenseReportsPage
+from aera.ui.forecast_page import ForecastPage
+from aera.ui.functional_page import FunctionalPage
+from aera.ui.fund_summary_page import FundSummaryPage
+from aera.ui.hr_page import HrPage
+from aera.ui.inventory_page import InventoryPage
+from aera.ui.jobs_page import JobsPage
+from aera.ui.leases_page import LeasesPage
+from aera.ui.purchases_page import PurchasesPage
+from aera.ui.pay_bills_page import PayBillsPage
+from aera.ui.payroll_summary_page import PayrollSummaryPage
+from aera.ui.state_tax_page import StateTaxPage
+from aera.ui.check_print_page import CheckPrintPage
+from aera.ui.mobile_sync_page import MobileSyncPage
+from aera.ui.period_lock_page import PeriodLockPage
+from aera.ui.sales_tax_report_page import SalesTaxReportPage
+from aera.ui.search_page import SearchPage
+from aera.ui.vendor_tax_page import VendorTaxPage
 from aera.ui.receivables_pages import DocumentsPage, PartiesPage
+from aera.ui.recurring_docs_page import RecurringDocsPage
+from aera.ui.recurring_page import RecurringPage
+from aera.ui.reorder_page import ReorderPage
 from aera.ui.reports_page import ReportsPage
 from aera.ui.settings_page import SettingsPage
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings, with_recent_company
@@ -38,16 +69,47 @@ NAV = (
     ("Dashboard", "dashboard", "balances, income and expenses from the report functions, recent transactions, tasks"),
     ("Chart of accounts", "accounts", "account create/edit and hierarchy; needs an account list read from the engine"),
     ("Transactions", "transactions", "register and journal entry screens over the posting boundary"),
+    ("Recurring", "recurring", "memorized transaction templates that post one occurrence at a time"),
+    ("Recurring invoices", "recurring_docs", "saved invoice templates that create invoice records on schedule"),
     ("Banking", "banking", "feed review: categorise, match to entry, post, reconcile (controlled engine)"),
     ("Customers and vendors", "parties", "customer and vendor contact records"),
     ("Invoices and bills", "documents", "invoice, bill, payment and deposit records (not posted to a ledger)"),
+    ("Estimates", "estimates", "quotes with line items and convert-to-invoice once"),
+    ("Pay bills", "pay_bills", "open vendor bills with payment recording and posting"),
+    ("Expense reports", "expense_reports", "employee expense reports with an approval workflow, saved in the company file"),
+    ("Purchases", "purchases", "purchase orders, vendor credits and paid-now expenses"),
+    ("Inventory", "inventory", "items, weighted-average stock value and reorder points"),
+    ("Reorder report", "reorder", "low-stock items below their reorder point, with purchase order creation"),
+    ("Jobs and projects", "jobs", "jobs, job costs, billing flags and margins saved in the company file"),
+    ("Vendor W-9 and 1099", "vendor_tax", "vendor 1099 eligibility, W-9 status and paid totals with a typed threshold"),
+    ("Donations", "donations", "donors, gifts, receipts and year-end giving statements"),
+    ("Fund summary", "fund_summary", "gift totals by fund and restriction, with posted gift totals"),
+    ("Functional expenses", "functional_expenses", "expense pools allocated across program, management and fundraising"),
+    ("Collections", "collections", "overdue invoices with reminder letters and email"),
+    ("Time", "time", "billable time entries and invoicing unbilled time"),
+    ("Export and import", "data_transfer", "IIF export and customer/vendor CSV export and import"),
+    ("Search", "search", "read-only search across saved records, documents, items and transactions"),
     ("Reports", "reports", "P&L, balance sheet, general ledger, trial balance and cash flow screens"),
+    ("Analytics", "analytics", "revenue trend, expenses by category, AR/AP aging and cash forecast"),
+    ("Forecast", "forecast", "mean of past invoice or bill months, with no growth assumed"),
     ("Payroll", "payroll", "pay-run creation, correction and reversal screens"),
+    ("Payroll summary", "payroll_summary", "saved pay-run totals by calendar quarter; no tax form"),
+    ("State tax payments", "state_tax", "state wages and state tax withheld from saved pay runs, with payment details you type"),
+    ("Check printer", "check_print", "choose a blank check type, fill one check and print a PDF"),
+    ("Mobile sync", "mobile_sync", "export and import a sync file for the Aera Mobile Android app"),
     ("Company", "company", "company details"),
     ("Budgets", "budgets", "budget and forecast screens over the existing budgets module"),
     ("Taxes", "taxes", "employer payroll tax estimate from the draft table; not for filing"),
-    ("Attachments", "attachments", "source documents per transaction: needs attachment storage in the company file"),
-    ("Assets and loans", "assets", "fixed-asset and loan register: needs record groups in the company file"),
+    ("Sales tax", "sales_tax", "sales tax rates with sources, exemptions and tax collected summary"),
+    ("Sales tax report", "sales_tax_report", "tax charged by rate for a period compared with ledger postings"),
+    ("Attachments", "attachments", "source documents saved in the company file per transaction"),
+    ("Assets and loans", "assets", "saved fixed-asset and loan registers in the company file"),
+    ("Prepaid expenses", "prepaid", "prepaid expense schedules saved in the company file"),
+    ("Leases", "leases", "lease register classified with the user's own rule thresholds"),
+    ("Mileage and vehicles", "vehicles", "vehicles, trips and yearly business-use summaries"),
+    ("HR", "hr", "employee directory and paid-time-off ledger saved in the company file"),
+    ("Period lock", "period_lock", "view and move forward the calendar lock date, with an audit event"),
+    ("Audit log", "audit", "saved audit events and hash-chained entries, with CSV export"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
 )
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
@@ -200,7 +262,8 @@ class AccountDialog(QDialog):
         self.setWindowTitle("New account" if action == "create" else "Edit account")
         form = QFormLayout(self)
         chart = data.get("chart") or {}
-        current = {a["account_id"]: a for a in chart.get("accounts", [])}
+        accounts = chart.get("accounts", [])
+        current = {a["account_id"]: a for a in accounts}
         self.name = QLineEdit()
         self.code = QLineEdit()
         self.kind = QComboBox()
@@ -210,30 +273,47 @@ class AccountDialog(QDialog):
         form.addRow("Name", self.name)
         form.addRow("Code", self.code)
         form.addRow("Type", self.kind)
-        if action == "create":
-            self.parent.addItem("(top level)", chart.get("root_id"))
-            for account in chart.get("accounts", []):
-                if account["placeholder"]:
-                    self.parent.addItem(account["name"], account["account_id"])
-            form.addRow("Parent", self.parent)
-            form.addRow("", self.placeholder)
-        else:
-            target = current.get(account_id, {})
+        self.parent.addItem("(top level)", chart.get("root_id"))
+        excluded = set()
+        if action == "edit":
+            # The account itself and every descendant are not valid new parents.
+            excluded.add(account_id)
+            grew = True
+            while grew:
+                grew = False
+                for account in accounts:
+                    if account.get("parent_id") in excluded and account["account_id"] not in excluded:
+                        excluded.add(account["account_id"])
+                        grew = True
+        for account in accounts:
+            if account["account_id"] in excluded:
+                continue
+            if action == "create" and not account["placeholder"]:
+                continue
+            self.parent.addItem(account["name"], account["account_id"])
+        target = current.get(account_id, {}) if action == "edit" else {}
+        if action == "edit":
             self.name.setText(target.get("name", ""))
             self.code.setText(target.get("code", ""))
             index = self.kind.findText(target.get("account_type", ""))
             self.kind.setCurrentIndex(max(index, 0))
+            parent_id = target.get("parent_id")
+            parent_index = self.parent.findData(parent_id)
+            if parent_index < 0 and parent_id in current:
+                self.parent.addItem(current[parent_id]["name"] + " (current parent)", parent_id)
+                parent_index = self.parent.findData(parent_id)
+            self.parent.setCurrentIndex(max(parent_index, 0))
+        self.placeholder.setChecked(bool(target.get("placeholder", False)))
+        form.addRow("Parent", self.parent)
+        form.addRow("", self.placeholder)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
     def values(self):
-        values = {"name": self.name.text(), "code": self.code.text(), "account_type": self.kind.currentText()}
-        if self.action == "create":
-            values["parent_id"] = self.parent.currentData()
-            values["placeholder"] = self.placeholder.isChecked()
-        return values
+        return {"name": self.name.text(), "code": self.code.text(), "account_type": self.kind.currentText(),
+                "parent_id": self.parent.currentData(), "placeholder": self.placeholder.isChecked()}
 
 
 class AccountsPage(QWidget):
@@ -252,13 +332,19 @@ class AccountsPage(QWidget):
         self.filter.textChanged.connect(lambda _text: self.refresh())
         self.create_button = QPushButton("New account")
         self.edit_button = QPushButton("Edit account")
+        self.delete_button = QPushButton("Delete account")
+        self.import_button = QPushButton("Import chart...")
         self.create_button.clicked.connect(lambda: self._change("create"))
         self.edit_button.clicked.connect(lambda: self._change("edit"))
+        self.delete_button.clicked.connect(lambda: self._change("delete"))
+        self.import_button.clicked.connect(self._on_import_chart)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         row = QHBoxLayout()
         row.addWidget(self.create_button)
         row.addWidget(self.edit_button)
+        row.addWidget(self.delete_button)
+        row.addWidget(self.import_button)
         for widget in (self.filter, self.tree, row, self.notice):
             layout.addLayout(row) if widget is row else layout.addWidget(widget)
         self.refresh()
@@ -297,15 +383,24 @@ class AccountsPage(QWidget):
         account_id = selected.data(0, Qt.UserRole) if selected is not None else None
         try:
             account_view.check_account_change(workspace, action)
-            if action == "edit" and account_id is None:
-                self.notice.setText("Select an account in the list to edit it.")
+            if action in ("edit", "delete") and account_id is None:
+                self.notice.setText(f"Select an account in the list to {action} it.")
                 return
             data = services.read_accounts(workspace)
-            dialog = AccountDialog(action, data, account_id, self)
-            if dialog.exec() != QDialog.Accepted:
-                return
-            services.change_account(workspace, action, command_id=dialog.command_id,
-                                    account_id=dialog.account_id, **dialog.values())
+            if action == "delete":
+                name = data["names"].get(account_id, account_id)
+                answer = QMessageBox.question(self, "Delete account",
+                                              f"Delete account {name}? This cannot be undone. "
+                                              "Accounts with postings or child accounts are refused.")
+                if answer != QMessageBox.Yes:
+                    return
+                services.change_account(workspace, "delete", command_id=str(uuid4()), account_id=account_id)
+            else:
+                dialog = AccountDialog(action, data, account_id, self)
+                if dialog.exec() != QDialog.Accepted:
+                    return
+                services.change_account(workspace, action, command_id=dialog.command_id,
+                                        account_id=dialog.account_id, **dialog.values())
         except account_view.AccountChangeRefused as error:
             self.notice.setText(str(error))
             return
@@ -313,8 +408,37 @@ class AccountsPage(QWidget):
                 NativeEngineError) as error:
             self.notice.setText(f"Account not saved: {error}")
             return
-        self.notice.setText("Account saved and read back from the native engine.")
+        self.notice.setText("Account deleted and read back from the native engine." if action == "delete"
+                            else "Account saved and read back from the native engine.")
         self.refresh()
+
+    def do_import_chart(self, csv_text):
+        """Import accounts from CSV text through the native create path. Shows the refused row on error."""
+        try:
+            created = services.import_chart_csv(self.window.workspace, csv_text)
+        except (account_view.AccountChangeRefused, ValueError, PermissionError, EngineUnavailable,
+                NativeRuntimeUnavailable, NativeEngineError) as error:
+            self.notice.setText(f"Chart not imported: {error}")
+            self.refresh()
+            return None
+        self.refresh()
+        self.notice.setText(f"Imported {len(created)} account(s), each saved and read back from the native "
+                            f"engine.")
+        return created
+
+    def _on_import_chart(self):
+        try:
+            account_view.check_account_change(self.window.workspace, "create")
+            path, _ = QFileDialog.getOpenFileName(self, "Import chart of accounts", "", "CSV files (*.csv)")
+            if not path:
+                return
+            try:
+                text = Path(path).read_text(encoding="utf-8-sig")
+            except (OSError, UnicodeError) as error:
+                raise ValueError(f"could not read the file: {error}") from None
+            self.do_import_chart(text)
+        except (account_view.AccountChangeRefused, ValueError) as error:
+            self.notice.setText(f"Chart not imported: {error}")
 
 
 class MainWindow(QMainWindow):
@@ -402,6 +526,9 @@ class MainWindow(QMainWindow):
         elif key == "banking":
             page = BankingPage(self)
             self.pages[key] = page
+        elif key == "recurring":
+            page = RecurringPage(self)
+            self.pages[key] = page
         elif key == "reports":
             page = ReportsPage(self)
             self.pages[key] = page
@@ -412,6 +539,27 @@ class MainWindow(QMainWindow):
             self.pages[key] = page
         elif key == "documents":
             page = DocumentsPage(self)
+            self.pages[key] = page
+        elif key == "purchases":
+            page = PurchasesPage(self)
+            self.pages[key] = page
+        elif key == "inventory":
+            page = InventoryPage(self)
+            self.pages[key] = page
+        elif key == "donations":
+            page = DonationsPage(self)
+            self.pages[key] = page
+        elif key == "collections":
+            page = CollectionsPage(self)
+            self.pages[key] = page
+        elif key == "time":
+            page = TimePage(self)
+            self.pages[key] = page
+        elif key == "data_transfer":
+            page = DataTransferPage(self)
+            self.pages[key] = page
+        elif key == "analytics":
+            page = AnalyticsPage(self)
             self.pages[key] = page
         elif key == "budgets":
             page = BudgetsPage(self)
@@ -427,6 +575,75 @@ class MainWindow(QMainWindow):
             self.pages[key] = page
         elif key == "attachments":
             page = AttachmentsPage(self)
+            self.pages[key] = page
+        elif key == "sales_tax":
+            page = SalesTaxPage(self)
+            self.pages[key] = page
+        elif key == "prepaid":
+            page = PrepaidPage(self)
+            self.pages[key] = page
+        elif key == "vehicles":
+            page = VehiclePage(self)
+            self.pages[key] = page
+        elif key == "audit":
+            page = AuditPage(self)
+            self.pages[key] = page
+        elif key == "jobs":
+            page = JobsPage(self)
+            self.pages[key] = page
+        elif key == "leases":
+            page = LeasesPage(self)
+            self.pages[key] = page
+        elif key == "vendor_tax":
+            page = VendorTaxPage(self)
+            self.pages[key] = page
+        elif key == "search":
+            page = SearchPage(self)
+            self.pages[key] = page
+        elif key == "estimates":
+            page = EstimatesPage(self)
+            self.pages[key] = page
+        elif key == "functional_expenses":
+            page = FunctionalPage(self)
+            self.pages[key] = page
+        elif key == "hr":
+            page = HrPage(self)
+            self.pages[key] = page
+        elif key == "sales_tax_report":
+            page = SalesTaxReportPage(self)
+            self.pages[key] = page
+        elif key == "period_lock":
+            page = PeriodLockPage(self)
+            self.pages[key] = page
+        elif key == "recurring_docs":
+            page = RecurringDocsPage(self)
+            self.pages[key] = page
+        elif key == "reorder":
+            page = ReorderPage(self)
+            self.pages[key] = page
+        elif key == "pay_bills":
+            page = PayBillsPage(self)
+            self.pages[key] = page
+        elif key == "expense_reports":
+            page = ExpenseReportsPage(self)
+            self.pages[key] = page
+        elif key == "payroll_summary":
+            page = PayrollSummaryPage(self)
+            self.pages[key] = page
+        elif key == "state_tax":
+            page = StateTaxPage(self)
+            self.pages[key] = page
+        elif key == "check_print":
+            page = CheckPrintPage(self)
+            self.pages[key] = page
+        elif key == "mobile_sync":
+            page = MobileSyncPage(self)
+            self.pages[key] = page
+        elif key == "forecast":
+            page = ForecastPage(self)
+            self.pages[key] = page
+        elif key == "fund_summary":
+            page = FundSummaryPage(self)
             self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)
@@ -516,11 +733,87 @@ class MainWindow(QMainWindow):
             self.pages["dashboard"].refresh()
         if "banking" in self.pages:
             self.pages["banking"].refresh()
+        if "recurring" in self.pages:
+            self.pages["recurring"].refresh()
+        if "purchases" in self.pages:
+            self.pages["purchases"].refresh()
+        if "inventory" in self.pages:
+            self.pages["inventory"].refresh()
+        if "donations" in self.pages:
+            self.pages["donations"].refresh()
+        if "collections" in self.pages:
+            self.pages["collections"].refresh()
+        if "time" in self.pages:
+            self.pages["time"].refresh()
+        if "data_transfer" in self.pages:
+            self.pages["data_transfer"].refresh()
+        if "analytics" in self.pages:
+            self.pages["analytics"].refresh()
+        if "sales_tax" in self.pages:
+            self.pages["sales_tax"].refresh()
+        if "prepaid" in self.pages:
+            self.pages["prepaid"].refresh()
+        if "vehicles" in self.pages:
+            self.pages["vehicles"].refresh()
+        if "audit" in self.pages:
+            self.pages["audit"].refresh()
+        if "jobs" in self.pages:
+            self.pages["jobs"].refresh()
+        if "leases" in self.pages:
+            self.pages["leases"].refresh()
+        if "vendor_tax" in self.pages:
+            self.pages["vendor_tax"].refresh()
+        if "search" in self.pages:
+            self.pages["search"].refresh()
+        if "estimates" in self.pages:
+            self.pages["estimates"].refresh()
+        if "functional_expenses" in self.pages:
+            self.pages["functional_expenses"].refresh()
+        if "hr" in self.pages:
+            self.pages["hr"].refresh()
+        if "sales_tax_report" in self.pages:
+            self.pages["sales_tax_report"].refresh()
+        if "period_lock" in self.pages:
+            self.pages["period_lock"].refresh()
+        if "recurring_docs" in self.pages:
+            self.pages["recurring_docs"].refresh()
+        if "reorder" in self.pages:
+            self.pages["reorder"].refresh()
+        if "pay_bills" in self.pages:
+            self.pages["pay_bills"].refresh()
+        if "expense_reports" in self.pages:
+            self.pages["expense_reports"].refresh()
+        if "payroll_summary" in self.pages:
+            self.pages["payroll_summary"].refresh()
+        if "state_tax" in self.pages:
+            self.pages["state_tax"].refresh()
+        if "check_print" in self.pages:
+            self.pages["check_print"].refresh()
+        if "mobile_sync" in self.pages:
+            self.pages["mobile_sync"].refresh()
+        if "forecast" in self.pages:
+            self.pages["forecast"].refresh()
+        if "fund_summary" in self.pages:
+            self.pages["fund_summary"].refresh()
         if "reports" in self.pages:
             self.pages["reports"].run()
         self.refresh_receivables()
         self.refresh_chrome()
+        if not workspace.demo and self.settings.auto_backup:
+            self._auto_backup(workspace)
         recovery.offer_on_open(self, workspace)
+
+    def _auto_backup(self, workspace):
+        """Automatic backup of a real company when it is opened; rotation keeps the newest backups.
+        A failure is reported in the status bar and never blocks opening the company."""
+        from aera.backup import BackupError, backup_company
+        try:
+            result = backup_company(
+                workspace.path, services.backup_root(self.config_folder, self.settings.backup_folder),
+                keep=self.settings.backup_keep)
+            self.show_message(f"Automatic backup created and verified: {result['folder']}")
+        except (BackupError, OSError, ValueError) as error:
+            self.show_message(f"Automatic backup failed: {error}")
 
     # --- appearance and settings --------------------------------------
     def set_theme(self, theme):

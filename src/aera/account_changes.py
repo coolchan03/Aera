@@ -1,7 +1,8 @@
-"""Validated account create and update requests. Shared by the company service and the native worker.
+"""Validated account create, update and delete requests. Shared by the company service and the native worker.
 
-Only name, code, description, account type and parent are changeable. Moves between parents,
-placeholder changes and deletion are not implemented and are refused by the caller.
+Name, code, description, account type, parent and the placeholder flag are changeable. Moving an
+account to another parent and changing the placeholder flag go through update_account; deletion goes
+through delete_account and is refused while the account has splits or child accounts.
 """
 import re
 
@@ -10,7 +11,7 @@ from aera.validation import _native_text
 EDITABLE_TYPES = ("ASSET", "BANK", "CASH", "CREDIT", "RECEIVABLE", "LIABILITY", "PAYABLE",
                   "EQUITY", "INCOME", "EXPENSE")
 _HEX32 = re.compile(r"[0-9a-f]{32}")
-_UPDATABLE = {"name", "code", "description", "account_type"}
+_UPDATABLE = {"name", "code", "description", "account_type", "parent_id", "placeholder"}
 
 
 def _text(value, label, limit, *, required):
@@ -48,7 +49,7 @@ def update_changes(changes):
     if not isinstance(changes, dict) or not changes:
         raise ValueError("An account edit needs at least one changed field.")
     if set(changes) - _UPDATABLE:
-        raise ValueError("Only name, code, description and account type can be edited.")
+        raise ValueError("Only name, code, description, account type, parent and placeholder can be edited.")
     out = {}
     if "name" in changes:
         out["name"] = _text(changes["name"], "Account name", 200, required=True)
@@ -58,6 +59,12 @@ def update_changes(changes):
         out["description"] = _text(changes["description"], "Description", 500, required=False)
     if "account_type" in changes:
         out["account_type"] = _account_type(changes["account_type"])
+    if "parent_id" in changes:
+        out["parent_id"] = _identity(changes["parent_id"], "Parent account")
+    if "placeholder" in changes:
+        if type(changes["placeholder"]) is not bool:
+            raise ValueError("Placeholder must be true or false.")
+        out["placeholder"] = changes["placeholder"]
     return out
 
 

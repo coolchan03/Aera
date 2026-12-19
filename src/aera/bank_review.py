@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import NAMESPACE_URL, uuid5
 
+from aera import bank_rules as _bank_rules
 from aera.bank_lines import BankLineBook, BankLineError, empty_book
 from aera.company_records import load_state, update_group
 from aera.feeds import Consent, Credential, FeedError, sync_feed
@@ -107,6 +108,90 @@ def categorise(store, provider_id, account_id, known_accounts):
     except BankLineError as error:
         raise BankReviewError(f"{error}. Nothing was changed.") from None
     _save(store, new)
+
+
+def list_rules(store):
+    """Saved categorisation rules in order. Empty when none are saved."""
+    return _bank_rules.load_rules(store)
+
+
+def save_bank_rule(store, rule):
+    """Add or replace one categorisation rule. Returns the saved rules. Raises BankRuleError on refusal."""
+    return _bank_rules.save_rule(store, rule)
+
+
+def remove_bank_rule(store, rule_id):
+    """Remove one categorisation rule by id. Lines it categorised keep their category."""
+    return _bank_rules.remove_rule(store, rule_id)
+
+
+def move_bank_rule(store, rule_id, offset):
+    """Move a rule up (-1) or down (+1) in priority order. Returns the saved rules."""
+    return _bank_rules.move_rule(store, rule_id, offset)
+
+
+def export_bank_rules_csv(store):
+    """Saved rules as CSV text for copying to another company file."""
+    return _bank_rules.rules_to_csv(_bank_rules.load_rules(store))
+
+
+def import_bank_rules_csv(store, text):
+    """Add rules from CSV text. Every row is validated first; one bad row adds nothing. Returns rules added."""
+    parsed = _bank_rules.rules_from_csv(text)
+    rules = _bank_rules.load_rules(store)
+    _bank_rules._store(store, rules + parsed)
+    return len(parsed)
+
+
+def apply_rules(store, known_accounts, service=None, actor="aera-desktop-banking"):
+    """Categorise unmatched lines with the first matching saved rule in priority order. Never changes a
+    line that is already categorised, matched or posted. A matching rule whose category account is not in
+    the chart of accounts refuses the whole run and saves nothing. A rule marked auto_post also posts the
+    line through post_line; without an engine (service None) the line stays categorised and is reported.
+    Returns counts (rules, categorised, auto_posted, unposted, unmatched) and error texts."""
+    rules = _bank_rules.load_rules(store)
+    book = _book(store)
+    if not rules:
+        return {"rules": 0, "categorised": 0, "auto_posted": 0, "unposted": 0,
+                "unmatched": book.unmatched_count(), "errors": ()}
+    new = book
+    changed = 0
+    to_post = []
+    for item in book.lines:
+        if item.status != "unmatched":
+            continue
+        rule = _bank_rules.pick_rule(rules, item.description, item.amount, book.bank_account_id)
+        if rule is None:
+            continue
+        if rule.category_account_id not in known_accounts:
+            raise BankReviewError(f"Rule ({rule.describe()}) chooses an account that is not in the chart "
+                                  "of accounts. Nothing was changed.")
+        try:
+            new = new.categorise(item.provider_id, rule.category_account_id)
+        except BankLineError as error:
+            raise BankReviewError(f"{error}. Nothing was changed.") from None
+        changed += 1
+        if rule.auto_post:
+            to_post.append(item.provider_id)
+    if changed:
+        _save(store, new)
+    posted = 0
+    unposted = 0
+    errors = []
+    for provider_id in to_post:
+        if service is None:
+            unposted += 1
+            errors.append("Auto-post needs the native GnuCash engine, which is not configured "
+                          "(AERA_GNUCASH_PYTHON); the line stays categorised.")
+            continue
+        try:
+            post_line(store, service, provider_id, actor=actor)
+            posted += 1
+        except BankReviewError as error:
+            unposted += 1
+            errors.append(f"Line {provider_id}: {error}")
+    return {"rules": len(rules), "categorised": changed, "auto_posted": posted, "unposted": unposted,
+            "unmatched": _book(store).unmatched_count(), "errors": tuple(errors)}
 
 
 def match(store, provider_id, command_id):

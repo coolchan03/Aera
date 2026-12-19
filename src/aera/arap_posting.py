@@ -126,14 +126,52 @@ def _journal(command_id, company_id, posted_on, description, debit_account, cred
 
 
 def document_command(doc, accounts, company_id):
-    """Invoice (AR kind) or bill (AP kind) as an ordinary two-split journal."""
+    """Invoice (AR kind) or bill (AP kind). A no-tax invoice or bill is an ordinary two-split journal.
+    An invoice with sales tax has three splits: Dr Accounts Receivable for the total, Cr Income for
+    the subtotal and Cr the tax rate's payable account (doc["tax_payable_account_id"]) for the tax.
+    A bill with purchase tax has three splits: Dr Expense for the subtotal, Dr the bill's purchase tax
+    account (doc["purchase_tax_account_id"]) for the tax and Cr Accounts Payable for the total."""
     key = doc["id"]
+    number = doc.get("number") or doc["id"]
     if doc["kind"] == "AR":
+        tax = _cents(doc.get("tax_amount", "0"), "Sales tax", allow_zero=True)
+        if tax > 0:
+            total = _cents(doc["total"], "Invoice total", allow_zero=False)
+            subtotal = _cents(doc.get("subtotal", str(total - tax)), "Subtotal", allow_zero=False)
+            if subtotal + tax != total:
+                raise ArapPostingError("Subtotal plus sales tax does not add up to the invoice total. "
+                                       "Nothing was posted.")
+            payable = str(doc.get("tax_payable_account_id") or "").strip()
+            if not payable:
+                raise ArapPostingError("The invoice's sales tax rate has no payable account. "
+                                       "Set the payable account on the rate, then post again. "
+                                       "Nothing was posted.")
+            return PostingCommand(command_id_for(company_id, key), company_id, doc["posted_on"], "USD",
+                                  f"Invoice {number}",
+                                  (SplitInput(accounts["receivable"], f"{total:.2f}"),
+                                   SplitInput(accounts["income"], f"-{subtotal:.2f}"),
+                                   SplitInput(payable, f"-{tax:.2f}")), kind="document")
         return _journal(command_id_for(company_id, key), company_id, doc["posted_on"],
-                        f"Invoice {doc['id']}", accounts["receivable"], accounts["income"], doc["total"])
+                        f"Invoice {number}", accounts["receivable"], accounts["income"], doc["total"])
     if doc["kind"] == "AP":
+        tax = _cents(doc.get("purchase_tax_amount", "0"), "Purchase tax", allow_zero=True)
+        if tax > 0:
+            total = _cents(doc["total"], "Bill total", allow_zero=False)
+            subtotal = _cents(doc.get("subtotal", str(total - tax)), "Subtotal", allow_zero=False)
+            if subtotal + tax != total:
+                raise ArapPostingError("Subtotal plus purchase tax does not add up to the bill total. "
+                                       "Nothing was posted.")
+            tax_account = str(doc.get("purchase_tax_account_id") or "").strip()
+            if not tax_account:
+                raise ArapPostingError("The bill's purchase tax has no account. Set the purchase tax account, "
+                                       "then post again. Nothing was posted.")
+            return PostingCommand(command_id_for(company_id, key), company_id, doc["posted_on"], "USD",
+                                  f"Bill {number}",
+                                  (SplitInput(accounts["expense"], f"{subtotal:.2f}"),
+                                   SplitInput(tax_account, f"{tax:.2f}"),
+                                   SplitInput(accounts["payable"], f"-{total:.2f}")), kind="document")
         return _journal(command_id_for(company_id, key), company_id, doc["posted_on"],
-                        f"Bill {doc['id']}", accounts["expense"], accounts["payable"], doc["total"])
+                        f"Bill {number}", accounts["expense"], accounts["payable"], doc["total"])
     raise ArapPostingError("Unknown document kind. Nothing was posted.")
 
 
@@ -318,9 +356,20 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
 
 
 def post_document(service, path, doc_id, *, actor):
-    """Post an invoice (AR) or bill (AP) natively. Returns its Link."""
+    """Post an invoice (AR) or bill (AP) natively. Returns its Link. An invoice with sales tax also
+    credits the payable account saved on its tax rate; a rate that is no longer saved is refused.
+    A bill with purchase tax debits the bill's saved purchase tax account for the tax."""
     store = CompanyStore(path)
     doc = _document(store, doc_id)
+    tax = doc.get("tax_amount")
+    if tax is not None and Decimal(str(tax)) > 0:
+        from aera.company_records import load_state
+        data = load_state(store).get("sales_tax") or {}
+        rate = next((r for r in data.get("rates", []) if r.get("rate_id") == doc.get("tax_rate_id")), None)
+        if rate is None:
+            raise ArapPostingError(
+                f"Invoice {doc_id} uses a sales tax rate that is no longer saved. Nothing was posted.")
+        doc = {**doc, "tax_payable_account_id": rate.get("payable_account_id", "")}
     label = f"{'invoice' if doc['kind'] == 'AR' else 'bill'} {doc_id}"
     return _post(service, path, key=doc_id, kind=doc["kind"], doc_id=doc_id, payment_id="",
                  label=label, actor=actor,
