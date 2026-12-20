@@ -23,7 +23,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build swig gettext \
-            guile-3.0 guile-3.0-dev libguile-3.0-dev \
+            guile-3.0 guile-3.0-dev \
             libglib2.0-dev libxml2-dev libxslt1-dev xsltproc zlib1g-dev \
             libicu-dev libboost-date-time-dev libboost-filesystem-dev \
             libboost-locale-dev libboost-program-options-dev libboost-regex-dev \
