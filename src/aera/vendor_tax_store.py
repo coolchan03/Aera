@@ -282,8 +282,10 @@ def paid_by_vendor(store, year):
     """Total saved vendor payments and paid-now expenses per vendor for one calendar year.
     Bill payments come from saved vendor payments (by payment date). Paid-now expenses come from
 the records group "purchases": expenses whose status is not voided, that name a saved vendor and
-whose date is inside the year. Vendor refunds are not deducted because saved refunds carry no date.
-    """
+whose date is inside the year. Dated refunds of saved vendor bill payments inside the year are
+deducted from the same vendor's total. A refund saved before dates were stored is skipped, not
+guessed.
+"""
     year = _year(year)
     prefix = f"{year:04d}-"
     vendor_ids = {p["id"] for p in _vendors(store)}
@@ -305,6 +307,20 @@ whose date is inside the year. Vendor refunds are not deducted because saved ref
                 if not amount.is_finite() or amount <= 0:
                     raise VendorTaxError("a saved payment amount is not positive.")
                 totals[document["party"]] = totals.get(document["party"], Decimal("0.00")) + amount
+            for refund in document.get("refunds", []):
+                # Saved refund rows are [refund_id, payment_id, amount] or [..., date].
+                if not isinstance(refund, (list, tuple)) or len(refund) < 4:
+                    continue
+                refund_date = refund[3]
+                if not isinstance(refund_date, str) or not refund_date.startswith(prefix):
+                    continue
+                try:
+                    amount = Decimal(str(refund[2]))
+                except (InvalidOperation, ValueError):
+                    raise VendorTaxError("a saved refund amount is not a number.") from None
+                if not amount.is_finite() or amount <= 0:
+                    raise VendorTaxError("a saved refund amount is not positive.")
+                totals[document["party"]] = totals.get(document["party"], Decimal("0.00")) - amount
     purchases = state.get("purchases")
     if purchases is not None:
         if not isinstance(purchases, dict) or not isinstance(purchases.get("expenses"), list):
@@ -334,7 +350,7 @@ whose date is inside the year. Vendor refunds are not deducted because saved ref
             if not amount.is_finite() or amount <= 0:
                 raise VendorTaxError("a saved expense total is not positive.")
             totals[vendor_id] = totals.get(vendor_id, Decimal("0.00")) + amount
-    return {party_id: totals[party_id] for party_id in sorted(totals)}
+    return {party_id: max(totals[party_id], Decimal("0.00")) for party_id in sorted(totals)}
 
 
 def total_paid(store, year):

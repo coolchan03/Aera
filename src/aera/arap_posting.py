@@ -191,6 +191,40 @@ def payment_command(doc, payment_id, amount, on, accounts, company_id):
     raise ArapPostingError("Unknown document kind. Nothing was posted.")
 
 
+def credit_command(doc, credit_id, amount, on, accounts, company_id):
+    """Credit memo against a posted invoice or bill. AR: Dr Income / Cr Receivable.
+    AP: Dr Payable / Cr Expense. The credit amount is the amount applied to the document."""
+    key = f"{doc['id']}/{credit_id}"
+    if not on:
+        raise ArapPostingError("Credit has no date. Nothing was posted.")
+    if doc["kind"] == "AR":
+        return _journal(command_id_for(company_id, "credit:" + key), company_id, on,
+                        f"Credit {credit_id} on invoice {doc['id']}",
+                        accounts["income"], accounts["receivable"], amount)
+    if doc["kind"] == "AP":
+        return _journal(command_id_for(company_id, "credit:" + key), company_id, on,
+                        f"Credit {credit_id} on bill {doc['id']}",
+                        accounts["payable"], accounts["expense"], amount)
+    raise ArapPostingError("Unknown document kind. Nothing was posted.")
+
+
+def refund_command(doc, refund_id, amount, on, accounts, company_id):
+    """Refund of a customer payment (Dr Receivable / Cr Bank) or vendor bill payment
+    (Dr Bank / Cr Payable). Principal is not an expense."""
+    key = f"{doc['id']}/{refund_id}"
+    if not on:
+        raise ArapPostingError("Refund has no date. Nothing was posted.")
+    if doc["kind"] == "AR":
+        return _journal(command_id_for(company_id, "refund:" + key), company_id, on,
+                        f"Refund {refund_id} on invoice {doc['id']}",
+                        accounts["receivable"], accounts["bank"], amount)
+    if doc["kind"] == "AP":
+        return _journal(command_id_for(company_id, "refund:" + key), company_id, on,
+                        f"Refund {refund_id} on bill {doc['id']}",
+                        accounts["bank"], accounts["payable"], amount)
+    raise ArapPostingError("Unknown document kind. Nothing was posted.")
+
+
 def deposit_command(deposit, accounts, company_id):
     """Customer deposit as one balanced journal.
 
@@ -374,6 +408,52 @@ def post_document(service, path, doc_id, *, actor):
     return _post(service, path, key=doc_id, kind=doc["kind"], doc_id=doc_id, payment_id="",
                  label=label, actor=actor,
                  make_command=lambda accounts, company: document_command(doc, accounts, company))
+
+
+def post_credit(service, path, doc_id, credit_id, *, actor):
+    """Post one saved credit memo after its document is posted natively. Returns its Link."""
+    store = CompanyStore(path)
+    doc = _document(store, doc_id)
+    document_link = read_links(store).get(doc_id)
+    if document_link is None or not document_link.native_transaction_id:
+        raise ArapPostingError(
+            f"Post {doc_id} to the ledger before posting its credits. Nothing was posted.")
+    match = [c for c in doc.get("credits", []) if c[0] == credit_id]
+    if len(match) != 1:
+        raise ArapPostingError(f"No credit {credit_id!r} on {doc_id}. Nothing was posted.")
+    credit = match[0]
+    amount = credit[1]
+    on = credit[2] if len(credit) > 2 and credit[2] else ""
+    if not on:
+        raise ArapPostingError(f"Credit {credit_id} has no date. Nothing was posted.")
+    label = f"credit {credit_id} on {doc_id}"
+    return _post(service, path, key=f"{doc_id}/{credit_id}", kind="credit", doc_id=doc_id,
+                 payment_id=credit_id, label=label, actor=actor,
+                 make_command=lambda accounts, company: credit_command(
+                     doc, credit_id, amount, on, accounts, company))
+
+
+def post_refund(service, path, doc_id, refund_id, *, actor):
+    """Post one saved refund of a payment after its document is posted natively. Returns its Link."""
+    store = CompanyStore(path)
+    doc = _document(store, doc_id)
+    document_link = read_links(store).get(doc_id)
+    if document_link is None or not document_link.native_transaction_id:
+        raise ArapPostingError(
+            f"Post {doc_id} to the ledger before posting its refunds. Nothing was posted.")
+    match = [r for r in doc.get("refunds", []) if r[0] == refund_id]
+    if len(match) != 1:
+        raise ArapPostingError(f"No refund {refund_id!r} on {doc_id}. Nothing was posted.")
+    refund = match[0]
+    amount = refund[2]
+    on = refund[3] if len(refund) > 3 and refund[3] else ""
+    if not on:
+        raise ArapPostingError(f"Refund {refund_id} has no date. Nothing was posted.")
+    label = f"refund {refund_id} on {doc_id}"
+    return _post(service, path, key=f"{doc_id}/{refund_id}", kind="refund", doc_id=doc_id,
+                 payment_id=refund_id, label=label, actor=actor,
+                 make_command=lambda accounts, company: refund_command(
+                     doc, refund_id, amount, on, accounts, company))
 
 
 def post_payment(service, path, doc_id, payment_id, *, actor):

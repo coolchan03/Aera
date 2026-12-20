@@ -1,10 +1,23 @@
 """Core reports over native split data. Each figure keeps the split IDs that produced it."""
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 
 
 class ReportError(ValueError):
     pass
+
+
+def _iso(value, label):
+    if not isinstance(value, str):
+        raise ReportError(f"{label} must be an ISO date (YYYY-MM-DD)")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        raise ReportError(f"{label} must be an ISO date (YYYY-MM-DD)") from None
+    if parsed.isoformat() != value:
+        raise ReportError(f"{label} must be an ISO date (YYYY-MM-DD)")
+    return value
 
 
 @dataclass(frozen=True)
@@ -188,11 +201,14 @@ class AnnualProfitAndLoss:
     expense_rows: tuple
 
 
-def annual_profit_and_loss(splits, account_types, years, source_revision):
+def annual_profit_and_loss(splits, account_types, years, source_revision, filters=None):
     """One P&L column per calendar year, in the order requested; rows are the union across years."""
     years = list(years)
     if not years or len(set(years)) != len(years):
         raise ReportError("years must be a non-empty list without duplicates")
+    if any(not isinstance(y, int) or isinstance(y, bool) or not 1900 <= y <= 2200 for y in years):
+        raise ReportError("years must be integers between 1900 and 2200")
+    splits = apply_dimension_filters(splits, filters)
     columns = tuple(YearColumn(y, profit_and_loss(splits, account_types, f"{y}-01-01", f"{y}-12-31", source_revision))
                     for y in years)
     income_rows = tuple(sorted({a for c in columns for a in c.report.income}))
@@ -226,6 +242,7 @@ def profit_and_loss_by_dimension(splits, account_types, dimension, start, end, s
 class ActivityFigure:
     amount: Decimal
     transaction_ids: tuple
+    account_ids: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -273,6 +290,7 @@ def cash_flow_statement(splits, cash_accounts, categories, start, end, source_re
         by_transaction.setdefault(s.transaction_id, []).append(s)
     totals = {"operating": Decimal("0"), "investing": Decimal("0"), "financing": Decimal("0")}
     ids = {k: [] for k in totals}
+    account_sets = {k: set() for k in totals}
     opening = Decimal("0")
     for transaction_id, items in by_transaction.items():
         cash_items = [s for s in items if s.account in cash_accounts]
@@ -292,10 +310,11 @@ def cash_flow_statement(splits, cash_accounts, categories, start, end, source_re
             category = categories[s.account]
             totals[category] += -s.amount
             touched.add(category)
+            account_sets[category].add(s.account)
         for category in touched:
             ids[category].append(transaction_id)
     net = sum(totals.values(), Decimal("0"))
-    figure = lambda k: ActivityFigure(totals[k], tuple(ids[k]))
+    figure = lambda k: ActivityFigure(totals[k], tuple(ids[k]), tuple(sorted(account_sets[k])))
     return CashFlowStatement(start, end, source_revision, figure("operating"), figure("investing"),
                              figure("financing"), opening, net, opening + net)
 
@@ -313,16 +332,126 @@ class PeriodProfitAndLoss:
     expense_rows: tuple
 
 
-def period_profit_and_loss(splits, account_types, periods, source_revision):
-    """One P&L column per period in the requested order. Periods may overlap (e.g. month and YTD)."""
+def _period_list(periods):
     periods = list(periods)
     if not periods:
         raise ReportError("at least one period is required")
     labels = [p.label for p in periods]
     if len(set(labels)) != len(labels):
         raise ReportError("period labels must be unique")
+    for p in periods:
+        _iso(p.start, "period start")
+        _iso(p.end, "period end")
+        if p.start > p.end:
+            raise ReportError(f"period {p.label!r} starts after it ends")
+    return periods
+
+
+def period_profit_and_loss(splits, account_types, periods, source_revision, filters=None):
+    """One P&L column per period in the requested order. Periods may overlap (e.g. month and YTD)."""
+    periods = _period_list(periods)
+    splits = apply_dimension_filters(splits, filters)
     columns = tuple(PeriodColumn(p, profit_and_loss(splits, account_types, p.start, p.end, source_revision))
                     for p in periods)
     return PeriodProfitAndLoss(columns,
                                tuple(sorted({a for c in columns for a in c.report.income})),
                                tuple(sorted({a for c in columns for a in c.report.expenses})))
+
+
+@dataclass(frozen=True)
+class BalanceSheetColumn:
+    as_of: str
+    report: BalanceSheet
+
+
+@dataclass(frozen=True)
+class BalanceSheetColumns:
+    columns: tuple
+    asset_rows: tuple
+    liability_rows: tuple
+    equity_rows: tuple
+
+
+def balance_sheet_columns(splits, account_types, dates, source_revision, filters=None):
+    """One balance sheet per as-of date; account rows are the union across all columns."""
+    dates = list(dates)
+    if not dates or len(set(dates)) != len(dates):
+        raise ReportError("dates must be a non-empty list without duplicates")
+    for day in dates:
+        _iso(day, "as-of date")
+    splits = apply_dimension_filters(splits, filters)
+    columns = tuple(BalanceSheetColumn(d, balance_sheet(splits, account_types, d, source_revision))
+                    for d in dates)
+    return BalanceSheetColumns(columns,
+                               tuple(sorted({a for c in columns for a in c.report.assets})),
+                               tuple(sorted({a for c in columns for a in c.report.liabilities})),
+                               tuple(sorted({a for c in columns for a in c.report.equity})))
+
+
+@dataclass(frozen=True)
+class TrialBalanceColumn:
+    as_of: str
+    report: TrialBalance
+
+
+@dataclass(frozen=True)
+class TrialBalanceColumns:
+    columns: tuple
+    account_rows: tuple
+
+
+def trial_balance_columns(splits, dates, source_revision, filters=None):
+    dates = list(dates)
+    if not dates or len(set(dates)) != len(dates):
+        raise ReportError("dates must be a non-empty list without duplicates")
+    for day in dates:
+        _iso(day, "as-of date")
+    splits = apply_dimension_filters(splits, filters)
+    columns = tuple(TrialBalanceColumn(d, trial_balance(splits, d, source_revision)) for d in dates)
+    return TrialBalanceColumns(columns,
+                               tuple(sorted({a for c in columns for a in c.report.balances})))
+
+
+@dataclass(frozen=True)
+class GeneralLedgerColumn:
+    period: object
+    report: GeneralLedger
+
+
+@dataclass(frozen=True)
+class GeneralLedgerColumns:
+    account: str
+    columns: tuple
+
+
+def general_ledger_periods(splits, account, periods, source_revision, filters=None):
+    periods = _period_list(periods)
+    splits = apply_dimension_filters(splits, filters)
+    columns = tuple(GeneralLedgerColumn(p, general_ledger(splits, account, p.start, p.end, source_revision))
+                    for p in periods)
+    return GeneralLedgerColumns(account, columns)
+
+
+@dataclass(frozen=True)
+class CashFlowColumn:
+    period: object
+    report: CashFlowStatement
+
+
+@dataclass(frozen=True)
+class CashFlowColumns:
+    columns: tuple
+
+
+def cash_flow_periods(splits, cash_accounts, categories, periods, source_revision, filters=None):
+    periods = _period_list(periods)
+    splits = apply_dimension_filters(splits, filters)
+    columns = tuple(CashFlowColumn(p, cash_flow_statement(splits, cash_accounts, categories,
+                                                          p.start, p.end, source_revision))
+                    for p in periods)
+    return CashFlowColumns(columns)
+
+
+def period_end_dates(periods):
+    """One as-of date per period (its end date), in order."""
+    return tuple(p.end for p in _period_list(periods))

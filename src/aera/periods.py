@@ -1,6 +1,7 @@
 """Report period generators: months, quarters (calendar or fiscal) and validated custom periods."""
 import calendar
 from dataclasses import dataclass
+from datetime import date
 
 
 class PeriodError(ValueError):
@@ -14,9 +15,18 @@ class Period:
     end: str    # ISO date
 
     def __post_init__(self):
-        if not self.label or not self.label.strip():
+        if not isinstance(self.label, str) or not self.label.strip():
             raise PeriodError("a period needs a label")
-        if self.start > self.end:
+        if not isinstance(self.start, str) or not isinstance(self.end, str):
+            raise PeriodError(f"period {self.label!r} needs ISO dates")
+        try:
+            start = date.fromisoformat(self.start)
+            end = date.fromisoformat(self.end)
+        except ValueError:
+            raise PeriodError(f"period {self.label!r} needs ISO dates (YYYY-MM-DD)") from None
+        if self.start != start.isoformat() or self.end != end.isoformat():
+            raise PeriodError(f"period {self.label!r} needs ISO dates (YYYY-MM-DD)")
+        if start > end:
             raise PeriodError(f"period {self.label!r} starts after it ends")
 
 

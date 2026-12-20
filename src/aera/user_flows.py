@@ -8,6 +8,8 @@ Native posting goes only through CompanyService.post with the engine interface. 
 operations are records and do not post to the ledger yet.
 """
 from decimal import Decimal
+import hashlib
+import json
 
 from aera.ar_ap import ReceivablesBook
 from aera.company_records import load_state, update_group
@@ -120,8 +122,16 @@ def reports_flow(service, path, *, start, end, account_types, definition_id, sav
     csv_text = to_csv(rows)
     snapshot_hash = None
     if save_snapshot:
-        snapshot = make_snapshot(definition_id, 1, "0" * 64, generation,
-                                 [[str(c) for c in r] for r in rows])
+        definition_hash = hashlib.sha256(json.dumps(
+            {"definition_id": definition_id, "kind": "profit_and_loss", "version": 1,
+             "start": str(start), "end": str(end),
+             "account_types": sorted((str(a), str(t)) for a, t in account_types.items())},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+        metadata = store.read().metadata
+        snapshot = make_snapshot(definition_id, 1, definition_hash, generation,
+                                 [[str(c) for c in r] for r in rows], basis="accrual",
+                                 company_id=str(metadata.get("company_id", "")),
+                                 period=f"{start} to {end}")
         update_group(CompanyStore(path), "snapshots", list, lambda lst: (lst + [snapshot], None))
         snapshot_hash = snapshot.snapshot_hash
     return {"pnl": {"net_income": str(pnl.net_income),

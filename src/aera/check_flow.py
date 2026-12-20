@@ -31,6 +31,7 @@ class CheckDraft:
     date: str
     memo: str
     voucher_lines: tuple
+    payment_id: str = ""
 
     def __post_init__(self):
         if not self.payee or not self.payee.strip():
@@ -40,6 +41,8 @@ class CheckDraft:
             raise CheckFlowError("date is required")
         if len(self.memo) > MAX_MEMO:
             raise CheckFlowError("memo is too long")
+        if not isinstance(self.payment_id, str) or len(self.payment_id) > 128:
+            raise CheckFlowError("payment link must be text of at most 128 characters")
         if not self.voucher_lines:
             raise CheckFlowError("at least one voucher line is required")
         total = Decimal("0")
@@ -81,10 +84,26 @@ class CheckBook:
     def print_check(self, draft):
         if not isinstance(draft, CheckDraft):
             raise CheckFlowError("a CheckDraft is required")
-        register, check = self.register.issue(draft.date, draft.payee, draft.amount)
+        register, check = self.register.issue(draft.date, draft.payee, draft.amount,
+                                              payment_id=draft.payment_id)
         voucher = CheckVoucher(check.number, draft.draft_id, draft.payee, draft.amount, draft.date,
                                draft.memo, draft.voucher_lines)
         return CheckBook(register, self.layout, self.vouchers + (voucher,), self.access_log)
+
+    def link_payment(self, number, payment_id):
+        """Link one issued check to a saved payment id."""
+        return CheckBook(self.register.link_payment(number, payment_id), self.layout,
+                         self.vouchers, self.access_log)
+
+    def mark_waiting_to_print(self, number):
+        """Mark one issued check as waiting to print."""
+        return CheckBook(self.register.set_print_state(number, "waiting_to_print"), self.layout,
+                         self.vouchers, self.access_log)
+
+    def mark_printed(self, number):
+        """Mark one issued check as printed."""
+        return CheckBook(self.register.set_print_state(number, "printed"), self.layout,
+                         self.vouchers, self.access_log)
 
     def _authorize(self, role, action, number, actor, reason):
         policy = CheckAccessPolicy()

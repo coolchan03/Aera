@@ -36,3 +36,26 @@ class DimensionVersions:
             if date.fromisoformat(version.effective_on) <= on_date:
                 chosen = version.value
         return chosen
+
+    def to_list(self):
+        """All versions in stable order for saving in the company records."""
+        out = []
+        for key in sorted(self._versions):
+            for version in sorted(self._versions[key], key=lambda v: v.effective_on):
+                out.append({"account_id": version.account_id, "dimension": version.dimension,
+                            "value": version.value, "effective_on": version.effective_on})
+        return out
+
+    @classmethod
+    def from_list(cls, rows):
+        if not isinstance(rows, list):
+            raise ValueError("dimension versions must be a list")
+        result = cls()
+        for row in rows:
+            if not isinstance(row, dict) or set(row) != {"account_id", "dimension", "value", "effective_on"}:
+                raise ValueError("a saved dimension version has missing or unknown fields")
+            for key in ("account_id", "dimension", "value"):
+                if not isinstance(row[key], str) or not row[key].strip():
+                    raise ValueError(f"a saved dimension {key} must be non-blank text")
+            result.set(row["account_id"], row["dimension"], row["value"], row["effective_on"])
+        return result

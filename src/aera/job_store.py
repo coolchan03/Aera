@@ -277,6 +277,18 @@ def mark_cost_invoiced(store, cost_id, invoiced=True):
     return updated
 
 
+def job_ledger(store, job_id):
+    """A JobLedger built from this job's saved cost records, for job-cost reports and links to
+    inventory or material issues. Refuses an unknown job."""
+    from aera.job_costing import JobCostError, ledger_from_costs
+    if _find_job(_load(store)[0], job_id) is None:
+        raise JobStoreError(f"No saved job with id {job_id!r}.")
+    try:
+        return ledger_from_costs(list_costs(store, job_id), job_id=job_id)
+    except JobCostError as error:
+        raise JobStoreError(str(error)) from None
+
+
 def job_summary(store, job_id):
     """Cost totals, category totals, billable and uninvoiced totals, contract and margin."""
     jobs, costs = _load(store)

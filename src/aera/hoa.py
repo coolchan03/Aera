@@ -1,4 +1,6 @@
 """HOA owner ledgers: assessments, payments and explicit credit balances. Declared scope only."""
+import csv
+import io
 from dataclasses import dataclass, replace, field
 from decimal import Decimal
 
@@ -56,3 +58,37 @@ class OwnerLedger:
                 running += e.amount
                 out.append(replace(e, running_balance=running))
         return out
+
+    def units(self):
+        return tuple(sorted({e.unit for e in self.entries}))
+
+
+def statement_csv(ledger, unit, owner_name=""):
+    """CSV owner statement from saved ledger entries. Exact cents, no reserve or association-law claim."""
+    if not isinstance(ledger, OwnerLedger):
+        raise HoaError("ledger must be an OwnerLedger")
+    if not isinstance(unit, str) or not unit.strip():
+        raise HoaError("a unit is required for an owner statement")
+    unit = unit.strip()
+    if not isinstance(owner_name, str):
+        raise HoaError("owner name must be text")
+    owner_name = owner_name.strip()
+    if len(owner_name) > 200:
+        raise HoaError("owner name must be at most 200 characters")
+    rows = ledger.statement(unit)
+    if not rows:
+        raise HoaError(f"unknown unit {unit!r}")
+    charges = sum((e.amount for e in rows if e.amount > 0), Decimal("0"))
+    payments = sum((-e.amount for e in rows if e.amount < 0), Decimal("0"))
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(["unit", "owner", "date_or_period", "kind", "reference",
+                     "charge", "payment", "balance"])
+    for entry in rows:
+        charge = f"{entry.amount:.2f}" if entry.amount > 0 else ""
+        payment = f"{-entry.amount:.2f}" if entry.amount < 0 else ""
+        writer.writerow([unit, owner_name, entry.date_or_period, entry.kind, entry.reference,
+                         charge, payment, f"{entry.running_balance:.2f}"])
+    writer.writerow([unit, owner_name, "BALANCE", "", "", f"{charges:.2f}",
+                     f"{payments:.2f}", f"{ledger.balance(unit):.2f}"])
+    return buffer.getvalue()

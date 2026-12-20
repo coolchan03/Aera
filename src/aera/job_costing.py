@@ -61,6 +61,43 @@ class MaterialIssue:
     remaining_cost: Decimal
 
 
+def ledger_from_costs(costs, job_id=None):
+    """Build a JobLedger from saved cost records or (job_id, category, amount) tuples.
+
+    Records may be job_store entries (mappings with job_id, category and Decimal/string amount)
+    or plain triples. When job_id is given, costs for other jobs are validated and skipped.
+    """
+    ledger = JobLedger()
+    for item in costs:
+        if isinstance(item, dict):
+            item_job, category, amount = item.get("job_id"), item.get("category"), item.get("amount")
+        else:
+            try:
+                item_job, category, amount = item
+            except (TypeError, ValueError):
+                raise JobCostError("a saved cost needs job_id, category and amount") from None
+        if not isinstance(item_job, str) or not item_job.strip():
+            raise JobCostError("job_id is required")
+        if isinstance(amount, str):
+            try:
+                amount = Decimal(amount)
+            except Exception:
+                raise JobCostError("cost amount must be a decimal number") from None
+        if job_id is None or item_job == job_id:
+            ledger = ledger.add_cost(item_job, category, amount)
+    return ledger
+
+
+def add_material_issue(ledger, job_id, issue, category="Materials"):
+    """Link a MaterialIssue result to a job ledger as a cost entry, keeping its method visible
+    through the caller's records. The issue cost is already cent-rounded by issue_material."""
+    if not isinstance(ledger, JobLedger):
+        raise JobCostError("ledger must be a JobLedger")
+    if not isinstance(issue, MaterialIssue):
+        raise JobCostError("issue must be a MaterialIssue result")
+    return ledger.add_cost(job_id, category, issue.cost)
+
+
 def issue_material(lots, quantity, method):
     """Issue quantity from lots of (quantity, unit_cost). Cost is cent-rounded half-up.
     FIFO consumes lots in the order given; weighted average uses the pooled unit cost."""

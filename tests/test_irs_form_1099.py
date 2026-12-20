@@ -479,3 +479,55 @@ def test_copy_a_field_is_refused_before_fill(tmp_path):
                            tmp_path / "out.pdf", folder)
     assert "Copy A must stay blank" in str(error.value)
     assert not (tmp_path / "out.pdf").exists()
+
+
+# ---------------------------------------------------------------- corrected and void flags
+
+def _checkbox_keys(field_map, suffix):
+    return [name for semantic, name in field_map.items() if semantic.endswith("." + suffix)]
+
+
+def test_nec_corrected_and_void_flags_fill_existing_checkboxes_only():
+    values, warnings = forms.fields_nec(ROW, FORM_INFO, 2026, corrected=True)
+    for copy in forms.COPIES_FILLED:
+        assert values[forms.FIELD_MAP_NEC[f"{copy}.corrected"]] == "/1"
+    for key in _checkbox_keys(forms.FIELD_MAP_NEC, "void"):
+        assert key not in values
+    assert any("corrected or void checkbox" in w for w in warnings)
+    values, warnings = forms.fields_nec(ROW, FORM_INFO, 2026, void=True)
+    void_keys = _checkbox_keys(forms.FIELD_MAP_NEC, "void")
+    assert void_keys
+    for key in void_keys:
+        assert values[key] == "/1"
+    for key in _checkbox_keys(forms.FIELD_MAP_NEC, "corrected"):
+        assert key not in values
+    values, warnings = forms.fields_nec(ROW, FORM_INFO, 2026)
+    assert not any(k.endswith((".corrected", ".void")) for k in values)
+    assert any("Neither the corrected nor the void" in w for w in warnings)
+
+
+def test_misc_corrected_and_void_flags_fill_existing_checkboxes_only():
+    values, _ = forms.fields_misc(FORM_INFO, 2026, RECIPIENT_MISC, {"1": "10"}, corrected=True)
+    for copy in forms.COPIES_FILLED:
+        assert values[forms.FIELD_MAP_MISC[f"{copy}.corrected"]] == "/1"
+    for key in _checkbox_keys(forms.FIELD_MAP_MISC, "void"):
+        assert key not in values
+    values, _ = forms.fields_misc(FORM_INFO, 2026, RECIPIENT_MISC, {"1": "10"}, void=True)
+    void_keys = _checkbox_keys(forms.FIELD_MAP_MISC, "void")
+    assert void_keys
+    for key in void_keys:
+        assert values[key] == "/1"
+    for key in _checkbox_keys(forms.FIELD_MAP_MISC, "corrected"):
+        assert key not in values
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"corrected": True, "void": True},
+    {"corrected": "yes"},
+    {"void": 1},
+])
+def test_correction_flags_refuse_both_or_non_boolean(kwargs):
+    with pytest.raises(Irs1099Error):
+        forms.fields_nec(ROW, FORM_INFO, 2026, **kwargs)
+    with pytest.raises(Irs1099Error):
+        forms.fields_misc(FORM_INFO, 2026, RECIPIENT_MISC, {"1": "10"}, **kwargs)

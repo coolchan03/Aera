@@ -7,6 +7,10 @@ class CheckError(ValueError):
     pass
 
 
+CHECK_STATUSES = ("issued", "void")
+PRINT_STATES = ("waiting_to_print", "printed")
+
+
 @dataclass(frozen=True)
 class Check:
     number: int
@@ -17,6 +21,8 @@ class Check:
     print_count: int = 1
     reprints: tuple = ()    # (reason, actor) per reprint
     void_reason: str = ""
+    payment_id: str = ""    # optional link to a saved bill/invoice payment record
+    print_state: str = "printed"  # "waiting_to_print" or "printed"
 
 
 @dataclass(frozen=True)
@@ -34,12 +40,16 @@ class CheckRegister:
     def _replace_check(self, check):
         return replace(self, checks=tuple(check if c.number == check.number else c for c in self.checks))
 
-    def issue(self, date, payee, amount):
+    def issue(self, date, payee, amount, payment_id=""):
         if not isinstance(amount, Decimal) or not amount.is_finite() or amount <= 0:
             raise CheckError("amount must be a positive finite Decimal")
         if not payee or not payee.strip():
             raise CheckError("payee is required")
-        check = Check(self.next_number, date, payee, amount)
+        if payment_id is None:
+            payment_id = ""
+        if not isinstance(payment_id, str) or len(payment_id) > 128:
+            raise CheckError("payment link must be text of at most 128 characters")
+        check = Check(self.next_number, date, payee, amount, payment_id=payment_id.strip())
         return replace(self, next_number=self.next_number + 1, checks=self.checks + (check,)), check
 
     def reprint(self, number, reason, by):
@@ -58,6 +68,30 @@ class CheckRegister:
         if not reason.strip() or not by.strip():
             raise CheckError("voiding requires a reason and a named actor")
         return self._replace_check(replace(check, status="void", void_reason=reason))
+
+    def set_print_state(self, number, state):
+        """Set the optional waiting-to-print or printed state on an issued check."""
+        if state not in PRINT_STATES:
+            raise CheckError(f"print state must be one of {PRINT_STATES}")
+        check = self.get(number)
+        if check.status == "void":
+            raise CheckError(f"check {number} is void and has no print state")
+        return self._replace_check(replace(check, print_state=state))
+
+    def link_payment(self, number, payment_id):
+        """Link a check to one saved payment id. A payment cannot link to two checks."""
+        check = self.get(number)
+        if check.status == "void":
+            raise CheckError(f"check {number} is void and cannot be linked to a payment")
+        if not isinstance(payment_id, str) or not payment_id.strip() or len(payment_id) > 128:
+            raise CheckError("a payment id of 1 to 128 characters is required")
+        payment_id = payment_id.strip()
+        other = next((c for c in self.checks if c.payment_id == payment_id and c.number != number), None)
+        if other is not None:
+            raise CheckError(f"payment {payment_id!r} is already linked to check {other.number}")
+        if check.payment_id and check.payment_id != payment_id:
+            raise CheckError(f"check {number} is already linked to payment {check.payment_id!r}")
+        return self._replace_check(replace(check, payment_id=payment_id))
 
 
 def positive_pay_csv(register):
@@ -121,7 +155,8 @@ def register_to_json(register):
         "checks": [
             {"number": c.number, "date": c.date, "payee": c.payee, "amount": str(c.amount),
              "status": c.status, "print_count": c.print_count,
-             "reprints": [list(r) for r in c.reprints], "void_reason": c.void_reason}
+             "reprints": [list(r) for r in c.reprints], "void_reason": c.void_reason,
+             "payment_id": c.payment_id, "print_state": c.print_state}
             for c in register.checks
         ],
     }
@@ -143,9 +178,25 @@ def register_from_json(text):
             raise CheckError(f"invalid amount {raw!r}") from error
         if not amount.is_finite() or amount <= 0:
             raise CheckError("backup amounts must be positive finite decimals")
-        checks.append(Check(item["number"], item["date"], item["payee"], amount, item["status"],
+        status = item["status"]
+        if status not in CHECK_STATUSES:
+            raise CheckError(f"invalid saved check status {status!r}")
+        print_state = item.get("print_state", "printed")
+        if print_state not in PRINT_STATES:
+            raise CheckError(f"invalid saved print state {print_state!r}")
+        payment_id = item.get("payment_id", "")
+        if not isinstance(payment_id, str) or len(payment_id) > 128:
+            raise CheckError("invalid saved payment link")
+        if type(item["print_count"]) is not int or item["print_count"] < 0:
+            raise CheckError("invalid saved print count")
+        checks.append(Check(item["number"], item["date"], item["payee"], amount, status,
                             item["print_count"], tuple(tuple(r) for r in item["reprints"]),
-                            item["void_reason"]))
+                            item["void_reason"], payment_id, print_state))
+    linked = [c.payment_id for c in checks if c.payment_id]
+    if len(linked) != len(set(linked)):
+        raise CheckError("one payment id is linked to more than one saved check")
+    if len({c.number for c in checks}) != len(checks):
+        raise CheckError("saved check numbers are duplicated")
     highest = max((c.number for c in checks), default=0)
     if payload["next_number"] <= highest:
         raise CheckError("next_number must follow the highest check number")
@@ -173,6 +224,26 @@ class PositivePaySpec:
         if not isinstance(self.amount_places, int) or isinstance(self.amount_places, bool) \
                 or not 0 <= self.amount_places <= 6:
             raise CheckError("amount_places must be an integer from 0 to 6")
+
+    def to_dict(self):
+        return {"columns": list(self.columns), "delimiter": self.delimiter, "header": self.header,
+                "amount_places": self.amount_places, "include_void": self.include_void}
+
+    @classmethod
+    def from_dict(cls, value):
+        if not isinstance(value, dict) or set(value) != {"columns", "delimiter", "header",
+                                                              "amount_places", "include_void"}:
+            raise CheckError("saved positive-pay spec has missing or unknown fields")
+        columns = value["columns"]
+        if not isinstance(columns, list) or any(not isinstance(c, str) for c in columns):
+            raise CheckError("saved positive-pay columns must be a list of names")
+        if type(value["header"]) is not bool or type(value["include_void"]) is not bool:
+            raise CheckError("saved positive-pay flags must be true or false")
+        try:
+            return cls(tuple(columns), value["delimiter"], value["header"], value["amount_places"],
+                       value["include_void"])
+        except TypeError as error:
+            raise CheckError("saved positive-pay spec is damaged") from error
 
 
 def positive_pay_from_spec(register, spec):

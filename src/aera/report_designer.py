@@ -13,11 +13,13 @@ import json
 
 from aera.company_records import load_state, update_group
 from aera.formulas import FormulaDivisionError, FormulaError, evaluate
+from aera.snapshots import BASES, SnapshotError, make_snapshot
 
 GROUP = "report_designer"
 KINDS = ("profit_and_loss", "balance_sheet", "trial_balance")
 KIND_LABELS = {"profit_and_loss": "Profit and Loss", "balance_sheet": "Balance Sheet",
                "trial_balance": "Trial Balance"}
+FILTER_FIELDS = ("customer", "vendor", "project", "location", "department", "class", "fund")
 MAX_ROWS = 100
 MAX_FORMULAS = 40
 
@@ -310,10 +312,44 @@ class CustomResult:
     state: str = "ok"
     reason: str = ""
     drill_accounts: tuple = ()
+    drill_targets: tuple = ()
+    drill_metadata: tuple = ()
 
     @property
     def exportable(self):
         return self.state == "ok" and bool(self.rows)
+
+
+def _base_row_accounts(kind, result):
+    """Map each base-report row label to its ledger account id when available."""
+    if kind not in KINDS:
+        raise DesignerError(f"Base report must be one of {', '.join(KINDS)}.")
+    if result is None or result.kind != kind or not result.rows:
+        reason = getattr(result, "reason", "") if result is not None else ""
+        raise DesignerError(f"Base report is not available: {reason or 'no rows'}.")
+    if result.state != "ok":
+        raise DesignerError(f"Base report is not available: {result.reason or result.state}.")
+    accounts = tuple(getattr(result, "drill_accounts", ()) or ())
+    targets = tuple(getattr(result, "drill_targets", ()) or ())
+    labels = {}
+    for index, row in enumerate(result.rows[1:], start=1):
+        if kind in ("profit_and_loss", "balance_sheet"):
+            label = str(row[1]).strip()
+        else:
+            label = str(row[0]).strip()
+        if not label:
+            continue
+        account = None
+        if index < len(accounts) and isinstance(accounts[index], str) and accounts[index]:
+            account = accounts[index]
+        elif index < len(targets):
+            target = targets[index]
+            if isinstance(target, (list, tuple)):
+                account = next((a for a in target if isinstance(a, str) and a), None)
+            elif isinstance(target, str) and target:
+                account = target
+        labels.setdefault(label, account)
+    return labels
 
 
 def run_design(design, base_result):
@@ -322,14 +358,19 @@ def run_design(design, base_result):
     if base_result is None or base_result.kind != design.kind:
         raise DesignerError(f"This report is designed for {KIND_LABELS[design.kind]}.")
     values = base_values(design.kind, base_result)
+    row_accounts = _base_row_accounts(design.kind, base_result)
     missing = [a for a in design.accounts if a not in values]
     if missing:
         raise DesignerError(f"Account row not found in the base report: {missing[0]}.")
     account_ids = _identifiers(design.accounts)
     scope = {name: values[label] for name, label in zip(account_ids, design.accounts)}
     rows = [["Line", "Amount"]]
+    metadata = [{"row": "Line", "kind": "header", "account": None, "accounts": ()}]
     for label in design.accounts:
         rows.append([label, f"{values[label]:.2f}"])
+        account = row_accounts.get(label)
+        metadata.append({"row": label, "kind": "account", "account": account,
+                         "accounts": (account,) if account else ()})
     formula_ids = _identifiers([label for label, _ in design.formulas])
     for (label, expression), name in zip(design.formulas, formula_ids):
         try:
@@ -338,8 +379,149 @@ def run_design(design, base_result):
             raise DesignerError(f"Formula {label!r}: {error}") from None
         scope[name] = value
         rows.append([label, f"{value:.2f}"])
+        metadata.append({"row": label, "kind": "formula", "account": None, "accounts": ()})
     title = design.name
-    return CustomResult(design.kind, title, tuple(rows), drill_accounts=(None,) * len(rows))
+    return CustomResult(design.kind, title, tuple(rows),
+                        drill_accounts=tuple(m["account"] for m in metadata),
+                        drill_targets=tuple(m["accounts"] or None for m in metadata),
+                        drill_metadata=tuple(metadata))
+
+
+def parse_filters(filters):
+    """Validate optional dimension filters and return a clean dict for metadata/provenance."""
+    if filters is None:
+        return {}
+    if not isinstance(filters, dict):
+        raise DesignerError("Filters must be a mapping of dimension name to value.")
+    out = {}
+    for key, value in filters.items():
+        if not isinstance(key, str) or key not in FILTER_FIELDS:
+            raise DesignerError(f"Unknown filter field {key!r}; choose one of {', '.join(FILTER_FIELDS)}.")
+        if not isinstance(value, str) or not value.strip() or "\n" in value or "\r" in value:
+            raise DesignerError(f"Filter {key!r} needs one line of non-empty text.")
+        out[key] = value.strip()
+    return out
+
+
+@dataclass(frozen=True)
+class CustomColumn:
+    label: str
+    result: CustomResult
+
+
+@dataclass(frozen=True)
+class DatedCustomResult:
+    kind: str
+    title: str
+    columns: tuple
+    filters: dict = field(default_factory=dict)
+
+    def table(self):
+        """Header followed by one row per design line with each dated column value."""
+        out = [["Line", *[column.label for column in self.columns]]]
+        for index, row in enumerate(self.columns[0].result.rows[1:], start=1):
+            out.append([row[0], *[column.result.rows[index][1] for column in self.columns]])
+        return tuple(tuple(row) for row in out)
+
+    @property
+    def exportable(self):
+        return bool(self.columns) and all(column.result.exportable for column in self.columns)
+
+
+def dated_columns(design, columns, *, filters=None):
+    """Run one design over several dated base reports and align the columns by row label."""
+    design = validate(design)
+    clean_filters = parse_filters(filters)
+    if isinstance(columns, dict):
+        items = list(columns.items())
+    elif isinstance(columns, (list, tuple)):
+        items = list(columns)
+    else:
+        raise DesignerError("Dated columns must be a mapping or a list of (label, report) pairs.")
+    if not items:
+        raise DesignerError("Choose at least one dated column.")
+    seen = set()
+    cleaned = []
+    for item in items:
+        if not isinstance(item, (list, tuple)) or len(item) != 2:
+            raise DesignerError("Each dated column needs a label and a base report.")
+        label, base = item
+        if not isinstance(label, str) or not label.strip() or "\n" in label or "\r" in label:
+            raise DesignerError("Each dated column label must be non-empty single-line text.")
+        label = label.strip()
+        if len(label) > 80:
+            raise DesignerError("A dated column label must be at most 80 characters.")
+        if label in seen:
+            raise DesignerError("Dated column labels must be unique.")
+        seen.add(label)
+        if base is None or getattr(base, "kind", None) != design.kind:
+            raise DesignerError(f"This report is designed for {KIND_LABELS[design.kind]}.")
+        cleaned.append(CustomColumn(label, run_design(design, base)))
+    expected = [row[0] for row in cleaned[0].result.rows]
+    for column in cleaned[1:]:
+        if [row[0] for row in column.result.rows] != expected:
+            raise DesignerError("Dated columns must have the same report rows.")
+    return DatedCustomResult(design.kind, design.name, tuple(cleaned), clean_filters)
+
+
+def drill_metadata(design, base_result):
+    """Per output row drill metadata: kind (header/account/formula) and ledger accounts."""
+    return run_design(design, base_result).drill_metadata
+
+
+def _snapshot(design, body_rows, source_revision, basis, company_id, period, notes):
+    if not design.definition_id or not isinstance(design.version, int) or design.version < 1:
+        raise DesignerError("Save the report design before making a snapshot.")
+    if type(source_revision) is not int or source_revision < 0:
+        raise DesignerError("source_revision must be a non-negative integer.")
+    if basis not in BASES:
+        raise DesignerError(f"basis must be one of: {', '.join(BASES)}")
+    if not body_rows:
+        raise DesignerError("The report design has no rows to snapshot.")
+    try:
+        snapshot = make_snapshot(design.definition_id, design.version, design.content_hash(),
+                                 source_revision, body_rows, basis=basis, company_id=company_id,
+                                 period=period, notes=notes)
+    except SnapshotError as error:
+        raise DesignerError(str(error)) from None
+    if not snapshot.verify():
+        raise DesignerError("The report design snapshot hash does not verify.")
+    return snapshot
+
+
+def snapshot_from_design(design, base_result, source_revision, *, basis="accrual",
+                         company_id="", period="", notes=()):
+    """Make a verified snapshot of one saved design run. Data rows only, header excluded."""
+    design = validate(design)
+    result = run_design(design, base_result)
+    return _snapshot(design, result.rows[1:], source_revision, basis, company_id, period, notes)
+
+
+def snapshot_from_columns(design, dated_result, source_revision, *, basis="accrual",
+                          company_id="", period="", notes=()):
+    """Make a verified snapshot from a dated_columns result. Data rows only."""
+    design = validate(design)
+    if not isinstance(dated_result, DatedCustomResult):
+        raise DesignerError("A dated_columns result is required.")
+    if dated_result.kind != design.kind or dated_result.title != design.name:
+        raise DesignerError("The dated columns were not produced by this saved design.")
+    rows = dated_result.table()
+    return _snapshot(design, rows[1:], source_revision, basis, company_id, period, notes)
+
+
+def save_design_snapshot(company_store, design, base_result, source_revision, *, basis="accrual",
+                         company_id="", period="", notes=()):
+    """Create a design snapshot and add it to the company's saved snapshots if not already present."""
+    snapshot = snapshot_from_design(design, base_result, source_revision, basis=basis,
+                                    company_id=company_id, period=period, notes=notes)
+
+    def mutate(existing):
+        if any(item.snapshot_hash == snapshot.snapshot_hash for item in existing):
+            return existing, False
+        return list(existing) + [snapshot], True
+
+    update_group(company_store, "snapshots", list, mutate)
+    return snapshot
 
 
 def design_to_json(design):

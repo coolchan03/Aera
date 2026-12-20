@@ -7,6 +7,14 @@ class AttachmentError(ValueError):
     pass
 
 
+class AttachmentAccessError(PermissionError):
+    """The acting role may not read or remove this attachment."""
+
+
+REMOVE_ROLES = ("accountant", "administrator")
+ENTITY_KINDS = ("transaction", "invoice", "bill", "expense", "payroll", "check")
+
+
 @dataclass(frozen=True)
 class Attachment:
     attachment_id: str

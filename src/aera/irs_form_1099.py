@@ -431,9 +431,25 @@ def _split_ttoc(text):
     return tokens
 
 
-def fields_nec(row, form_info, year, recipient=None, state=None):
+def _correction_flags(corrected, void):
+    if type(corrected) is not bool or type(void) is not bool:
+        raise Irs1099Error("corrected and void flags must be true or false.")
+    if corrected and void:
+        raise Irs1099Error("A 1099 cannot be marked both corrected and void.")
+    return corrected, void
+
+
+def _put_correction_flags(values, field_map, corrected, void):
+    if corrected:
+        _put_copies(values, field_map, "corrected", "/1")
+    if void:
+        _put_copies(values, field_map, "void", "/1")
+
+
+def fields_nec(row, form_info, year, recipient=None, state=None, *, corrected=False, void=False):
     """Semantic values for one official Form 1099-NEC (2026), filled on Copy 1, B and 2."""
     _year(year)
+    corrected, void = _correction_flags(corrected, void)
     if not isinstance(row, dict):
         raise Irs1099Error("The 1099-NEC row must come from tax_forms.nec_rows.")
     name = _text(row.get("name"), "Recipient name", 120, required=True)
@@ -502,8 +518,12 @@ def fields_nec(row, form_info, year, recipient=None, state=None):
     _put_copies(values, FIELD_MAP_NEC, "box_1a", paid)
     for semantic, value in state_values.items():
         _put_copies(values, FIELD_MAP_NEC, semantic, value)
+    _put_correction_flags(values, FIELD_MAP_NEC, corrected, void)
     warnings = warnings + [
         COPY_A_NOTE,
+        "The corrected or void checkbox is filled only when you set that typed flag; check it "
+        "against the official 1099 instructions before filing." if (corrected or void) else
+        "Neither the corrected nor the void checkbox was set.",
         "Boxes 1b (cash tips), 1c (TTOC), 1d (overtime compensation), 2 (direct sales), 3 "
         "(excess golden parachute payments) and 4 (federal income tax withheld) are not tracked "
         "by Aera and are left blank.",
@@ -513,15 +533,18 @@ def fields_nec(row, form_info, year, recipient=None, state=None):
     return values, warnings
 
 
-def fill_nec_pdf(row, form_info, year, output, *, recipient=None, state=None, folder=None):
+def fill_nec_pdf(row, form_info, year, output, *, recipient=None, state=None, corrected=False,
+                 void=False, folder=None):
     """Write a filled copy of the official Form 1099-NEC to output. Returns the output Path."""
-    values, warnings = fields_nec(row, form_info, year, recipient, state)
+    values, warnings = fields_nec(row, form_info, year, recipient, state, corrected=corrected,
+                                  void=void)
     return _fill_copies("1099nec", values, output, folder)
 
 
-def fields_misc(form_info, year, recipient, boxes, state=None):
+def fields_misc(form_info, year, recipient, boxes, state=None, *, corrected=False, void=False):
     """Semantic values for one official Form 1099-MISC (2026), filled on Copy 1, B and 2."""
     _year(year)
+    corrected, void = _correction_flags(corrected, void)
     payer_name, payer_ein, payer_address, warnings = _payer(form_info)
     if not isinstance(recipient, dict):
         raise Irs1099Error("Recipient fields are required (name and address).")
@@ -602,17 +625,23 @@ def fields_misc(form_info, year, recipient, boxes, state=None):
         _put_copies(values, FIELD_MAP_MISC, semantic, value)
     for semantic, value in values_map.items():
         _put_copies(values, FIELD_MAP_MISC, semantic, value)
+    _put_correction_flags(values, FIELD_MAP_MISC, corrected, void)
     warnings = warnings + [
         COPY_A_NOTE,
+        "The corrected or void checkbox is filled only when you set that typed flag; check it "
+        "against the official 1099 instructions before filing." if (corrected or void) else
+        "Neither the corrected nor the void checkbox was set.",
         "Only the 1099-MISC boxes you typed are filled; every other box is left blank.",
         NOT_SAVED,
     ]
     return values, warnings
 
 
-def fill_misc_pdf(form_info, year, recipient, boxes, output, *, state=None, folder=None):
+def fill_misc_pdf(form_info, year, recipient, boxes, output, *, state=None, corrected=False,
+                  void=False, folder=None):
     """Write a filled copy of the official Form 1099-MISC to output. Returns the output Path."""
-    values, warnings = fields_misc(form_info, year, recipient, boxes, state)
+    values, warnings = fields_misc(form_info, year, recipient, boxes, state,
+                                   corrected=corrected, void=void)
     return _fill_copies("1099msc", values, output, folder)
 
 

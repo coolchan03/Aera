@@ -254,9 +254,14 @@ def save_form_info(store, fields):
 
 def _runs(store):
     try:
-        return saved_runs(store)
+        runs = saved_runs(store)
     except (PayrollSummaryError, KeyError, TypeError, ValueError, AttributeError) as error:
         raise TaxFormError(f"Saved pay runs could not be read: {error}") from None
+    # Reversed and replaced originals are archived out of pay_runs; this also protects older
+    # files that still carry them. A reversal run itself is never counted in a form.
+    return [run for run in runs
+            if getattr(run, "status", "") not in ("reversed", "replaced")
+            and getattr(run, "kind", "payroll") != "reversal"]
 
 
 def _ss_wage_base(year, warnings):

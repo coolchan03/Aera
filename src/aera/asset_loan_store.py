@@ -22,13 +22,14 @@ asset cannot have depreciation posted or be edited.
 """
 import calendar
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import NAMESPACE_URL, uuid5
 
 from aera.assets import Asset, AssetError, Improvement, add_improvement
 from aera.company_records import load_state, update_group
 from aera.depreciation import DepreciationError, dispose_asset, straight_line_schedule
-from aera.loans import LoanError, amortization_schedule
+from aera.loans import (LoanError, amortization_schedule, reconcile_statement, schedule_with_extra,
+                        simple_interest_schedule, variable_rate_schedule)
 from aera.models import PostingCommand, SplitInput
 from aera.postings import post_and_record
 from aera.storage import CompanyStore
@@ -203,7 +204,9 @@ def _asset_record(raw):
         raise AssetStoreError("Salvage value cannot exceed the asset cost basis")
     accounts = {key: _optional_account(raw.get(key, ""), label) for key, label in (
         ("asset_account_id", "Asset account"), ("accumulated_account_id", "Accumulated depreciation account"),
-        ("expense_account_id", "Depreciation expense account"))}
+        ("expense_account_id", "Depreciation expense account"),
+        ("disposal_proceeds_account_id", "Disposal proceeds account"),
+        ("disposal_gain_loss_account_id", "Disposal gain or loss account"))}
     posted_years = _posted_list(raw.get("posted_years", []), years, "posted years")
     if not asset.depreciable and posted_years:
         raise AssetStoreError("A non-depreciable asset cannot have posted depreciation years")
@@ -213,6 +216,11 @@ def _asset_record(raw):
     disposal_date = _iso_date(raw.get("disposal_date", "") or "", "Disposal date", optional=True)
     disposal_proceeds = _money(raw.get("disposal_proceeds", "0") or "0", "Disposal proceeds")
     disposal_note = _optional_text(raw.get("disposal_note", ""), "Disposal note", 300)
+    disposal_posted = raw.get("disposal_posted", False)
+    if type(disposal_posted) is not bool:
+        raise AssetStoreError("Disposal posted must be true or false")
+    if disposal_posted and not disposed:
+        raise AssetStoreError("A disposal posting marker needs disposed true")
     if disposed:
         if not disposal_date:
             raise AssetStoreError("A disposed asset needs a disposal date")
@@ -229,9 +237,13 @@ def _asset_record(raw):
                 for i in asset.improvements],
             "asset_account_id": accounts["asset_account_id"],
             "accumulated_account_id": accounts["accumulated_account_id"],
-            "expense_account_id": accounts["expense_account_id"], "posted_years": posted_years,
+            "expense_account_id": accounts["expense_account_id"],
+            "disposal_proceeds_account_id": accounts["disposal_proceeds_account_id"],
+            "disposal_gain_loss_account_id": accounts["disposal_gain_loss_account_id"],
+            "posted_years": posted_years,
             "disposed": disposed, "disposal_date": disposal_date,
-            "disposal_proceeds": f"{disposal_proceeds:.2f}", "disposal_note": disposal_note}
+            "disposal_proceeds": f"{disposal_proceeds:.2f}", "disposal_note": disposal_note,
+            "disposal_posted": disposal_posted}
 
 
 def _cost_basis_of(asset):
@@ -277,17 +289,27 @@ def disposal_summary(asset):
 def _asset_view(record):
     cost_basis = Decimal(record["cost"]) + sum((Decimal(i["amount"]) for i in record["improvements"]),
                                                Decimal("0"))
-    business_basis = cost_basis * Decimal(record["business_use_pct"]) / 100
+    business_pct = Decimal(record["business_use_pct"])
+    business_basis = cost_basis * business_pct / 100
     schedule = ()
+    business_total = Decimal("0.00")
     if record["depreciable"]:
         try:
             rows = straight_line_schedule(cost_basis, Decimal(record["salvage"]), record["useful_life_years"])
         except DepreciationError as error:
             raise AssetStoreError(str(error)) from None
-        schedule = tuple({"year": r.year, "amount": f"{r.amount:.2f}", "accumulated": f"{r.accumulated:.2f}",
-                          "net_book_value": f"{r.net_book_value:.2f}"} for r in rows)
+        for r in rows:
+            business_amount = (r.amount * business_pct / 100).quantize(Decimal("0.01"),
+                                                                       rounding=ROUND_HALF_UP)
+            business_total += business_amount
+            schedule += ({"year": r.year, "amount": f"{r.amount:.2f}", "accumulated": f"{r.accumulated:.2f}",
+                          "net_book_value": f"{r.net_book_value:.2f}",
+                          "business_amount": f"{business_amount:.2f}"},)
     view = dict(record)
     view.update({"cost_basis": f"{cost_basis:.2f}", "business_basis": f"{business_basis:.2f}",
+                 "business_depreciation_total": f"{business_total:.2f}",
+                 "schedule_basis": "straight-line from placed-in-service (improvements share the same start date); "
+                                   "book depreciation posts in full and business_amount shows the business-use share only",
                  "schedule": schedule})
     summary = disposal_summary(view)
     view["disposal"] = {"disposed": summary["disposed"], "disposal_date": summary["disposal_date"],
@@ -334,6 +356,8 @@ def add_asset(store, fields):
         "asset_account_id": fields.get("asset_account_id", ""),
         "accumulated_account_id": fields.get("accumulated_account_id", ""),
         "expense_account_id": fields.get("expense_account_id", ""),
+        "disposal_proceeds_account_id": fields.get("disposal_proceeds_account_id", ""),
+        "disposal_gain_loss_account_id": fields.get("disposal_gain_loss_account_id", ""),
         "posted_years": [],
     })
 
@@ -354,7 +378,8 @@ def _new_id(prefix):
 
 _ASSET_EDITABLE = ("description", "acquisition_date", "placed_in_service", "cost", "salvage",
                    "useful_life_years", "depreciable", "depreciable_reason", "business_use_pct",
-                   "improvements", "asset_account_id", "accumulated_account_id", "expense_account_id")
+                   "improvements", "asset_account_id", "accumulated_account_id", "expense_account_id",
+                   "disposal_proceeds_account_id", "disposal_gain_loss_account_id")
 
 
 def update_asset(store, asset_id, fields):
@@ -409,7 +434,7 @@ def dispose_asset_record(store, asset_id, disposal_date, proceeds, note=""):
             raise AssetStoreError("Disposal date cannot be before the placed-in-service date. Nothing was saved.")
         raw = dict(current)
         raw.update({"disposed": True, "disposal_date": day, "disposal_proceeds": f"{amount:.2f}",
-                    "disposal_note": clean_note})
+                    "disposal_note": clean_note, "disposal_posted": False})
         updated = _asset_record(raw)
         replaced = [updated if (isinstance(i, dict) and i.get("asset_id") == asset_id) else i for i in items]
         return replaced, disposal_summary(_asset_view(updated))
@@ -429,9 +454,139 @@ def remove_asset(store, asset_id):
         record = _asset_record(match)
         if record["posted_years"]:
             raise AssetStoreError("This asset has posted depreciation and cannot be removed")
+        if record["disposal_posted"]:
+            raise AssetStoreError("This asset has a posted disposal and cannot be removed")
         return [i for i in items if i is not match], _asset_view(record)
 
     return update_group(store, "assets", list, mutate)
+
+
+def _loan_assumptions(raw):
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise AssetStoreError("Saved loan assumption history must be a list")
+    out, previous = [], ""
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != {"effective_on", "annual_rate", "source"}:
+            raise AssetStoreError("A saved loan assumption is incomplete or has unknown fields")
+        effective = _iso_date(item["effective_on"], "Assumption effective date")
+        if previous and effective <= previous:
+            raise AssetStoreError("Loan assumption dates must be strictly increasing")
+        rate = _rate(item["annual_rate"], "Assumption annual rate")
+        source = _optional_text(item["source"], "Assumption source", 300)
+        if not source:
+            raise AssetStoreError("A loan assumption needs a source")
+        out.append({"effective_on": effective, "annual_rate": str(rate), "source": source})
+        previous = effective
+    return out
+
+
+def _loan_rate_changes(raw, start_date, periods):
+    """Normalize saved rate-change events. Each event must fall on a payment date for periods
+    2..periods, carry a source, and have strictly increasing dates."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise AssetStoreError("Saved loan rate changes must be a list")
+    if not raw:
+        return []
+    if not start_date:
+        raise AssetStoreError("A loan with rate changes needs a start date")
+    out, previous_date, previous_period = [], "", 0
+    for item in raw:
+        if not isinstance(item, dict):
+            raise AssetStoreError("A saved loan rate change must be an object")
+        allowed = {"effective_date", "annual_rate", "source", "period"}
+        required = {"effective_date", "annual_rate", "source"}
+        if set(item) - allowed or not required <= set(item):
+            raise AssetStoreError("A saved loan rate change has missing or unknown fields")
+        effective = _iso_date(item["effective_date"], "Rate change effective date")
+        rate = _rate(item["annual_rate"], "Rate change annual rate")
+        source = _optional_text(item["source"], "Rate change source", 300)
+        if not source:
+            raise AssetStoreError("A loan rate change needs a source")
+        if effective <= previous_date:
+            raise AssetStoreError("Loan rate change dates must be strictly increasing")
+        period = None
+        for candidate in range(2, periods + 1):
+            if _add_months_iso(start_date, candidate - 1) == effective:
+                period = candidate
+                break
+        if period is None:
+            raise AssetStoreError("A loan rate change date must be a scheduled payment date for period 2 "
+                                  "or later")
+        if "period" in item and (type(item["period"]) is not int or item["period"] != period):
+            raise AssetStoreError("A saved loan rate change period does not match its effective date")
+        if period <= previous_period:
+            raise AssetStoreError("Loan rate change periods must be strictly increasing")
+        out.append({"effective_date": effective, "annual_rate": str(rate), "source": source,
+                    "period": period})
+        previous_date, previous_period = effective, period
+    return out
+
+
+def _loan_statement_history(raw, periods):
+    """Normalize saved lender-statement rows: period, interest, principal, optional payment,
+    closing balance, fees, escrow, and a required source reference."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise AssetStoreError("Saved loan statement history must be a list")
+    out = []
+    allowed = {"period", "interest", "principal", "payment", "closing_balance", "fees", "escrow", "source"}
+    required = {"period", "interest", "principal", "source"}
+    for item in raw:
+        if not isinstance(item, dict):
+            raise AssetStoreError("A saved loan statement row must be an object")
+        if set(item) - allowed or not required <= set(item):
+            raise AssetStoreError("A saved loan statement row has missing or unknown fields")
+        period = item["period"]
+        if type(period) is not int or not 1 <= period <= periods:
+            raise AssetStoreError("A saved loan statement period must be within the loan periods")
+        clean = {"period": period,
+                 "interest": f"{_money(item['interest'], 'Statement interest'):.2f}",
+                 "principal": f"{_money(item['principal'], 'Statement principal'):.2f}",
+                 "payment": "", "closing_balance": "", "fees": "", "escrow": "",
+                 "source": _optional_text(item["source"], "Statement source", 300)}
+        if not clean["source"]:
+            raise AssetStoreError("A saved loan statement row needs a source")
+        for key, label in (("payment", "Statement payment"), ("closing_balance", "Statement closing balance"),
+                           ("fees", "Statement fees"), ("escrow", "Statement escrow")):
+            value = item.get(key, "")
+            if value in (None, ""):
+                continue
+            clean[key] = f"{_money(value, label):.2f}"
+        out.append(clean)
+    return out
+
+
+def _loan_schedule(principal, rate, periods, extra, extra_period, mode="compound",
+                   rate_changes=()):
+    extras = {extra_period: extra} if extra > 0 else {}
+    changes = {entry["period"]: Decimal(entry["annual_rate"]) / 100 for entry in rate_changes}
+    if changes:
+        if mode == "simple":
+            return simple_interest_schedule(principal, rate / 100, periods, changes, extra=extras)
+        return variable_rate_schedule(principal, rate / 100, periods, changes, extra=extras)
+    if mode == "simple":
+        return simple_interest_schedule(principal, rate / 100, periods, extra=extras)
+    if extras:
+        return schedule_with_extra(principal, rate / 100, periods, extras)
+    return amortization_schedule(principal, rate / 100, periods)
+
+
+def _statement_check(entry, rows):
+    """Compare one saved statement row with the current schedule using the pure reconciler."""
+    def optional(key):
+        value = entry.get(key, "")
+        return None if value in (None, "") else Decimal(value)
+    result = reconcile_statement(
+        rows, entry["period"], Decimal(entry["interest"]), Decimal(entry["principal"]),
+        payment=optional("payment"), closing_balance=optional("closing_balance"),
+        fees=optional("fees"), escrow=optional("escrow"))
+    return {"period": result.period, "matched": result.matched,
+            "differences": {key: f"{value:.2f}" for key, value in result.differences.items()}}
 
 
 def _loan_record(raw):
@@ -450,24 +605,50 @@ def _loan_record(raw):
     if type(periods) is not int or periods < 1 or periods > 600:
         raise AssetStoreError("Periods must be a whole number from 1 to 600")
     start_date = _iso_date(raw["start_date"], "Start date", optional=True)
+    interest_mode = raw.get("interest_mode", "compound") or "compound"
+    if interest_mode not in ("compound", "simple"):
+        raise AssetStoreError("Interest mode must be compound or simple")
+    extra = _money(raw.get("extra_principal", "0") or "0", "Extra principal")
+    extra_period = raw.get("extra_principal_period", 0) or 0
+    if type(extra_period) is not int or extra_period < 0 or extra_period > periods:
+        raise AssetStoreError("Extra principal period must be a whole number from 0 to the loan periods")
+    if extra > 0 and extra_period == 0:
+        raise AssetStoreError("An extra principal amount needs its period number")
+    if extra == 0 and extra_period != 0:
+        raise AssetStoreError("An extra principal period needs an extra principal amount")
+    fees = _money(raw.get("fees_period", "0") or "0", "Periodic fees")
+    escrow = _money(raw.get("escrow_period", "0") or "0", "Periodic escrow")
+    rate_changes = _loan_rate_changes(raw.get("rate_changes", []), start_date, periods)
+    statement_history = _loan_statement_history(raw.get("statement_history", []), periods)
     try:
-        amortization_schedule(principal, rate / 100, periods)  # saved as percent, loans takes a fraction
+        _loan_schedule(principal, rate, periods, extra, extra_period, interest_mode, rate_changes)
     except LoanError as error:
         raise AssetStoreError(str(error)) from None
     accounts = {key: _optional_account(raw.get(key, ""), label) for key, label in (
         ("loan_account_id", "Loan liability account"),
         ("interest_account_id", "Interest expense account"),
-        ("payment_account_id", "Payment account"))}
+        ("payment_account_id", "Payment account"),
+        ("fee_account_id", "Fee expense account"),
+        ("escrow_account_id", "Escrow asset account"))}
     posted_periods = _posted_list(raw.get("posted_periods", []), periods, "posted periods")
+    assumptions = _loan_assumptions(raw.get("assumption_history", []))
     return {"loan_id": loan_id, "name": name, "principal": f"{principal:.2f}", "annual_rate": str(rate),
-            "periods": periods, "start_date": start_date,
+            "periods": periods, "start_date": start_date, "interest_mode": interest_mode,
+            "extra_principal": f"{extra:.2f}", "extra_principal_period": extra_period,
+            "fees_period": f"{fees:.2f}", "escrow_period": f"{escrow:.2f}",
             "loan_account_id": accounts["loan_account_id"],
             "interest_account_id": accounts["interest_account_id"],
-            "payment_account_id": accounts["payment_account_id"], "posted_periods": posted_periods}
+            "payment_account_id": accounts["payment_account_id"],
+            "fee_account_id": accounts["fee_account_id"],
+            "escrow_account_id": accounts["escrow_account_id"],
+            "posted_periods": posted_periods, "assumption_history": assumptions,
+            "rate_changes": rate_changes, "statement_history": statement_history}
 
 
 _LOAN_EDITABLE = ("name", "principal", "annual_rate", "periods", "start_date", "loan_account_id",
-                  "interest_account_id", "payment_account_id")
+                  "interest_account_id", "payment_account_id", "extra_principal",
+                  "extra_principal_period", "fees_period", "escrow_period", "fee_account_id",
+                  "escrow_account_id", "interest_mode", "rate_changes")
 
 
 def update_loan(store, loan_id, fields):
@@ -501,8 +682,10 @@ def update_loan(store, loan_id, fields):
 
 def _loan_view(record):
     try:
-        rows = amortization_schedule(Decimal(record["principal"]), Decimal(record["annual_rate"]) / 100,
-                                     record["periods"])
+        rows = _loan_schedule(Decimal(record["principal"]), Decimal(record["annual_rate"]),
+                              record["periods"], Decimal(record["extra_principal"]),
+                              record["extra_principal_period"], record.get("interest_mode", "compound"),
+                              record.get("rate_changes", []))
     except LoanError as error:
         raise AssetStoreError(str(error)) from None
     total_interest = sum((r.interest for r in rows), Decimal("0"))
@@ -512,8 +695,13 @@ def _loan_view(record):
         "total_interest": f"{total_interest:.2f}",
         "final_balance": f"{rows[-1].closing_balance:.2f}",
         "schedule": tuple({"period": r.period, "payment": f"{r.payment:.2f}", "interest": f"{r.interest:.2f}",
-                           "principal": f"{r.principal:.2f}", "closing_balance": f"{r.closing_balance:.2f}"}
+                           "principal": f"{r.principal:.2f}",
+                           "extra_principal": f"{getattr(r, 'extra_principal', Decimal('0.00')):.2f}",
+                           "closing_balance": f"{r.closing_balance:.2f}",
+                           **({"rate": format(r.rate * 100, "f")} if hasattr(r, "rate") else {})}
                           for r in rows),
+        "statement_checks": tuple(_statement_check(entry, rows)
+                                  for entry in record.get("statement_history", [])),
     })
     return view
 
@@ -545,10 +733,19 @@ def add_loan(store, fields):
         "annual_rate": fields.get("annual_rate", ""),
         "periods": fields.get("periods", 0),
         "start_date": fields.get("start_date", ""),
+        "extra_principal": fields.get("extra_principal", "0") or "0",
+        "extra_principal_period": fields.get("extra_principal_period", 0) or 0,
+        "fees_period": fields.get("fees_period", "0") or "0",
+        "escrow_period": fields.get("escrow_period", "0") or "0",
         "loan_account_id": fields.get("loan_account_id", ""),
         "interest_account_id": fields.get("interest_account_id", ""),
         "payment_account_id": fields.get("payment_account_id", ""),
-        "posted_periods": [],
+        "fee_account_id": fields.get("fee_account_id", ""),
+        "escrow_account_id": fields.get("escrow_account_id", ""),
+        "interest_mode": fields.get("interest_mode", "compound") or "compound",
+        "rate_changes": fields.get("rate_changes", []) or [],
+        "statement_history": fields.get("statement_history", []) or [],
+        "posted_periods": [], "assumption_history": [],
     })
 
     def mutate(items):
@@ -574,6 +771,89 @@ def remove_loan(store, loan_id):
         if record["posted_periods"]:
             raise AssetStoreError("This loan has posted payments and cannot be removed")
         return [i for i in items if i is not match], _loan_view(record)
+
+    return update_group(store, "loans", list, mutate)
+
+
+def record_loan_assumption(store, loan_id, effective_on, annual_rate, source):
+    """Append one rate assumption to a saved loan, including after payments are posted.
+
+    Existing history is never rewritten, and dates must be strictly increasing. The saved
+    annual_rate drives the level schedule; the history keeps the dated basis for audit.
+    """
+    def mutate(items):
+        if not isinstance(items, list):
+            raise AssetStoreError("saved loans group has an unexpected shape")
+        match = next((i for i in items if isinstance(i, dict) and i.get("loan_id") == loan_id), None)
+        if match is None:
+            raise AssetStoreError(f"loan {loan_id!r} does not exist. Nothing was saved.")
+        current = _loan_record(match)
+        history = list(current.get("assumption_history", []))
+        raw = dict(current)
+        raw["assumption_history"] = history + [{"effective_on": effective_on,
+                                                "annual_rate": annual_rate, "source": source}]
+        updated = _loan_record(raw)
+        replaced = [updated if (isinstance(i, dict) and i.get("loan_id") == loan_id) else i for i in items]
+        return replaced, _loan_view(updated)
+
+    return update_group(store, "loans", list, mutate)
+
+
+def record_loan_rate_change(store, loan_id, effective_date, annual_rate, source):
+    """Append one dated variable-rate change with a required source reference.
+
+    The date must be a scheduled payment date for period 2 or later, after any earlier rate
+    change and after every period already posted. The saved schedule and later postings use the
+    new rate from its period onward; earlier schedule rows and posted periods are unchanged.
+    """
+    def mutate(items):
+        if not isinstance(items, list):
+            raise AssetStoreError("saved loans group has an unexpected shape")
+        match = next((i for i in items if isinstance(i, dict) and i.get("loan_id") == loan_id), None)
+        if match is None:
+            raise AssetStoreError(f"loan {loan_id!r} does not exist. Nothing was saved.")
+        current = _loan_record(match)
+        raw = dict(current)
+        raw["rate_changes"] = list(current.get("rate_changes", [])) + [
+            {"effective_date": effective_date, "annual_rate": annual_rate, "source": source}]
+        updated = _loan_record(raw)
+        new_entry = updated["rate_changes"][-1]
+        if any(period >= new_entry["period"] for period in updated["posted_periods"]):
+            raise AssetStoreError("A new rate change must take effect after all posted periods. "
+                                  "Nothing was saved.")
+        replaced = [updated if (isinstance(i, dict) and i.get("loan_id") == loan_id) else i for i in items]
+        return replaced, _loan_view(updated)
+
+    return update_group(store, "loans", list, mutate)
+
+
+def record_loan_statement(store, loan_id, period, *, interest, principal, payment=None,
+                          closing_balance=None, fees=None, escrow=None, source):
+    """Append one imported lender-statement row with its source reference and compare it with
+    the current schedule. Differences are saved with the row as reconciliation history, not
+    hidden; the row is refused when it is malformed or its source is missing."""
+    def mutate(items):
+        if not isinstance(items, list):
+            raise AssetStoreError("saved loans group has an unexpected shape")
+        match = next((i for i in items if isinstance(i, dict) and i.get("loan_id") == loan_id), None)
+        if match is None:
+            raise AssetStoreError(f"loan {loan_id!r} does not exist. Nothing was saved.")
+        current = _loan_record(match)
+        raw = dict(current)
+        raw["statement_history"] = list(current.get("statement_history", [])) + [{
+            "period": period, "interest": interest, "principal": principal,
+            "payment": "" if payment is None else payment,
+            "closing_balance": "" if closing_balance is None else closing_balance,
+            "fees": "" if fees is None else fees,
+            "escrow": "" if escrow is None else escrow, "source": source,
+        }]
+        updated = _loan_record(raw)
+        view = _loan_view(updated)
+        entry = updated["statement_history"][-1]
+        check = view["statement_checks"][-1]
+        replaced = [updated if (isinstance(i, dict) and i.get("loan_id") == loan_id) else i for i in items]
+        return replaced, {"entry": dict(entry), "matched": check["matched"],
+                          "differences": dict(check["differences"]), "view": view}
 
     return update_group(store, "loans", list, mutate)
 
@@ -633,9 +913,14 @@ def post_loan_payments(store, loan_id, through_period, *, service, actor="aera-l
         raise AssetStoreError(f"Through period must be a whole number from 1 to {record['periods']}")
     if service is None:
         raise AssetStoreError("No ledger engine is available. Nothing was posted.")
-    missing = [label for key, label in (("loan_account_id", "loan liability account"),
-                                        ("interest_account_id", "interest expense account"),
-                                        ("payment_account_id", "payment account")) if not record[key]]
+    required_accounts = [("loan_account_id", "loan liability account"),
+                         ("interest_account_id", "interest expense account"),
+                         ("payment_account_id", "payment account")]
+    if Decimal(record["fees_period"]) > 0:
+        required_accounts.append(("fee_account_id", "fee expense account"))
+    if Decimal(record["escrow_period"]) > 0:
+        required_accounts.append(("escrow_account_id", "escrow asset account"))
+    missing = [label for key, label in required_accounts if not record[key]]
     if missing:
         raise AssetStoreError("Set the " + " and ".join(missing) + " on this loan before posting. Nothing was posted.")
     if not record["start_date"]:
@@ -652,12 +937,23 @@ def post_loan_payments(store, loan_id, through_period, *, service, actor="aera-l
             already += 1
             continue
         payment, interest, principal = Decimal(row["payment"]), Decimal(row["interest"]), Decimal(row["principal"])
-        if payment <= 0:
+        extra = Decimal(row.get("extra_principal", "0.00"))
+        fees = Decimal(record["fees_period"])
+        escrow = Decimal(record["escrow_period"])
+        cash = payment + extra + fees + escrow
+        if cash <= 0:
             continue
-        splits = [(record["loan_account_id"], _amount_text(principal))]
+        liability = principal + extra
+        splits = []
+        if liability > 0:
+            splits.append((record["loan_account_id"], _amount_text(liability)))
         if interest > 0:
             splits.append((record["interest_account_id"], _amount_text(interest)))
-        splits.append((record["payment_account_id"], "-" + _amount_text(payment)))
+        if fees > 0:
+            splits.append((record["fee_account_id"], _amount_text(fees)))
+        if escrow > 0:
+            splits.append((record["escrow_account_id"], _amount_text(escrow)))
+        splits.append((record["payment_account_id"], "-" + _amount_text(cash)))
         command_id = str(uuid5(NAMESPACE_URL, f"aera-loans:{company_id}:{loan_id}:{period}"))
         posted_on = _add_months_iso(record["start_date"], period - 1)
         description = f"Loan payment: {record['name']} period {period} of {record['periods']}"
@@ -670,7 +966,7 @@ def post_loan_payments(store, loan_id, through_period, *, service, actor="aera-l
         record["posted_periods"] = posted
         _replace_record(store, "loans", "loan_id", record, "loan", _loan_view)
         count += 1
-        total += payment
+        total += cash
         command_ids.append(command_id)
     return _posting_result(count, already, total, command_ids)
 
@@ -733,3 +1029,69 @@ def post_depreciation(store, asset_id, through_year, *, service, actor="aera-ass
         total += amount
         command_ids.append(command_id)
     return _posting_result(count, already, total, command_ids)
+
+
+def post_disposal(store, asset_id, *, service, actor="aera-assets"):
+    """Post the book disposal of one saved asset through the common posting boundary.
+
+    Debits the proceeds account for proceeds, debits accumulated depreciation, credits the asset
+    cost account for cost basis, and debits a loss or credits a gain on the disposal account.
+    Requires disposed true and the proceeds, gain/loss and cost accounts (plus accumulated when
+    it is not zero). A successful posting sets disposal_posted on the record, so a repeated call
+    posts nothing; the command id is deterministic for retry safety.
+    """
+    raw = load_state(store).get("assets", [])
+    if not isinstance(raw, list):
+        raise AssetStoreError("saved assets group has an unexpected shape")
+    match = next((i for i in raw if isinstance(i, dict) and i.get("asset_id") == asset_id), None)
+    if match is None:
+        raise AssetStoreError(f"asset {asset_id!r} does not exist")
+    record = _asset_record(match)
+    if not record["disposed"]:
+        raise AssetStoreError("Record the asset disposal before posting it. Nothing was posted.")
+    view = _asset_view(record)
+    summary = disposal_summary(view)
+    if record["disposal_posted"]:
+        return {"posted": 0, "already_posted": 1, "total": Decimal("0.00"), "command_ids": [],
+                "gain_loss": summary["gain_loss"], "cost_basis": Decimal(view["cost_basis"])}
+    if service is None:
+        raise AssetStoreError("No ledger engine is available. Nothing was posted.")
+    required = [("asset_account_id", "asset cost account"),
+                ("disposal_proceeds_account_id", "disposal proceeds account"),
+                ("disposal_gain_loss_account_id", "disposal gain or loss account")]
+    if summary["accumulated"] > 0:
+        required.append(("accumulated_account_id", "accumulated depreciation account"))
+    missing = [label for key, label in required if not record[key]]
+    if missing:
+        raise AssetStoreError("Set the " + " and ".join(missing) +
+                              " on this asset before posting the disposal. Nothing was posted.")
+    proceeds, accumulated, gain_loss = summary["proceeds"], summary["accumulated"], summary["gain_loss"]
+    cost_basis = Decimal(view["cost_basis"]).quantize(Decimal("0.01"))
+    splits = []
+    if proceeds > 0:
+        splits.append((record["disposal_proceeds_account_id"], _amount_text(proceeds)))
+    if accumulated > 0:
+        splits.append((record["accumulated_account_id"], _amount_text(accumulated)))
+    if cost_basis > 0:
+        splits.append((record["asset_account_id"], "-" + _amount_text(cost_basis)))
+    if gain_loss > 0:
+        splits.append((record["disposal_gain_loss_account_id"], "-" + _amount_text(gain_loss)))
+    elif gain_loss < 0:
+        splits.append((record["disposal_gain_loss_account_id"], _amount_text(-gain_loss)))
+    if not splits:
+        raise AssetStoreError("The disposal has no amounts to post. Nothing was posted.")
+    if sum((Decimal(value) for _account, value in splits), Decimal("0.00")) != 0:
+        raise AssetStoreError("The disposal journal does not balance. Nothing was posted.")
+    company_id, currency = _company_facts(store)
+    command_id = str(uuid5(NAMESPACE_URL,
+                           f"aera-assets-disposal:{company_id}:{asset_id}:{record['disposal_date']}"))
+    description = f"Disposal: {record['description']}"
+    try:
+        _post_journal(service, store, command_id, company_id, currency, record["disposal_date"],
+                      description, splits, actor)
+    except (ValueError, PermissionError) as error:
+        raise AssetStoreError(f"Posting refused: {error}. Nothing was posted.") from None
+    record["disposal_posted"] = True
+    _replace_record(store, "assets", "asset_id", record, "asset", _asset_view)
+    return {"posted": 1, "already_posted": 0, "total": proceeds.quantize(Decimal("0.01")),
+            "command_ids": [command_id], "gain_loss": gain_loss, "cost_basis": cost_basis}

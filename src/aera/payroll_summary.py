@@ -127,6 +127,9 @@ _CSV_COLUMNS = (("Quarter", "quarter"), ("Runs", "run_count"), ("Employees", "em
                 ("Additional Medicare", "additional_medicare"), ("Social Security employer", "ss_employer"),
                 ("Medicare employer", "medicare_employer"), ("FUTA employer", "futa_employer"),
                 ("State income tax", "state_income_tax"), ("Net pay", "net_pay"))
+_STATE_CSV_COLUMNS = (("SUTA employer", "suta_employer"),
+                      ("State leave employee", "leave_employee"),
+                      ("State leave employer", "leave_employer"))
 
 
 def _csv_cell(key, value):
@@ -135,14 +138,19 @@ def _csv_cell(key, value):
     return format(_q(value), "f")
 
 
-def summary_csv(summary):
-    """CSV text of quarterly rows plus a TOTAL row. Deterministic, newline terminated."""
+def summary_csv(summary, include_state_costs=False):
+    """CSV text of quarterly rows plus a TOTAL row. Deterministic, newline terminated.
+
+    The default columns are unchanged for older reports. Pass include_state_costs=True to
+    append SUTA employer, state leave employee and state leave employer columns.
+    """
+    columns = _CSV_COLUMNS + (_STATE_CSV_COLUMNS if include_state_costs else ())
     output = io.StringIO()
     writer = csv.writer(output, lineterminator="\n")
-    writer.writerow([label for label, _ in _CSV_COLUMNS])
+    writer.writerow([label for label, _ in columns])
     for row in summary["rows"]:
-        writer.writerow([_csv_cell(key, row[key]) for _, key in _CSV_COLUMNS])
+        writer.writerow([_csv_cell(key, row[key]) for _, key in columns])
     totals = dict(summary["totals"])
     totals["quarter"] = "TOTAL"
-    writer.writerow([_csv_cell(key, totals[key]) for _, key in _CSV_COLUMNS])
+    writer.writerow([_csv_cell(key, totals[key]) for _, key in columns])
     return output.getvalue()

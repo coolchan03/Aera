@@ -28,7 +28,17 @@ def csv_cells(text):
 
 def xlsx_cells(data):
     wb = openpyxl.load_workbook(io.BytesIO(data))
-    return {str(c.value) for ws in wb.worksheets for row in ws.iter_rows() for c in row if c.value is not None}
+    cells = set()
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                if c.value is None:
+                    continue
+                if isinstance(c.value, (int, float)) and not isinstance(c.value, bool):
+                    cells.add(f"{c.value:.2f}")
+                else:
+                    cells.add(str(c.value))
+    return cells
 
 
 class BundleValidationTests(unittest.TestCase):

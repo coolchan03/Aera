@@ -275,10 +275,15 @@ def post_amortization(store, prepaid_id, through_date, *, service, actor=ACTOR):
     command_ids = []
     total = Decimal("0.00")
     already = sum(1 for row in rows if row["date"] <= day and row["date"] in posted_dates)
+    raw_controls = load_state(store).get("control_records") or {}
+    revision = 1 + sum(1 for entry in raw_controls.get("prepaid_reversals", [])
+                       if isinstance(entry, dict) and entry.get("prepaid_id") == prepaid_id)
+    suffix = "" if revision == 1 else f"v{revision}:"
     for row in rows:
         if row["date"] > day or row["date"] in posted_dates:
             continue
-        command_id = str(uuid5(NAMESPACE_URL, f"aera-prepaid:{company_id}:{prepaid_id}:{row['date']}"))
+        command_id = str(uuid5(NAMESPACE_URL,
+                               f"aera-prepaid:{company_id}:{prepaid_id}:{suffix}{row['date']}"))
         amount = format(row["amount"], "f")
         description = (f"Prepaid: {record['description']} month {row['month']} of "
                        f"{record['months']}")[:300]
@@ -303,3 +308,118 @@ def post_amortization(store, prepaid_id, through_date, *, service, actor=ACTOR):
         updated = make_record(dict(record, posted=posted_dates + new_dates), prepaid_id)
         _store(store, tuple(updated if item["prepaid_id"] == prepaid_id else item for item in records))
     return {"posted": len(new_dates), "already_posted": already, "total": total, "command_ids": command_ids}
+
+
+def _control_history(store, key):
+    state = load_state(store)
+    raw = state.get("control_records") or {}
+    if not isinstance(raw, dict):
+        raw = {}
+    return list(raw.get(key, []))
+
+
+def _append_control_history(store, key, entry):
+    def mutate(raw):
+        if not isinstance(raw, dict):
+            raw = {}
+        updated = dict(raw)
+        updated[key] = list(raw.get(key, [])) + [entry]
+        return updated, None
+
+    update_group(store, "control_records", dict, mutate)
+
+
+def reverse_posted_amortization(store, prepaid_id, *, service, actor=ACTOR,
+                                reversal_date=None, reason=""):
+    """Reverse every posted schedule row of one prepaid with one balanced journal per row.
+
+    Original rows are kept in the posting history. The reversal command id is derived from the
+    company, prepaid id and row date, so a retry returns the existing receipt and never posts twice.
+    After a successful reversal the row date is removed from the record's posted list so the schedule
+    can be revised and posted again. Each reversal is saved immediately, so a failure part-way keeps
+    the rows already reversed and a retry reverses only the rest.
+    """
+    if service is None:
+        raise PrepaidStoreError("No ledger engine is available. Nothing was posted.")
+    records = _load(store)
+    record = next((item for item in records if item["prepaid_id"] == prepaid_id), None)
+    if record is None:
+        raise PrepaidStoreError(f"No saved prepaid with id {prepaid_id!r}. Nothing was posted.")
+    posted_dates = list(record["posted"])
+    if not posted_dates:
+        return {"reversed": 0, "total": Decimal("0.00"), "command_ids": [], "dates": []}
+    day = _iso(reversal_date or max(posted_dates), "Reversal date")
+    metadata = CompanyStore(store.path).read().metadata
+    company_id = metadata["company_id"]
+    currency = metadata.get("currency", "USD") or "USD"
+    rows = {row["date"]: row for row in schedule(record)}
+    reversed_dates = []
+    command_ids = []
+    total = Decimal("0.00")
+    existing_postings = {p["command_id"] for p in read_postings(store)}
+    raw_controls = load_state(store).get("control_records") or {}
+    cycle = 1 + sum(1 for entry in raw_controls.get("prepaid_reversals", [])
+                    if isinstance(entry, dict) and entry.get("prepaid_id") == prepaid_id)
+    suffix = "" if cycle == 1 else f"v{cycle}:"
+    for row_date in posted_dates:
+        row = rows.get(row_date)
+        if row is None:
+            raise PrepaidStoreError(f"Posted date {row_date} is not in the current schedule. "
+                                    "Nothing more was posted.")
+        command_id = str(uuid5(NAMESPACE_URL,
+                               f"aera-prepaid-reversal:{company_id}:{prepaid_id}:{suffix}{row_date}"))
+        if command_id not in existing_postings:
+            amount = format(row["amount"], "f")
+            description = (f"Reversal of prepaid: {record['description']} month {row['month']} "
+                           f"of {record['months']}")[:300]
+            if reason:
+                description = (description + f": {reason}")[:300]
+            command = PostingCommand(command_id, company_id, day, currency, description,
+                                     (SplitInput(record["prepaid_account_id"], amount),
+                                      SplitInput(record["expense_account_id"], "-" + amount)))
+            try:
+                post_and_record(service, store.path, command, actor=actor)
+            except (ValueError, PermissionError) as error:
+                raise PrepaidStoreError(f"Reversal refused for {row_date}: {error}. "
+                                        "That entry was not reversed.") from None
+            existing_postings.add(command_id)
+        remaining = [item for item in posted_dates if item != row_date and item not in reversed_dates]
+        updated = make_record(dict(record, posted=remaining), prepaid_id)
+        _store(store, tuple(updated if item["prepaid_id"] == prepaid_id else item
+                            for item in _load(store)))
+        reversed_dates.append(row_date)
+        command_ids.append(command_id)
+        total += row["amount"]
+    _append_control_history(store, "prepaid_reversals", {
+        "prepaid_id": prepaid_id, "dates": list(reversed_dates), "command_ids": list(command_ids),
+        "reversal_date": day, "reason": reason, "actor": actor, "total": format(total, "f")})
+    return {"reversed": len(reversed_dates), "total": total, "command_ids": command_ids,
+            "dates": reversed_dates}
+
+
+def revise_prepaid(store, prepaid_id, fields, *, service, actor=ACTOR, reason=""):
+    """Change a prepaid's inputs, reversing any posted rows first. Needs a reason and a ledger
+    service when rows were posted. The old and new inputs and the reversal are retained in the
+    control record history. Refusals before any posting save nothing."""
+    if not isinstance(reason, str) or not reason.strip():
+        raise PrepaidStoreError("A prepaid schedule change needs a reason. Nothing was changed.")
+    records = _load(store)
+    existing = next((item for item in records if item["prepaid_id"] == prepaid_id), None)
+    if existing is None:
+        raise PrepaidStoreError(f"No saved prepaid with id {prepaid_id!r}. Nothing was changed.")
+    make_record(fields, prepaid_id)  # validate the new inputs before any reversal is posted
+    reversal = None
+    if existing["posted"]:
+        if service is None:
+            raise PrepaidStoreError("No ledger engine is available to reverse posted rows. "
+                                    "Nothing was changed.")
+        reversal = reverse_posted_amortization(store, prepaid_id, service=service, actor=actor,
+                                                reason=reason)
+    updated = update_prepaid(store, prepaid_id, fields)
+    saved_reversal = None
+    if reversal is not None:
+        saved_reversal = dict(reversal, total=format(reversal["total"], "f"))
+    _append_control_history(store, "prepaid_revisions", {
+        "prepaid_id": prepaid_id, "old": _encode((existing,))[0], "new": _encode((updated,))[0],
+        "reason": reason.strip(), "actor": actor, "reversal": saved_reversal})
+    return updated

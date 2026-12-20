@@ -259,22 +259,77 @@ def report_accounts(workspace):
     return [(a, names.get(a) or a) for a in accounts]
 
 
-def run_report(workspace, kind, start, end, account=None, hide_zero=False):
-    """One report over the saved postings. Demo types come only from the labelled demo file. Books Check
-    also reads the saved receivables book and posting links from the company file."""
+def run_report(workspace, kind, start, end, account=None, hide_zero=False, basis="accrual",
+               filters=None, tax_adjustments=None):
+    """One report over the saved company file. basis is accrual (default), cash or tax.
+    Accrual uses saved postings; cash uses saved AR/AP, fee and prepaid records; tax is a draft
+    presentation with caller-supplied adjustments. Demo types come only from the labelled demo file."""
     from aera.company_records import load_state
     from aera.postings import read_postings
     from aera.ui import report_view
     if workspace is None:
-        return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
+        return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.",
+                                        (), 0, basis if basis in report_view.BASES else "accrual")
     store = CompanyStore(workspace.path)
+    snapshot = store.read()
     postings = read_postings(store)
     types, names, cash = company_types(workspace)
     state = load_state(store)
     return report_view.build_report(kind, postings, start=start, end=end, types=types, names=names,
                                     demo=workspace.demo, account=account, cash_accounts=cash,
                                     hide_zero=hide_zero, receivables_book=state.get("receivables"),
-                                    links=state.get("arap_links", []))
+                                    links=state.get("arap_links", []), basis=basis,
+                                    source_revision=snapshot.generation, filters=filters,
+                                    tax_adjustments=tax_adjustments, prepaids=state.get("prepaid", ()))
+
+
+def run_cash_flow_reconciliation(workspace, start, end, *, filters=None, noncash_adjustments=None):
+    """Direct and indirect cash flow with an explicit unforced difference. None when no company."""
+    from aera.company_records import load_state
+    from aera.postings import read_postings
+    from aera.ui import report_view
+    if workspace is None:
+        return None
+    store = CompanyStore(workspace.path)
+    snapshot = store.read()
+    types, _names, cash = company_types(workspace)
+    if not types or not cash:
+        return report_view._unavailable(
+            "cash_flow", "Cash Flow reconciliation",
+            "Account types or cash accounts are not available for this company.",
+            source_revision=snapshot.generation)
+    splits = report_view.splits_from_postings(read_postings(store))
+    try:
+        return report_view.cash_flow_reconciliation(splits, types, cash, start, end,
+                                                    snapshot.generation, filters=filters,
+                                                    noncash_adjustments=noncash_adjustments)
+    except Exception as error:
+        from aera import reports
+        if isinstance(error, reports.ReportError):
+            return report_view._unavailable("cash_flow", "Cash Flow reconciliation", str(error),
+                                            source_revision=snapshot.generation)
+        raise
+
+
+def run_report_definition(workspace, definition_id, version=None, *, filters=None, account=None):
+    """Run one saved definition version over saved postings. Returns a DefinitionResult or raises."""
+    from aera.company_records import load_state
+    from aera.definitions import run_definition
+    from aera.postings import read_postings
+    from aera.ui import report_view
+    if workspace is None:
+        raise ValueError("No company is open.")
+    store = CompanyStore(workspace.path)
+    snapshot = store.read()
+    state = load_state(store)
+    definitions = state.get("templates")
+    if definitions is None:
+        raise ValueError("No saved report definitions in this company.")
+    definition = definitions.latest(definition_id) if version is None else definitions.get(definition_id, version)
+    types, names, cash = company_types(workspace)
+    splits = report_view.splits_from_postings(read_postings(store))
+    return run_definition(definition, splits, types, names=names, source_revision=snapshot.generation,
+                          filters=filters, account=account, cash_accounts=cash)
 
 
 def create_company(path, name, engine):

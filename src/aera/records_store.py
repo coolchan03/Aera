@@ -24,7 +24,9 @@ _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collec
 "attachments", "assets", "loans", "bank_rules", "recurring", "purchases", "inventory", "nonprofit",
 "time_tracking", "sales_tax", "vehicles", "prepaid", "jobs", "leases", "vendor_tax",
 "estimates", "functional_expenses", "hr", "recurring_docs", "expense_reports", "state_tax_pay",
-"report_footnotes", "state_sales_tax", "mobile_sync", "tax_form_info", "report_designer")
+"report_footnotes", "state_sales_tax", "mobile_sync", "tax_form_info", "report_designer",
+"control_records", "tax_filings", "payroll_setup", "asset_tax", "check_books", "group_records")
+_RAW_KEYS = ("control_records", "tax_filings", "payroll_setup", "asset_tax", "check_books", "group_records")
 
 
 class RecordsError(ValueError):
@@ -50,11 +52,7 @@ def encode_records(records):
              "lines": [[account, period, str(amount)] for (account, period), amount in sorted(v.lines.items())]}
             for v in records["budgets"].versions]
     if "snapshots" in records:
-        out["snapshots"] = [
-            {"definition_id": s.definition_id, "definition_version": s.definition_version,
-             "definition_hash": s.definition_hash, "source_revision": s.source_revision,
-             "rows": [list(r) for r in s.rows], "snapshot_hash": s.snapshot_hash}
-            for s in records["snapshots"]]
+        out["snapshots"] = [s.to_dict() for s in records["snapshots"]]
     if "feeds" in records:
         out["feeds"] = records["feeds"]
     if "collections" in records:
@@ -141,6 +139,9 @@ def encode_records(records):
         out["report_designer"] = records["report_designer"]
     if "tax_form_info" in records:
         out["tax_form_info"] = records["tax_form_info"]
+    for key in _RAW_KEYS:
+        if key in records:
+            out[key] = records[key]
     return json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -167,10 +168,7 @@ def decode_records(text):
             for v in data["budgets"])
         out["budgets"] = BudgetBook(versions)
     if "snapshots" in data:
-        out["snapshots"] = [
-            ReportSnapshot(s["definition_id"], s["definition_version"], s["definition_hash"],
-                           s["source_revision"], tuple(tuple(r) for r in s["rows"]), s["snapshot_hash"])
-            for s in data["snapshots"]]
+        out["snapshots"] = [ReportSnapshot.from_dict(s) for s in data["snapshots"]]
     if "feeds" in data:
         out["feeds"] = data["feeds"]
     if "collections" in data:
@@ -260,4 +258,7 @@ def decode_records(text):
         out["report_designer"] = data["report_designer"]
     if "tax_form_info" in data:
         out["tax_form_info"] = data["tax_form_info"]
+    for key in _RAW_KEYS:
+        if key in data:
+            out[key] = data[key]
     return out

@@ -48,6 +48,8 @@ class ReceivablesBook:
         self._docs = {}
         self._fees = []
         self._pay_dates = {}  # (doc_id, payment_id) -> ISO date the payment was recorded
+        self._credit_dates = {}  # (doc_id, credit_id) -> ISO date the credit was recorded
+        self._refund_dates = {}  # (doc_id, refund_id) -> ISO date the refund was recorded
 
     def _doc(self, doc_id):
         if doc_id not in self._docs:
@@ -126,11 +128,17 @@ class ReceivablesBook:
             _date.fromisoformat(on)
             self._pay_dates[(doc_id, payment_id)] = on
 
-    def credit(self, doc_id, credit_id, amount):
+    def credit(self, doc_id, credit_id, amount, on=""):
         self._apply(doc_id, lambda inv: apply_credit(inv, credit_id, amount))
+        if on:
+            _date.fromisoformat(on)
+            self._credit_dates[(doc_id, credit_id)] = on
 
-    def refund(self, doc_id, payment_id, refund_id, amount):
+    def refund(self, doc_id, payment_id, refund_id, amount, on=""):
         self._apply(doc_id, lambda inv: refund_payment(inv, payment_id, refund_id, amount))
+        if on:
+            _date.fromisoformat(on)
+            self._refund_dates[(doc_id, refund_id)] = on
 
     def balance(self, doc_id):
         return self._doc(doc_id).invoice.balance
@@ -178,8 +186,14 @@ class ReceivablesBook:
                 "total": str(inv.total),
                 "payments": [[p.payment_id, str(p.amount), self._pay_dates.get((d_id, p.payment_id), "")]
                              for p in inv.payments],
-                "credits": [[c.credit_id, str(c.amount)] for c in inv.credits],
-                "refunds": [[r.refund_id, r.payment_id, str(r.amount)] for r in inv.refunds],
+                "credits": [[c.credit_id, str(c.amount), self._credit_dates.get((d_id, c.credit_id), "")]
+                            if self._credit_dates.get((d_id, c.credit_id)) else [c.credit_id, str(c.amount)]
+                            for c in inv.credits],
+                "refunds": [[r.refund_id, r.payment_id, str(r.amount),
+                             self._refund_dates.get((d_id, r.refund_id), "")]
+                            if self._refund_dates.get((d_id, r.refund_id))
+                            else [r.refund_id, r.payment_id, str(r.amount)]
+                            for r in inv.refunds],
                 **({"number": d.number} if d.number and d.number != d_id else {}),
                 **({"terms": d.terms} if d.terms else {}),
                 **({"due_on": d.due_on} if d.due_on else {}),
@@ -206,10 +220,12 @@ class ReceivablesBook:
     def from_dict(cls, data):
         book = cls()
         for item in data["documents"]:
+            credits = [(c[0], c[1]) for c in item["credits"]]
+            refunds = [(r[0], r[1], r[2]) for r in item["refunds"]]
             inv = Invoice(item["id"], item["party"], Decimal(item["total"]),
                           tuple(PaymentApplication(p[0], Decimal(p[1])) for p in item["payments"]),
-                          tuple(CreditApplication(c, Decimal(a)) for c, a in item["credits"]),
-                          tuple(RefundApplication(r, p, Decimal(a)) for r, p, a in item["refunds"]))
+                          tuple(CreditApplication(c, Decimal(a)) for c, a in credits),
+                          tuple(RefundApplication(r, p, Decimal(a)) for r, p, a in refunds))
             lines = tuple((str(line[0]), Decimal(line[1])) for line in item.get("lines", []))
             subtotal = tax_amount = purchase_amount = None
             p_percent = p_account = p_source = ""
@@ -265,6 +281,14 @@ class ReceivablesBook:
             for p in item["payments"]:
                 if len(p) > 2 and p[2]:
                     book._pay_dates[(item["id"], p[0])] = p[2]
+            for c in item["credits"]:
+                if len(c) > 2 and c[2]:
+                    _date.fromisoformat(c[2])
+                    book._credit_dates[(item["id"], c[0])] = c[2]
+            for r in item["refunds"]:
+                if len(r) > 3 and r[3]:
+                    _date.fromisoformat(r[3])
+                    book._refund_dates[(item["id"], r[0])] = r[3]
         book._fees = [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": Decimal(f["fee"]),
                        "on": f.get("on", ""),
                        **({"gross": Decimal(f["gross"]), "unapplied": Decimal(f["unapplied"])}

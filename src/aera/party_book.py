@@ -387,6 +387,11 @@ def list_documents(store, kind=None):
             "terms": doc.get("terms", ""), "due_on": doc.get("due_on", ""),
             "lines": [(line[0], str(line[1])) for line in doc.get("lines", [])],
             "credits": [(credit[0], str(credit[1])) for credit in doc.get("credits", [])],
+            "refunds": [(row[0], row[1], str(row[2])) for row in doc.get("refunds", [])],
+            "credit_dates": {credit[0]: credit[2] for credit in doc.get("credits", [])
+                             if len(credit) > 2 and credit[2]},
+            "refund_dates": {row[0]: row[3] for row in doc.get("refunds", [])
+                             if len(row) > 3 and row[3]},
             "subtotal": doc.get("subtotal") or doc["total"],
             "tax_rate_id": doc.get("tax_rate_id", ""), "tax_rate_name": doc.get("tax_rate_name", ""),
             "tax_rate_percent": doc.get("tax_rate_percent", ""), "tax_amount": doc.get("tax_amount", "0.00"),
@@ -416,6 +421,8 @@ def record_credit(store, doc_id, amount, posted_on=None):
         if date_problems:
             raise RecordError("; ".join(date_problems))
 
+    posted_on_text = str(posted_on).strip() if posted_on is not None and str(posted_on).strip() else ""
+
     def mutate(book):
         entry = next((d for d in book.to_dict()["documents"] if d["id"] == doc_id), None)
         if entry is None:
@@ -423,10 +430,37 @@ def record_credit(store, doc_id, amount, posted_on=None):
         prefix = "CM-" if entry["kind"] == "AR" else "BC-"
         credit_id = f"{prefix}{uuid.uuid4().hex[:8]}"
         try:
-            book.credit(doc_id, credit_id, value)
-        except BookError as error:
+            book.credit(doc_id, credit_id, value, on=posted_on_text)
+        except (BookError, ValueError) as error:
             raise RecordError(str(error)) from None
-        return book, {"credit_id": credit_id, "amount": value, "doc_id": doc_id}
+        return book, {"credit_id": credit_id, "amount": value, "doc_id": doc_id,
+                      "posted_on": posted_on_text}
+
+    return update_group(store, "receivables", ReceivablesBook, mutate)
+
+
+def record_refund(store, doc_id, payment_id, amount, posted_on, refund_id=None):
+    """Record a refund of part or all of a saved payment on one invoice or bill. Refused when the
+    payment is unknown, the amount exceeds the unrefunded payment, or the date is invalid. Nothing
+    is saved on refusal. A refund of a customer payment reopens the invoice; a refund of a vendor
+    bill payment reopens the bill."""
+    problems = _amount_problems(amount) + _date_problems(posted_on)
+    if not str(payment_id or "").strip():
+        problems.append("payment is required")
+    if problems:
+        raise RecordError("; ".join(problems))
+    value = _amount(amount)
+    if value.as_tuple().exponent < -2:
+        raise RecordError("amount can have at most two decimal places")
+    chosen_id = str(refund_id or "").strip() or f"REF-{uuid.uuid4().hex[:8]}"
+
+    def mutate(book):
+        try:
+            book.refund(doc_id, str(payment_id).strip(), chosen_id, value, on=str(posted_on).strip())
+        except (BookError, ValueError) as error:
+            raise RecordError(str(error)) from None
+        return book, {"refund_id": chosen_id, "payment_id": str(payment_id).strip(),
+                      "amount": value, "doc_id": doc_id, "posted_on": str(posted_on).strip()}
 
     return update_group(store, "receivables", ReceivablesBook, mutate)
 
@@ -454,6 +488,15 @@ def party_history(store, party_id):
                              "native_transaction_id": link.native_transaction_id if link else ""})
     credits = [{"doc_id": doc["id"], "credit_id": credit[0], "amount": str(credit[1])}
                for doc in documents for credit in doc.get("credits", [])]
+    refunds = []
+    for doc in documents:
+        for row in doc.get("refunds", []):
+            refund_id, payment_id, amount = row[0], row[1], row[2]
+            on = row[3] if len(row) > 3 else ""
+            link = links.get(f"{doc['id']}/{refund_id}")
+            refunds.append({"doc_id": doc["id"], "refund_id": refund_id, "payment_id": payment_id,
+                            "amount": str(amount), "posted_on": on, "ledger": ledger_label(link),
+                            "native_transaction_id": link.native_transaction_id if link else ""})
     deposits = [f for f in data["fees"] if f["party"] == party_id]
     deposit_rows = []
     corrections = list(state.get("deposit_corrections") or [])
@@ -505,6 +548,7 @@ def party_history(store, party_id):
             for d in documents],
         "payments": sorted(payments, key=lambda p: (p["posted_on"], p["payment_id"])),
         "credits": credits,
+        "refunds": sorted(refunds, key=lambda r: (r["posted_on"], r["refund_id"])),
         "deposits": deposit_rows,
         "ledger": LEDGER_NOTE,
     }
