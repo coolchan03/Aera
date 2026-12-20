@@ -60,6 +60,12 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --upgrade pip
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -r requirements-ui.txt -r packaging/requirements-test.txt
 
+      - name: Show the GnuCash build identification
+        run: |
+          cat "$RUNNER_TEMP/gnucash-build/libgnucash/core-utils/gnc-vcs-info.h" || true
+          git -C /tmp/gnucash-src log -1 --pretty=format:%H; echo
+          git -C /tmp/gnucash-src describe || true
+
       - name: Run the native gate
         env:
           QT_QPA_PLATFORM: offscreen
@@ -73,7 +79,7 @@ jobs:
           import pathlib, sys
           lines = pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
           focus = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
-          picked = (focus or lines[-25:])[-25:]
+          picked = (focus[:8] + focus[-8:]) if len(focus) > 16 else (focus or lines[-25:])
           message = " | ".join(picked).replace("%", "%25").replace("\r", "").replace("\n", " ")
           print(f"::error title=Native gate failed::{message[:6000]}")
           PY
