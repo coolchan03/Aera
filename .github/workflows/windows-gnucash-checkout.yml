@@ -1,9 +1,11 @@
 # Step 1 of the Windows GnuCash engine build: check out the pinned GnuCash submodule on a Windows runner
-# and verify it is exactly the commit recorded in UPSTREAM_MANIFEST.json. Manual run only.
+# and verify it is exactly the commit recorded in UPSTREAM_MANIFEST.json. Runs on manual dispatch and on push to this branch.
 name: windows-gnucash-checkout
 
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/windows-gnucash-engine]
 
 permissions:
   contents: read
