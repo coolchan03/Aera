@@ -27,6 +27,19 @@ def require(condition, message):
     if not condition:
         raise NativeInvariantError(message)
 
+def revision_matches(revision, expected_version, expected_revision):
+    """True for the pinned version or a commit hash prefix of the pinned revision.
+
+    Upstream appends "+" to a git revision when the working tree looks changed (an
+    out-of-source build does this), so one trailing "+" is accepted after the hash."""
+    if revision == expected_version:
+        return True
+    if not isinstance(revision, str):
+        return False
+    base = revision[:-1] if revision.endswith("+") else revision
+    return (re.fullmatch(r"[0-9a-fA-F]{7,40}", base) is not None
+            and expected_revision.startswith(base.lower()))
+
 def runtime(request):
     # Keep the directory handles alive until process exit on Windows.
     handles = []
@@ -46,9 +59,7 @@ def runtime(request):
         raise RuntimeUnavailable(
             f"Unsupported GnuCash version {version!r}; this adapter requires pinned GnuCash "
             f"{request['expected_version']}.")
-    matching_hash = (isinstance(revision, str) and re.fullmatch(r"[0-9a-fA-F]{7,40}", revision)
-                     and request["expected_revision"].startswith(revision.lower()))
-    if revision != request["expected_version"] and not matching_hash:
+    if not revision_matches(revision, request["expected_version"], request["expected_revision"]):
         raise RuntimeUnavailable(
             f"GnuCash source revision {revision!r} (build {build_id!r}) does not match the pinned "
             f"adapter revision {request['expected_revision']!r}.")

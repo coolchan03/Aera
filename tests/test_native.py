@@ -424,5 +424,21 @@ class NativeTransactionUnitBoundaryTests(unittest.TestCase):
         self.assertEqual(checked["id"], _PROTOCOL_TX)
         self.assertEqual(checked["currency"], "USD")
 
+class RevisionGateTests(unittest.TestCase):
+    PIN = "0e302675fff4bf6dccf62ba876c7d306b7152d0e"
+
+    def test_pinned_version_and_hash_prefixes_are_accepted(self):
+        from aera._gnucash_worker import revision_matches
+        for revision in ("5.17", "0e30267", "0e30267+", self.PIN, self.PIN + "+", "0E30267"):
+            with self.subTest(revision=revision):
+                self.assertTrue(revision_matches(revision, "5.17", self.PIN))
+
+    def test_other_versions_hashes_and_suffixes_are_refused(self):
+        from aera._gnucash_worker import revision_matches
+        for revision in ("5.17+", "5.18", "0e3026", "0e3026g", "0e30267++", "deadbeef",
+                         "5.17-0-g0e30267", None, 517):
+            with self.subTest(revision=revision):
+                self.assertFalse(revision_matches(revision, "5.17", self.PIN))
+
 if __name__ == "__main__":
     unittest.main()
