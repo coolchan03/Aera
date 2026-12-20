@@ -1,4 +1,4 @@
-"""Bank statement files (OFX/QFX, QIF, CSV) brought into the saved bank lines.
+"""Bank statement files (OFX/QFX, QIF, CSV, Excel, text PDF and pasted clipboard text) brought into the saved bank lines.
 
 Parsing and validation are pure. Every row of a file is validated before anything is written: one bad row
 refuses the whole file, with the line number and reason, so a partial file is never imported silently.
@@ -9,6 +9,10 @@ Stable IDs (provider IDs) come from the file contents:
 - OFX/QFX: "ofx:" + the bank's FITID (the statement's own transaction ID).
 - QIF: "qif:" + the record's content hash + its occurrence number within the file.
 - CSV: "csv:" + the row's content hash + its occurrence number within the file.
+- Excel: "xlsx:" + the row's content hash + its occurrence number within the file.
+- Clipboard: "clipboard:" + the row's content hash + its occurrence number within the paste.
+- PDF: "pdf:" + the line's content hash + its occurrence number within the document. Only text-based
+  statements with lines of the form "YYYY-MM-DD description amount" are read; scanned PDFs are refused.
 Identical rows that legitimately repeat in one file keep distinct IDs through the occurrence number.
 """
 import csv
@@ -21,9 +25,11 @@ from aera.bank_review import BankReviewError, sync_into_company
 from aera.company_records import load_state, update_group
 from aera.feeds import Consent, Credential, FeedTransaction
 from aera.imports import (ColumnMapping, ImportFormatError, apply_mapping, check_statement_completeness,
-                          parse_csv, parse_ofx, parse_qif, recognize_format)
+                          parse_clipboard, parse_csv, parse_ofx, parse_pdf_statement, parse_qif,
+                          parse_xlsx, recognize_format)
 
-FORMATS = ("ofx", "qif", "csv")
+FORMATS = ("ofx", "qif", "csv", "xlsx", "clipboard", "pdf")
+MAPPED_FORMATS = ("csv", "xlsx", "clipboard")
 FILE_PROVIDER = "bank-file"
 REQUIRED_FIELDS = ("date", "amount")
 SAMPLE_ROWS = 5
@@ -74,18 +80,19 @@ def _date(text, line):
         raise BankFileError(f"line {line}: date {text!r} is not YYYY-MM-DD") from None
 
 
-def _csv_transactions(data, mapping):
+def _mapped_transactions(rows, mapping, where, prefix):
+    """Shared date/amount/payee validation for CSV, Excel and clipboard rows."""
     if mapping is None:
-        raise BankFileError("A CSV file needs a column mapping. " + REFUSED)
+        raise BankFileError(f"A {where} file needs a column mapping. " + REFUSED)
     missing = [name for name in REQUIRED_FIELDS if name not in mapping.fields]
     if missing:
         raise BankFileError(f"The mapping has no column for: {', '.join(missing)}. {REFUSED}")
     try:
-        rows = apply_mapping(parse_csv(data), mapping)
+        mapped = apply_mapping(rows, mapping)
     except ImportFormatError as error:
         raise BankFileError(f"{error}. {REFUSED}") from None
     errors, parsed = [], []
-    for row in rows:
+    for row in mapped:
         try:
             parsed.append((row.source_row, _date(row.fields["date"], row.source_row),
                            _amount(row.fields["amount"], f"line {row.source_row}"),
@@ -98,7 +105,57 @@ def _csv_transactions(data, mapping):
     out = []
     for _line, day, amount, payee, content in parsed:
         counts[content] = counts.get(content, 0) + 1
-        out.append((f"csv:{content}:{counts[content]}", day, amount, payee))
+        out.append((f"{prefix}:{content}:{counts[content]}", day, amount, payee))
+    return out
+
+
+def _csv_transactions(data, mapping):
+    try:
+        rows = parse_csv(data)
+    except ImportFormatError as error:
+        raise BankFileError(f"{error}. {REFUSED}") from None
+    return _mapped_transactions(rows, mapping, "CSV", "csv")
+
+
+def _xlsx_transactions(data, mapping):
+    try:
+        rows = parse_xlsx(data)
+    except ImportFormatError as error:
+        raise BankFileError(f"{error}. {REFUSED}") from None
+    return _mapped_transactions(rows, mapping, "Excel", "xlsx")
+
+
+def _clipboard_transactions(data, mapping):
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise BankFileError(f"The pasted text is not UTF-8: {error}. {REFUSED}") from None
+    try:
+        rows = parse_clipboard(text)
+    except ImportFormatError as error:
+        raise BankFileError(f"{error}. {REFUSED}") from None
+    return _mapped_transactions(rows, mapping, "pasted", "clipboard")
+
+
+def _pdf_transactions(data):
+    try:
+        rows = parse_pdf_statement(data)
+    except ImportFormatError as error:
+        raise BankFileError(f"{error}. {REFUSED}") from None
+    if not rows:
+        raise BankFileError("The PDF has no statement lines that match 'YYYY-MM-DD description amount'. "
+                            "Nothing was imported.")
+    counts = {}
+    out = []
+    for row in rows:
+        try:
+            day = _date(row.fields["Date"], row.source_row)
+            amount = _amount(row.fields["Amount"], f"line {row.source_row}")
+        except BankFileError as error:
+            raise BankFileError(f"{error}. {REFUSED}") from None
+        payee = row.fields.get("Description", "")
+        counts[row.content_hash] = counts.get(row.content_hash, 0) + 1
+        out.append((f"pdf:{row.content_hash}:{counts[row.content_hash]}", day, amount, payee))
     return out
 
 
@@ -139,6 +196,12 @@ def parse_file(data, fmt, mapping=None):
         raw = _qif_transactions(data)
     elif fmt == "csv":
         raw = _csv_transactions(data, mapping)
+    elif fmt == "xlsx":
+        raw = _xlsx_transactions(data, mapping)
+    elif fmt == "clipboard":
+        raw = _clipboard_transactions(data, mapping)
+    elif fmt == "pdf":
+        raw = _pdf_transactions(data)
     else:
         raise BankFileError(f"Format {fmt!r} is not supported. {REFUSED}")
     seen = set()
@@ -160,17 +223,42 @@ def csv_header(data):
         raise BankFileError("The CSV file is empty.") from None
 
 
+def table_header(data, fmt):
+    """Column headers for a mapped format: CSV, Excel or pasted text."""
+    if fmt == "csv":
+        return csv_header(data)
+    try:
+        if fmt == "xlsx":
+            rows = parse_xlsx(data)
+        elif fmt == "clipboard":
+            rows = parse_clipboard(data.decode("utf-8-sig"))
+        else:
+            raise BankFileError(f"Format {fmt!r} has no column header. {REFUSED}")
+    except (ImportFormatError, UnicodeDecodeError) as error:
+        raise BankFileError(f"{error}. {REFUSED}") from None
+    if not rows:
+        raise BankFileError("The file has no data rows. Nothing was imported.")
+    return tuple(rows[0].fields)
+
+
 def inspect_file(data, filename, fmt):
     """Detected format, its confidence, and the first rows, for the preview before import."""
     detected = recognize_format(data, filename)
-    if fmt == "csv":
-        header = csv_header(data)
+    if fmt in MAPPED_FORMATS:
         try:
-            rows = parse_csv(data)
-        except ImportFormatError as error:
+            if fmt == "csv":
+                header = csv_header(data)
+                rows = parse_csv(data)
+            elif fmt == "xlsx":
+                rows = parse_xlsx(data)
+                header = tuple(rows[0].fields) if rows else ()
+            else:
+                rows = parse_clipboard(data.decode("utf-8-sig"))
+                header = tuple(rows[0].fields) if rows else ()
+        except (ImportFormatError, UnicodeDecodeError) as error:
             raise BankFileError(f"{error}. {REFUSED}") from None
         sample = tuple(tuple(r.fields[h] for h in header) for r in rows[:SAMPLE_ROWS])
-        return Preview("csv", detected.confidence, header, sample, len(rows))
+        return Preview(fmt, detected.confidence, header, sample, len(rows))
     transactions = parse_file(data, fmt)
     header = ("Date", "Amount", "Description")
     sample = tuple((t.date, format(t.amount, "f"), t.description) for t in transactions[:SAMPLE_ROWS])

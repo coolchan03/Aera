@@ -12,7 +12,7 @@ Needed before v1.0 final:
 1. **owner** Run Aera.exe on a Windows desktop and report what works.
 2. **build + Windows** Bundle or install GnuCash 5.17 for Windows, and set the engine up so the exe can create and open real companies. Today the exe has no engine, so File > New company is refused. This is the largest v1 item.
 3. **Windows** Run the native gate on Windows (`scripts/run-native-gate.sh` equivalent).
-4. **owner** Decide M01 acceptance (Linux evidence exists; Windows row open).
+4. **done (2026-12-20, owner)** Owner accepted M01 on the existing Linux evidence (GnuCash 5.17 native gate). The Windows row of M01 stays open until the Windows native gate runs.
 5. **owner** Publish the GitHub release. This session cannot create releases; notes are in [release/v1-pre1-notes.md](release/v1-pre1-notes.md), tag `v1.0.0-pre1`.
 6. **done (2026-12-18)** Confirm the 2026 Social Security wage base: the SSA page (https://www.ssa.gov/oact/COLA/cbb.html) lists 2026 = $184,500, agrees with IRS Pub 15; recorded in `tax_rules.py`.
 7. **done (2026-12-18)** Reconcile the 2026 Pub 15-T percentage tables and FUTA net rate: both are in `src/aera/tax_rules.py` (Pub 15-T 2026 tables, FUTA net 0.6% on $7,000 from Form 940) and covered by `tests/test_tax_rules.py`. The old M17 note was stale.

@@ -1,4 +1,5 @@
-"""Bank statement file import (OFX, QIF, CSV) into saved bank lines. Synthetic fixtures only."""
+"""Bank statement file import (OFX, QIF, CSV, Excel, clipboard text, PDF) into saved bank lines. Synthetic fixtures only."""
+import io
 import tempfile
 import unittest
 from decimal import Decimal as D
@@ -22,6 +23,29 @@ MAPPING = ColumnMapping("bank-file", {"date": "Date", "payee": "Payee", "amount"
 
 def fixture(name):
     return (FIXTURES / name).read_bytes()
+
+
+def xlsx_bytes(rows):
+    from openpyxl import Workbook
+    workbook = Workbook()
+    sheet = workbook.active
+    for row in rows:
+        sheet.append(row)
+    stream = io.BytesIO()
+    workbook.save(stream)
+    return stream.getvalue()
+
+
+def pdf_bytes(lines):
+    from reportlab.pdfgen import canvas
+    stream = io.BytesIO()
+    page = canvas.Canvas(stream)
+    y = 750
+    for line in lines:
+        page.drawString(72, y, line)
+        y -= 18
+    page.save()
+    return stream.getvalue()
 
 
 class BankFileImportTests(unittest.TestCase):
@@ -122,8 +146,91 @@ class BankFileImportTests(unittest.TestCase):
         self.assertIsNone(bank_file_import.saved_mapping(self.store, "f" * 32))
 
     def test_unsupported_detected_format_is_refused(self):
+        iif = b"!TRNS\tDATE\tACCNT\n!ENDTRNS\nTRNS\t1/1/2026\tBank\nENDTRNS\n"
+        with self.assertRaises(BankFileError) as raised:
+            bank_file_import.resolve_format(iif, "transactions.iif")
+        self.assertIn("cannot be imported", str(raised.exception))
+
+    def test_pdf_content_is_recognized_as_pdf(self):
+        self.assertEqual(bank_file_import.resolve_format(b"%PDF-1.4 synthetic", "statement.pdf"), "pdf")
+
+    def test_xlsx_with_mapping_imports_two_lines_and_reimport_adds_nothing(self):
+        from datetime import date
+        data = xlsx_bytes([["Date", "Payee", "Amount"],
+                           [date(2026, 1, 5), "Synthetic Cafe", -12.5],
+                           [date(2026, 1, 6), "Synthetic Client", 250]])
+        self.assertEqual(bank_file_import.resolve_format(data, "statement.xlsx"), "xlsx")
+        counts = self._import(data, "xlsx", MAPPING)
+        self.assertEqual(counts["added"], 2)
+        book = read_book(self.store)
+        self.assertEqual([line.description for line in book.lines], ["Synthetic Cafe", "Synthetic Client"])
+        self.assertEqual([line.amount for line in book.lines], [D("-12.5"), D("250")])
+        self.assertTrue(all(line.provider_id.startswith("xlsx:") for line in book.lines))
+        counts = self._import(data, "xlsx", MAPPING)
+        self.assertEqual((counts["added"], counts["duplicates"]), (0, 2))
+
+    def test_xlsx_bad_row_refuses_the_whole_file(self):
+        data = xlsx_bytes([["Date", "Payee", "Amount"],
+                           ["2026-01-05", "Synthetic Cafe", "-12.50"],
+                           ["2026-13-40", "Synthetic Bad", "-1.00"]])
+        with self.assertRaises(BankFileError) as raised:
+            self._import(data, "xlsx", MAPPING)
+        self.assertIn("line 3", str(raised.exception))
+        self.assertIsNone(read_book(self.store))
+
+    def test_xlsx_without_mapping_is_refused(self):
+        data = xlsx_bytes([["Date", "Payee", "Amount"],
+                           ["2026-01-05", "Synthetic Cafe", "-12.50"]])
         with self.assertRaises(BankFileError):
-            bank_file_import.resolve_format(b"%PDF-1.4 synthetic", "statement.pdf")
+            self._import(data, "xlsx", None)
+        self.assertIsNone(read_book(self.store))
+
+    def test_clipboard_tab_text_imports_and_reimport_adds_nothing(self):
+        data = ("Date\tPayee\tAmount\n2026-01-05\tSynthetic Cafe\t-12.50\n"
+                "2026-01-06\tSynthetic Client\t250.00\n").encode("utf-8")
+        counts = self._import(data, "clipboard", MAPPING)
+        self.assertEqual(counts["added"], 2)
+        book = read_book(self.store)
+        self.assertEqual([line.description for line in book.lines], ["Synthetic Cafe", "Synthetic Client"])
+        self.assertTrue(all(line.provider_id.startswith("clipboard:") for line in book.lines))
+        counts = self._import(data, "clipboard", MAPPING)
+        self.assertEqual((counts["added"], counts["duplicates"]), (0, 2))
+
+    def test_clipboard_comma_text_and_empty_paste_handling(self):
+        data = b"Date,Payee,Amount\n2026-01-05,Synthetic Cafe,-12.50\n"
+        counts = self._import(data, "clipboard", MAPPING)
+        self.assertEqual(counts["added"], 1)
+        with self.assertRaises(BankFileError):
+            self._import(b"   \n", "clipboard", MAPPING)
+
+    def test_pdf_text_statement_imports_and_reimport_adds_nothing(self):
+        data = pdf_bytes(["Synthetic Bank Statement",
+                          "2026-01-05 Synthetic Cafe -12.50",
+                          "2026-01-06 Synthetic Client 250.00"])
+        counts = self._import(data, "pdf")
+        self.assertEqual(counts["added"], 2)
+        book = read_book(self.store)
+        self.assertEqual([line.amount for line in book.lines], [D("-12.50"), D("250.00")])
+        self.assertEqual([line.description for line in book.lines], ["Synthetic Cafe", "Synthetic Client"])
+        self.assertTrue(all(line.provider_id.startswith("pdf:") for line in book.lines))
+        counts = self._import(data, "pdf")
+        self.assertEqual((counts["added"], counts["duplicates"]), (0, 2))
+
+    def test_pdf_without_text_is_refused(self):
+        data = pdf_bytes([])
+        with self.assertRaises(BankFileError) as raised:
+            self._import(data, "pdf")
+        self.assertIn("no text layer", str(raised.exception))
+        self.assertIsNone(read_book(self.store))
+
+    def test_inspect_file_shows_xlsx_preview(self):
+        data = xlsx_bytes([["Date", "Payee", "Amount"],
+                           ["2026-01-05", "Synthetic Cafe", "-12.50"]])
+        preview = bank_file_import.inspect_file(data, "statement.xlsx", "xlsx")
+        self.assertEqual(preview.format, "xlsx")
+        self.assertEqual(preview.header, ("Date", "Payee", "Amount"))
+        self.assertEqual(preview.row_count, 1)
+        self.assertEqual(preview.sample[0], ("2026-01-05", "Synthetic Cafe", "-12.50"))
 
     def test_unknown_content_asks_for_format(self):
         self.assertIsNone(bank_file_import.resolve_format(b"plain words only", "notes.txt"))

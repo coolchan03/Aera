@@ -45,6 +45,7 @@ class BankingFileImportUiTests(unittest.TestCase):
 
     def test_import_button_is_on_the_banking_page(self):
         self.assertIn("Import bank file...", self.page.buttons)
+        self.assertIn("Paste from clipboard...", self.page.buttons)
 
     def test_ofx_file_from_dialog_imports_after_preview_and_lists_lines(self):
         path = str(FIXTURES / "sample.ofx")
@@ -120,7 +121,45 @@ class BankingFileImportUiTests(unittest.TestCase):
     def test_pdf_is_refused_as_unsupported(self):
         with mock.patch.object(BankingPage, "_choose_bank_account", return_value=BANK):
             self.page.import_bytes(b"%PDF-1.4 synthetic", "statement.pdf")
-        self.assertIn("cannot be imported", self.page.notice.text())
+        self.assertIn("Nothing was imported", self.page.notice.text())
+        self.assertEqual(self._lines(), [])
+
+    def test_xlsx_file_imports_after_mapping_and_preview(self):
+        import io
+        from datetime import date
+        from openpyxl import Workbook
+        workbook = Workbook()
+        sheet = workbook.active
+        for row in (["Date", "Payee", "Amount"],
+                    [date(2026, 1, 5), "Synthetic Cafe", -12.5],
+                    [date(2026, 1, 6), "Synthetic Client", 250]):
+            sheet.append(row)
+        stream = io.BytesIO()
+        workbook.save(stream)
+        with mock.patch.object(ColumnMappingDialog, "exec", return_value=QDialog.Accepted) as mapping_dialog, \
+                mock.patch.object(BankingPage, "_choose_bank_account", return_value=BANK), \
+                self._confirm_preview():
+            self.page.import_bytes(stream.getvalue(), "statement.xlsx")
+        mapping_dialog.assert_called_once()
+        self.assertEqual(len(self._lines()), 2)
+        self.assertIn("File import complete", self.page.notice.text())
+        self.assertEqual(bank_file_import.saved_mapping(self.store, BANK).fields,
+                         {"date": "Date", "payee": "Payee", "amount": "Amount"})
+
+    def test_clipboard_text_imports_after_mapping_and_preview(self):
+        APP.clipboard().setText("Date\tPayee\tAmount\n2026-01-05\tSynthetic Cafe\t-12.50\n"
+                                "2026-01-06\tSynthetic Client\t250.00\n")
+        with mock.patch.object(ColumnMappingDialog, "exec", return_value=QDialog.Accepted), \
+                mock.patch.object(BankingPage, "_choose_bank_account", return_value=BANK), \
+                self._confirm_preview():
+            self.page._on_paste_clipboard()
+        self.assertEqual(len(self._lines()), 2)
+        self.assertIn("File import complete", self.page.notice.text())
+
+    def test_empty_clipboard_is_refused(self):
+        APP.clipboard().clear()
+        self.page._on_paste_clipboard()
+        self.assertIn("clipboard is empty", self.page.notice.text())
         self.assertEqual(self._lines(), [])
 
 

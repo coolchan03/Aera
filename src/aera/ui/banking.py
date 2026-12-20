@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import bank_file_import, bank_review, bank_rules, secret_store
 from aera.bank_review import BankReviewError
@@ -21,15 +21,15 @@ from aera.ui import entry_service
 
 ACTOR = "aera-desktop-banking"
 COLUMNS = ("Date", "Description", "Amount", "Status", "Offset or entry")
-FILE_FILTER = "Bank files (*.ofx *.qfx *.qif *.csv)"
+FILE_FILTER = "Bank files (*.ofx *.qfx *.qif *.csv *.xlsx *.xlsm *.pdf)"
 
 
 class ColumnMappingDialog(QDialog):
-    """Choose which CSV columns hold the date, amount and payee. Shown only when no mapping is saved."""
+    """Choose which columns hold the date, amount and payee. Shown only when no matching mapping is saved."""
 
     def __init__(self, header, guess, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Map CSV columns")
+        self.setWindowTitle("Map statement columns")
         layout = QFormLayout(self)
         self.combos = {}
         for field, label in (("date", "Date column (YYYY-MM-DD)"), ("amount", "Amount column"),
@@ -353,6 +353,7 @@ class BankingPage(QWidget):
         row = QHBoxLayout()
         for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Forget saved SimpleFIN token", self._on_forget_token),
                                ("Import bank file...", self._on_import_file),
+                               ("Paste from clipboard...", self._on_paste_clipboard),
                                ("Categorise...", self._on_categorise),
                                ("Rules...", self._on_rules), ("Apply rules", self._on_apply_rules),
                                ("Match to entry...", self._on_match), ("Post line", self._on_post),
@@ -512,7 +513,26 @@ class BankingPage(QWidget):
             raise BankReviewError("No bank account chosen. Nothing was synced.")
         return choices[labels.index(picked)][0]
 
-    # --- file import (OFX/QFX, QIF, CSV) -------------------------------------
+    # --- file import (OFX/QFX, QIF, CSV, Excel, PDF, clipboard) -------------
+    def _on_paste_clipboard(self):
+        """Import tab-separated or comma-separated table text from the clipboard, or OFX/QIF text."""
+        try:
+            if self.workspace is None:
+                raise BankFileError("No company is open. Nothing was imported.")
+            text = QApplication.clipboard().text()
+            if not text or not text.strip():
+                raise BankFileError("The clipboard is empty. Copy the statement rows first. Nothing was imported.")
+            stripped = text.lstrip()
+            data = text.encode("utf-8")
+            if stripped.startswith("OFXHEADER:") or "<OFX>" in text:
+                self.import_bytes(data, "clipboard.ofx", fmt="ofx")
+            elif stripped.startswith("!Type:"):
+                self.import_bytes(data, "clipboard.qif", fmt="qif")
+            else:
+                self.import_bytes(data, "clipboard.txt", fmt="clipboard")
+        except (BankFileError, BankReviewError) as error:
+            self._show(str(error))
+
     def _on_import_file(self):
         try:
             if self.workspace is None:
@@ -541,10 +561,12 @@ class BankingPage(QWidget):
                 fmt = picked
             account = bank_account_id or self._choose_bank_account()
             mapping = None
-            if fmt == "csv":
-                mapping = bank_file_import.saved_mapping(self._store(), account)
-                if mapping is None:
-                    header = bank_file_import.csv_header(data)
+            if fmt in bank_file_import.MAPPED_FORMATS:
+                header = bank_file_import.table_header(data, fmt)
+                saved = bank_file_import.saved_mapping(self._store(), account)
+                if saved is not None and all(col in header for col in saved.fields.values()):
+                    mapping = saved
+                else:
                     dialog = ColumnMappingDialog(header, bank_file_import.guess_mapping(header), self)
                     if dialog.exec() != QDialog.Accepted:
                         raise BankFileError("Import cancelled. Nothing was imported.")
@@ -568,7 +590,7 @@ class BankingPage(QWidget):
         try:
             counts = bank_file_import.import_bank_file(store, data=data, fmt=fmt, bank_account_id=bank_account_id,
                                                        granted_by=ACTOR, mapping=mapping)
-            if fmt == "csv":
+            if fmt in bank_file_import.MAPPED_FORMATS:
                 bank_file_import.save_mapping(store, bank_account_id, mapping)
         except (BankFileError, BankReviewError) as error:
             self._show(str(error))
