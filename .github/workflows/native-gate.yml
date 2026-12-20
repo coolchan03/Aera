@@ -61,4 +61,18 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          scripts/run-native-gate.sh "$RUNNER_TEMP/gnucash-build" "$RUNNER_TEMP/venv/bin/python"
+          set +e
+          scripts/run-native-gate.sh "$RUNNER_TEMP/gnucash-build" "$RUNNER_TEMP/venv/bin/python" > "$RUNNER_TEMP/native-gate.log" 2>&1
+          status=$?
+          tail -n 60 "$RUNNER_TEMP/native-gate.log"
+          if [ "$status" -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/native-gate.log" <<'PY'
+          import pathlib, sys
+          lines = pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          focus = [line for line in lines if line.startswith(("FAILED ", "ERROR "))]
+          picked = (focus or lines[-25:])[-25:]
+          message = " | ".join(picked).replace("%", "%25").replace("\r", "").replace("\n", " ")
+          print(f"::error title=Native gate failed::{message[:6000]}")
+          PY
+          fi
+          exit "$status"

@@ -13,4 +13,4 @@ export AERA_GNUCASH_BUILD_DIR="$BUILD"
 PYVER="$("$PY" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 export AERA_GNUCASH_MODULE_PATH="$BUILD/lib/python$PYVER/site-packages:$BUILD/lib/gnucash:$BUILD/common/test-core"
 cd "$ROOT"
-python3 -m pytest -q
+"$PY" -m pytest -q
