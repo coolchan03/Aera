@@ -1,6 +1,7 @@
-# UNVERIFIED until the first run: builds the Aera Mobile debug APK on a GitHub Ubuntu runner.
-# The Android project uses only the Android framework (Java, no AndroidX, no third-party libraries).
-# The APK is a debug build; it is not signed for Play Store distribution.
+# Builds the Aera Mobile debug APK and a separate GnuCash Pocket Android bundle on GitHub's
+# Ubuntu runner. Neither APK is a Play Store release. GnuCash has no Android ledger engine;
+# GnuCash Pocket is the independently developed Android companion built from pinned upstream
+# source (Apache-2.0) and is not part of Aera and not used by Aera Mobile.
 name: android-build
 
 on:
@@ -37,3 +38,78 @@ jobs:
           name: aera-android
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  gnucash-pocket:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GNUCASH_ANDROID_REPO: https://github.com/GnuCash-Pocket/gnucash-android.git
+      GNUCASH_ANDROID_COMMIT: 3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501
+      GNUCASH_ANDROID_VERSION: "3.3.1"
+    steps:
+      - name: Fetch pinned GnuCash Pocket source
+        run: |
+          git init /tmp/gnucash-pocket
+          git -C /tmp/gnucash-pocket remote add origin "$GNUCASH_ANDROID_REPO"
+          git -C /tmp/gnucash-pocket fetch --depth 1 origin "$GNUCASH_ANDROID_COMMIT"
+          git -C /tmp/gnucash-pocket checkout --detach FETCH_HEAD
+          test "$(git -C /tmp/gnucash-pocket rev-parse HEAD)" = "$GNUCASH_ANDROID_COMMIT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the GnuCash Pocket development debug APK
+        run: |
+          cd /tmp/gnucash-pocket
+          ./gradlew assembleDevelopmentDebug --no-daemon --stacktrace
+
+      - name: Package the GnuCash Pocket Android bundle
+        run: |
+          BUNDLE="$RUNNER_TEMP/gnucash-pocket-android"
+          mkdir -p "$BUNDLE"
+          APK="$(find /tmp/gnucash-pocket/app/build/outputs/apk/development/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -f "$APK"
+          cp "$APK" "$BUNDLE/gnucash-pocket-${GNUCASH_ANDROID_VERSION}-development-debug.apk"
+          cp /tmp/gnucash-pocket/LICENSE "$BUNDLE/LICENSE"
+          cat > "$BUNDLE/README.txt" <<EOF
+          GnuCash Pocket ${GNUCASH_ANDROID_VERSION} (development debug APK) for Android
+          =================================================================
+
+          Source: ${GNUCASH_ANDROID_REPO%.git}
+          Pinned commit: ${GNUCASH_ANDROID_COMMIT}
+          License: Apache License 2.0 (see LICENSE in this folder). GnuCash Pocket is an
+          independent project, not part of Aera and not developed by the GnuCash desktop team.
+
+          GnuCash has no Android ledger engine. GnuCash Pocket is a separate mobile companion
+          that keeps its own records on the phone and exports them (CSV, QIF, OFX, XML) for
+          import into desktop GnuCash. Aera Mobile is a different app and does not use this APK.
+
+          Build: ./gradlew assembleDevelopmentDebug (Gradle wrapper 9.7.1, Java 21,
+          Android compileSdk 37). This is a debug build signed with the upstream debug key.
+          It is not a Play Store release and is for testing and evaluation only. Back up any
+          data you enter.
+
+          Permissions include network access for optional Dropbox/Nextcloud backup. Check the
+          source and this APK before installing. Use a scratch file until you trust it.
+
+          Install: copy the APK to the phone, allow install from this source when asked, then
+          open GnuCash. The package id is org.gnucash.pocket.devel and it installs beside
+          other apps.
+
+          Checksums: see SHA256SUMS in this folder.
+          EOF
+          (cd "$BUNDLE" && sha256sum *.apk LICENSE README.txt > SHA256SUMS)
+          ls -lh "$BUNDLE"
+          cat "$BUNDLE/SHA256SUMS"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gnucash-pocket-android
+          path: ${{ runner.temp }}/gnucash-pocket-android
+          if-no-files-found: error
+          retention-days: 90

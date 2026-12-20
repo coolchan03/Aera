@@ -110,6 +110,127 @@ class NativeAccountChangeTests(unittest.TestCase):
                                         account_id=self.root, changes={"name": "Renamed"},
                                         expected_generation=1, actor="synthetic-test", approved=True)
 
+    def test_move_account_updates_parent_in_native_book_and_chart(self):
+        chart = chart_records.read_chart(CompanyStore(self.path))
+        liabilities = next(a["account_id"] for a in chart["accounts"] if a["name"] == "Liabilities")
+        account = self._create(str(uuid5(NAMESPACE_URL, "native-move-base")), name="Loan synthetic",
+                               account_type="LIABILITY", parent_id=liabilities, code="2090").native_transaction_id
+        receipt = self.service.update_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-move-1")), account_id=account,
+            changes={"parent_id": self.bank_parent}, expected_generation=1, actor="synthetic-test",
+            approved=True)
+        self.assertEqual(receipt.native_transaction_id, account)
+        self.assertEqual(receipt.generation, 2)
+        native, _ = self._native_account(account)
+        self.assertEqual(native["parent_id"], self.bank_parent)
+        moved = next(a for a in chart_records.read_chart(CompanyStore(self.path))["accounts"]
+                     if a["account_id"] == account)
+        self.assertEqual(moved["parent_id"], self.bank_parent)
+
+    def test_move_under_self_child_or_unknown_parent_is_refused_without_change(self):
+        parent = self._create(str(uuid5(NAMESPACE_URL, "native-move-parent")), name="Group synthetic",
+                              code="1040").native_transaction_id
+        child = self.service.create_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-move-child")), name="Child synthetic",
+            account_type="BANK", parent_id=parent, code="1041", expected_generation=1,
+            actor="synthetic-test", approved=True).native_transaction_id
+        before = self.path.read_bytes()
+        for index, target in enumerate((parent, child, "f" * 32)):
+            with self.subTest(target=target):
+                with self.assertRaises(ValueError):
+                    self.service.update_account(
+                        self.path, command_id=str(uuid5(NAMESPACE_URL, f"native-move-bad-{index}")),
+                        account_id=parent, changes={"parent_id": target}, expected_generation=2,
+                        actor="synthetic-test", approved=True)
+        self.assertEqual(self.path.read_bytes(), before)
+        native, _ = self._native_account(parent)
+        self.assertEqual(native["parent_id"], self.bank_parent)
+        self.assertEqual(CompanyStore(self.path).read().generation, 2)
+
+    def test_placeholder_toggle_reads_back_and_is_refused_with_postings(self):
+        chart = chart_records.read_chart(CompanyStore(self.path))
+        expenses = next(a["account_id"] for a in chart["accounts"] if a["name"] == "Expenses")
+        bank = next(a["account_id"] for a in chart["accounts"] if a["name"] == "Operating bank")
+        account = self.service.create_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-placeholder-base")),
+            name="Rent synthetic", account_type="EXPENSE", parent_id=expenses, code="5998",
+            expected_generation=0, actor="synthetic-test", approved=True).native_transaction_id
+        self.service.update_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-placeholder-on")), account_id=account,
+            changes={"placeholder": True}, expected_generation=1, actor="synthetic-test", approved=True)
+        native, _ = self._native_account(account)
+        self.assertTrue(native["placeholder"])
+        saved = next(a for a in chart_records.read_chart(CompanyStore(self.path))["accounts"]
+                     if a["account_id"] == account)
+        self.assertTrue(saved["placeholder"])
+        self.service.update_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-placeholder-off")), account_id=account,
+            changes={"placeholder": False}, expected_generation=2, actor="synthetic-test", approved=True)
+        native, _ = self._native_account(account)
+        self.assertFalse(native["placeholder"])
+        posting = PostingCommand(str(uuid5(NAMESPACE_URL, "native-placeholder-post")), self.company_id,
+                                 "2026-03-01", "USD", "Synthetic rent",
+                                 (SplitInput(account, "10.00"), SplitInput(bank, "-10.00")))
+        self.service.post(self.path, posting, expected_generation=3, actor="synthetic-test", approved=True)
+        before = self.path.read_bytes()
+        with self.assertRaises(ValueError) as raised:
+            self.service.update_account(
+                self.path, command_id=str(uuid5(NAMESPACE_URL, "native-placeholder-refuse")),
+                account_id=account, changes={"placeholder": True}, expected_generation=4,
+                actor="synthetic-test", approved=True)
+        self.assertIn("postings", str(raised.exception))
+        self.assertEqual(self.path.read_bytes(), before)
+        native, _ = self._native_account(account)
+        self.assertFalse(native["placeholder"])
+
+    def test_delete_empty_account_and_refuse_parent_root_or_account_with_postings(self):
+        parent = self._create(str(uuid5(NAMESPACE_URL, "native-delete-parent")), name="Old group synthetic",
+                              code="1060").native_transaction_id
+        child = self.service.create_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-delete-child")), name="Old child synthetic",
+            account_type="BANK", parent_id=parent, code="1061", expected_generation=1,
+            actor="synthetic-test", approved=True).native_transaction_id
+        before = self.path.read_bytes()
+        with self.assertRaises(ValueError) as raised:
+            self.service.delete_account(
+                self.path, command_id=str(uuid5(NAMESPACE_URL, "native-delete-has-child")),
+                account_id=parent, expected_generation=2, actor="synthetic-test", approved=True)
+        self.assertIn("child", str(raised.exception))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.service.delete_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-delete-child-go")), account_id=child,
+            expected_generation=2, actor="synthetic-test", approved=True)
+        self.service.delete_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-delete-parent-go")), account_id=parent,
+            expected_generation=3, actor="synthetic-test", approved=True)
+        chart = chart_records.read_chart(CompanyStore(self.path))
+        self.assertNotIn(parent, {a["account_id"] for a in chart["accounts"]})
+        self.assertNotIn(child, {a["account_id"] for a in chart["accounts"]})
+        before = self.path.read_bytes()
+        with self.assertRaises(ValueError):
+            self.service.delete_account(
+                self.path, command_id=str(uuid5(NAMESPACE_URL, "native-delete-root")),
+                account_id=self.root, expected_generation=4, actor="synthetic-test", approved=True)
+        self.assertEqual(self.path.read_bytes(), before)
+        used = self.service.create_account(
+            self.path, command_id=str(uuid5(NAMESPACE_URL, "native-delete-used-base")),
+            name="Used bank synthetic", account_type="BANK", parent_id=self.bank_parent, code="1070",
+            expected_generation=4, actor="synthetic-test", approved=True).native_transaction_id
+        income = next(a["account_id"] for a in chart["accounts"] if a["name"] == "Sales")
+        posting = PostingCommand(str(uuid5(NAMESPACE_URL, "native-delete-used-post")), self.company_id,
+                                 "2026-03-02", "USD", "Synthetic receipt",
+                                 (SplitInput(used, "5.00"), SplitInput(income, "-5.00")))
+        self.service.post(self.path, posting, expected_generation=5, actor="synthetic-test", approved=True)
+        before = self.path.read_bytes()
+        with self.assertRaises(ValueError) as raised:
+            self.service.delete_account(
+                self.path, command_id=str(uuid5(NAMESPACE_URL, "native-delete-used-go")),
+                account_id=used, expected_generation=6, actor="synthetic-test", approved=True)
+        self.assertIn("postings", str(raised.exception))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertIn(used, {a["account_id"] for a in
+                             chart_records.read_chart(CompanyStore(self.path))["accounts"]})
+
 
 if __name__ == "__main__":
     unittest.main()

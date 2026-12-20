@@ -17,6 +17,9 @@ Aera data.
 - Version 1.0.0, version code 2.
 - Push to the working branch or run the `android-build` workflow by hand. Download the
   `aera-android` artifact from the run; it contains `app-debug.apk`.
+- The same workflow also builds a separate GnuCash Pocket Android bundle from pinned upstream
+  source (artifact `gnucash-pocket-android`). GnuCash has no Android ledger engine; see
+  [android-gnucash.md](android-gnucash.md).
 - The APK has no internet permission and no server.
 
 ## Design

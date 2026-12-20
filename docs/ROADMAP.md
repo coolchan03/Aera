@@ -95,6 +95,7 @@ Needed before v1.0 final:
 71. **built (2026-12-20)** Report designer (`report_designer.py`, Report designer nav page): pick a base report (P&L, balance sheet, trial balance), tick account rows, add formula rows with the safe evaluator, save versioned designs in records group `report_designer`, run and export CSV/PDF with company footnotes. Nothing changes the ledger. Tests in the default suite; screen verified offscreen only.
 72. **built, preview only (2026-12-20)** Closing entries preview (`closing.py`, Closing entries nav page): balanced year-end proposal that closes INCOME and EXPENSE balances to one EQUITY account from saved postings up to a date, with income, expense and net income totals and CSV export. Nothing is posted or saved; locked dates are refused. Tests in the default suite.
 73. **passed in CI on Linux (2026-12-20)** Native gate CI workflow (`.github/workflows/native-gate.yml`): builds the pinned GnuCash 5.17 library and Python bindings from the upstream tag commit on Ubuntu 24.04 and runs the full test suite through `scripts/run-native-gate.sh` with `AERA_RUN_NATIVE=1`. GitHub Actions run 50579593995 passed on commit 6fc12498. Windows build and frozen-exe bundling are still open.
+74. **built, phone test open (2026-12-20)** GnuCash Pocket Android companion bundle (`docs/architecture/android-gnucash.md`, `.github/workflows/android-build.yml` job `gnucash-pocket`): the workflow builds the pinned upstream GnuCash Pocket 3.3.1 development debug APK from commit `3e8a9a97` (Apache-2.0, separate project) and uploads artifact `gnucash-pocket-android` with the APK, license, README and SHA-256 checksums. GnuCash has no Android ledger engine; this app is not Aera Mobile and is not integrated with the Aera sync pack or the Aera ledger. Built only on GitHub Actions; not installed or opened on a phone or emulator.
 
 ## v1.2 (chart and data)
 
@@ -113,7 +114,7 @@ Needed before v1.0 final:
 
 - **M20 Taxora round trip**: tax-basis exports and returned adjusting entries through the common posting path.
 - **M21 Optional AI and automation**: optional local AI for OCR, categorizing, PDF statement reading and proposals, always with human approval; Aera must stay complete with no AI.
-- **M22 Online, mobile and multi-user** (mobile reopened by owner 2026-12-19): Android companion app in `android/` syncs a JSON pack with desktop Aera through a desktop three-way merge (single writer, conflicts refused). Open: first APK build, phone test, web/API, multi-user. Encryption and distribution: owner has no preference (see item 1 in v1.1 list above).
+- **M22 Online, mobile and multi-user** (mobile reopened by owner 2026-12-19): Android companion app in `android/` syncs a JSON pack with desktop Aera through a desktop three-way merge (single writer, conflicts refused). The APK is built by GitHub Actions (item 62); a separate GnuCash Pocket bundle for Android is built by the same workflow (item 74). Open: phone test, web/API, multi-user. Encryption and distribution: owner has no preference (see item 1 in v1.1 list above).
 - **Benchmarking**: saved for later by owner.
 
 ## Always true

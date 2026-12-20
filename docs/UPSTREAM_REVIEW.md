@@ -18,7 +18,7 @@ Top-level declarations are starting points for review. Bundled components, depen
 
 | Repository | Top-level declaration | Present use and unresolved boundary |
 | --- | --- | --- |
-| GnuCash-Pocket/gnucash-android | Apache-2.0 | Isolated mobile companion reference; review exact reused files and platform dependencies before any adapter. |
+| GnuCash-Pocket/gnucash-android | Apache-2.0 | Isolated mobile companion. No code is copied into Aera. The `android-build` workflow builds its development debug APK from pinned upstream commit `3e8a9a976a0aa8d20c8d0edb1fe7c0dbaf950501` (3.3.1) as a separate `gnucash-pocket-android` artifact with the license text; see [architecture/android-gnucash.md](architecture/android-gnucash.md). Not integrated with Aera and not a GnuCash ledger engine. |
 | joshuabach/gnucash-web | GPL-3.0-or-later in README | Isolated web workflow reference; piecash/direct-database posting is not an approved Aera path. Submodules retain separate terms. |
 | sdementen/piecash | MIT | Isolated SQL-format reference. Its README points development to another maintained fork; retain this requested pin and do not bypass engine validation. |
 | frappe/erpnext | GPL-3.0 text | Isolated ERP workflow reference. No accounting engine copied; exact grants, distribution compatibility, and jurisdiction-specific rules remain pending. |
