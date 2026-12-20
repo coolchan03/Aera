@@ -118,6 +118,7 @@ jobs:
           export AERA_GNUCASH_PYTHON="$BUNDLE/bin/python3"
           export AERA_GNUCASH_MODULE_PATH="$(ls -d "$BUNDLE"/lib/python*/site-packages)"
           export AERA_GNUCASH_DLL_PATH="$BUNDLE/lib:$BUNDLE/lib/gnucash"
+          export AERA_GNUCASH_BUILD_DIR="$BUNDLE"
           export PYTHONPATH="$PWD/src"
           mkdir -p .runtime
           "$RUNNER_TEMP/venv/bin/python" -m pytest -q tests/test_native.py

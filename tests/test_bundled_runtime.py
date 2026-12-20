@@ -173,6 +173,12 @@ class FindRuntimeTests(unittest.TestCase):
         folder2 = make_runtime(self.base / "app2")
         self.assertIsNone(find_runtime(env={ENV_OVERRIDE: str(folder2)}).build_dir)
 
+    def test_build_dir_dot_resolves_to_the_runtime_folder(self):
+        folder = make_runtime(self.base / "app", build_dir=".")
+        bundle = find_runtime(env={ENV_OVERRIDE: str(folder)})
+        self.assertEqual(bundle.build_dir, folder.resolve())
+        self.assertEqual(environment_for(bundle)["AERA_GNUCASH_BUILD_DIR"], str(folder.resolve()))
+
     def test_environment_for_and_describe(self):
         folder = make_runtime(self.base / "app", build_dir="build")
         bundle = find_runtime(env={ENV_OVERRIDE: str(folder)})

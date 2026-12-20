@@ -32,13 +32,21 @@ from aera.engine import SUPPORTED_REVISION, SUPPORTED_VERSION
 EXCLUDED_PREFIXES = ("linux-vdso", "ld-linux", "ld-musl", "libc.so", "libm.so", "libpthread.so",
                      "libdl.so", "librt.so", "libutil.so", "libresolv.so", "libnsl.so", "libanl.so")
 PROBE = (
+    "import os\n"
     "from gnucash import _sw_core_utils as core\n"
     "import gnucash\n"
     "print(gnucash.__file__)\n"
     "print(core.gnc_version())\n"
     "print(core.gnc_vcs_rev())\n"
     "print(core.gnc_build_id())\n"
+    "book = os.path.join(os.environ['TMPDIR'], 'probe.gnucash')\n"
+    "session = gnucash.Session('xml://' + book, gnucash.SessionOpenMode.SESSION_NEW_STORE)\n"
+    "session.end()\n"
+    "session.destroy()\n"
+    "print('session_ok')\n"
 )
+# The manifest points build_dir at the runtime folder. GnuCash then resolves lib/gnucash
+# from GNC_BUILDDIR instead of the absolute install prefix compiled into the libraries.
 
 
 def is_elf(path):
@@ -117,6 +125,7 @@ def write_manifest(out, module_paths, dll_paths):
         "python": "bin/python3",
         "module_paths": module_paths,
         "dll_paths": dll_paths,
+        "build_dir": ".",
     }
     (out / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
                                      encoding="utf-8")
@@ -145,20 +154,24 @@ def probe_bundle(out, *, python_version):
         env["PYTHONPATH"] = os.pathsep.join(str(path) for path in bundle.module_paths)
         search = [str(path) for path in bundle.dll_paths]
         env["DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"] = os.pathsep.join(search)
+        if bundle.build_dir is not None:
+            env["GNC_UNINSTALLED"] = "1"
+            env["GNC_BUILDDIR"] = str(bundle.build_dir)
         result = subprocess.run([str(bundle.python), "-B", "-c", PROBE], cwd=home, env=env,
                                 capture_output=True, text=True, check=False)
         if result.returncode != 0:
-            raise RuntimeError("The packaged runtime did not import gnucash:\n" + result.stderr.strip())
+            raise RuntimeError("The packaged runtime did not open a GnuCash session:\n" + result.stderr.strip())
         lines = result.stdout.splitlines()
-        if len(lines) < 4 or lines[1] != SUPPORTED_VERSION:
-            raise RuntimeError("The packaged runtime reported an unexpected version: " + result.stdout.strip())
+        if len(lines) < 5 or lines[1] != SUPPORTED_VERSION or lines[4] != "session_ok":
+            raise RuntimeError("The packaged runtime reported an unexpected result: " + result.stdout.strip())
         from aera._gnucash_worker import revision_matches
         if not revision_matches(lines[2], SUPPORTED_VERSION, SUPPORTED_REVISION):
             raise RuntimeError("The packaged runtime revision does not match the pinned engine: "
                                + lines[2] + " (" + lines[3] + ")")
         if not Path(lines[0]).resolve().is_relative_to(out.resolve()):
             raise RuntimeError("gnucash was imported from outside the bundle: " + lines[0])
-        return {"module": lines[0], "version": lines[1], "revision": lines[2], "build_id": lines[3]}
+        return {"module": lines[0], "version": lines[1], "revision": lines[2], "build_id": lines[3],
+                "session": "xml backend loaded"}
 
 
 def package(prefix, python, out, tar_path=None, bindings=None):
