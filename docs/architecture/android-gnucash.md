@@ -2,9 +2,12 @@
 
 Status: on 2026-12-20 the `android-build` workflow gained a `gnucash-pocket` job that builds the
 pinned GnuCash Pocket development debug APK on GitHub Actions and uploads a downloadable bundle as
-artifact `gnucash-pocket-android` (kept 90 days). The APK is built from upstream source only; no
-upstream code is copied into this repository. The artifact has not been installed or opened on a
-phone or emulator.
+artifact `gnucash-pocket-android` (kept 90 days). GitHub Actions run 50655019892 passed both jobs
+(`build` for Aera Mobile and `gnucash-pocket`). The artifact zip is 38,224,566 bytes and contains a
+41,144,161-byte APK, `LICENSE`, `README.txt` and `SHA256SUMS`; the three checksums matched when the
+artifact was downloaded on 2026-12-20. The APK is built from upstream source only; no upstream code
+is copied into this repository. The artifact has not been installed or opened on a phone or
+emulator.
 
 ## GnuCash has no Android ledger engine
 
