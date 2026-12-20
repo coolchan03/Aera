@@ -192,6 +192,69 @@ class StateTaxPageTests(unittest.TestCase):
         self.assertIn("TX,Austin,8.25,Synthetic city finance page", text)
         self.assertIn("State sales tax reference (researched reference; not applied to invoices)", text)
 
+    def test_payroll_reference_shows_researched_row(self):
+        page = self._open()
+        self.assertEqual(page.payroll_state.count(), 51)
+        ref = page.show_payroll_reference("CA")
+        self.assertEqual(ref["w4_form"], "DE 4")
+        self.assertEqual(ref["suta_new_rate"], D("3.4"))
+        label = page.payroll_label.text()
+        self.assertIn("California (CA)", label)
+        self.assertIn("SUTA taxable wage base: $7,000", label)
+        self.assertIn("New-employer rate: 3.4%", label)
+        self.assertIn("State employee withholding form: DE 4", label)
+        self.assertIn("State Disability Insurance (SDI)", label)
+        self.assertIn("employee 1.3%", label)
+        self.assertIn("Workers comp: Required for covered employers", label)
+        self.assertIn("Checked 2026-12-20", label)
+        ref = page.show_payroll_reference("WA")
+        self.assertIsNone(ref["suta_new_rate"])
+        self.assertIn("no single published rate", page.payroll_label.text())
+        self.assertIn("WA Cares Fund", page.payroll_label.text())
+        ref = page.show_payroll_reference("NY")
+        self.assertEqual(ref["w4_form"], "IT-2104")
+        self.assertIsNone(page.show_payroll_reference("ZZ"))
+        self.assertIn("Choose a state", page.payroll_label.text())
+
+    def test_payroll_cost_calculation_and_export(self):
+        page = self._open()
+        target = Path(self.folder.name) / "estimate.csv"
+        self.assertFalse(page.do_export_payroll_estimate(target))
+        self.assertIn("Calculate an employer cost first", page.notice.text())
+        estimate = page.do_calculate_payroll(employee_id="E-1", wages="60000", state="CA",
+                                             wc_rate="1.50")
+        self.assertIsNotNone(estimate)
+        self.assertEqual(page.payroll_table.rowCount(), 1)
+        row = [page.payroll_table.item(0, c).text() for c in range(7)]
+        self.assertEqual(row, ["E-1", "60000.00", "238.00", "780.00", "0.00", "900.00", "1138.00"])
+        self.assertIn("employer total 1138.00", page.payroll_totals.text())
+        self.assertIn("Nothing was saved or posted", page.notice.text())
+        self.assertTrue(page.do_export_payroll_estimate(target))
+        text = target.read_text(encoding="utf-8")
+        self.assertIn("E-1,60000.00,7000.00,3.4,researched new employer rate,238.00", text)
+        self.assertIn("TOTAL,60000.00,7000.00,,,238.00,780.00,0.00,900.00,1138.00", text)
+        # Widget fields drive the calculation path too.
+        page.payroll_state.setCurrentIndex(page.payroll_state.findData("TX"))
+        page.payroll_employee.setText("E-2")
+        page.payroll_wages.setText("30000")
+        page.payroll_wc_rate.setText("")
+        page.do_calculate_payroll()
+        self.assertEqual(page.payroll_table.item(0, 0).text(), "E-2")
+        self.assertEqual(page.payroll_table.item(0, 2).text(), "243.00")
+        self.assertIn("Workers' compensation is not included", page.payroll_totals.text())
+        # WA without a typed SUTA rate is refused with the reason.
+        page.payroll_state.setCurrentIndex(page.payroll_state.findData("WA"))
+        self.assertIsNone(page.do_calculate_payroll())
+        self.assertIn("Not calculated", page.notice.text())
+        self.assertEqual(page.payroll_table.rowCount(), 0)
+        # The full reference exports to CSV.
+        ref_target = Path(self.folder.name) / "reference.csv"
+        self.assertTrue(page.do_export_payroll_reference(ref_target))
+        ref_text = ref_target.read_text(encoding="utf-8")
+        self.assertIn("State,Name,SUTA wage base 2026", ref_text)
+        self.assertIn("TX,Texas,9000,2.7", ref_text)
+        self.assertEqual(len(ref_text.strip().splitlines()), 52)
+
 
 if __name__ == "__main__":
     unittest.main()
