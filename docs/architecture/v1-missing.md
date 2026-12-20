@@ -62,7 +62,7 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 - **built**: reports screens (P&L, balance sheet, general ledger, trial balance, cash flow) with CSV, HTML, XLSX and PDF export. Native figures are verified as above.
 - **built (2026-12-20)**: report designer (`report_designer.py`, Report designer page): saved versioned custom reports over a base report with chosen account rows and formula rows, run and CSV/PDF export. Tested offscreen; nothing changes the ledger.
 - **built, preview only (2026-12-20)**: closing entries preview (`closing.py`, Closing entries page): balanced year-end proposal closing INCOME and EXPENSE to one EQUITY account, CSV export, nothing posted or saved.
-- **built, result open (2026-12-20)**: native gate CI workflow (`.github/workflows/native-gate.yml`) builds the pinned GnuCash 5.17 library and Python bindings on Ubuntu and runs the native gate; see PROGRESS.md for the run result.
+- **passed on Linux (2026-12-20)**: native gate CI workflow (`.github/workflows/native-gate.yml`) builds the pinned GnuCash 5.17 library and Python bindings on Ubuntu and runs the native gate; run 50579593995 passed on commit 6fc12498. Windows remains open.
 - **built**: dashboard task and reconciliation cards, and the unmatched bank lines card, all read from saved records.
 - **built**: customers, vendors, invoices, bills and payments screens. Each document shows its ledger posting state.
 - **built**: company backup and restore (`aera backup`, `src/aera/backup.py`, `tests/test_backup.py`). The manifest SHA-256 is verified before restore. Rotation (`prune_backups`) keeps the newest N verified backups and removes only older verified backups; corrupt or unrelated folders are skipped and reported.
