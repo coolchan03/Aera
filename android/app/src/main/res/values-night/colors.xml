@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="aera_bg">#0B1220</color>
+    <color name="aera_surface">#121C2E</color>
+    <color name="aera_surface_alt">#18263D</color>
+    <color name="aera_text">#E8EEF7</color>
+    <color name="aera_muted">#AAB8CC</color>
+    <color name="aera_border">#34445E</color>
+    <color name="aera_primary">#8CB4FF</color>
+    <color name="aera_on_primary">#101828</color>
+    <color name="aera_accent">#5DD6C0</color>
+    <color name="aera_on_accent">#062721</color>
+    <color name="aera_selected_bg">#213D66</color>
+    <color name="aera_selected_text">#EDF4FF</color>
+    <color name="aera_success_bg">#102F23</color>
+    <color name="aera_success_text">#77D6A3</color>
+    <color name="aera_warning_bg">#33260E</color>
+    <color name="aera_warning_text">#F0C070</color>
+    <color name="aera_danger_bg">#391B1B</color>
+    <color name="aera_danger_text">#FFAAA0</color>
+</resources>

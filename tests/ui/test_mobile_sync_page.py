@@ -6,6 +6,8 @@ import json
 import tempfile
 import unittest
 from dataclasses import asdict
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,6 +16,9 @@ from PySide6.QtWidgets import QApplication
 from aera.company import CompanyService
 from aera.engine import NativeResult
 from aera.models import PostingCommand, SplitInput
+from aera.party_book import create_document, record_payment, save_party
+from aera.payroll_run_store import save_pay_run
+from aera.payroll_v1 import EmployeeInput, StateRules, W4Inputs, run_payroll
 from aera.postings import post_and_record
 from aera.storage import CompanyStore
 from aera.ui.demo import DemoEngine
@@ -127,6 +132,45 @@ class MobileSyncPageTests(unittest.TestCase):
         descriptions = [page.table.item(r, 2).text() for r in range(2)]
         self.assertEqual(descriptions, ["Edited on phone", "Phone new"])
         self.assertIn("posted 1, updated 1, deleted 0", page.summary.text())
+
+    def test_read_only_data_is_exported_and_tamper_is_refused(self):
+        page = self._page()
+        store = CompanyStore(self.path)
+        customer = save_party(store, {"kind": "customer", "name": "Synthetic Customer",
+                                      "address": "1 Main St", "email": "", "phone": "",
+                                      "default_terms": ""})["id"]
+        vendor = save_party(store, {"kind": "vendor", "name": "Synthetic Vendor",
+                                    "address": "9 Vendor Way", "email": "", "phone": "",
+                                    "default_terms": ""})["id"]
+        invoice = create_document(store, "AR", customer, "500.00", "2026-01-05")
+        record_payment(store, invoice, "300.00", "2026-03-10")
+        create_document(store, "AP", vendor, "400.00", "2026-01-06")
+        w4 = W4Inputs(step2_box=False, step3=Decimal("0"), step4a=Decimal("0"),
+                      step4b=Decimal("0"), step4c=Decimal("0"))
+        employee = EmployeeInput(employee_id="E-1", name="Synthetic E-1", state="TX",
+                                 filing_status="single", pay_periods=26, regular_hours=None,
+                                 overtime_hours=Decimal("0"), hourly_rate=None,
+                                 salary=Decimal("2000.00"), overtime_threshold=Decimal("40"),
+                                 overtime_multiplier=Decimal("1.5"), w4=w4, pretax=(), posttax=(),
+                                 prior_ss=Decimal("0"), prior_medicare=Decimal("0"),
+                                 prior_futa=Decimal("0"))
+        save_pay_run(store, run_payroll("RUN-1", date(2026, 2, 15), [employee], "Preparer", 2026,
+                                        StateRules()))
+        page.refresh()
+        self.assertIn("Invoices: 1. Bills: 1. Pay runs: 1.", page.summary.text())
+        target = Path(self.folder.name) / "readonly.json"
+        self.assertIsNotNone(page.do_export(target))
+        data = json.loads(target.read_text(encoding="utf-8"))
+        self.assertEqual(data["invoices"][0]["balance"], "200.00")
+        self.assertEqual(data["bills"][0]["total"], "400.00")
+        self.assertEqual(data["payroll"][0]["id"], "RUN-1")
+        data["base_revision"] = data["revision"]
+        data["invoices"][0]["total"] = "999.00"
+        target.write_text(json.dumps(data), encoding="utf-8")
+        self.assertIsNone(page.do_import(target))
+        self.assertIn("Read-only Aera data changed on the phone: invoices.", page.notice.text())
+        self.assertEqual(page.table.rowCount(), 1)
+        self.assertEqual(page.table.item(0, 2).text(), "Synthetic sale")
 
     def test_conflict_shows_message_and_changes_nothing(self):
         page = self._page()

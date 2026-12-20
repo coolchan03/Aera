@@ -3,13 +3,14 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@android:drawable/ic_menu_edit"
-        android:label="Aera Mobile"
-        android:theme="@android:style/Theme.Material.Light.DarkActionBar">
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.Aera">
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

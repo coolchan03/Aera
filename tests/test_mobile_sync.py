@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 from dataclasses import asdict
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -14,10 +15,13 @@ from uuid import uuid4
 from aera import mobile_sync
 from aera.arap_posting import Link, _save_link
 from aera.company import CompanyService
-from aera.company_records import load_state
+from aera.company_records import load_state, update_group
 from aera.engine import NativeResult
 from aera.models import PostingCommand, SplitInput
 from aera.mobile_sync import MobileSyncConflict, MobileSyncError
+from aera.party_book import create_document, record_payment, save_party
+from aera.payroll_run_store import save_pay_run
+from aera.payroll_v1 import EmployeeInput, StateRules, W4Inputs, run_payroll
 from aera.postings import post_and_record, read_postings
 from aera.storage import CompanyStore
 from aera.ui.demo import DemoEngine
@@ -95,6 +99,26 @@ def snapshot(*transactions):
     return {"accounts": pack_doc()["accounts"], "transactions": list(transactions)}
 
 
+def doc_item(**overrides):
+    row = {"id": "INV-0001", "number": "INV-0001", "party_id": "p1", "party_name": "Synthetic Customer",
+           "date": "2026-01-05", "due_date": "2026-02-04", "status": "open",
+           "total": "500.00", "balance": "500.00"}
+    row.update(overrides)
+    return row
+
+
+def pay_item(**overrides):
+    row = {"id": "RUN-1", "period_end": "2026-02-15", "year": 2026, "employee_count": 2,
+           "gross": "3000.00", "net": "2500.00", "employee_taxes": "500.00", "employer_taxes": "100.00"}
+    row.update(overrides)
+    return row
+
+
+def old_snapshot(*transactions):
+    return {"accounts": pack_doc()["accounts"], "transactions": list(transactions),
+            "invoices": [], "bills": [], "payroll": []}
+
+
 class PureValidationTests(unittest.TestCase):
     def test_valid_pack_round_trips_through_json(self):
         pack = pack_doc([txn("t1")])
@@ -131,6 +155,21 @@ class PureValidationTests(unittest.TestCase):
             lambda p: p.update(revision=""),
             lambda p: p.pop("company"),
             lambda p: p.update(unknown=True),
+            lambda p: p.update(invoices="x"),
+            lambda p: p.update(invoices=[{"id": "INV-1"}]),
+            lambda p: p.update(invoices=[doc_item(total="12.5")]),
+            lambda p: p.update(invoices=[doc_item(total="12.50", extra=1)]),
+            lambda p: p.update(invoices=[doc_item(date="2026-13-01")]),
+            lambda p: p.update(invoices=[doc_item(due_date="03/04/2026")]),
+            lambda p: p.update(invoices=[doc_item(), doc_item()]),
+            lambda p: p.update(bills=[doc_item(id="BILL-1", balance="abc")]),
+            lambda p: p.update(payroll=[{"id": "RUN-1"}]),
+            lambda p: p.update(payroll=[pay_item(year=2025)]),
+            lambda p: p.update(payroll=[pay_item(employee_count=-1)]),
+            lambda p: p.update(payroll=[pay_item(employee_count=True)]),
+            lambda p: p.update(payroll=[pay_item(gross="1.005")]),
+            lambda p: p.update(payroll=[pay_item(extra="x")]),
+            lambda p: p.update(payroll=[pay_item(), pay_item()]),
         ):
             bad = json.loads(json.dumps(good))
             change(bad)
@@ -240,14 +279,45 @@ class SyncStoreTests(unittest.TestCase):
 
     def _phone_return(self, pack):
         """What the phone app sends back after opening the desktop export."""
-        return {"format": pack["format"], "company": pack["company"], "revision": pack["revision"],
-                "base_revision": pack["revision"], "exported_at": NOW, "accounts": pack["accounts"],
-                "transactions": json.loads(json.dumps(pack["transactions"])),
-                "deleted_transactions": []}
+        returned = {"format": pack["format"], "company": pack["company"], "revision": pack["revision"],
+                    "base_revision": pack["revision"], "exported_at": NOW, "accounts": pack["accounts"],
+                    "transactions": json.loads(json.dumps(pack["transactions"])),
+                    "deleted_transactions": []}
+        for key in ("invoices", "bills", "payroll"):
+            if key in pack:
+                returned[key] = json.loads(json.dumps(pack[key]))
+        return returned
+
+    def _add_read_only_data(self):
+        customer = save_party(self.store, {"kind": "customer", "name": "Synthetic Customer",
+                                           "address": "1 Main St", "email": "", "phone": "",
+                                           "default_terms": ""})["id"]
+        vendor = save_party(self.store, {"kind": "vendor", "name": "Synthetic Vendor",
+                                         "address": "9 Vendor Way", "email": "", "phone": "",
+                                         "default_terms": ""})["id"]
+        invoice = create_document(self.store, "AR", customer, "500.00", "2026-01-05")
+        record_payment(self.store, invoice, "300.00", "2026-03-10")
+        create_document(self.store, "AP", vendor, "400.00", "2026-01-06")
+        w4 = W4Inputs(step2_box=False, step3=Decimal("0"), step4a=Decimal("0"), step4b=Decimal("0"),
+                      step4c=Decimal("0"))
+        employees = [EmployeeInput(employee_id=f"E-{n}", name=f"Synthetic {n}", state="TX",
+                                   filing_status="single", pay_periods=26, regular_hours=None,
+                                   overtime_hours=Decimal("0"), hourly_rate=None,
+                                   salary=Decimal("2000.00"), overtime_threshold=Decimal("40"),
+                                   overtime_multiplier=Decimal("1.5"), w4=w4, pretax=(), posttax=(),
+                                   prior_ss=Decimal("0"), prior_medicare=Decimal("0"),
+                                   prior_futa=Decimal("0")) for n in (1, 2)]
+        save_pay_run(self.store, run_payroll("RUN-1", date(2026, 2, 15), employees, "Preparer",
+                                            2026, StateRules()))
 
     def test_export_pack_has_the_agreed_format(self):
         pack = self._export()
         self.assertEqual(pack["format"], "aera.mobile-sync/v1")
+        self.assertEqual(pack["invoices"], [])
+        self.assertEqual(pack["bills"], [])
+        self.assertEqual(pack["payroll"], [])
+        for section in ("invoices", "bills", "payroll"):
+            self.assertIn(section, self._phone_return(pack))
         self.assertEqual(pack["base_revision"], "")
         self.assertEqual(pack["company"], {"name": "Synthetic Mobile Sync", "currency": "USD"})
         self.assertEqual([a["name"] for a in pack["accounts"]], ["Checking", "Sales"])
@@ -424,6 +494,79 @@ class SyncStoreTests(unittest.TestCase):
         self.assertEqual(snapshot["transactions"][0]["description"], "DEMO receipt")
         self.assertEqual(snapshot["transactions"][0]["splits"][0]["amount"], "5.00")
         self.assertEqual(read_postings(store)[0]["description"], "DEMO receipt")
+
+    def test_export_pack_includes_read_only_aera_data(self):
+        self._add_read_only_data()
+        pack = self._export()
+        self.assertEqual(len(pack["invoices"]), 1)
+        invoice = pack["invoices"][0]
+        self.assertEqual(invoice["party_name"], "Synthetic Customer")
+        self.assertEqual(invoice["number"], invoice["id"])
+        self.assertEqual(invoice["date"], "2026-01-05")
+        self.assertEqual(invoice["total"], "500.00")
+        self.assertEqual(invoice["balance"], "200.00")
+        self.assertTrue(invoice["status"])
+        self.assertEqual(len(pack["bills"]), 1)
+        bill = pack["bills"][0]
+        self.assertEqual(bill["party_name"], "Synthetic Vendor")
+        self.assertEqual(bill["total"], "400.00")
+        self.assertEqual(bill["balance"], "400.00")
+        self.assertEqual(len(pack["payroll"]), 1)
+        run = pack["payroll"][0]
+        self.assertEqual((run["id"], run["period_end"], run["year"], run["employee_count"]),
+                         ("RUN-1", "2026-02-15", 2026, 2))
+        self.assertEqual(Decimal(run["gross"]), Decimal("4000.00"))
+        self.assertLess(Decimal(run["net"]), Decimal(run["gross"]))
+        self.assertEqual(Decimal(run["gross"]) - Decimal(run["net"]), Decimal(run["employee_taxes"]))
+        self.assertGreater(Decimal(run["employee_taxes"]), 0)
+        self.assertGreater(Decimal(run["employer_taxes"]), 0)
+        # Round trip accepts the unchanged read-only sections.
+        pack["transactions"][0]["description"] = "Phone edit"
+        result = mobile_sync.import_pack(self.store, self._phone_return(pack),
+                                         service=self.service, now=NOW)
+        self.assertEqual(result["updated"], [self.id_1])
+
+    def test_changed_or_missing_read_only_section_refuses_the_whole_import(self):
+        self._add_read_only_data()
+        pack = self._export()
+        native_before = self._native()
+        for section, mutate in (
+                ("invoices", lambda p: p["invoices"][0].update(total="999.00")),
+                ("bills", lambda p: p["bills"][0].update(balance="0.00")),
+                ("payroll", lambda p: p["payroll"][0].update(net="1.00")),
+                ("invoices", lambda p: p.pop("invoices"))):
+            returned = self._phone_return(pack)
+            returned["transactions"][0]["description"] = "Phone edit that must not apply"
+            mutate(returned)
+            with self.assertRaises(MobileSyncError) as ctx:
+                mobile_sync.import_pack(self.store, returned, service=self.service, now=NOW)
+            self.assertIsInstance(ctx.exception, MobileSyncError)
+            self.assertNotIsInstance(ctx.exception, MobileSyncConflict)
+            self.assertIn(f"Read-only Aera data changed on the phone: {section}.", str(ctx.exception))
+            self.assertIn("Nothing was changed", str(ctx.exception))
+            self.assertEqual(self._native(), native_before)
+
+    def test_old_saved_snapshot_without_read_only_lists_still_imports(self):
+        pack = self._export()
+        revision = pack["revision"]
+
+        def strip(current):
+            snapshots = dict(current["snapshots"])
+            old = dict(snapshots[revision])
+            for key in ("invoices", "bills", "payroll"):
+                old.pop(key, None)
+            snapshots[revision] = old
+            return dict(current, snapshots=snapshots), None
+
+        update_group(self.store, "mobile_sync", lambda: {}, strip)
+        returned = self._phone_return(pack)
+        for key in ("invoices", "bills", "payroll"):
+            returned.pop(key, None)
+        returned["transactions"][0]["description"] = "Phone edit on old snapshot"
+        result = mobile_sync.import_pack(self.store, returned, service=self.service, now=NOW)
+        self.assertEqual(result["updated"], [self.id_1])
+        rows = {t["id"]: t for t in self._native()}
+        self.assertEqual(rows[self.id_1]["description"], "Phone edit on old snapshot")
 
     def test_saved_sync_state_keeps_only_recent_revisions(self):
         revisions = [self._export()["revision"] for _ in range(mobile_sync.MAX_REVISIONS + 2)]

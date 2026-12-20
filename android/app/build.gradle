@@ -1,4 +1,3 @@
-// UNVERIFIED: first compile happens in GitHub Actions.
 // Plain Android framework app: no AndroidX, no third-party dependencies.
 plugins {
     id 'com.android.application'
@@ -12,8 +11,8 @@ android {
         applicationId 'com.aera.mobile'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '1.0.0'
     }
 
     compileOptions {

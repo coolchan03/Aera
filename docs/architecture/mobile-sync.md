@@ -24,7 +24,16 @@ the desktop.
   "transactions": [{"id": "...", "date": "2026-03-02", "number": "", "description": "Sale",
                     "splits": [{"account_id": "...", "amount": "10.00", "memo": ""},
                                {"account_id": "...", "amount": "-10.00", "memo": ""}]}],
-  "deleted_transactions": []
+  "deleted_transactions": [],
+  "invoices": [{"id": "INV-0001", "number": "INV-0001", "party_id": "...", "party_name": "Customer",
+                "date": "2026-01-05", "due_date": "2026-02-04", "status": "open",
+                "total": "500.00", "balance": "200.00"}],
+  "bills": [{"id": "BILL-0001", "number": "BILL-0001", "party_id": "...", "party_name": "Vendor",
+             "date": "2026-01-06", "due_date": "", "status": "open",
+             "total": "400.00", "balance": "400.00"}],
+  "payroll": [{"id": "RUN-1", "period_end": "2026-02-15", "year": 2026, "employee_count": 2,
+               "gross": "4000.00", "net": "3200.00", "employee_taxes": "800.00",
+               "employer_taxes": "350.00"}]
 }
 ```
 
@@ -38,6 +47,23 @@ the desktop.
 - `number` is informational. Desktop edit and post commands do not set a transaction number, so
   a number typed on the phone is not stored.
 - `accounts` are read-only on the phone. Any change to them is refused at import.
+- Read-only display sections (optional in older packs and older saved snapshots):
+  - `invoices` and `bills`: from saved customer invoices (`AR`) and vendor bills (`AP`) with live
+    balance; `date` and `due_date` are `YYYY-MM-DD` (`due_date` is `""` when none was set);
+    `status` is the saved document status; all money is a two-decimal string.
+  - `payroll`: one row per saved pay run: `period_end` is the run pay date (`YYYY-MM-DD`),
+    `year` is the whole-number calendar year, `employee_count` is the count of distinct
+    employees in the run, `gross` is the sum of gross pay, `net` the sum of net pay,
+    `employee_taxes` the sum of federal income tax, state income tax, Social Security, Medicare
+    and additional Medicare withheld, and `employer_taxes` the sum of employer Social Security,
+    Medicare and FUTA. No values are calculated for the phone; they come from saved results.
+  - Empty sections are `[]`. A pack without these keys is read as empty lists.
+  - The desktop stores these sections in the base snapshot. At import, each section in the
+    returned pack must equal the base snapshot: a changed value, or a missing section when the
+    base has rows, refuses the whole import with `Read-only Aera data changed on the phone:
+    <sections>. Nothing was changed.` They never change the ledger.
+  - Saved snapshots from before this change have only `accounts` and `transactions`; they still
+    load and import, with empty read-only lists.
 
 ## Two-way merge
 

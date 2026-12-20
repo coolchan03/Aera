@@ -82,7 +82,9 @@ class MobileSyncPage(QWidget):
             self.notice.setText(str(error))
             return
         names = self._names()
-        lines = [f"Transactions: {len(snapshot['transactions'])}. Accounts: {len(snapshot['accounts'])}."]
+        lines = [f"Transactions: {len(snapshot['transactions'])}. Accounts: {len(snapshot['accounts'])}. "
+                 f"Invoices: {len(snapshot['invoices'])}. Bills: {len(snapshot['bills'])}. "
+                 f"Pay runs: {len(snapshot['payroll'])}."]
         if status["revisions"]:
             lines.append(f"Saved exports: {len(status['revisions'])} (latest revision {status['revisions'][-1]}).")
         last = status["last_import"]

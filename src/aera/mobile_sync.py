@@ -18,12 +18,23 @@ Pack format (shared with the Android app, format id ``aera.mobile-sync/v1``)::
       "accounts": [{"id", "name", "type", "parent_id", "placeholder"}],
       "transactions": [{"id", "date", "number", "description",
                         "splits": [{"account_id", "amount", "memo"}]}],
-      "deleted_transactions": ["id", ...]
+      "deleted_transactions": ["id", ...],
+      "invoices": [{"id", "number", "party_id", "party_name", "date", "due_date",
+                    "status", "total", "balance"}],
+      "bills": [same shape as invoices],
+      "payroll": [{"id", "period_end", "year", "employee_count", "gross", "net",
+                   "employee_taxes", "employer_taxes"}]
     }
 
 Split amounts are exact decimal strings in ledger sign (debit positive, credit negative)
 and must add up to exactly 0.00. ``number`` is informational: Aera's edit and post commands
 do not set a transaction number, so a number typed on the phone is not stored.
+
+``invoices``, ``bills`` and ``payroll`` are read-only display data from saved records. They are
+optional in a pack (an older export or phone file has none and is treated as empty lists). They
+are stored in the base snapshot and must come back unchanged: any difference (including a
+missing section when the base had rows) refuses the whole import with a MobileSyncError.
+Older snapshots that have only accounts and transactions still load with empty read-only lists.
 
 Changes are applied through the same service calls as the desktop screens:
 ``CompanyService.post`` (through ``post_and_record``), ``edit_transaction`` and
@@ -50,10 +61,14 @@ REASON = "Changed on the mobile app"
 CENT = Decimal("0.01")
 _AMOUNT = re.compile(r"^-?(?:0|[1-9][0-9]*)\.[0-9]{2}$")
 _TOP_REQUIRED = {"format", "company", "revision", "base_revision", "exported_at", "accounts", "transactions"}
-_TOP_ALLOWED = _TOP_REQUIRED | {"deleted_transactions"}
+_TOP_ALLOWED = _TOP_REQUIRED | {"deleted_transactions", "invoices", "bills", "payroll"}
 _ACCOUNT_FIELDS = ("id", "name", "type", "parent_id", "placeholder")
 _TXN_FIELDS = ("id", "date", "number", "description", "splits")
 _SPLIT_FIELDS = ("account_id", "amount", "memo")
+_READ_ONLY = ("invoices", "bills", "payroll")
+_DOC_FIELDS = ("id", "number", "party_id", "party_name", "date", "due_date", "status", "total", "balance")
+_PAYROLL_FIELDS = ("id", "period_end", "year", "employee_count", "gross", "net",
+                   "employee_taxes", "employer_taxes")
 MAX_REVISIONS = 5
 
 
@@ -181,6 +196,62 @@ def _validate_transactions(raw, account_ids):
     return transactions
 
 
+def _validate_documents(raw, label):
+    if not isinstance(raw, list):
+        raise MobileSyncError(f"{label}s must be a list.")
+    rows, seen = [], set()
+    for index, item in enumerate(raw):
+        name = f"{label} {index + 1}"
+        if not isinstance(item, dict) or set(item) != set(_DOC_FIELDS):
+            raise MobileSyncError(f"{name} has missing or unknown fields.")
+        doc_id = _text(item["id"], f"{name} id", 64, required=True)
+        if doc_id in seen:
+            raise MobileSyncError(f"{label} id {doc_id!r} appears more than once.")
+        seen.add(doc_id)
+        due_date = item["due_date"]
+        rows.append({
+            "id": doc_id,
+            "number": _text(item["number"], f"{name} number", 64, required=False),
+            "party_id": _text(item["party_id"], f"{name} party id", 64, required=False),
+            "party_name": _text(item["party_name"], f"{name} party name", 200, required=False),
+            "date": _date(item["date"], f"{name} date"),
+            "due_date": _date(due_date, f"{name} due date") if due_date != "" else "",
+            "status": _text(item["status"], f"{name} status", 30, required=True),
+            "total": _amount_text(item["total"], f"{name} total"),
+            "balance": _amount_text(item["balance"], f"{name} balance"),
+        })
+    return rows
+
+
+def _validate_payroll(raw):
+    if not isinstance(raw, list):
+        raise MobileSyncError("payroll must be a list.")
+    rows, seen = [], set()
+    for index, item in enumerate(raw):
+        name = f"Pay run {index + 1}"
+        if not isinstance(item, dict) or set(item) != set(_PAYROLL_FIELDS):
+            raise MobileSyncError(f"{name} has missing or unknown fields.")
+        run_id = _text(item["id"], f"{name} id", 64, required=True)
+        if run_id in seen:
+            raise MobileSyncError(f"Pay run id {run_id!r} appears more than once.")
+        seen.add(run_id)
+        period_end = _date(item["period_end"], f"{name} period end")
+        year = item["year"]
+        if type(year) is not int or year != int(period_end[:4]):
+            raise MobileSyncError(f"{name} year must be the whole-number year of period_end.")
+        employees = item["employee_count"]
+        if type(employees) is not int or employees < 0:
+            raise MobileSyncError(f"{name} employee_count must be a whole number of zero or more.")
+        rows.append({
+            "id": run_id, "period_end": period_end, "year": year, "employee_count": employees,
+            "gross": _amount_text(item["gross"], f"{name} gross"),
+            "net": _amount_text(item["net"], f"{name} net"),
+            "employee_taxes": _amount_text(item["employee_taxes"], f"{name} employee taxes"),
+            "employer_taxes": _amount_text(item["employer_taxes"], f"{name} employer taxes"),
+        })
+    return rows
+
+
 def validate_pack(pack):
     """Check the exact pack format. Returns a clean copy. Raises MobileSyncError on any defect."""
     if not isinstance(pack, dict):
@@ -218,6 +289,9 @@ def validate_pack(pack):
         "accounts": accounts,
         "transactions": transactions,
         "deleted_transactions": list(deleted),
+        "invoices": _validate_documents(pack.get("invoices", []), "Invoice"),
+        "bills": _validate_documents(pack.get("bills", []), "Bill"),
+        "payroll": _validate_payroll(pack.get("payroll", [])),
     }
 
 
@@ -236,11 +310,22 @@ def pack_to_json(pack):
 
 
 def _validate_snapshot(raw):
-    if not isinstance(raw, dict) or set(raw) != {"accounts", "transactions"}:
+    old_shape = {"accounts", "transactions"}
+    new_shape = old_shape | set(_READ_ONLY)
+    if not isinstance(raw, dict) or set(raw) not in (old_shape, new_shape):
         raise MobileSyncError("A saved sync snapshot has an unexpected shape.")
     accounts = _validate_accounts(raw["accounts"])
     transactions = _validate_transactions(raw["transactions"], {a["id"] for a in accounts})
-    return {"accounts": accounts, "transactions": transactions}
+    snapshot = {"accounts": accounts, "transactions": transactions}
+    for section in _READ_ONLY:
+        if section in raw:
+            if section == "payroll":
+                snapshot[section] = _validate_payroll(raw[section])
+            else:
+                snapshot[section] = _validate_documents(raw[section], section[:-1].capitalize())
+        else:
+            snapshot[section] = []
+    return snapshot
 
 
 def _decimal_from_native(value):
@@ -315,7 +400,48 @@ def build_snapshot(store, service=None):
                 "splits": sorted(splits, key=lambda s: (s["account_id"], s["amount"], s["memo"])),
             })
     transactions.sort(key=lambda t: (t["date"], t["id"]))
+    try:
+        from aera.party_book import list_documents, list_parties
+        from aera.payroll_summary import saved_runs
+        parties = {p["id"]: p["name"] for p in list_parties(store)}
+        read_only = {}
+        for section, kind in (("invoices", "AR"), ("bills", "AP")):
+            read_only[section] = [{
+                "id": row["id"],
+                "number": row.get("number") or row["id"],
+                "party_id": row.get("party_id") or "",
+                "party_name": parties.get(row.get("party_id"), ""),
+                "date": row["posted_on"],
+                "due_date": row.get("due_on") or "",
+                "status": row["status"],
+                "total": f"{money(row['total']):.2f}",
+                "balance": f"{money(row['balance']):.2f}",
+            } for row in list_documents(store, kind)]
+        payroll = []
+        for run in sorted(saved_runs(store), key=lambda r: (r.pay_date, r.run_id)):
+            results = run.results
+            def total(key):
+                return sum((getattr(result, key) for result in results), Decimal("0.00"))
+            employee_taxes = (total("income_tax") + total("state_income_tax") + total("ss_employee")
+                              + total("medicare_employee") + total("additional_medicare"))
+            employer_taxes = total("ss_employer") + total("medicare_employer") + total("futa_employer")
+            payroll.append({
+                "id": run.run_id,
+                "period_end": run.pay_date.isoformat(),
+                "year": run.pay_date.year,
+                "employee_count": len({result.employee_id for result in results}),
+                "gross": f"{money(total('gross')):.2f}",
+                "net": f"{money(total('net_pay')):.2f}",
+                "employee_taxes": f"{money(employee_taxes):.2f}",
+                "employer_taxes": f"{money(employer_taxes):.2f}",
+            })
+        read_only["payroll"] = payroll
+    except MobileSyncError:
+        raise
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:
+        raise MobileSyncError(f"Company data cannot be sent to the phone: {error}") from None
     snapshot = {"accounts": sorted(accounts, key=lambda a: a["id"]), "transactions": transactions}
+    snapshot.update(read_only)
     try:
         return _validate_snapshot(snapshot)
     except MobileSyncError as error:
@@ -358,7 +484,10 @@ def sync_status(store):
     latest = state["snapshots"][snapshots[-1]] if snapshots else None
     return {"revisions": list(snapshots), "last_import": state["last_import"],
             "accounts": len(latest["accounts"]) if latest else 0,
-            "transactions": len(latest["transactions"]) if latest else 0}
+            "transactions": len(latest["transactions"]) if latest else 0,
+            "invoices": len(latest["invoices"]) if latest else 0,
+            "bills": len(latest["bills"]) if latest else 0,
+            "payroll": len(latest["payroll"]) if latest else 0}
 
 
 def export_pack(store, *, service=None, now=None):
@@ -381,6 +510,9 @@ def export_pack(store, *, service=None, now=None):
         "accounts": snapshot["accounts"],
         "transactions": snapshot["transactions"],
         "deleted_transactions": [],
+        "invoices": snapshot["invoices"],
+        "bills": snapshot["bills"],
+        "payroll": snapshot["payroll"],
     })
     state["snapshots"][revision] = snapshot
     state["order"] = (state["order"] + [revision])[-MAX_REVISIONS:]
@@ -495,6 +627,11 @@ def import_pack(store, pack, *, service, actor=ACTOR, reason=REASON, now=None):
     if base is None:
         raise MobileSyncError("This sync file is based on an earlier export that Aera no longer keeps. "
                               "Export a new sync file from Aera. Nothing was changed.")
+    changed = [section for section in _READ_ONLY if incoming[section] != base[section]]
+    if changed:
+        raise MobileSyncError(
+            f"Read-only Aera data changed on the phone: {', '.join(changed)}. Nothing was changed. "
+            "Export a new sync file from Aera and open it on the phone again.")
     if service is None:
         raise MobileSyncError("Changing postings needs the native GnuCash engine, which is not configured "
                               "(AERA_GNUCASH_PYTHON). Nothing was changed.")
