@@ -75,14 +75,20 @@ for resale, 12 Section 409A deferrals, 13a Cash tips, 13b TTOC, 14 Overtime comp
 Amounts must be zero or positive with at most two decimals; 13b and 17 are text. Unknown box
 numbers, negative amounts and non-money values are refused. Boxes left empty are omitted.
 
+## Official forms
+
+Official IRS PDFs are now filled by separate modules (`irs_form_941.py`, `irs_form_940.py`,
+`irs_form_w2.py`, `irs_form_1099.py`, shared `irs_forms.py`); see `official-forms.md`. The draft
+worksheets on this page are still available.
+
 ## Not built
 
-- Official-form layout overlays (fill the IRS PDFs directly) and scannable Copy A.
+- Scannable Copy A.
 - E-filing (SSA EFW2/BSO, IRS IRIS/FIRE), corrections (W-2c, W-3c, 1099 corrections) and year-end
   reconciliation.
 - Boxes 12 codes, dependent care, nonqualified plans, local wages/tax, 1099-NEC boxes 1b-4, and
   1099-MISC payment classification. These need data Aera does not track yet.
-- Form W-9 generation (the payer does not fill a W-9; the vendor does).
+- Form W-9 is now filled from typed fields (official-forms.md); it is not generated from vendor records.
 - Printing on pre-printed form stock; alignment is not claimed.
 
 ## Checks

@@ -1,25 +1,29 @@
-"""Tax forms screen: draft W-2, W-3, 1099-NEC and 1099-MISC worksheets from saved records.
+"""Tax forms screen: official IRS PDFs and draft worksheets from saved records.
 
-The screen lays out the form setup fields, the draft rows from saved payroll and vendor records
-and the buttons that write draft PDFs. All figures and checks come from aera.tax_forms. SSNs,
-TINs and addresses typed here are passed to the PDF and are not saved in the company file.
+The screen lays out the form setup fields, rows from saved payroll and vendor records and the
+buttons that write filled official IRS PDFs (Form 941, 940, W-2, W-3, 1099-NEC, 1099-MISC, W-9)
+or draft worksheets. Figures and checks come from aera.tax_forms and the aera.irs_form_* modules.
+Form 941 and 940 have their own tab. SSNs, TINs and addresses typed here are passed to the PDF
+and are not saved in the company file.
 """
 from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem,
+                               QTabWidget, QVBoxLayout, QWidget)
 
-from aera import tax_forms
+from aera import irs_form_940, irs_form_941, irs_form_1099, irs_form_w2, tax_forms
 from aera.storage import CompanyStore
 from aera.tax_forms import MISC_BOXES, TaxFormError
 
-STATUS = ("Draft worksheets from saved records: W-2 and W-3 from saved pay runs; 1099-NEC from "
-          "vendors marked 1099 eligible and their saved payments; 1099-MISC boxes typed by you. "
-          "Not official forms and not for filing. A self-printed Copy A is not scannable. SSNs, "
-          "TINs and addresses typed here are not saved.")
+STATUS = ("Official IRS PDFs are downloaded from irs.gov, checked for the supported revision, "
+          "and filled from saved records on this computer. Lines that Aera does not track stay "
+          "blank and are listed in the notice. Signatures and dates stay blank for you to sign. "
+          "Copy A of W-2 and 1099 forms is not filled (it is not scannable when self-printed). "
+          "Draft worksheets are also still available. SSNs, TINs and addresses typed here are "
+          "not saved.")
 SETUP_FIELDS = (("employer_name", "Employer name"), ("employer_address", "Employer address"),
                 ("employer_ein", "Employer EIN"), ("state_id", "State ID number"),
                 ("contact_name", "Contact name"), ("contact_phone", "Contact phone"),
@@ -50,7 +54,7 @@ class TaxFormsPage(QWidget):
         self.window = window
         self.w2rows = []
         self.necrows = []
-        self.heading = QLabel("<h2>Tax forms (draft worksheets)</h2>")
+        self.heading = QLabel("<h2>Tax forms</h2>")
         self.status = QLabel(STATUS)
         self.status.setWordWrap(True)
         self.year = QLineEdit(str(date.today().year))
@@ -66,6 +70,8 @@ class TaxFormsPage(QWidget):
         self.tabs.addTab(self._build_w3_tab(), "W-3")
         self.tabs.addTab(self._build_nec_tab(), "1099-NEC")
         self.tabs.addTab(self._build_misc_tab(), "1099-MISC")
+        self.tabs.addTab(self._build_941_940_tab(), "941 and 940")
+        self.tabs.addTab(self._build_w9_tab(), "W-9")
 
         self.notice = QLabel()
         self.notice.setWordWrap(True)
@@ -109,6 +115,9 @@ class TaxFormsPage(QWidget):
         self.w2_button = QPushButton("Save W-2 draft PDF...")
         self.w2_button.clicked.connect(self._on_w2_pdf)
         layout.addWidget(self.w2_button)
+        self.w2_official_button = QPushButton("Save filled official W-2 PDF...")
+        self.w2_official_button.clicked.connect(self._on_w2_official)
+        layout.addWidget(self.w2_official_button)
         return tab
 
     def _build_w3_tab(self):
@@ -120,6 +129,9 @@ class TaxFormsPage(QWidget):
         self.w3_button = QPushButton("Save W-3 draft PDF...")
         self.w3_button.clicked.connect(self._on_w3_pdf)
         layout.addWidget(self.w3_button)
+        self.w3_official_button = QPushButton("Save filled official W-3 PDF...")
+        self.w3_official_button.clicked.connect(self._on_w3_official)
+        layout.addWidget(self.w3_official_button)
         layout.addStretch(1)
         return tab
 
@@ -151,6 +163,9 @@ class TaxFormsPage(QWidget):
         self.nec_button = QPushButton("Save 1099-NEC draft PDF...")
         self.nec_button.clicked.connect(self._on_nec_pdf)
         layout.addWidget(self.nec_button)
+        self.nec_official_button = QPushButton("Save filled official 1099-NEC PDF...")
+        self.nec_official_button.clicked.connect(self._on_nec_official)
+        layout.addWidget(self.nec_official_button)
         return tab
 
     def _build_misc_tab(self):
@@ -181,6 +196,93 @@ class TaxFormsPage(QWidget):
         self.misc_button = QPushButton("Save 1099-MISC draft PDF...")
         self.misc_button.clicked.connect(self._on_misc_pdf)
         layout.addWidget(self.misc_button)
+        self.misc_official_button = QPushButton("Save filled official 1099-MISC PDF...")
+        self.misc_official_button.clicked.connect(self._on_misc_official)
+        layout.addWidget(self.misc_official_button)
+        return tab
+
+    def _build_941_940_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(QLabel("Official Form 941 for 2026 (one quarter) and Form 940 for 2026. "
+                                "Figures come from saved pay runs. Untracked lines stay blank."))
+        form941 = QFormLayout()
+        self.q941_quarter = QComboBox()
+        for quarter in (1, 2, 3, 4):
+            self.q941_quarter.addItem(f"Q{quarter}", quarter)
+        self.q941_deposits = QLineEdit()
+        self.q941_deposits.setPlaceholderText("Optional total deposits for the quarter")
+        self.q941_schedule = QComboBox()
+        self.q941_schedule.addItem("(leave line 12 blank)", "")
+        self.q941_schedule.addItem("Line 12 under $2,500 (no schedule required)", "under_2500")
+        self.q941_schedule.addItem("Monthly schedule depositor", "monthly")
+        self.q941_schedule.addItem("Semiweekly schedule depositor", "semiweekly")
+        self.q941_signer_name = QLineEdit()
+        self.q941_signer_title = QLineEdit()
+        self.q941_signer_phone = QLineEdit()
+        for label, widget in (("Quarter", self.q941_quarter), ("Deposits (optional)", self.q941_deposits),
+                              ("Line 12 schedule", self.q941_schedule),
+                              ("Printed signer name", self.q941_signer_name),
+                              ("Signer title", self.q941_signer_title),
+                              ("Signer phone", self.q941_signer_phone)):
+            form941.addRow(label, widget)
+        layout.addLayout(form941)
+        self.form941_button = QPushButton("Save filled Form 941 PDF...")
+        self.form941_button.clicked.connect(self._on_form941_pdf)
+        layout.addWidget(self.form941_button)
+
+        form940 = QFormLayout()
+        self.q940_deposits = QLineEdit()
+        self.q940_deposits.setPlaceholderText("Optional total deposits for the year")
+        self.q940_signer_name = QLineEdit()
+        self.q940_signer_title = QLineEdit()
+        self.q940_signer_phone = QLineEdit()
+        for label, widget in (("940 deposits (optional)", self.q940_deposits),
+                              ("940 printed signer name", self.q940_signer_name),
+                              ("940 signer title", self.q940_signer_title),
+                              ("940 signer phone", self.q940_signer_phone)):
+            form940.addRow(label, widget)
+        layout.addLayout(form940)
+        self.form940_button = QPushButton("Save filled Form 940 PDF...")
+        self.form940_button.clicked.connect(self._on_form940_pdf)
+        layout.addWidget(self.form940_button)
+        layout.addStretch(1)
+        return tab
+
+    def _build_w9_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(QLabel("Official Form W-9 (Rev. March 2024). Fill it for a new vendor and "
+                                "give it to the vendor to sign. Values typed here are not saved."))
+        form = QFormLayout()
+        self.w9_name1 = QLineEdit()
+        self.w9_name2 = QLineEdit()
+        self.w9_classification = QComboBox()
+        self.w9_classification.addItem("(not chosen)", "")
+        for choice in irs_form_1099.W9_CLASSIFICATIONS:
+            self.w9_classification.addItem(choice.replace("_", " "), choice)
+        self.w9_llc_code = QLineEdit()
+        self.w9_address = QLineEdit()
+        self.w9_city_state_zip = QLineEdit()
+        self.w9_ssn = QLineEdit()
+        self.w9_ein = QLineEdit()
+        self.w9_requester = QLineEdit()
+        self.w9_account_numbers = QLineEdit()
+        for label, widget in (("Name (line 1)", self.w9_name1),
+                              ("Business name (line 2)", self.w9_name2),
+                              ("Federal tax classification", self.w9_classification),
+                              ("LLC tax classification code", self.w9_llc_code),
+                              ("Address", self.w9_address),
+                              ("City, state, ZIP", self.w9_city_state_zip),
+                              ("SSN", self.w9_ssn), ("EIN", self.w9_ein),
+                              ("Requester name and address", self.w9_requester),
+                              ("Account numbers", self.w9_account_numbers)):
+            form.addRow(label, widget)
+        layout.addLayout(form)
+        self.w9_button = QPushButton("Save filled Form W-9 PDF...")
+        self.w9_button.clicked.connect(self._on_w9_pdf)
+        layout.addWidget(self.w9_button)
+        layout.addStretch(1)
         return tab
 
     @property
@@ -421,6 +523,170 @@ class TaxFormsPage(QWidget):
                             "form and not for filing.")
         return target
 
+    def _notice_saved(self, label, target, warnings):
+        text = f"Saved filled {label} to {target}."
+        if warnings:
+            text += "\n" + "\n".join(f"- {warning}" for warning in warnings)
+        self.notice.setText(text)
+
+    def do_form941_pdf(self, path, quarter=None):
+        if not self._need_workspace():
+            return None
+        if quarter is None:
+            quarter = self.q941_quarter.currentData()
+        deposits = self.q941_deposits.text().strip() or None
+        schedule = self.q941_schedule.currentData() or None
+        signer = {"name": self.q941_signer_name.text(), "title": self.q941_signer_title.text(),
+                  "phone": self.q941_signer_phone.text()}
+        try:
+            _mapping, warnings = irs_form_941.fields_941(
+                self._store(), self.year.text(), quarter, deposits=deposits, schedule=schedule,
+                signer=signer)
+            target = irs_form_941.fill_941_pdf(
+                self._store(), self.year.text(), quarter, path, deposits=deposits,
+                schedule=schedule, signer=signer)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Form 941 not saved: {error}")
+            return None
+        self._notice_saved(f"Form 941 (Q{quarter})", target, warnings)
+        return target
+
+    def do_form940_pdf(self, path):
+        if not self._need_workspace():
+            return None
+        deposits = self.q940_deposits.text().strip() or None
+        signer = {"printed_name": self.q940_signer_name.text(), "title": self.q940_signer_title.text(),
+                  "phone": self.q940_signer_phone.text()}
+        try:
+            year = int(self.year.text().strip())
+            _mapping, warnings = irs_form_940.fields_940(
+                self._store(), year, deposits=deposits, signer=signer)
+            target = irs_form_940.fill_940_pdf(
+                self._store(), year, path, deposits=deposits, signer=signer)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Form 940 not saved: {error}")
+            return None
+        self._notice_saved("Form 940", target, warnings)
+        return target
+
+    def do_w2_official(self, path, employee_id=None):
+        if not self._need_workspace():
+            return None
+        try:
+            data = tax_forms.w2_rows(self._store(), self.year.text())
+        except TaxFormError as error:
+            self.notice.setText(str(error))
+            return None
+        rows = data["rows"]
+        if employee_id is None:
+            employee_id = self._selected_id(self.w2_table, self.w2rows, "employee_id")
+        row = next((r for r in rows if r["employee_id"] == employee_id), None)
+        if row is None:
+            self.notice.setText("Select an employee in the W-2 table first. Nothing was saved.")
+            return None
+        info = self._saved_info()
+        if info is None:
+            return None
+        fields = {"ssn": self.w2_ssn.text(), "address": self.w2_address.text()}
+        try:
+            _mapping, warnings = irs_form_w2.fields_w2(row, info, data["year"], fields)
+            target = irs_form_w2.fill_w2_pdf(row, info, data["year"], path,
+                                             employee_fields=fields)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Official W-2 not saved: {error}")
+            return None
+        self._notice_saved(f"Form W-2 for {row['name']}", target, warnings)
+        return target
+
+    def do_w3_official(self, path):
+        if not self._need_workspace():
+            return None
+        info = self._saved_info()
+        if info is None:
+            return None
+        try:
+            summary = tax_forms.w3_summary(self._store(), self.year.text())
+            _mapping, warnings = irs_form_w2.fields_w3(summary, info, summary["year"])
+            target = irs_form_w2.fill_w3_pdf(summary, info, summary["year"], path)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Official W-3 not saved: {error}")
+            return None
+        self._notice_saved("Form W-3", target, warnings)
+        return target
+
+    def do_nec_official(self, path, party_id=None):
+        if not self._need_workspace():
+            return None
+        store = self._store()
+        try:
+            data = tax_forms.nec_rows(store, self.year.text())
+        except TaxFormError as error:
+            self.notice.setText(str(error))
+            return None
+        rows = data["rows"]
+        if party_id is None:
+            party_id = self._selected_id(self.nec_table, self.necrows, "party_id")
+        row = next((r for r in rows if r["party_id"] == party_id), None)
+        if row is None:
+            self.notice.setText("Select a vendor in the 1099-NEC table first. Nothing was saved.")
+            return None
+        info = self._saved_info()
+        if info is None:
+            return None
+        recipient = {"tin": self.nec_tin.text(), "street": self.nec_address.text(),
+                     "state": self.nec_state.text()}
+        state_row = {"state_tax_withheld": self.nec_state_tax.text(),
+                     "payer_state_no": self.nec_state_id.text(),
+                     "state_income": self.nec_state_income.text()}
+        state = {"row_1": state_row} if any(state_row.values()) else None
+        try:
+            _mapping, warnings = irs_form_1099.fields_nec(
+                row, info, data["year"], recipient=recipient, state=state)
+            target = irs_form_1099.fill_nec_pdf(row, info, data["year"], path,
+                                                recipient=recipient, state=state)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Official 1099-NEC not saved: {error}")
+            return None
+        self._notice_saved(f"Form 1099-NEC for {row['name']}", target, warnings)
+        return target
+
+    def do_misc_official(self, path):
+        if not self._need_workspace():
+            return None
+        info = self._saved_info()
+        if info is None:
+            return None
+        recipient = {"name": self.misc_name.text(), "tin": self.misc_tin.text(),
+                     "street": self.misc_address.text()}
+        boxes = {key: edit.text() for key, edit in self.misc_boxes.items()
+                 if key not in ("16", "17", "18")}
+        try:
+            _mapping, warnings = irs_form_1099.fields_misc(
+                info, self.year.text(), recipient, boxes)
+            target = irs_form_1099.fill_misc_pdf(
+                info, self.year.text(), recipient, boxes, path)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Official 1099-MISC not saved: {error}")
+            return None
+        self._notice_saved("Form 1099-MISC", target, warnings)
+        return target
+
+    def do_w9_pdf(self, path):
+        typed = {"name1": self.w9_name1.text(), "name2": self.w9_name2.text(),
+                 "classification": self.w9_classification.currentData(),
+                 "llc_code": self.w9_llc_code.text(), "address": self.w9_address.text(),
+                 "city_state_zip": self.w9_city_state_zip.text(), "ssn": self.w9_ssn.text(),
+                 "ein": self.w9_ein.text(), "requester": self.w9_requester.text(),
+                 "account_numbers": self.w9_account_numbers.text()}
+        try:
+            _mapping, warnings = irs_form_1099.fields_w9(typed)
+            target = irs_form_1099.fill_w9_pdf(typed, path)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Form W-9 not saved: {error}")
+            return None
+        self._notice_saved("Form W-9", target, warnings)
+        return target
+
     def _on_save_setup(self):
         self.do_save_setup()
 
@@ -447,6 +713,48 @@ class TaxFormsPage(QWidget):
                                                     "PDF (*.pdf)")
         if path:
             self.do_misc_pdf(path)
+
+    def _on_form941_pdf(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form 941 PDF",
+                                                    "form-941.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_form941_pdf(path)
+
+    def _on_form940_pdf(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form 940 PDF",
+                                                    "form-940.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_form940_pdf(path)
+
+    def _on_w2_official(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form W-2 PDF",
+                                                    "form-w2.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_w2_official(path)
+
+    def _on_w3_official(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form W-3 PDF",
+                                                    "form-w3.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_w3_official(path)
+
+    def _on_nec_official(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form 1099-NEC PDF",
+                                                    "form-1099-nec.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_nec_official(path)
+
+    def _on_misc_official(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form 1099-MISC PDF",
+                                                    "form-1099-misc.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_misc_official(path)
+
+    def _on_w9_pdf(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form W-9 PDF",
+                                                    "form-w9.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_w9_pdf(path)
 
     def _on_pick_nec(self, row, _column):
         if 0 <= row < len(self.necrows):
