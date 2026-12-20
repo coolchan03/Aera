@@ -5,8 +5,8 @@ Posting goes through aera.import_posting.build_commands and aera.postings.post_a
 engine boundary (CompanyService.post). Matching links a line to an entry that is already in the ledger and
 creates nothing. Nothing here keeps a second ledger.
 
-Reconciliation records the controlled-engine result in the existing ReconciliationHistory. It does not write
-GnuCash's native reconcile flags: that is not wired in the native worker.
+Reconciliation records the result in the existing ReconciliationHistory. When a native engine is configured,
+the cleared splits also get GnuCash's native reconcile flag and reconciled date (see engine.py and the native worker).
 """
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
