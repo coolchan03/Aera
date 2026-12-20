@@ -6,6 +6,7 @@ BUILD="$(cd "${1:?build dir}" && pwd)"
 PY="${2:-/usr/bin/python3}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PYTHONPATH="$ROOT/src"
+mkdir -p "$ROOT/.runtime"
 export AERA_RUN_NATIVE=1
 export AERA_GNUCASH_PYTHON="$PY"
 export AERA_GNUCASH_BUILD_DIR="$BUILD"
