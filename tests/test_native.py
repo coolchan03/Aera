@@ -1,6 +1,7 @@
 """Real native tests. These are not replaced by a fake accounting backend."""
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from uuid import uuid4
@@ -249,6 +250,23 @@ class NativeEnvironmentTests(unittest.TestCase):
         self.assertEqual(child["PYTHONNOUSERSITE"], "1")
         self.assertEqual(child["PYTHONDONTWRITEBYTECODE"], "1")
         self.assertEqual(child["PYTHONUTF8"], "1")
+        self.assertNotIn("LD_LIBRARY_PATH", child,
+                         "Windows loads DLLs from PATH, not from an LD_LIBRARY_PATH value.")
+
+    def test_unix_worker_gets_library_search_path_for_configured_library_folders(self):
+        root = Path(__file__).parents[1] / ".runtime" / "synthetic-environment"
+        first, second = root / "configured-libraries", root / "runtime" / "lib"
+        engine, child = self.environment({}, module_paths=(root / "configured-modules",),
+                                         dll_paths=(first, second))
+        name = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
+        self.assertEqual(child[name], os.pathsep.join((str(first.absolute()), str(second.absolute()))))
+        self.assertEqual(child["PATH"], os.pathsep.join((str(engine.python_executable.parent),
+                                                        str(first.absolute()), str(second.absolute()))))
+
+    def test_unix_worker_gets_no_library_search_path_without_library_folders(self):
+        _, child = self.environment({})
+        self.assertNotIn("LD_LIBRARY_PATH", child)
+        self.assertNotIn("DYLD_LIBRARY_PATH", child)
 
 
 class NativeInspectionBoundaryTests(unittest.TestCase):

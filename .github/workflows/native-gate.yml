@@ -47,10 +47,13 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/gnucash-install" \
             -DWITH_GNUCASH=OFF -DWITH_PYTHON=ON -DWITH_AQBANKING=OFF \
-            -DWITH_OFX=OFF -DWITH_SQL=OFF -DDISABLE_NLS=ON -DENABLE_BINRELOC=OFF
+            -DWITH_OFX=OFF -DWITH_SQL=OFF -DDISABLE_NLS=ON -DENABLE_BINRELOC=ON
 
       - name: Build GnuCash engine and bindings
         run: cmake --build "$RUNNER_TEMP/gnucash-build" -j 4
+
+      - name: Install GnuCash engine and bindings
+        run: cmake --install "$RUNNER_TEMP/gnucash-build"
 
       - name: Create the Python test environment
         run: /usr/bin/python3 -m venv "$RUNNER_TEMP/venv"
@@ -65,6 +68,24 @@ jobs:
           cat "$RUNNER_TEMP/gnucash-build/libgnucash/core-utils/gnc-vcs-info.h" || true
           git -C /tmp/gnucash-src log -1 --pretty=format:%H; echo
           git -C /tmp/gnucash-src describe || true
+
+      - name: Package the GnuCash runtime bundle
+        run: |
+          /usr/bin/python3 scripts/package-runtime.py \
+            --prefix "$RUNNER_TEMP/gnucash-install" \
+            --python /usr/bin/python3 \
+            --out "$RUNNER_TEMP/gnucash-runtime" \
+            --tar "$RUNNER_TEMP/gnucash-runtime-linux-x64-5.17.tar.gz"
+          ls -lh "$RUNNER_TEMP/gnucash-runtime-linux-x64-5.17.tar.gz"
+          cat "$RUNNER_TEMP/gnucash-runtime/runtime.json"
+
+      - name: Upload the GnuCash runtime bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnucash-runtime-linux-x64
+          path: ${{ runner.temp }}/gnucash-runtime-linux-x64-5.17.tar.gz
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Run the native gate
         env:
@@ -85,3 +106,18 @@ jobs:
           PY
           fi
           exit "$status"
+
+      - name: Check the extracted runtime bundle
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          mkdir -p "$RUNNER_TEMP/relocate"
+          tar -xzf "$RUNNER_TEMP/gnucash-runtime-linux-x64-5.17.tar.gz" -C "$RUNNER_TEMP/relocate"
+          BUNDLE="$RUNNER_TEMP/relocate/gnucash-runtime"
+          export AERA_RUN_NATIVE=1
+          export AERA_GNUCASH_PYTHON="$BUNDLE/bin/python3"
+          export AERA_GNUCASH_MODULE_PATH="$(ls -d "$BUNDLE"/lib/python*/site-packages)"
+          export AERA_GNUCASH_DLL_PATH="$BUNDLE/lib:$BUNDLE/lib/gnucash"
+          export PYTHONPATH="$PWD/src"
+          mkdir -p .runtime
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -q tests/test_native.py

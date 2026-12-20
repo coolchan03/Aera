@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from .models import AccountView, BookView, ValidatedPosting
@@ -206,6 +207,11 @@ class GnuCashEngine:
         if windows_root:
             native_path.extend((str(Path(windows_root) / "System32"), windows_root))
         env["PATH"] = os.pathsep.join(dict.fromkeys(native_path))
+        # On Linux and macOS the dynamic loader ignores PATH. A bundled runtime keeps its
+        # shared libraries in dll_paths, so pass those folders as library search paths.
+        if self.dll_paths and not windows_root:
+            env["DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"] = (
+                os.pathsep.join(dict.fromkeys(self.dll_paths)))
         return env
 
     def _run(self, operation, metadata, payload, **arguments):
