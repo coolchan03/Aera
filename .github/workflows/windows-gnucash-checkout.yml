@@ -1,0 +1,33 @@
+# Step 1 of the Windows GnuCash engine build: check out the pinned GnuCash submodule on a Windows runner
+# and verify it is exactly the commit recorded in UPSTREAM_MANIFEST.json. Manual run only.
+name: windows-gnucash-checkout
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checkout-gnucash:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Verify pinned GnuCash commit
+        shell: bash
+        run: |
+          PINNED=0e302675fff4bf6dccf62ba876c7d306b7152d0e
+          ACTUAL=$(git -C third_party/gnucash rev-parse HEAD)
+          echo "pinned=$PINNED actual=$ACTUAL"
+          test "$ACTUAL" = "$PINNED"
+          test -f third_party/gnucash/CMakeLists.txt
+          ls third_party/gnucash | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gnucash-source-check
+          path: third_party/gnucash/CMakeLists.txt
+          if-no-files-found: error
