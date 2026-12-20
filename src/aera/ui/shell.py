@@ -62,6 +62,8 @@ from aera.ui.recurring_docs_page import RecurringDocsPage
 from aera.ui.recurring_page import RecurringPage
 from aera.ui.reorder_page import ReorderPage
 from aera.ui.reports_page import ReportsPage
+from aera.ui.report_designer_page import ReportDesignerPage
+from aera.ui.closing_page import ClosingPage
 from aera.ui.settings_page import SettingsPage
 from aera.ui.settings import Settings, SettingsError, load_settings, save_settings, with_recent_company
 
@@ -91,6 +93,8 @@ NAV = (
     ("Export and import", "data_transfer", "IIF export and customer/vendor CSV export and import"),
     ("Search", "search", "read-only search across saved records, documents, items and transactions"),
     ("Reports", "reports", "P&L, balance sheet, general ledger, trial balance and cash flow screens"),
+    ("Report designer", "report_designer", "saved custom reports with chosen rows and computed formula rows"),
+    ("Closing entries", "closing", "year-end closing entry preview to retained earnings; preview only"),
     ("Analytics", "analytics", "revenue trend, expenses by category, AR/AP aging and cash forecast"),
     ("Forecast", "forecast", "mean of past invoice or bill months, with no growth assumed"),
     ("Payroll", "payroll", "pay-run creation, correction and reversal screens"),
@@ -650,6 +654,12 @@ class MainWindow(QMainWindow):
         elif key == "fund_summary":
             page = FundSummaryPage(self)
             self.pages[key] = page
+        elif key == "report_designer":
+            page = ReportDesignerPage(self)
+            self.pages[key] = page
+        elif key == "closing":
+            page = ClosingPage(self)
+            self.pages[key] = page
         else:
             missing = next(m for _, k, m in NAV if k == key)
             page = NotBuiltPage(label, missing)
@@ -804,6 +814,10 @@ class MainWindow(QMainWindow):
             self.pages["fund_summary"].refresh()
         if "reports" in self.pages:
             self.pages["reports"].run()
+        if "report_designer" in self.pages:
+            self.pages["report_designer"].refresh()
+        if "closing" in self.pages:
+            self.pages["closing"].refresh()
         self.refresh_receivables()
         self.refresh_chrome()
         if not workspace.demo and self.settings.auto_backup:

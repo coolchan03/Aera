@@ -14,6 +14,7 @@ from aera.payroll import PayrollError, payroll_cost_view
 from aera.payroll_roles import PAYROLL_ROLES
 from aera.payroll_flow import FlowJournal
 from aera.payroll_records import validate_payroll_journal
+from aera.state_withholding import SUPPORTED_STATES, StateWithholdingError, withholding
 from aera.tax_rules import (STANDARD_WITHHOLDING_2026, annual_percentage_tax, get_year,
                             no_wage_tax_confirmations)
 
@@ -61,6 +62,8 @@ class EmployeeInput:
     prior_ss: Decimal = Decimal("0")
     prior_medicare: Decimal = Decimal("0")
     prior_futa: Decimal = Decimal("0")
+    state_allowances: int = 0  # state withholding certificate allowances (IL line 1, NC)
+    state_line2_allowances: int = 0  # Illinois Form IL-W-4 line 2 only
 
 
 @dataclass(frozen=True)
@@ -121,13 +124,20 @@ def _income_tax(e, fica_wages, year):
     return _q(per_period + e.w4.step4c)
 
 
-def _state_tax(e, rules):
-    if e.state not in NO_WAGE_INCOME_TAX_STATES:
-        raise PayrollV1Error(f"{e.employee_id}: state income tax withholding for {e.state} is not in v1; run refused")
-    if e.state not in rules.confirmed:
-        raise PayrollV1Error(f"{e.employee_id}: {e.state} has no wage income tax, but its primary source is not "
-                             "confirmed by a full read; run blocked, value not assumed to be zero")
-    return Decimal("0.00")
+def _state_tax(e, rules, wages, year):
+    if e.state in NO_WAGE_INCOME_TAX_STATES:
+        if e.state not in rules.confirmed:
+            raise PayrollV1Error(f"{e.employee_id}: {e.state} has no wage income tax, but its primary source is not "
+                                 "confirmed by a full read; run blocked, value not assumed to be zero")
+        return Decimal("0.00")
+    if e.state in SUPPORTED_STATES:
+        try:
+            return withholding(e.state, wages, e.pay_periods, e.filing_status, e.state_allowances,
+                               e.state_line2_allowances, year)
+        except StateWithholdingError as error:
+            raise PayrollV1Error(f"{e.employee_id}: {error}") from None
+    raise PayrollV1Error(f"{e.employee_id}: state income tax withholding for {e.state} is not in v1; "
+                         f"sourced 2026 states are {', '.join(SUPPORTED_STATES)}; run refused")
 
 
 def employee_result(e, year, rules):
@@ -138,7 +148,7 @@ def employee_result(e, year, rules):
     if fica_wages < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
     income = _income_tax(e, fica_wages, year)
-    state = _state_tax(e, rules)
+    state = _state_tax(e, rules, fica_wages, year)
     try:
         view = payroll_cost_view(fica_wages, year, e.prior_ss, e.prior_medicare, e.prior_futa, income,
                                  Decimal("0"))

@@ -1,0 +1,62 @@
+# Builds the pinned unchanged GnuCash 5.17 engine (library and Python bindings only, no GUI) on
+# an Ubuntu 24.04 runner and runs the Aera native gate against that build. The source is the
+# upstream 5.17 git tag at the pinned commit. This job needs no repository secrets.
+name: native-gate
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, freebuff/d57045b37d855896eb476b0b]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-native-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GnuCash build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build swig gettext \
+            guile-3.0 guile-3.0-dev libguile-3.0-dev \
+            libglib2.0-dev libxml2-dev libxslt1-dev xsltproc zlib1g-dev \
+            libicu-dev libboost-date-time-dev libboost-filesystem-dev \
+            libboost-locale-dev libboost-program-options-dev libboost-regex-dev \
+            libboost-system-dev libboost-thread-dev libgtest-dev libgmock-dev \
+            python3-dev python3-gi python3-cryptography
+
+      - name: Fetch pinned GnuCash 5.17 source
+        run: |
+          git init /tmp/gnucash-src
+          git -C /tmp/gnucash-src remote add origin https://github.com/Gnucash/gnucash.git
+          git -C /tmp/gnucash-src fetch --depth 1 origin 0e302675fff4bf6dccf62ba876c7d306b7152d0e
+          git -C /tmp/gnucash-src checkout --detach FETCH_HEAD
+          test "$(git -C /tmp/gnucash-src rev-parse HEAD)" = "0e302675fff4bf6dccf62ba876c7d306b7152d0e"
+
+      - name: Configure GnuCash library and Python bindings
+        run: |
+          cmake -S /tmp/gnucash-src -B "$RUNNER_TEMP/gnucash-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/gnucash-install" \
+            -DWITH_GNUCASH=OFF -DWITH_PYTHON=ON -DWITH_AQBANKING=OFF \
+            -DWITH_OFX=OFF -DWITH_SQL=OFF -DDISABLE_NLS=ON -DENABLE_BINRELOC=OFF
+
+      - name: Build GnuCash engine and bindings
+        run: cmake --build "$RUNNER_TEMP/gnucash-build" -j 4
+
+      - name: Set up Python test environment
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --upgrade pip
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r requirements-ui.txt -r packaging/requirements-test.txt
+
+      - name: Run the native gate
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          scripts/run-native-gate.sh "$RUNNER_TEMP/gnucash-build" "$RUNNER_TEMP/venv/bin/python"

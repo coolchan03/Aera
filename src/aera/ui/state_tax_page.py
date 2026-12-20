@@ -27,11 +27,12 @@ from aera.storage import CompanyStore
 COLUMNS = ("State", "Quarter", "Employees", "Gross wages", "State income tax withheld")
 INFO_COLUMNS = ("State", "Agency", "Payment website", "Phone", "Account reference", "Notes", "Source")
 LOCAL_COLUMNS = ("State", "Locality", "Rate percent", "Source", "Notes")
-STATUS = ("Reads saved pay runs and adds the amounts already saved in each run. This version runs "
-          "payroll only for states with no wage income tax, so state income tax withheld is zero. "
-          "The saved pay runs do not calculate state unemployment tax, PFML/SDI or workers comp. "
+STATUS = ("Reads saved pay runs and adds the amounts already saved in each run. Saved pay runs "
+          "withhold state income tax only for sourced 2026 states (IL, KY, MS, NC, PA); the nine "
+          "confirmed no-wage-tax states withhold zero; other states are refused when a run is made. "
+          "Saved pay runs do not calculate state unemployment tax, PFML/SDI or workers comp. "
           "The 2026 state payroll tax section below estimates those costs from researched rates and "
-          "rates you type. No tax rules are applied to pay runs and no tax form is produced.")
+          "rates you type. No tax form is produced.")
 PAYROLL_NOTE = ("Researched 2026 state rates from official state agency pages checked 2026-12-20. "
                 "SUTA default rates are published new-employer rates; industry-rated states and "
                 "Washington need the rate from your notice. PFML/SDI and workers comp depend on "
