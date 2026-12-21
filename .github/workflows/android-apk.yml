@@ -38,7 +38,16 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set +e
+          gradle :app:assembleDebug --no-daemon --stacktrace --console=plain > /tmp/gradle-build.log 2>&1
+          code=$?
+          tail -60 /tmp/gradle-build.log
+          if [ "$code" -ne 0 ]; then
+            python3 -c "import pathlib; lines=pathlib.Path('/tmp/gradle-build.log').read_text(errors='replace').splitlines(); [print('::error::' + line.replace('%','%25').replace(chr(13),'')[:900]) for line in lines[-45:]]"
+          fi
+          exit "$code"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
