@@ -25,6 +25,7 @@ def main() -> int:
     parser.add_argument("--stages", required=True, type=Path)
     parser.add_argument("--logs", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--driver-log", type=Path)
     parser.add_argument("--workflow", required=True)
     parser.add_argument("--job-status", required=True)
     parser.add_argument("--exit-code", required=True, type=int)
@@ -65,6 +66,8 @@ def main() -> int:
         },
         "stages": stages,
     }
+    if args.driver_log is not None:
+        record["driver_log_tail"] = tail(args.driver_log, args.tail_lines)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"result": record["result"], "stages": [

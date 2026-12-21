@@ -44,7 +44,13 @@ jobs:
           GNC_ENGINE: ${{ github.workspace }}\build\gnucash-engine
           GNC_LOGS: ${{ github.workspace }}\build\windows-build-logs
         run: |
-          "C:/msys64/usr/bin/bash.exe" --noprofile --norc scripts/windows-gnucash-build.sh
+          mkdir -p "$GNC_LOGS"
+          SCRIPT="$(cygpath -u "$GITHUB_WORKSPACE")/scripts/windows-gnucash-build.sh"
+          set +e
+          "C:/msys64/usr/bin/bash.exe" --noprofile --norc "$SCRIPT" 2>&1 | tee "$GNC_LOGS/00-driver.log"
+          code=${PIPESTATUS[0]}
+          echo "driver exit=$code"
+          exit "$code"
 
       - name: Upload engine artifact
         if: success()
@@ -73,7 +79,7 @@ jobs:
         run: |
           EXIT=0
           if [ "$BUILD_OUTCOME" != "success" ]; then EXIT=1; fi
-          python scripts/windows-ci-evidence.py --stages build/windows-build-logs/stages.tsv --logs build/windows-build-logs --output evidence/windows-gnucash-build.json --workflow windows-gnucash-engine --job-status "$JOB_STATUS" --exit-code "$EXIT"
+          python scripts/windows-ci-evidence.py --stages build/windows-build-logs/stages.tsv --logs build/windows-build-logs --driver-log build/windows-build-logs/00-driver.log --output evidence/windows-gnucash-build.json --workflow windows-gnucash-engine --job-status "$JOB_STATUS" --exit-code "$EXIT"
 
       - name: Commit build evidence
         if: always()
