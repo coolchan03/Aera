@@ -35,7 +35,7 @@ Needed before v1.0 final:
 
 1. **done (2026-12-21, Phase B)** Chart of accounts: move to another parent, placeholder changes, deletion, chart import, with native tests.
 2. **build + owner** Real company file migration: an upgrade path per format version, tested on sample files the owner provides (kept out of Git; synthetic copies only in the repo).
-3. **build** UI design review (M05, UI UX Pro Max) and its fixes: configurable columns, saved workspaces, keyboard entry checked in real flows.
+3. **partly built (2026-12-21)** Theme pass: reviewed tokens applied in `src/aera/ui/theme.py` (light/dark/system, accent, styled controls); renders in `evidence/ui-theme/`. **build + owner** Still open: full M05 UI review and its fixes: configurable columns, saved workspaces, keyboard entry checked in real flows, 200 percent scaling and screen-reader checks.
 
 ## v2.0 (security, payroll depth, release operations)
 

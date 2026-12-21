@@ -26,8 +26,9 @@ class SettingsPage(QWidget):
         layout.addWidget(QLabel("Stored in the user settings folder. Company files are not changed."))
 
         self.theme = QComboBox()
-        self.theme.addItems(["light", "dark"])
-        self.theme.setCurrentText(current.theme)
+        for label, value in (("System", "system"), ("Light", "light"), ("Dark", "dark")):
+            self.theme.addItem(label, value)
+        self.theme.setCurrentIndex(max(self.theme.findData(current.theme), 0))
         layout.addWidget(QLabel("Theme"))
         layout.addWidget(self.theme)
 
@@ -56,6 +57,7 @@ class SettingsPage(QWidget):
         layout.addWidget(clear)
 
         save = QPushButton("Save settings")
+        save.setProperty("primary", True)
         save.clicked.connect(self.save)
         layout.addWidget(save)
         self.notice = QLabel()
@@ -88,7 +90,7 @@ class SettingsPage(QWidget):
             self.notice.setText("Default company folder does not exist. Settings were not saved.")
             return
         try:
-            updated = replace(self.window.settings, theme=self.theme.currentText(), accent=self._accent,
+            updated = replace(self.window.settings, theme=self.theme.currentData(), accent=self._accent,
                               default_folder=folder, recent_companies=tuple(self._recent))
         except SettingsError as error:
             self.notice.setText(f"Settings were not saved: {error}")

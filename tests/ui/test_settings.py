@@ -20,6 +20,11 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(path.name, "settings.json")
             self.assertEqual(load_settings(folder), s)
 
+    def test_system_theme_is_valid_and_default(self):
+        self.assertEqual(Settings().theme, "system")
+        for choice in ("system", "light", "dark"):
+            self.assertEqual(Settings(theme=choice).theme, choice)
+
     def test_invalid_values_rejected(self):
         with self.assertRaises(SettingsError):
             Settings(theme="neon")

@@ -6,6 +6,14 @@ like. Nothing is copied from any other product.
 
 Build order (unchanged): postings readable from the file, dashboard, chart of accounts, register.
 
+## Theme (desktop)
+- Source: `src/aera/ui/theme.py` holds a copy of `design-system/aera/aera-tokens.json`; `tests/test_ui_theme.py` checks the copy still equals the JSON file and checks the token contrast pairs.
+- Applied by `MainWindow.apply_appearance()`: Fusion style, app font Segoe UI at 16 px (14 px for data tables, inputs and buttons), palette roles, and one application style sheet. Light and dark palettes come from the tokens. `system` follows the operating-system colour scheme (default); Light and Dark can be chosen in Settings or the Edit menu.
+- Accent: the chosen accent replaces primary and focus. The theme picks black-ink or white text on the accent, nudges the focus border to 3:1 and the selected text to 4.5:1 on the selected background.
+- Look: surface cards with 6 px radius and 1 px border, 4 px control radius, underline tabs, a 14 px data scale, compact scrollbars, a `navigation` list object name for the side rail, and `primary` button property for the main action on a screen.
+- Close icons for tabs live in `src/aera/ui/assets` and are packaged as `aera-ui-assets` in `packaging/aera-windows.spec`.
+- Rendered offscreen checks (synthetic demo company): `evidence/ui-theme/*.png`. The desktop window on a real display, 200 percent text scaling and screen readers are not checked yet.
+
 ## Shared rules
 - Menus carry every action; Alt-letter mnemonics on menu titles; Enter opens a selected row.
 - No destructive action has default focus. Escape closes a dialog without saving.

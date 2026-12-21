@@ -175,13 +175,20 @@ class RegisterPage(QWidget):
     # --- layout -------------------------------------------------------
     def _build(self):
         self.account = QComboBox()
+        self.account.setMinimumWidth(220)
         self.account.currentIndexChanged.connect(lambda _i: self.refresh())
         self.date_from = QLineEdit()
-        self.date_from.setPlaceholderText("From YYYY-MM-DD")
+        self.date_from.setMinimumWidth(116)
+        self.date_from.setPlaceholderText("YYYY-MM-DD")
+        self.date_from.setToolTip("Show entries on or after this date")
         self.date_to = QLineEdit()
-        self.date_to.setPlaceholderText("To YYYY-MM-DD")
+        self.date_to.setMinimumWidth(116)
+        self.date_to.setPlaceholderText("YYYY-MM-DD")
+        self.date_to.setToolTip("Show entries on or before this date")
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search description or transfer")
+        self.search.setMinimumWidth(200)
+        self.search.setPlaceholderText("Search description")
+        self.search.setToolTip("Search description or transfer")
         for widget in (self.date_from, self.date_to, self.search):
             widget.textChanged.connect(lambda _t: self.refresh())
         clear = QPushButton("Clear filters")
@@ -230,12 +237,18 @@ class RegisterPage(QWidget):
         self.row_error.setWordWrap(True)
 
         filters = QHBoxLayout()
-        for label, widget in (("Account", self.account), ("From", self.date_from), ("To", self.date_to),
-                              ("Find", self.search)):
-            filters.addWidget(QLabel(label))
-            filters.addWidget(widget)
+        filters.addWidget(QLabel("Account"))
+        filters.addWidget(self.account, 1)
+        filters.addWidget(QLabel("Find"))
+        filters.addWidget(self.search, 2)
         filters.addWidget(clear)
         filters.addWidget(journal)
+        dates = QHBoxLayout()
+        dates.addWidget(QLabel("From"))
+        dates.addWidget(self.date_from)
+        dates.addWidget(QLabel("To"))
+        dates.addWidget(self.date_to)
+        dates.addStretch(1)
         entry = QHBoxLayout()
         for widget in (self.entry_date, self.entry_description, self.entry_transfer, self.entry_deposit,
                        self.entry_withdrawal, self.split_button, self.post_button):
@@ -244,6 +257,7 @@ class RegisterPage(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.notice)
         layout.addLayout(filters)
+        layout.addLayout(dates)
         layout.addWidget(self.forward)
         row_actions = QHBoxLayout()
         row_actions.addWidget(self.edit_button)

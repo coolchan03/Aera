@@ -27,7 +27,7 @@ a = Analysis(
     [os.path.join(ROOT, "src", "aera", "ui", "__main__.py")],
     pathex=[SRC],
     binaries=[],
-    datas=WORKER_DATAS,
+    datas=WORKER_DATAS + [(os.path.join(AERA, "ui", "assets"), "aera-ui-assets")],
     hiddenimports=["aera.ui.selfcheck"],
     hookspath=[],
     hooksconfig={},

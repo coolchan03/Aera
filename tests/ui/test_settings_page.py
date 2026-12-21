@@ -28,8 +28,13 @@ class SettingsPageTests(unittest.TestCase):
         self.page = self.win.tabs.currentWidget()
         self.assertIsInstance(self.page, SettingsPage)
 
+    def test_theme_choices_are_system_light_and_dark(self):
+        labels = [self.page.theme.itemText(i) for i in range(self.page.theme.count())]
+        self.assertEqual(labels, ["System", "Light", "Dark"])
+        self.assertEqual(Settings().theme, "system")
+
     def test_theme_accent_and_folder_are_saved_in_the_config_folder(self):
-        self.page.theme.setCurrentText("dark")
+        self.page.theme.setCurrentText("Dark")
         self.page._accent = "#aa3300"
         self.page.folder.setText(self.folder.name)
         self.page.save()
@@ -38,9 +43,9 @@ class SettingsPageTests(unittest.TestCase):
         self.assertEqual(list(Path(self.folder.name).rglob("*.aera")), [])
 
     def test_saved_theme_is_applied_to_the_window(self):
-        self.page.theme.setCurrentText("dark")
+        self.page.theme.setCurrentText("Dark")
         self.page.save()
-        self.assertEqual(self.win.palette().color(QPalette.Window).name(), "#1e1e1e")
+        self.assertEqual(self.win.palette().color(QPalette.Window).name(), "#0b1220")
 
     def test_invalid_accent_is_refused_and_nothing_changes(self):
         before = load_settings(self.config)

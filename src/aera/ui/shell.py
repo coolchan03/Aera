@@ -8,8 +8,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
                                QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 from aera import account_view
 from aera.account_changes import EDITABLE_TYPES
 from aera.engine import NativeEngineError, NativeRuntimeUnavailable
-from aera.ui import recovery, register, services
+from aera.ui import recovery, register, services, theme as ui_theme
 from aera.ui.banking import BankingPage
 from aera.ui.backup_page import BackupPage
 from aera.ui.assets_page import AssetsLoansPage
@@ -406,6 +406,12 @@ class MainWindow(QMainWindow):
         self._build_body()
         self._status = QLabel()
         self.statusBar().addPermanentWidget(self._status)
+        app = QApplication.instance()
+        if app is not None:
+            try:
+                app.styleHints().colorSchemeChanged.connect(self._system_scheme_changed)
+            except AttributeError:
+                pass
         self.apply_appearance()
         self.refresh_chrome()
 
@@ -425,7 +431,8 @@ class MainWindow(QMainWindow):
                      ("Quit", self.close, "Ctrl+Q")],
             "Window": [("Toggle navigation", self.toggle_navigation)],
             "Help": [("About Aera", self.show_about), ("What is not in this version", self.show_version_scope)],
-            "Edit": [("Use light theme", lambda: self.set_theme("light")),
+            "Edit": [("Use system theme", lambda: self.set_theme("system")),
+                     ("Use light theme", lambda: self.set_theme("light")),
                      ("Use dark theme", lambda: self.set_theme("dark"))],
         }
         for menu, items in actions.items():
@@ -436,7 +443,10 @@ class MainWindow(QMainWindow):
 
     def _build_body(self):
         self.nav = QListWidget()
-        self.nav.setMaximumWidth(220)
+        self.nav.setObjectName("navigation")
+        self.nav.setMinimumWidth(232)
+        self.nav.setMaximumWidth(272)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         for label, key, _ in NAV:
             item = QListWidgetItem(label)
             item.setData(Qt.UserRole, key)
@@ -448,7 +458,10 @@ class MainWindow(QMainWindow):
         splitter = QSplitter()
         splitter.addWidget(self.nav)
         splitter.addWidget(self.tabs)
+        splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
+        splitter.setCollapsible(0, False)
+        splitter.setSizes([252, 900])
         self.setCentralWidget(splitter)
         self.splitter = splitter
         self.nav.setVisible(self.settings.nav_visible)
@@ -605,18 +618,57 @@ class MainWindow(QMainWindow):
         self._save(replace(self.settings, accent=colour))
         self.apply_appearance()
 
+    def _system_scheme(self):
+        app = QApplication.instance()
+        if app is None:
+            return "light"
+        try:
+            return "dark" if app.styleHints().colorScheme() == Qt.ColorScheme.Dark else "light"
+        except (AttributeError, TypeError):
+            return "light"
+
+    def _system_scheme_changed(self, _scheme):
+        if self.settings.theme == "system":
+            self.apply_appearance()
+
+    def resolved_theme(self):
+        return ui_theme.resolve_theme(self.settings.theme, self._system_scheme())
+
     def apply_appearance(self):
+        """Apply the reviewed design tokens: palette, Fusion style, font and style sheet."""
+        name = self.resolved_theme()
+        colours = ui_theme.resolved(name, self.settings.accent)
         palette = QPalette()
-        dark = self.settings.theme == "dark"
-        if dark:
-            palette.setColor(QPalette.Window, QColor("#1e1e1e"))
-            palette.setColor(QPalette.WindowText, QColor("#e6e6e6"))
-            palette.setColor(QPalette.Base, QColor("#262626"))
-            palette.setColor(QPalette.Text, QColor("#e6e6e6"))
-        accent = QColor(self.settings.accent)
-        palette.setColor(QPalette.Highlight, accent)
-        palette.setColor(QPalette.Link, accent)
+        roles = {
+            QPalette.Window: "background", QPalette.WindowText: "text", QPalette.Base: "surface",
+            QPalette.AlternateBase: "surface_alt", QPalette.ToolTipBase: "text",
+            QPalette.ToolTipText: "background", QPalette.Text: "text", QPalette.Button: "surface",
+            QPalette.ButtonText: "text", QPalette.Highlight: "primary",
+            QPalette.HighlightedText: "on_primary", QPalette.Link: "primary",
+            QPalette.PlaceholderText: "muted_text", QPalette.Mid: "border",
+            QPalette.Midlight: "border", QPalette.Dark: "control_border",
+            QPalette.Light: "surface", QPalette.Shadow: "control_border",
+        }
+        for role, key in roles.items():
+            palette.setColor(role, QColor(colours[key]))
         self.setPalette(palette)
+        stylesheet = ui_theme.stylesheet(name, self.settings.accent)
+        app = QApplication.instance()
+        if app is None:
+            self.setStyleSheet(stylesheet)
+            return
+        # Application-wide style, font, palette and sheet change only when the resolved theme changes.
+        # Re-applying the sheet for every window would restyle all existing widgets again.
+        key = (name, self.settings.accent.upper())
+        if getattr(app, "_aera_appearance", None) != key:
+            if app.style().objectName().lower() != "fusion":
+                app.setStyle("Fusion")
+            font = QFont(ui_theme.TOKENS["font"]["body"][0])
+            font.setPixelSize(ui_theme.TOKENS["font"]["body_px"])
+            app.setFont(font)
+            app.setPalette(palette)
+            app.setStyleSheet(stylesheet)
+            app._aera_appearance = key
 
     def _save(self, settings):
         self.settings = settings
