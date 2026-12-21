@@ -28,7 +28,7 @@ Needed before v1.0 final:
 6. **owner** Decide whether the old-deposit correction stays a counter-journal with its own record, or moves into the hash-chained audit log.
 7. **owner** Decide the audit back-dating behaviour for same-day changes.
 8. **owner** Confirm the check printer layout (today net pay is one voucher line).
-9. **source** Confirm or drop the five parked no-tax states: Alaska, New Hampshire, Tennessee, Washington, Wyoming.
+9. **done (2026-12-21, Phase C)** Confirmed the five parked no-tax states from state primary sources: Alaska, New Hampshire, Tennessee, Washington, Wyoming. See `evidence/no-wage-state-sources-2026.json`. Washington needs a new source review before tax year 2028.
 10. **owner** Supply the meaning of sales-tax footnotes (a), (b), (c), then apply them.
 
 ## v1.2 (chart and data)

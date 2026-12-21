@@ -1,0 +1,91 @@
+{
+  "workflow": "phase-c-parked-states",
+  "result": "passed",
+  "recorded_at_utc": "2026-12-21T18:42:43+00:00",
+  "runner": {
+    "os": "Linux",
+    "release": "Ubuntu 24.04.5 LTS",
+    "machine": "x86_64",
+    "python": "3.12.3",
+    "container": "Freebuff cloud VM",
+    "pytest": "9.1.1",
+    "tools": [
+      "read_url (page fetch and text extraction)",
+      "pytest-qt 4.5.0 offscreen for the default suite"
+    ]
+  },
+  "purpose": "Confirm the five parked no-wage-income-tax states (Phase C) from state primary sources, or drop them.",
+  "outcome": "Confirmed. All five moved to NO_WAGE_TAX_CONFIRMED_SOURCES; NO_WAGE_TAX_UNCONFIRMED is now empty.",
+  "changed": [
+    "src/aera/tax_rules.py",
+    "tests/test_tax_rules.py",
+    "tests/test_payroll_v1.py",
+    "docs/architecture/v1-missing.md",
+    "docs/architecture/future-work.md",
+    "docs/ROADMAP.md",
+    "PROGRESS.md",
+    "evidence/no-wage-state-sources-2026.json"
+  ],
+  "sources": [
+    {
+      "state": "AK",
+      "key": "ak_dor_personal_income",
+      "url": "https://tax.alaska.gov/programs/programs/index.aspx?10001",
+      "publisher": "Alaska Department of Revenue, Tax Division (Personal Income page)",
+      "read_on": "2026-12-21",
+      "quote": "Does Alaska have a personal income tax? The State of Alaska currently does not have an individual income tax, therefore no employee withholding for state income tax is required.",
+      "confidence_note": "Direct statement on individual income tax and state withholding."
+    },
+    {
+      "state": "NH",
+      "key": "nh_dra_interest_dividends",
+      "url": "https://www.revenue.nh.gov/taxes-glance/interest-and-dividends-tax",
+      "publisher": "New Hampshire Department of Revenue Administration (Interest & Dividends Tax page)",
+      "read_on": "2026-12-21",
+      "quote": "The State of New Hampshire does not have an income tax on an individual's reported W-2 wages. ... The I&D Tax was repealed for taxable periods beginning after December 31, 2024.",
+      "confidence_note": "Direct statement on W-2 wages; the former interest and dividends tax is repealed for periods beginning after 2024-12-31."
+    },
+    {
+      "state": "TN",
+      "key": "tn_dor_gen34",
+      "url": "https://revenue.support.tn.gov/hc/en-us/articles/360057595051-GEN-34-Income-Tax-Withholding",
+      "publisher": "Tennessee Department of Revenue (GEN-34 Income Tax Withholding, page dated 2024-08-13)",
+      "read_on": "2026-12-21",
+      "quote": "However, Tennessee has no state income tax on earned income and therefore has no withholding requirements.",
+      "confidence_note": "Direct statement on earned income and withholding; Hall income tax was repealed January 1, 2021."
+    },
+    {
+      "state": "WA",
+      "key": "wa_dor_income_tax",
+      "url": "https://dor.wa.gov/taxes-rates/income-tax",
+      "publisher": "Washington Department of Revenue (Income tax page)",
+      "read_on": "2026-12-21",
+      "quote": "Washington does not currently have an individual income tax.",
+      "confidence_note": "No individual income tax now. The same page says a new 9.9% income tax begins Jan. 1, 2028 for individuals and married couples filing jointly with annual adjusted gross income over $1 million (Senate Bill 6346). The Washington capital gains tax is not on wages. Review this source before tax year 2028."
+    },
+    {
+      "state": "WY",
+      "key": "wy_leg_tax_structure_2025",
+      "url": "https://wyoleg.gov/InterimCommittee/2025/03-202506032-01WyomingtaxstructureratesandcollectionsJune32025.pdf",
+      "publisher": "State of Wyoming Legislature, LSO Legal & Budget/Fiscal Divisions (Wyoming Statutory Tax Structure: Title 39, June 3, 2025)",
+      "read_on": "2026-12-21",
+      "quote": "Individual Income Tax 0% (Note Art. 15, Sec. 18) $0",
+      "confidence_note": "Official Legislature source (tax rates and collections table), not a Wyoming Department of Revenue statement. No explicit Department of Revenue no-income-tax statement was found."
+    }
+  ],
+  "verification": {
+    "focused_local": {
+      "command": "PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider tests/test_tax_rules.py tests/test_payroll_v1.py tests/test_paycheck.py tests/test_payroll_cost_view.py tests/test_round6_tax_and_store.py tests/test_payroll_flow.py tests/test_payroll_deposits.py tests/test_pay_stub_pdf.py tests/test_payroll_run.py",
+      "result": "78 passed, 23 subtests passed",
+      "exit_code": 0
+    },
+    "full_default_suite_local": {
+      "command": "PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider",
+      "result": "1371 passed, 82 skipped, 418 subtests passed",
+      "duration_seconds": 146.11,
+      "exit_code": 0,
+      "skips": "Native-gated tests (AERA_RUN_NATIVE is not set in this container). No native code changed."
+    },
+    "native_gate": "Not run here; this change is tax-rule data and tests only. The Windows full suite with the native gate is tracked by the phase-b workflow for phase-b branches."
+  }
+}

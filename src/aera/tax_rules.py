@@ -11,6 +11,8 @@ IRS Publication 15 (2026) (wage base, FUTA 6.0% / 5.4% credit / 0.6% net, first
 $7,000), IRS Publication 15-T (2026) (standard withholding and every annual
 percentage-method bracket row), Instructions for Form 940 (2026) and Schedule A
 (Form 940) 2026 (California 1.5% credit reduction). See evidence/tax-sources-2026.json.
+The five parked no-wage-tax states (AK, NH, TN, WA, WY) were confirmed from state
+primary sources on 2026-12-21; see evidence/no-wage-state-sources-2026.json.
 """
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -150,19 +152,48 @@ SOURCES = {
         "read_on": "2026-12-17",
         "note": "Read in full, but it is the 2027 edition; used only to confirm it is not the 2026 source",
     },
+    "ak_dor_personal_income": {
+        "url": "https://tax.alaska.gov/programs/programs/index.aspx?10001",
+        "read_on": "2026-12-21",
+        "note": "Read in full (Alaska Department of Revenue, Tax Division, Personal Income page): 'Does Alaska have a personal income tax? The State of Alaska currently does not have an individual income tax, therefore no employee withholding for state income tax is required.'",
+    },
+    "nh_dra_interest_dividends": {
+        "url": "https://www.revenue.nh.gov/taxes-glance/interest-and-dividends-tax",
+        "read_on": "2026-12-21",
+        "note": "Read in full (NH Department of Revenue Administration, Interest & Dividends Tax): 'The State of New Hampshire does not have an income tax on an individual's reported W-2 wages.' and 'The I&D Tax was repealed for taxable periods beginning after December 31, 2024.'",
+    },
+    "tn_dor_gen34": {
+        "url": "https://revenue.support.tn.gov/hc/en-us/articles/360057595051-GEN-34-Income-Tax-Withholding",
+        "read_on": "2026-12-21",
+        "note": "Read in full (Tennessee Department of Revenue, GEN-34 Income Tax Withholding, page dated 2024-08-13): 'However, Tennessee has no state income tax on earned income and therefore has no withholding requirements.' Hall income tax was repealed January 1, 2021",
+    },
+    "wa_dor_income_tax": {
+        "url": "https://dor.wa.gov/taxes-rates/income-tax",
+        "read_on": "2026-12-21",
+        "note": "Read in full (Washington Department of Revenue, Income tax): 'Washington does not currently have an individual income tax.' The same page says a new 9.9% income tax begins Jan. 1, 2028 for annual adjusted gross income over $1 million (Senate Bill 6346); review this source before tax year 2028. The capital gains tax is not on wages",
+    },
+    "wy_leg_tax_structure_2025": {
+        "url": "https://wyoleg.gov/InterimCommittee/2025/03-202506032-01WyomingtaxstructureratesandcollectionsJune32025.pdf",
+        "read_on": "2026-12-21",
+        "note": "Read in full (State of Wyoming Legislature, LSO Legal & Budget/Fiscal Divisions, Wyoming Statutory Tax Structure: Title 39, June 3, 2025): 'Wyoming Tax Rates and Collections' table row 'Individual Income Tax 0% (Note Art. 15, Sec. 18) $0'. Official Legislature source; no explicit Wyoming Department of Revenue no-income-tax statement was found",
+    },
 }
 
 # No-wage-income-tax states with a primary source read in full (keys into SOURCES). Any state not
-# listed here is unconfirmed: pay runs for it refuse. Not confirmed (no full primary read obtained):
-# AK (only a 1980 repeal history line), NH and WA (dor pages returned HTTP 403), TN (GEN-34 page
-# returned HTTP 403), WY (no statement found on the agency pages read).
+# listed here is unconfirmed: pay runs for it refuse. All nine v1 no-wage-tax states are confirmed
+# as of 2026-12-21 (AK, NH, TN, WA, WY added in Phase C).
 NO_WAGE_TAX_CONFIRMED_SOURCES = {
+    "AK": ("ak_dor_personal_income",),
     "FL": ("fl_dor_faq_1466", "fl_dor_gt800025"),
+    "NH": ("nh_dra_interest_dividends",),
     "NV": ("nv_tax_income_in_nevada",),
     "SD": ("sd_dor_taxes",),
+    "TN": ("tn_dor_gen34",),
     "TX": ("tx_comptroller_small_biz_2025",),
+    "WA": ("wa_dor_income_tax",),
+    "WY": ("wy_leg_tax_structure_2025",),
 }
-NO_WAGE_TAX_UNCONFIRMED = ("AK", "NH", "TN", "WA", "WY")
+NO_WAGE_TAX_UNCONFIRMED = ()
 
 
 def no_wage_tax_confirmations():

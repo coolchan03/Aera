@@ -103,14 +103,25 @@ class StateRuleTests(unittest.TestCase):
             self.assertEqual(url, SOURCES[keys[0]]["url"])
             self.assertEqual(read_on, SOURCES[keys[0]]["read_on"])
 
-    def test_states_not_confirmed_by_a_full_primary_read_refuse_the_run(self):
+    def test_no_v1_no_wage_tax_state_is_left_unconfirmed(self):
         from aera.tax_rules import NO_WAGE_TAX_UNCONFIRMED
-        for code in NO_WAGE_TAX_UNCONFIRMED:
+        from aera.payroll_v1 import NO_WAGE_INCOME_TAX_STATES
+        self.assertEqual(NO_WAGE_TAX_UNCONFIRMED, ())
+        self.assertEqual(StateRules().unconfirmed_states(), ())
+        for code in NO_WAGE_INCOME_TAX_STATES:
             with self.subTest(state=code):
-                with self.assertRaises(PayrollV1Error) as cm:
-                    employee_result(emp(state=code), 2026, StateRules())
-                self.assertIn("not confirmed", str(cm.exception))
-        self.assertEqual(set(StateRules().unconfirmed_states()), set(NO_WAGE_TAX_UNCONFIRMED))
+                r = employee_result(emp(state=code), 2026, StateRules())
+                self.assertEqual(r.state_income_tax, D("0.00"))
+
+    def test_five_previously_parked_states_now_run_with_zero_state_withholding(self):
+        from aera.tax_rules import SOURCES, NO_WAGE_TAX_CONFIRMED_SOURCES
+        for code in ("AK", "NH", "TN", "WA", "WY"):
+            with self.subTest(state=code):
+                r = employee_result(emp(state=code), 2026, StateRules())
+                self.assertEqual(r.state_income_tax, D("0.00"))
+                url, read_on = StateRules().confirmed[code]
+                self.assertEqual(url, SOURCES[NO_WAGE_TAX_CONFIRMED_SOURCES[code][0]]["url"])
+                self.assertEqual(read_on, "2026-12-21")
 
     def test_w4_step3_and_step4_adjustments_follow_worksheet_1a(self):
         # Synthetic: 52,000 annual (2,000 biweekly). Adjusted = 52000 + 1000 - (500 + 8600) = 43900.

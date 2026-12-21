@@ -19,7 +19,7 @@ Recorded 2026-12-18 on branch claude/adoring-johnson-3328wm. Companion to [v1-mi
 
 ## Parked by owner decision
 
-- **Five no-wage-tax states without a confirmed primary source:** Alaska, New Hampshire, Tennessee, Washington, Wyoming. Pay runs for these refuse until confirmed. Needs: a full primary-source read of each state's rule, recorded with source URL and read date in `src/aera/tax_rules.py`.
+- **Five no-wage-tax states:** Alaska, New Hampshire, Tennessee, Washington and Wyoming were confirmed from state primary sources on 2026-12-21 (see `evidence/no-wage-state-sources-2026.json`). No state is parked now. Washington needs a source review before tax year 2028, because its Department of Revenue page states a new 9.9% income tax begins Jan. 1, 2028 over $1 million of adjusted gross income.
 - **Encryption and multi-user access.** Deferred. The Company and Help pages state they are not in this version. Needs: a later milestone (M03/M04) and an owner decision on the design.
 - **Benchmarking and AI features** (M20 to M23 and related). Paused.
 
@@ -38,7 +38,8 @@ Recorded 2026-12-18 on branch claude/adoring-johnson-3328wm. Companion to [v1-mi
 - **Cash flow:** refused, not shown as zero, when a cash movement touches equity, asset or liability accounts. Needs: a cash-flow category for those accounts.
 - **Audit back-dating:** statements do not list same-day changes made later, because the audit uses the real clock. Needs: owner answer on the intended behaviour.
 - **Live payroll state-withholding and state unemployment:** out of v1 scope. Not calculated; pay runs refuse states with a wage income tax. Needs: a future tax-rules milestone with primary sources for all states.
-- **Printed checks and stubs layout:** the check voucher carries net pay as one line only. Needs: the check-printer format confirmed with the owner.
+- **Printed checks and stubs layout:** the check voucher carries net pay as one line only. Needs: the check-printer format confirmed with the owner (Phase C decision).
+- **Audit back-dating:** same-day changes made after a saved reconciliation are listed by the saved reconciliation time (`reconciled_at`); older reconciliations saved without a time skip same-day entries. Needs: owner decision on the intended behaviour (Phase C decision).
 
 ## Process items
 

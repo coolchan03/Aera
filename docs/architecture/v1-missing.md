@@ -18,10 +18,9 @@ The native gate runs on Linux and on Windows. Windows verification is recorded o
 
 - **verified from primary sources (2026-12-21)**: Social Security wage base 2026 is $184,500. Confirmed by the SSA 2026 COLA Fact Sheet (`https://www.ssa.gov/cola/factsheets/2026.html`), SSA Federal Register notice 2025-19763 (`https://www.federalregister.gov/documents/2025/11/03/2025-19763/cost-of-living-increase-and-other-determinations-for-2026`) and IRS Publication 15 (2026) (`https://www.irs.gov/pub/irs-prior/p15--2026.pdf`), all read on 2026-12-21. Evidence: `evidence/tax-sources-2026.json`. The older `ssa.gov/oact/cola/cbb.html` attempt still records HTTP 403 and is not used as a source.
 - **verified from primary sources (2026-12-21)**: 2026 federal tables reconciled. IRS Publication 15-T (2026) annual percentage-method tables match all 48 bracket rows in `PERCENTAGE_ANNUAL_2026` and `CHECKBOX_ANNUAL_2026`; standard withholding is $12,900 (married filing jointly) and $8,600 (otherwise). FUTA: 6.0% on the first $7,000, credit up to 5.4%, net 0.6% (Publication 15 (2026) and Instructions for Form 940 (2026)); California is the only 2026 credit reduction state at 0.015 (1.5%) (Form 940 instructions and Schedule A (Form 940) 2026). Values stay marked "draft, not verified for filing": they are confirmed against primary sources, not against IRS e-file acceptance.
-- **unconfirmed, parked**: Alaska, New Hampshire, Tennessee, Washington and Wyoming have no confirmed primary source on wages; pay runs for them refuse (see Parked by decision).
 - **built, refused by design**: state income-tax withholding is not in v1. A pay run for an employee in a state with a wage income tax is refused with a message. Nothing is assumed to be zero.
 - **not in v1 scope**: state withholding rates and wage bases for all 51 jurisdictions, and state unemployment rates and wage bases. v1-scope lists only the no-income-tax states and federal taxes for payroll, so pay runs do not use these values.
-- **built**: no-income-tax states with a confirmed primary source. Each rule carries its source URL and read date. Confirmed: Florida, Nevada, South Dakota and Texas (`src/aera/tax_rules.py`, `NO_WAGE_TAX_CONFIRMED_SOURCES`). Texas uses the 2025 Comptroller small-business page, which replaced the older Field Guide as its source.
+- **built**: no-income-tax states with a confirmed primary source. Each rule carries its source URL and read date. All nine v1 no-wage-tax states are confirmed (2026-12-21): Alaska (Alaska Department of Revenue Personal Income page), Florida, Nevada, New Hampshire (NH Department of Revenue Administration, Interest & Dividends Tax page: no income tax on reported W-2 wages), South Dakota, Tennessee (TN Department of Revenue GEN-34: no state income tax on earned income, no withholding requirements), Texas (2025 Comptroller small-business page, which replaced the older Field Guide), Washington (WA Department of Revenue Income tax page: no individual income tax now; a new 9.9% income tax starts Jan. 1, 2028 over $1 million of adjusted gross income, so the source must be reviewed before tax year 2028) and Wyoming (Wyoming Legislature LSO, Wyoming Statutory Tax Structure: Title 39, June 3, 2025: individual income tax 0%). Sources: `src/aera/tax_rules.py` `NO_WAGE_TAX_CONFIRMED_SOURCES` and `evidence/no-wage-state-sources-2026.json`. `NO_WAGE_TAX_UNCONFIRMED` is now empty, so no v1 no-wage-tax state refuses the run.
 
 ## Payroll features
 
@@ -75,19 +74,11 @@ The native gate runs on Linux and on Windows. Windows verification is recorded o
 
 - **built, verified on Windows**: PyInstaller onedir build with the bundled GnuCash 5.17 engine (`packaging/aera-windows.spec`, `.github/workflows/windows-bundled-build.yml`). Run 50824727852 on windows-latest passed all 5 stages and uploaded `aera-windows-bundled` (159 MB). A GUI launch on a real display is still unchecked.
 - **open**: Windows installer, code signing and the release build. Needs a Windows release environment.- **blocked**: license decision for distribution (M23). This is an owner decision.
-- **open**: dependency license audit (GnuCash GPL, PySide6 LGPL, openpyxl, pypdf, reportlab).
+- **open**: dependency license audit (GnuCash GPL, PySide6 LGPL, openpyxl, pypdf, reportlab). A second open item is the UI/UX design review for new screens (UI UX Pro Max review).
 
 ## Parked by decision
 
-These five states are in the v1 no-wage-tax list, but no full primary-source read has confirmed them. Pay runs for them refuse until a source is confirmed. The owner has decided to table them for now. They are not open work for v1.
-
-- Alaska (AK)
-- New Hampshire (NH)
-- Tennessee (TN)
-- Washington (WA)
-- Wyoming (WY)
-
-Source: `src/aera/tax_rules.py`, `NO_WAGE_TAX_UNCONFIRMED`.
+No states are parked. The five states parked earlier (Alaska, New Hampshire, Tennessee, Washington and Wyoming) were confirmed from state primary sources on 2026-12-21 and moved to `NO_WAGE_TAX_CONFIRMED_SOURCES` in `src/aera/tax_rules.py`. `NO_WAGE_TAX_UNCONFIRMED` is empty. See `evidence/no-wage-state-sources-2026.json` and the Washington 2028 note in Payroll and tax values.
 
 ## Deferred to a future version (outside v1 scope)
 
@@ -97,6 +88,6 @@ Source: `src/aera/tax_rules.py`, `NO_WAGE_TAX_UNCONFIRMED`.
 
 ## Remaining v1 work, summarised
 
-- Open: SimpleFIN live sync in the UI (after v1); M01 acceptance review; migration of real company files; dependency license audit. The 2026 Social Security wage base and federal payroll tables are verified from primary sources as of 2026-12-21; chart-of-accounts moves, placeholders, deletion and chart import are built with native tests as of 2026-12-21.
+- Open: SimpleFIN live sync in the UI (after v1); M01 acceptance review; migration of real company files; dependency license audit. The 2026 Social Security wage base and federal payroll tables are verified from primary sources as of 2026-12-21; chart-of-accounts moves, placeholders, deletion and chart import are built with native tests as of 2026-12-21; all nine no-wage-tax states are confirmed from primary sources as of 2026-12-21.
 - Open on Windows: the installer, code signing and the release build, and a GUI launch on a display. Windows native verification and the bundled exe build passed on windows-latest on 2026-12-21.
 - Blocked on an owner decision: license decision.

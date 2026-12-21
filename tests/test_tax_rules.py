@@ -83,6 +83,29 @@ class DraftTaxTableTests(unittest.TestCase):
         self.assertIn("irs_p15t_2026_annual_tables_reread", table.sources["standard_withholding_and_w4_adjustments"])
         self.assertNotIn("paychex_futa_2026", SOURCES)
 
+    def test_all_nine_no_wage_tax_states_are_confirmed_from_state_primary_sources(self):
+        from aera.tax_rules import SOURCES, NO_WAGE_TAX_CONFIRMED_SOURCES, NO_WAGE_TAX_UNCONFIRMED
+        from aera.payroll_v1 import NO_WAGE_INCOME_TAX_STATES
+        self.assertEqual(NO_WAGE_TAX_UNCONFIRMED, ())
+        self.assertEqual(set(NO_WAGE_TAX_CONFIRMED_SOURCES), set(NO_WAGE_INCOME_TAX_STATES))
+        for code in ("AK", "FL", "NH", "NV", "SD", "TN", "TX", "WA", "WY"):
+            with self.subTest(state=code):
+                keys = NO_WAGE_TAX_CONFIRMED_SOURCES[code]
+                self.assertTrue(keys, code)
+                for key in keys:
+                    self.assertIn(key, SOURCES)
+                    source = SOURCES[key]
+                    self.assertTrue(source["read_on"], key)
+                    self.assertTrue(source["url"].startswith("https://"), key)
+                    if code in ("AK", "NH", "TN", "WA", "WY"):
+                        self.assertEqual(source["read_on"], "2026-12-21", key)
+                        self.assertIn(".gov/", source["url"], key)
+        self.assertEqual(set(NO_WAGE_TAX_CONFIRMED_SOURCES["AK"]), {"ak_dor_personal_income"})
+        self.assertEqual(set(NO_WAGE_TAX_CONFIRMED_SOURCES["NH"]), {"nh_dra_interest_dividends"})
+        self.assertEqual(set(NO_WAGE_TAX_CONFIRMED_SOURCES["TN"]), {"tn_dor_gen34"})
+        self.assertEqual(set(NO_WAGE_TAX_CONFIRMED_SOURCES["WA"]), {"wa_dor_income_tax"})
+        self.assertEqual(set(NO_WAGE_TAX_CONFIRMED_SOURCES["WY"]), {"wy_leg_tax_structure_2025"})
+
     def test_unknown_year_is_rejected(self):
         with self.assertRaises(TaxRulesError):
             get_year(1999)
