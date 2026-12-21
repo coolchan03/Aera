@@ -1,0 +1,153 @@
+{
+  "workflow": "windows-exe-selfcheck",
+  "result": "passed",
+  "job_status": "success",
+  "exit_code": 0,
+  "recorded_at_utc": "2026-12-21T15:11:00.904525+00:00",
+  "runner": {
+    "os": "Windows",
+    "arch": "X64",
+    "name": "GitHub Actions 1000005367",
+    "image": "win25-vs2026"
+  },
+  "github": {
+    "run_id": "50830024824",
+    "run_attempt": "1",
+    "head_sha": "ab565e6d0990e1652ff3fd33c7ba4f278f3014c9",
+    "ref": "phase-a/windows-exe-selfcheck"
+  },
+  "stages": [
+    {
+      "name": "01-bundle-build",
+      "exit_code": 0,
+      "duration_seconds": 148,
+      "log_tail": [
+        "== stage 01-bundle-build",
+        "stage 01-default-tests exit=0 seconds=77",
+        "stage 02-pyinstaller exit=0 seconds=67",
+        "stage 03-bundle-engine exit=0 seconds=2",
+        "stage 04-verify-layout exit=0 seconds=0",
+        "stage 05-probe-bundled exit=0 seconds=2",
+        "{\"exit_code\": 0, \"counts\": {\"stages_passed\": 5, \"stages_total\": 5, \"pytest\": {\"passed\": 1346, \"failed\": 0, \"skipped\": 69, \"errors\": 0, \"summary\": \"1346 passed, 69 skipped, 350 subtests passed in 76.22s (0:01:16)\"}}}"
+      ]
+    },
+    {
+      "name": "02-exe-selfcheck",
+      "exit_code": 0,
+      "duration_seconds": 6,
+      "log_tail": [
+        "== stage 02-exe-selfcheck",
+        "removed environment variables: ['AERA_GNUCASH_BUILD_DIR', 'AERA_GNUCASH_DLL_PATH', 'AERA_GNUCASH_MODULE_PATH', 'AERA_GNUCASH_PYTHON', 'AERA_RUN_NATIVE']",
+        "exe exit=0 seconds=5.92",
+        "{",
+        "  \"result\": \"passed\",",
+        "  \"checks\": [",
+        "    {",
+        "      \"name\": \"bundled_engine\",",
+        "      \"ok\": true,",
+        "      \"detail\": \"D:\\\\a\\\\Aera\\\\Aera\\\\dist\\\\Aera\\\\engine\\\\bin\\\\python.exe\"",
+        "    },",
+        "    {",
+        "      \"name\": \"create_company\",",
+        "      \"ok\": true,",
+        "      \"detail\": \"45056 bytes\"",
+        "    },",
+        "    {",
+        "      \"name\": \"initial_generation\",",
+        "      \"ok\": true,",
+        "      \"detail\": 0",
+        "    },",
+        "    {",
+        "      \"name\": \"post_transaction\",",
+        "      \"ok\": true,",
+        "      \"detail\": \"66f48891d29b4d27acb2aefca680b9fe\"",
+        "    },",
+        "    {",
+        "      \"name\": \"save_generation\",",
+        "      \"ok\": true,",
+        "      \"detail\": 1",
+        "    },",
+        "    {",
+        "      \"name\": \"reopen_company\",",
+        "      \"ok\": true,",
+        "      \"detail\": \"AERA packaged self-check (synthetic)\"",
+        "    },",
+        "    {",
+        "      \"name\": \"saved_posting\",",
+        "      \"ok\": true,",
+        "      \"detail\": 1",
+        "    },",
+        "    {",
+        "      \"name\": \"native_transaction_present\",",
+        "      \"ok\": true,",
+        "      \"detail\": 1",
+        "    },",
+        "    {",
+        "      \"name\": \"native_balance\",",
+        "      \"ok\": true,",
+        "      \"detail\": \"{'num': 12525, 'denom': 100}\"",
+        "    }",
+        "  ],",
+        "  \"company_path\": \"D:\\\\a\\\\Aera\\\\Aera\\\\build\\\\selfcheck-work\\\\selfcheck-b_h7mk9i\\\\Synthetic packaged company.aera\",",
+        "  \"work_folder\": \"D:\\\\a\\\\Aera\\\\Aera\\\\build\\\\selfcheck-work\",",
+        "  \"engine\": {",
+        "    \"python_executable\": \"D:\\\\a\\\\Aera\\\\Aera\\\\dist\\\\Aera\\\\engine\\\\bin\\\\python.exe\",",
+        "    \"build_dir\": \"D:\\\\a\\\\Aera\\\\Aera\\\\dist\\\\Aera\\\\engine\",",
+        "    \"module_paths\": [",
+        "      \"D:\\\\a\\\\Aera\\\\Aera\\\\dist\\\\Aera\\\\engine\\\\lib\\\\python3.14\\\\site-packages\"",
+        "    ],",
+        "    \"dll_paths\": [",
+        "      \"D:\\\\a\\\\Aera\\\\Aera\\\\dist\\\\Aera\\\\engine\\\\bin\"",
+        "    ]",
+        "  },",
+        "  \"checks_passed\": 9,",
+        "  \"checks_total\": 9",
+        "}"
+      ]
+    }
+  ],
+  "driver_log_tail": [
+    "stage 01-bundle-build exit=0 seconds=148",
+    "stage 02-exe-selfcheck exit=0 seconds=6",
+    "{\"exit_code\": 0, \"counts\": {\"stages_passed\": 2, \"stages_total\": 2, \"bundle_pytest\": {\"passed\": 1346, \"failed\": 0, \"skipped\": 69, \"errors\": 0, \"summary\": \"1346 passed, 69 skipped, 350 subtests passed in 76.22s (0:01:16)\"}, \"selfcheck_checks_passed\": 9, \"selfcheck_checks_total\": 9, \"selfcheck\": {\"exit_code\": 0, \"result\": \"passed\", \"checks_passed\": 9, \"checks_total\": 9, \"check_names\": [\"bundled_engine\", \"create_company\", \"initial_generation\", \"post_transaction\", \"save_generation\", \"reopen_company\", \"saved_posting\", \"native_transaction_present\", \"native_balance\"], \"company_path\": \"D:\\\\a\\\\Aera\\\\Aera\\\\build\\\\selfcheck-work\\\\selfcheck-b_h7mk9i\\\\Synthetic packaged company.aera\", \"company_bytes\": 45056, \"removed_environment\": [\"AERA_GNUCASH_BUILD_DIR\", \"AERA_GNUCASH_DLL_PATH\", \"AERA_GNUCASH_MODULE_PATH\", \"AERA_GNUCASH_PYTHON\", \"AERA_RUN_NATIVE\"]}}}"
+  ],
+  "counts": {
+    "stages_passed": 2,
+    "stages_total": 2,
+    "bundle_pytest": {
+      "passed": 1346,
+      "failed": 0,
+      "skipped": 69,
+      "errors": 0,
+      "summary": "1346 passed, 69 skipped, 350 subtests passed in 76.22s (0:01:16)"
+    },
+    "selfcheck_checks_passed": 9,
+    "selfcheck_checks_total": 9,
+    "selfcheck": {
+      "exit_code": 0,
+      "result": "passed",
+      "checks_passed": 9,
+      "checks_total": 9,
+      "check_names": [
+        "bundled_engine",
+        "create_company",
+        "initial_generation",
+        "post_transaction",
+        "save_generation",
+        "reopen_company",
+        "saved_posting",
+        "native_transaction_present",
+        "native_balance"
+      ],
+      "company_path": "D:\\a\\Aera\\Aera\\build\\selfcheck-work\\selfcheck-b_h7mk9i\\Synthetic packaged company.aera",
+      "company_bytes": 45056,
+      "removed_environment": [
+        "AERA_GNUCASH_BUILD_DIR",
+        "AERA_GNUCASH_DLL_PATH",
+        "AERA_GNUCASH_MODULE_PATH",
+        "AERA_GNUCASH_PYTHON",
+        "AERA_RUN_NATIVE"
+      ]
+    }
+  }
+}
