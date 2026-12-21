@@ -3,18 +3,18 @@
   "result": "passed",
   "exit_code": 0,
   "timed_out": false,
-  "duration_seconds": 634.35,
-  "recorded_at_utc": "2026-12-21T16:15:29.706533+00:00",
+  "duration_seconds": 602.95,
+  "recorded_at_utc": "2026-12-21T16:28:03.654323+00:00",
   "runner": {
     "os": "Windows",
     "arch": "X64",
-    "name": "GitHub Actions 1000005376",
+    "name": "GitHub Actions 1000005379",
     "image": "win25-vs2026"
   },
   "github": {
-    "run_id": "50841332485",
+    "run_id": "50844020234",
     "run_attempt": "1",
-    "head_sha": "ba08080ef95421c9f66eac0c0ea5844da10be30a",
+    "head_sha": "a110f79aadbd67e93b3b82f6461580a4be068566",
     "ref": "phase-b/chart-management"
   },
   "command": [
@@ -37,7 +37,7 @@
     "errors": 0,
     "subtests_passed": 362,
     "subtests_failed": 0,
-    "summary": "1433 passed, 362 subtests passed in 633.09s (0:10:33)"
+    "summary": "1433 passed, 362 subtests passed in 601.77s (0:10:01)"
   },
   "log_file": "build\\phase-b-logs\\pytest.log",
   "log_tail": [
@@ -61,6 +61,6 @@
     "........................................................................ [ 90%]",
     "........................................................................ [ 95%]",
     "...................................................................      [100%]",
-    "1433 passed, 362 subtests passed in 633.09s (0:10:33)"
+    "1433 passed, 362 subtests passed in 601.77s (0:10:01)"
   ]
 }
