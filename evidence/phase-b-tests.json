@@ -1,20 +1,20 @@
 {
   "workflow": "phase-b-tests",
-  "result": "failed",
-  "exit_code": 1,
+  "result": "passed",
+  "exit_code": 0,
   "timed_out": false,
-  "duration_seconds": 417.91,
-  "recorded_at_utc": "2026-12-21T15:58:03.361810+00:00",
+  "duration_seconds": 510.73,
+  "recorded_at_utc": "2026-12-21T16:12:32.603114+00:00",
   "runner": {
     "os": "Windows",
     "arch": "X64",
-    "name": "GitHub Actions 1000005373",
+    "name": "GitHub Actions 1000005375",
     "image": "win25-vs2026"
   },
   "github": {
-    "run_id": "50838628199",
+    "run_id": "50841200269",
     "run_attempt": "1",
-    "head_sha": "7f36893f067c2f88907b41c6948bba9e744b4908",
+    "head_sha": "368b3fb9302c2c57ae72b44bc851e1dd59335e27",
     "ref": "phase-b/banking-native-tests"
   },
   "command": [
@@ -31,13 +31,13 @@
     "AERA_GNUCASH_BUILD_DIR": "D:/a/Aera/Aera/build/gnucash-engine"
   },
   "counts": {
-    "passed": 1418,
-    "failed": 1,
+    "passed": 1419,
+    "failed": 0,
     "skipped": 0,
     "errors": 0,
     "subtests_passed": 362,
     "subtests_failed": 0,
-    "summary": "1 failed, 1418 passed, 362 subtests passed in 416.91s (0:06:56)"
+    "summary": "1419 passed, 362 subtests passed in 509.38s (0:08:29)"
   },
   "log_file": "build\\phase-b-logs\\pytest.log",
   "log_tail": [
@@ -58,46 +58,9 @@
     "..................... [ 79%]",
     "................................................... [ 83%]",
     "........................................ [ 86%]",
-    "........................................F............................... [ 91%]",
+    "........................................................................ [ 91%]",
     "........................................................................ [ 96%]",
     ".....................................................                    [100%]",
-    "================================== FAILURES ===================================",
-    "_ BankingPageNativeTests.test_screen_categorise_post_and_reconcile_write_native_book _",
-    "",
-    "self = <test_banking_page_native.BankingPageNativeTests testMethod=test_screen_categorise_post_and_reconcile_write_native_book>",
-    "",
-    "    def test_screen_categorise_post_and_reconcile_write_native_book(self):",
-    "        self._sync([FeedTransaction(\"nb-1\", \"2026-03-02\", D(\"-10.00\"), \"Synthetic payee\")])",
-    "        page = self._page()",
-    "        self.assertEqual(page.table.item(0, 3).text(), \"unmatched\")",
-    "    ",
-    "        page.do_categorise(\"nb-1\", self.income.account_id)",
-    "        self.assertEqual(page.table.item(0, 3).text(), \"categorised\")",
-    "        self.assertIn(\"Nothing has been posted yet\", page.notice.text())",
-    "        self.assertEqual(read_postings(self.store), [])",
-    "        self.assertEqual(self.store.read().generation, 0)",
-    "    ",
-    "        page.do_post(\"nb-1\")",
-    "        self.assertEqual(page.table.item(0, 3).text(), \"posted\")",
-    "        self.assertIn(\"Posted. Receipt generation 1.\", page.notice.text())",
-    "        self.assertEqual(self.store.read().generation, 1)",
-    "        descriptions = [t[\"description\"] for t in self._native_transactions()]",
-    "        self.assertEqual(len(descriptions), 1)",
-    "        self.assertTrue(descriptions[0].startswith(\"Synthetic payee\"), descriptions[0])",
-    "        self.assertEqual(len(read_postings(self.store)), 1)",
-    "        self.assertEqual(self._bank_split_flag(\"nb-1\"), \"n\")",
-    "    ",
-    "        preview = bank_review.reconciliation_preview(self.store, statement_date=\"2026-03-31\",",
-    "                                                     beginning=\"0.00\", ending=\"-10.00\")",
-    "        self.assertTrue(preview.balanced)",
-    "        page.do_reconcile(\"2026-03-31\", \"0.00\", \"-10.00\", confirmed=preview)",
-    "        self.assertIn(\"Reconciled natively in GnuCash: 1 cleared line(s)\", page.notice.text())",
-    ">       self.assertIn(\"difference 0.00\", page.notice.text())",
-    "E       AssertionError: 'difference 0.00' not found in 'Reconciled natively in GnuCash: 1 cleared line(s) marked reconciled on 2026-03-31; difference 0. Company generation 2.'",
-    "",
-    "tests\\ui\\test_banking_page_native.py:105: AssertionError",
-    "=========================== short test summary info ===========================",
-    "FAILED tests/ui/test_banking_page_native.py::BankingPageNativeTests::test_screen_categorise_post_and_reconcile_write_native_book - AssertionError: 'difference 0.00' not found in 'Reconciled natively in GnuCash: 1 cleared line(s) marked reconciled on 2026-03-31; difference 0. Company generation 2.'",
-    "1 failed, 1418 passed, 362 subtests passed in 416.91s (0:06:56)"
+    "1419 passed, 362 subtests passed in 509.38s (0:08:29)"
   ]
 }
