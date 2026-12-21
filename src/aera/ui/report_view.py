@@ -127,6 +127,9 @@ def _cash_flow(splits, types, cash_accounts, start, end, names, title):
         return _unavailable("cash_flow", title, "No cash accounts are identified for this company.")
     categories = {a: "operating" for a, t in types.items() if t == "INCOME"}
     categories.update({a: "operating" for a, t in types.items() if t == "EXPENSE"})
+    categories.update({a: "investing" for a, t in types.items() if t == "ASSET" and a not in cash})
+    categories.update({a: "financing" for a, t in types.items() if t == "LIABILITY"})
+    categories.update({a: "financing" for a, t in types.items() if t == "EQUITY"})
     cf = reports.cash_flow_statement(splits, cash, categories, start, end, source_revision=0)
     rows = [["Section", "Amount"],
             ["Opening cash", _money(cf.opening_cash)],
