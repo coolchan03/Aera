@@ -112,7 +112,7 @@ do_configure() {
     export GUILE_LOAD_COMPILED_PATH="$MSYS/ucrt64/lib/guile/3.0/ccache"
     # GCC 16 reports additional static analysis warnings in the pinned 5.17 source;
     # upstream compiles with -Werror, so keep those specific warnings non-fatal.
-    local warnings="-Wno-error=array-bounds -Wno-error=stringop-overflow"
+    local warnings="-Wno-error=array-bounds -Wno-error=stringop-overflow -Wno-error=stringop-truncation -Wno-error=dangling-reference -Wno-error=maybe-uninitialized -Wno-error=format-truncation -Wno-error=deprecated-declarations -Wno-error=use-after-free -Wno-error=restrict -Wno-error=nonnull -Wno-error=address -Wno-error=tautological-compare -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=sign-compare -Wno-error=cast-function-type"
     cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
         -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
