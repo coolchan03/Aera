@@ -11,7 +11,7 @@ from fractions import Fraction
 import hashlib
 import json
 
-from .account_changes import account_identity, create_spec, update_changes
+from .account_changes import account_identity, create_spec, import_rows, update_changes, validate_import_specs
 from .company_records import load_state
 from .reconciliation import Item, reconcile as reconcile_statement
 from .chart_records import save_chart
@@ -164,9 +164,15 @@ class CompanyService:
         return self._account_change(path, command_id, "update", checked, account_id,
                                     expected_generation, actor, approved)
 
+    def delete_account(self, path, *, command_id, account_id, expected_generation, actor, approved=False):
+        """Delete one account with no children and no postings. The root account is refused."""
+        account_id = account_identity(account_id)
+        return self._account_change(path, command_id, "delete", {}, account_id,
+                                    expected_generation, actor, approved)
+
     def _account_change(self, path, command_id, action, body, account_id, expected_generation, actor, approved):
-        """Create or edit one account through the native engine. Idempotent by command id. The request
-        hash covers the full request, so a reused command id with other content is a conflict."""
+        """Create, edit or delete one account through the native engine. Idempotent by command id. The
+        request hash covers the full request, so a reused command id with other content is a conflict."""
         _post_authority(approved, actor, expected_generation)
         if not isinstance(command_id, str) or not command_id:
             raise ValueError("A command ID is required.")
@@ -182,6 +188,7 @@ class CompanyService:
             return existing
         if snapshot.generation != expected_generation:
             raise RevisionConflict("Company changed; reload and validate again.")
+        from .postings import read_postings
         accounts = {a["id"]: a for a in native.details.get("accounts", ())}
         if action == "create":
             parent = accounts.get(body["parent_id"])
@@ -192,28 +199,153 @@ class CompanyService:
             result = self.engine.create_account(snapshot.native_payload, snapshot.metadata, body)
             action_name = "account.created"
             target = result.account_id
-        else:
+        elif action == "update":
             if account_id not in accounts or accounts[account_id]["type"] == "ROOT":
                 raise ValueError("The account to edit is not in this company.")
             if "code" in body and body["code"] and any(
                     a["code"] == body["code"] and a["id"] != account_id for a in accounts.values()):
                 raise ValueError("An account with this code already exists.")
+            if "parent_id" in body:
+                new_parent = accounts.get(body["parent_id"])
+                if new_parent is None:
+                    raise ValueError("The new parent account is not in this company.")
+                if new_parent["type"] != "ROOT" and not new_parent["placeholder"]:
+                    raise ValueError("The new parent must be a placeholder (group) account or top level.")
+                cursor = new_parent
+                while cursor is not None:
+                    if cursor["id"] == account_id:
+                        raise ValueError("An account cannot be moved under itself or one of its children.")
+                    cursor = accounts.get(cursor["parent_id"]) if cursor.get("parent_id") else None
+            if body.get("placeholder") is True and not accounts[account_id]["placeholder"]:
+                postings = read_postings(store)
+                if any(account_id in {account for account, _value in p["splits"]} for p in postings):
+                    raise ValueError("An account with postings cannot become a placeholder.")
             result = self.engine.update_account(snapshot.native_payload, snapshot.metadata, account_id, body)
             action_name = "account.updated"
             target = account_id
+        else:
+            target = account_id
+            if target not in accounts or accounts[target]["type"] == "ROOT":
+                raise ValueError("The account to delete is not in this company.")
+            if any(a["parent_id"] == target for a in accounts.values()):
+                raise ValueError("The account has child accounts; delete or move them first.")
+            postings = read_postings(store)
+            if any(target in {account for account, _value in p["splits"]} for p in postings):
+                raise ValueError("The account has postings; its splits cannot be deleted.")
+            result = self.engine.delete_account(snapshot.native_payload, snapshot.metadata, target)
+            action_name = "account.deleted"
         if result.book.company_id != snapshot.metadata["company_id"]:
             raise ValueError("Native worker returned a different company.")
-        if action == "create" and result.account_id in accounts:
-            raise ValueError("Native worker reused an existing account identity.")
-        # Every account other than the target must be unchanged by the native operation.
         after = {a["id"]: a for a in result.details["accounts"]}
+        if action == "create":
+            if target in accounts or set(after) != set(accounts) | {target}:
+                raise ValueError("Native account create changed the account set unexpectedly.")
+        elif action == "update":
+            if target not in after or set(after) != set(accounts):
+                raise ValueError("Native account edit changed the account set unexpectedly.")
+        elif target in after or set(after) != set(accounts) - {target}:
+            raise ValueError("Native account delete changed the account set unexpectedly.")
+        # Every account other than the target must be unchanged by the native operation.
         for key, old in accounts.items():
             if key != target and after.get(key) != old:
                 raise ValueError("Native account change altered another account; publication refused.")
+        if action == "update":
+            for key, value in body.items():
+                field = "type" if key == "account_type" else key
+                if after[target].get(field) != value:
+                    raise ValueError("Native account read-back differs from the requested change; publication refused.")
         published = store.publish_account_change(
             expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
             native_payload=result.native_payload, account_id=target, actor=actor.strip(),
             action=action_name)
+        save_chart(store, result.details["accounts"])
+        return published
+
+    def import_chart(self, path, *, command_id, rows, expected_generation, actor, approved=False):
+        """Import a chart list as new native accounts. Validated in full before any native call; one
+        native operation creates all accounts and one receipt records it. Existing accounts are never
+        changed. Idempotent by command ID: a retry with the same rows returns the same receipt."""
+        _post_authority(approved, actor, expected_generation)
+        if not isinstance(command_id, str) or not command_id:
+            raise ValueError("A command ID is required.")
+        checked = import_rows(rows)
+        store = CompanyStore(company_path(path))
+        snapshot = store.read()
+        native = self.engine.inspect(snapshot.native_payload, snapshot.metadata)
+        # The request hash covers the checked rows only, so a retry of the same import is recognised
+        # before parent codes and duplicate codes are resolved against the company's changed chart.
+        request = {"action": "import", "body": checked}
+        request_hash = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"),
+                                                 allow_nan=False).encode("utf-8")).hexdigest()
+        existing = store.get_receipt(command_id, request_hash)
+        if existing is not None:
+            save_chart(store, native.details["accounts"])
+            return existing
+        accounts = {a["id"]: a for a in native.details.get("accounts", ())}
+        root = next((a for a in accounts.values() if a["type"] == "ROOT"), None)
+        if root is None:
+            raise ValueError("This company has no native root account.")
+        by_code = {a["code"]: a for a in accounts.values() if a["code"]}
+        sibling_names = {(a["parent_id"], a["name"].lower()) for a in accounts.values()}
+        new_codes = {}
+        specs = []
+        for index, row in enumerate(checked):
+            code = row["code"]
+            if code and (code in by_code or code in new_codes):
+                raise ValueError("An account with this code already exists.")
+            parent_code = row["parent_code"]
+            if not parent_code:
+                parent_id, parent_row, parent_key = root["id"], None, root["id"]
+            elif parent_code in by_code:
+                parent = by_code[parent_code]
+                if parent["type"] != "ROOT" and not parent["placeholder"]:
+                    raise ValueError(f"Parent {parent_code} is not a placeholder (group) account.")
+                parent_id, parent_row, parent_key = parent["id"], None, parent["id"]
+            elif parent_code in new_codes:
+                parent_row = new_codes[parent_code]
+                if not specs[parent_row]["placeholder"]:
+                    raise ValueError(f"Parent {parent_code} must be a placeholder (group) account.")
+                parent_id, parent_key = None, ("row", parent_row)
+            else:
+                raise ValueError(f"Parent code {parent_code} is not in this company or earlier in the file.")
+            key = (parent_key, row["name"].lower())
+            if key in sibling_names:
+                raise ValueError("An account with this name already exists under the same parent.")
+            sibling_names.add(key)
+            if code:
+                new_codes[code] = index
+            specs.append({"name": row["name"], "code": code, "description": row["description"],
+                          "account_type": row["account_type"], "placeholder": row["placeholder"],
+                          "parent_id": parent_id, "parent_row": parent_row})
+        specs = validate_import_specs(specs)
+        if snapshot.generation != expected_generation:
+            raise RevisionConflict("Company changed; reload and validate again.")
+        result = self.engine.import_accounts(snapshot.native_payload, snapshot.metadata, specs)
+        if result.book.company_id != snapshot.metadata["company_id"]:
+            raise ValueError("Native worker returned a different company.")
+        after = {a["id"]: a for a in result.details.get("accounts", ())}
+        created = sorted(set(after) - set(accounts))
+        if len(created) != len(specs) or set(accounts) - set(after):
+            raise ValueError("Native chart import changed the account set unexpectedly.")
+        for key, old in accounts.items():
+            if after.get(key) != old:
+                raise ValueError("Native chart import altered an existing account; publication refused.")
+        remaining = list(created)
+        row_ids = []
+        for spec in specs:
+            parent_id = spec["parent_id"] if spec["parent_id"] is not None else row_ids[spec["parent_row"]]
+            expected = (spec["name"], spec["code"], spec["account_type"], spec["description"],
+                        spec["placeholder"], parent_id)
+            matches = [i for i in remaining if (after[i]["name"], after[i]["code"], after[i]["type"],
+                                                after[i]["description"], after[i]["placeholder"],
+                                                after[i]["parent_id"]) == expected]
+            if len(matches) != 1:
+                raise ValueError("Native chart import read-back differs from the request; publication refused.")
+            row_ids.append(matches[0])
+            remaining.remove(matches[0])
+        published = store.publish_chart_import(
+            expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
+            native_payload=result.native_payload, account_ids=created, actor=actor.strip())
         save_chart(store, result.details["accounts"])
         return published
 

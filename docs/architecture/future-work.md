@@ -25,7 +25,6 @@ Recorded 2026-12-18 on branch claude/adoring-johnson-3328wm. Companion to [v1-mi
 
 ## Deferred past v1 by owner decision
 
-- **Chart-of-accounts moves, placeholder changes, deletion and chart import.** Refused today; no UI for them. Needs: the account-move rules designed (balances, children, transaction history), then native tests.
 - **Real company file migration.** Only the format-upgrade framework and a version-1 test layout exist (`src/aera/migrations.py`). Needs: real sample files from the owner (synthetic only in the repo) and an upgrade path per format version.
 - **Dependency license audit and distribution license decision (M23).** Needs: owner decision. GnuCash (GPL), PySide6 (LGPL), openpyxl, pypdf, reportlab to be listed with licenses and a notice file.
 - **Pub 15-T conflict.** See the federal tables item above; deferred as an owner decision.

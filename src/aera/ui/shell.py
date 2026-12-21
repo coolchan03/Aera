@@ -221,18 +221,33 @@ class AccountDialog(QDialog):
             target = current.get(account_id, {})
             self.name.setText(target.get("name", ""))
             self.code.setText(target.get("code", ""))
+            self.placeholder.setChecked(bool(target.get("placeholder", False)))
             index = self.kind.findText(target.get("account_type", ""))
             self.kind.setCurrentIndex(max(index, 0))
+            excluded = {account_id}
+            changed = True
+            while changed:
+                changed = False
+                for account in chart.get("accounts", []):
+                    if account["parent_id"] in excluded and account["account_id"] not in excluded:
+                        excluded.add(account["account_id"])
+                        changed = True
+            self.parent.addItem("(top level)", chart.get("root_id"))
+            for account in chart.get("accounts", []):
+                if account["placeholder"] and account["account_id"] not in excluded:
+                    self.parent.addItem(account["name"], account["account_id"])
+            parent_index = self.parent.findData(target.get("parent_id"))
+            self.parent.setCurrentIndex(max(parent_index, 0))
+            form.addRow("Parent", self.parent)
+            form.addRow("", self.placeholder)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
     def values(self):
-        values = {"name": self.name.text(), "code": self.code.text(), "account_type": self.kind.currentText()}
-        if self.action == "create":
-            values["parent_id"] = self.parent.currentData()
-            values["placeholder"] = self.placeholder.isChecked()
+        values = {"name": self.name.text(), "code": self.code.text(), "account_type": self.kind.currentText(),
+                  "parent_id": self.parent.currentData(), "placeholder": self.placeholder.isChecked()}
         return values
 
 
@@ -252,13 +267,19 @@ class AccountsPage(QWidget):
         self.filter.textChanged.connect(lambda _text: self.refresh())
         self.create_button = QPushButton("New account")
         self.edit_button = QPushButton("Edit account")
+        self.delete_button = QPushButton("Delete account")
+        self.import_button = QPushButton("Import chart...")
         self.create_button.clicked.connect(lambda: self._change("create"))
         self.edit_button.clicked.connect(lambda: self._change("edit"))
+        self.delete_button.clicked.connect(self._delete)
+        self.import_button.clicked.connect(self._import_chart)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         row = QHBoxLayout()
         row.addWidget(self.create_button)
         row.addWidget(self.edit_button)
+        row.addWidget(self.delete_button)
+        row.addWidget(self.import_button)
         for widget in (self.filter, self.tree, row, self.notice):
             layout.addLayout(row) if widget is row else layout.addWidget(widget)
         self.refresh()
@@ -314,6 +335,59 @@ class AccountsPage(QWidget):
             self.notice.setText(f"Account not saved: {error}")
             return
         self.notice.setText("Account saved and read back from the native engine.")
+        self.refresh()
+
+    def _delete(self):
+        workspace = self.window.workspace
+        selected = self.tree.currentItem()
+        account_id = selected.data(0, Qt.UserRole) if selected is not None else None
+        try:
+            account_view.check_account_change(workspace, "delete")
+            if account_id is None:
+                self.notice.setText("Select an account in the list to delete it.")
+                return
+            data = services.read_accounts(workspace)
+            name = data["names"].get(account_id, account_id)
+            answer = QMessageBox.question(
+                self, "Delete account",
+                f"Delete the account '{name}'? This cannot be undone. Accounts with postings or child accounts "
+                "are refused.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                return
+            services.delete_account(workspace, account_id)
+        except account_view.AccountChangeRefused as error:
+            self.notice.setText(str(error))
+            return
+        except (ValueError, PermissionError, EngineUnavailable, NativeRuntimeUnavailable,
+                NativeEngineError) as error:
+            self.notice.setText(f"Account not deleted: {error}")
+            return
+        self.notice.setText("Account deleted and read back from the native engine.")
+        self.refresh()
+
+    def _import_chart(self):
+        workspace = self.window.workspace
+        try:
+            account_view.check_account_change(workspace, "import")
+            path, _filter = QFileDialog.getOpenFileName(self, "Import chart of accounts", "",
+                                                        "Chart files (*.csv)")
+            if not path:
+                return
+            from aera.chart_import import parse_chart_csv
+            try:
+                text = Path(path).read_text(encoding="utf-8-sig")
+            except (OSError, UnicodeDecodeError) as error:
+                raise ValueError(f"The chart file cannot be read: {error}") from None
+            rows = parse_chart_csv(text)
+            services.import_chart(workspace, rows)
+        except account_view.AccountChangeRefused as error:
+            self.notice.setText(str(error))
+            return
+        except (ValueError, PermissionError, EngineUnavailable, NativeRuntimeUnavailable,
+                NativeEngineError) as error:
+            self.notice.setText(f"Chart not imported: {error}. Nothing was imported.")
+            return
+        self.notice.setText(f"Imported {len(rows)} account(s) and read them back from the native engine.")
         self.refresh()
 
 

@@ -64,6 +64,10 @@ class AccountsPageTests(unittest.TestCase):
         self.assertIn("not available", self.page.notice.text())
         self.page.edit_button.click()
         self.assertIn("not available", self.page.notice.text())
+        self.page.delete_button.click()
+        self.assertIn("not available", self.page.notice.text())
+        self.page.import_button.click()
+        self.assertIn("not available", self.page.notice.text())
 
 
 if __name__ == "__main__":
