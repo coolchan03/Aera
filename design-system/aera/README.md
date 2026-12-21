@@ -7,6 +7,8 @@ The UI UX Pro Max generator was run from project-local, pinned source assets. Th
 3. aera-tokens.json is the explicit light/dark token contract.
 4. ../../evidence/upstream/design-token-contrast.json records computed palette checks.
 
+The tokens are applied to the desktop app by `src/aera/ui/theme.py` (Qt style sheet, palette, font). `tests/test_ui_theme.py` checks that the copy in that module still equals aera-tokens.json and that the contrast pairs hold. Rendered offscreen checks are in `evidence/ui-theme/`. This is a theme pass only; the M05 UI review and its fixes remain open in `docs/ROADMAP.md`.
+
 The generator returned a valid Financial Dashboard style match but a marketing landing-page pattern. The application navigation and financial interaction rules are explicit Aera requirements. The generator's dark palette/light-mode label and light-default restriction were reviewed and overridden. These are design artifacts; they do not claim an implemented or tested application interface.
 
 Reproduce the seed from the project root with Python (bytecode disabled and TEMP/TMP directed to P:):

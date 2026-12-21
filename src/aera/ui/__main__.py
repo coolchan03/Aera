@@ -19,7 +19,7 @@ def main(arguments=None):
     app = QApplication.instance() or QApplication(sys.argv)
     folder = config_dir()
     window = MainWindow(folder, engine=engine_from_environment(folder / "stage"))
-    window.resize(1100, 700)
+    window.resize(1280, 800)
     window.show()
     return app.exec()
 

@@ -2,8 +2,8 @@
 Post to ledger for an approved run. Figures and decisions come from aera.ui.services; this widget only
 lays out the table, the actions and the notice.
 """
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QPushButton,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
 
 from aera.engine import NativeEngineError
 from aera.payroll_accounts import PayrollAccountError
@@ -33,6 +33,7 @@ class PayrollPage(QWidget):
         self.accounts_note.setWordWrap(True)
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -121,6 +122,8 @@ class PayrollPage(QWidget):
             combo.setEnabled(self.window.workspace is not None and not self.window.workspace.demo)
             self.role_table.setCellWidget(row, 2, combo)
             self.role_table.setItem(row, 3, QTableWidgetItem(info["status"]))
+        self.role_table.resizeColumnsToContents()
+        self.role_table.setColumnWidth(2, max(self.role_table.columnWidth(2), 240))
         self.save_mapping_button.setEnabled(self.window.workspace is not None and not self.window.workspace.demo)
 
     def set_up_accounts(self):

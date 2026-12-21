@@ -56,6 +56,7 @@ The native gate runs on Linux and on Windows. Windows verification is recorded o
 
 ## Screens and tools
 
+- **built, theme pass (2026-12-21)**: `src/aera/ui/theme.py` applies the reviewed design tokens (Fusion style, Segoe UI 16 px body and 14 px data scale, light/dark palettes, System/Light/Dark choice, accent colour, styled navigation, tabs, tables, buttons, inputs and dialogs). Checked by `tests/test_ui_theme.py`, `tests/ui/test_theme_shell.py` and offscreen renders in `evidence/ui-theme/`. Not a full M05 UI review: the desktop window on a real display, 200 percent text scaling, screen readers, configurable columns and saved workspaces are still open.
 - **built**: transaction register and journal entry. Posting goes through `post_and_record`, which uses the native engine when one is configured. UI tests use the controlled engine.
 - **built**: crash recovery and autosave for unsaved register and journal drafts (`src/aera/ui/recovery.py`, `tests/ui/test_recovery.py`), including the conflict and unreadable-autosave cases.
 - **built**: reports screens (P&L, balance sheet, general ledger, trial balance, cash flow) with CSV, HTML, XLSX and PDF export. Native figures are verified as above.

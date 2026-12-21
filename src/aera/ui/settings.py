@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 _HEX = re.compile(r"#[0-9a-fA-F]{6}\Z")
-_THEMES = ("light", "dark")
+_THEMES = ("system", "light", "dark")
 
 
 class SettingsError(ValueError):
@@ -29,7 +29,7 @@ RECENT_LIMIT = 10
 
 @dataclass(frozen=True)
 class Settings:
-    theme: str = "light"
+    theme: str = "system"
     accent: str = "#2b6cb0"
     nav_visible: bool = True
     last_company: str = ""
@@ -40,7 +40,7 @@ class Settings:
         if not isinstance(self.default_folder, str):
             raise SettingsError("default_folder must be a path")
         if self.theme not in _THEMES:
-            raise SettingsError("theme must be light or dark")
+            raise SettingsError("theme must be system, light or dark")
         if not isinstance(self.accent, str) or not _HEX.match(self.accent):
             raise SettingsError("accent must be a #RRGGBB colour")
         if not isinstance(self.nav_visible, bool):

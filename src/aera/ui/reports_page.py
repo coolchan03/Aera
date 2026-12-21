@@ -32,6 +32,7 @@ class ReportsPage(QWidget):
         self.class_filter.setEnabled(False)
         self.class_filter.setToolTip("Classes are not saved on postings yet, so this filter is not available.")
         self.run_button = QPushButton("Run report")
+        self.run_button.setProperty("primary", True)
         self.run_button.clicked.connect(self.run)
         self.kind.currentIndexChanged.connect(lambda _index: self._sync_controls())
 

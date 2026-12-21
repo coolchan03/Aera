@@ -88,7 +88,7 @@ class BankingPage(QWidget):
         self.window = window
         self.warning = QLabel()
         self.warning.setWordWrap(True)
-        self.warning.setStyleSheet("font-weight: bold; color: #8a1c1c;")
+        self.warning.setObjectName("warning")
         self.warning.hide()
         self.header = QLabel()
         self.header.setWordWrap(True)
