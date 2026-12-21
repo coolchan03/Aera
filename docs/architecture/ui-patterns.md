@@ -24,10 +24,12 @@ Build order (unchanged): postings readable from the file, dashboard, chart of ac
 
 ## Chart of accounts (next step)
 - Layout: tree grouped by account type; filter line above; "Inactive" toggle later.
-- Actions: double-click or Enter opens account history; create/edit refused until the engine has
-  an account-create operation (state: "not available with this engine").
-- States: empty, error, saved (after an edit), locked (not applicable until edit exists).
-- Qt: `QTreeWidget` with a `QLineEdit` filter; history reads saved postings.
+- Actions: double-click or Enter opens account history; New account, Edit account (with parent and
+  placeholder), Delete account (with confirmation) and Import chart... use the native engine for a real
+  company; the demo company and companies without an engine are refused in the notice line.
+- States: empty, error (refusal shown, nothing written), saved (after an edit).
+- Qt: `QTreeWidget` with a `QLineEdit` filter; history reads saved postings; deletion and import go
+  through `services.delete_account` and `services.import_chart`.
 
 ## Transaction register and journal entry (next step)
 - Layout: table oldest to newest with running balance; one editable entry row at the bottom;

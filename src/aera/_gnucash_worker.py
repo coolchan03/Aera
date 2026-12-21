@@ -12,7 +12,8 @@ import sys
 # Running this file directly must still import the same command validator used
 # by the service, even when the native interpreter has a separate site-packages.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from aera.account_changes import EDITABLE_TYPES, account_identity as checked_account_identity, create_spec, update_changes
+from aera.account_changes import (EDITABLE_TYPES, account_identity as checked_account_identity, create_spec,
+                                  update_changes, validate_import_specs)
 from aera.models import AccountView, BookView, PostingCommand, SplitInput
 from aera.validation import validate_posting
 from aera.reconciliation import Item, reconcile as reconcile_statement
@@ -236,7 +237,9 @@ def create_account(gnc, session, metadata, spec, objects, before):
     return guid(account)
 
 def update_account(gnc, session, objects, account_id, changes, before):
-    """Edit name, code, description or type. A type change needs an account with no splits."""
+    """Edit name, code, description, type, parent or placeholder. A type change needs an account with no
+    splits. A new parent must be a placeholder (group) account or the top level and must not be the account
+    itself or one of its descendants. An account with postings cannot become a placeholder."""
     account = objects.get(account_id)
     require(account is not None, "Account to edit does not exist in the native book.")
     require(account.GetType() != gnc.ACCT_TYPE_ROOT, "The native root account cannot be edited.")
@@ -247,6 +250,23 @@ def update_account(gnc, session, objects, account_id, changes, before):
         current = next(a["type"] for a in before["accounts"] if a["id"] == account_id)
         if changes["account_type"] != current:
             require(not account.GetSplitList(), "Account type can change only while the account has no splits.")
+    old_parent = account.get_parent()
+    old_parent_id = guid(old_parent) if old_parent is not None else None
+    new_parent = None
+    if "parent_id" in changes:
+        new_parent = objects.get(changes["parent_id"])
+        require(new_parent is not None, "The new parent account does not exist in the native book.")
+        require(new_parent.GetType() != gnc.ACCT_TYPE_TRADING, "Native trading accounts are unsupported.")
+        require(new_parent.GetType() == gnc.ACCT_TYPE_ROOT or bool(new_parent.GetPlaceholder()),
+                "The new parent must be a placeholder (group) account or top level.")
+        cursor = new_parent
+        while cursor is not None:
+            require(guid(cursor) != account_id, "An account cannot be moved under itself or one of its children.")
+            cursor = cursor.get_parent()
+        if changes["parent_id"] == old_parent_id:
+            new_parent = None
+    if changes.get("placeholder") is True and not account.GetPlaceholder():
+        require(not account.GetSplitList(), "An account with postings cannot become a placeholder.")
     account.BeginEdit()
     if "name" in changes:
         account.SetName(changes["name"])
@@ -256,9 +276,68 @@ def update_account(gnc, session, objects, account_id, changes, before):
         account.SetDescription(changes["description"])
     if "account_type" in changes:
         account.SetType(getattr(gnc, "ACCT_TYPE_" + changes["account_type"]))
+    if "placeholder" in changes:
+        account.SetPlaceholder(changes["placeholder"])
+    if new_parent is not None:
+        new_parent.append_child(account)
     account.CommitEdit()
     session.raise_backend_errors("CommitEdit")
     return account_id
+
+def delete_account(gnc, session, objects, account_id, before):
+    """Delete one account with no child accounts and no splits. Refused for the root account."""
+    account = objects.get(account_id)
+    require(account is not None, "Account to delete does not exist in the native book.")
+    require(account.GetType() != gnc.ACCT_TYPE_ROOT, "The native root account cannot be deleted.")
+    require(not any(a["parent_id"] == account_id for a in before["accounts"]),
+            "The account has child accounts; delete or move them first.")
+    require(not account.GetSplitList(), "The account has postings; its splits cannot be deleted.")
+    account.BeginEdit()
+    destroy = getattr(account, "Destroy", None)
+    if destroy is None:
+        # Older bindings do not wrap xaccAccountDestroy as a method; call the wrapped function.
+        from gnucash import gnucash_core_c
+        gnucash_core_c.xaccAccountDestroy(account.get_instance())
+    else:
+        destroy()
+    session.raise_backend_errors("Destroy")
+
+def import_accounts(gnc, session, metadata, specs, objects, before):
+    """Create all accounts of a chart import in one native edit. Returns the new account ids in row
+    order. Each spec has parent_id (existing account) or parent_row (earlier imported row)."""
+    currency = session.book.get_table().lookup("CURRENCY", metadata["currency"])
+    require(currency is not None, "Requested native currency is unavailable.")
+    existing_codes = {a["code"] for a in before["accounts"] if a["code"]}
+    seen_codes = set()
+    created_objects = []
+    created_ids = []
+    for spec in specs:
+        require(spec["account_type"] in EDITABLE_TYPES, "Unsupported account type for creation.")
+        if spec["code"]:
+            require(spec["code"] not in existing_codes and spec["code"] not in seen_codes,
+                    "An account with this code already exists.")
+            seen_codes.add(spec["code"])
+        parent = (objects.get(spec["parent_id"]) if spec["parent_id"] is not None
+                  else created_objects[spec["parent_row"]])
+        require(parent is not None, "Parent account does not exist in the native book.")
+        require(parent.GetType() != gnc.ACCT_TYPE_TRADING, "Native trading accounts are unsupported.")
+        require(parent.GetType() == gnc.ACCT_TYPE_ROOT or bool(parent.GetPlaceholder()),
+                "An imported parent account must be a placeholder (group) account or top level.")
+        account = gnc.Account(session.book)
+        account.BeginEdit()
+        account.SetName(spec["name"])
+        account.SetCode(spec["code"])
+        account.SetDescription(spec["description"])
+        account.SetType(getattr(gnc, "ACCT_TYPE_" + spec["account_type"]))
+        account.SetCommodity(currency)
+        account.SetCommoditySCU(metadata["fraction"])
+        account.SetPlaceholder(spec["placeholder"])
+        parent.append_child(account)
+        account.CommitEdit()
+        created_objects.append(account)
+        created_ids.append(guid(account))
+    session.raise_backend_errors("CommitEdit")
+    return created_ids
 
 def check_new_transaction(transaction, posting, expected):
     actual = transaction_data(transaction, posting)
@@ -533,6 +612,20 @@ def execute(request):
             _require_account_fields(after, account_identity, {
                 ("type" if k == "account_type" else k): v for k, v in changes.items()})
             details = after
+        elif request["operation"] == "delete_account":
+            account_identity = account_identity_or_fail(request["account_id"])
+            delete_account(gnc, session, objects, account_identity, before)
+            book_view, after, _ = state(gnc, session.book, metadata)
+            _require_only_account_removed(before, after, account_identity)
+            details = after
+        elif request["operation"] == "import_accounts":
+            raw = request["accounts"]
+            require(isinstance(raw, list), "Invalid chart import request.")
+            specs = validate_import_specs(raw)
+            created_ids = import_accounts(gnc, session, metadata, specs, objects, before)
+            book_view, after, _ = state(gnc, session.book, metadata)
+            _require_imported_accounts(before, after, created_ids, specs)
+            details = after
         elif request["operation"] == "post":
             identity = post(gnc, session, metadata, request["posting"], book_view, objects)
             book_view, after, _ = state(gnc, session.book, metadata)
@@ -607,6 +700,31 @@ def _require_only_account_changed(before, after, target, *, created):
         if key != target:
             require(new[key] == value, "Native account edit modified another account.")
     require(after["transactions"] == before["transactions"], "Native account change altered transactions.")
+
+def _require_only_account_removed(before, after, target):
+    old = {a["id"]: a for a in before["accounts"]}
+    new = {a["id"]: a for a in after["accounts"]}
+    require(target in old and target not in new and set(new) == set(old) - {target},
+            "Native account delete changed the account set unexpectedly.")
+    for key, value in old.items():
+        if key != target:
+            require(new[key] == value, "Native account delete modified another account.")
+    require(after["transactions"] == before["transactions"], "Native account delete altered transactions.")
+
+def _require_imported_accounts(before, after, created_ids, specs):
+    old = {a["id"]: a for a in before["accounts"]}
+    new = {a["id"]: a for a in after["accounts"]}
+    require(len(set(created_ids)) == len(created_ids) and not (set(created_ids) & set(old)),
+            "Native chart import reused an existing account identity.")
+    require(set(new) == set(old) | set(created_ids), "Native chart import changed the account set unexpectedly.")
+    for key, value in old.items():
+        require(new[key] == value, "Native chart import modified another account.")
+    require(after["transactions"] == before["transactions"], "Native chart import altered transactions.")
+    for account_id, spec in zip(created_ids, specs):
+        parent_id = spec["parent_id"] if spec["parent_id"] is not None else created_ids[spec["parent_row"]]
+        expected = {"name": spec["name"], "code": spec["code"], "description": spec["description"],
+                    "type": spec["account_type"], "parent_id": parent_id, "placeholder": spec["placeholder"]}
+        _require_account_fields(after, account_id, expected)
 
 def _require_account_fields(after, target, expected):
     match = [a for a in after["accounts"] if a["id"] == target]

@@ -97,6 +97,25 @@ class ControlledLedgerEngine:
                     account["type" if key == "account_type" else key] = value
         return NativeResult(self._dump(state), self._view(state), None, self._details(state), account_id)
 
+    def delete_account(self, payload, metadata, account_id):
+        self.operations.append("delete_account")
+        state = self._load(payload)
+        state["accounts"] = [a for a in state["accounts"] if a["id"] != account_id]
+        return NativeResult(self._dump(state), self._view(state), None, self._details(state), None)
+
+    def import_accounts(self, payload, metadata, specs):
+        self.operations.append("import_accounts")
+        state = self._load(payload)
+        created = []
+        for spec in specs:
+            new_id = _id(state["company_id"], "imported", spec["name"], spec["code"], str(len(state["accounts"])))
+            parent_id = spec["parent_id"] if spec["parent_id"] is not None else created[spec["parent_row"]]
+            state["accounts"].append({"id": new_id, "name": spec["name"], "code": spec["code"],
+                                      "description": spec["description"], "type": spec["account_type"],
+                                      "parent_id": parent_id, "placeholder": spec["placeholder"]})
+            created.append(new_id)
+        return NativeResult(self._dump(state), self._view(state), None, self._details(state), None)
+
 
 class ControlledAccountTests(unittest.TestCase):
     def setUp(self):
@@ -214,9 +233,192 @@ class ControlledAccountTests(unittest.TestCase):
                                         actor="synthetic-test", approved=True)
         with self.assertRaises(ValueError):
             self.service.update_account(self.path, command_id=_cmd("u-field"), account_id=self._template_id("1020"),
-                                        changes={"placeholder": True}, expected_generation=0,
+                                        changes={"hidden": True}, expected_generation=0,
                                         actor="synthetic-test", approved=True)
         self.assertEqual(self.engine.operations, [])
+
+    def test_move_to_another_placeholder_parent_updates_native_and_chart(self):
+        group = self.service.create_account(self.path, command_id=_cmd("m-group"), name="Savings group",
+                                            account_type="ASSET", parent_id=self._template_id("1000"),
+                                            code="1090", placeholder=True, expected_generation=0,
+                                            actor="synthetic-test", approved=True)
+        leaf = self.service.create_account(self.path, command_id=_cmd("m-leaf"), name="Savings bank",
+                                           account_type="BANK", parent_id=self._template_id("1000"),
+                                           code="1040", expected_generation=1,
+                                           actor="synthetic-test", approved=True)
+        receipt = self.service.update_account(self.path, command_id=_cmd("m-move"),
+                                              account_id=leaf.native_transaction_id,
+                                              changes={"parent_id": group.native_transaction_id},
+                                              expected_generation=2, actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 3)
+        chart = {a["account_id"]: a for a in chart_records.read_chart(self.store)["accounts"]}
+        self.assertEqual(chart[leaf.native_transaction_id]["parent_id"], group.native_transaction_id)
+        snapshot = self.store.read()
+        details = self.engine.inspect(snapshot.native_payload, snapshot.metadata).details
+        native = {a["id"]: a for a in details["accounts"]}
+        self.assertEqual(native[leaf.native_transaction_id]["parent_id"], group.native_transaction_id)
+
+    def test_move_refuses_non_placeholder_self_descendant_and_allows_top_level(self):
+        group = self.service.create_account(self.path, command_id=_cmd("mv-group"), name="Savings group",
+                                            account_type="ASSET", parent_id=self._template_id("1000"),
+                                            code="1090", placeholder=True, expected_generation=0,
+                                            actor="synthetic-test", approved=True)
+        leaf = self.service.create_account(self.path, command_id=_cmd("mv-leaf"), name="Savings bank",
+                                           account_type="BANK", parent_id=self._template_id("1000"),
+                                           code="1040", expected_generation=1,
+                                           actor="synthetic-test", approved=True)
+        child = self.service.create_account(self.path, command_id=_cmd("mv-child"), name="Group child",
+                                            account_type="ASSET", parent_id=group.native_transaction_id,
+                                            code="1091", placeholder=True, expected_generation=2,
+                                            actor="synthetic-test", approved=True)
+        for index, (account_id, parent_id) in enumerate(((leaf.native_transaction_id, self._template_id("1020")),
+                                                         (group.native_transaction_id, group.native_transaction_id),
+                                                         (group.native_transaction_id, child.native_transaction_id))):
+            with self.assertRaises(ValueError):
+                self.service.update_account(self.path, command_id=_cmd(f"mv-bad-{index}"), account_id=account_id,
+                                            changes={"parent_id": parent_id}, expected_generation=3,
+                                            actor="synthetic-test", approved=True)
+        self.assertEqual(self.engine.operations.count("update_account"), 0)
+        root = chart_records.read_chart(self.store)["root_id"]
+        receipt = self.service.update_account(self.path, command_id=_cmd("mv-root"),
+                                              account_id=leaf.native_transaction_id,
+                                              changes={"parent_id": root}, expected_generation=3,
+                                              actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 4)
+        chart = {a["account_id"]: a for a in chart_records.read_chart(self.store)["accounts"]}
+        self.assertEqual(chart[leaf.native_transaction_id]["parent_id"], root)
+
+    def test_placeholder_change_and_refusal_with_postings(self):
+        leaf = self.service.create_account(self.path, command_id=_cmd("ph-leaf"), name="Savings bank",
+                                           account_type="BANK", parent_id=self._template_id("1000"),
+                                           code="1040", expected_generation=0,
+                                           actor="synthetic-test", approved=True)
+        account_id = leaf.native_transaction_id
+        self.service.update_account(self.path, command_id=_cmd("ph-on"), account_id=account_id,
+                                    changes={"placeholder": True}, expected_generation=1,
+                                    actor="synthetic-test", approved=True)
+        chart = {a["account_id"]: a for a in chart_records.read_chart(self.store)["accounts"]}
+        self.assertTrue(chart[account_id]["placeholder"])
+        self.service.update_account(self.path, command_id=_cmd("ph-off"), account_id=account_id,
+                                    changes={"placeholder": False}, expected_generation=2,
+                                    actor="synthetic-test", approved=True)
+        from aera.models import PostingCommand, SplitInput
+        from aera.postings import post_and_record
+        posting = PostingCommand(_cmd("ph-post"), self.company_id, "2026-03-01", "USD", "Synthetic receipt",
+                                 (SplitInput(account_id, "10.00"), SplitInput(self._template_id("4100"), "-10.00")))
+        post_and_record(self.service, self.path, posting, actor="synthetic-test")
+        before = self.store.read().generation
+        with self.assertRaises(ValueError) as raised:
+            self.service.update_account(self.path, command_id=_cmd("ph-post-refuse"), account_id=account_id,
+                                        changes={"placeholder": True}, expected_generation=before,
+                                        actor="synthetic-test", approved=True)
+        self.assertIn("postings", str(raised.exception))
+        self.assertEqual(self.store.read().generation, before)
+        chart = {a["account_id"]: a for a in chart_records.read_chart(self.store)["accounts"]}
+        self.assertFalse(chart[account_id]["placeholder"])
+
+    def test_delete_account_rules_retry_and_refusals(self):
+        leaf = self.service.create_account(self.path, command_id=_cmd("del-leaf"), name="Savings bank",
+                                           account_type="BANK", parent_id=self._template_id("1000"),
+                                           code="1040", expected_generation=0,
+                                           actor="synthetic-test", approved=True)
+        command_id = _cmd("del-1")
+        receipt = self.service.delete_account(self.path, command_id=command_id,
+                                               account_id=leaf.native_transaction_id, expected_generation=1,
+                                               actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 2)
+        self.assertEqual(receipt.native_transaction_id, leaf.native_transaction_id)
+        chart = chart_records.read_chart(self.store)
+        self.assertNotIn(leaf.native_transaction_id, {a["account_id"] for a in chart["accounts"]})
+        again = self.service.delete_account(self.path, command_id=command_id,
+                                            account_id=leaf.native_transaction_id, expected_generation=1,
+                                            actor="synthetic-test", approved=True)
+        self.assertEqual(again, receipt)
+        self.assertEqual(self.engine.operations.count("delete_account"), 1)
+        root = chart["root_id"]
+        with self.assertRaises(ValueError):
+            self.service.delete_account(self.path, command_id=_cmd("del-root"), account_id=root,
+                                        expected_generation=2, actor="synthetic-test", approved=True)
+        with self.assertRaises(ValueError):
+            self.service.delete_account(self.path, command_id=_cmd("del-parent"),
+                                        account_id=self._template_id("1000"), expected_generation=2,
+                                        actor="synthetic-test", approved=True)
+        with self.assertRaises(ValueError):
+            self.service.delete_account(self.path, command_id=_cmd("del-ghost"), account_id="e" * 32,
+                                        expected_generation=2, actor="synthetic-test", approved=True)
+        used = self.service.create_account(self.path, command_id=_cmd("del-used"), name="Used bank",
+                                           account_type="BANK", parent_id=self._template_id("1000"),
+                                           code="1041", expected_generation=2,
+                                           actor="synthetic-test", approved=True)
+        from aera.models import PostingCommand, SplitInput
+        from aera.postings import post_and_record
+        posting = PostingCommand(_cmd("del-post"), self.company_id, "2026-03-01", "USD", "Synthetic receipt",
+                                 (SplitInput(used.native_transaction_id, "10.00"),
+                                  SplitInput(self._template_id("4100"), "-10.00")))
+        post_and_record(self.service, self.path, posting, actor="synthetic-test")
+        generation = self.store.read().generation
+        with self.assertRaises(ValueError) as raised:
+            self.service.delete_account(self.path, command_id=_cmd("del-used-now"),
+                                        account_id=used.native_transaction_id, expected_generation=generation,
+                                        actor="synthetic-test", approved=True)
+        self.assertIn("postings", str(raised.exception))
+        self.assertEqual(self.engine.operations.count("delete_account"), 1)
+
+    def test_import_chart_publishes_and_refuses_bad_rows(self):
+        from aera.chart_import import parse_chart_csv
+        text = ("code,name,type,parent_code,placeholder\n"
+                "6000,Imported assets,ASSET,,true\n"
+                "6010,Imported bank,BANK,6000,false\n"
+                "6020,Imported cash,CASH,6000,false\n"
+                "6100,Imported office,EXPENSE,,false\n")
+        rows = parse_chart_csv(text)
+        command_id = _cmd("imp-1")
+        receipt = self.service.import_chart(self.path, command_id=command_id, rows=rows, expected_generation=0,
+                                            actor="synthetic-test", approved=True)
+        self.assertEqual(receipt.generation, 1)
+        self.assertEqual(len(receipt.native_transaction_id.split(",")), 4)
+        chart = {a["name"]: a for a in chart_records.read_chart(self.store)["accounts"]}
+        self.assertEqual(chart["Imported bank"]["parent_id"], chart["Imported assets"]["account_id"])
+        self.assertIn(chart["Imported bank"]["account_id"], chart_records.read_chart(self.store)["cash_accounts"])
+        self.assertEqual(chart["Imported office"]["parent_id"], chart_records.read_chart(self.store)["root_id"])
+        again = self.service.import_chart(self.path, command_id=command_id, rows=rows, expected_generation=0,
+                                          actor="synthetic-test", approved=True)
+        self.assertEqual(again, receipt)
+        self.assertEqual(self.engine.operations.count("import_accounts"), 1)
+        bad_cases = [
+            [{"name": "Dup code", "code": "1010", "account_type": "BANK", "parent_code": "", "placeholder": False}],
+            [{"name": "Orphan", "code": "7000", "account_type": "BANK", "parent_code": "9999", "placeholder": False}],
+            [{"name": "Under cash", "code": "7001", "account_type": "BANK", "parent_code": "1020", "placeholder": False}],
+            [{"name": "Group", "code": "7002", "account_type": "ASSET", "parent_code": "", "placeholder": False},
+             {"name": "Child", "code": "7003", "account_type": "BANK", "parent_code": "7002", "placeholder": False}],
+            [{"name": "Twice", "code": "7004", "account_type": "BANK", "parent_code": "", "placeholder": False},
+             {"name": "Twice", "code": "7005", "account_type": "BANK", "parent_code": "", "placeholder": False}],
+            [{"name": "", "code": "7006", "account_type": "BANK", "parent_code": "", "placeholder": False}],
+        ]
+        for index, bad in enumerate(bad_cases):
+            with self.assertRaises(ValueError):
+                self.service.import_chart(self.path, command_id=_cmd(f"imp-bad-{index}"), rows=bad,
+                                          expected_generation=1, actor="synthetic-test", approved=True)
+        self.assertEqual(self.engine.operations.count("import_accounts"), 1)
+        self.assertEqual(self.store.read().generation, 1)
+
+
+class ChartImportParseTests(unittest.TestCase):
+    def test_parses_columns_bom_and_placeholder_words(self):
+        from aera.chart_import import parse_chart_csv
+        text = "\ufeffName,Type,Placeholder,Parent_Code,Code\r\n  Office  , EXPENSE ,yes,,6100\r\nBank, BANK ,,,\r\n\r\n"
+        rows = parse_chart_csv(text)
+        self.assertEqual(rows, [
+            {"name": "Office", "code": "6100", "account_type": "EXPENSE", "parent_code": "", "placeholder": True},
+            {"name": "Bank", "code": "", "account_type": "BANK", "parent_code": "", "placeholder": False}])
+
+    def test_refuses_bad_files(self):
+        from aera.chart_import import ChartImportError, parse_chart_csv
+        for text in ("", "name\nOffice\n", "name,type,colour\nOffice,EXPENSE,red\n",
+                     "name,type\nOffice,EXPENSE,extra\n", "name,type,placeholder\nOffice,EXPENSE,maybe\n",
+                     "name,type\n", "name,name\nA,B\n"):
+            with self.assertRaises(ChartImportError):
+                parse_chart_csv(text)
 
 
 class ReadBackAdapterTests(unittest.TestCase):

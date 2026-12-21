@@ -130,6 +130,26 @@ class GnuCashEngine:
         _expect_account(result, account_id, expected)
         return result
 
+    def delete_account(self, payload, metadata, account_id):
+        """Delete one account that has no children and no splits. The worker refuses anything else."""
+        candidate = self._run("delete_account", metadata, payload, account_id=account_id)
+        result = self._verify_saved(candidate, metadata)
+        if any(a["id"] == account_id for a in result.details.get("accounts", ())):
+            raise NativeEngineError("Native read-back still contains the deleted account.")
+        return result
+
+    def import_accounts(self, payload, metadata, specs):
+        """Create all accounts of a chart import in one native operation. specs come from
+        aera.account_changes.validate_import_specs. Read-back must show every new account."""
+        before = self.inspect(payload, metadata)
+        old = {a["id"] for a in before.details.get("accounts", ())}
+        candidate = self._run("import_accounts", metadata, payload, accounts=specs)
+        result = self._verify_saved(candidate, metadata)
+        new = {a["id"]: a for a in result.details.get("accounts", ()) if a["id"] not in old}
+        if len(new) != len(specs) or len(result.details.get("accounts", ())) != len(old) + len(specs):
+            raise NativeEngineError("Native read-back does not contain the imported accounts.")
+        return result
+
     def reconcile(self, payload, metadata, *, account_id, split_ids, statement_date, beginning, ending):
         """Set the native reconcile flag ('y') and reconciled date on the named splits of one account.
         The worker refuses a statement that does not tie. Read-back must show every named split reconciled."""
