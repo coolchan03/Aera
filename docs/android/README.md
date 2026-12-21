@@ -8,12 +8,19 @@ user's role and permission.
 
 - Written: Gradle + Kotlin + Jetpack Compose client under `android/`.
   - Sign in with username and password (or create the first admin) against a company on the server.
-  - Tabs: Dashboard (summary, tasks, reconciliation), Accounts (list and add), Journal (list and
-    post a balanced entry), Banking (statement import, categorise, post, reconcile preview/confirm),
-    Parties (list/add), Documents (list/add), Reports, Payroll (runs list, approve, post, roles,
-    create accounts), Budgets, Taxes (employer payroll tax estimate), Attachments (list/add),
-    Assets (list/add), Loans (list/add), Backups (schedule, run now, list), AI (ask; proposals only),
-    Benchmarks (list/add), Taxora export, Users (list/add).
+  - Screens/tabs: Dashboard (summary, tasks, reconciliation), Accounts (list, add, edit, delete,
+    import chart CSV), Register (rows and running balance with date/search filters), Journal (list,
+    post a balanced entry, edit description/date and delete a saved posting with a reason),
+    Banking (statement import with CSV columns, SimpleFIN sync, categorise, match, post, reconcile
+    preview and confirm), Parties (list, add, edit, history), Documents (list, create invoice/bill,
+    record/post payment, record/post deposit, preview/correct deposit to gross), Reports (run any
+    report and export csv/html/xlsx/pdf to app storage), Payroll (runs, approve, post, roles,
+    create accounts), Budgets (list, create with rows, variance), Taxes (employer payroll tax
+    estimate), Attachments (list/add), Assets (list/add/edit/delete), Loans (list/add/edit/delete),
+    Backups (schedule, run now, list, restore to a new file), AI (ask, categorise lines; proposals
+    only), Benchmarks (list/add/delete), Taxora export, Company (details, change company password),
+    Users (list, add, set role and active state). The sign-in screen can also create company files
+    (native engine required on the server) and load a demo company.
   - No server address, password or token is saved on the device.
 - Built by GitHub Actions: `.github/workflows/android-apk.yml` builds the debug APK on
   `ubuntu-latest` with JDK 17, Gradle 8.7 and Android SDK platform 34, and uploads the artifact

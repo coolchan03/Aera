@@ -1023,3 +1023,61 @@ def bank_reconcile(workspace, statement_date, beginning, ending, *, confirmed, a
 def budget_variance_payload(workspace, name, version=None):
     budget, rows = budget_variance(workspace, name, version)
     return {"name": budget.name, "version": budget.version, "rows": rows}
+
+
+# --- remaining desktop features shared with the web and Android clients ------------------------------
+
+def register_rows(workspace, account_id, *, date_from="", date_to="", text=""):
+    """Register rows with running balance for one account, from saved postings."""
+    from aera.ui import entry_service
+    from aera.ui.entries import register_view
+    if workspace is None:
+        return {"account_id": account_id, "brought_forward": "0", "rows": []}
+    view = register_view(entry_service.saved_postings(workspace), account_id,
+                         entry_service.account_names(workspace), date_from=date_from, date_to=date_to, text=text)
+    return {"account_id": account_id, "brought_forward": str(view.brought_forward),
+            "rows": [{"posted_on": r.posted_on, "command_id": r.command_id, "description": r.description,
+                      "transfer": r.transfer,
+                      "deposit": None if r.deposit is None else str(r.deposit),
+                      "withdrawal": None if r.withdrawal is None else str(r.withdrawal),
+                      "balance": str(r.balance)} for r in view.rows]}
+
+
+def edit_posting_fields(workspace, command_id, description, posted_on, reason):
+    """Edit the description and date of a saved posting; its splits stay the same."""
+    from aera.ui import entry_service
+    if workspace is None:
+        raise entry_service.PostingRefused("No company is open. Nothing was changed.")
+    return entry_service.edit_posting(workspace, command_id, description=description,
+                                      posted_on=posted_on, reason=reason)
+
+
+def import_chart_csv(workspace, text):
+    from aera.chart_import import parse_chart_csv
+    rows = parse_chart_csv(text)
+    return import_chart(workspace, rows)
+
+
+def bank_sync_simplefin(workspace, access_url, bank_account_id, since, *, granted_by):
+    """Live SimpleFIN sync. The access URL is used for this call only and is never saved."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was synced.")
+    return bank_review.sync_simplefin(CompanyStore(workspace.path), access_url=access_url,
+                                      bank_account_id=bank_account_id, since=since, granted_by=granted_by)
+
+
+def report_export(workspace, kind, start, end, account=None, fmt="csv"):
+    """Export bytes for a report as (filename, base64 content)."""
+    import base64
+    from aera.ui.report_view import export_report
+    result = run_report(workspace, kind, start, end, account=account)
+    payload = export_report(result, fmt)
+    data = payload.encode("utf-8") if isinstance(payload, str) else payload
+    name = f"{kind}-{end}.{fmt}"
+    return {"filename": name, "format": fmt, "content_b64": base64.b64encode(data).decode("ascii")}
+
+
+def create_company_file(engine, path, name, password=None):
+    workspace = create_company(Path(path), name, engine, password=password)
+    return str(workspace.path)

@@ -240,6 +240,76 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(status, 200, data)
         self.assertEqual(data["name"], "Operating")
 
+    def test_register_parties_documents_backups_and_new_company(self):
+        import shutil
+        external = Path(self.folder.name).parent / ("aera-web-ext-" + uuid4().hex)
+        external.mkdir()
+        self.addCleanup(shutil.rmtree, external, True)
+        token = self.login("admin", "synthetic-admin-pass")
+        status, data = self.call("POST", "/api/postings", {
+            "path": str(self.path), "posted_on": "2026-02-01", "description": "Synthetic sale",
+            "splits": [{"account_id": "a" * 32, "value": "25.00"}, {"account_id": "b" * 32, "value": "-25.00"}]}, token=token)
+        self.assertEqual(status, 201, data)
+        status, register = self.call("GET", "/api/register?path=" + str(self.path) + "&account_id=" + "a" * 32, token=token)
+        self.assertEqual(status, 200, register)
+        self.assertEqual(len(register["rows"]), 1)
+        self.assertEqual(register["rows"][0]["balance"], "25.00")
+        status, party = self.call("POST", "/api/parties", {
+            "path": str(self.path), "kind": "customer", "name": "Synthetic customer"}, token=token)
+        self.assertEqual(status, 201, party)
+        status, edited = self.call("POST", "/api/parties", {
+            "path": str(self.path), "party_id": party["id"], "kind": "customer", "name": "Synthetic customer two"}, token=token)
+        self.assertEqual(status, 201, edited)
+        self.assertEqual(edited["name"], "Synthetic customer two")
+        status, doc = self.call("POST", "/api/documents", {
+            "path": str(self.path), "kind": "AR", "party_id": party["id"], "amount": "100.00",
+            "posted_on": "2026-02-02"}, token=token)
+        self.assertEqual(status, 201, doc)
+        doc_id = doc["id"] if isinstance(doc, dict) else doc
+        status, payment = self.call("POST", "/api/documents/payment", {
+            "path": str(self.path), "doc_id": doc_id, "amount": "40.00", "posted_on": "2026-02-03"}, token=token)
+        self.assertEqual(status, 201, payment)
+        status, deposit = self.call("POST", "/api/documents/deposit", {
+            "path": str(self.path), "party_id": party["id"], "gross": "60.00", "merchant_fee": "2.00",
+            "posted_on": "2026-02-04"}, token=token)
+        self.assertEqual(status, 201, deposit)
+        deposit_id = deposit["deposit_id"] if isinstance(deposit, dict) else deposit
+        status, history = self.call("GET", "/api/parties/history?path=" + str(self.path)
+                                    + "&party_id=" + party["id"], token=token)
+        self.assertEqual(status, 200, history)
+        self.assertEqual(len(history["documents"]), 1)
+        self.assertEqual(len(history["payments"]), 1)
+        self.assertEqual(len(history["deposits"]), 1)
+        status, plan = self.call("POST", "/api/documents/deposit-correction/preview", {
+            "path": str(self.path), "deposit_id": deposit_id}, token=token)
+        self.assertEqual(status, 400, plan)
+        status, data = self.call("GET", "/api/reports/export?path=" + str(self.path) + "&format=zip", token=token)
+        self.assertEqual(status, 400)
+        status, data = self.call("POST", "/api/accounts/import", {
+            "path": str(self.path), "csv_text": ""}, token=token)
+        self.assertEqual(status, 400)
+        status, backup = self.call("POST", "/api/backup/create", {
+            "path": str(self.path), "root": str(external)}, token=token)
+        self.assertEqual(status, 201, backup)
+        destination = Path(self.folder.name) / "Restored.aera"
+        status, restored = self.call("POST", "/api/backup/restore", {
+            "path": str(self.path), "folder": backup["folder"], "destination": str(destination)}, token=token)
+        self.assertEqual(status, 201, restored)
+        self.assertTrue(destination.is_file())
+        status, again = self.call("POST", "/api/backup/restore", {
+            "path": str(self.path), "folder": backup["folder"], "destination": str(destination)}, token=token)
+        self.assertEqual(status, 400)
+        status, demo = self.call("POST", "/api/demo", {"dir": str(Path(self.folder.name) / "demo-root")})
+        self.assertEqual(status, 201, demo)
+        self.assertTrue(Path(demo["path"]).is_file())
+        status, created = self.call("POST", "/api/companies/create", {
+            "dir": str(external), "name": "Synthetic New", "password": "synthetic-pass-1"})
+        self.assertEqual(status, 201, created)
+        self.assertTrue(Path(created["path"]).is_file())
+        status, data = self.call("POST", "/api/banking/sync", {
+            "path": str(self.path), "access_url": "", "bank_account_id": "a" * 32}, token=token)
+        self.assertEqual(status, 400, data)
+
     def test_write_without_engine_is_refused(self):
         server = make_server("127.0.0.1", 0, engine=None, engine_error="synthetic no engine")
         thread = threading.Thread(target=server.serve_forever, daemon=True)

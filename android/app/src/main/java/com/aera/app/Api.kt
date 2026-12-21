@@ -390,4 +390,118 @@ class ApiClient(var server: String) {
     fun changeCompanyPassword(newPassword: String) {
         request("POST", "/api/company/password", JSONObject().put("path", signedInPath).put("new_password", newPassword))
     }
+
+    fun company(): String = request("GET", "/api/company?path=${encode(signedInPath.orEmpty())}").toString(2)
+
+    fun me(): String = request("GET", "/api/me?path=${encode(signedInPath.orEmpty())}").toString(2)
+
+    fun createDemo(dir: String): String =
+        request("POST", "/api/demo", JSONObject().put("dir", dir)).toString(2)
+
+    fun createCompany(dir: String, name: String, password: String): String =
+        request("POST", "/api/companies/create", JSONObject().put("dir", dir).put("name", name).put("password", password)).toString(2)
+
+    fun registerAccount(accountId: String, start: String, end: String, text: String): String =
+        request("GET", "/api/register?path=${encode(signedInPath.orEmpty())}&account_id=${encode(accountId)}&start=${encode(start)}&end=${encode(end)}&text=${encode(text)}").toString(2)
+
+    fun editAccount(accountId: String, name: String, accountType: String, code: String, parentId: String, description: String) {
+        request("POST", "/api/accounts", JSONObject().put("path", signedInPath).put("action", "edit")
+            .put("account_id", accountId).put("name", name).put("account_type", accountType)
+            .put("code", code).put("parent_id", parentId).put("description", description))
+    }
+
+    fun deleteAccount(accountId: String) {
+        request("POST", "/api/accounts", JSONObject().put("path", signedInPath)
+            .put("action", "delete").put("account_id", accountId))
+    }
+
+    fun importChart(csvText: String): String =
+        request("POST", "/api/accounts/import", JSONObject().put("path", signedInPath).put("csv_text", csvText)).toString(2)
+
+    fun editPosting(commandId: String, description: String, postedOn: String, reason: String) {
+        request("POST", "/api/postings/edit", JSONObject().put("path", signedInPath).put("command_id", commandId)
+            .put("description", description).put("posted_on", postedOn).put("reason", reason))
+    }
+
+    fun deletePosting(commandId: String, transactionId: String, reason: String, overrideReconciled: Boolean) {
+        request("POST", "/api/postings/delete", JSONObject().put("path", signedInPath).put("command_id", commandId)
+            .put("transaction_id", transactionId).put("reason", reason).put("override_reconciled", overrideReconciled))
+    }
+
+    fun editParty(partyId: String, kind: String, name: String, email: String) {
+        request("POST", "/api/parties", JSONObject().put("path", signedInPath).put("party_id", partyId)
+            .put("kind", kind).put("name", name).put("email", email))
+    }
+
+    fun partyHistory(partyId: String): String =
+        request("GET", "/api/parties/history?path=${encode(signedInPath.orEmpty())}&party_id=${encode(partyId)}").toString(2)
+
+    fun recordPayment(docId: String, amount: String, postedOn: String): String =
+        request("POST", "/api/documents/payment", JSONObject().put("path", signedInPath).put("doc_id", docId)
+            .put("amount", amount).put("posted_on", postedOn)).toString(2)
+
+    fun postPayment(docId: String, paymentId: String): String =
+        request("POST", "/api/documents/post", JSONObject().put("path", signedInPath).put("action", "payment")
+            .put("doc_id", docId).put("payment_id", paymentId)).toString(2)
+
+    fun recordDeposit(partyId: String, gross: String, fee: String, postedOn: String): String =
+        request("POST", "/api/documents/deposit", JSONObject().put("path", signedInPath).put("party_id", partyId)
+            .put("gross", gross).put("merchant_fee", fee).put("posted_on", postedOn)).toString(2)
+
+    fun postDeposit(depositId: String): String =
+        request("POST", "/api/documents/post", JSONObject().put("path", signedInPath).put("action", "deposit")
+            .put("deposit_id", depositId)).toString(2)
+
+    fun depositCorrectionPreview(depositId: String): String =
+        request("POST", "/api/documents/deposit-correction/preview", JSONObject().put("path", signedInPath)
+            .put("deposit_id", depositId)).toString(2)
+
+    fun correctDeposit(depositId: String, reason: String): String =
+        request("POST", "/api/documents/deposit-correction", JSONObject().put("path", signedInPath)
+            .put("deposit_id", depositId).put("reason", reason)).toString(2)
+
+    fun saveBudget(name: String, reason: String, rows: JSONArray): String =
+        request("POST", "/api/budgets", JSONObject().put("path", signedInPath).put("name", name)
+            .put("reason", reason).put("rows", rows)).toString(2)
+
+    fun backupList(root: String): String =
+        request("GET", "/api/backups/list?path=${encode(signedInPath.orEmpty())}&root=${encode(root)}").toString(2)
+
+    fun restoreBackup(folder: String, destination: String): String =
+        request("POST", "/api/backup/restore", JSONObject().put("path", signedInPath)
+            .put("folder", folder).put("destination", destination)).toString(2)
+
+    fun bankSync(accessUrl: String, bankAccountId: String, since: String): String =
+        request("POST", "/api/banking/sync", JSONObject().put("path", signedInPath)
+            .put("access_url", accessUrl).put("bank_account_id", bankAccountId).put("since", since)).toString(2)
+
+    fun bankMatch(providerId: String, commandId: String) {
+        request("POST", "/api/banking/match", JSONObject().put("path", signedInPath)
+            .put("provider_id", providerId).put("command_id", commandId))
+    }
+
+    fun reportAccounts(): List<Pair<String, String>> {
+        val array = requestArray("/api/reports/accounts?path=${encode(signedInPath.orEmpty())}")
+        return (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            obj.optString("account_id") to obj.optString("name")
+        }
+    }
+
+    fun reportFor(kind: String, start: String, end: String, account: String): String {
+        var route = "/api/reports?path=${encode(signedInPath.orEmpty())}&kind=${encode(kind)}&start=${encode(start)}&end=${encode(end)}"
+        if (account.isNotBlank()) route += "&account=${encode(account)}"
+        return request("GET", route).toString(2)
+    }
+
+    fun exportReport(kind: String, start: String, end: String, account: String, format: String): String {
+        var route = "/api/reports/export?path=${encode(signedInPath.orEmpty())}&kind=${encode(kind)}&start=${encode(start)}&end=${encode(end)}&format=${encode(format)}"
+        if (account.isNotBlank()) route += "&account=${encode(account)}"
+        return request("GET", route).toString()
+    }
+
+    fun deleteBenchmark(metric: String, asOf: String) {
+        request("POST", "/api/benchmarks/delete", JSONObject().put("path", signedInPath)
+            .put("metric", metric).put("as_of", asOf))
+    }
 }
