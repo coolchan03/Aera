@@ -193,6 +193,22 @@ class ReviewTextAndWatchTests(unittest.TestCase):
         self.assertIn("by synthetic-user", text)
         self.assertIn("Adjusted beginning balance: -12.50", text)
 
+    def test_review_text_notes_an_older_reconciliation_saved_without_a_time(self):
+        first = bank_review.reconciliation_preview(self.store, statement_date="2026-04-30", beginning="0.00",
+                                                   ending="0.00", audit_entries=[])
+        self.assertNotIn("saved without a time", "\n".join(bank_review.review_text(first)))
+        state = load_state(self.store)
+        history = state.get("reconciliation") or ReconciliationHistory()
+        history.record(BANK, "2026-03-31", "0.00", "0", ())
+        state["reconciliation"] = history
+        self.store.save_records(encode_records(state))
+        preview = bank_review.reconciliation_preview(self.store, statement_date="2026-04-30", beginning="0.00",
+                                                     ending="0.00", audit_entries=[])
+        self.assertIsNone(preview.last_reconciled_at)
+        text = "\n".join(bank_review.review_text(preview))
+        self.assertIn("saved without a time", text)
+        self.assertIn("same day", text)
+
     def test_watch_flags_reconciled_changes_and_reports_missing_history(self):
         entries = chain(entry("2026-04-15", "delete", side("5.00", "-5.00"), None, touched=True))
         watch = bank_review.reconciliation_watch(self.store, as_of="2026-04-30", audit_entries=entries)

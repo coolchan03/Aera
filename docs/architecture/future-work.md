@@ -7,7 +7,7 @@ Recorded 2026-12-18 on branch claude/adoring-johnson-3328wm. Companion to [v1-mi
 - **Windows desktop run of Aera.exe.** Built by GitHub Actions (run 50340856347, commit 36b4a79f), tested only on the Windows runner. Needs: the owner runs the exe and reports results.
 - **Native GnuCash tests on Windows.** The native gate runs only on Linux. Needs: a Windows build of GnuCash 5.17 and the native gate run there. Until then the exe cannot open or create a real company.
 - **Native tests for the banking review screen, reconciled-posting changes on the real engine, and payroll account auto-create on Windows.** Written or partly written on Linux; run after v1 per owner decision.
-- **M01 acceptance.** Native evidence exists on Linux; Windows row still open. Needs: owner decision to accept as Linux-only or wait for Windows.
+- **M01 acceptance.** Accepted 2026-12-21 (Phase C) for the USD-only scope on Linux and Windows; wording in [phase-c-decisions.md](phase-c-decisions.md). No longer open.
 - **Release notes for a full (non-pre) release.** Needs: Windows run results.
 
 ## Blocked on an external source or input
@@ -15,7 +15,7 @@ Recorded 2026-12-18 on branch claude/adoring-johnson-3328wm. Companion to [v1-mi
 - **Live SimpleFIN sync.** Adapters are stubs (`src/aera/simplefin.py`, `src/aera/bank_adapters.py`); no network call and no token storage. Tested only against fixtures. Needs: a real SimpleFIN access token from the owner, then a live check. Moved after v1 by owner decision.
 - **Social Security wage base 2026 ($184,500).** Taken from IRS Publication 15; SSA page returned HTTP 403, so not confirmed against the primary SSA source. Pay runs use it now (temporary). Needs: an accessible SSA source, or owner acceptance of the IRS figure.
 - **Federal 2026 percentage tables and FUTA net rate.** Records conflict: v1-scope says Pub 15-T was read in full; M17 record says the tables are missing. Needs: one reconciled reading from the primary source, and a decision on which record is right.
-- **Sales-tax base-state table footnotes (a), (b), (c).** Not applied; their meaning was not supplied. Needs: owner to supply the footnote text.
+- **Sales-tax base-state table footnotes (a), (b), (c).** Decided 2026-12-21 (Phase C): left unapplied. Results keep the "base state rate only" notice. The footnote text was not supplied and is not in the repository.
 
 ## Parked by owner decision
 
@@ -31,14 +31,14 @@ Recorded 2026-12-18 on branch claude/adoring-johnson-3328wm. Companion to [v1-mi
 
 ## Known limits in the current v1 build (not blocked, but unfinished)
 
-- **Old net-basis deposits:** blocked from posting and marked "needs review". Fix is the owner-chosen reverse-and-re-record correction, which exists. Limit: the reversal is a counter-journal, not an audit-chain entry; a separate `deposit_corrections` record carries the audit fields. Needs: owner decision whether to keep this or move it into the audit chain.
+- **Old net-basis deposits:** blocked from posting and marked "needs review". Fix is the owner-chosen reverse-and-re-record correction, which exists. Limit, decided 2026-12-21 (Phase C) to stay: the reversal is a counter-journal, not an audit-chain entry; a separate `deposit_corrections` record carries the audit fields.
 - **Overrides of linked-document changes:** any caller passing the approval flag can override. Needs: an owner/role model. Deferred by owner.
 - **Attachments:** memory-only, not saved in the company file. Needs: a storage design in the records group, then an UI test.
 - **Loans and assets calculators:** in-memory; not saved in the company file, and no screen for them. The early milestone branches (worktree-agent-a427bc169114cfd1e, worktree-agent-a9b1da8ce26f789ef) hold loan amortization, accruals, check register and fund features that were never merged, because they delete about 33,000 lines from the current code. Needs: a deliberate port of the wanted parts onto the current code.
 - **Cash flow:** refused, not shown as zero, when a cash movement touches equity, asset or liability accounts. Needs: a cash-flow category for those accounts.
-- **Audit back-dating:** statements do not list same-day changes made later, because the audit uses the real clock. Needs: owner answer on the intended behaviour.
+- **Audit back-dating:** decided 2026-12-21 (Phase C): the audit keeps the real save clock, no back-dating. When the last reconciliation has a saved time (`reconciled_at`), a later same-day change is listed in the next statement; older reconciliations saved without a time compare by date only, and the review text says so.
 - **Live payroll state-withholding and state unemployment:** out of v1 scope. Not calculated; pay runs refuse states with a wage income tax. Needs: a future tax-rules milestone with primary sources for all states.
-- **Printed checks and stubs layout:** the check voucher carries net pay as one line only. Needs: the check-printer format confirmed with the owner (Phase C decision).
+- **Printed checks and stubs layout:** confirmed 2026-12-21 (Phase C): the check voucher carries net pay as one line only, and the pay stub carries the full earnings and deductions breakdown.
 - **Audit back-dating:** same-day changes made after a saved reconciliation are listed by the saved reconciliation time (`reconciled_at`); older reconciliations saved without a time skip same-day entries. Needs: owner decision on the intended behaviour (Phase C decision).
 
 ## Process items
