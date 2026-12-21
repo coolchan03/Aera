@@ -4,6 +4,7 @@ Widgets call these functions only. Posting and reading go through CompanyService
 """
 import os
 import sqlite3
+from datetime import date
 from uuid import uuid4
 from dataclasses import dataclass
 from decimal import Decimal
@@ -900,3 +901,125 @@ def change_company_password(workspace, new_password):
     if workspace is None:
         raise ValueError("No company is open.")
     return CompanyStore(workspace.path).rekey(new_password)
+
+
+# --- web / Android parity helpers: payroll, banking, tasks, budgets variance, backups ---------------
+
+def pay_runs_payload(workspace):
+    """Saved pay runs as plain dictionaries for the web and Android clients."""
+    rows = []
+    for run in pay_runs(workspace):
+        rows.append({
+            "run_id": run.run_id,
+            "pay_date": run.pay_date.isoformat() if hasattr(run.pay_date, "isoformat") else str(run.pay_date),
+            "year": run.year, "preparer": run.preparer, "status": run.status, "approver": run.approver,
+            "journal_status": getattr(run, "journal_status", "pending native"),
+            "native_transaction_id": getattr(run, "native_transaction_id", ""),
+            "employees": len(getattr(run, "results", ()) or ()),
+        })
+    return rows
+
+
+def banking_state(workspace):
+    """Saved bank-feed lines plus the reconciliation change warning. No write."""
+    from aera import bank_review
+    if workspace is None:
+        return {"book": None, "watch": None}
+    store = CompanyStore(workspace.path)
+    book = bank_review.read_book(store)
+    watch = None
+    if book is not None and book.bank_account_id is not None:
+        found = bank_review.reconciliation_watch(store, as_of=date.today().isoformat())
+        if found is not None:
+            watch = {"problem": found.problem, "last_reconciled_on": found.last_reconciled_on,
+                     "reconciled_changes": len(found.reconciled_changes), "changes": len(found.changes)}
+    return {"book": book.to_dict() if book is not None else None, "watch": watch}
+
+
+def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None, granted_by="", mapping=None):
+    """Import a bank statement file (OFX, QIF or CSV) as saved bank lines. Writes records only."""
+    from aera import bank_file_import, bank_review
+    if workspace is None:
+        raise bank_file_import.BankFileError("No company is open. Nothing was imported.")
+    store = CompanyStore(workspace.path)
+    if not bank_account_id:
+        book = bank_review.read_book(store)
+        bank_account_id = (book.bank_account_id if book is not None else "") or ""
+    if not bank_account_id:
+        raise bank_file_import.BankFileError("Choose the bank account for this feed first. Nothing was imported.")
+    if not granted_by:
+        raise bank_file_import.BankFileError("The import needs an owner name for consent. Nothing was imported.")
+    from aera.imports import ColumnMapping
+    fmt = fmt or bank_file_import.resolve_format(data, filename)
+    if isinstance(mapping, dict):
+        mapping = ColumnMapping.from_dict(mapping)
+    if fmt == "csv" and mapping is None:
+        mapping = bank_file_import.saved_mapping(store, bank_account_id)
+    counts = bank_file_import.import_bank_file(store, data=data, fmt=fmt, bank_account_id=bank_account_id,
+                                               granted_by=granted_by, mapping=mapping)
+    if fmt == "csv" and mapping is not None:
+        bank_file_import.save_mapping(store, bank_account_id, mapping)
+    return counts
+
+
+def bank_categorise(workspace, provider_id, account_id):
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was changed.")
+    types, _names, _cash = company_types(workspace)
+    bank_review.categorise(CompanyStore(workspace.path), provider_id, account_id, set(types))
+
+
+def bank_match(workspace, provider_id, command_id):
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was changed.")
+    bank_review.match(CompanyStore(workspace.path), provider_id, command_id)
+
+
+def bank_post(workspace, provider_id, *, actor):
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was posted.")
+    return bank_review.post_line(CompanyStore(workspace.path), workspace.service, provider_id, actor=actor)
+
+
+def _preview_payload(preview):
+    from aera import bank_review
+    balance = preview.balance
+    return {
+        "account_id": preview.account_id, "statement_date": preview.statement_date,
+        "last_reconciled_on": preview.last_reconciled_on, "beginning": str(preview.beginning),
+        "ending": str(preview.ending), "adjusted_beginning": str(balance.adjusted),
+        "reconciled_changes": str(balance.adjustment), "cleared_ids": list(preview.cleared_ids),
+        "difference": str(preview.difference), "balanced": preview.balanced,
+        "review": bank_review.review_text(preview),
+    }
+
+
+def bank_reconcile_preview(workspace, statement_date, beginning, ending):
+    """Compute the preview only. Returns (payload, preview); the preview is needed for confirmation."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open.")
+    preview = bank_review.reconciliation_preview(CompanyStore(workspace.path), statement_date=statement_date,
+                                                 beginning=beginning, ending=ending)
+    return _preview_payload(preview), preview
+
+
+def bank_reconcile(workspace, statement_date, beginning, ending, *, confirmed, actor):
+    """Save a reconciliation after an explicit matching preview. Real companies write GnuCash flags natively."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was saved.")
+    store = CompanyStore(workspace.path)
+    if workspace.service is None:
+        raise bank_review.BankReviewError("Native reconcile needs the GnuCash engine, which is not configured "
+                                          "(AERA_GNUCASH_PYTHON). Nothing was saved.")
+    return bank_review.reconcile_native(store, workspace.service, statement_date=statement_date,
+                                        beginning=beginning, ending=ending, actor=actor, confirmed=confirmed)
+
+
+def budget_variance_payload(workspace, name, version=None):
+    budget, rows = budget_variance(workspace, name, version)
+    return {"name": budget.name, "version": budget.version, "rows": rows}

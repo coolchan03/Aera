@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * Aera Android client.
@@ -30,10 +31,11 @@ class MainActivity : ComponentActivity() {
 
 private val PANELS = listOf(
     "Dashboard" to "dashboard", "Accounts" to "accounts", "Journal" to "journal",
-    "Reports" to "reports", "Assets" to "assets", "Loans" to "loans",
-    "Parties" to "parties", "Documents" to "documents", "Budgets" to "budgets",
-    "Attachments" to "attachments", "Backups" to "backups", "AI" to "ai",
-    "Benchmarks" to "benchmarks", "Taxora" to "taxora", "Users" to "users",
+    "Banking" to "banking", "Parties" to "parties", "Documents" to "documents",
+    "Reports" to "reports", "Payroll" to "payroll", "Budgets" to "budgets",
+    "Taxes" to "taxes", "Attachments" to "attachments", "Assets" to "assets",
+    "Loans" to "loans", "Backups" to "backups", "AI" to "ai", "Benchmarks" to "benchmarks",
+    "Taxora" to "taxora", "Users" to "users",
 )
 
 @Composable
@@ -68,23 +70,31 @@ fun AeraApp() {
         run {
             api.server = server
             output = when (name) {
-                "dashboard" -> api.dashboard()
+                "dashboard" -> api.dashboard() + "\nTasks: " + api.tasks() + "\nReconciliation: " + api.reconciliation()
                 "accounts" -> api.accounts().let { (names, types) ->
-                    names.entries.joinToString("\n") { (id, label) -> "$label  [${types[id] ?: ""}]" }.ifEmpty { "No accounts." }
+                    names.entries.joinToString("\n") { (id, label) -> "$label  [${types[id] ?: ""}]" }.ifBlank { "No accounts." }
                 }
-                "journal" -> api.postings().joinToString("\n") { "${it.date}  ${it.description}  ${it.splits}" }.ifEmpty { "No saved postings." }
+                "journal" -> api.postings().joinToString("\n") { "${it.date}  ${it.description}  ${it.splits}" }.ifBlank { "No saved postings." }
                 "reports" -> api.report("profit_and_loss", "2026-01-01", "2026-12-31")
-                "assets" -> api.assets().joinToString("\n") { "${it.id}: ${it.description} (${it.cost})" }.ifEmpty { "No saved fixed assets." }
-                "loans" -> api.loans().joinToString("\n") { "${it.id}: ${it.name} ${it.principal} @ ${it.rate} x ${it.periods}" }.ifEmpty { "No saved loans." }
-                "parties" -> api.parties().joinToString("\n") { "${it.id}: ${it.kind} ${it.name}" }.ifEmpty { "No parties." }
-                "documents" -> api.documents().joinToString("\n") { "${it.id}: ${it.kind} ${it.total} (balance ${it.balance}) ${it.postedOn}" }.ifEmpty { "No invoices or bills." }
+                "assets" -> api.assets().joinToString("\n") { "${it.id}: ${it.description} (${it.cost})" }.ifBlank { "No saved fixed assets." }
+                "loans" -> api.loans().joinToString("\n") { "${it.id}: ${it.name} ${it.principal} @ ${it.rate} x ${it.periods}" }.ifBlank { "No saved loans." }
+                "banking" -> api.banking().let { state ->
+                    val header = if (state.bankAccountId.isEmpty()) "No bank account chosen." else "Bank account: ${state.bankAccountId}"
+                    val warning = if (state.watchText.isEmpty()) "" else "\nWarning: ${state.watchText}"
+                    header + warning + "\n" + state.lines.joinToString("\n") { "${it.date}  ${it.description}  ${it.amount}  ${it.status}" }.ifBlank { "No bank lines saved." }
+                }
+                "parties" -> api.parties().joinToString("\n") { "${it.id}: ${it.kind} ${it.name}" }.ifBlank { "No parties." }
+                "documents" -> api.documents().joinToString("\n") { "${it.id}: ${it.kind} ${it.total} (balance ${it.balance}) ${it.postedOn}" }.ifBlank { "No invoices or bills." }
                 "budgets" -> api.budgets()
-                "attachments" -> api.attachments().joinToString("\n") { "${it.transactionId}  ${it.fileName}  ${it.size} bytes  ${it.sha256.take(12)}" }.ifEmpty { "No attachments saved in the company file." }
+                "attachments" -> api.attachments().joinToString("\n") { "${it.transactionId}  ${it.fileName}  ${it.size} bytes  ${it.sha256.take(12)}" }.ifBlank { "No attachments saved in the company file." }
                 "backups" -> api.backups()
+                "payroll" -> api.payrollRuns().joinToString("\n") { "${it.runId}  ${it.payDate}  ${it.status}  approver=${it.approver}  ${it.journalStatus}" }.ifBlank { "No pay runs." } +
+                    "\nRoles: " + api.payrollRoles().joinToString("; ") { "${it.key}=${it.accountName.ifBlank { it.status }}" }
+                "taxes" -> "Use the Taxes panel below. Estimate only, not for filing."
                 "ai" -> "Use the AI panel below. Proposals only; nothing is posted."
-                "benchmarks" -> api.benchmarkList().joinToString("\n") { "${it.metric} = ${it.value} ${it.unit} (${it.source}, ${it.asOf})" }.ifEmpty { "No benchmarks saved." }
+                "benchmarks" -> api.benchmarkList().joinToString("\n") { "${it.metric} = ${it.value} ${it.unit} (${it.source}, ${it.asOf})" }.ifBlank { "No benchmarks saved." }
                 "taxora" -> api.taxora()
-                "users" -> api.users().joinToString("\n") { "${it.username} (${it.role})${if (it.active) "" else " inactive"}" }.ifEmpty { "No users." }
+                "users" -> api.users().joinToString("\n") { "${it.username} (${it.role})${if (it.active) "" else " inactive"}" }.ifBlank { "No users." }
                 else -> ""
             }
         }
@@ -150,6 +160,10 @@ fun AeraApp() {
             }
             when (panel) {
                 "journal" -> JournalForm(api, onPosted = { loadPanel("journal") })
+                "accounts" -> AccountForm(api, onSaved = { loadPanel("accounts") })
+                "banking" -> BankingForm(api, onSaved = { loadPanel("banking") }, onResult = { output = it })
+                "payroll" -> PayrollForm(api, onSaved = { loadPanel("payroll") }, onResult = { output = it })
+                "taxes" -> TaxForm(api, onResult = { output = it })
                 "assets" -> AssetForm(api, onSaved = { loadPanel("assets") })
                 "loans" -> LoanForm(api, onSaved = { loadPanel("loans") })
                 "users" -> UserForm(api, onSaved = { loadPanel("users") })
@@ -259,6 +273,148 @@ private fun LoanForm(api: ApiClient, onSaved: () -> Unit) {
                 } catch (error: Exception) { "Error: ${error.message}" }
             }
         }) { Text("Save loan") }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun AccountForm(api: ApiClient, onSaved: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf("EXPENSE") }
+    var code by remember { mutableStateOf("") }
+    var parentId by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Add account", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") })
+        OutlinedTextField(value = kind, onValueChange = { kind = it }, label = { Text("Type: BANK, CASH, ASSET, LIABILITY, EQUITY, INCOME or EXPENSE") })
+        OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Code") })
+        OutlinedTextField(value = parentId, onValueChange = { parentId = it }, label = { Text("Parent account id (optional)") })
+        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description") })
+        Button(onClick = {
+            scope.launch {
+                message = try {
+                    withContext(Dispatchers.IO) { api.createAccount(name, kind, code, parentId, description) }
+                    onSaved(); ""
+                } catch (error: Exception) { "Error: ${error.message}" }
+            }
+        }) { Text("Create account") }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun BankingForm(api: ApiClient, onSaved: () -> Unit, onResult: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var bankAccountId by remember { mutableStateOf("") }
+    var fileName by remember { mutableStateOf("bank.csv") }
+    var content by remember { mutableStateOf("") }
+    var dateColumn by remember { mutableStateOf("date") }
+    var amountColumn by remember { mutableStateOf("amount") }
+    var payeeColumn by remember { mutableStateOf("description") }
+    var providerId by remember { mutableStateOf("") }
+    var categoryAccountId by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Bank statement import (OFX, QIF or CSV text)", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = bankAccountId, onValueChange = { bankAccountId = it }, label = { Text("Bank account id") })
+        OutlinedTextField(value = fileName, onValueChange = { fileName = it }, label = { Text("File name (ending .csv needs the columns below)") })
+        OutlinedTextField(value = dateColumn, onValueChange = { dateColumn = it }, label = { Text("CSV date column") })
+        OutlinedTextField(value = amountColumn, onValueChange = { amountColumn = it }, label = { Text("CSV amount column") })
+        OutlinedTextField(value = payeeColumn, onValueChange = { payeeColumn = it }, label = { Text("CSV description column") })
+        OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Statement file text") })
+        Button(onClick = {
+            scope.launch {
+                message = try {
+                    withContext(Dispatchers.IO) {
+                        val mapping = if (fileName.lowercase().endsWith(".csv")) {
+                            JSONObject().put("name", "android-import").put("fields", JSONObject()
+                                .put("date", dateColumn).put("amount", amountColumn).put("payee", payeeColumn))
+                        } else null
+                        api.importBankStatement(bankAccountId, fileName, content.toByteArray(Charsets.UTF_8), mapping)
+                    }
+                    onSaved(); ""
+                } catch (error: Exception) { "Error: ${error.message}" }
+            }
+        }) { Text("Import statement") }
+        OutlinedTextField(value = providerId, onValueChange = { providerId = it }, label = { Text("Bank line id") })
+        OutlinedTextField(value = categoryAccountId, onValueChange = { categoryAccountId = it }, label = { Text("Offset account id") })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                scope.launch {
+                    message = try {
+                        withContext(Dispatchers.IO) { api.bankCategorise(providerId, categoryAccountId) }
+                        onSaved(); ""
+                    } catch (error: Exception) { "Error: ${error.message}" }
+                }
+            }) { Text("Categorise") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    message = try {
+                        withContext(Dispatchers.IO) { onResult(api.bankPost(providerId)) }; ""
+                    } catch (error: Exception) { "Error: ${error.message}" }
+                }
+            }) { Text("Post line") }
+        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun PayrollForm(api: ApiClient, onSaved: () -> Unit, onResult: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var runId by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Pay run actions", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = runId, onValueChange = { runId = it }, label = { Text("Run id") })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                scope.launch {
+                    message = try {
+                        withContext(Dispatchers.IO) { api.approvePayRun(runId) }
+                        onSaved(); ""
+                    } catch (error: Exception) { "Error: ${error.message}" }
+                }
+            }) { Text("Approve") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    message = try {
+                        withContext(Dispatchers.IO) { onResult(api.postPayRun(runId)) }; ""
+                    } catch (error: Exception) { "Error: ${error.message}" }
+                }
+            }) { Text("Post to ledger") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    message = try {
+                        withContext(Dispatchers.IO) { onResult(api.createPayrollAccounts()) }; ""
+                    } catch (error: Exception) { "Error: ${error.message}" }
+                }
+            }) { Text("Create accounts") }
+        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun TaxForm(api: ApiClient, onResult: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var year by remember { mutableStateOf("2026") }
+    var wages by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Employer payroll tax estimate (not for filing)", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Year") })
+        OutlinedTextField(value = wages, onValueChange = { wages = it }, label = { Text("Wages per employee, comma separated") })
+        Button(onClick = {
+            scope.launch {
+                message = try {
+                    withContext(Dispatchers.IO) { onResult(api.taxEstimate(year.toIntOrNull() ?: 2026, wages)) }; ""
+                } catch (error: Exception) { "Error: ${error.message}" }
+            }
+        }) { Text("Estimate") }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
     }
 }

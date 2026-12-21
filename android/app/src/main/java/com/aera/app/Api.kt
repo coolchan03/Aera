@@ -35,6 +35,18 @@ data class AttachmentInfo(val id: String, val transactionId: String, val fileNam
 /** One caller-supplied benchmark from GET /api/benchmarks. */
 data class BenchmarkInfo(val metric: String, val value: String, val unit: String, val source: String, val asOf: String)
 
+/** One saved pay run from GET /api/payroll/runs. */
+data class PayRunInfo(val runId: String, val payDate: String, val status: String, val approver: String, val journalStatus: String)
+
+/** One payroll account role from GET /api/payroll/roles. */
+data class PayrollRoleInfo(val key: String, val label: String, val status: String, val accountName: String)
+
+/** One saved bank-feed line from GET /api/banking. */
+data class BankLineInfo(val providerId: String, val date: String, val description: String, val amount: String, val status: String)
+
+/** Saved bank-feed lines and the reconciliation warning. */
+data class BankState(val bankAccountId: String, val lines: List<BankLineInfo>, val watchText: String)
+
 class ApiClient(var server: String) {
     var token: String? = null
     var signedInPath: String? = null
@@ -269,4 +281,113 @@ class ApiClient(var server: String) {
     fun categorizeAi(lines: JSONArray, useLlm: Boolean = false): String =
         request("POST", "/api/ai/categorize", JSONObject().put("path", signedInPath)
             .put("lines", lines).put("use_llm", useLlm)).toString(2)
+
+    fun tasks(): String = request("GET", "/api/tasks?path=${encode(signedInPath.orEmpty())}").toString(2)
+
+    fun reconciliation(): String = request("GET", "/api/reconciliation?path=${encode(signedInPath.orEmpty())}").toString(2)
+
+    fun createAccount(name: String, accountType: String, code: String, parentId: String, description: String) {
+        request("POST", "/api/accounts", JSONObject().put("path", signedInPath).put("action", "create")
+            .put("name", name).put("account_type", accountType).put("code", code)
+            .put("parent_id", parentId).put("description", description))
+    }
+
+    fun payrollRuns(): List<PayRunInfo> {
+        val array = requestArray("/api/payroll/runs?path=${encode(signedInPath.orEmpty())}")
+        return (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            PayRunInfo(obj.optString("run_id"), obj.optString("pay_date"), obj.optString("status"),
+                obj.optString("approver"), obj.optString("journal_status"))
+        }
+    }
+
+    fun payrollRoles(): List<PayrollRoleInfo> {
+        val array = requestArray("/api/payroll/roles?path=${encode(signedInPath.orEmpty())}")
+        return (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            PayrollRoleInfo(obj.optString("key"), obj.optString("label"), obj.optString("status"),
+                obj.optString("account_name"))
+        }
+    }
+
+    fun approvePayRun(runId: String) {
+        request("POST", "/api/payroll/approve", JSONObject().put("path", signedInPath).put("run_id", runId))
+    }
+
+    fun postPayRun(runId: String): String =
+        request("POST", "/api/payroll/post", JSONObject().put("path", signedInPath).put("run_id", runId)).toString(2)
+
+    fun createPayrollAccounts(): String =
+        request("POST", "/api/payroll/accounts", JSONObject().put("path", signedInPath).put("action", "create")).toString(2)
+
+    fun setPayrollAccount(key: String, accountId: String, reason: String) {
+        request("POST", "/api/payroll/accounts", JSONObject().put("path", signedInPath)
+            .put("action", "set").put("key", key).put("account_id", accountId).put("reason", reason))
+    }
+
+    fun clearPayrollAccount(key: String, reason: String) {
+        request("POST", "/api/payroll/accounts", JSONObject().put("path", signedInPath)
+            .put("action", "clear").put("key", key).put("reason", reason))
+    }
+
+    fun taxEstimate(year: Int, wages: String): String =
+        request("GET", "/api/taxes/estimate?path=${encode(signedInPath.orEmpty())}&year=$year&wages=${encode(wages)}").toString(2)
+
+    fun banking(): BankState {
+        val data = request("GET", "/api/banking?path=${encode(signedInPath.orEmpty())}")
+        val book = data.optJSONObject("book")
+        val array = book?.optJSONArray("lines") ?: JSONArray()
+        val lines = (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            BankLineInfo(obj.optString("provider_id"), obj.optString("date"), obj.optString("description"),
+                obj.optString("amount"), obj.optString("status"))
+        }
+        val watch = data.optJSONObject("watch")
+        return BankState(book?.optString("bank_account_id") ?: "", lines, watch?.toString() ?: "")
+    }
+
+    fun importBankStatement(bankAccountId: String, fileName: String, content: ByteArray, mapping: JSONObject? = null) {
+        val body = JSONObject().put("path", signedInPath).put("bank_account_id", bankAccountId)
+            .put("filename", fileName).put("data_b64", Base64.encodeToString(content, Base64.NO_WRAP))
+        if (mapping != null) body.put("mapping", mapping)
+        request("POST", "/api/banking/import", body)
+    }
+
+    fun bankCategorise(providerId: String, accountId: String) {
+        request("POST", "/api/banking/categorise", JSONObject().put("path", signedInPath)
+            .put("provider_id", providerId).put("account_id", accountId))
+    }
+
+    fun bankPost(providerId: String): String =
+        request("POST", "/api/banking/post", JSONObject().put("path", signedInPath).put("provider_id", providerId)).toString(2)
+
+    fun bankPreview(statementDate: String, beginning: String, ending: String): String =
+        request("POST", "/api/banking/reconcile-preview", JSONObject().put("path", signedInPath)
+            .put("statement_date", statementDate).put("beginning", beginning).put("ending", ending)).toString(2)
+
+    fun bankConfirm(token: String): String =
+        request("POST", "/api/banking/reconcile", JSONObject().put("path", signedInPath).put("token", token)).toString(2)
+
+    fun budgetVariance(name: String): String =
+        request("GET", "/api/budgets/variance?path=${encode(signedInPath.orEmpty())}&name=${encode(name)}").toString(2)
+
+    fun backupsWithRoot(root: String): String =
+        requestArray("/api/backups/list?path=${encode(signedInPath.orEmpty())}&root=${encode(root)}").toString(2)
+
+    fun createBackup(root: String): String =
+        request("POST", "/api/backup/create", JSONObject().put("path", signedInPath).put("root", root)).toString(2)
+
+    fun setUserRole(username: String, role: String) {
+        request("POST", "/api/users/role", JSONObject().put("path", signedInPath)
+            .put("username", username).put("role", role))
+    }
+
+    fun setUserActive(username: String, active: Boolean) {
+        request("POST", "/api/users/active", JSONObject().put("path", signedInPath)
+            .put("username", username).put("active", active))
+    }
+
+    fun changeCompanyPassword(newPassword: String) {
+        request("POST", "/api/company/password", JSONObject().put("path", signedInPath).put("new_password", newPassword))
+    }
 }

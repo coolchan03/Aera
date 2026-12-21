@@ -8,16 +8,24 @@ user's role and permission.
 
 - Written: Gradle + Kotlin + Jetpack Compose client under `android/`.
   - Sign in with username and password (or create the first admin) against a company on the server.
-  - Tabs: Dashboard, Accounts, Journal (list and post a balanced entry), Reports, Assets (list/add),
-    Loans (list/add), Taxora export, Users (list/add).
+  - Tabs: Dashboard (summary, tasks, reconciliation), Accounts (list and add), Journal (list and
+    post a balanced entry), Banking (statement import, categorise, post, reconcile preview/confirm),
+    Parties (list/add), Documents (list/add), Reports, Payroll (runs list, approve, post, roles,
+    create accounts), Budgets, Taxes (employer payroll tax estimate), Attachments (list/add),
+    Assets (list/add), Loans (list/add), Backups (schedule, run now, list), AI (ask; proposals only),
+    Benchmarks (list/add), Taxora export, Users (list/add).
   - No server address, password or token is saved on the device.
-- NOT built or run: this development environment has no Android SDK or Gradle. The APK has not
-  been compiled or tested on a device. Treat it as source only until a build passes.
+- Built by GitHub Actions: `.github/workflows/android-apk.yml` builds the debug APK on
+  `ubuntu-latest` with JDK 17, Gradle 8.7 and Android SDK platform 34, and uploads the artifact
+  `aera-android-debug-apk`. Open the workflow run and download the APK from Artifacts.
+  This environment has no Android SDK or Gradle, so the local build was not run here.
 
-## Build (on a machine with Android SDK 34 and JDK 17)
+## Build locally (on a machine with Android SDK 34 and JDK 17)
 
     cd android
     gradle :app:assembleDebug
+
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Server
 
@@ -32,5 +40,6 @@ Then enter `http://10.0.2.2:8000` (emulator host loopback) or the server's LAN a
 - One writer: the web service is the single process that writes a company file. The Android client
   never opens the `.aera` file directly.
 - Plain HTTP for local development; put the service behind HTTPS before use over a network.
-- The web service must have the native GnuCash engine configured for journal and account writes;
-  reads work without it.
+- The web service must have the native GnuCash engine configured for journal, account, document
+  post, payroll post, bank line post and reconcile writes; reads work without it.
+- The debug APK is for testing only. It is not signed for release distribution.

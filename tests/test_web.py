@@ -202,6 +202,44 @@ class WebApiTests(unittest.TestCase):
         status, postings = self.call("GET", "/api/postings?path=" + str(self.path), token=token)
         self.assertEqual(len(postings["postings"]), 1)
 
+    def test_payroll_taxes_tasks_reports_and_banking(self):
+        import base64
+        token = self.login("admin", "synthetic-admin-pass")
+        for route in ("/api/tasks", "/api/reconciliation", "/api/payroll/runs", "/api/payroll/roles"):
+            status, data = self.call("GET", route + "?path=" + str(self.path), token=token)
+            self.assertEqual(status, 200, (route, data))
+        status, data = self.call("GET", "/api/taxes/estimate?path=" + str(self.path)
+                                 + "&year=2026&wages=60000", token=token)
+        self.assertEqual(status, 200, data)
+        status, data = self.call("POST", "/api/payroll/approve", {
+            "path": str(self.path), "run_id": "missing-run"}, token=token)
+        self.assertEqual(status, 400)
+        status, data = self.call("GET", "/api/reports?path=" + str(self.path), token=token)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["state"], "no data")
+        csv = b"date,description,amount\n2026-01-05,Customer payment,25.00\n2026-01-06,Office supplies,-5.00\n"
+        status, counts = self.call("POST", "/api/banking/import", {
+            "path": str(self.path), "bank_account_id": "a" * 32, "filename": "bank.csv",
+            "mapping": {"name": "Synthetic bank", "fields": {"date": "date", "amount": "amount", "payee": "description"}},
+            "data_b64": base64.b64encode(csv).decode()}, token=token)
+        self.assertEqual(status, 200, counts)
+        self.assertEqual(counts["added"], 2)
+        status, state = self.call("GET", "/api/banking?path=" + str(self.path), token=token)
+        self.assertEqual(status, 200, state)
+        self.assertEqual(len(state["book"]["lines"]), 2)
+        provider_id = state["book"]["lines"][0]["provider_id"]
+        status, data = self.call("POST", "/api/banking/post", {
+            "path": str(self.path), "provider_id": provider_id}, token=token)
+        self.assertEqual(status, 400)
+        self.assertIn("unmatched", data["error"])
+        status, data = self.call("POST", "/api/budgets", {
+            "path": str(self.path), "name": "Operating", "reason": "Synthetic budget",
+            "rows": [{"account": "a" * 32, "period": "2026-01", "amount": "100.00"}]}, token=token)
+        self.assertEqual(status, 201, data)
+        status, data = self.call("GET", "/api/budgets/variance?path=" + str(self.path) + "&name=Operating", token=token)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["name"], "Operating")
+
     def test_write_without_engine_is_refused(self):
         server = make_server("127.0.0.1", 0, engine=None, engine_error="synthetic no engine")
         thread = threading.Thread(target=server.serve_forever, daemon=True)
