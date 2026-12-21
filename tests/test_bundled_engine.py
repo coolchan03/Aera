@@ -49,7 +49,7 @@ class BundledEngineTests(unittest.TestCase):
                     mock.patch.object(sys, "executable", str(exe)):
                 engine = services.engine_from_environment(Path(folder) / "stage")
             self.assertIsInstance(engine, GnuCashEngine)
-            self.assertEqual(engine.python_executable, (root / "bin" / "python.exe").absolute())
+            self.assertEqual(engine.python_executable, (root / "bin" / "python.exe").resolve())
             self.assertEqual(engine.build_dir, str(root.resolve()))
             self.assertEqual(engine.module_paths, (str((root / "lib" / "python3.14" / "site-packages").resolve()),))
             self.assertEqual(engine.dll_paths, (str((root / "bin").resolve()),))
@@ -66,7 +66,7 @@ class BundledEngineTests(unittest.TestCase):
                     mock.patch.object(sys, "executable", str(exe)):
                 engine = services.engine_from_environment(Path(folder) / "stage")
             self.assertIsInstance(engine, GnuCashEngine)
-            self.assertEqual(engine.python_executable, chosen.absolute())
+            self.assertEqual(engine.python_executable, chosen.absolute().resolve())
             self.assertIsNone(engine.build_dir)
 
     def test_explicit_build_dir_argument_sets_uninstalled_paths(self):
