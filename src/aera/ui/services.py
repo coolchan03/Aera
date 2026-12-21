@@ -38,12 +38,20 @@ class Workspace:
 
 
 def engine_from_environment(stage_root):
-    """The native engine is used only when explicitly configured through AERA_GNUCASH_PYTHON."""
+    """The native engine configured through AERA_GNUCASH_PYTHON, or the engine bundled next to the
+    frozen app. A source checkout with no explicit configuration has no engine."""
+    from aera.engine import GnuCashEngine, bundled_engine
     python = os.environ.get("AERA_GNUCASH_PYTHON", "")
-    if not python:
+    if python:
+        return GnuCashEngine(Path(python), Path(stage_root))
+    root = bundled_engine()
+    if root is None:
         return None
-    from aera.engine import GnuCashEngine
-    return GnuCashEngine(Path(python), Path(stage_root))
+    libraries = root / "bin"
+    sites = sorted((root / "lib").glob("python*/site-packages")) or sorted((root / "lib").glob("python*/site-packages/gnucash"))
+    module_paths = [str(p.parent if p.name == "gnucash" else p) for p in sites]
+    return GnuCashEngine(libraries / "python.exe", Path(stage_root),
+                         module_paths=module_paths, dll_paths=[str(libraries)], build_dir=root)
 
 
 def read_dashboard(workspace, as_of=None):
@@ -245,7 +253,7 @@ def run_report(workspace, kind, start, end, account=None):
 
 def create_company(path, name, engine):
     if engine is None:
-        raise EngineUnavailable("No native GnuCash engine is configured. Set AERA_GNUCASH_PYTHON.")
+        raise EngineUnavailable("No native GnuCash engine is available. Install the bundled engine or set AERA_GNUCASH_PYTHON.")
     path = Path(path)
     if path.exists():
         raise ValueError(f"{path.name} already exists; choose a new file name.")
