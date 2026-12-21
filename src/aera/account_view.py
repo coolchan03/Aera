@@ -11,7 +11,7 @@ TYPE_ORDER = ("ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE")
 
 
 class AccountChangeRefused(RuntimeError):
-    """Account create and edit need an engine operation that does not exist yet."""
+    """The open company cannot change accounts (no company, demo company, or no native engine)."""
 
 
 def group_accounts(account_types, names, text=""):
@@ -55,7 +55,7 @@ def check_account_change(workspace, action):
     if workspace.service is None:
         raise AccountChangeRefused(
             f"Account {action} is not available: no native engine is configured (AERA_GNUCASH_PYTHON).")
-    if action not in ("create", "edit"):
+    if action not in ("create", "edit", "delete", "import"):
         raise AccountChangeRefused(f"Account {action} is not available: this operation is not implemented.")
 
 

@@ -33,7 +33,7 @@ Needed before v1.0 final:
 
 ## v1.2 (chart and data)
 
-1. **build** Chart of accounts: move to another parent, placeholder changes, deletion, chart import, with native tests (deferred past v1 by owner).
+1. **done (2026-12-21, Phase B)** Chart of accounts: move to another parent, placeholder changes, deletion, chart import, with native tests.
 2. **build + owner** Real company file migration: an upgrade path per format version, tested on sample files the owner provides (kept out of Git; synthetic copies only in the repo).
 3. **build** UI design review (M05, UI UX Pro Max) and its fixes: configurable columns, saved workspaces, keyboard entry checked in real flows.
 

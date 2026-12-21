@@ -229,6 +229,34 @@ def change_account(workspace, action, *, command_id=None, account_id=None, **fie
     raise AccountChangeRefused(f"Account {action} is not available.")
 
 
+def delete_account(workspace, account_id, *, command_id=None):
+    """Delete one account with no children and no postings through the native engine. Refused (nothing
+    written) when no company is open, for the demo company, or when no native engine is configured."""
+    from aera.account_view import check_account_change
+    check_account_change(workspace, "delete")
+    if command_id is None:
+        command_id = str(uuid4())
+    path = workspace.path
+    expected = CompanyStore(path).read().generation
+    return workspace.service.delete_account(
+        path, command_id=command_id, account_id=account_id, expected_generation=expected,
+        actor=ACCOUNT_ACTOR, approved=True)
+
+
+def import_chart(workspace, rows, *, command_id=None):
+    """Import validated chart rows as new native accounts. Refused (nothing written) when no company is
+    open, for the demo company, or when no native engine is configured."""
+    from aera.account_view import check_account_change
+    check_account_change(workspace, "import")
+    if command_id is None:
+        command_id = str(uuid4())
+    path = workspace.path
+    expected = CompanyStore(path).read().generation
+    return workspace.service.import_chart(
+        path, command_id=command_id, rows=rows, expected_generation=expected,
+        actor=ACCOUNT_ACTOR, approved=True)
+
+
 def report_accounts(workspace):
     """(account id, display name) pairs from saved postings, for the General Ledger account picker."""
     if workspace is None:
