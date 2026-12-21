@@ -581,3 +581,9 @@ All four Phase A items were built and verified on GitHub's windows-latest runner
 - Tests: extended `tests/test_web.py` (`test_register_parties_documents_backups_and_new_company`: register, party edit/history, document + payment + deposit, deposit correction refusal, report export format refusal, chart import refusal, backup create + restore to new file + overwrite refusal, demo company, new encrypted company, SimpleFIN refusal without URL).
 - Verification, local default suite (Ubuntu 24.04, Python 3.12.3, pytest 9.1.1, PySide6 offscreen): `PYTHONPATH=src:tests QT_QPA_PLATFORM=offscreen python -m pytest -q -p no:cacheprovider` -> 1421 passed, 83 skipped, 418 subtests passed, exit 0.
 - Not verified here: the Android APK build (runs on GitHub Actions only), native-engine writes (account/import chart, payroll post, document/payment/deposit post, bank line post, native reconcile, SimpleFIN network sync) and the desktop UI on a display.
+
+## 2026-12-21 Android APK build verified on GitHub Actions
+
+- Fixed two build blockers found from the GitHub run annotations: the workflow actions (`checkout@v5`, `setup-java@v5`, `setup-android@4`; `setup-android@v3` does not exist) and missing `android/gradle.properties` with `android.useAndroidX=true`. Added error-annotation output to the build step so Gradle errors are visible from the run annotations.
+- GitHub Actions run 50911730291 on commit `5f39938` (branch `integration/atlas-taxora`, workflow `android-apk`): Build debug APK success, Upload APK success. Artifact `aera-android-debug-apk` published (30-day retention). This is the first verified compile of the full Android client (all tabs and forms added up to commit `d754b12`).
+- The debug APK is for testing; it is not signed for release.
