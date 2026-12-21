@@ -1,0 +1,200 @@
+{
+  "workflow": "b1-tax-sources-2026",
+  "result": "passed",
+  "recorded_at_utc": "2026-12-21T15:22:04.710460+00:00",
+  "runner": {
+    "os": "Linux",
+    "release": "7.0.0-38-generic",
+    "machine": "x86_64",
+    "python": "3.12.3",
+    "container": "Freebuff cloud VM",
+    "tools": [
+      "curl",
+      "pypdf 6.17.0 text extraction",
+      "browser fetch tool for ssa.gov"
+    ]
+  },
+  "checked_values": {
+    "ss_wage_base_2026": "184500",
+    "ss_rate_employee": "0.062",
+    "ss_rate_employer": "0.062",
+    "medicare_rate": "0.0145",
+    "additional_medicare_rate": "0.009",
+    "additional_medicare_threshold": "200000",
+    "futa_gross_rate": "0.060",
+    "futa_wage_base": "7000",
+    "futa_net_rate": "0.006",
+    "futa_credit_reduction_states": [
+      "CA"
+    ],
+    "futa_credit_reduction_rates": {
+      "CA": "0.015"
+    },
+    "standard_withholding_2026": {
+      "married": "12900",
+      "single": "8600",
+      "head_of_household": "8600"
+    }
+  },
+  "tables": {
+    "annual_percentage_method": {
+      "rows_expected": 48,
+      "rows_found_in_pub15t_2026": 48,
+      "missing": [],
+      "scope": "PERCENTAGE_ANNUAL_2026 and CHECKBOX_ANNUAL_2026: married, single, head_of_household, 8 rows each"
+    }
+  },
+  "source_keys_resolve": true,
+  "sources": [
+    {
+      "key": "ssa_2026_cola_factsheet",
+      "url": "https://www.ssa.gov/cola/factsheets/2026.html",
+      "access": "read in full via browser fetch tool on 2026-12-21; direct curl from build container returned HTTP 403",
+      "checks": [
+        {
+          "claim": "2026 Social Security taxable maximum is $184,500",
+          "quote": "Social Security (OASDI only) | $176,100 | $184,500",
+          "found": true
+        },
+        {
+          "claim": "OASDI rate 6.2% up to the taxable maximum",
+          "quote": "The Social Security portion (OASDI) is 6.2 percent on earnings up to the applicable taxable maximum amount",
+          "found": true
+        },
+        {
+          "claim": "Medicare 1.45% with no limit",
+          "quote": "The Medicare portion (HI) is 1.45 percent on all earnings",
+          "found": true
+        },
+        {
+          "claim": "Additional Medicare 0.9% over $200,000",
+          "quote": "individuals with earned income of more than $200,000 ($250,000 for married couples filing jointly) pay an additional 0.9 percent in Medicare taxes",
+          "found": true
+        }
+      ]
+    },
+    {
+      "key": "ssa_federal_register_2026_19763",
+      "url": "https://www.federalregister.gov/documents/2025/11/03/2025-19763/cost-of-living-increase-and-other-determinations-for-2026",
+      "access": "read in full via browser fetch tool on 2026-12-21 (HTTP 200); SSA notice published 2025-11-03",
+      "checks": [
+        {
+          "claim": "OASDI contribution and benefit base $184,500 for 2026",
+          "quote": "The Old-Age, Survivors, and Disability Insurance (OASDI) contribution and benefit base will be $184,500 for remuneration paid in 2026 and self-employment income earned in tax years beginning in 2026.",
+          "found": true
+        },
+        {
+          "claim": "Same base stated in the OASDI section",
+          "quote": "The OASDI contribution and benefit base is $184,500 for 2026.",
+          "found": true
+        }
+      ]
+    },
+    {
+      "key": "irs_pub15_2026_reread",
+      "url": "https://www.irs.gov/pub/irs-prior/p15--2026.pdf",
+      "http_status": 200,
+      "sha256": "b46c3622439d8521e3a0faca4cd5b5ece3451b526f65f06a5e38d5c9f804c88b",
+      "access": "downloaded 2026-12-21 with curl; text extracted with pypdf 6.17.0 (pypdf - Publication 15 (2026), For use in 2026, 59 pages)",
+      "checks": [
+        {
+          "claim": "Social security wage base limit $184,500",
+          "quote": "The social security wage base limit is $184,500.",
+          "found": true
+        },
+        {
+          "claim": "FUTA 6.0% for 2026",
+          "quote": "For 2026, the FUTA tax rate is 6.0%.",
+          "found": true
+        },
+        {
+          "claim": "FUTA applies to first $7,000",
+          "quote": "The tax applies to the first $7,000 you pay to each",
+          "found": true
+        },
+        {
+          "claim": "Maximum FUTA credit up to 5.4%",
+          "quote": "credit may be as much as 5.4% of FUTA taxable wages.",
+          "found": true
+        },
+        {
+          "claim": "FUTA net rate after maximum credit 0.6%",
+          "quote": "the FUTA tax rate after credit is 0.6%.",
+          "found": true
+        }
+      ]
+    },
+    {
+      "key": "irs_p15t_2026_annual_tables_reread",
+      "url": "https://www.irs.gov/pub/irs-prior/p15t--2026.pdf",
+      "http_status": 200,
+      "sha256": "31b3e2428628e8d2e40f6266c2c8f1b9b0b6ccd24607895f9b3be3d9d306d3fb",
+      "access": "downloaded 2026-12-21 with curl; text extracted with pypdf 6.17.0 (pypdf - Publication 15-T (2026), For use in 2026, 71 pages)",
+      "checks": [
+        {
+          "claim": "Standard withholding: $12,900 married filing jointly or $8,600 otherwise",
+          "quote": "If the box in Step 2 of Form W-4 is checked, enter -0-. If the box is not checked, enter $12,900 if the taxpayer is married filing jointly or $8,600 otherwise",
+          "found": true
+        },
+        {
+          "claim": "Annual Percentage Method heading",
+          "quote": "ANNUAL Payroll Period",
+          "found": true
+        },
+        {
+          "claim": "STANDARD Withholding Rate Schedules",
+          "quote": "STANDARD Withholding Rate Schedules",
+          "found": true
+        }
+      ]
+    },
+    {
+      "key": "irs_i940_2026_reread",
+      "url": "https://www.irs.gov/pub/irs-prior/i940--2026.pdf",
+      "http_status": 200,
+      "sha256": "d95b177c39b98075de9e2814ebf44a1958140f31ff8a5a1961a266848cdddd49",
+      "access": "downloaded 2026-12-21 with curl; text extracted with pypdf 6.17.0 (pypdf - Instructions for Form 940 (2026), 16 pages)",
+      "checks": [
+        {
+          "claim": "California is the only 2026 credit reduction state",
+          "quote": "For 2026, California is the only credit reduction state.",
+          "found": true
+        },
+        {
+          "claim": "FUTA 6.0% (0.060) for 2026",
+          "quote": "The FUTA tax is 6.0% (0.060) for 2026.",
+          "found": true
+        },
+        {
+          "claim": "Maximum credit up to 5.4% (0.054)",
+          "quote": "Most employers receive a maximum credit of up to 5.4% (0.054) against this FUTA tax.",
+          "found": true
+        },
+        {
+          "claim": "FUTA applies to first $7,000",
+          "quote": "the first $7,000 you pay to each employee during the calendar year",
+          "found": true
+        }
+      ]
+    },
+    {
+      "key": "irs_f940sa_2026_reread",
+      "url": "https://www.irs.gov/pub/irs-prior/f940sa--2026.pdf",
+      "http_status": 200,
+      "sha256": "0aa690d3d5f71fa17f7847f15a4d1b328d8c284dcde9438080e515dc19504fd5",
+      "access": "downloaded 2026-12-21 with curl; text extracted with pypdf 6.17.0 (pypdf - Schedule A (Form 940) 2026, 2 pages)",
+      "checks": [
+        {
+          "claim": "California credit reduction rate 0.015 (1.5%)",
+          "quote": "Credit reduction state for 2026. The credit reduction rate for California is 0.015 (1.5%).",
+          "found": true
+        },
+        {
+          "claim": "FUTA wage base for all states is $7,000",
+          "quote": "The FUTA wage base for all states is $7,000.",
+          "found": true
+        }
+      ]
+    }
+  ]
+}

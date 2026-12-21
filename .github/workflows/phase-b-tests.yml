@@ -1,0 +1,90 @@
+# Phase B test workflow: runs the full suite (default + native, AERA_RUN_NATIVE=1)
+# against the built GnuCash 5.17 engine on a GitHub Windows runner for every phase-b
+# branch. Records runner, counts, exit code and output tail in evidence/phase-b-tests.json
+# (committed back to the branch) and uploads the log as an artifact.
+name: phase-b-tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['phase-b/**']
+
+permissions:
+  contents: write
+
+jobs:
+  phase-b-tests:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ui.txt -r packaging/requirements-test.txt
+
+      - name: Download GnuCash engine artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gnucash-engine-5.17-windows
+          run-id: 50820961354
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/gnucash-engine
+
+      - name: Run full suite with native gate on Windows
+        id: tests
+        shell: bash
+        env:
+          PYTHONPATH: src
+          QT_QPA_PLATFORM: offscreen
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          test -f build/gnucash-engine/bin/python.exe
+          mkdir -p .runtime build/phase-b-logs
+          ENGINE="$(cygpath -m "$GITHUB_WORKSPACE")/build/gnucash-engine"
+          export AERA_RUN_NATIVE=1
+          export AERA_GNUCASH_PYTHON="$ENGINE/bin/python.exe"
+          export AERA_GNUCASH_MODULE_PATH="$ENGINE/lib/python3.14/site-packages"
+          export AERA_GNUCASH_DLL_PATH="$ENGINE/bin"
+          export AERA_GNUCASH_BUILD_DIR="$ENGINE"
+          set +e
+          python scripts/record-test-run.py \
+            --output evidence/phase-b-tests.json \
+            --workflow phase-b-tests \
+            --log build/phase-b-logs/pytest.log \
+            -- python -m pytest -q 2>&1 | tee build/phase-b-logs/00-driver.log
+          code=${PIPESTATUS[0]}
+          echo "phase-b tests exit=$code"
+          exit "$code"
+
+      - name: Upload test result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-b-test-result
+          path: |
+            evidence/phase-b-tests.json
+            build/phase-b-logs/pytest.log
+          if-no-files-found: warning
+          retention-days: 30
+
+      - name: Commit test evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f evidence/phase-b-tests.json ]; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add evidence/phase-b-tests.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Record phase-b test run (run ${GITHUB_RUN_ID})"
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}"

@@ -4,6 +4,13 @@ Purpose: show how management cost and tax treatment differ. This is not verified
 filing. Each value carries a source key; values that were not sourced are MISSING,
 never guessed. State withholding is not in this module (only the user-supplied base
 sales-tax table is a rate source elsewhere).
+
+2026 federal values were re-read from primary sources on 2026-12-21: SSA 2026 COLA
+Fact Sheet and SSA Federal Register notice 2025-19763 (social security wage base),
+IRS Publication 15 (2026) (wage base, FUTA 6.0% / 5.4% credit / 0.6% net, first
+$7,000), IRS Publication 15-T (2026) (standard withholding and every annual
+percentage-method bracket row), Instructions for Form 940 (2026) and Schedule A
+(Form 940) 2026 (California 1.5% credit reduction). See evidence/tax-sources-2026.json.
 """
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -73,10 +80,35 @@ SOURCES = {
         "read_on": "2026-12-18",
         "note": "Read in full (pdftotext -layout, 2026-12-18): Worksheet 1A annual lines 1d-1i (Step 4(a) added, Step 4(b) and standard withholding subtracted), 2a-2h tentative, 3a-3c Step 3 credit divided by periods, 4a-4b Step 4(c) added. Step 3 and Step 4 amounts are entered per employee; the publication gives no table values for them",
     },
-    "paychex_futa_2026": {
-        "url": "https://www.paychex.com/sites/default/files/2026-11/2026%20FUTA%20Credit%20Reductions_%28YE26%29.pdf",
-        "read_on": "2026-12-17",
-        "note": "Search excerpt: standard FUTA 6.0% on first $7,000; 2026 credit reduction (California only)",
+    "ssa_2026_cola_factsheet": {
+        "url": "https://www.ssa.gov/cola/factsheets/2026.html",
+        "read_on": "2026-12-21",
+        "note": "Read in full (SSA 2026 COLA Fact Sheet, published 2025-10-24): 'Maximum Taxable Earnings ... Social Security (OASDI only) $176,100 $184,500'; 'The Social Security portion (OASDI) is 6.2 percent on earnings up to the applicable taxable maximum amount'; 'The Medicare portion (HI) is 1.45 percent on all earnings'; additional 0.9 percent over $200,000 ($250,000 married filing jointly). Direct curl from the build container returned HTTP 403; read through the browser fetch tool",
+    },
+    "ssa_federal_register_2026_19763": {
+        "url": "https://www.federalregister.gov/documents/2025/11/03/2025-19763/cost-of-living-increase-and-other-determinations-for-2026",
+        "read_on": "2026-12-21",
+        "note": "Read in full (SSA notice published 2025-11-03): 'The OASDI contribution and benefit base will be $184,500 for remuneration paid in 2026 and self-employment income earned in tax years beginning in 2026'; 'The OASDI contribution and benefit base is $184,500 for 2026'",
+    },
+    "irs_pub15_2026_reread": {
+        "url": "https://www.irs.gov/pub/irs-prior/p15--2026.pdf",
+        "read_on": "2026-12-21",
+        "note": "Re-read (pypdf text extraction; Publication 15 (2026), For use in 2026, cycle09 dated 15-Dec-2025): 'The social security wage base limit is $184,500.'; 'For 2026, the FUTA tax rate is 6.0%. The tax applies to the first $7,000 you pay to each employee as wages during the year.'; 'credit may be as much as 5.4% of FUTA taxable wages'; 'the FUTA tax rate after credit is 0.6%.'",
+    },
+    "irs_i940_2026_reread": {
+        "url": "https://www.irs.gov/pub/irs-prior/i940--2026.pdf",
+        "read_on": "2026-12-21",
+        "note": "Re-read (pypdf text extraction; Instructions for Form 940 (2026)): 'For 2026, California is the only credit reduction state.'; 'The FUTA tax is 6.0% (0.060) for 2026. Most employers receive a maximum credit of up to 5.4% (0.054) against this FUTA tax.'; 'You owe FUTA tax on the first $7,000 you pay to each employee during the calendar year'",
+    },
+    "irs_f940sa_2026_reread": {
+        "url": "https://www.irs.gov/pub/irs-prior/f940sa--2026.pdf",
+        "read_on": "2026-12-21",
+        "note": "Re-read (pypdf text extraction; Schedule A (Form 940) 2026): 'Credit reduction state for 2026. The credit reduction rate for California is 0.015 (1.5%).'; 'The FUTA wage base for all states is $7,000.'",
+    },
+    "irs_p15t_2026_annual_tables_reread": {
+        "url": "https://www.irs.gov/pub/irs-prior/p15t--2026.pdf",
+        "read_on": "2026-12-21",
+        "note": "Re-read in full (pypdf text extraction; Publication 15-T (2026), For use in 2026, cycle07 dated 3-Dec-2025): Annual Percentage Method tables, STANDARD and Form W-4 Step 2 checkbox schedules for Married Filing Jointly, Single or Married Filing Separately, and Head of Household; all 48 bracket rows match PERCENTAGE_ANNUAL_2026 and CHECKBOX_ANNUAL_2026. Worksheet 1A line 1g: '$12,900 if the taxpayer is married filing jointly or $8,600 otherwise' (zero when the Step 2 box is checked)",
     },
     "irs_topic_751_full": {
         "url": "https://www.irs.gov/taxtopics/tc751",
@@ -291,19 +323,21 @@ _TABLE = {
         standard_withholding_and_w4_adjustments=STANDARD_WITHHOLDING_2026,
         unconfirmed=(),
         sources={
-            "futa_net_rate": ("irs_i940_2026_full",),
-            "income_tax_percentage_method": ("irs_p15t_2026_full",),
-            "ss_rate_employee": ("irs_topic_751_full",),
-            "ss_rate_employer": ("irs_topic_751_full",),
-            "ss_wage_base": ("irs_pub15_2026_full", "irs_p15_2026_ss_wage_base_recheck"),
-            "medicare_rate": ("irs_topic_751_full",),
-            "additional_medicare_rate": ("irs_topic_751_full",),
-            "additional_medicare_threshold": ("irs_topic_751_full",),
-            "futa_credit_reduction_states": ("irs_i940_2026_full",),
-            "futa_credit_reduction_rates": ("irs_f940sa_2026_full",),
-            "standard_withholding_and_w4_adjustments": ("irs_p15t_2026_worksheet_1a", "irs_p15t_2026_w4_steps_full"),
-            "futa_gross_rate": ("paychex_futa_2026",),
-            "futa_wage_base": ("paychex_futa_2026",),
+            "futa_net_rate": ("irs_i940_2026_full", "irs_i940_2026_reread", "irs_pub15_2026_reread"),
+            "income_tax_percentage_method": ("irs_p15t_2026_full", "irs_p15t_2026_annual_tables_reread"),
+            "ss_rate_employee": ("irs_topic_751_full", "ssa_2026_cola_factsheet"),
+            "ss_rate_employer": ("irs_topic_751_full", "ssa_2026_cola_factsheet"),
+            "ss_wage_base": ("ssa_2026_cola_factsheet", "ssa_federal_register_2026_19763",
+                             "irs_pub15_2026_full", "irs_pub15_2026_reread"),
+            "medicare_rate": ("irs_topic_751_full", "ssa_2026_cola_factsheet"),
+            "additional_medicare_rate": ("irs_topic_751_full", "ssa_2026_cola_factsheet"),
+            "additional_medicare_threshold": ("irs_topic_751_full", "ssa_2026_cola_factsheet"),
+            "futa_credit_reduction_states": ("irs_i940_2026_full", "irs_i940_2026_reread"),
+            "futa_credit_reduction_rates": ("irs_f940sa_2026_full", "irs_f940sa_2026_reread"),
+            "standard_withholding_and_w4_adjustments": ("irs_p15t_2026_worksheet_1a", "irs_p15t_2026_w4_steps_full",
+                                                        "irs_p15t_2026_annual_tables_reread"),
+            "futa_gross_rate": ("irs_pub15_2026_reread", "irs_i940_2026_reread"),
+            "futa_wage_base": ("irs_pub15_2026_reread", "irs_i940_2026_reread", "irs_f940sa_2026_reread"),
         },
     ),
 }

@@ -53,12 +53,35 @@ class DraftTaxTableTests(unittest.TestCase):
                 self.assertIn(key, SOURCES)
         self.assertFalse(set(NO_WAGE_TAX_CONFIRMED_SOURCES) & set(NO_WAGE_TAX_UNCONFIRMED))
 
-    def test_ss_wage_base_is_from_irs_pub15_and_ssa_is_not_confirmed(self):
+    def test_ss_wage_base_is_confirmed_from_ssa_and_irs_primary_sources(self):
         from aera.tax_rules import SOURCES
         table = get_year(2026)
         self.assertEqual(table.ss_wage_base, Decimal("184500"))
-        self.assertIn("irs_pub15_2026_full", table.sources["ss_wage_base"])
+        keys = table.sources["ss_wage_base"]
+        self.assertIn("ssa_2026_cola_factsheet", keys)
+        self.assertIn("ssa_federal_register_2026_19763", keys)
+        self.assertIn("irs_pub15_2026_reread", keys)
+        self.assertEqual(SOURCES["ssa_2026_cola_factsheet"]["read_on"], "2026-12-21")
+        self.assertEqual(SOURCES["ssa_federal_register_2026_19763"]["read_on"], "2026-12-21")
+        # The older cbb.html attempt still records the HTTP 403; it is not used as a source.
         self.assertIn("403", SOURCES["ssa_cola_2026"]["note"])
+        self.assertNotIn("ssa_cola_2026", keys)
+
+    def test_2026_federal_values_use_only_primary_sources_reread_on_2026_12_21(self):
+        from aera.tax_rules import SOURCES
+        table = get_year(2026)
+        primary = ("https://www.irs.gov/", "https://www.ssa.gov/", "https://www.federalregister.gov/")
+        for field_name, keys in table.sources.items():
+            for key in keys:
+                self.assertIn(key, SOURCES, f"{field_name} -> {key}")
+                url = SOURCES[key]["url"]
+                self.assertTrue(url.startswith(primary), f"{field_name} -> {key}: {url}")
+        self.assertIn("irs_pub15_2026_reread", table.sources["futa_gross_rate"])
+        self.assertIn("irs_pub15_2026_reread", table.sources["futa_wage_base"])
+        self.assertIn("irs_i940_2026_reread", table.sources["futa_net_rate"])
+        self.assertIn("irs_p15t_2026_annual_tables_reread", table.sources["income_tax_percentage_method"])
+        self.assertIn("irs_p15t_2026_annual_tables_reread", table.sources["standard_withholding_and_w4_adjustments"])
+        self.assertNotIn("paychex_futa_2026", SOURCES)
 
     def test_unknown_year_is_rejected(self):
         with self.assertRaises(TaxRulesError):
