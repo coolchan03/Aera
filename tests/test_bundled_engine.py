@@ -66,7 +66,7 @@ class BundledEngineTests(unittest.TestCase):
                     mock.patch.object(sys, "executable", str(exe)):
                 engine = services.engine_from_environment(Path(folder) / "stage")
             self.assertIsInstance(engine, GnuCashEngine)
-            self.assertEqual(engine.python_executable, chosen.absolute().resolve())
+            self.assertEqual(engine.python_executable, chosen.absolute())
             self.assertIsNone(engine.build_dir)
 
     def test_explicit_build_dir_argument_sets_uninstalled_paths(self):
