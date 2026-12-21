@@ -1,0 +1,20 @@
+{
+  "workflow": "windows-gnucash-engine",
+  "result": "failed",
+  "job_status": "failure",
+  "exit_code": 1,
+  "recorded_at_utc": "2026-12-21T13:37:03.755960+00:00",
+  "runner": {
+    "os": "Windows",
+    "arch": "X64",
+    "name": "GitHub Actions 1000005352",
+    "image": "win25-vs2026"
+  },
+  "github": {
+    "run_id": "50812714301",
+    "run_attempt": "1",
+    "head_sha": "fee0902c832a95ee9cecb402a16123337aa3b43a",
+    "ref": "phase-a/windows-engine-build"
+  },
+  "stages": []
+}
