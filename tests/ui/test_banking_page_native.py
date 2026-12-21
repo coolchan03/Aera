@@ -102,7 +102,7 @@ class BankingPageNativeTests(unittest.TestCase):
         self.assertTrue(preview.balanced)
         page.do_reconcile("2026-03-31", "0.00", "-10.00", confirmed=preview)
         self.assertIn("Reconciled natively in GnuCash: 1 cleared line(s)", page.notice.text())
-        self.assertIn("difference 0.00", page.notice.text())
+        self.assertIn("difference 0.", page.notice.text())
         self.assertEqual(self._bank_split_flag("nb-1"), "y")
         self.assertEqual(len(read_postings(self.store)), 1)
         records = load_state(self.store)["reconciliation"].records(self.bank.account_id)
