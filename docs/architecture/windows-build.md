@@ -1,8 +1,19 @@
-UNVERIFIED: written without a Windows machine; must be run on Windows before use.
-
 # Windows build runbook (Aera desktop, v1 prep)
 
-Status: no step in this document has been run on Windows. The default test suite was run on Linux only (see "What was verified here"). Nothing here establishes that the Windows build works.
+## Verified on Windows (2026-12-21)
+
+The GitHub workflows ran on `windows-latest` (GitHub Actions, image win25-vs2026). Build output stays in workflow artifacts, never in git.
+
+| Step | Workflow | Run | Result |
+|---|---|---|---|
+| GnuCash 5.17 + Python bindings, MSYS2 UCRT64 engine | `.github/workflows/windows-gnucash-engine.yml` | 50820961354 | exit 0, 6/6 stages; artifact `gnucash-engine-5.17-windows` (95 MB); probe: version 5.17, revision 0e30267, XML round trip OK |
+| Default suite, PyInstaller exe, engine bundled at `dist/Aera/engine` | `.github/workflows/windows-bundled-build.yml` | 50824727852 | exit 0, 5/5 stages; default suite 1343 passed, 69 skipped, 350 subtests passed; artifact `aera-windows-bundled` (159 MB); bundled probe OK |
+| Native gate (all native tests, `AERA_RUN_NATIVE=1`) | `.github/workflows/windows-native-gate.yml` | 50825728248 | exit 0; 1412 passed, 0 skipped, 362 subtests passed |
+| Packaged exe self-check (`Aera.exe --native-selfcheck`, all `AERA_GNUCASH_*` removed) | `.github/workflows/windows-exe-selfcheck.yml` | 50830024824 | exit 0, 2/2 stages; default suite 1346 passed, 69 skipped; self-check 9/9 checks (create, post, save, reopen); artifact `windows-exe-selfcheck-result` |
+
+Evidence files: `evidence/windows-gnucash-build.json`, `evidence/windows-bundled-build.json`, `evidence/windows-native-gate.json`, `evidence/windows-exe-selfcheck.json`.
+
+Still not checked: the desktop window on a real display (UI tests run offscreen), the PowerShell scripts in sections 2–3 (the CI workflows use bash and Python directly), the installer, code signing and the release build. Sections 3–5 below keep the original pre-Windows risk notes; items 1–8 of section 5 are now resolved on the GitHub runner except licence notice delivery (item 11).
 
 ## 1. Prerequisites
 
@@ -35,7 +46,7 @@ Step B, PyInstaller package (after step A passes):
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Package
 ```
 
-Output: `dist\Aera\Aera.exe`. Launch it from a folder without a native engine to check the UI starts. The native engine is reported unavailable unless `AERA_GNUCASH_PYTHON` is set.
+Output: `dist\Aera\Aera.exe`. The PyInstaller spec alone does not include GnuCash; the CI workflow copies the built engine to `dist\Aera\engine`, and the frozen app finds it there with no setup. With no `engine` folder and no `AERA_GNUCASH_PYTHON`, the native engine is reported unavailable.
 
 Step C, native gate (only after GnuCash is built on Windows):
 

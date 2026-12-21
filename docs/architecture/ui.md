@@ -17,7 +17,7 @@
 
 ## Simulated
 - The demo company uses `DemoEngine`, a fixed two-account double. It is not a ledger.
-- Without `AERA_GNUCASH_PYTHON`, creating a real company is refused.
+- A real company needs a native engine: `AERA_GNUCASH_PYTHON` when set, otherwise the engine bundled next to the frozen exe (`<exe folder>/engine`). With neither, creating a real company is refused.
 
 ## Not built yet (steps 2 to 6)
 Dashboard, chart of accounts, transaction register and journal, banking, reports, payroll screens.
