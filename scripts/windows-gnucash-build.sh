@@ -106,6 +106,9 @@ do_configure() {
     export CC="$MSYS/ucrt64/bin/gcc.exe"
     export CXX="$MSYS/ucrt64/bin/g++.exe"
     export GNC_SHELL="$MSYS/usr/bin/bash.exe"
+    # Required by GnuCash's CMake on Windows (borrowed/guile-json and scheme targets).
+    export GUILE_LOAD_PATH="$MSYS/ucrt64/share/guile/site/3.0;$MSYS/ucrt64/share/guile/3.0"
+    export GUILE_LOAD_COMPILED_PATH="$MSYS/ucrt64/lib/guile/3.0/ccache"
     cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
         -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
@@ -148,6 +151,10 @@ do_stage_runtime() {
     cp -f "$MSYS/ucrt64/bin/libpython3.dll" "$ENGINE/bin/" 2>/dev/null || true
     cp -a "$MSYS/ucrt64/lib/python$pyver/." "$ENGINE/lib/python$pyver/"
     find "$ENGINE/lib/python$pyver" -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+    # Guile scheme and compiled files, rebased under GNC_HOME at runtime.
+    mkdir -p "$ENGINE/share/guile" "$ENGINE/lib/guile"
+    cp -a "$MSYS/ucrt64/share/guile/." "$ENGINE/share/guile/"
+    cp -a "$MSYS/ucrt64/lib/guile/." "$ENGINE/lib/guile/"
     # DLL dependency closure: start from everything installed and the Python modules
     # the worker loads, then copy referenced UCRT64/MSYS DLLs that are not present.
     local -A have=()
