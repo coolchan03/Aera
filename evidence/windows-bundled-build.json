@@ -1,0 +1,84 @@
+{
+  "workflow": "windows-bundled-build",
+  "result": "failed",
+  "job_status": "failure",
+  "exit_code": 1,
+  "recorded_at_utc": "2026-12-21T14:35:54.000555+00:00",
+  "runner": {
+    "os": "Windows",
+    "arch": "X64",
+    "name": "GitHub Actions 1000005362",
+    "image": "win25-vs2026"
+  },
+  "github": {
+    "run_id": "50823456388",
+    "run_attempt": "1",
+    "head_sha": "74701abc40ab16fd3788b8161e47ca763fea8344",
+    "ref": "phase-a/windows-bundle"
+  },
+  "stages": [
+    {
+      "name": "01-default-tests",
+      "exit_code": 1,
+      "duration_seconds": 62,
+      "log_tail": [
+        "== stage 01-default-tests",
+        ".............................................................. [  4%]",
+        "...................................................... [  8%]",
+        "................................................................ [ 12%]",
+        "..F.................................................................. [ 17%]",
+        "..................................................................................................................... [ 25%]",
+        ".................................................................. [ 30%]",
+        ".................................................................................................................................... [ 39%]",
+        "................................................................. [ 44%]",
+        "....................................s.............. [ 48%]",
+        "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss..... [ 53%]",
+        "........................................ [ 56%]",
+        "....................................................................................s.................................. [ 64%]",
+        "................................................................ [ 69%]",
+        "............................................................... [ 73%]",
+        "..................................................................................................... [ 80%]",
+        "............................................................................................... [ 87%]",
+        "........................................................................ [ 92%]",
+        "........................................................................ [ 97%]",
+        "..................................                                       [100%]",
+        "================================== FAILURES ===================================",
+        "_ BundledEngineTests.test_frozen_app_uses_bundled_engine_without_environment __",
+        "",
+        "self = <test_bundled_engine.BundledEngineTests testMethod=test_frozen_app_uses_bundled_engine_without_environment>",
+        "",
+        "    def test_frozen_app_uses_bundled_engine_without_environment(self):",
+        "        with tempfile.TemporaryDirectory() as folder:",
+        "            root = fake_engine(folder)",
+        "            exe = Path(folder) / \"Aera.exe\"",
+        "            with mock.patch.dict(os.environ, {}, clear=True), \\",
+        "                    mock.patch.object(sys, \"frozen\", True, create=True), \\",
+        "                    mock.patch.object(sys, \"executable\", str(exe)):",
+        "                engine = services.engine_from_environment(Path(folder) / \"stage\")",
+        "            self.assertIsInstance(engine, GnuCashEngine)",
+        ">           self.assertEqual(engine.python_executable, (root / \"bin\" / \"python.exe\").absolute())",
+        "E           AssertionError: WindowsPath('C:/Users/runneradmin/AppData/Local/Temp/tmpy5waut5[20 chars]exe') != WindowsPath('C:/Users/RUNNER~1/AppData/Local/Temp/tmpy5waut5o/e[17 chars]exe')",
+        "",
+        "tests\\test_bundled_engine.py:52: AssertionError",
+        "=========================== short test summary info ===========================",
+        "FAILED tests/test_bundled_engine.py::BundledEngineTests::test_frozen_app_uses_bundled_engine_without_environment - AssertionError: WindowsPath('C:/Users/runneradmin/AppData/Local/Temp/tmpy5waut5[20 chars]exe') != WindowsPath('C:/Users/RUNNER~1/AppData/Local/Temp/tmpy5waut5o/e[17 chars]exe')",
+        "1 failed, 1342 passed, 69 skipped, 350 subtests passed in 60.57s (0:01:00)"
+      ]
+    }
+  ],
+  "driver_log_tail": [
+    "stage 01-default-tests exit=1 seconds=62",
+    "{\"exit_code\": 1, \"counts\": {\"stages_passed\": 0, \"stages_total\": 5, \"pytest\": {\"passed\": 1342, \"failed\": 1, \"skipped\": 69, \"errors\": 0, \"summary\": \"1 failed, 1342 passed, 69 skipped, 350 subtests passed in 60.57s (0:01:00)\"}}}"
+  ],
+  "counts": {
+    "stages_passed": 0,
+    "stages_total": 5,
+    "pytest": {
+      "passed": 1342,
+      "failed": 1,
+      "skipped": 69,
+      "errors": 0,
+      "summary": "1 failed, 1342 passed, 69 skipped, 350 subtests passed in 60.57s (0:01:00)"
+    }
+  }
+}
