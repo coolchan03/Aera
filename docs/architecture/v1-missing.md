@@ -5,14 +5,14 @@ Recorded 2026-12-18 on branch v1-closeout. Supersedes the 2026-12-17 list. Scope
 ## Status vocabulary
 
 - **built**: implemented and covered by default-suite tests (synthetic fixtures or controlled doubles).
-- **native-verified**: covered by a test that passed under the native gate (`scripts/run-native-gate.sh`, real pinned GnuCash 5.17 build, Linux only).
+- **native-verified**: covered by a test that passed under the native gate (`scripts/run-native-gate.sh` on Linux, or `.github/workflows/windows-native-gate.yml` on GitHub's windows-latest runner), real pinned GnuCash 5.17 build.
 - **controlled-only**: works only against the controlled DemoEngine or an in-memory double, not against the native engine.
 - **partly built**: some of the item exists; the remainder is named in the same entry.
 - **blocked**: cannot be finished without an external input (a primary source, a Windows machine, an owner decision). The input is named in the entry.
 - **open**: not built and not blocked. This is v1 work that remains.
 - **parked by decision**: deliberately outside v1. Not open work. Listed under its own heading below.
 
-The native gate runs on Linux only. Nothing here is verified on Windows.
+The native gate runs on Linux and on Windows. Windows verification is recorded on 2026-12-21 in `evidence/windows-native-gate.json` and `evidence/windows-exe-selfcheck.json`; see Accounting and native and Packaging and legal below.
 
 ## Payroll and tax values
 
@@ -44,7 +44,7 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 - **native-verified**: chart of accounts create and edit (`tests/test_native_accounts.py`).
 - **open**: chart of accounts. Moving an account to another parent, placeholder changes, deletion and importing a chart are not built. They stay refused.
 - **open**: M01 acceptance review. The native evidence exists (Linux, GnuCash 5.17), but the criteria in MILESTONES.md have not been reviewed against it.
-- **blocked**: Windows native verification. The native gate has been run on Linux only, and there is no Windows machine for this work.
+- **native-verified (Windows)**: Windows native verification. `windows-native-gate` run 50825728248 on GitHub's windows-latest runner (GnuCash 5.17 engine built under MSYS2 UCRT64): 1412 passed, 0 skipped, 362 subtests passed, exit 0 (`evidence/windows-native-gate.json`). The bundled exe (`aera-windows-bundled`, run 50824727852) also creates, posts to, saves and reopens a real synthetic company with its bundled engine and no `AERA_GNUCASH_*` setup (`windows-exe-selfcheck` run 50830024824, 9/9 checks, exit 0; `evidence/windows-exe-selfcheck.json`). The desktop window on a real display has not been checked.
 
 ## Banking and reconciliation
 
@@ -72,8 +72,8 @@ The native gate runs on Linux only. Nothing here is verified on Windows.
 
 ## Packaging and legal
 
-- **blocked**: Windows installer, signing and release build. `packaging/aera-windows.spec` exists, but the build has not been run on Windows. Needs a Windows machine.
-- **blocked**: license decision for distribution (M23). This is an owner decision.
+- **built, verified on Windows**: PyInstaller onedir build with the bundled GnuCash 5.17 engine (`packaging/aera-windows.spec`, `.github/workflows/windows-bundled-build.yml`). Run 50824727852 on windows-latest passed all 5 stages and uploaded `aera-windows-bundled` (159 MB). A GUI launch on a real display is still unchecked.
+- **open**: Windows installer, code signing and the release build. Needs a Windows release environment.- **blocked**: license decision for distribution (M23). This is an owner decision.
 - **open**: dependency license audit (GnuCash GPL, PySide6 LGPL, openpyxl, pypdf, reportlab).
 
 ## Parked by decision
@@ -97,5 +97,5 @@ Source: `src/aera/tax_rules.py`, `NO_WAGE_TAX_UNCONFIRMED`.
 ## Remaining v1 work, summarised
 
 - Open: SimpleFIN live sync in the UI (after v1); chart-of-accounts moves, placeholders, deletion and chart import; M01 acceptance review; migration of real company files; dependency license audit; the SS wage base SSA confirmation is blocked, but the 2026 federal table reconciliation is open.
-- Blocked on the Windows machine: Windows native verification, the installer and the release build.
+- Open on Windows: the installer, code signing and the release build, and a GUI launch on a display. Windows native verification and the bundled exe build passed on windows-latest on 2026-12-21.
 - Blocked on an owner decision: license decision.
