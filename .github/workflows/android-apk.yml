@@ -45,7 +45,7 @@ jobs:
           code=$?
           tail -60 /tmp/gradle-build.log
           if [ "$code" -ne 0 ]; then
-            python3 -c "import pathlib; lines=pathlib.Path('/tmp/gradle-build.log').read_text(errors='replace').splitlines(); [print('::error::' + line.replace('%','%25').replace(chr(13),'')[:900]) for line in lines[-45:]]"
+            python3 -c "import pathlib; lines=pathlib.Path('/tmp/gradle-build.log').read_text(errors='replace').splitlines(); hits=[l for l in lines if ('e: ' in l or 'error' in l.lower() or 'What went wrong' in l or 'FAILURE' in l or 'Caused by' in l or l.startswith('> '))]; [print('::error::' + line.replace('%','%25').replace(chr(13),'')[:900]) for line in (hits or lines)[-45:]]"
           fi
           exit "$code"
 
