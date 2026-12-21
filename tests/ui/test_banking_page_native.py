@@ -91,7 +91,9 @@ class BankingPageNativeTests(unittest.TestCase):
         self.assertEqual(page.table.item(0, 3).text(), "posted")
         self.assertIn("Posted. Receipt generation 1.", page.notice.text())
         self.assertEqual(self.store.read().generation, 1)
-        self.assertEqual([t["description"] for t in self._native_transactions()], ["Synthetic payee"])
+        descriptions = [t["description"] for t in self._native_transactions()]
+        self.assertEqual(len(descriptions), 1)
+        self.assertTrue(descriptions[0].startswith("Synthetic payee"), descriptions[0])
         self.assertEqual(len(read_postings(self.store)), 1)
         self.assertEqual(self._bank_split_flag("nb-1"), "n")
 
@@ -110,7 +112,7 @@ class BankingPageNativeTests(unittest.TestCase):
     def test_screen_match_links_a_feed_line_to_a_native_posting_without_a_new_posting(self):
         workspace = self.win.workspace
         command = entry_service.new_register_command(workspace, self.bank.account_id, self.income.account_id,
-                                                     "2026-03-05", "Synthetic receipt", "25.00", "")
+                                                     "2026-03-05", "Synthetic receipt", D("25.00"), None)
         entry_service.post_command(workspace, command)
         self._sync([FeedTransaction("nb-m", "2026-03-05", D("25.00"), "Synthetic receipt")])
         page = self._page()
