@@ -107,7 +107,7 @@ do_configure() {
     export CXX="$MSYS/ucrt64/bin/g++.exe"
     export GNC_SHELL="$MSYS/usr/bin/bash.exe"
     # Required by GnuCash's CMake on Windows (borrowed/guile-json and scheme targets).
-    export GUILE_LOAD_PATH="$MSYS/ucrt64/share/guile/site/3.0;$MSYS/ucrt64/share/guile/3.0"
+    export GUILE_LOAD_PATH="$MSYS/ucrt64/share/guile/3.0"
     export GUILE_LOAD_COMPILED_PATH="$MSYS/ucrt64/lib/guile/3.0/ccache"
     cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
         -DCMAKE_BUILD_TYPE=RelWithDebInfo \
