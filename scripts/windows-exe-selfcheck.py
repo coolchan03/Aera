@@ -77,7 +77,11 @@ def stage_bundle_build(runner: Runner, root: Path, engine: Path, dist: Path, wor
         command = [sys.executable, str(root / "scripts" / "windows-bundle-verify.py"),
                    "--engine", str(engine), "--dist", str(dist), "--workpath", str(workpath),
                    "--logs", str(bundle_logs)]
-        return subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, check=False).returncode
+        # The build and its default tests must not depend on a host engine setting either.
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith("AERA_GNUCASH_") and key not in ("AERA_RUN_NATIVE", "AERA_CONFIG_DIR")}
+        return subprocess.run(command, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT,
+                              check=False).returncode
     return action
 
 
@@ -180,6 +184,7 @@ def main() -> int:
         "bundle_pytest": parse_pytest(bundle_logs / "01-default-tests.log"),
         "selfcheck_checks_passed": runner.selfcheck.get("checks_passed", 0),
         "selfcheck_checks_total": runner.selfcheck.get("checks_total", 0),
+        "selfcheck": runner.selfcheck,
     }
     (logs / "counts.json").write_text(json.dumps(counts, indent=2) + "\n", encoding="utf-8")
     (logs / "selfcheck-summary.json").write_text(json.dumps(runner.selfcheck, indent=2) + "\n", encoding="utf-8")

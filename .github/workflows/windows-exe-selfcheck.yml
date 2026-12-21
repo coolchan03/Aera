@@ -45,6 +45,13 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONPATH: src
+          # Deliberately misleading host engine settings: the launcher must remove these
+          # before the build and before the exe starts, so only the bundled engine can serve it.
+          AERA_RUN_NATIVE: "1"
+          AERA_GNUCASH_PYTHON: C:/aera-should-not-be-used/python.exe
+          AERA_GNUCASH_MODULE_PATH: C:/aera-should-not-be-used/site-packages
+          AERA_GNUCASH_DLL_PATH: C:/aera-should-not-be-used/bin
+          AERA_GNUCASH_BUILD_DIR: C:/aera-should-not-be-used/engine
         run: |
           mkdir -p build/selfcheck-logs
           set +e
@@ -52,18 +59,6 @@ jobs:
           code=${PIPESTATUS[0]}
           echo "driver exit=$code"
           exit "$code"
-
-      - name: Upload self-check result artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-exe-selfcheck-result
-          path: |
-            evidence/windows-exe-selfcheck.json
-            build/selfcheck-logs
-            build/selfcheck-work
-          if-no-files-found: warning
-          retention-days: 30
 
       - name: Record self-check evidence
         if: always()
@@ -75,6 +70,18 @@ jobs:
           EXIT=0
           if [ "$SELFCHECK_OUTCOME" != "success" ]; then EXIT=1; fi
           python scripts/windows-ci-evidence.py --stages build/selfcheck-logs/stages.tsv --logs build/selfcheck-logs --driver-log build/selfcheck-logs/00-driver.log --counts build/selfcheck-logs/counts.json --output evidence/windows-exe-selfcheck.json --workflow windows-exe-selfcheck --job-status "$JOB_STATUS" --exit-code "$EXIT"
+
+      - name: Upload self-check result artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe-selfcheck-result
+          path: |
+            evidence/windows-exe-selfcheck.json
+            build/selfcheck-logs
+            build/selfcheck-work
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Commit self-check evidence
         if: always()
