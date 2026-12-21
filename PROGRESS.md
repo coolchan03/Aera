@@ -451,3 +451,14 @@ All four Phase A items were built and verified on GitHub's windows-latest runner
 - Not verified: the desktop window rendered on a real display (UI tests run offscreen), the Windows installer, code signing and a release build. A GUI smoke run of the exe on a Windows desktop is still needed.
 - Release: v1.0.0-pre2 (pre-release) from main with the Phase A Windows results; notes in `docs/release/v1-pre2-notes.md`. Phase A PRs #5–#9 and the release-notes PR merged into main before the tag.
 - Next: Phase B (tax sources, native banking-screen tests, chart management), then Phase C owner decisions, Phase E v1.1+.
+
+## 2026-12-21 Phase B item 1: 2026 tax sources re-read from primary sources (branch phase-b/tax-sources-2026)
+
+- Sources read on 2026-12-21, with URLs in `src/aera/tax_rules.py` SOURCES and `evidence/tax-sources-2026.json`:
+  - SSA 2026 COLA Fact Sheet (`https://www.ssa.gov/cola/factsheets/2026.html`, published 2025-10-24; direct curl returned HTTP 403, read through the browser fetch tool): Social Security taxable maximum $184,500 for 2026; OASDI 6.2%; Medicare 1.45% with no limit; additional 0.9% over $200,000.
+  - SSA Federal Register notice 2025-19763 (published 2025-11-03): OASDI contribution and benefit base $184,500 for 2026.
+  - IRS Publication 15 (2026) (`https://www.irs.gov/pub/irs-prior/p15--2026.pdf`, For use in 2026, dated 15-Dec-2025): "The social security wage base limit is $184,500."; FUTA 6.0% on the first $7,000; credit up to 5.4%; net rate after credit 0.6%.
+  - IRS Publication 15-T (2026) (`https://www.irs.gov/pub/irs-prior/p15t--2026.pdf`, For use in 2026, dated 3-Dec-2025): all 48 annual percentage-method bracket rows in `PERCENTAGE_ANNUAL_2026` and `CHECKBOX_ANNUAL_2026` matched the PDF; standard withholding $12,900 married filing jointly, $8,600 otherwise.
+  - Instructions for Form 940 (2026) and Schedule A (Form 940) 2026: California is the only 2026 credit reduction state, rate 0.015 (1.5%).
+- Code and docs: SOURCES gains the 2026-12-21 reread keys; the secondary Paychex FUTA excerpt is removed; every 2026 mapping resolves to primary IRS, SSA or Federal Register sources only; `docs/architecture/v1-missing.md` drops the blocked SS wage base and the open 2026 table conflict and removes the TEMPORARY placeholder note for 2026. The table keeps its draft status because the product is not filing-verified.
+- Verification: `evidence/tax-sources-2026.json` result passed (48/48 bracket rows found, 6 source groups, every quote found). Focused local run (Linux container, Python 3.12.3, pytest 9.1.1): `PYTHONPATH=src python -m pytest -q tests/test_tax_rules.py tests/test_round6_tax_and_store.py tests/test_payroll_v1.py tests/test_payroll_cost_view.py` gave 37 passed, 5 subtests passed, exit 0. Full suite with native gate on windows-latest is recorded in `evidence/phase-b-tests.json`.
