@@ -91,7 +91,8 @@ do_packages() {
         mingw-w64-ucrt-x86_64-guile3 \
         mingw-w64-ucrt-x86_64-libdbi-drivers \
         'mingw-w64-ucrt-x86_64-swig=4.4.1-1' \
-        msys/perl
+        msys/perl \
+        msys/git
     pacman -Q > "$LOGS/package-inventory.log"
     test -x /ucrt64/bin/cmake.exe
     test -x /ucrt64/bin/gcc.exe
