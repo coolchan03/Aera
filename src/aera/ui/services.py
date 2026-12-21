@@ -764,3 +764,139 @@ def delete_loan(workspace, loan_id):
     if workspace is None:
         raise ValueError("No company is open. Nothing was changed.")
     return _delete(CompanyStore(workspace.path), loan_id)
+
+
+# --- attachments saved in the company file (records group "attachments") -----------------------------
+
+def list_attachments(workspace, transaction_id=None):
+    from aera.attachment_store import list_attachments as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path), transaction_id)
+
+
+def add_attachment(workspace, transaction_id, file_name, data, added_by="aera-ui"):
+    from aera.attachment_store import add_attachment as _add
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _add(CompanyStore(workspace.path), transaction_id, file_name, data, added_by=added_by)
+
+
+def read_attachment(workspace, attachment_id):
+    from aera.attachment_store import read_attachment as _read
+    if workspace is None:
+        raise ValueError("No company is open.")
+    return _read(CompanyStore(workspace.path), attachment_id)
+
+
+def delete_attachment(workspace, attachment_id):
+    from aera.attachment_store import delete_attachment as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), attachment_id)
+
+
+# --- Taxora round trip: import approved financial-book adjustment proposals -------------------------
+
+def import_taxora_adjustments(workspace, proposals, *, actor, approved=False):
+    """Post approved Taxora adjustment proposals through the common posting boundary. Needs the
+    native engine on a real company."""
+    from aera.taxora_import import TaxoraImportError, book_sha256, import_adjustments
+    if workspace is None:
+        raise TaxoraImportError("No company is open. Nothing was posted.")
+    if workspace.demo:
+        raise TaxoraImportError("[DEMO] Demo companies do not post adjustments. Nothing was posted.")
+    if workspace.service is None:
+        raise TaxoraImportError("Posting adjustments needs the native GnuCash engine (AERA_GNUCASH_PYTHON).")
+    from aera.postings import read_postings
+    store = CompanyStore(workspace.path)
+    postings = read_postings(store)
+    types, _names, _cash = company_types(workspace)
+    return import_adjustments(workspace.service, workspace.path, proposals, actor=actor, approved=approved,
+                              current_book_sha256=book_sha256(postings, types))
+
+
+# --- scheduled external backups with rotation (records group "backup_schedule") ----------------------
+
+def read_backup_schedule(workspace):
+    from aera.backup_schedule import read_schedule
+    if workspace is None:
+        return {}
+    return read_schedule(CompanyStore(workspace.path))
+
+
+def save_backup_schedule(workspace, external_folder, keep=30, interval_days=7):
+    from aera.backup_schedule import save_schedule
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return save_schedule(CompanyStore(workspace.path), external_folder, keep=keep, interval_days=interval_days)
+
+
+def run_backup_schedule(workspace, *, force=False, now=None):
+    from aera.backup_schedule import run_due_backup
+    if workspace is None:
+        raise ValueError("No company is open.")
+    return run_due_backup(CompanyStore(workspace.path), now=now, force=force)
+
+
+# --- optional local AI (proposals only; nothing is posted) -------------------------------------------
+
+def ai_categorize(workspace, lines, *, use_llm=True, llm=None):
+    """Suggest accounts for bank lines. Returns a reviewable proposal; nothing is posted."""
+    from aera.ai_service import categorize_bank_lines
+    if workspace is None:
+        raise ValueError("No company is open.")
+    types, names, _cash = company_types(workspace)
+    accounts = [{"account_id": aid, "name": names.get(aid, aid), "account_type": types[aid]}
+                for aid in sorted(types)]
+    return categorize_bank_lines(lines, accounts, use_llm=use_llm, llm=llm)
+
+
+def ai_ask(workspace, question, *, use_llm=True, llm=None):
+    """Ask the bookkeeper assistant. Context carries counts only, no invented balances."""
+    from aera.ai_service import ask_bookkeeper
+    from aera.postings import read_postings
+    if workspace is None:
+        raise ValueError("No company is open.")
+    postings = read_postings(CompanyStore(workspace.path))
+    context = {"company": workspace.name, "postings_count": len(postings),
+               "latest_posting_date": max((p["posted_on"] for p in postings), default=None)}
+    return ask_bookkeeper(question, context, use_llm=use_llm, llm=llm)
+
+
+# --- external benchmark records (records group "benchmarks") -----------------------------------------
+
+def list_benchmarks(workspace):
+    from aera.benchmark_store import list_benchmarks as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path))
+
+
+def save_benchmark(workspace, record):
+    from aera.benchmark_store import save_benchmark as _save
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _save(CompanyStore(workspace.path), record)
+
+
+def delete_benchmark(workspace, metric, as_of):
+    from aera.benchmark_store import delete_benchmark as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), metric, as_of)
+
+
+def compare_benchmark(workspace, metric, company_value):
+    from aera.benchmark_store import compare_metric
+    if workspace is None:
+        raise ValueError("No company is open.")
+    return compare_metric(CompanyStore(workspace.path), metric, company_value)
+
+
+# --- company password change (re-encrypt an encrypted company) ---------------------------------------
+
+def change_company_password(workspace, new_password):
+    if workspace is None:
+        raise ValueError("No company is open.")
+    return CompanyStore(workspace.path).rekey(new_password)

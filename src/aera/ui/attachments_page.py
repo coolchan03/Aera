@@ -1,18 +1,18 @@
-"""Attachments screen: source documents per transaction. Storage is NOT available yet.
+"""Attachments screen: source documents per transaction, saved in the company file.
 
-aera.attachments verifies attachment bytes by SHA-256, but it holds them in memory only, and the company
-file has no attachment record group. So this page lists the saved transactions with "not stored" and
-offers no add or open action. Nothing is written and no file is kept here.
+Each attachment's bytes, SHA-256 and size are kept in the records group "attachments". Reading
+re-verifies the hash. Files are never picked up automatically; the user chooses each file.
 """
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QAbstractItemView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
+                               QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from aera.ui import services
 
-STATUS = ("Attachments cannot be saved yet. The attachment module keeps files in memory only, and the "
-          "company file has no attachment group. Nothing is stored or uploaded from this screen.")
+STATUS = "Attachments are saved in the company file (records group \"attachments\"). Content hashes are verified on read."
 COLUMNS = ("Date", "Description", "Transaction id", "Attachments")
-NOT_STORED = "not stored"
+NONE = "none"
 
 
 class AttachmentsPage(QWidget):
@@ -30,28 +30,127 @@ class AttachmentsPage(QWidget):
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
+        buttons = QHBoxLayout()
+        for label, handler in (("Add attachment...", self.add_attachment),
+                               ("Save attachment...", self.save_attachment),
+                               ("Delete attachment", self.delete_attachment)):
+            button = QPushButton(label)
+            button.clicked.connect(handler)
+            buttons.addWidget(button)
         layout = QVBoxLayout(self)
         layout.addWidget(self.heading)
         layout.addWidget(self.status)
         layout.addWidget(self.table)
+        layout.addLayout(buttons)
         layout.addWidget(self.notice)
         layout.addStretch(1)
         self.refresh()
 
+    @property
+    def workspace(self):
+        return self.window.workspace
+
+    def _selected_posting(self):
+        row = self.table.currentRow()
+        if row < 0 or self.workspace is None:
+            return None
+        return self._postings[row] if row < len(self._postings) else None
+
     def refresh(self):
-        ws = self.window.workspace
+        ws = self.workspace
         self.table.setRowCount(0)
+        self._postings = []
         if ws is None:
             self.notice.setText("No company is open. Open or create a company to see its transactions.")
             return
         prefix = "[DEMO] " if ws.demo else ""
         postings = services.read_postings_for(ws)
+        self._postings = postings
         self.status.setText(prefix + STATUS)
         self.notice.setText("" if postings else "No saved transactions yet.")
+        attachments = services.list_attachments(ws)
+        counts = {}
+        for item in attachments:
+            counts[item["transaction_id"]] = counts.get(item["transaction_id"], 0) + 1
         for posting in postings:
             index = self.table.rowCount()
             self.table.insertRow(index)
-            values = (posting["posted_on"], posting["description"], posting["command_id"], NOT_STORED)
+            count = counts.get(posting["command_id"], 0)
+            values = (posting["posted_on"], posting["description"], posting["command_id"],
+                      f"{count} attached" if count else NONE)
             for column, value in enumerate(values):
                 self.table.setItem(index, column, QTableWidgetItem(str(value)))
         self.table.resizeColumnsToContents()
+
+    def add_attachment(self):
+        if self.workspace is None:
+            QMessageBox.information(self, "Attachments", "No company is open.")
+            return
+        posting = self._selected_posting()
+        if posting is None:
+            QMessageBox.information(self, "Attachments", "Select a transaction row first.")
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Choose attachment")
+        if not path:
+            return
+        from pathlib import Path
+        file_path = Path(path)
+        try:
+            services.add_attachment(self.workspace, posting["command_id"], file_path.name,
+                                    file_path.read_bytes(), added_by="aera-desktop-ui")
+        except (ValueError, OSError) as error:
+            QMessageBox.warning(self, "Attachments", str(error))
+            return
+        self.refresh()
+
+    def save_attachment(self):
+        if self.workspace is None:
+            QMessageBox.information(self, "Attachments", "No company is open.")
+            return
+        posting = self._selected_posting()
+        if posting is None:
+            QMessageBox.information(self, "Attachments", "Select a transaction row first.")
+            return
+        items = services.list_attachments(self.workspace, posting["command_id"])
+        if not items:
+            QMessageBox.information(self, "Attachments", "This transaction has no attachments.")
+            return
+        labels = [f"{a['attachment_id']}: {a['file_name']}" for a in items]
+        chosen, ok = QInputDialog.getItem(self, "Save attachment", "Attachment:", labels, 0, False)
+        if not ok:
+            return
+        attachment_id = chosen.split(":", 1)[0].strip()
+        try:
+            record, data = services.read_attachment(self.workspace, attachment_id)
+        except ValueError as error:
+            QMessageBox.warning(self, "Attachments", str(error))
+            return
+        target, _ = QFileDialog.getSaveFileName(self, "Save attachment as", record["file_name"])
+        if not target:
+            return
+        from pathlib import Path
+        Path(target).write_bytes(data)
+        self.notice.setText(f"Saved {record['file_name']} ({record['size']} bytes).")
+
+    def delete_attachment(self):
+        if self.workspace is None:
+            QMessageBox.information(self, "Attachments", "No company is open.")
+            return
+        posting = self._selected_posting()
+        if posting is None:
+            QMessageBox.information(self, "Attachments", "Select a transaction row first.")
+            return
+        items = services.list_attachments(self.workspace, posting["command_id"])
+        if not items:
+            QMessageBox.information(self, "Attachments", "This transaction has no attachments.")
+            return
+        labels = [f"{a['attachment_id']}: {a['file_name']}" for a in items]
+        chosen, ok = QInputDialog.getItem(self, "Delete attachment", "Attachment:", labels, 0, False)
+        if not ok:
+            return
+        try:
+            services.delete_attachment(self.workspace, chosen.split(":", 1)[0].strip())
+        except ValueError as error:
+            QMessageBox.warning(self, "Attachments", str(error))
+            return
+        self.refresh()

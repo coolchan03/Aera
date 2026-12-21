@@ -128,6 +128,80 @@ class WebApiTests(unittest.TestCase):
                                                         "company_password": "synthetic-company-pass"})
         self.assertEqual(status, 200, data)
 
+    def test_attachments_parties_documents_benchmarks_and_ai(self):
+        import base64
+        token = self.login("admin", "synthetic-admin-pass")
+        status, data = self.call("POST", "/api/postings", {
+            "path": str(self.path), "posted_on": "2026-02-01", "description": "Synthetic sale",
+            "splits": [{"account_id": "a" * 32, "value": "25.00"}, {"account_id": "b" * 32, "value": "-25.00"}]},
+            token=token)
+        self.assertEqual(status, 201, data)
+        command_id = data["receipt"]["command_id"]
+        status, record = self.call("POST", "/api/attachments", {
+            "path": str(self.path), "transaction_id": command_id, "file_name": "receipt.txt",
+            "data_b64": base64.b64encode(b"synthetic receipt").decode()}, token=token)
+        self.assertEqual(status, 201, record)
+        status, listing = self.call("GET", "/api/attachments?path=" + str(self.path), token=token)
+        self.assertEqual(len(listing), 1)
+        status, content = self.call("GET", "/api/attachments/content?path=" + str(self.path)
+                                    + "&attachment_id=" + record["attachment_id"], token=token)
+        self.assertEqual(base64.b64decode(content["data_b64"]), b"synthetic receipt")
+        status, party = self.call("POST", "/api/parties", {
+            "path": str(self.path), "kind": "customer", "name": "Synthetic customer"}, token=token)
+        self.assertEqual(status, 201, party)
+        status, doc = self.call("POST", "/api/documents", {
+            "path": str(self.path), "kind": "AR", "party_id": party["id"], "amount": "10.00",
+            "posted_on": "2026-02-02"}, token=token)
+        self.assertEqual(status, 201, doc)
+        status, docs = self.call("GET", "/api/documents?path=" + str(self.path), token=token)
+        self.assertEqual(len(docs), 1)
+        status, _ = self.call("POST", "/api/benchmarks", {
+            "path": str(self.path), "metric": "net_income", "value": "100.00", "unit": "USD",
+            "source": "Synthetic", "as_of": "2026-01-01", "limits": "Synthetic only"}, token=token)
+        self.assertEqual(status, 201)
+        status, benchmarks = self.call("GET", "/api/benchmarks?path=" + str(self.path), token=token)
+        self.assertEqual(len(benchmarks), 1)
+        status, answer = self.call("POST", "/api/ai/ask", {
+            "path": str(self.path), "question": "How do I reconcile?"}, token=token)
+        self.assertEqual(status, 200, answer)
+        self.assertIn("Reconciliation", answer["answer"])
+        self.assertFalse(answer["used_ai"])
+
+    def test_backup_schedule_and_taxora_import(self):
+        import shutil
+        external = Path(self.folder.name).parent / ("aera-web-backup-" + uuid4().hex)
+        external.mkdir()
+        self.addCleanup(shutil.rmtree, external, True)
+        token = self.login("admin", "synthetic-admin-pass")
+        status, data = self.call("POST", "/api/backup/schedule", {
+            "path": str(self.path), "external_folder": str(external), "keep": 2, "interval_days": 1}, token=token)
+        self.assertEqual(status, 200, data)
+        status, data = self.call("POST", "/api/backup/run", {"path": str(self.path), "force": True}, token=token)
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data["ran"])
+        status, backups = self.call("GET", "/api/backups?path=" + str(self.path), token=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(backups), 1)
+        from aera.taxora_import import book_sha256
+        proposal = {
+            "proposal_id": str(uuid4()), "company_id": CompanyStore(self.path).read().metadata["company_id"],
+            "source_package_id": str(uuid4()), "source_book_sha256": book_sha256([], {}), "scope": "financial_book",
+            "tax_year": 2026, "reason": "Synthetic adjustment", "source_company_generation": 0,
+            "journal": {"command_id": str(uuid4()), "company_id": CompanyStore(self.path).read().metadata["company_id"],
+                        "posted_on": "2026-12-31", "currency": "USD", "description": "Tax adjustment",
+                        "kind": "journal", "splits": [
+                            {"account_id": "a" * 32, "value": "25.00", "memo": "adj"},
+                            {"account_id": "b" * 32, "value": "-25.00", "memo": "adj"}]},
+        }
+        status, data = self.call("POST", "/api/taxora/import", {
+            "path": str(self.path), "proposals": [proposal], "approved": True}, token=token)
+        self.assertEqual(status, 200, data)
+        status, data = self.call("POST", "/api/taxora/import", {
+            "path": str(self.path), "proposals": [proposal], "approved": False}, token=token)
+        self.assertEqual(status, 400)
+        status, postings = self.call("GET", "/api/postings?path=" + str(self.path), token=token)
+        self.assertEqual(len(postings["postings"]), 1)
+
     def test_write_without_engine_is_refused(self):
         server = make_server("127.0.0.1", 0, engine=None, engine_error="synthetic no engine")
         thread = threading.Thread(target=server.serve_forever, daemon=True)

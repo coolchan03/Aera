@@ -572,6 +572,44 @@ class CompanyStore:
                                 _json({"closed_through": closed_through.isoformat()})))
             return generation
 
+    def rekey(self, new_password):
+        """Change an encrypted company's password: re-encrypt payload, records and drafts with a new
+        key and header in one transaction. Requires the current key in this process. Bumps generation."""
+        new_key, header = encryption.new_key(new_password)
+        with self._write() as connection:
+            before = self._snapshot(connection)
+            old_key = self._key_for(before.metadata)
+            if old_key is None:
+                raise CompanyFormatError("Only an encrypted company file can change its password.")
+            records_row = self._records_row(connection)
+            records_text = None if records_row is None else records_row["body"]
+            drafts = connection.execute("SELECT draft_id, payload FROM drafts").fetchall()
+            plain_drafts = []
+            for row in drafts:
+                try:
+                    plain_drafts.append((row["draft_id"], encryption.decrypt_text(row["payload"], old_key)))
+                except encryption.EncryptionError as error:
+                    raise CompanyFormatError(f"Draft cannot be decrypted: {error}") from None
+            metadata = dict(before.metadata)
+            metadata["encryption"] = header
+            generation = before.generation + 1
+            stored_payload = encryption.encrypt(before.native_payload, new_key)
+            connection.execute("UPDATE company_state SET metadata=?,generation=?,native_payload=? WHERE singleton=1",
+                               (_json(metadata), generation, stored_payload))
+            if records_text is not None:
+                connection.execute("UPDATE records SET body=? WHERE singleton=1",
+                                   (encryption.encrypt_text(records_text, new_key),))
+            for draft_id, plain in plain_drafts:
+                connection.execute("UPDATE drafts SET payload=? WHERE draft_id=?",
+                                   (encryption.encrypt_text(plain, new_key), draft_id))
+            connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
+                               "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
+                               ("company.rekeyed", "company-security", _now(), generation, before.payload_hash,
+                                before.payload_hash, _json({"algorithm": encryption.ALGORITHM})))
+        self._key = new_key
+        encryption.remember_key(self.path, new_key)
+        return generation
+
     def audit_events(self):
         with self._connection() as connection:
             return [dict(row) for row in connection.execute("SELECT * FROM audit_events ORDER BY sequence")]

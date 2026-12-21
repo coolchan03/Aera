@@ -124,6 +124,9 @@ GROUP_CODECS = {
     "loans": (_identity, _identity),
     "users": (_identity, _identity),
     "tax_mapping": (_identity, _identity),
+    "attachments": (_identity, _identity),
+    "benchmarks": (_identity, _identity),
+    "backup_schedule": (_identity, _identity),
 }
 _KEYS = tuple(GROUP_CODECS)
 

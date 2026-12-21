@@ -18,10 +18,10 @@ from aera.company_records import load_state, update_group
 ROLES = ("admin", "manager", "user")
 ROLE_PERMISSIONS = {
     "admin": frozenset({"view", "post", "edit", "delete", "accounts", "records", "reconcile",
-                        "payroll", "users", "export", "override"}),
+                        "payroll", "users", "export", "override", "backup", "ai"}),
     "manager": frozenset({"view", "post", "edit", "delete", "accounts", "records", "reconcile",
-                          "payroll", "export"}),
-    "user": frozenset({"view", "post", "records", "export"}),
+                          "payroll", "export", "backup", "ai"}),
+    "user": frozenset({"view", "post", "records", "export", "ai"}),
 }
 ITERATIONS = 210_000
 MIN_PASSWORD = 8

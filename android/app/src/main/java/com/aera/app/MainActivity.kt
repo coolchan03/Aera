@@ -31,7 +31,9 @@ class MainActivity : ComponentActivity() {
 private val PANELS = listOf(
     "Dashboard" to "dashboard", "Accounts" to "accounts", "Journal" to "journal",
     "Reports" to "reports", "Assets" to "assets", "Loans" to "loans",
-    "Taxora" to "taxora", "Users" to "users",
+    "Parties" to "parties", "Documents" to "documents", "Budgets" to "budgets",
+    "Attachments" to "attachments", "Backups" to "backups", "AI" to "ai",
+    "Benchmarks" to "benchmarks", "Taxora" to "taxora", "Users" to "users",
 )
 
 @Composable
@@ -74,6 +76,13 @@ fun AeraApp() {
                 "reports" -> api.report("profit_and_loss", "2026-01-01", "2026-12-31")
                 "assets" -> api.assets().joinToString("\n") { "${it.id}: ${it.description} (${it.cost})" }.ifEmpty { "No saved fixed assets." }
                 "loans" -> api.loans().joinToString("\n") { "${it.id}: ${it.name} ${it.principal} @ ${it.rate} x ${it.periods}" }.ifEmpty { "No saved loans." }
+                "parties" -> api.parties().joinToString("\n") { "${it.id}: ${it.kind} ${it.name}" }.ifEmpty { "No parties." }
+                "documents" -> api.documents().joinToString("\n") { "${it.id}: ${it.kind} ${it.total} (balance ${it.balance}) ${it.postedOn}" }.ifEmpty { "No invoices or bills." }
+                "budgets" -> api.budgets()
+                "attachments" -> api.attachments().joinToString("\n") { "${it.transactionId}  ${it.fileName}  ${it.size} bytes  ${it.sha256.take(12)}" }.ifEmpty { "No attachments saved in the company file." }
+                "backups" -> api.backups()
+                "ai" -> "Use the AI panel below. Proposals only; nothing is posted."
+                "benchmarks" -> api.benchmarkList().joinToString("\n") { "${it.metric} = ${it.value} ${it.unit} (${it.source}, ${it.asOf})" }.ifEmpty { "No benchmarks saved." }
                 "taxora" -> api.taxora()
                 "users" -> api.users().joinToString("\n") { "${it.username} (${it.role})${if (it.active) "" else " inactive"}" }.ifEmpty { "No users." }
                 else -> ""
@@ -144,6 +153,12 @@ fun AeraApp() {
                 "assets" -> AssetForm(api, onSaved = { loadPanel("assets") })
                 "loans" -> LoanForm(api, onSaved = { loadPanel("loans") })
                 "users" -> UserForm(api, onSaved = { loadPanel("users") })
+                "parties" -> PartyForm(api, onSaved = { loadPanel("parties") })
+                "documents" -> DocumentForm(api, onSaved = { loadPanel("documents") })
+                "attachments" -> AttachmentForm(api, onSaved = { loadPanel("attachments") })
+                "benchmarks" -> BenchmarkForm(api, onSaved = { loadPanel("benchmarks") })
+                "backups" -> BackupForm(api, onResult = { output = it })
+                "ai" -> AiForm(api, onResult = { output = it })
             }
             if (output.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
@@ -244,6 +259,162 @@ private fun LoanForm(api: ApiClient, onSaved: () -> Unit) {
                 } catch (error: Exception) { "Error: ${error.message}" }
             }
         }) { Text("Save loan") }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun PartyForm(api: ApiClient, onSaved: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var kind by remember { mutableStateOf("customer") }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Add customer or vendor", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = kind, onValueChange = { kind = it }, label = { Text("Kind: customer or vendor") })
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") })
+        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") })
+        Button(onClick = {
+            scope.launch {
+                message = try {
+                    withContext(Dispatchers.IO) { api.saveParty(kind, name, email) }
+                    onSaved(); ""
+                } catch (error: Exception) { "Error: ${error.message}" }
+            }
+        }) { Text("Save party") }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun DocumentForm(api: ApiClient, onSaved: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var kind by remember { mutableStateOf("AR") }
+    var partyId by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var postedOn by remember { mutableStateOf("2026-01-01") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("New invoice or bill (unposted)", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = kind, onValueChange = { kind = it }, label = { Text("Kind: AR (invoice) or AP (bill)") })
+        OutlinedTextField(value = partyId, onValueChange = { partyId = it }, label = { Text("Party id") })
+        OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount") })
+        OutlinedTextField(value = postedOn, onValueChange = { postedOn = it }, label = { Text("Date (YYYY-MM-DD)") })
+        Button(onClick = {
+            scope.launch {
+                message = try {
+                    withContext(Dispatchers.IO) { api.createDocument(kind, partyId, amount, postedOn) }
+                    onSaved(); ""
+                } catch (error: Exception) { "Error: ${error.message}" }
+            }
+        }) { Text("Save document") }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun AttachmentForm(api: ApiClient, onSaved: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var transactionId by remember { mutableStateOf("") }
+    var fileName by remember { mutableStateOf("note.txt") }
+    var text by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Add attachment to the company file", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = transactionId, onValueChange = { transactionId = it }, label = { Text("Transaction id") })
+        OutlinedTextField(value = fileName, onValueChange = { fileName = it }, label = { Text("File name") })
+        OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Text content (saved as UTF-8 bytes)") })
+        Button(onClick = {
+            scope.launch {
+                message = try {
+                    withContext(Dispatchers.IO) { api.addAttachment(transactionId, fileName, text.toByteArray(Charsets.UTF_8)) }
+                    onSaved(); ""
+                } catch (error: Exception) { "Error: ${error.message}" }
+            }
+        }) { Text("Save attachment") }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun BenchmarkForm(api: ApiClient, onSaved: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var metric by remember { mutableStateOf("") }
+    var value by remember { mutableStateOf("") }
+    var unit by remember { mutableStateOf("USD") }
+    var source by remember { mutableStateOf("") }
+    var asOf by remember { mutableStateOf("2026-01-01") }
+    var limits by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Add benchmark (caller supplied)", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = metric, onValueChange = { metric = it }, label = { Text("Metric") })
+        OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text("Value") })
+        OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("Unit") })
+        OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text("Source") })
+        OutlinedTextField(value = asOf, onValueChange = { asOf = it }, label = { Text("As of (YYYY-MM-DD)") })
+        OutlinedTextField(value = limits, onValueChange = { limits = it }, label = { Text("Limits") })
+        Button(onClick = {
+            scope.launch {
+                message = try {
+                    withContext(Dispatchers.IO) { api.saveBenchmark(metric, value, unit, source, asOf, limits) }
+                    onSaved(); ""
+                } catch (error: Exception) { "Error: ${error.message}" }
+            }
+        }) { Text("Save benchmark") }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun BackupForm(api: ApiClient, onResult: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var folder by remember { mutableStateOf("") }
+    var keep by remember { mutableStateOf("30") }
+    var days by remember { mutableStateOf("7") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Scheduled external backup", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = folder, onValueChange = { folder = it }, label = { Text("External folder (outside company folder)") })
+        OutlinedTextField(value = keep, onValueChange = { keep = it }, label = { Text("Keep last backups") })
+        OutlinedTextField(value = days, onValueChange = { days = it }, label = { Text("Interval days") })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                scope.launch {
+                    message = try {
+                        withContext(Dispatchers.IO) { api.saveBackupSchedule(folder, keep.toIntOrNull() ?: 30, days.toIntOrNull() ?: 7) }
+                        "Schedule saved."
+                    } catch (error: Exception) { "Error: ${error.message}" }
+                }
+            }) { Text("Save schedule") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    message = try {
+                        withContext(Dispatchers.IO) { onResult(api.runBackup(true)) }; ""
+                    } catch (error: Exception) { "Error: ${error.message}" }
+                }
+            }) { Text("Back up now") }
+        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun AiForm(api: ApiClient, onResult: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var question by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Bookkeeper assistant (proposals only)", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value = question, onValueChange = { question = it }, label = { Text("Question") })
+        Button(onClick = {
+            scope.launch {
+                message = try {
+                    withContext(Dispatchers.IO) { onResult(api.askAi(question, false)) }; ""
+                } catch (error: Exception) { "Error: ${error.message}" }
+            }
+        }) { Text("Ask") }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
     }
 }

@@ -1,5 +1,6 @@
 package com.aera.app
 
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -20,6 +21,19 @@ data class AssetInfo(val id: String, val description: String, val acquired: Stri
 data class LoanInfo(val id: String, val name: String, val principal: String, val rate: String, val periods: String)
 
 data class UserInfo(val username: String, val role: String, val active: Boolean)
+
+/** One customer or vendor from GET /api/parties. */
+data class PartyInfo(val id: String, val kind: String, val name: String)
+
+/** One invoice or bill from GET /api/documents. */
+data class DocumentInfo(val id: String, val kind: String, val partyId: String, val total: String,
+                        val balance: String, val postedOn: String)
+
+/** One attachment saved in the company file from GET /api/attachments. */
+data class AttachmentInfo(val id: String, val transactionId: String, val fileName: String, val size: Int, val sha256: String)
+
+/** One caller-supplied benchmark from GET /api/benchmarks. */
+data class BenchmarkInfo(val metric: String, val value: String, val unit: String, val source: String, val asOf: String)
 
 class ApiClient(var server: String) {
     var token: String? = null
@@ -173,4 +187,86 @@ class ApiClient(var server: String) {
         request("POST", "/api/users", JSONObject().put("path", signedInPath)
             .put("username", username).put("password", password).put("role", role))
     }
+
+    fun parties(): List<PartyInfo> {
+        val array = requestArray("/api/parties?path=${encode(signedInPath.orEmpty())}")
+        return (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            PartyInfo(obj.optString("id"), obj.optString("kind"), obj.optString("name"))
+        }
+    }
+
+    fun saveParty(kind: String, name: String, email: String) {
+        request("POST", "/api/parties", JSONObject().put("path", signedInPath)
+            .put("kind", kind).put("name", name).put("email", email))
+    }
+
+    fun documents(): List<DocumentInfo> {
+        val array = requestArray("/api/documents?path=${encode(signedInPath.orEmpty())}")
+        return (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            DocumentInfo(obj.optString("id"), obj.optString("kind"), obj.optString("party_id"),
+                obj.optString("total"), obj.optString("balance"), obj.optString("posted_on"))
+        }
+    }
+
+    fun createDocument(kind: String, partyId: String, amount: String, postedOn: String) {
+        request("POST", "/api/documents", JSONObject().put("path", signedInPath).put("kind", kind)
+            .put("party_id", partyId).put("amount", amount).put("posted_on", postedOn))
+    }
+
+    fun budgets(): String = requestArray("/api/budgets?path=${encode(signedInPath.orEmpty())}").toString(2)
+
+    fun attachments(): List<AttachmentInfo> {
+        val array = requestArray("/api/attachments?path=${encode(signedInPath.orEmpty())}")
+        return (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            AttachmentInfo(obj.optString("attachment_id"), obj.optString("transaction_id"),
+                obj.optString("file_name"), obj.optInt("size"), obj.optString("sha256"))
+        }
+    }
+
+    fun addAttachment(transactionId: String, fileName: String, content: ByteArray) {
+        val encoded = Base64.encodeToString(content, Base64.NO_WRAP)
+        request("POST", "/api/attachments", JSONObject().put("path", signedInPath)
+            .put("transaction_id", transactionId).put("file_name", fileName).put("data_b64", encoded))
+    }
+
+    fun deleteAttachment(id: String) {
+        request("POST", "/api/attachments/delete", JSONObject().put("path", signedInPath).put("attachment_id", id))
+    }
+
+    fun benchmarkList(): List<BenchmarkInfo> {
+        val array = requestArray("/api/benchmarks?path=${encode(signedInPath.orEmpty())}")
+        return (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            BenchmarkInfo(obj.optString("metric"), obj.optString("value"), obj.optString("unit"),
+                obj.optString("source"), obj.optString("as_of"))
+        }
+    }
+
+    fun saveBenchmark(metric: String, value: String, unit: String, source: String, asOf: String, limits: String) {
+        request("POST", "/api/benchmarks", JSONObject().put("path", signedInPath).put("metric", metric)
+            .put("value", value).put("unit", unit).put("source", source).put("as_of", asOf).put("limits", limits))
+    }
+
+    fun backupSchedule(): JSONObject = request("GET", "/api/backup/schedule?path=${encode(signedInPath.orEmpty())}")
+
+    fun saveBackupSchedule(externalFolder: String, keep: Int, intervalDays: Int) {
+        request("POST", "/api/backup/schedule", JSONObject().put("path", signedInPath)
+            .put("external_folder", externalFolder).put("keep", keep).put("interval_days", intervalDays))
+    }
+
+    fun runBackup(force: Boolean): String =
+        request("POST", "/api/backup/run", JSONObject().put("path", signedInPath).put("force", force)).toString(2)
+
+    fun backups(): String = requestArray("/api/backups?path=${encode(signedInPath.orEmpty())}").toString(2)
+
+    fun askAi(question: String, useLlm: Boolean = false): String =
+        request("POST", "/api/ai/ask", JSONObject().put("path", signedInPath)
+            .put("question", question).put("use_llm", useLlm)).toString(2)
+
+    fun categorizeAi(lines: JSONArray, useLlm: Boolean = false): String =
+        request("POST", "/api/ai/categorize", JSONObject().put("path", signedInPath)
+            .put("lines", lines).put("use_llm", useLlm)).toString(2)
 }

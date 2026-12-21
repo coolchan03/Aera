@@ -70,6 +70,30 @@ def make_categorizer_llm(
     return llm
 
 
+def make_chat_llm(*, base_url: str = "http://127.0.0.1:11434", model: str = "llama3.2",
+                  timeout: float = 30.0) -> Callable[[str, List[dict]], Optional[str]]:
+    """Return a chat callable (system prompt, messages) -> reply text, or None on any failure."""
+    def llm(prompt: str, messages: List[dict]) -> Optional[str]:
+        body = {"model": model, "stream": False,
+                "messages": [{"role": "system", "content": prompt}]}
+        if isinstance(messages, list):
+            for item in messages:
+                if isinstance(item, dict):
+                    body["messages"].append({"role": "user", "content": json.dumps(item, default=str)})
+        try:
+            request = urllib.request.Request(
+                base_url.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            return None
+        content = (raw.get("message") or {}).get("content") if isinstance(raw, dict) else None
+        return content.strip() if isinstance(content, str) and content.strip() else None
+
+    return llm
+
+
 def ollama_available(base_url: str = "http://127.0.0.1:11434", timeout: float = 3.0) -> bool:
     try:
         with urllib.request.urlopen(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:

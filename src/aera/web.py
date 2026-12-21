@@ -150,7 +150,7 @@ async function setup(){
  }catch(e){msg(e.message);}
 }
 function logout(){state.token=null;state.user=null;$('login').classList.remove('hidden');$('nav').classList.add('hidden');$('main').innerHTML='';$('who').textContent='';}
-const PANELS=[['dashboard','Dashboard'],['accounts','Accounts'],['journal','Journal'],['reports','Reports'],['assets','Assets'],['loans','Loans'],['taxora','Taxora'],['users','Users']];
+const PANELS=[['dashboard','Dashboard'],['accounts','Accounts'],['journal','Journal'],['reports','Reports'],['assets','Assets'],['loans','Loans'],['parties','Parties'],['documents','Documents'],['budgets','Budgets'],['attachments','Attachments'],['backups','Backups'],['ai','AI'],['benchmarks','Benchmarks'],['taxora','Taxora'],['users','Users']];
 function renderNav(){
  const nav=$('nav');nav.innerHTML='';
  for(const [key,label] of PANELS){const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(key);b.id='nav-'+key;nav.appendChild(b);}
@@ -200,6 +200,35 @@ async function show(panel){
   }else if(panel==='taxora'){
    const d=await api('GET','/api/taxora?path='+p);
    main.innerHTML='<div class="panel"><h2>Taxora export</h2><p class="note">Trial balance, profit and loss, balance sheet, assets and depreciation schedule.</p><pre>'+esc(JSON.stringify(d,null,2))+'</pre></div>';
+  }else if(panel==='parties'){
+   const d=await api('GET','/api/parties?path='+p);
+   let rows='';for(const x of d){rows+='<tr><td>'+esc(x.party_id)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.kind||x.type||'')+'</td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Customers and vendors</h2><table><tr><th>Id</th><th>Name</th><th>Kind</th></tr>'+rows+'</table></div>'+
+    '<div class="panel"><h2>Add party</h2><div class="row"><div><label>Kind</label><select id="p-kind"><option value="customer">customer</option><option value="vendor">vendor</option></select></div><div><label>Name</label><input id="p-name"></div><div><label>Email</label><input id="p-email"></div></div><p><button class="primary" onclick="saveParty()">Save party</button></p><p id="pmsg" class="error"></p></div>';
+  }else if(panel==='documents'){
+   const d=await api('GET','/api/documents?path='+p);
+   let rows='';for(const x of d){rows+='<tr><td>'+esc(x.get_id||x.doc_id)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.party_id)+'</td><td>'+esc(x.amount)+'</td><td>'+esc(x.posted_on||x.date||'')+'</td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Invoices and bills</h2><table><tr><th>Id</th><th>Kind</th><th>Party</th><th>Amount</th><th>Date</th></tr>'+rows+'</table></div>';
+  }else if(panel==='budgets'){
+   const d=await api('GET','/api/budgets?path='+p);
+   main.innerHTML='<div class="panel"><h2>Budgets</h2><pre>'+esc(JSON.stringify(d,null,2))+'</pre></div>';
+  }else if(panel==='attachments'){
+   const posts=await api('GET','/api/postings?path='+p);
+   const atts=await api('GET','/api/attachments?path='+p);
+   let rows='';for(const a of atts){rows+='<tr><td>'+esc(a.transaction_id)+'</td><td>'+esc(a.file_name)+'</td><td>'+esc(a.size)+'</td><td>'+esc(a.sha256.slice(0,12))+'</td><td><button onclick="deleteAttachment(\\''+esc(a.attachment_id)+'\\')">Delete</button></td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Attachments</h2><table><tr><th>Transaction</th><th>File</th><th>Bytes</th><th>SHA-256</th><th></th></tr>'+rows+'</table></div>'+
+    '<div class="panel"><h2>Add attachment</h2><div class="row"><div><label>Transaction id</label><input id="at-tx"></div><div><label>File</label><input id="at-file" type="file"></div></div><p><button class="primary" onclick="addAttachment()">Upload</button></p><p id="atmsg" class="error"></p><p class="note">Saved postings: '+esc((posts.postings||[]).map(x=>x.command_id+' '+x.posted_on+' '+x.description).join(' | '))+'</p></div>';
+  }else if(panel==='backups'){
+   const sch=await api('GET','/api/backup/schedule?path='+p);
+   main.innerHTML='<div class="panel"><h2>Backup schedule</h2><div class="row"><div><label>External folder</label><input id="b-folder" value="'+esc(sch.external_folder||'')+'"></div><div><label>Keep</label><input id="b-keep" value="'+esc(sch.keep||30)+'"></div><div><label>Interval days</label><input id="b-days" value="'+esc(sch.interval_days||7)+'"></div></div><p><button class="primary" onclick="saveSchedule()">Save schedule</button> <button onclick="runBackup(true)">Back up now</button> <button onclick="runBackup(false)">Run if due</button></p><p class="note">Last backup: '+esc(sch.last_backup||'never')+'</p><p id="bmsg" class="error"></p></div>';
+  }else if(panel==='ai'){
+   main.innerHTML='<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><pre id="ai-out"></pre></div>'+
+    '<div class="panel"><h2>Categorise bank lines</h2><div class="row"><div><label>Lines (JSON list of date, description, amount)</label><input id="ai-lines" value="[]"></div></div><p><button class="primary" onclick="categorizeAi()">Propose accounts</button></p><pre id="ai-proposal"></pre></div>';
+  }else if(panel==='benchmarks'){
+   const d=await api('GET','/api/benchmarks?path='+p);
+   let rows='';for(const b of d){rows+='<tr><td>'+esc(b.metric)+'</td><td>'+esc(b.value)+'</td><td>'+esc(b.unit)+'</td><td>'+esc(b.source)+'</td><td>'+esc(b.as_of)+'</td><td>'+esc(b.limits)+'</td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Benchmarks (caller supplied)</h2><table><tr><th>Metric</th><th>Value</th><th>Unit</th><th>Source</th><th>As of</th><th>Limits</th></tr>'+rows+'</table></div>'+
+    '<div class="panel"><h2>Add benchmark</h2><div class="row"><div><label>Metric</label><input id="bm-metric"></div><div><label>Value</label><input id="bm-value"></div><div><label>Unit</label><input id="bm-unit" value="USD"></div><div><label>Source</label><input id="bm-source"></div><div><label>As of</label><input id="bm-asof" placeholder="YYYY-MM-DD"></div><div><label>Limits</label><input id="bm-limits"></div></div><p><button class="primary" onclick="saveBenchmark()">Save benchmark</button></p><p id="bmmsg" class="error"></p></div>';
   }else if(panel==='users'){
    const d=await api('GET','/api/users?path='+p);
    let rows='';for(const u of d){rows+='<tr><td>'+esc(u.username)+'</td><td>'+esc(u.role)+'</td><td>'+esc(u.active?'yes':'no')+'</td></tr>';}
@@ -245,6 +274,55 @@ async function addUser(){
   await api('POST','/api/users',{path:state.path,username:$('u-name').value,password:$('u-pass').value,role:$('u-role').value});
   show('users');
  }catch(e){$('umsg').textContent=e.message;}
+}
+async function saveParty(){
+ try{
+  await api('POST','/api/parties',{path:state.path,kind:$('p-kind').value,name:$('p-name').value,email:$('p-email').value});
+  show('parties');
+ }catch(e){$('pmsg').textContent=e.message;}
+}
+async function addAttachment(){
+ try{
+  const f=$('at-file').files[0]; if(!f){throw new Error('Choose a file first.');}
+  const buf=await f.arrayBuffer(); let bin=''; const bytes=new Uint8Array(buf);
+  for(let i=0;i<bytes.length;i++){bin+=String.fromCharCode(bytes[i]);}
+  await api('POST','/api/attachments',{path:state.path,transaction_id:$('at-tx').value,file_name:f.name,data_b64:btoa(bin)});
+  show('attachments');
+ }catch(e){$('atmsg').textContent=e.message;}
+}
+async function deleteAttachment(id){
+ try{await api('POST','/api/attachments/delete',{path:state.path,attachment_id:id});show('attachments');}catch(e){alert(e.message);}
+}
+async function saveSchedule(){
+ try{
+  await api('POST','/api/backup/schedule',{path:state.path,external_folder:$('b-folder').value,keep:Number($('b-keep').value),interval_days:Number($('b-days').value)});
+  show('backups');
+ }catch(e){$('bmsg').textContent=e.message;}
+}
+async function runBackup(force){
+ try{
+  const d=await api('POST','/api/backup/run',{path:state.path,force:force});
+  $('bmsg').textContent=JSON.stringify(d);
+ }catch(e){$('bmsg').textContent=e.message;}
+}
+async function askAi(){
+ try{
+  const d=await api('POST','/api/ai/ask',{path:state.path,question:$('ai-q').value});
+  $('ai-out').textContent=JSON.stringify(d,null,2);
+ }catch(e){$('ai-out').textContent=e.message;}
+}
+async function categorizeAi(){
+ try{
+  const lines=JSON.parse($('ai-lines').value||'[]');
+  const d=await api('POST','/api/ai/categorize',{path:state.path,lines:lines});
+  $('ai-proposal').textContent=JSON.stringify(d,null,2);
+ }catch(e){$('ai-proposal').textContent=e.message;}
+}
+async function saveBenchmark(){
+ try{
+  await api('POST','/api/benchmarks',{path:state.path,metric:$('bm-metric').value,value:$('bm-value').value,unit:$('bm-unit').value,source:$('bm-source').value,as_of:$('bm-asof').value,limits:$('bm-limits').value});
+  show('benchmarks');
+ }catch(e){$('bmmsg').textContent=e.message;}
 }
 loadCompanies();
 </script></body></html>"""
@@ -365,6 +443,33 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 ws, year, basis, period_start=params.get("start", [f"{year}-01-01"])[0],
                 period_end=params.get("end", [f"{year}-12-31"])[0])
             return _json(self, 200, payload)
+        if route == "/api/attachments":
+            transaction_id = params.get("transaction_id", [None])[0]
+            return _json(self, 200, services.list_attachments(ws, transaction_id))
+        if route == "/api/attachments/content":
+            import base64
+            record, data = services.read_attachment(ws, params.get("attachment_id", [""])[0])
+            return _json(self, 200, {"record": record, "data_b64": base64.b64encode(data).decode("ascii")})
+        if route == "/api/parties":
+            return _json(self, 200, services.list_parties(ws))
+        if route == "/api/documents":
+            kind = params.get("kind", [None])[0]
+            return _json(self, 200, services.list_documents(ws, kind))
+        if route == "/api/budgets":
+            book = services.budget_book(ws)
+            return _json(self, 200, [{"name": v.name, "version": v.version, "created_by": v.created_by,
+                                      "reason": v.reason, "lines": len(v.lines)} for v in book.versions])
+        if route == "/api/backup/schedule":
+            self._require(session, "backup")
+            return _json(self, 200, services.read_backup_schedule(ws))
+        if route == "/api/backups":
+            self._require(session, "backup")
+            root = params.get("root", [""])[0] or services.read_backup_schedule(ws).get("external_folder", "")
+            return _json(self, 200, services.list_backups(root) if root else [])
+        if route == "/api/benchmarks":
+            from aera.benchmark_store import list_benchmarks as _list
+            return _json(self, 200, [{"metric": r.metric, "value": str(r.value), "unit": r.unit, "source": r.source,
+                                      "as_of": r.as_of, "limits": r.limits} for r in _list(CompanyStore(ws.path))])
         if route == "/api/users":
             self._require(session, "users")
             return _json(self, 200, security.list_users(CompanyStore(ws.path)))
@@ -510,6 +615,97 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             mapping = services.save_tax_mapping(ws, body.get("mapping", {}))
             return _json(self, 200, mapping)
+        if route == "/api/parties":
+            self._require(session, "records")
+            party = services.save_party(ws, body, body.get("party_id"))
+            return _json(self, 201, party)
+        if route == "/api/documents":
+            self._require(session, "records")
+            doc = services.create_document(ws, body.get("kind", "AR"), body.get("party_id", ""),
+                                           body.get("amount", ""), body.get("posted_on", ""))
+            return _json(self, 201, doc)
+        if route == "/api/documents/payment":
+            self._require(session, "records")
+            payment = services.record_payment(ws, body.get("doc_id", ""), body.get("amount", ""),
+                                              body.get("posted_on", ""))
+            return _json(self, 201, payment)
+        if route == "/api/documents/deposit":
+            self._require(session, "records")
+            deposit = services.record_deposit(ws, body.get("party_id", ""), body.get("gross", ""),
+                                              body.get("merchant_fee", "0"), body.get("posted_on", ""))
+            return _json(self, 201, deposit)
+        if route == "/api/documents/post":
+            self._require(session, "post")
+            self._write_guard(ws)
+            action = body.get("action", "document")
+            if action == "payment":
+                result = services.post_payment(ws, body.get("doc_id", ""), body.get("payment_id", ""))
+            elif action == "deposit":
+                result = services.post_deposit(ws, body.get("deposit_id", ""))
+            else:
+                result = services.post_document(ws, body.get("doc_id", ""))
+            return _json(self, 200, {"ok": True, "native_transaction_id": getattr(result, "native_transaction_id", None)})
+        if route == "/api/budgets":
+            self._require(session, "records")
+            rows = [(r.get("account", ""), r.get("period", ""), str(r.get("amount", "")))
+                    for r in body.get("rows", [])]
+            book = services.save_budget_rows(ws, body.get("name", ""), rows, body.get("reason", ""))
+            return _json(self, 201, {"versions": len(book.versions)})
+        if route == "/api/attachments":
+            self._require(session, "records")
+            import base64
+            try:
+                data = base64.b64decode(str(body.get("data_b64", "")).encode("ascii"), validate=True)
+            except ValueError:
+                raise ApiError(400, "data_b64 is not valid base64") from None
+            record = services.add_attachment(ws, body.get("transaction_id", ""), body.get("file_name", ""),
+                                             data, added_by=session["username"])
+            return _json(self, 201, record)
+        if route == "/api/attachments/delete":
+            self._require(session, "records")
+            services.delete_attachment(ws, body.get("attachment_id", ""))
+            return _json(self, 200, {"ok": True})
+        if route == "/api/backup/schedule":
+            self._require(session, "backup")
+            record = services.save_backup_schedule(ws, body.get("external_folder", ""),
+                                                   keep=body.get("keep", 30), interval_days=body.get("interval_days", 7))
+            return _json(self, 200, record)
+        if route == "/api/backup/run":
+            self._require(session, "backup")
+            result = services.run_backup_schedule(ws, force=bool(body.get("force", False)))
+            return _json(self, 200, result)
+        if route == "/api/ai/categorize":
+            self._require(session, "ai")
+            proposal = services.ai_categorize(ws, body.get("lines", []), use_llm=bool(body.get("use_llm", False)))
+            return _json(self, 200, proposal)
+        if route == "/api/ai/ask":
+            self._require(session, "ai")
+            answer = services.ai_ask(ws, body.get("question", ""), use_llm=bool(body.get("use_llm", False)))
+            return _json(self, 200, answer)
+        if route == "/api/benchmarks":
+            self._require(session, "records")
+            from decimal import Decimal
+            from aera.benchmark_store import save_benchmark
+            from aera.benchmarks import BenchmarkRecord
+            record = BenchmarkRecord(str(body.get("metric", "")), Decimal(str(body.get("value", ""))),
+                                     str(body.get("unit", "")), str(body.get("source", "")),
+                                     str(body.get("as_of", "")), str(body.get("limits", "")))
+            save_benchmark(CompanyStore(ws.path), record)
+            return _json(self, 201, {"ok": True})
+        if route == "/api/benchmarks/delete":
+            self._require(session, "records")
+            services.delete_benchmark(ws, body.get("metric", ""), body.get("as_of", ""))
+            return _json(self, 200, {"ok": True})
+        if route == "/api/taxora/import":
+            self._require(session, "post")
+            self._write_guard(ws)
+            results = services.import_taxora_adjustments(ws, body.get("proposals", []), actor=session["username"],
+                                                        approved=bool(body.get("approved", False)))
+            return _json(self, 200, {"results": results})
+        if route == "/api/company/password":
+            self._require(session, "users")
+            services.change_company_password(ws, body.get("new_password", ""))
+            return _json(self, 200, {"ok": True})
         if route == "/api/users":
             self._require(session, "users")
             try:
