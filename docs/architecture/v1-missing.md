@@ -63,7 +63,7 @@ The native gate runs on Linux and on Windows. Windows verification is recorded o
 - **built**: customers, vendors, invoices, bills and payments screens. Each document shows its ledger posting state.
 - **built, CLI only**: company backup and restore (`aera backup`, `src/aera/backup.py`, `tests/test_backup.py`). The manifest SHA-256 is verified before restore. There is no desktop screen for it.
 - **built**: backup and restore screen in the desktop app (`src/aera/ui/backup_page.py`, `tests/ui/test_backup_page.py`). Earlier notes listing it as open were out of date.
-- **built**: the Company page and the Help menu state that file encryption and multi-user access are not in this version.
+- **built (2026-12-21 audit follow-up)**: company file encryption (ChaCha20-Poly1305, password key, native payload, records and drafts), user accounts with PBKDF2 hashes and three roles (admin, manager, user), role-checked web API, web and Android clients over that API. Metadata, audit_events and receipts tables stay plaintext; multi-user access is through one owning web service; the desktop prompts for the company password to open an encrypted file. Tests: `tests/test_encryption_security.py`, `tests/test_web.py`.
 
 ## Data and safety
 

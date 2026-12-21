@@ -129,12 +129,14 @@ class CompanyService:
         self.engine = engine
 
     def create(self, path, *, name, template="business", currency="USD",
-               fiscal_year_start_month=1):
+               fiscal_year_start_month=1, password=None, admin_user=None):
         path = company_path(path)
         if path.exists():
             raise FileExistsError(path)
         if not path.parent.is_dir():
             raise FileNotFoundError(path.parent)
+        if password is not None and not isinstance(password, str):
+            raise ValueError("Company password must be text.")
         profile = validate_profile(name, template, currency, fiscal_year_start_month)
         native = self.engine.create(profile, TEMPLATES[template])
         if native.book.company_id != profile.company_id or native.book.currency != profile.currency:
@@ -142,7 +144,7 @@ class CompanyService:
         metadata = asdict(profile)
         metadata.update({"security": "plaintext-development",
                          "native_engine": native.details.get("runtime", {"name": "GnuCash"})})
-        store = CompanyStore.create(path, metadata, native.native_payload)
+        store = CompanyStore.create(path, metadata, native.native_payload, password=password)
         # A new company starts with an empty audit group, so it can reconcile with no changes.
         store.save_records(encode_records({"audit": []}))
         if native.details.get("accounts"):

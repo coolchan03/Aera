@@ -279,19 +279,28 @@ def run_report(workspace, kind, start, end, account=None):
                                     demo=workspace.demo, account=account, cash_accounts=cash)
 
 
-def create_company(path, name, engine):
+def create_company(path, name, engine, password=None):
     if engine is None:
         raise EngineUnavailable("No native GnuCash engine is available. Install the bundled engine or set AERA_GNUCASH_PYTHON.")
     path = Path(path)
     if path.exists():
         raise ValueError(f"{path.name} already exists; choose a new file name.")
     service = CompanyService(engine)
-    service.create(path, name=name)
+    service.create(path, name=name, password=password)
     return open_company(path, engine)
 
 
-def open_company(path, engine=None):
+def open_company(path, engine=None, password=None):
+    """Open a company file. An encrypted file needs its company password (or an earlier unlock in
+    this process). Raises CompanyLocked when the password is missing or wrong."""
+    from aera import encryption
+    from aera.storage import CompanyLocked
     path = Path(path)
+    if password is not None and encryption.is_encrypted(path):
+        try:
+            encryption.unlock_company(path, password)
+        except encryption.EncryptionError as error:
+            raise CompanyLocked(str(error)) from None
     try:
         snapshot = CompanyStore(path).read()
     except sqlite3.Error:
@@ -647,3 +656,111 @@ def clear_payroll_account(workspace, key, reason=""):
     if workspace is None or workspace.demo:
         raise PayrollAccountError("payroll accounts can only be unset on a real company")
     clear_role(CompanyStore(workspace.path), key, actor=ACCOUNT_ACTOR, reason=reason)
+
+
+def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, period_start=None,
+                        period_end=None, currency="USD"):
+    """Build a Taxora-compatible export payload for the open company. Returns a dict. Saved assets and
+    the saved tax account mapping are included unless the caller passes its own asset list."""
+    from aera.postings import read_postings
+    from aera.taxora_export import build_export
+    if workspace is None:
+        raise ValueError("No company is open.")
+    store = CompanyStore(workspace.path)
+    postings = read_postings(store)
+    types, names, _cash = company_types(workspace)
+    if period_start is None:
+        period_start = f"{tax_year}-01-01"
+    if period_end is None:
+        period_end = f"{tax_year}-12-31"
+    snapshot = store.read()
+    if assets is None:
+        assets = list_assets(workspace)
+    return build_export(
+        company_id=snapshot.metadata.get("company_id", ""),
+        tax_year=tax_year,
+        accounting_basis=accounting_basis,
+        period_start=period_start,
+        period_end=period_end,
+        postings=postings,
+        account_types=types,
+        account_names=names,
+        currency=currency,
+        assets=assets,
+        tax_mapping=read_tax_mapping(workspace),
+        source_revision=snapshot.generation,
+        company_generation=snapshot.generation,
+        aera_version="aera",
+    )
+
+
+def read_tax_mapping(workspace):
+    """Saved tax mapping: {account_id: tax category or code}. Empty when none is saved."""
+    from aera.company_records import load_state
+    if workspace is None:
+        return {}
+    return dict(load_state(CompanyStore(workspace.path)).get("tax_mapping") or {})
+
+
+def save_tax_mapping(workspace, mapping):
+    """Save the account-to-tax mapping (records group "tax_mapping"). Values are text codes or categories."""
+    from aera.company_records import update_group
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    if not isinstance(mapping, dict):
+        raise ValueError("Tax mapping must be an object of account id to tax category.")
+    cleaned = {}
+    for account_id, value in mapping.items():
+        if not isinstance(account_id, str) or not account_id:
+            raise ValueError("Tax mapping account ids must be non-empty text.")
+        if value is not None and not isinstance(value, str):
+            raise ValueError("Tax mapping values must be text or null.")
+        if value:
+            cleaned[account_id] = value.strip()
+    return update_group(CompanyStore(workspace.path), "tax_mapping", dict, lambda _current: (cleaned, cleaned))
+
+
+# --- assets and loans (saved in the company file's records; calculators live in aera.assets / aera.loans) ---
+
+def list_assets(workspace):
+    """Saved fixed assets of the open company, or [] when none are saved or no company is open."""
+    from aera.assets import list_assets as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path))
+
+
+def save_asset(workspace, asset):
+    from aera.assets import save_asset as _save
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _save(CompanyStore(workspace.path), asset)
+
+
+def delete_asset(workspace, asset_id):
+    from aera.assets import delete_asset as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), asset_id)
+
+
+def list_loans(workspace):
+    """Saved loan records of the open company, or [] when none are saved or no company is open."""
+    from aera.loans import list_loans as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path))
+
+
+def save_loan(workspace, loan):
+    from aera.loans import save_loan as _save
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _save(CompanyStore(workspace.path), loan)
+
+
+def delete_loan(workspace, loan_id):
+    from aera.loans import delete_loan as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), loan_id)

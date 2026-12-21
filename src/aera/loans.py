@@ -282,3 +282,62 @@ class AssumptionHistory:
         if not applicable:
             raise LoanError(f"no assumption in effect on {on.isoformat()}")
         return applicable[-1].annual_rate
+
+
+@dataclass(frozen=True)
+class LoanRecord:
+    """A saved loan's inputs. The schedule is computed from these when needed."""
+    loan_id: str
+    name: str
+    principal: Decimal
+    annual_rate: Decimal
+    periods: int
+
+    def __post_init__(self):
+        if not self.loan_id or not self.name:
+            raise LoanError("loan_id and name are required")
+        _exact(self.principal, "principal")
+        _exact(self.annual_rate, "annual_rate")
+        if not isinstance(self.periods, int) or isinstance(self.periods, bool) or self.periods <= 0:
+            raise LoanError("periods must be a positive integer")
+
+    def to_dict(self):
+        return {"loan_id": self.loan_id, "name": self.name, "principal": str(self.principal),
+                "annual_rate": str(self.annual_rate), "periods": self.periods}
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(data["loan_id"], data["name"], Decimal(data["principal"]),
+                   Decimal(data["annual_rate"]), int(data["periods"]))
+
+
+def list_loans(store):
+    from aera.company_records import load_state
+    rows = load_state(store).get("loans") or []
+    return [LoanRecord.from_dict(r) if isinstance(r, dict) else r for r in rows]
+
+
+def save_loan(store, loan):
+    from aera.company_records import update_group
+
+    def mutate(current):
+        current = [r.to_dict() if isinstance(r, LoanRecord) else r for r in (current if isinstance(current, list) else [])]
+        record = loan.to_dict()
+        index = next((i for i, r in enumerate(current) if r.get("loan_id") == loan.loan_id), None)
+        if index is None:
+            current.append(record)
+        else:
+            current[index] = record
+        return current, loan
+
+    return update_group(store, "loans", list, mutate)
+
+
+def delete_loan(store, loan_id):
+    from aera.company_records import update_group
+
+    def mutate(current):
+        current = [r for r in (current if isinstance(current, list) else []) if r.get("loan_id") != loan_id]
+        return current, None
+
+    return update_group(store, "loans", list, mutate)

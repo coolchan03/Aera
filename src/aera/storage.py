@@ -10,7 +10,7 @@ import re
 import sqlite3
 from uuid import UUID, uuid4
 
-from . import audit_log
+from . import audit_log, encryption
 
 APPLICATION_ID = 0x41455241
 FORMAT_VERSION = 2
@@ -26,6 +26,10 @@ class IdempotencyConflict(ValueError):
     pass
 
 class PeriodLocked(ValueError):
+    pass
+
+class CompanyLocked(ValueError):
+    """The company file is encrypted and this process has not unlocked it."""
     pass
 
 @dataclass(frozen=True)
@@ -85,21 +89,55 @@ def _new_file(staged, destination):
         staged.unlink()
 
 class CompanyStore:
-    def __init__(self, path):
+    def __init__(self, path, key=None):
         self.path = Path(path).absolute()
         if self.path.suffix.lower() != ".aera":
             raise ValueError("Company files must use the .aera extension.")
+        self._key = key
+
+    def _key_for(self, metadata):
+        """The 32-byte company key when the file is encrypted, otherwise None."""
+        header = metadata.get("encryption") if isinstance(metadata, dict) else None
+        if not isinstance(header, dict):
+            return None
+        key = self._key if self._key is not None else encryption.key_for(self.path)
+        if key is None:
+            raise CompanyLocked("This company file is encrypted. Unlock it with its company password first.")
+        return key
+
+    def _connection_key(self, connection):
+        row = connection.execute("SELECT metadata FROM company_state WHERE singleton=1").fetchone()
+        if row is None:
+            raise CompanyFormatError("Company manifest is missing.")
+        return self._key_for(json.loads(row["metadata"]))
+
+    def _stored_payload(self, metadata, native_payload):
+        """Bytes written to the native_payload column (encrypted when the file is encrypted)."""
+        key = self._key_for(metadata)
+        return native_payload if key is None else encryption.encrypt(native_payload, key)
+
+    def _stored_records(self, text, metadata):
+        key = self._key_for(metadata)
+        return text if key is None else encryption.encrypt_text(text, key)
 
     @classmethod
-    def create(cls, path, metadata, native_payload):
-        store = cls(path)
+    def create(cls, path, metadata, native_payload, *, password=None):
+        if not isinstance(metadata, dict):
+            raise ValueError("Company metadata must be an object.")
+        _identity(metadata.get("company_id"))
+        key = None
+        stored_payload = native_payload
+        if password is not None:
+            key, header = encryption.new_key(password)
+            metadata = dict(metadata)
+            metadata["encryption"] = header
+            metadata["security"] = "encrypted-chacha20-poly1305"
+            stored_payload = encryption.encrypt(native_payload, key)
+        store = cls(path, key=key)
         if store.path.exists():
             raise FileExistsError(store.path)
         if not store.path.parent.is_dir():
             raise FileNotFoundError(store.path.parent)
-        if not isinstance(metadata, dict):
-            raise ValueError("Company metadata must be an object.")
-        _identity(metadata.get("company_id"))
         encoded = _json(metadata)
         digest = _payload(native_payload)
         staged = store.path.with_name("." + store.path.name + "." + uuid4().hex + ".create")
@@ -135,7 +173,7 @@ class CompanyStore:
             connection.execute(f"PRAGMA application_id={APPLICATION_ID}")
             connection.execute(f"PRAGMA user_version={FORMAT_VERSION}")
             connection.execute("INSERT INTO company_state VALUES(1,?,0,?,?,NULL)",
-                               (encoded, native_payload, digest))
+                               (encoded, stored_payload, digest))
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
                                "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
                                ("company.created", "company-setup", _now(), 0, None, digest,
@@ -149,6 +187,8 @@ class CompanyStore:
                 connection.close()
             if staged.exists():
                 staged.unlink()
+        if key is not None:
+            encryption.remember_key(store.path, key)
         return store
 
     def save_records(self, text):
@@ -159,22 +199,35 @@ class CompanyStore:
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
+                key = self._connection_key(connection)
                 row = self._records_row(connection)
                 # Stored audit entries may be extended but never changed or removed.
                 audit_log.check_append_only(None if row is None else row["body"], text)
+                stored = encryption.encrypt_text(text, key) if key is not None else text
                 connection.execute("CREATE TABLE IF NOT EXISTS records (singleton INTEGER PRIMARY KEY "
                                    "CHECK(singleton=1), body TEXT NOT NULL, body_hash TEXT NOT NULL)")
-                connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)", (text, digest))
+                connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)", (stored, digest))
                 connection.execute("COMMIT")
             except Exception:
                 connection.execute("ROLLBACK")
                 raise
 
     def _records_row(self, connection):
+        """Plaintext records row (decrypted when the company file is encrypted)."""
         exists = connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='records'").fetchone()
         if exists is None:
             return None
-        return connection.execute("SELECT body, body_hash FROM records WHERE singleton=1").fetchone()
+        row = connection.execute("SELECT body, body_hash FROM records WHERE singleton=1").fetchone()
+        if row is None:
+            return None
+        key = self._connection_key(connection)
+        body = row["body"]
+        if key is not None:
+            try:
+                body = encryption.decrypt_text(body, key)
+            except encryption.EncryptionError as error:
+                raise CompanyFormatError(f"Records cannot be decrypted: {error}") from None
+        return {"body": body, "body_hash": row["body_hash"]}
 
     def load_records(self):
         with self._connection() as connection:
@@ -207,14 +260,10 @@ class CompanyStore:
         finally:
             connection.close()
 
-    @staticmethod
-    def _snapshot(connection):
+    def _snapshot(self, connection):
         row = connection.execute("SELECT * FROM company_state WHERE singleton=1").fetchone()
         if row is None:
             raise CompanyFormatError("Company manifest is missing.")
-        payload = bytes(row["native_payload"])
-        if _payload(payload) != row["payload_hash"]:
-            raise CompanyFormatError("Native payload checksum mismatch.")
         try:
             metadata = json.loads(row["metadata"])
             _identity(metadata["company_id"])
@@ -222,6 +271,15 @@ class CompanyStore:
             closed = date.fromisoformat(row["closed_through"]) if row["closed_through"] else None
         except (ValueError, TypeError, KeyError) as error:
             raise CompanyFormatError("Invalid company manifest.") from error
+        payload = bytes(row["native_payload"])
+        key = self._key_for(metadata)
+        if key is not None:
+            try:
+                payload = encryption.decrypt(payload, key)
+            except encryption.EncryptionError as error:
+                raise CompanyFormatError(f"Native payload cannot be decrypted: {error}") from None
+        if _payload(payload) != row["payload_hash"]:
+            raise CompanyFormatError("Native payload checksum mismatch.")
         return CompanySnapshot(metadata, row["generation"], payload, row["payload_hash"], closed)
 
     def read(self):
@@ -281,7 +339,7 @@ class CompanyStore:
             generation = before.generation + 1
             result = Receipt(command_id, generation, digest, native_transaction_id)
             connection.execute("UPDATE company_state SET generation=?,native_payload=?,payload_hash=? "
-                               "WHERE singleton=1", (generation, native_payload, digest))
+                               "WHERE singleton=1", (generation, self._stored_payload(before.metadata, native_payload), digest))
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
                                "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
                                ("journal.posted", actor, _now(), generation, before.payload_hash, digest,
@@ -321,7 +379,7 @@ class CompanyStore:
             generation = before.generation + 1
             result = Receipt(command_id, generation, digest, account_id)
             connection.execute("UPDATE company_state SET generation=?,native_payload=?,payload_hash=? "
-                               "WHERE singleton=1", (generation, native_payload, digest))
+                               "WHERE singleton=1", (generation, self._stored_payload(before.metadata, native_payload), digest))
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
                                "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
                                (action, actor, _now(), generation, before.payload_hash, digest,
@@ -357,7 +415,7 @@ class CompanyStore:
             generation = before.generation + 1
             result = Receipt(command_id, generation, digest, ",".join(account_ids))
             connection.execute("UPDATE company_state SET generation=?,native_payload=?,payload_hash=? "
-                               "WHERE singleton=1", (generation, native_payload, digest))
+                               "WHERE singleton=1", (generation, self._stored_payload(before.metadata, native_payload), digest))
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
                                "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
                                ("account.imported", actor, _now(), generation, before.payload_hash, digest,
@@ -404,11 +462,12 @@ class CompanyStore:
                 raw.update(groups)
                 text = json.dumps(raw, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
             digest_text = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            stored_text = self._stored_records(text, before.metadata)
             connection.execute("CREATE TABLE IF NOT EXISTS records (singleton INTEGER PRIMARY KEY "
                                "CHECK(singleton=1), body TEXT NOT NULL, body_hash TEXT NOT NULL)")
-            connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)", (text, digest_text))
+            connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)", (stored_text, digest_text))
             connection.execute("UPDATE company_state SET generation=?,native_payload=?,payload_hash=? "
-                               "WHERE singleton=1", (generation, native_payload, digest))
+                               "WHERE singleton=1", (generation, self._stored_payload(before.metadata, native_payload), digest))
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
                                "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
                                (_TRANSACTION_EVENT[audit["action"]], actor.strip(), entry["timestamp"],
@@ -443,7 +502,7 @@ class CompanyStore:
             generation = before.generation + 1
             result = Receipt(command_id, generation, digest, account_id)
             connection.execute("UPDATE company_state SET generation=?,native_payload=?,payload_hash=? "
-                               "WHERE singleton=1", (generation, native_payload, digest))
+                               "WHERE singleton=1", (generation, self._stored_payload(before.metadata, native_payload), digest))
             connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
                                "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
                                ("reconciliation.native_written", actor, _now(), generation, before.payload_hash,
@@ -471,16 +530,27 @@ class CompanyStore:
             if current != expected_revision:
                 raise RevisionConflict("Draft changed; preserve both edits and reload.")
             revision = current + 1
+            key = self._connection_key(connection)
+            stored = encryption.encrypt_text(encoded, key) if key is not None else encoded
             connection.execute("INSERT INTO drafts VALUES(?,?,?,?) ON CONFLICT(draft_id) "
                                "DO UPDATE SET revision=excluded.revision,payload=excluded.payload,"
-                               "updated_at=excluded.updated_at", (draft_id, revision, encoded, _now()))
+                               "updated_at=excluded.updated_at", (draft_id, revision, stored, _now()))
             return revision
 
     def get_draft(self, draft_id):
         with self._connection() as connection:
             row = connection.execute("SELECT * FROM drafts WHERE draft_id=?", (draft_id,)).fetchone()
-            return None if row is None else {"draft_id": row["draft_id"], "revision": row["revision"],
-                                             "payload": json.loads(row["payload"]), "updated_at": row["updated_at"]}
+            if row is None:
+                return None
+            key = self._connection_key(connection)
+            payload = row["payload"]
+            if key is not None:
+                try:
+                    payload = encryption.decrypt_text(payload, key)
+                except encryption.EncryptionError as error:
+                    raise CompanyFormatError(f"Draft cannot be decrypted: {error}") from None
+            return {"draft_id": row["draft_id"], "revision": row["revision"],
+                    "payload": json.loads(payload), "updated_at": row["updated_at"]}
 
     def close_period(self, closed_through, *, actor, expected_generation):
         _actor(actor)
