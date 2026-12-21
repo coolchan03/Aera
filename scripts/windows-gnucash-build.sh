@@ -49,10 +49,8 @@ run_stage() {
     shift
     local start=$SECONDS
     echo "=== STAGE $label"
-    set +e
-    "$@" >"$LOGS/$label.log" 2>&1
-    local code=$?
-    set -e
+    local code=0
+    ( set -euo pipefail; "$@" ) >"$LOGS/$label.log" 2>&1 || code=$?
     local duration=$((SECONDS - start))
     printf '%s\t%s\t%s\n' "$label" "$code" "$duration" >> "$STAGES"
     if [ "$code" -ne 0 ]; then
@@ -68,10 +66,13 @@ do_packages() {
         pacman-key --init
         pacman-key --populate msys2
     fi
-    pacman -Syu --noconfirm
+    # A core upgrade can stop after replacing the runtime; finish it in a second pass.
+    pacman -Syu --noconfirm || true
+    pacman -Su --noconfirm
     if ! grep -q '^\[gnc-ucrt64\]' /etc/pacman.conf; then
         printf '\n[gnc-ucrt64]\nSigLevel = Optional TrustAll\nServer = %s\n' "$REPO_URL" >> /etc/pacman.conf
     fi
+    pacman -Sy --noconfirm
     pacman -S --needed --noconfirm \
         mingw-w64-ucrt-x86_64-gcc \
         mingw-w64-ucrt-x86_64-cmake \
@@ -92,6 +93,11 @@ do_packages() {
         'mingw-w64-ucrt-x86_64-swig=4.4.1-1' \
         msys/perl
     pacman -Q > "$LOGS/package-inventory.log"
+    test -x /ucrt64/bin/cmake.exe
+    test -x /ucrt64/bin/gcc.exe
+    test -x /ucrt64/bin/python.exe
+    test -x /ucrt64/bin/swig.exe
+    /ucrt64/bin/swig.exe -version
 }
 
 do_configure() {
