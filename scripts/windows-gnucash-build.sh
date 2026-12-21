@@ -1,0 +1,240 @@
+#!/usr/bin/env bash
+# Build the pinned GnuCash 5.17 library and Python bindings under MSYS2 UCRT64 on a
+# Windows runner, then stage a self-contained engine directory (interpreter, bindings,
+# GnuCash DLLs and data, plus the DLL dependency closure).
+#
+# Runs inside MSYS2 bash:  C:/msys64/usr/bin/bash.exe --noprofile --norc scripts/windows-gnucash-build.sh
+# Inputs (environment):
+#   GNC_SOURCE  path to the pinned third_party/gnucash checkout (Windows-style path)
+#   GNC_BUILD   empty build directory
+#   GNC_ENGINE  output engine directory (also the CMake install prefix)
+#   GNC_LOGS    directory for one log per stage and stages.tsv
+#   MSYS_ROOT   MSYS2 root (default C:/msys64)
+#   GNC_JOBS    parallel build jobs (default: nproc)
+set -uo pipefail
+
+MSYS="${MSYS_ROOT:-C:/msys64}"
+MSYS="${MSYS//\\//}"
+export PATH="/ucrt64/bin:/usr/bin:/bin"
+export MSYSTEM=UCRT64
+export CHERE_INVOKING=1
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONNOUSERSITE=1
+export PYTHONUTF8=1
+export GSETTINGS_BACKEND=memory
+export GUILE_AUTO_COMPILE=0
+
+fixpath() { local p="${1//\\//}"; printf '%s' "$p"; }
+SOURCE="$(fixpath "${GNC_SOURCE:?GNC_SOURCE is required}")"
+BUILD="$(fixpath "${GNC_BUILD:?GNC_BUILD is required}")"
+ENGINE="$(fixpath "${GNC_ENGINE:?GNC_ENGINE is required}")"
+LOGS="$(fixpath "${GNC_LOGS:?GNC_LOGS is required}")"
+JOBS="${GNC_JOBS:-$(nproc)}"
+REPO_URL="https://github.com/Gnucash/gnucash-windows-deps-repo/releases/download/gnc-ucrt64-repo/"
+PYTHON="$MSYS/ucrt64/bin/python.exe"
+
+mkdir -p "$LOGS"
+STAGES="$LOGS/stages.tsv"
+: > "$STAGES"
+
+run_stage() {
+    local label="$1"
+    shift
+    local start=$SECONDS
+    echo "=== STAGE $label"
+    set +e
+    "$@" >"$LOGS/$label.log" 2>&1
+    local code=$?
+    set -e
+    local duration=$((SECONDS - start))
+    printf '%s\t%s\t%s\n' "$label" "$code" "$duration" >> "$STAGES"
+    if [ "$code" -ne 0 ]; then
+        echo "=== STAGE FAILED $label exit=$code"
+        tail -n 40 "$LOGS/$label.log"
+        exit "$code"
+    fi
+    echo "=== STAGE PASSED $label (${duration}s)"
+}
+
+do_packages() {
+    if [ ! -f /etc/pacman.d/gnupg/trustdb.gpg ]; then
+        pacman-key --init
+        pacman-key --populate msys2
+    fi
+    pacman -Syu --noconfirm
+    if ! grep -q '^\[gnc-ucrt64\]' /etc/pacman.conf; then
+        printf '\n[gnc-ucrt64]\nSigLevel = Optional TrustAll\nServer = %s\n' "$REPO_URL" >> /etc/pacman.conf
+    fi
+    pacman -S --needed --noconfirm \
+        mingw-w64-ucrt-x86_64-gcc \
+        mingw-w64-ucrt-x86_64-cmake \
+        mingw-w64-ucrt-x86_64-ninja \
+        mingw-w64-ucrt-x86_64-pkgconf \
+        mingw-w64-ucrt-x86_64-boost \
+        mingw-w64-ucrt-x86_64-gettext-tools \
+        mingw-w64-ucrt-x86_64-gtest \
+        mingw-w64-ucrt-x86_64-libxml2 \
+        mingw-w64-ucrt-x86_64-libxslt \
+        mingw-w64-ucrt-x86_64-glib2 \
+        mingw-w64-ucrt-x86_64-icu \
+        mingw-w64-ucrt-x86_64-python \
+        mingw-w64-ucrt-x86_64-zlib \
+        mingw-w64-ucrt-x86_64-sqlite3 \
+        mingw-w64-ucrt-x86_64-guile3 \
+        mingw-w64-ucrt-x86_64-libdbi-drivers \
+        'mingw-w64-ucrt-x86_64-swig=4.4.1-1' \
+        msys/perl
+    pacman -Q > "$LOGS/package-inventory.log"
+}
+
+do_configure() {
+    rm -rf "$BUILD"
+    mkdir -p "$BUILD"
+    export CC="$MSYS/ucrt64/bin/gcc.exe"
+    export CXX="$MSYS/ucrt64/bin/g++.exe"
+    export GNC_SHELL="$MSYS/usr/bin/bash.exe"
+    cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+        -DWITH_GNUCASH=OFF -DWITH_PYTHON=ON -DWITH_SQL=ON \
+        -DWITH_AQBANKING=OFF -DWITH_OFX=OFF -DMINGW64=ON \
+        -DPython3_FIND_STRATEGY=LOCATION -DPython3_FIND_REGISTRY=NEVER \
+        -DPython3_EXECUTABLE="$PYTHON" \
+        -DCMAKE_PREFIX_PATH="$MSYS/ucrt64" -DBOOST_ROOT="$MSYS/ucrt64" \
+        -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF \
+        -DCMAKE_INSTALL_PREFIX="$ENGINE"
+}
+
+do_build() {
+    cmake --build "$BUILD" --parallel "$JOBS"
+}
+
+do_install() {
+    rm -rf "$ENGINE"
+    mkdir -p "$ENGINE"
+    cmake --install "$BUILD"
+}
+
+do_stage_runtime() {
+    local pyver site
+    pyver="$("$PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+    echo "python=$pyver"
+    site="$ENGINE/lib/python$pyver/site-packages"
+    mkdir -p "$ENGINE/bin" "$ENGINE/lib/python$pyver"
+    # The bindings extension modules are installed by CMake; if the install rule
+    # skipped a module DLL on Windows, take the built .pyd files directly.
+    local pyd
+    for pyd in $(find "$BUILD" -name '_gnucash_core_c*.pyd' -o -name '_sw_core_utils*.pyd' -o -name '_sw_app_utils*.pyd'); do
+        cp -f "$pyd" "$site/gnucash/"
+    done
+    # Interpreter and standard library from the same UCRT64 Python.
+    cp -f "$MSYS/ucrt64/bin/python.exe" "$ENGINE/bin/"
+    cp -f "$MSYS/ucrt64/bin/python3.exe" "$ENGINE/bin/" 2>/dev/null || true
+    cp -f "$MSYS/ucrt64/bin/python$pyver.exe" "$ENGINE/bin/" 2>/dev/null || true
+    cp -f "$MSYS/ucrt64/bin/libpython$pyver.dll" "$ENGINE/bin/" 2>/dev/null || true
+    cp -f "$MSYS/ucrt64/bin/libpython3.dll" "$ENGINE/bin/" 2>/dev/null || true
+    cp -a "$MSYS/ucrt64/lib/python$pyver/." "$ENGINE/lib/python$pyver/"
+    find "$ENGINE/lib/python$pyver" -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+    # DLL dependency closure: start from everything installed and the Python modules
+    # the worker loads, then copy referenced UCRT64/MSYS DLLs that are not present.
+    local -A have=()
+    local f key
+    for f in "$ENGINE/bin"/*.dll "$ENGINE/bin"/*.exe; do
+        [ -e "$f" ] || continue
+        key="$(basename "$f" | tr 'A-Z' 'a-z')"
+        have["$key"]=1
+    done
+    local pass added files line dep base
+    for pass in 1 2 3 4; do
+        added=0
+        files="$(find "$ENGINE/bin" -maxdepth 1 \( -name '*.exe' -o -name '*.dll' \) -print; \
+                 find "$site" -name '*.pyd' -print; \
+                 find "$ENGINE/lib/python$pyver/lib-dynload" -name '*.pyd' -print 2>/dev/null)"
+        while IFS= read -r line; do
+            dep="$(printf '%s\n' "$line" | sed -n 's/.*=> \(\/[^ ]*\).*/\1/p')"
+            case "$dep" in
+                /ucrt64/bin/*|/usr/bin/*) ;;
+                *) continue ;;
+            esac
+            [ -f "$dep" ] || continue
+            base="$(basename "$dep")"
+            key="$(printf '%s' "$base" | tr 'A-Z' 'a-z')"
+            if [ -z "${have[$key]+x}" ]; then
+                cp -f "$dep" "$ENGINE/bin/"
+                have["$key"]=1
+                added=$((added + 1))
+                echo "copied dependency $base from $dep"
+            fi
+        done < <(for f in $files; do ldd "$f" 2>/dev/null; done)
+        echo "dependency pass $pass added $added"
+        [ "$added" -eq 0 ] && break
+    done
+    test -f "$site/gnucash/__init__.py"
+    ls -l "$site/gnucash" | head -20
+    ls -l "$ENGINE/bin" | wc -l
+}
+
+do_import_probe() {
+    local pyver site
+    pyver="$("$PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+    site="$ENGINE/lib/python$pyver/site-packages"
+    mkdir -p "$BUILD/probe/data" "$BUILD/probe/config" "$BUILD/probe/cache"
+    export PYTHONPATH="$site"
+    export GNC_UNINSTALLED=1
+    export GNC_BUILDDIR="$ENGINE"
+    export GNC_DATA_HOME="$BUILD/probe/data"
+    export GNC_CONFIG_HOME="$BUILD/probe/config"
+    export XDG_DATA_HOME="$BUILD/probe/data"
+    export XDG_CONFIG_HOME="$BUILD/probe/config"
+    export XDG_CACHE_HOME="$BUILD/probe/cache"
+    export GNC_PROBE_BOOK="$BUILD/probe/probe-book.gnucash"
+    "$ENGINE/bin/python.exe" -B - <<'PY'
+import importlib
+import os
+from pathlib import Path
+import sys
+
+engine = Path(sys.executable).resolve().parents[1]
+handles = []
+if hasattr(os, "add_dll_directory"):
+    handles.append(os.add_dll_directory(str(engine / "bin")))
+import gnucash
+from gnucash import Session, SessionOpenMode, Account, Transaction, Split, GncNumeric
+from gnucash import _sw_core_utils
+native = importlib.import_module("gnucash._gnucash_core_c")
+version = _sw_core_utils.gnc_version()
+print("gnucash", gnucash.__file__)
+print("native", native.__file__)
+print("version", version)
+print("revision", _sw_core_utils.gnc_vcs_rev())
+print("build_id", _sw_core_utils.gnc_build_id())
+print("numeric", GncNumeric(12345, 100))
+assert version == "5.17", version
+assert Path(gnucash.__file__).resolve().is_relative_to((engine / "lib").resolve()), gnucash.__file__
+assert Path(native.__file__).resolve().is_relative_to((engine / "lib").resolve()), native.__file__
+
+book = Path(os.environ["GNC_PROBE_BOOK"])
+if book.exists():
+    book.unlink()
+uri = "xml:///" + book.as_posix().lstrip("/")
+session = Session(uri, SessionOpenMode.SESSION_NEW_STORE)
+root = session.book.get_root_account()
+assert root is not None
+session.save()
+session.end()
+assert book.is_file() and book.stat().st_size > 0
+reopened = Session(uri, SessionOpenMode.SESSION_NORMAL_OPEN)
+assert reopened.book.get_root_account() is not None
+reopened.end()
+print("ENGINE_IMPORT_AND_BOOK_ROUNDTRIP_OK", book.stat().st_size)
+PY
+}
+
+echo "source=$SOURCE build=$BUILD engine=$ENGINE logs=$LOGS jobs=$JOBS"
+run_stage 01-packages do_packages
+run_stage 02-configure do_configure
+run_stage 03-build do_build
+run_stage 04-install do_install
+run_stage 05-stage-runtime do_stage_runtime
+run_stage 06-import-probe do_import_probe
+echo "WINDOWS_ENGINE_BUILD_OK"

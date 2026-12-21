@@ -1,0 +1,90 @@
+# Builds the pinned GnuCash 5.17 library and Python bindings under MSYS2 UCRT64 on a
+# Windows runner, stages a self-contained engine directory and uploads it as the
+# gnucash-engine-5.17-windows artifact. Records stage exit codes and log tails in
+# evidence/windows-gnucash-build.json (committed back to the branch).
+name: windows-gnucash-engine
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase-a/windows-engine-build]
+
+permissions:
+  contents: write
+
+jobs:
+  build-engine:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Verify pinned GnuCash source
+        shell: bash
+        run: |
+          set -euo pipefail
+          PINNED=0e302675fff4bf6dccf62ba876c7d306b7152d0e
+          ACTUAL=$(git -C third_party/gnucash rev-parse HEAD)
+          echo "pinned=$PINNED actual=$ACTUAL"
+          test "$ACTUAL" = "$PINNED"
+          test -f third_party/gnucash/CMakeLists.txt
+
+      - name: Build GnuCash 5.17 engine in MSYS2 UCRT64
+        id: build
+        shell: bash
+        env:
+          GNC_SOURCE: ${{ github.workspace }}\third_party\gnucash
+          GNC_BUILD: ${{ github.workspace }}\build\gnucash-5.17-ucrt64
+          GNC_ENGINE: ${{ github.workspace }}\build\gnucash-engine
+          GNC_LOGS: ${{ github.workspace }}\build\windows-build-logs
+        run: |
+          "C:/msys64/usr/bin/bash.exe" --noprofile --norc scripts/windows-gnucash-build.sh
+
+      - name: Upload engine artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnucash-engine-5.17-windows
+          path: build/gnucash-engine
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build logs artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnucash-build-logs
+          path: build/windows-build-logs
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Record build evidence
+        if: always()
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          EXIT=0
+          if [ "$BUILD_OUTCOME" != "success" ]; then EXIT=1; fi
+          python scripts/windows-ci-evidence.py --stages build/windows-build-logs/stages.tsv --logs build/windows-build-logs --output evidence/windows-gnucash-build.json --workflow windows-gnucash-engine --job-status "$JOB_STATUS" --exit-code "$EXIT"
+
+      - name: Commit build evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f evidence/windows-gnucash-build.json ]; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add evidence/windows-gnucash-build.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Record Windows GnuCash engine build evidence (run ${GITHUB_RUN_ID})"
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}"
