@@ -121,6 +121,7 @@ do_configure() {
         -DWITH_AQBANKING=OFF -DWITH_OFX=OFF -DMINGW64=ON \
         -DPython3_FIND_STRATEGY=LOCATION -DPython3_FIND_REGISTRY=NEVER \
         -DPython3_EXECUTABLE="$PYTHON" \
+        -DPOD2MAN_EXECUTABLE="$MSYS/usr/bin/core_perl/pod2man" \
         -DCMAKE_PREFIX_PATH="$MSYS/ucrt64" -DBOOST_ROOT="$MSYS/ucrt64" \
         -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF \
         -DCMAKE_INSTALL_PREFIX="$ENGINE"
@@ -142,11 +143,17 @@ do_stage_runtime() {
     echo "python=$pyver"
     site="$ENGINE/lib/python$pyver/site-packages"
     mkdir -p "$ENGINE/bin" "$ENGINE/lib/python$pyver"
-    # The bindings extension modules are installed by CMake; if the install rule
-    # skipped a module DLL on Windows, take the built .pyd files directly.
-    local pyd
-    for pyd in $(find "$BUILD" -name '_gnucash_core_c*.pyd' -o -name '_sw_core_utils*.pyd' -o -name '_sw_app_utils*.pyd'); do
-        cp -f "$pyd" "$site/gnucash/"
+    # MinGW CMake names MODULE targets .dll; Python on Windows imports .pyd.
+    # Copy each built binding module under the Python extension suffix.
+    local mod found base
+    for mod in _gnucash_core_c _sw_core_utils _sw_app_utils; do
+        found="$(find "$BUILD" \( -name "${mod}.pyd" -o -name "${mod}.dll" -o -name "${mod}.*.pyd" \) | head -1)"
+        [ -n "$found" ] || continue
+        base="$(basename "$found")"
+        case "$base" in
+            *.pyd) cp -f "$found" "$site/gnucash/$base" ;;
+            *.dll) cp -f "$found" "$site/gnucash/${base%.dll}.pyd" ;;
+        esac
     done
     # Interpreter and standard library from the same UCRT64 Python.
     cp -f "$MSYS/ucrt64/bin/python.exe" "$ENGINE/bin/"
