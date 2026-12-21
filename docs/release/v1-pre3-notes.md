@@ -11,9 +11,11 @@ This release adds the Phase B work and the desktop UI theme on top of `v1.0.0-pr
 - **2026 federal tax sources** (PR #11): Social Security wage base $184,500, IRS Publication 15-T tables (48 rows), FUTA 0.940 rules re-checked from IRS and SSA primary sources; the secondary source is removed.
 
 ## Where to get the Windows build
-Asset `Aera-v1.0.0-pre3-windows-x64.zip` on this release (about 152 MB). Unzip it and run `Aera\Aera.exe`. The folder already holds `Aera\engine` with GnuCash 5.17; no setup is needed.
+Workflow artifact `aera-windows-bundled` of the `windows-bundled-build` run 50857497386 (159,364,808 bytes, kept until 2027-01-20):
 
-The same build is the workflow artifact `aera-windows-bundled` of the `windows-bundled-build` run 50857497386 (kept 30 days). The source is attached by GitHub as usual.
+https://github.com/coolchan03/Aera/actions/runs/50857497386/artifacts/17462633382
+
+GitHub asks for a sign-in to download artifacts. Unzip the file and run `Aera\Aera.exe`. The folder already holds `Aera\engine` with GnuCash 5.17 and `_internal\aera-ui-assets`; no setup is needed. No binary asset is attached to this release; the source is attached by GitHub as usual.
 
 Install or unzip into a folder you own. The exe is not code-signed, so Windows SmartScreen may ask for confirmation.
 
