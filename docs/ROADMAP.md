@@ -24,7 +24,7 @@ Needed before v1.0 final:
 2. **build** Native tests for the banking review screen and reconciled-posting changes on the real engine (on Linux and Windows).
 3. **build** Save attachments in the company file (memory-only today).
 4. **build** Loans and fixed-asset screens, saved in the company file. Port the wanted parts (loan amortization, accruals, check register, fund features) from the unmerged early branches `worktree-agent-a427bc169114cfd1e` and `worktree-agent-a9b1da8ce26f789ef` by hand; do not merge them (they delete about 33,000 lines).
-5. **build** Cash-flow categories for equity, asset and liability movements (today the report refuses those).
+5. **done (2026-12-21, Phase E)** Cash-flow categories for equity, asset and liability movements: non-cash assets are investing, liabilities and equity are financing; the report no longer refuses those movements. `src/aera/ui/report_view.py`.
 6. **done (2026-12-21, Phase C)** Old-deposit correction stays a counter-journal with its own `deposit_corrections` record (not added to the hash-chained audit log).
 7. **done (2026-12-21, Phase C)** Audit keeps the real save clock; the saved reconciliation time lists later same-day changes, and older reconciliations without a time say so in the review text. No back-dating.
 8. **done (2026-12-21, Phase C)** Check printer layout confirmed: one voucher line for net pay, full breakdown on the pay stub.
