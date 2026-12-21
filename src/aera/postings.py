@@ -5,9 +5,12 @@ from aera.storage import CompanyStore
 
 
 def _entry(command, native_transaction_id=None):
+    splits = []
+    for s in command.splits:
+        dimensions = getattr(s, "dimensions", ())
+        splits.append([s.account_id, s.value, dict(dimensions)] if dimensions else [s.account_id, s.value])
     entry = {"command_id": command.command_id, "posted_on": command.posted_on,
-             "description": command.description,
-             "splits": [[s.account_id, s.value] for s in command.splits]}
+             "description": command.description, "splits": splits}
     if native_transaction_id:
         # Links the saved entry to its native transaction so native reconciliation can find the splits.
         entry["native_transaction_id"] = native_transaction_id

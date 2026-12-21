@@ -67,9 +67,13 @@ def command_from_dict(value):
     splits = []
     for item in value["splits"]:
         if not isinstance(item, dict) or not {"account_id", "value"} <= item.keys() \
-                or item.keys() - {"account_id", "value", "memo"}:
-            raise ValueError("A split requires account_id, value, and optional memo.")
-        splits.append(SplitInput(item["account_id"], item["value"], item.get("memo", "")))
+                or item.keys() - {"account_id", "value", "memo", "dimensions"}:
+            raise ValueError("A split requires account_id, value, optional memo and dimensions.")
+        try:
+            dimensions = item.get("dimensions") or ()
+            splits.append(SplitInput(item["account_id"], item["value"], item.get("memo", ""), dimensions))
+        except ValueError as error:
+            raise ValueError(str(error)) from None
     return PostingCommand(value["command_id"], value["company_id"], value["posted_on"],
                           value["currency"], value["description"], tuple(splits),
                           value.get("kind", "journal"))

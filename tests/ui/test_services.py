@@ -44,6 +44,7 @@ class ServiceTests(unittest.TestCase):
             self.assertFalse((Path(folder) / "Real.aera").exists())
 
     def test_engine_is_only_built_when_configured(self):
-        with mock.patch.dict("os.environ", {}, clear=False):
-            with mock.patch.dict("os.environ", {"AERA_GNUCASH_PYTHON": ""}):
-                self.assertIsNone(engine_from_environment("/synthetic/stage"))
+        with mock.patch("aera.bundled_runtime.find_runtime", return_value=None):
+            with mock.patch.dict("os.environ", {}, clear=False):
+                with mock.patch.dict("os.environ", {"AERA_GNUCASH_PYTHON": ""}):
+                    self.assertIsNone(engine_from_environment("/synthetic/stage"))

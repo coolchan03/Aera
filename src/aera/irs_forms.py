@@ -33,6 +33,11 @@ FORMS = {
     "1099nec": ("f1099nec.pdf", "Form 1099-NEC (Rev. December 2026)", "Form 1099-NEC (Rev. December 2026)"),
     "1099msc": ("f1099msc.pdf", "Form 1099-MISC (Rev. December 2026)", "Form 1099-MISC (Rev. December 2026)"),
     "w9": ("fw9.pdf", "Form W-9 (Rev. March 2024)", "Form W-9 (Rev. March 2024)"),
+    "w4": ("fw4.pdf", "Form W-4 2027", "Form W-4 (2027)"),
+    "1096": ("f1096.pdf", "Annual Summary and Transmittal of U.S. Information Returns",
+             "Form 1096 (2026)"),
+    "944": ("f944.pdf", "Form 944 for 2026:", "Form 944 (2026)"),
+    "w2c": ("fw2c.pdf", "Corrected SSN and/or name", "Form W-2c"),
 }
 
 

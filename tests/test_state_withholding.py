@@ -22,7 +22,7 @@ def emp(**changes):
 
 class RuleTableTests(unittest.TestCase):
     def test_every_rule_has_an_official_source_and_checked_date(self):
-        self.assertEqual(sw.SUPPORTED_STATES, ("IL", "KY", "MS", "NC", "PA"))
+        self.assertEqual(sw.SUPPORTED_STATES, ("CO", "ID", "IL", "KY", "LA", "MI", "MS", "NC", "PA"))
         for rule in sw.references():
             with self.subTest(state=rule.state):
                 self.assertEqual(rule.year, 2026)
@@ -90,6 +90,42 @@ class ArithmeticTests(unittest.TestCase):
         # one allowance: 39,250 - 2,500 = 36,750 x 4.09% / 26 = 57.81 -> 58
         self.assertEqual(sw.withholding("NC", D("2000.00"), 26, "single", allowances=1), D("58"))
 
+    def test_colorado_uses_filing_status_deduction_and_4_40_percent(self):
+        # single: 52,000 - 5,500 = 46,500 x 4.40% / 26 = 78.6923 -> 78.69
+        self.assertEqual(sw.withholding("CO", D("2000.00"), 26, "single"), D("78.69"))
+        # married: 52,000 - 11,000 = 41,000 x 4.40% / 26 = 69.3846 -> 69.38
+        self.assertEqual(sw.withholding("CO", D("2000.00"), 26, "married"), D("69.38"))
+        self.assertEqual(sw.withholding("CO", D("2000.00"), 26, "head_of_household"), D("78.69"))
+        self.assertEqual(sw.withholding("CO", D("200.00"), 26), D("0.00"))
+        with self.assertRaises(sw.StateWithholdingError):
+            sw.withholding("CO", D("2000"), 26, allowances=1)
+
+    def test_idaho_uses_standard_deduction_and_whole_dollar_rounding(self):
+        # single: 52,000 - 16,100 = 35,900 x 5.3% / 26 = 73.18 -> 73
+        self.assertEqual(sw.withholding("ID", D("2000.00"), 26, "single"), D("73"))
+        # married: 52,000 - 32,200 = 19,800 x 5.3% / 26 = 40.3615 -> 40
+        self.assertEqual(sw.withholding("ID", D("2000.00"), 26, "married"), D("40"))
+        self.assertEqual(sw.withholding("ID", D("600.00"), 26, "single"), D("0"))
+
+    def test_louisiana_uses_standard_deduction_and_3_09_percent(self):
+        # single: 52,000 - 12,875 = 39,125 x 3.09% / 26 = 46.4986 -> 46.50
+        self.assertEqual(sw.withholding("LA", D("2000.00"), 26, "single"), D("46.50"))
+        # married: 52,000 - 25,750 = 26,250 x 3.09% / 26 = 31.1990 -> 31.20
+        self.assertEqual(sw.withholding("LA", D("2000.00"), 26, "married"), D("31.20"))
+        self.assertEqual(sw.withholding("LA", D("2000.00"), 26, "head_of_household"), D("31.20"))
+        self.assertEqual(sw.withholding("LA", D("400.00"), 26), D("0.00"))
+        with self.assertRaises(sw.StateWithholdingError):
+            sw.withholding("LA", D("2000"), 26, allowances=1)
+
+    def test_michigan_uses_4_25_percent_after_5900_per_exemption(self):
+        # no exemption: 2,000 x 4.25% = 85.00
+        self.assertEqual(sw.withholding("MI", D("2000.00"), 26), D("85.00"))
+        # one exemption: 5,900 / 26 = 226.9231; (2,000 - 226.9231) x 4.25% = 75.3558 -> 75.36
+        self.assertEqual(sw.withholding("MI", D("2000.00"), 26, allowances=1), D("75.36"))
+        self.assertEqual(sw.withholding("MI", D("50.00"), 26, allowances=3), D("0.00"))
+        with self.assertRaises(sw.StateWithholdingError):
+            sw.withholding("MI", D("2000"), 26, line2_allowances=1)
+
     def test_mississippi_exemptions_deductions_and_zero_band(self):
         # single: 52,000 - 2,300 - 6,000 = 43,700; over 10,000 = 33,700 x 4% / 26 = 51.846 -> 51.85
         self.assertEqual(sw.withholding("MS", D("2000.00"), 26, "single"), D("51.85"))
@@ -134,7 +170,7 @@ class PayrollIntegrationTests(unittest.TestCase):
         with self.assertRaises(PayrollV1Error) as cm:
             employee_result(emp(state="CA"), 2026, StateRules())
         self.assertIn("state income tax", str(cm.exception))
-        self.assertIn("IL, KY, MS, NC, PA", str(cm.exception))
+        self.assertIn("CO, ID, IL, KY, LA, MI, MS, NC, PA", str(cm.exception))
 
     def test_no_wage_tax_states_are_unchanged(self):
         for code in ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY"):

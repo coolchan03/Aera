@@ -6,8 +6,9 @@ refuses with an error; its withholding is never assumed to be zero.
 
 Methods:
 - flat_rate: rate times wages for the pay period (Pennsylvania).
-- flat_after_annual_deduction: annualize wages, subtract an annual deduction, apply the
-  rate, divide by pay periods (Kentucky).
+- flat_after_annual_deduction: annualize wages, subtract an annual deduction (an amount
+  or a map by filing status), apply the rate, divide by pay periods (Kentucky, Colorado,
+  Idaho, Louisiana).
 - flat_after_allowances: annualize wages, subtract a standard deduction by filing status
   and an allowance amount per claimed allowance, apply the rate, divide by periods
   (North Carolina; rounded to the nearest whole dollar as the state instructs).
@@ -54,6 +55,29 @@ class StateRule:
 
 # Filing status "married" means Married Filing Jointly.
 _RULES = {
+    "CO": StateRule(
+        "CO", "Colorado", 2026, "flat_after_annual_deduction", Decimal("0.044"),
+        "https://tax.colorado.gov/sites/default/files/documents/"
+        "DR_1098_Colorado_Withholding_Worksheet_for_Employees.pdf",
+        CHECKED,
+        "2026 DR 1098 Colorado Withholding Worksheet for Employers: annualize Colorado wages, "
+        "subtract $5,500 ($11,000 married filing jointly or qualifying surviving spouse), multiply "
+        "by 4.40%, divide by pay periods. The worksheet does not state a separate rounding rule; "
+        "Aera rounds half-up to cents. DR 0004 additional amounts and federal deductions are not modeled.",
+        deduction={"single": Decimal("5500"), "married": Decimal("11000"),
+                   "head_of_household": Decimal("5500")},
+    ),
+    "ID": StateRule(
+        "ID", "Idaho", 2026, "flat_after_annual_deduction", Decimal("0.053"),
+        "https://tax.idaho.gov/taxes/income-tax/withholding/computing",
+        CHECKED,
+        "Idaho State Tax Commission 2026 wage withholding: annualize wages, subtract the standard "
+        "deduction ($16,100 single or head of household; $32,200 married), multiply by 5.3%, divide "
+        "by pay periods, round to the nearest whole dollar. Extra withholding amounts are not modeled.",
+        deduction={"single": Decimal("16100"), "married": Decimal("32200"),
+                   "head_of_household": Decimal("16100")},
+        rounding="dollar",
+    ),
     "IL": StateRule(
         "IL", "Illinois", 2026, "flat_after_line_allowances", Decimal("0.0495"),
         "https://tax.illinois.gov/forms/withholding/currentyear/il-700-t-withholding-guide-tables.html",
@@ -76,6 +100,29 @@ _RULES = {
         "2026 Kentucky Withholding Tax Formula (Form 42A003, 10-2025): annual wages minus the 2026 "
         "Kentucky standard deduction ($3,360), times 3.5%, divided by annual pay periods.",
         deduction=Decimal("3360"),
+    ),
+    "LA": StateRule(
+        "LA", "Louisiana", 2026, "flat_after_annual_deduction", Decimal("0.0309"),
+        "https://dam.ldr.la.gov/taxforms/R-1210-1-26.pdf",
+        CHECKED,
+        "Louisiana R-1210 (1/26) Withholding Tax Formula Method effective 2026-01-01: standard "
+        "deduction $12,875 single or married filing separately; $25,750 married joint, qualifying "
+        "surviving spouse or head of household. Apply 3.09% to annual wages after the standard "
+        "deduction and divide by pay periods; R-1210 rounding is not stated here, so Aera rounds "
+        "half-up to cents. Form R-1300 (L-4) additional deductions or credits are not modeled.",
+        deduction={"single": Decimal("12875"), "married": Decimal("25750"),
+                   "head_of_household": Decimal("25750")},
+    ),
+    "MI": StateRule(
+        "MI", "Michigan", 2026, "flat_after_allowances", Decimal("0.0425"),
+        "https://www.michigan.gov/taxes/-/media/Project/Websites/taxes/Forms/SUW/TY2026/"
+        "446_Withholding-Guide_2026.pdf",
+        CHECKED,
+        "2026 Michigan Income Tax Withholding Guide (Form 446, Rev. 02-26): 4.25% of compensation "
+        "after deducting the $5,900 personal and dependency exemption allowance per exemption claimed. "
+        "Aera uses allowances as the exemption count; the guide does not state a rounding rule, so "
+        "Aera rounds half-up to cents.",
+        deduction=Decimal("0"), allowance=Decimal("5900"),
     ),
     "NC": StateRule(
         "NC", "North Carolina", 2026, "flat_after_allowances", Decimal("0.0409"),
@@ -173,7 +220,8 @@ def withholding(state, wages, pay_periods, filing_status="single", allowances=0,
         if allowances or line2_allowances:
             raise StateWithholdingError(f"{rule.state}: the 2026 formula has no allowance; use 0")
         annual = wages * periods
-        taxable = max(Decimal("0"), annual - rule.deduction)
+        deduction = _by_status(rule.deduction, filing_status, "deduction", rule.state)
+        taxable = max(Decimal("0"), annual - deduction)
         tax = (taxable * rule.rate) / periods
     elif rule.method == "flat_after_allowances":
         if line2_allowances:

@@ -354,7 +354,8 @@ def canonical_posting(posting, book_view, metadata):
         require(type(units) is int, "Native split value must be an exact integer.")
         whole, cents = divmod(abs(units), 100)
         decimal = ("-" if units < 0 else "") + str(whole) + "." + format(cents, "02d")
-        splits.append(SplitInput(item["account_id"], decimal, item["memo"]))
+        splits.append(SplitInput(item["account_id"], decimal, item["memo"],
+                                 item.get("dimensions") or ()))
     command = PostingCommand(posting["command_id"], posting["company_id"], posting["posted_on"],
                              posting["currency"], posting["description"], tuple(splits), posting["kind"])
     native_book = BookView(book_view["company_id"], book_view["currency"], book_view["fraction"],

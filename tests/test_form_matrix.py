@@ -32,7 +32,7 @@ class FormMatrixTests(unittest.TestCase):
                 self.assertFalse(row.official_fill)
                 self.assertFalse(row.draft_worksheet)
         self.assertEqual(form_matrix.summary(),
-                         {"total": 12, "supported_partial": 7, "not_built": 5})
+                         {"total": 12, "supported_partial": 11, "not_built": 1})
 
     def test_csv_and_rows_are_deterministic_and_complete(self):
         text = form_matrix.matrix_csv()
@@ -41,7 +41,8 @@ class FormMatrixTests(unittest.TestCase):
         self.assertEqual(list(rows[0]), list(form_matrix.COLUMNS))
         self.assertEqual(text, form_matrix.matrix_csv())
         self.assertEqual(form_matrix.get("941").revision, "2026 (Rev. March 2026)")
-        self.assertEqual(form_matrix.get("944").status, "not_built")
+        self.assertEqual(form_matrix.get("944").status, "supported_partial")
+        self.assertEqual(form_matrix.get("1099 correction").status, "not_built")
         self.assertIsNone(form_matrix.get("not a form"))
 
 

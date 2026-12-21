@@ -21,11 +21,43 @@ class BookView:
     fraction: int
     accounts: tuple[AccountView, ...]
 
+def clean_dimensions(value):
+    """Normalize split dimensions to a sorted tuple of (name, value) text pairs."""
+    if value is None or value == ():
+        return ()
+    if isinstance(value, dict):
+        items = value.items()
+    elif isinstance(value, (tuple, list)):
+        items = value
+    else:
+        raise ValueError("Split dimensions must be a mapping or a list of name/value pairs.")
+    out = {}
+    for item in items:
+        if not isinstance(item, (tuple, list)) or len(item) != 2:
+            raise ValueError("Split dimensions must be a mapping or a list of name/value pairs.")
+        name, text = item
+        if not isinstance(name, str) or not isinstance(text, str):
+            raise ValueError("Split dimension names and values must be text.")
+        name, text = name.strip(), text.strip()
+        if not name or not text or len(name) > 64 or len(text) > 200:
+            raise ValueError("Split dimension names must be 1-64 characters and values 1-200 characters.")
+        if name in out:
+            raise ValueError(f"Split dimension {name!r} is repeated.")
+        out[name] = text
+    if len(out) > 12:
+        raise ValueError("A split can have at most 12 dimensions.")
+    return tuple(sorted(out.items()))
+
+
 @dataclass(frozen=True)
 class SplitInput:
     account_id: str
     value: object
     memo: str = ""
+    dimensions: tuple = ()
+
+    def __post_init__(self):
+        object.__setattr__(self, "dimensions", clean_dimensions(self.dimensions))
 
 @dataclass(frozen=True)
 class PostingCommand:
@@ -42,6 +74,7 @@ class ValidatedSplit:
     account_id: str
     value_minor: int
     memo: str
+    dimensions: tuple = ()
 
 @dataclass(frozen=True)
 class ValidatedPosting:
@@ -55,13 +88,17 @@ class ValidatedPosting:
     kind: str = "journal"
 
     def as_dict(self):
+        splits = []
+        for s in self.splits:
+            item = {"account_id": s.account_id, "value_minor": s.value_minor, "memo": s.memo}
+            if s.dimensions:
+                item["dimensions"] = dict(s.dimensions)
+            splits.append(item)
         return {
             "command_id": self.command_id, "company_id": self.company_id,
             "posted_on": self.posted_on.isoformat(), "currency": self.currency,
             "fraction": self.fraction, "description": self.description,
-            "kind": self.kind,
-            "splits": [{"account_id": s.account_id, "value_minor": s.value_minor,
-                        "memo": s.memo} for s in self.splits],
+            "kind": self.kind, "splits": splits,
         }
 
     @property

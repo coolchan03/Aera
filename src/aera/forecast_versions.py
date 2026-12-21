@@ -2,8 +2,8 @@
 
 A forecast version stores caller-supplied monthly amounts keyed by (party, "YYYY-MM"). It never
 invents history. Revisions need a reason, versions are numbered from 1, and comparison reports the
-difference version B minus version A. Payload helpers return JSON-able dictionaries so callers can
-store them in a company records group without this module knowing the storage layer.
+difference version B minus version A. The forecast_versions records group saves the version book
+in the company file; JSON payload helpers remain available for export and import.
 """
 import csv
 import io
@@ -192,10 +192,23 @@ def compare_versions(book, name, version_a, version_b):
     return compare_forecast_versions(book, name, version_a, version_b)
 
 
-# Persistence note: records_store has no saved forecast group. This module therefore does not write
-# to the company records document. Use to_payload()/to_json() to export a validated version book,
-# or from_payload()/from_json() to read it back. Unknown records groups are refused, so no group
-# is invented here.
+def load_forecast_book(store):
+    """Load saved forecast versions from the company file, or an empty book."""
+    from aera.company_records import load_state
+    return load_state(store).get("forecast_versions") or ForecastBook()
+
+
+def save_forecast_version(store, name, lines, created_by, reason=""):
+    """Save one immutable forecast version in the company file and return the saved version."""
+    from aera.company_records import update_group
+
+    def mutate(book):
+        updated, saved = book.save(name, lines, created_by, reason)
+        return updated, saved
+
+    return update_group(store, "forecast_versions", ForecastBook, mutate)
+
+
 def export_forecast_json(book):
     """Validated JSON text for a forecast version book; the caller stores it in an approved place."""
     if not isinstance(book, ForecastBook):

@@ -8,16 +8,19 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
-from aera import check_stock
+from aera import check_stock, printer_alignment
 from aera.check_flow import CheckBook, CheckDraft, CheckFlowError
 from aera.checks import CheckError
+from aera.storage import CompanyStore
 
 INFO = ("Starting templates only. Positions are not verified against any real check stock, printer "
         "or bank. Test the alignment on your blank check stock before you print a check for payment. "
-        "Nothing on this screen is saved in the company file.")
+        "Saved alignment settings apply to the PDF for the selected stock. Check values are not "
+        "saved in the company file.")
 COLUMNS = ("Field", "X (mm)", "Y (mm)", "Width (mm)", "Height (mm)")
 
 
@@ -50,6 +53,32 @@ class CheckPrintPage(QWidget):
         self.fields_table.horizontalHeader().setStretchLastSection(True)
         self.fields_table.verticalHeader().setVisible(False)
         self.fields_table.setEditTriggers(QTableWidget.NoEditTriggers)
+
+        self.align_x = QDoubleSpinBox()
+        self.align_x.setRange(-25.0, 25.0)
+        self.align_x.setDecimals(2)
+        self.align_x.setSingleStep(0.1)
+        self.align_x.setSuffix(" mm")
+        self.align_y = QDoubleSpinBox()
+        self.align_y.setRange(-25.0, 25.0)
+        self.align_y.setDecimals(2)
+        self.align_y.setSingleStep(0.1)
+        self.align_y.setSuffix(" mm")
+        self.align_scale = QDoubleSpinBox()
+        self.align_scale.setRange(90.0, 110.0)
+        self.align_scale.setDecimals(2)
+        self.align_scale.setSingleStep(0.1)
+        self.align_scale.setSuffix(" %")
+        self.align_scale.setValue(100.0)
+        self.align_x.valueChanged.connect(self._on_alignment_changed)
+        self.align_y.valueChanged.connect(self._on_alignment_changed)
+        self.align_scale.valueChanged.connect(self._on_alignment_changed)
+        self.alignment_status = QLabel()
+        self.alignment_status.setWordWrap(True)
+        self.save_alignment_button = QPushButton("Save alignment")
+        self.save_alignment_button.clicked.connect(lambda _checked=False: self.do_save_alignment())
+        self.reset_alignment_button = QPushButton("Reset to template")
+        self.reset_alignment_button.clicked.connect(lambda _checked=False: self.do_reset_alignment())
 
         form = QFormLayout()
         self.account = QLineEdit("Checking")
@@ -89,6 +118,17 @@ class CheckPrintPage(QWidget):
         layout.addWidget(self.description)
         layout.addWidget(QLabel("Field positions for the selected blank check type"))
         layout.addWidget(self.fields_table)
+        align_form = QFormLayout()
+        align_form.addRow("Move left or right (mm)", self.align_x)
+        align_form.addRow("Move up or down (mm)", self.align_y)
+        align_form.addRow("Scale percent", self.align_scale)
+        layout.addLayout(align_form)
+        align_buttons = QHBoxLayout()
+        align_buttons.addWidget(self.save_alignment_button)
+        align_buttons.addWidget(self.reset_alignment_button)
+        align_buttons.addStretch(1)
+        layout.addLayout(align_buttons)
+        layout.addWidget(self.alignment_status)
         layout.addLayout(form)
         layout.addLayout(buttons)
         layout.addWidget(self.notice)
@@ -103,15 +143,99 @@ class CheckPrintPage(QWidget):
     def _on_stock_changed(self, _index=0):
         stock = self.current_stock()
         self.description.setText(stock["description"] if stock else "")
+        if stock is not None:
+            self._load_saved_alignment(stock["id"])
+        self._refresh_fields()
+
+    def _load_saved_alignment(self, stock_id):
+        profile = printer_alignment.AlignmentProfile(stock_id)
+        if self.workspace is not None:
+            try:
+                profile = printer_alignment.load_profile(CompanyStore(self.workspace.path), stock_id)
+            except (printer_alignment.AlignmentError, ValueError, OSError) as error:
+                self.alignment_status.setText(f"Saved alignment could not be read: {error}")
+                return
+        for widget, value in ((self.align_x, profile.x_offset_mm), (self.align_y, profile.y_offset_mm),
+                              (self.align_scale, profile.scale_percent)):
+            widget.blockSignals(True)
+            widget.setValue(float(value))
+            widget.blockSignals(False)
+        self._update_alignment_status()
+
+    def _on_alignment_changed(self, _value=0):
+        self._refresh_fields()
+        self._update_alignment_status()
+
+    def _update_alignment_status(self):
+        if self.workspace is None:
+            self.alignment_status.setText("No company is open. Alignment settings can be changed "
+                                           "for a test print but not saved.")
+            return
+        self.alignment_status.setText(
+            f"Preview uses X {self.align_x.value():.2f} mm, Y {self.align_y.value():.2f} mm, "
+            f"scale {self.align_scale.value():.2f}%. Save alignment to reuse it for this check stock.")
+
+    def _profile(self):
+        stock = self.current_stock()
+        if stock is None:
+            raise printer_alignment.AlignmentError("Choose a blank check type first.")
+        return printer_alignment.make_profile(stock["id"], self.align_x.value(),
+                                               self.align_y.value(), self.align_scale.value())
+
+    def _adjusted_layout(self):
+        stock = self.current_stock()
+        if stock is None:
+            return None
+        return printer_alignment.apply_profile(stock["layout"], self._profile())
+
+    def _refresh_fields(self):
         self.fields_table.setRowCount(0)
+        stock = self.current_stock()
         if stock is None:
             return
-        fields = stock["layout"].fields
-        self.fields_table.setRowCount(len(fields))
-        for row, field in enumerate(fields):
+        try:
+            layout = self._adjusted_layout()
+        except printer_alignment.AlignmentError as error:
+            self.notice.setText(f"Alignment not applied: {error}")
+            return
+        self.fields_table.setRowCount(len(layout.fields))
+        for row, field in enumerate(layout.fields):
             values = (field.name, _mm(field.x), _mm(field.y), _mm(field.width), _mm(field.height))
             for column, value in enumerate(values):
                 self.fields_table.setItem(row, column, QTableWidgetItem(value))
+
+    def do_save_alignment(self):
+        if self.workspace is None:
+            self.notice.setText("No company is open. Alignment was not saved.")
+            return None
+        try:
+            profile = printer_alignment.save_profile(
+                CompanyStore(self.workspace.path), self.current_stock()["id"],
+                self.align_x.value(), self.align_y.value(), self.align_scale.value())
+        except (printer_alignment.AlignmentError, ValueError, OSError) as error:
+            self.notice.setText(f"Alignment not saved: {error}")
+            return None
+        self.notice.setText("Alignment saved for this check stock. Test print it on blank stock first.")
+        self._update_alignment_status()
+        return profile
+
+    def do_reset_alignment(self):
+        if self.workspace is None:
+            self.notice.setText("No company is open. Alignment was not reset.")
+            return None
+        stock = self.current_stock()
+        if stock is None:
+            self.notice.setText("Choose a blank check type first.")
+            return None
+        try:
+            profile = printer_alignment.reset_profile(CompanyStore(self.workspace.path), stock["id"])
+        except (printer_alignment.AlignmentError, ValueError, OSError) as error:
+            self.notice.setText(f"Alignment not reset: {error}")
+            return None
+        self._load_saved_alignment(stock["id"])
+        self._refresh_fields()
+        self.notice.setText("Alignment reset to the template for this check stock.")
+        return profile
 
     def current_stock(self):
         stock_id = self.stock.currentData()
@@ -126,6 +250,11 @@ class CheckPrintPage(QWidget):
         if self.workspace is None:
             self.notice.setText("No company is open. Load a company or the demo company. "
                                 "Nothing was saved.")
+        else:
+            stock = self.current_stock()
+            if stock is not None:
+                self._load_saved_alignment(stock["id"])
+                self._refresh_fields()
 
     def _on_print(self):
         path, _filter = QFileDialog.getSaveFileName(self, "Save check PDF", "check.pdf", "PDF (*.pdf)")
@@ -170,8 +299,9 @@ class CheckPrintPage(QWidget):
         try:
             number, draft = self._draft()
             words = check_stock.amount_words(draft.amount)
-            book = CheckBook.open(bank, number, stock["layout"]).print_check(draft)
-        except (CheckFlowError, CheckError) as error:
+            layout = self._adjusted_layout()
+            book = CheckBook.open(bank, number, layout).print_check(draft)
+        except (CheckFlowError, CheckError, printer_alignment.AlignmentError) as error:
             self.notice.setText(f"Not printed: {error} Nothing was saved.")
             return False
         values = {
@@ -185,7 +315,7 @@ class CheckPrintPage(QWidget):
             "signature": "",
         }
         try:
-            _write_pdf(stock["layout"], values, Path(path))
+            _write_pdf(layout, values, Path(path))
         except Exception as error:  # missing export library or file system error
             self.notice.setText(f"Not printed: {error} Nothing was saved.")
             return False

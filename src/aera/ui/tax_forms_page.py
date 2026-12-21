@@ -10,11 +10,12 @@ from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem,
-                               QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
+                               QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from aera import irs_form_940, irs_form_941, irs_form_1099, irs_form_w2, tax_forms
+from aera import (irs_form_940, irs_form_941, irs_form_944, irs_form_1096, irs_form_1099,
+                  irs_form_w2, irs_form_w2c, irs_form_w4, tax_forms)
 from aera.storage import CompanyStore
 from aera.tax_forms import MISC_BOXES, TaxFormError
 
@@ -72,6 +73,10 @@ class TaxFormsPage(QWidget):
         self.tabs.addTab(self._build_misc_tab(), "1099-MISC")
         self.tabs.addTab(self._build_941_940_tab(), "941 and 940")
         self.tabs.addTab(self._build_w9_tab(), "W-9")
+        self.tabs.addTab(self._build_w4_tab(), "W-4")
+        self.tabs.addTab(self._build_1096_tab(), "1096")
+        self.tabs.addTab(self._build_944_tab(), "944")
+        self.tabs.addTab(self._build_w2c_tab(), "W-2c")
 
         self.notice = QLabel()
         self.notice.setWordWrap(True)
@@ -282,6 +287,174 @@ class TaxFormsPage(QWidget):
         self.w9_button = QPushButton("Save filled Form W-9 PDF...")
         self.w9_button.clicked.connect(self._on_w9_pdf)
         layout.addWidget(self.w9_button)
+        layout.addStretch(1)
+        return tab
+
+    def _build_w4_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(QLabel("Official Form W-4 (2027). Type employee certificate values. "
+                                "Values typed here are not saved. Signatures, dates, employer boxes "
+                                "and worksheets stay blank."))
+        form = QFormLayout()
+        self.w4_first = QLineEdit()
+        self.w4_last = QLineEdit()
+        self.w4_address = QLineEdit()
+        self.w4_city_state_zip = QLineEdit()
+        self.w4_ssn = QLineEdit()
+        self.w4_filing = QComboBox()
+        self.w4_filing.addItem("(not chosen)", "")
+        for label, value in (("Single or married filing separately", "single"),
+                             ("Married filing jointly", "married_filing_jointly"),
+                             ("Head of household", "head_of_household")):
+            self.w4_filing.addItem(label, value)
+        self.w4_multiple_jobs = QCheckBox("Step 2: multiple jobs or spouse works")
+        self.w4_exempt = QCheckBox("Exempt")
+        self.w4_step3a = QLineEdit()
+        self.w4_step3b = QLineEdit()
+        self.w4_step4a = QLineEdit()
+        self.w4_step4b = QLineEdit()
+        self.w4_step4c = QLineEdit()
+        for label, widget in (("First name and middle initial", self.w4_first),
+                              ("Last name", self.w4_last), ("Address", self.w4_address),
+                              ("City, state and ZIP", self.w4_city_state_zip), ("SSN", self.w4_ssn),
+                              ("Filing status", self.w4_filing), ("", self.w4_multiple_jobs),
+                              ("Step 3(a) credit", self.w4_step3a), ("Step 3(b) credit", self.w4_step3b),
+                              ("Step 4(a) other income", self.w4_step4a),
+                              ("Step 4(b) deductions", self.w4_step4b),
+                              ("Step 4(c) extra withholding", self.w4_step4c), ("", self.w4_exempt)):
+            form.addRow(label, widget)
+        layout.addLayout(form)
+        self.w4_button = QPushButton("Save filled Form W-4 PDF...")
+        self.w4_button.clicked.connect(self._on_w4_pdf)
+        layout.addWidget(self.w4_button)
+        layout.addStretch(1)
+        return tab
+
+    def _build_1096_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(QLabel("Official Form 1096 (2026). Enter filer details and the transmittal "
+                                "totals. Totals are typed, not calculated from saved 1099 forms. "
+                                "Signatures and dates stay blank."))
+        form = QFormLayout()
+        self.f1096_filer = QLineEdit()
+        self.f1096_street = QLineEdit()
+        self.f1096_suite = QLineEdit()
+        self.f1096_city = QLineEdit()
+        self.f1096_state = QLineEdit()
+        self.f1096_zip = QLineEdit()
+        self.f1096_contact = QLineEdit()
+        self.f1096_phone = QLineEdit()
+        self.f1096_email = QLineEdit()
+        self.f1096_ein = QLineEdit()
+        self.f1096_ssn = QLineEdit()
+        self.f1096_forms = QLineEdit()
+        self.f1096_withheld = QLineEdit("0")
+        self.f1096_amount = QLineEdit("0")
+        self.f1096_type = QComboBox()
+        for key in sorted(irs_form_1096.FORM_TYPES):
+            self.f1096_type.addItem(key, key)
+        self.f1096_title = QLineEdit()
+        for label, widget in (("Filer name", self.f1096_filer), ("Street address", self.f1096_street),
+                              ("Room or suite", self.f1096_suite), ("City", self.f1096_city),
+                              ("State", self.f1096_state), ("ZIP or postal code", self.f1096_zip),
+                              ("Contact name", self.f1096_contact), ("Phone", self.f1096_phone),
+                              ("Email", self.f1096_email), ("EIN", self.f1096_ein),
+                              ("SSN", self.f1096_ssn), ("Box 3 total forms", self.f1096_forms),
+                              ("Box 4 federal tax withheld", self.f1096_withheld),
+                              ("Box 5 total amount reported", self.f1096_amount),
+                              ("Box 6 form type", self.f1096_type), ("Title", self.f1096_title)):
+            form.addRow(label, widget)
+        layout.addLayout(form)
+        self.f1096_button = QPushButton("Save filled Form 1096 PDF...")
+        self.f1096_button.clicked.connect(self._on_1096_pdf)
+        layout.addWidget(self.f1096_button)
+        layout.addStretch(1)
+        return tab
+
+    def _build_944_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(QLabel("Official Form 944 for 2026 from saved pay runs and saved form setup. "
+                                "Untracked lines stay blank. Deposits and bank details are optional "
+                                "typed inputs. Signatures and dates stay blank."))
+        form = QFormLayout()
+        self.f944_deposits = QLineEdit()
+        self.f944_overpayment = QComboBox()
+        self.f944_overpayment.addItem("(not chosen)", "")
+        self.f944_overpayment.addItem("Apply to next return", "apply")
+        self.f944_overpayment.addItem("Send a refund", "refund")
+        self.f944_routing = QLineEdit()
+        self.f944_account = QLineEdit()
+        self.f944_account_type = QComboBox()
+        self.f944_account_type.addItem("(not chosen)", "")
+        self.f944_account_type.addItem("Checking", "checking")
+        self.f944_account_type.addItem("Savings", "savings")
+        self.f944_signer_name = QLineEdit()
+        self.f944_signer_title = QLineEdit()
+        self.f944_signer_phone = QLineEdit()
+        for label, widget in (("Deposits (optional)", self.f944_deposits),
+                              ("Line 12b overpayment", self.f944_overpayment),
+                              ("Routing number (optional)", self.f944_routing),
+                              ("Account number (optional)", self.f944_account),
+                              ("Account type", self.f944_account_type),
+                              ("Printed signer name", self.f944_signer_name),
+                              ("Signer title", self.f944_signer_title),
+                              ("Signer phone", self.f944_signer_phone)):
+            form.addRow(label, widget)
+        layout.addLayout(form)
+        self.f944_button = QPushButton("Save filled Form 944 PDF...")
+        self.f944_button.clicked.connect(self._on_form944_pdf)
+        layout.addWidget(self.f944_button)
+        layout.addStretch(1)
+        return tab
+
+    def _build_w2c_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(QLabel("Official Form W-2c correction. Enter the employee header and at "
+                                "least one box amount in the table. Copy A stays blank. Values are "
+                                "not saved."))
+        form = QFormLayout()
+        self.w2c_employer = QLineEdit()
+        self.w2c_ein = QLineEdit()
+        self.w2c_year = QLineEdit(str(date.today().year))
+        self.w2c_correct_ssn = QLineEdit()
+        self.w2c_corrected_check = QCheckBox("Corrected SSN or name")
+        self.w2c_prev_ssn = QLineEdit()
+        self.w2c_prev_name = QLineEdit()
+        self.w2c_first = QLineEdit()
+        self.w2c_last = QLineEdit()
+        self.w2c_suffix = QLineEdit()
+        self.w2c_address = QLineEdit()
+        for label, widget in (("Employer name and address", self.w2c_employer),
+                              ("Employer EIN", self.w2c_ein), ("Tax year", self.w2c_year),
+                              ("Employee correct SSN", self.w2c_correct_ssn),
+                              ("", self.w2c_corrected_check),
+                              ("Previously reported SSN", self.w2c_prev_ssn),
+                              ("Previously reported name", self.w2c_prev_name),
+                              ("Employee first name", self.w2c_first),
+                              ("Employee last name", self.w2c_last),
+                              ("Suffix", self.w2c_suffix), ("Employee address", self.w2c_address)):
+            form.addRow(label, widget)
+        layout.addLayout(form)
+        self.w2c_boxes = QTableWidget(len(irs_form_w2c.MONEY_BOXES), 3)
+        self.w2c_boxes.setHorizontalHeaderLabels(["Box", "Previously reported", "Corrected"])
+        self.w2c_boxes.horizontalHeader().setStretchLastSection(True)
+        self.w2c_boxes.verticalHeader().setVisible(False)
+        self.w2c_box_rows = {}
+        for row, box in enumerate(irs_form_w2c.MONEY_BOXES):
+            label = QTableWidgetItem(f"Box {box}")
+            label.setFlags(label.flags() & ~Qt.ItemIsEditable)
+            self.w2c_boxes.setItem(row, 0, label)
+            self.w2c_boxes.setItem(row, 1, QTableWidgetItem(""))
+            self.w2c_boxes.setItem(row, 2, QTableWidgetItem(""))
+            self.w2c_box_rows[box] = row
+        layout.addWidget(self.w2c_boxes)
+        self.w2c_button = QPushButton("Save filled Form W-2c PDF...")
+        self.w2c_button.clicked.connect(self._on_w2c_pdf)
+        layout.addWidget(self.w2c_button)
         layout.addStretch(1)
         return tab
 
@@ -687,6 +860,102 @@ class TaxFormsPage(QWidget):
         self._notice_saved("Form W-9", target, warnings)
         return target
 
+    def do_w4_pdf(self, path):
+        values = {"first_name_middle_initial": self.w4_first.text(), "last_name": self.w4_last.text(),
+                  "address": self.w4_address.text(), "city_state_zip": self.w4_city_state_zip.text(),
+                  "ssn": self.w4_ssn.text(), "filing_status": self.w4_filing.currentData() or None,
+                  "multiple_jobs": self.w4_multiple_jobs.isChecked(),
+                  "step3a_credit": self.w4_step3a.text().strip() or None,
+                  "step3b_credit": self.w4_step3b.text().strip() or None,
+                  "step4a_other_income": self.w4_step4a.text().strip() or None,
+                  "step4b_deductions": self.w4_step4b.text().strip() or None,
+                  "step4c_extra_withholding": self.w4_step4c.text().strip() or None,
+                  "exempt": self.w4_exempt.isChecked()}
+        try:
+            _mapping, warnings = irs_form_w4.fields_w4(**values)
+            target = irs_form_w4.fill_w4_pdf(path, **values)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Form W-4 not saved: {error}")
+            return None
+        self._notice_saved("Form W-4", target, warnings)
+        return target
+
+    def do_1096_pdf(self, path):
+        try:
+            total_forms = int(self.f1096_forms.text().strip())
+        except ValueError:
+            self.notice.setText("Form 1096 not saved: Box 3 total forms must be a whole number.")
+            return None
+        values = {"filer_name": self.f1096_filer.text(), "street_address": self.f1096_street.text(),
+                  "room_suite": self.f1096_suite.text(), "city": self.f1096_city.text(),
+                  "state": self.f1096_state.text(), "zip": self.f1096_zip.text(),
+                  "contact_name": self.f1096_contact.text(), "phone": self.f1096_phone.text(),
+                  "email": self.f1096_email.text(), "ein": self.f1096_ein.text(),
+                  "ssn": self.f1096_ssn.text(), "total_forms": total_forms,
+                  "federal_tax_withheld": self.f1096_withheld.text().strip(),
+                  "total_amount": self.f1096_amount.text().strip(),
+                  "form_type": self.f1096_type.currentData(), "title": self.f1096_title.text()}
+        try:
+            _mapping, warnings = irs_form_1096.fields_1096(**values)
+            target = irs_form_1096.fill_1096_pdf(path, **values)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Form 1096 not saved: {error}")
+            return None
+        self._notice_saved("Form 1096", target, warnings)
+        return target
+
+    def do_form944_pdf(self, path):
+        if not self._need_workspace():
+            return None
+        values = {"deposits": self.f944_deposits.text().strip() or None,
+                  "overpayment_choice": self.f944_overpayment.currentData() or None,
+                  "routing_number": self.f944_routing.text().strip() or None,
+                  "account_number": self.f944_account.text().strip() or None,
+                  "account_type": self.f944_account_type.currentData() or None,
+                  "signer": {"printed_name": self.f944_signer_name.text(),
+                             "title": self.f944_signer_title.text(),
+                             "phone": self.f944_signer_phone.text()}}
+        try:
+            year = int(self.year.text().strip())
+            _mapping, warnings = irs_form_944.fields_944(self._store(), year, **values)
+            target = irs_form_944.fill_944_pdf(self._store(), year, path, **values)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Form 944 not saved: {error}")
+            return None
+        self._notice_saved("Form 944", target, warnings)
+        return target
+
+    def do_w2c_pdf(self, path):
+        boxes = {}
+        for box, row in self.w2c_box_rows.items():
+            previous = self.w2c_boxes.item(row, 1).text().strip()
+            correct = self.w2c_boxes.item(row, 2).text().strip()
+            entry = {}
+            if previous:
+                entry["previous"] = previous
+            if correct:
+                entry["correct"] = correct
+            if entry:
+                boxes[box] = entry
+        values = {"employer_name_address": self.w2c_employer.text(), "employer_ein": self.w2c_ein.text(),
+                  "tax_year": self.w2c_year.text(),
+                  "employee_correct_ssn": self.w2c_correct_ssn.text(),
+                  "corrected_ssn_name": self.w2c_corrected_check.isChecked(),
+                  "previously_reported_ssn": self.w2c_prev_ssn.text(),
+                  "previously_reported_name": self.w2c_prev_name.text(),
+                  "employee_first_name": self.w2c_first.text(),
+                  "employee_last_name": self.w2c_last.text(),
+                  "employee_suffix": self.w2c_suffix.text(),
+                  "employee_address": self.w2c_address.text(), "boxes": boxes}
+        try:
+            _mapping, warnings = irs_form_w2c.fields_w2c(**values)
+            target = irs_form_w2c.fill_w2c_pdf(path, **values)
+        except (ValueError, OSError) as error:
+            self.notice.setText(f"Form W-2c not saved: {error}")
+            return None
+        self._notice_saved("Form W-2c", target, warnings)
+        return target
+
     def _on_save_setup(self):
         self.do_save_setup()
 
@@ -755,6 +1024,30 @@ class TaxFormsPage(QWidget):
                                                     "form-w9.pdf", "PDF (*.pdf)")
         if path:
             self.do_w9_pdf(path)
+
+    def _on_w4_pdf(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form W-4 PDF",
+                                                    "form-w4.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_w4_pdf(path)
+
+    def _on_1096_pdf(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form 1096 PDF",
+                                                    "form-1096.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_1096_pdf(path)
+
+    def _on_form944_pdf(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form 944 PDF",
+                                                    "form-944.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_form944_pdf(path)
+
+    def _on_w2c_pdf(self):
+        path, _filter = QFileDialog.getSaveFileName(self, "Save filled Form W-2c PDF",
+                                                    "form-w2c.pdf", "PDF (*.pdf)")
+        if path:
+            self.do_w2c_pdf(path)
 
     def _on_pick_nec(self, row, _column):
         if 0 <= row < len(self.necrows):

@@ -12,8 +12,9 @@ from datetime import date
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QPlainTextEdit, QPushButton, QSpinBox, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import asset_loan_store
 from aera.asset_loan_store import AssetStoreError
@@ -40,6 +41,8 @@ LOAN_ACCOUNT_FIELDS = (
     ("loan_account_id", "Loan liability account (posting)"),
     ("interest_account_id", "Interest expense account (posting)"),
     ("payment_account_id", "Payment account (posting)"),
+    ("fee_account_id", "Fee expense account (posting)"),
+    ("escrow_account_id", "Escrow asset account (posting)"),
 )
 
 
@@ -194,6 +197,84 @@ class DisposeAssetDialog(QDialog):
                 "note": self.note.text()}
 
 
+class LoanStatementDialog(QDialog):
+    """Paste or load a lender statement CSV for the selected loan."""
+
+    def __init__(self, parent=None, loan=None):
+        super().__init__(parent)
+        self.setWindowTitle("Import loan statement CSV")
+        form = QFormLayout(self)
+        self.source = QLineEdit()
+        self.source.setPlaceholderText("Required statement source, e.g. lender name and date")
+        self.csv = QPlainTextEdit()
+        self.csv.setPlaceholderText("period,interest,principal,payment,closing_balance,fees,escrow,source\n"
+                                    "1,500.00,1000.00,1500.00,19000.00,0,0,January statement")
+        self.csv.setMinimumHeight(140)
+        browse = QPushButton("Load CSV file...")
+        browse.clicked.connect(self._on_browse)
+        form.addRow("Source", self.source)
+        form.addRow("Statement CSV", self.csv)
+        form.addRow(browse)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def _on_browse(self):
+        path, _filter = QFileDialog.getOpenFileName(self, "Open lender statement CSV", "",
+                                                    "CSV files (*.csv);;All files (*)")
+        if path:
+            try:
+                with open(path, "r", encoding="utf-8-sig") as handle:
+                    self.csv.setPlainText(handle.read())
+            except OSError as error:
+                self.source.setText(f"Could not read file: {error}")
+
+    def values(self):
+        return {"source": self.source.text(), "csv_text": self.csv.toPlainText()}
+
+
+class LoanImportSplitDialog(QDialog):
+    """Choose a period, split mode, source and approval for one imported loan payment."""
+
+    def __init__(self, parent=None, loan=None):
+        super().__init__(parent)
+        self.setWindowTitle("Post loan import split")
+        form = QFormLayout(self)
+        periods = int(loan.get("periods", 1)) if loan else 1
+        self.period = QSpinBox()
+        self.period.setRange(1, max(1, periods))
+        self.mode = QComboBox()
+        for mode in ("manual", "suggested", "automatic"):
+            self.mode.addItem(mode, mode)
+        self.source = QLineEdit()
+        self.source.setPlaceholderText("Required import source")
+        self.fees = QLineEdit("0.00")
+        self.escrow = QLineEdit("0.00")
+        self.manual_interest = QLineEdit()
+        self.manual_principal = QLineEdit()
+        self.approved = QCheckBox("I approve this suggested or automatic split")
+        self.approver = QLineEdit()
+        self.approver.setPlaceholderText("Named approver for suggested or automatic mode")
+        for label, widget in (("Payment period", self.period), ("Split mode", self.mode),
+                              ("Source", self.source), ("Fees", self.fees), ("Escrow", self.escrow),
+                              ("Manual interest (manual mode)", self.manual_interest),
+                              ("Manual principal (manual mode)", self.manual_principal),
+                              ("", self.approved), ("Approved by", self.approver)):
+            form.addRow(label, widget)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def values(self):
+        return {"period": self.period.value(), "mode": self.mode.currentData(),
+                "source": self.source.text(), "fees": self.fees.text(), "escrow": self.escrow.text(),
+                "manual_interest": self.manual_interest.text(),
+                "manual_principal": self.manual_principal.text(),
+                "approved": self.approved.isChecked(), "approved_by": self.approver.text()}
+
+
 class AssetsLoansPage(QWidget):
     def __init__(self, window):
         super().__init__()
@@ -246,6 +327,8 @@ class AssetsLoansPage(QWidget):
         loan_row = QHBoxLayout()
         for label, handler in (("Add loan...", self._on_add_loan), ("Edit loan...", self._on_edit_loan),
                                ("Remove loan", self._on_remove_loan),
+                               ("Import statement...", self._on_import_statement),
+                               ("Post import split...", self._on_post_import_split),
                                ("Post loan payments...", self._on_post_loan_payments)):
             button = QPushButton(label)
             button.clicked.connect(handler)
@@ -548,6 +631,90 @@ class AssetsLoansPage(QWidget):
             self.notice.setText(str(error))
             return
         self.do_post_loan_payments(loan["loan_id"], self.loan_period.text())
+
+    def _on_import_statement(self):
+        try:
+            loan = self._selected_loan()
+        except AssetStoreError as error:
+            self.notice.setText(str(error))
+            return
+        if self.window.workspace is None:
+            self.notice.setText("No company is open. Nothing was imported.")
+            return
+        dialog = LoanStatementDialog(self, loan)
+        if dialog.exec() == QDialog.Accepted:
+            values = dialog.values()
+            self.do_import_loan_statement(loan["loan_id"], values["csv_text"], values["source"])
+
+    def _on_post_import_split(self):
+        try:
+            loan = self._selected_loan()
+        except AssetStoreError as error:
+            self.notice.setText(str(error))
+            return
+        if self.window.workspace is None:
+            self.notice.setText("No company is open. Nothing was posted.")
+            return
+        dialog = LoanImportSplitDialog(self, loan)
+        if dialog.exec() == QDialog.Accepted:
+            values = dialog.values()
+            manual = None
+            if values["mode"] == "manual":
+                if (not values["manual_interest"].strip()
+                        or not values["manual_principal"].strip()):
+                    self.notice.setText("Manual mode needs interest and principal amounts. "
+                                        "Nothing was posted.")
+                    return
+                manual = (values["manual_interest"], values["manual_principal"],
+                          values["fees"], values["escrow"])
+            self.do_post_loan_import_split(
+                loan["loan_id"], values["period"], values["mode"], values["source"],
+                fees=values["fees"], escrow=values["escrow"], manual=manual,
+                approved=values["approved"], approved_by=values["approved_by"])
+
+    def do_import_loan_statement(self, loan_id, text, source=""):
+        """Import all rows of a lender statement CSV for one loan. Returns the result or None."""
+        ws = self.window.workspace
+        if ws is None:
+            self.notice.setText("No company is open. Nothing was imported.")
+            return None
+        try:
+            result = asset_loan_store.import_loan_statement_csv(
+                CompanyStore(ws.path), loan_id, text, source=source)
+        except (AssetStoreError, ValueError) as error:
+            self.refresh()
+            self.notice.setText(f"Statement not imported: {error}")
+            return None
+        self.refresh()
+        matched = sum(1 for check in result.get("checks", []) if check.get("matched"))
+        self.notice.setText(f"Imported {result.get('imported', 0)} statement rows. "
+                            f"{matched} row(s) match the loan schedule; check differences before "
+                            "posting a split.")
+        return result
+
+    def do_post_loan_import_split(self, loan_id, period, mode, source, fees="0", escrow="0",
+                                  manual=None, approved=False, approved_by=""):
+        """Post one loan payment using a manual, suggested or automatic import split."""
+        ws = self.window.workspace
+        if ws is None:
+            self.notice.setText("No company is open. Nothing was posted.")
+            return None
+        try:
+            result = asset_loan_store.post_loan_import_split(
+                CompanyStore(ws.path), loan_id, period, mode=mode, source=source,
+                fees=fees, escrow=escrow, manual=manual, approved=approved,
+                approved_by=approved_by, service=ws.service)
+        except (AssetStoreError, ValueError) as error:
+            self.refresh()
+            self.notice.setText(f"Import split not posted: {error}")
+            return None
+        self.refresh()
+        if result.get("already_posted"):
+            self.notice.setText(f"Period {period} import split was already posted. Nothing new was posted.")
+        else:
+            self.notice.setText(f"Posted import split for period {period}, total "
+                                f"{result['total']:.2f}, mode {result['plan']['mode']}.")
+        return result
 
     def _on_add_asset(self):
         if self.window.workspace is None:

@@ -131,9 +131,16 @@ def validate_posting(command, book, closed_through=None):
                 issues.append(Issue("account.currency", path, "Account commodity/precision must match the book."))
         if not _native_text(split.memo) or len(split.memo) > 2000:
             issues.append(Issue("split.memo", path + ".memo", "Memo must be text of at most 2000 characters."))
+        dimensions = getattr(split, "dimensions", ())
+        try:
+            from aera.models import clean_dimensions
+            dimensions = clean_dimensions(dimensions)
+        except (TypeError, ValueError) as error:
+            issues.append(Issue("split.dimensions", path + ".dimensions", str(error)))
+            dimensions = ()
         units = _minor_units(split.value, book.fraction, scale, path + ".value", issues) if scale is not None else None
         if units is not None:
-            validated.append(ValidatedSplit(split.account_id, units, split.memo))
+            validated.append(ValidatedSplit(split.account_id, units, split.memo, dimensions))
     if len(validated) == len(raw_splits) and raw_splits:
         issues.extend(_balance_issues([s.value_minor for s in validated]))
     if issues:

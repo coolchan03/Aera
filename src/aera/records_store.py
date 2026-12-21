@@ -12,6 +12,7 @@ from aera.budgets import BudgetBook, BudgetVersion
 from aera.bank_lines import BankLineBook
 from aera.controls import AdjustingProposal, Line
 from aera.definitions import DefinitionStore
+from aera.forecast_versions import ForecastBook
 from aera.payroll_flow import PayrollEntry
 from aera.payroll_v1 import pay_run_from_dict, pay_run_to_dict
 from aera.reconciliation import ReconciliationHistory
@@ -25,8 +26,10 @@ _KEYS = ("reconciliation", "templates", "budgets", "snapshots", "feeds", "collec
 "time_tracking", "sales_tax", "vehicles", "prepaid", "jobs", "leases", "vendor_tax",
 "estimates", "functional_expenses", "hr", "recurring_docs", "expense_reports", "state_tax_pay",
 "report_footnotes", "state_sales_tax", "mobile_sync", "tax_form_info", "report_designer",
-"control_records", "tax_filings", "payroll_setup", "asset_tax", "check_books", "group_records")
-_RAW_KEYS = ("control_records", "tax_filings", "payroll_setup", "asset_tax", "check_books", "group_records")
+"forecast_versions", "control_records", "tax_filings", "payroll_setup", "asset_tax",
+"check_books", "group_records", "printer_alignment")
+_RAW_KEYS = ("control_records", "tax_filings", "payroll_setup", "asset_tax", "check_books", "group_records",
+             "printer_alignment")
 
 
 class RecordsError(ValueError):
@@ -53,6 +56,8 @@ def encode_records(records):
             for v in records["budgets"].versions]
     if "snapshots" in records:
         out["snapshots"] = [s.to_dict() for s in records["snapshots"]]
+    if "forecast_versions" in records:
+        out["forecast_versions"] = records["forecast_versions"].to_payload()
     if "feeds" in records:
         out["feeds"] = records["feeds"]
     if "collections" in records:
@@ -169,6 +174,8 @@ def decode_records(text):
         out["budgets"] = BudgetBook(versions)
     if "snapshots" in data:
         out["snapshots"] = [ReportSnapshot.from_dict(s) for s in data["snapshots"]]
+    if "forecast_versions" in data:
+        out["forecast_versions"] = ForecastBook.from_payload(data["forecast_versions"])
     if "feeds" in data:
         out["feeds"] = data["feeds"]
     if "collections" in data:

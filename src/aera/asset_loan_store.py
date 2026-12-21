@@ -21,6 +21,7 @@ from aera.depreciation.dispose_asset. Disposal is a record only and posts nothin
 asset cannot have depreciation posted or be edited.
 """
 import calendar
+import csv
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import NAMESPACE_URL, uuid5
@@ -28,6 +29,7 @@ from uuid import NAMESPACE_URL, uuid5
 from aera.assets import Asset, AssetError, Improvement, add_improvement
 from aera.company_records import load_state, update_group
 from aera.depreciation import DepreciationError, dispose_asset, straight_line_schedule
+from aera.loan_split_plan import SplitPlanError, plan_import_split
 from aera.loans import (LoanError, amortization_schedule, reconcile_statement, schedule_with_extra,
                         simple_interest_schedule, variable_rate_schedule)
 from aera.models import PostingCommand, SplitInput
@@ -561,6 +563,38 @@ def _loan_statement_history(raw, periods):
     return out
 
 
+def _loan_import_splits(raw, periods):
+    """Normalize saved approved import split records."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise AssetStoreError("Saved loan import splits must be a list")
+    out = []
+    allowed = {"period", "mode", "interest", "principal", "fees", "escrow", "source",
+               "approved_by", "command_id"}
+    for item in raw:
+        if not isinstance(item, dict) or set(item) != allowed:
+            raise AssetStoreError("A saved loan import split has missing or unknown fields")
+        period = item["period"]
+        if type(period) is not int or not 1 <= period <= periods:
+            raise AssetStoreError("A saved loan import split period must be within the loan periods")
+        if item["mode"] not in ("manual", "suggested", "automatic"):
+            raise AssetStoreError("A saved loan import split mode is not valid")
+        clean = {"period": period, "mode": item["mode"],
+                 "source": _optional_text(item["source"], "Import split source", 300),
+                 "approved_by": _optional_text(item["approved_by"], "Import split approver", 200),
+                 "command_id": _optional_text(item["command_id"], "Import split command id", 100)}
+        if not clean["source"] or not clean["command_id"]:
+            raise AssetStoreError("A saved loan import split needs a source and command id")
+        if item["mode"] != "manual" and not clean["approved_by"]:
+            raise AssetStoreError("A saved suggested or automatic import split needs an approver")
+        for key, label in (("interest", "Import interest"), ("principal", "Import principal"),
+                           ("fees", "Import fees"), ("escrow", "Import escrow")):
+            clean[key] = f"{_money(item[key], label):.2f}"
+        out.append(clean)
+    return out
+
+
 def _loan_schedule(principal, rate, periods, extra, extra_period, mode="compound",
                    rate_changes=()):
     extras = {extra_period: extra} if extra > 0 else {}
@@ -620,6 +654,7 @@ def _loan_record(raw):
     escrow = _money(raw.get("escrow_period", "0") or "0", "Periodic escrow")
     rate_changes = _loan_rate_changes(raw.get("rate_changes", []), start_date, periods)
     statement_history = _loan_statement_history(raw.get("statement_history", []), periods)
+    import_splits = _loan_import_splits(raw.get("import_splits", []), periods)
     try:
         _loan_schedule(principal, rate, periods, extra, extra_period, interest_mode, rate_changes)
     except LoanError as error:
@@ -642,7 +677,8 @@ def _loan_record(raw):
             "fee_account_id": accounts["fee_account_id"],
             "escrow_account_id": accounts["escrow_account_id"],
             "posted_periods": posted_periods, "assumption_history": assumptions,
-            "rate_changes": rate_changes, "statement_history": statement_history}
+            "rate_changes": rate_changes, "statement_history": statement_history,
+            "import_splits": import_splits}
 
 
 _LOAN_EDITABLE = ("name", "principal", "annual_rate", "periods", "start_date", "loan_account_id",
@@ -745,7 +781,7 @@ def add_loan(store, fields):
         "interest_mode": fields.get("interest_mode", "compound") or "compound",
         "rate_changes": fields.get("rate_changes", []) or [],
         "statement_history": fields.get("statement_history", []) or [],
-        "posted_periods": [], "assumption_history": [],
+        "posted_periods": [], "assumption_history": [], "import_splits": [],
     })
 
     def mutate(items):
@@ -856,6 +892,221 @@ def record_loan_statement(store, loan_id, period, *, interest, principal, paymen
                           "differences": dict(check["differences"]), "view": view}
 
     return update_group(store, "loans", list, mutate)
+
+
+# --- lender statement CSV import -------------------------------------------
+
+_STATEMENT_ALIASES = {
+    "period": "period", "payment_number": "period", "payment_no": "period", "number": "period",
+    "interest": "interest", "interest_paid": "interest", "interest_amount": "interest",
+    "principal": "principal", "principal_paid": "principal", "principal_amount": "principal",
+    "payment": "payment", "total_payment": "payment", "amount": "payment",
+    "closing_balance": "closing_balance", "balance": "closing_balance", "principal_balance": "closing_balance",
+    "fees": "fees", "fee": "fees", "fees_paid": "fees",
+    "escrow": "escrow", "escrow_paid": "escrow", "escrow_amount": "escrow",
+    "source": "source",
+}
+
+
+def parse_loan_statement_csv(text, *, source="", column_map=None):
+    """Pure lender statement CSV parser. Returns normalized statement rows in file order.
+
+    column_map maps a semantic name (period, interest, principal, payment, closing_balance,
+    fees, escrow, source) to the lender CSV header. Without a map, common header aliases are
+    accepted. Every row gets a required source; malformed input raises AssetStoreError.
+    """
+    if not isinstance(text, str) or not text.strip():
+        raise AssetStoreError("Statement CSV is empty")
+    if column_map is not None and not isinstance(column_map, dict):
+        raise AssetStoreError("column_map must be a mapping of semantic names to CSV headers")
+    rows = [row for row in csv.reader(text.splitlines()) if any(cell.strip() for cell in row)]
+    if len(rows) < 2:
+        raise AssetStoreError("Statement CSV needs a header row and at least one data row")
+    headers = [cell.strip() for cell in rows[0]]
+    if any(not header for header in headers):
+        raise AssetStoreError("Statement CSV has a blank column header")
+    if len(set(headers)) != len(headers):
+        raise AssetStoreError("Statement CSV has duplicate column headers")
+    mapping = {}
+    if column_map:
+        for semantic, header in column_map.items():
+            if semantic not in ("period", "interest", "principal", "payment", "closing_balance",
+                                "fees", "escrow", "source"):
+                raise AssetStoreError(f"unknown statement column mapping {semantic!r}")
+            if header not in headers:
+                raise AssetStoreError(f"column mapping header {header!r} is not in the CSV")
+            mapping[semantic] = header
+    else:
+        for header in headers:
+            key = header.strip().lower().replace(" ", "_").replace("-", "_")
+            semantic = _STATEMENT_ALIASES.get(key)
+            if semantic is not None and semantic not in mapping:
+                mapping[semantic] = header
+    for required in ("period", "interest", "principal"):
+        if required not in mapping:
+            raise AssetStoreError(f"Statement CSV needs a {required} column")
+    fallback_source = source.strip() if isinstance(source, str) else ""
+    out, seen = [], set()
+    for line_number, row in enumerate(rows[1:], start=2):
+        if len(row) != len(headers):
+            raise AssetStoreError(f"Statement CSV line {line_number} does not match the header column count")
+        values = dict(zip(headers, row))
+        def cell(semantic):
+            header = mapping.get(semantic)
+            return "" if header is None else values[header].strip()
+        period_text = cell("period")
+        try:
+            period = int(period_text)
+        except ValueError:
+            raise AssetStoreError(f"Statement CSV line {line_number} period must be a whole number") from None
+        if period_text != str(period) or period < 1:
+            raise AssetStoreError(f"Statement CSV line {line_number} period must be a positive whole number")
+        if period in seen:
+            raise AssetStoreError(f"Statement CSV has a duplicate period {period}")
+        seen.add(period)
+        row_source = cell("source") or fallback_source
+        if not row_source:
+            raise AssetStoreError(f"Statement CSV line {line_number} needs a source")
+        clean = {"period": period,
+                 "interest": f"{_money(cell('interest'), 'Statement interest'):.2f}",
+                 "principal": f"{_money(cell('principal'), 'Statement principal'):.2f}",
+                 "source": row_source}
+        for semantic, label in (("payment", "Statement payment"),
+                                ("closing_balance", "Statement closing balance"),
+                                ("fees", "Statement fees"), ("escrow", "Statement escrow")):
+            value = cell(semantic)
+            if value:
+                clean[semantic] = f"{_money(value, label):.2f}"
+        out.append(clean)
+    return out
+
+
+def import_loan_statement_csv(store, loan_id, text, *, source="", column_map=None):
+    """Parse and save all lender statement rows in one atomic change.
+    Malformed rows or a missing source save nothing. Returns saved entries and checks."""
+    parsed = parse_loan_statement_csv(text, source=source, column_map=column_map)
+
+    def mutate(items):
+        if not isinstance(items, list):
+            raise AssetStoreError("saved loans group has an unexpected shape")
+        match = next((i for i in items if isinstance(i, dict) and i.get("loan_id") == loan_id), None)
+        if match is None:
+            raise AssetStoreError(f"loan {loan_id!r} does not exist")
+        current = _loan_record(match)
+        raw = dict(current)
+        raw["statement_history"] = list(current.get("statement_history", [])) + parsed
+        updated = _loan_record(raw)
+        view = _loan_view(updated)
+        checks = view["statement_checks"][-len(parsed):]
+        replaced = [updated if (isinstance(i, dict) and i.get("loan_id") == loan_id) else i for i in items]
+        return replaced, {"imported": len(parsed),
+                          "entries": [dict(e) for e in updated["statement_history"][-len(parsed):]],
+                          "checks": [{"matched": c["matched"], "differences": dict(c["differences"])}
+                                     for c in checks],
+                          "view": view}
+
+    return update_group(store, "loans", list, mutate)
+
+
+def post_loan_import_split(store, loan_id, period, *, mode, source, fees=Decimal("0"),
+                           escrow=Decimal("0"), manual=None, approved=False, approved_by="",
+                           service, actor="aera-loans"):
+    """Post one loan payment using a manual, suggested or automatic import split plan.
+
+    Principal always reduces the loan liability and is never expensed. Suggested and automatic
+    plans need approved=True and a named approved_by before posting. A repeated call for the same
+    saved import split returns already_posted and adds nothing.
+    """
+    if service is None:
+        raise AssetStoreError("No ledger engine is available. Nothing was posted.")
+    source_text = source.strip() if isinstance(source, str) else ""
+    if not source_text:
+        raise AssetStoreError("An import split needs a source")
+    approver = approved_by.strip() if isinstance(approved_by, str) else ""
+    try:
+        fee_value = _money(fees, "Import fees")
+        escrow_value = _money(escrow, "Import escrow")
+    except AssetStoreError:
+        raise
+    raw = load_state(store).get("loans", [])
+    if not isinstance(raw, list):
+        raise AssetStoreError("saved loans group has an unexpected shape")
+    match = next((i for i in raw if isinstance(i, dict) and i.get("loan_id") == loan_id), None)
+    if match is None:
+        raise AssetStoreError(f"loan {loan_id!r} does not exist")
+    record = _loan_record(match)
+    view = _loan_view(record)
+    if type(period) is not int or not 1 <= period <= record["periods"]:
+        raise AssetStoreError(f"Period must be a whole number from 1 to {record['periods']}")
+    stored = next((entry for entry in record.get("import_splits", []) if entry["period"] == period), None)
+    if stored is not None and period in record["posted_periods"]:
+        stored_total = sum((Decimal(stored[key]) for key in ("interest", "principal", "fees", "escrow")),
+                           Decimal("0.00")).quantize(Decimal("0.01"))
+        return {"posted": False, "already_posted": True, "period": period,
+                "command_id": stored["command_id"], "total": stored_total, "plan": dict(stored)}
+    if period in record["posted_periods"]:
+        raise AssetStoreError(f"Period {period} is already posted")
+    manual_values = None
+    if manual is not None:
+        if not isinstance(manual, (tuple, list)) or len(manual) != 4:
+            raise AssetStoreError("Manual split needs (interest, principal, fees, escrow)")
+        manual_values = tuple(_money(value, "Manual split amount") for value in manual)
+    try:
+        plan = plan_import_split(view["schedule"], period, fee_value, escrow_value, mode,
+                                 manual=manual_values)
+    except SplitPlanError as error:
+        raise AssetStoreError(str(error)) from None
+    if plan.expense_principal != 0:
+        raise AssetStoreError("Principal cannot be expensed")
+    if plan.needs_approval and not approved:
+        raise AssetStoreError(f"{mode} import splits need approval before posting. Nothing was posted.")
+    if plan.needs_approval and not approver:
+        raise AssetStoreError(f"{mode} import splits need a named approver. Nothing was posted.")
+    required = [("loan_account_id", "loan liability account"),
+                ("interest_account_id", "interest expense account"),
+                ("payment_account_id", "payment account")]
+    if plan.fees > 0:
+        required.append(("fee_account_id", "fee expense account"))
+    if plan.escrow > 0:
+        required.append(("escrow_account_id", "escrow asset account"))
+    missing = [label for key, label in required if not record[key]]
+    if missing:
+        raise AssetStoreError("Set the " + " and ".join(missing) + " on this loan before posting. Nothing was posted.")
+    if not record["start_date"]:
+        raise AssetStoreError("Set the loan start date before posting payments. Nothing was posted.")
+    splits = []
+    if plan.principal > 0:
+        splits.append((record["loan_account_id"], _amount_text(plan.principal)))
+    if plan.interest > 0:
+        splits.append((record["interest_account_id"], _amount_text(plan.interest)))
+    if plan.fees > 0:
+        splits.append((record["fee_account_id"], _amount_text(plan.fees)))
+    if plan.escrow > 0:
+        splits.append((record["escrow_account_id"], _amount_text(plan.escrow)))
+    total = plan.interest + plan.principal + plan.fees + plan.escrow
+    if total <= 0:
+        raise AssetStoreError("Import split total must be positive")
+    splits.append((record["payment_account_id"], "-" + _amount_text(total)))
+    company_id, currency = _company_facts(store)
+    command_id = str(uuid5(NAMESPACE_URL, f"aera-loans:{company_id}:{loan_id}:split:{period}"))
+    posted_on = _add_months_iso(record["start_date"], period - 1)
+    description = f"Loan import split: {record['name']} period {period}"
+    try:
+        _post_journal(service, store, command_id, company_id, currency, posted_on, description,
+                      splits, actor)
+    except (ValueError, PermissionError) as error:
+        raise AssetStoreError(f"Posting refused: {error}. Nothing was posted.") from None
+    entry = {"period": period, "mode": plan.mode, "interest": f"{plan.interest:.2f}",
+             "principal": f"{plan.principal:.2f}", "fees": f"{plan.fees:.2f}",
+             "escrow": f"{plan.escrow:.2f}", "source": source_text,
+             "approved_by": approver, "command_id": command_id}
+    updated = dict(record)
+    updated["posted_periods"] = sorted(set(record["posted_periods"]) | {period})
+    updated["import_splits"] = list(record.get("import_splits", [])) + [entry]
+    updated = _loan_record(updated)
+    _replace_record(store, "loans", "loan_id", updated, "loan", _loan_view)
+    return {"posted": True, "already_posted": False, "period": period, "command_id": command_id,
+            "total": total.quantize(Decimal("0.01")), "plan": entry}
 
 
 # --- optional ledger posting -----------------------------------------------

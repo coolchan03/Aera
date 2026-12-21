@@ -12,8 +12,9 @@ Form 941 and Form 940 are on the "941 and 940" tab. Form W-9 is on the "W-9" tab
 - Cache folder: `AERA_IRS_FORM_DIR` when set, else `%APPDATA%/Aera/irs_forms` on Windows or
   `~/.config/aera/irs_forms` on Linux (`irs_forms.default_cache_dir()`).
 - Source: `https://www.irs.gov/pub/irs-pdf/` (`f941.pdf`, `f940.pdf`, `fw2.pdf`, `fw3.pdf`,
-  `f1099nec.pdf`, `f1099msc.pdf`, `fw9.pdf`). For the 2026 W-2 and W-3, `irs_form_w2.py` uses
-  `https://www.irs.gov/pub/irs-prior/fw2--2026.pdf` and `fw3--2026.pdf`.
+  `f1099nec.pdf`, `f1099msc.pdf`, `fw9.pdf`, `fw4.pdf`, `f1096.pdf`, `f944.pdf`, `fw2c.pdf`). For
+  the 2026 W-2 and W-3, `irs_form_w2.py` uses `https://www.irs.gov/pub/irs-prior/fw2--2026.pdf`
+  and `fw3--2026.pdf`.
 - Before filling, the PDF text must contain the supported revision marker (`irs_forms.FORMS`).
   If the IRS changes the form, filling is refused and no file is written. Delete the cached file
   to fetch the current official form.
@@ -92,12 +93,52 @@ Form 941 and Form 940 are on the "941 and 940" tab. Form W-9 is on the "W-9" tab
 - Signature and date stay blank; the vendor signs and dates it. Nothing is saved in the company
   file.
 
+### Form W-4 (2027), `irs_form_w4.py`
+
+- Typed fields: Step 1 personal information and filing status, Step 2 multiple-jobs checkbox,
+  Step 3 credits (3a, 3b and total), Step 4a-4c amounts and the exempt checkbox.
+- Values are typed at fill time and are not saved; Aera keeps no W-4 certificate copy. Step 2(b),
+  worksheets, employer-only boxes, signatures and dates stay blank. Exempt cannot be combined
+  with Step 3 or Step 4 amounts.
+
+### Form 1096 (2026), `irs_form_1096.py`
+
+- Typed fields: filer name/address/contact, EIN or SSN, boxes 1-5, one box 6 form type
+  (`1099-nec`, `1099-misc`, `1099-int`, `1099-div`, `1099-r`, `1099-k`, `w-2g` or `1098`) and
+  the title in the signature block.
+- Transmittal totals are typed, not calculated from saved 1099 forms. Signatures and dates stay
+  blank.
+
+### Form 944 (2026), `irs_form_944.py`
+
+- 2026 saved pay runs give lines 1-2 and 4a-4e (wages, income tax withheld, Social Security and
+  Medicare wages/tax and additional Medicare). Line 4b tips and line 4d column 1 wages are not
+  tracked and stay blank with warnings.
+- Line 6 adjustments and line 8 research credit are not tracked and stay blank; lines 7 and 9
+  equal line 5. Optional typed deposits go to lines 10-12; bank details are filled only for a
+  typed refund choice and are validated.
+- Part 2 line 13 checks `under $2,500` or monthly; monthly liability 13a-13l comes from saved
+  pay dates and must match line 9. Printed signer name/title/phone are typed. Final-date,
+  designee sections, signatures and dates stay blank; the payment voucher is not filled.
+
+### Form W-2c (Rev. 1-2026), `irs_form_w2c.py`
+
+- Typed header (employer name/address, EIN, tax year, employee SSN/name/address, previous SSN
+  and name, corrected SSN/name flag) and boxes 1-8 and 10-11 previous/correct amounts.
+- Copies 1, B, C, 2 and D are filled with the same values. Copy A is left blank because a
+  self-printed Copy A is not scannable; boxes 9 and 12-20, box 13 checkboxes, signatures and
+  dates stay blank. Values are not saved.
+
 ## Shared rules and limits
 
 - Figures come only from saved records (`tax_forms.py`, `tax_rules.py`). No tax value or rule is
   invented. Typed amounts are used only where stated.
-- Nothing is e-filed. No Copy A, no corrections (W-2c, 1099 corrections), no year-end
+- Nothing is e-filed. No Copy A, no separate 1099 correction form, no year-end
   reconciliation, no 1099-NEC boxes 1b-4 tracking, no 1099-MISC payment classification.
+- W-4, 1096, 944 and W-2c fills are wired to their own tabs on the Tax forms page. Their limits
+  above still apply: W-4 employer boxes/worksheets stay blank; 1096 totals are typed, not
+  calculated; 944 untracked lines and voucher stay blank; W-2c Copy A and boxes 9/12-20 stay
+  blank.
 - Forms are filled on Linux in tests. Appearance in Adobe Reader, other viewers and print
   alignment were not viewed. Readback is checked with pypdf.
 - The frozen Windows build installs `requirements-ui.txt` (which includes `pypdf==6.17.0`);
@@ -108,9 +149,11 @@ Form 941 and Form 940 are on the "941 and 940" tab. Form W-9 is on the "W-9" tab
 - `tests/test_irs_forms.py`: per-page repeated field names, unknown field refusal, bad checkbox
   value, revision mismatch, download once then cache, non-PDF download refusal, unknown form key.
 - `tests/test_irs_form_941.py`, `tests/test_irs_form_940.py`, `tests/test_irs_form_w2.py`,
-  `tests/test_irs_form_1099.py`: mapping, refusals and real official PDF fills (skipped when the
-  PDFs are not in the cache).
+  `tests/test_irs_form_1099.py`, `tests/test_irs_forms_m17.py`: mapping, refusals and real
+  official PDF fills (skipped when the PDFs are not in the cache).
 - `tests/ui/test_official_forms_page.py`: Tax forms page fills 941, 940, W-2, W-3, 1099-NEC,
   1099-MISC and W-9 into a temporary cache, plus no-company and bad-quarter notices.
+- `tests/ui/test_additional_forms_page.py`: W-4, 1096, 944 and W-2c tabs fill PDFs from widget
+  values and refuse bad input without writing a file.
 - The test PDFs live in `/tmp/irs` and `/tmp/irs2026` on the test machine only and are not in
   Git. Tests that need them skip when they are absent.

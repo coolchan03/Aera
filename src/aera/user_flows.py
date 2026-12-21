@@ -100,9 +100,11 @@ def invoice_state(path, as_of, buckets):
 def _splits(postings):
     out = []
     for entry in postings:
-        for index, (account, value) in enumerate(entry["splits"]):
+        for index, item in enumerate(entry["splits"]):
+            account, value = item[0], item[1]
+            dimensions = item[2] if len(item) > 2 and isinstance(item[2], dict) else {}
             out.append(Split(f"{entry['command_id']}:{index}", entry["command_id"], entry["posted_on"],
-                             account, Decimal(value)))
+                             account, Decimal(value), dict(dimensions)))
     return out
 
 

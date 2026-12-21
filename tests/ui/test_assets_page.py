@@ -91,6 +91,26 @@ class AssetsPageTests(unittest.TestCase):
         self.assertIn("not saved", page.notice.text())
         self.assertEqual(page.loan_table.rowCount(), 0)
 
+    def test_loan_statement_import_and_split_buttons_are_wired(self):
+        self.win.load_demo_company()
+        page = self._open_page(self.win)
+        self.assertIn("Import statement...", page.buttons)
+        self.assertIn("Post import split...", page.buttons)
+        loan = page.do_add_loan(loan_fields())
+        text = ("period,interest,principal,payment,closing_balance,source\n"
+                "1,60.00,972.80,1032.80,11027.20,January statement\n")
+        result = page.do_import_loan_statement(loan["loan_id"], text, "Synthetic statement")
+        self.assertIsNotNone(result)
+        self.assertEqual(result["imported"], 1)
+        self.assertIn("Imported 1 statement rows", page.notice.text())
+        refused = page.do_post_loan_import_split(
+            loan["loan_id"], 1, "manual", "Synthetic statement", manual=("60.00", "972.80", "0", "0"))
+        self.assertIsNone(refused)
+        self.assertIn("not posted", page.notice.text())
+        bad = page.do_import_loan_statement(loan["loan_id"], "period,interest\n1,2\n", "Bad")
+        self.assertIsNone(bad)
+        self.assertIn("not imported", page.notice.text())
+
 
 if __name__ == "__main__":
     unittest.main()

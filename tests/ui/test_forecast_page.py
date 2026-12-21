@@ -82,5 +82,42 @@ class ForecastPageTests(unittest.TestCase):
         self.assertEqual(page.table.item(0, 2).text(), "75.00")
 
 
+    def test_saved_versions_save_show_export_and_refuse_bad_input(self):
+        page = self._page()
+        self.assertIsNone(page.do_save_version("Plan", "Preparer", ""))
+        self.assertIn("Run the forecast first", page.notice.text())
+        page.do_run("AR", "3", "2", "2026-03-31")
+        self.assertIsNone(page.do_save_version("", "Preparer", ""))
+        self.assertIn("not saved", page.notice.text())
+        saved = page.do_save_version("Plan", "Preparer", "")
+        self.assertIsNotNone(saved)
+        self.assertEqual(saved.version, 1)
+        self.assertEqual(page.versions_table.rowCount(), 1)
+        self.assertEqual(page.versions_table.item(0, 0).text(), "Plan")
+        duplicate = page.do_save_version("Plan", "Preparer", "")
+        self.assertIsNotNone(duplicate)
+        self.assertEqual(page.versions_table.rowCount(), 1)
+        store = CompanyStore(self.win.workspace.path)
+        customer = party_book.save_party(store, {"kind": "customer", "name": "Synthetic customer 2"})
+        party_book.create_document(store, "AR", customer["id"], "300.00", "2026-03-10")
+        page.do_run("AR", "3", "2", "2026-03-31")
+        self.assertIsNone(page.do_save_version("Plan", "Preparer", ""))
+        self.assertIn("reason", page.notice.text())
+        revised = page.do_save_version("Plan", "Preparer", "New March invoice")
+        self.assertEqual(revised.version, 2)
+        self.assertEqual(page.versions_table.rowCount(), 2)
+        page.versions_table.selectRow(0)
+        shown = page.do_show_version()
+        self.assertIsNotNone(shown)
+        self.assertEqual(page.table.rowCount(), 3)
+        self.assertIn("Saved v1", page.table.item(0, 0).text())
+        target = Path(self.folder.name) / "plan.csv"
+        self.assertTrue(page.do_export_version(target))
+        self.assertIn("Forecast,Version,Party,Period,Amount", target.read_text(encoding="utf-8"))
+        page.refresh()
+        self.assertEqual(page.versions_table.rowCount(), 2)
+        self.assertIsNone(page.do_show_version())
+
+
 if __name__ == "__main__":
     unittest.main()
