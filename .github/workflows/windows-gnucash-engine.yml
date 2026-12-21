@@ -38,16 +38,15 @@ jobs:
       - name: Build GnuCash 5.17 engine in MSYS2 UCRT64
         id: build
         shell: bash
-        env:
-          GNC_SOURCE: ${{ github.workspace }}\third_party\gnucash
-          GNC_BUILD: ${{ github.workspace }}\build\gnucash-5.17-ucrt64
-          GNC_ENGINE: ${{ github.workspace }}\build\gnucash-engine
-          GNC_LOGS: ${{ github.workspace }}\build\windows-build-logs
         run: |
-          mkdir -p "$GNC_LOGS"
+          mkdir -p build/windows-build-logs
           SCRIPT="$(cygpath -u "$GITHUB_WORKSPACE")/scripts/windows-gnucash-build.sh"
+          WS="$(cygpath -m "$GITHUB_WORKSPACE")"
           set +e
-          "C:/msys64/usr/bin/bash.exe" --noprofile --norc "$SCRIPT" 2>&1 | tee "$GNC_LOGS/00-driver.log"
+          "C:/msys64/usr/bin/bash.exe" --noprofile --norc "$SCRIPT" \
+            "$WS/third_party/gnucash" "$WS/build/gnucash-5.17-ucrt64" \
+            "$WS/build/gnucash-engine" "$WS/build/windows-build-logs" \
+            2>&1 | tee build/windows-build-logs/00-driver.log
           code=${PIPESTATUS[0]}
           echo "driver exit=$code"
           exit "$code"

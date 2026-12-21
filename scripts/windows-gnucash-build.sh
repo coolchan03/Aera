@@ -3,8 +3,9 @@
 # Windows runner, then stage a self-contained engine directory (interpreter, bindings,
 # GnuCash DLLs and data, plus the DLL dependency closure).
 #
-# Runs inside MSYS2 bash:  C:/msys64/usr/bin/bash.exe --noprofile --norc scripts/windows-gnucash-build.sh
-# Inputs (environment):
+# Runs inside MSYS2 bash:  C:/msys64/usr/bin/bash.exe --noprofile --norc scripts/windows-gnucash-build.sh \
+#   <source> <build> <engine> <logs>
+# Inputs (positional arguments, or the matching environment variables):
 #   GNC_SOURCE  path to the pinned third_party/gnucash checkout (Windows-style path)
 #   GNC_BUILD   empty build directory
 #   GNC_ENGINE  output engine directory (also the CMake install prefix)
@@ -25,11 +26,17 @@ export GSETTINGS_BACKEND=memory
 export GUILE_AUTO_COMPILE=0
 
 fixpath() { local p="${1//\\//}"; printf '%s' "$p"; }
-SOURCE="$(fixpath "${GNC_SOURCE:?GNC_SOURCE is required}")"
-BUILD="$(fixpath "${GNC_BUILD:?GNC_BUILD is required}")"
-ENGINE="$(fixpath "${GNC_ENGINE:?GNC_ENGINE is required}")"
-LOGS="$(fixpath "${GNC_LOGS:?GNC_LOGS is required}")"
+SOURCE="$(fixpath "${1:-${GNC_SOURCE:-}}")"
+BUILD="$(fixpath "${2:-${GNC_BUILD:-}}")"
+ENGINE="$(fixpath "${3:-${GNC_ENGINE:-}}")"
+LOGS="$(fixpath "${4:-${GNC_LOGS:-}}")"
 JOBS="${GNC_JOBS:-$(nproc)}"
+for name in SOURCE BUILD ENGINE LOGS; do
+    if [ -z "${!name}" ]; then
+        echo "$name is required (argument or GNC_* variable)" >&2
+        exit 2
+    fi
+done
 REPO_URL="https://github.com/Gnucash/gnucash-windows-deps-repo/releases/download/gnc-ucrt64-repo/"
 PYTHON="$MSYS/ucrt64/bin/python.exe"
 
