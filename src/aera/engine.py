@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from .models import AccountView, BookView, ValidatedPosting
@@ -56,9 +57,32 @@ def _expect_account(result, account_id, expected):
         if actual.get(key) != value:
             raise NativeEngineError("Native read-back differs from the requested account change.")
 
+def bundled_engine(executable=None):
+    """Return the engine directory that ships next to the frozen app, or None.
+
+    A frozen build puts the engine at <exe folder>/engine with bin/python.exe.
+    A source checkout has no bundled engine unless a path is given.
+    """
+    if executable is None:
+        if not getattr(sys, "frozen", False):
+            return None
+        executable = sys.executable
+    candidate = Path(executable).resolve().parent / "engine"
+    if not (candidate / "bin" / "python.exe").is_file():
+        return None
+    return candidate
+
+
+def _worker_script():
+    """The worker source: packaged data when frozen, the sibling module otherwise."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return (Path(sys._MEIPASS) / "aera-worker" / "aera" / "_gnucash_worker.py").resolve()
+    return Path(__file__).with_name("_gnucash_worker.py").resolve()
+
+
 class GnuCashEngine:
     def __init__(self, python_executable: Path, stage_root: Path, *,
-                 module_paths=None, dll_paths=None, timeout=90):
+                 module_paths=None, dll_paths=None, build_dir=None, timeout=90):
         self.python_executable = Path(python_executable).absolute()
         self.stage_root = Path(stage_root).absolute()
         if module_paths is None:
@@ -67,9 +91,11 @@ class GnuCashEngine:
             dll_paths = [p for p in os.environ.get("AERA_GNUCASH_DLL_PATH", "").split(os.pathsep) if p]
         self.module_paths = tuple(str(Path(p).absolute()) for p in module_paths)
         self.dll_paths = tuple(str(Path(p).absolute()) for p in dll_paths)
-        # An uninstalled GnuCash build (for example a source-tree build) needs GNC_UNINSTALLED
-        # and GNC_BUILDDIR to find its backends. They are passed only when this is set explicitly.
-        build_dir = os.environ.get("AERA_GNUCASH_BUILD_DIR", "")
+        # An uninstalled GnuCash build (for example a source-tree build or the bundled
+        # engine) needs GNC_UNINSTALLED and GNC_BUILDDIR to find its backends. They are
+        # passed only when this is set explicitly through the argument or the environment.
+        if build_dir is None:
+            build_dir = os.environ.get("AERA_GNUCASH_BUILD_DIR", "")
         self.build_dir = str(Path(build_dir).absolute()) if build_dir else None
         if type(timeout) not in (int, float) or timeout <= 0:
             raise ValueError("Native worker timeout must be positive.")
@@ -205,7 +231,9 @@ class GnuCashEngine:
         if operation != "create" and (not isinstance(payload, bytes) or not payload):
             raise ValueError("An existing native payload is required.")
         self.stage_root.mkdir(parents=True, exist_ok=True)
-        worker = Path(__file__).with_name("_gnucash_worker.py").resolve()
+        worker = _worker_script()
+        if not worker.is_file():
+            raise NativeRuntimeUnavailable("The native worker script is missing from this build.")
         with tempfile.TemporaryDirectory(prefix="aera-native-", dir=self.stage_root) as folder:
             stage = Path(folder)
             book_path = stage / "book.gnucash"
