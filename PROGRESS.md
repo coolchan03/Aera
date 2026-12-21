@@ -507,3 +507,10 @@ All four Phase A items were built and verified on GitHub's windows-latest runner
 - Five parked states: confirmed from state primary sources (PR #19).
 - Sales-tax footnotes (a), (b), (c): left unapplied; results keep the "base state rate only" notice.
 - Verification, local (Linux container Ubuntu 24.04.5, Python 3.12.3, pytest 9.1.1, PySide6 6.12.1 offscreen): focused run `tests/test_reconciliation_confirm.py tests/test_reconciliation_changes.py tests/test_beginning_balance.py tests/test_bank_review.py tests/test_reconciliation_history.py tests/test_fresh_company_reconciliation.py tests/test_linked_bank_lines.py tests/ui` gave 281 passed, 3 skipped, 13 subtests passed, exit 0. Full default suite `PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider` gave 1372 passed, 82 skipped (native-gated, AERA_RUN_NATIVE unset), 418 subtests passed, exit 0. No native code changed; the Windows native gate was not repeated for this change.
+
+## 2026-12-21 Phase D: release v1.0 Windows (branch phase-d/release-v1)
+
+- Phase D finalises the v1.0 Windows release. It adds release notes for v1.0.0-pre4 (`docs/release/v1-pre4-notes.md`) that fold in the Phase C work (five no-wage-tax states confirmed, M01 accepted, old-deposit format, audit back-dating note, check layout, sales-tax footnotes) on top of the Phase B/A Windows results.
+- Triggered a fresh bundled build on `main` (head commit ff96fa1) via `windows-bundled-build` run 50881938365 (queued at time of writing) so the packaged exe carries the Phase C source changes; evidence will be committed back to `main` by the workflow.
+- Local default suite re-run on the Phase D branch (Linux container, Python 3.12.3, pytest 9.1.1, PySide6 offscreen): `PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider` gave 1372 passed, 82 skipped (native-gated, AERA_RUN_NATIVE unset), 418 subtests passed, exit 0, 92.44 s.
+- GitHub release v1.0.0-pre4 to be created as a pre-release once the bundled build run completes and its artifact id is known.
