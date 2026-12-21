@@ -110,9 +110,13 @@ do_configure() {
     # Required by GnuCash's CMake on Windows (borrowed/guile-json and scheme targets).
     export GUILE_LOAD_PATH="$MSYS/ucrt64/share/guile/3.0"
     export GUILE_LOAD_COMPILED_PATH="$MSYS/ucrt64/lib/guile/3.0/ccache"
+    # GCC 16 reports additional static analysis warnings in the pinned 5.17 source;
+    # upstream compiles with -Werror, so keep those specific warnings non-fatal.
+    local warnings="-Wno-error=array-bounds -Wno-error=stringop-overflow"
     cmake -S "$SOURCE" -B "$BUILD" -G Ninja \
         -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+        -DCMAKE_C_FLAGS="$warnings" -DCMAKE_CXX_FLAGS="$warnings" \
         -DWITH_GNUCASH=OFF -DWITH_PYTHON=ON -DWITH_SQL=ON \
         -DWITH_AQBANKING=OFF -DWITH_OFX=OFF -DMINGW64=ON \
         -DPython3_FIND_STRATEGY=LOCATION -DPython3_FIND_REGISTRY=NEVER \
