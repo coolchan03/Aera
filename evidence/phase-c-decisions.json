@@ -1,0 +1,75 @@
+{
+  "workflow": "phase-c-owner-decisions",
+  "result": "passed",
+  "recorded_at_utc": "2026-12-21T19:00:18+00:00",
+  "runner": {
+    "os": "Linux",
+    "release": "Ubuntu 24.04.5 LTS",
+    "machine": "x86_64",
+    "python": "3.12.3",
+    "container": "Freebuff cloud VM",
+    "pytest": "9.1.1",
+    "pyside6": "6.12.1 offscreen"
+  },
+  "decisions": [
+    {
+      "item": "M01 acceptance",
+      "answer": "Accept M01 with the proposed wording",
+      "wording": "M01 accepted on 2026-12-21 for one CURRENCY/USD company with commodity fraction 100 and effective account SCU 100 including ROOT, one user, one process at a time, on Linux (Ubuntu 24.04, GnuCash 5.17 uninstalled build) and Windows (windows-latest, bundled GnuCash 5.17 engine). Multicurrency and lots are out of scope and need separate fixtures. Evidence: evidence/windows-native-gate.json, evidence/windows-exe-selfcheck.json, evidence/phase-b-tests.json.",
+      "supporting_runs": {
+        "windows_native_gate": {"run": 50825728248, "passed": 1412, "skipped": 0, "subtests_passed": 362, "exit_code": 0},
+        "windows_exe_selfcheck": {"run": 50830024824, "checks_passed": 9, "checks_total": 9, "exit_code": 0},
+        "phase_b_tests": {"run": 50857489925, "passed": 1451, "skipped": 0, "subtests_passed": 412, "exit_code": 0}
+      },
+      "acceptance_fixture": "tests/test_native.py"
+    },
+    {
+      "item": "Old-deposit correction format",
+      "answer": "Keep counter-journal + deposit_corrections record (not added to the hash-chained audit log)"
+    },
+    {
+      "item": "Audit back-dating for same-day changes",
+      "answer": "Keep the real save clock. Older reconciliations saved without a time say so in the review text.",
+      "code_change": "src/aera/bank_review.py: ReconciliationPreview.last_reconciled_at; review_text adds the note when the last reconciliation has no saved time. Test: tests/test_reconciliation_confirm.py::ReviewTextAndWatchTests::test_review_text_notes_an_older_reconciliation_saved_without_a_time."
+    },
+    {
+      "item": "Check printer layout",
+      "answer": "Keep net pay as one voucher line; full earnings and deductions on the pay stub"
+    },
+    {
+      "item": "Five parked no-wage-tax states",
+      "answer": "Confirmed from state primary sources (done in PR #19, branch phase-c/parked-states)",
+      "evidence": "evidence/no-wage-state-sources-2026.json"
+    },
+    {
+      "item": "Sales-tax footnotes (a), (b), (c)",
+      "answer": "Leave the footnotes unapplied; results keep the base state rate only notice"
+    }
+  ],
+  "changed": [
+    "MILESTONES.md",
+    "docs/ROADMAP.md",
+    "docs/architecture/future-work.md",
+    "docs/architecture/phase-c-decisions.md",
+    "docs/architecture/v1-missing.md",
+    "src/aera/bank_review.py",
+    "tests/test_reconciliation_confirm.py",
+    "PROGRESS.md",
+    "evidence/phase-c-decisions.json"
+  ],
+  "verification": {
+    "focused_local": {
+      "command": "PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider tests/test_reconciliation_confirm.py tests/test_reconciliation_changes.py tests/test_beginning_balance.py tests/test_bank_review.py tests/test_reconciliation_history.py tests/test_fresh_company_reconciliation.py tests/test_linked_bank_lines.py tests/ui",
+      "result": "281 passed, 3 skipped, 13 subtests passed",
+      "exit_code": 0
+    },
+    "full_default_suite_local": {
+      "command": "PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider",
+      "result": "1372 passed, 82 skipped, 418 subtests passed",
+      "duration_seconds": 97.89,
+      "exit_code": 0,
+      "skips": "Native-gated tests (AERA_RUN_NATIVE is not set in this container). No native code changed."
+    },
+    "native_gate": "Not repeated here; the code change is one text note in the reconciliation review text. The Windows native suite with the bundled engine last passed on the main tree at commit 60c0121 (run 50857489925)."
+  }
+}

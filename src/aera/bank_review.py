@@ -201,6 +201,7 @@ class ReconciliationPreview:
     cleared_ids: tuple
     difference: Decimal
     balanced: bool
+    last_reconciled_at: object = None  # saved reconciliation time (UTC), or None for older records
 
     def fingerprint(self):
         """Identifies exactly what was shown. A confirmation is valid only for an identical fingerprint."""
@@ -245,7 +246,8 @@ def reconciliation_preview(store, *, statement_date, beginning, ending, audit_en
     return ReconciliationPreview(account_id=account, statement_date=statement_date, last_reconciled_on=last_date,
                                  beginning=begin, ending=end, balance=balance,
                                  cleared_ids=tuple(line.provider_id for line in cleared),
-                                 difference=result.difference, balanced=result.balanced)
+                                 difference=result.difference, balanced=result.balanced,
+                                 last_reconciled_at=latest.reconciled_at if latest is not None else None)
 
 
 @dataclass(frozen=True)
@@ -280,6 +282,9 @@ def review_text(preview):
     """Plain lines describing exactly what the user is asked to confirm. Every amount is an exact decimal string."""
     balance = preview.balance
     lines = [f"Statement date {preview.statement_date}. Previous reconciled ending: {balance.previous_ending}."]
+    if preview.last_reconciled_on is not None and preview.last_reconciled_at is None:
+        lines.append("The last reconciliation was saved without a time. A change made later on that same day "
+                     "is not listed here.")
     if balance.no_changes:
         lines.append("No changes since the last reconciliation.")
     else:

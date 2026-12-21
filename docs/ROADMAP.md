@@ -12,7 +12,7 @@ Needed before v1.0 final:
 1. **owner** Run Aera.exe on a Windows desktop and report what works.
 2. **build + Windows** Bundle or install GnuCash 5.17 for Windows, and set the engine up so the exe can create and open real companies. Today the exe has no engine, so File > New company is refused. This is the largest v1 item.
 3. **Windows** Run the native gate on Windows (`scripts/run-native-gate.sh` equivalent).
-4. **owner** Decide M01 acceptance (Linux evidence exists; Windows row open).
+4. **done (2026-12-21, Phase C)** Decided M01 acceptance for the USD-only scope on Linux and Windows. Wording and evidence: [architecture/phase-c-decisions.md](architecture/phase-c-decisions.md).
 5. **owner** Publish the GitHub release. This session cannot create releases; notes are in [release/v1-pre1-notes.md](release/v1-pre1-notes.md), tag `v1.0.0-pre1`.
 6. **source** Confirm the 2026 Social Security wage base ($184,500 is TEMPORARY, from IRS Pub 15; SSA page refused).
 7. **source** Reconcile the 2026 Pub 15-T percentage tables and FUTA net rate (records conflict).
@@ -25,11 +25,11 @@ Needed before v1.0 final:
 3. **build** Save attachments in the company file (memory-only today).
 4. **build** Loans and fixed-asset screens, saved in the company file. Port the wanted parts (loan amortization, accruals, check register, fund features) from the unmerged early branches `worktree-agent-a427bc169114cfd1e` and `worktree-agent-a9b1da8ce26f789ef` by hand; do not merge them (they delete about 33,000 lines).
 5. **build** Cash-flow categories for equity, asset and liability movements (today the report refuses those).
-6. **owner** Decide whether the old-deposit correction stays a counter-journal with its own record, or moves into the hash-chained audit log.
-7. **owner** Decide the audit back-dating behaviour for same-day changes.
-8. **owner** Confirm the check printer layout (today net pay is one voucher line).
+6. **done (2026-12-21, Phase C)** Old-deposit correction stays a counter-journal with its own `deposit_corrections` record (not added to the hash-chained audit log).
+7. **done (2026-12-21, Phase C)** Audit keeps the real save clock; the saved reconciliation time lists later same-day changes, and older reconciliations without a time say so in the review text. No back-dating.
+8. **done (2026-12-21, Phase C)** Check printer layout confirmed: one voucher line for net pay, full breakdown on the pay stub.
 9. **done (2026-12-21, Phase C)** Confirmed the five parked no-tax states from state primary sources: Alaska, New Hampshire, Tennessee, Washington, Wyoming. See `evidence/no-wage-state-sources-2026.json`. Washington needs a new source review before tax year 2028.
-10. **owner** Supply the meaning of sales-tax footnotes (a), (b), (c), then apply them.
+10. **decided (2026-12-21, Phase C)** Sales-tax footnotes (a), (b), (c) are left unapplied; results keep the "base state rate only" notice.
 
 ## v1.2 (chart and data)
 
