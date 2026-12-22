@@ -1,51 +1,78 @@
+"""Calculated rows over report figures, and saved report templates."""
+import tempfile
 import unittest
-from decimal import Decimal
+from pathlib import Path
 
-from aera.formulas import FormulaError, evaluate
+from aera.company import CompanyService
+from aera.ui import report_templates
+from aera.ui.report_view import apply_formulas, build_report, formula_names
+from aera.storage import CompanyStore
+from tests.test_company import WorkflowOnlyEngine
 
-
-COLUMNS = {
-    "y2024": Decimal("200.00"),
-    "y2025": Decimal("250.00"),
-    "zero": Decimal("0"),
-    "assets": Decimal("1000.00"),
-    "liabilities": Decimal("400.00"),
-}
+TYPES = {"b": "BANK", "s": "INCOME", "r": "EXPENSE"}
+NAMES = {"b": "Bank", "s": "Sales", "r": "Office rent"}
 
 
-class FormulaTests(unittest.TestCase):
-    def test_cross_column_variance(self):
-        self.assertEqual(evaluate("y2025 - y2024", COLUMNS), Decimal("50.00"))
+def entry(n, day, debit, credit, value):
+    return {"command_id": f"c{n}", "posted_on": day, "splits": [(debit, value), (credit, "-" + value)]}
 
-    def test_ratio_and_percent_change(self):
-        self.assertEqual(evaluate("ratio(liabilities, assets)", COLUMNS), Decimal("0.4"))
-        self.assertEqual(evaluate("pct_change(y2024, y2025)", COLUMNS), Decimal("25"))
 
-    def test_arithmetic_with_integer_literals_and_parentheses(self):
-        self.assertEqual(evaluate("(assets - liabilities) * 2", COLUMNS), Decimal("1200.00"))
+POSTINGS = [entry(1, "2024-03-01", "b", "s", "200.00"), entry(2, "2024-04-01", "r", "b", "50.00"),
+            entry(3, "2025-03-01", "r", "b", "10.00")]
 
-    def test_division_by_zero_is_an_explicit_error(self):
-        with self.assertRaises(FormulaError):
-            evaluate("y2024 / zero", COLUMNS)
-        with self.assertRaises(FormulaError):
-            evaluate("ratio(y2024, zero)", COLUMNS)
-        with self.assertRaises(FormulaError):
-            evaluate("pct_change(zero, y2024)", COLUMNS)
 
-    def test_unknown_column_is_rejected(self):
-        with self.assertRaises(FormulaError):
-            evaluate("y2030 - y2024", COLUMNS)
+def pnl(columns="total", start="2024-01-01", end="2025-12-31"):
+    return build_report("profit_and_loss", POSTINGS, start=start, end=end, types=TYPES, names=NAMES,
+                        demo=False, columns=columns)
 
-    def test_attribute_access_is_rejected(self):
-        with self.assertRaises(FormulaError):
-            evaluate("y2024.__class__", COLUMNS)
 
-    def test_calls_outside_the_allowlist_are_rejected(self):
-        for bad in ("__import__('os')", "open('x')", "abs(y2024)"):
-            with self.subTest(formula=bad), self.assertRaises(FormulaError):
-                evaluate(bad, COLUMNS)
+class FormulaRowTests(unittest.TestCase):
+    def test_names_come_from_accounts_and_section_totals(self):
+        names = formula_names(pnl())
+        for name in ("sales", "office_rent", "net_income", "total_income", "total_expense"):
+            self.assertIn(name, names)
 
-    def test_syntax_error_is_formula_error(self):
-        with self.assertRaises(FormulaError):
-            evaluate("y2024 +", COLUMNS)
+    def test_a_calculated_row_is_worked_out_for_every_column(self):
+        result = apply_formulas(pnl("year"), [("Rent share %", "ratio(office_rent, total_income) * 100")])
+        self.assertEqual(result.rows[-1], ("Calculated", "Rent share %", "25.00", "n/a", "30.00"))
+        self.assertEqual(result.amount_columns, 3)
 
+    def test_a_single_label_column_report(self):
+        report = build_report("cash_flow", POSTINGS, start="2024-01-01", end="2024-12-31", types=TYPES,
+                              names=NAMES, demo=False, cash_accounts=("b",))
+        result = apply_formulas(report, [("Twice", "net_change_in_cash * 2")])
+        self.assertEqual(result.rows[-1], ("Twice", "300.00"))
+
+    def test_a_bad_formula_makes_the_report_unavailable_with_the_reason(self):
+        for expression in ("no_such_row + 1", "__import__('os')", "sales +"):
+            result = apply_formulas(pnl(), [("Bad", expression)])
+            self.assertEqual(result.state, "unavailable", expression)
+            self.assertIn("Bad", result.reason)
+            self.assertEqual(result.rows, ())
+
+    def test_two_accounts_with_one_name_cannot_be_referenced(self):
+        report = build_report("profit_and_loss", POSTINGS, start="2024-01-01", end="2024-12-31",
+                              types={"b": "BANK", "s": "INCOME", "r": "EXPENSE"},
+                              names={"s": "Same", "r": "Same"}, demo=False)
+        self.assertNotIn("same", formula_names(report))
+
+
+class TemplateTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "T.aera"
+        CompanyService(WorkflowOnlyEngine()).create(path, name="Synthetic")
+        self.store = CompanyStore(path)
+
+    def test_a_saved_template_round_trips_and_resaving_adds_a_version(self):
+        report_templates.save(self.store, "Margins", "profit_and_loss", "year", [("A", "1 + 1")])
+        report_templates.save(self.store, "Margins", "profit_and_loss", "month", [("A", "2 + 2")])
+        saved = report_templates.saved(self.store)
+        self.assertEqual([(t.name, t.kind, t.columns, t.formulas, t.version) for t in saved],
+                         [("Margins", "profit_and_loss", "month", (("A", "2 + 2"),), 2)])
+
+    def test_a_template_needs_a_name_and_well_formed_formulas(self):
+        for name, formulas in (("", [("A", "1")]), ("X", [("A", "1 +")]), ("X", [("A", "1"), ("A", "2")])):
+            with self.assertRaises(ValueError):
+                report_templates.save(self.store, name, "profit_and_loss", "total", formulas)

@@ -5,11 +5,13 @@ the table and the exporters in aera.export. Every figure comes from aera.reports
 be computed, the result carries the reason and no rows: a missing figure is never shown as zero.
 """
 from dataclasses import dataclass, replace
+import re
 from datetime import date
 from decimal import Decimal
 
 from aera import export, reports
 from aera.dashboard import postings_to_splits
+from aera.formulas import FormulaDivisionError, FormulaError, evaluate
 from aera.periods import PeriodError, monthly_periods, quarterly_periods
 
 REPORTS = (
@@ -220,6 +222,61 @@ def _cash_flow(splits, types, cash_accounts, start, end, names, title):
             ["Net change in cash", _money(cf.net_change)],
             ["Closing cash", _money(cf.closing_cash)]]
     return ReportResult("cash_flow", title, tuple(rows))
+
+
+def _variable(label):
+    name = re.sub(r"\W+", "_", label.strip().lower()).strip("_")
+    return f"r_{name}" if name[:1].isdigit() else name
+
+
+def _variables(result):
+    """Formula name -> one Decimal per amount column. A name shared by two rows is left out."""
+    width = len(result.rows[0]) - result.amount_columns
+    found, shared, totals = {}, set(), {}
+    for row in result.rows[1:]:
+        label = next((text for text in reversed(row[:width]) if text), "")
+        name = _variable(label)
+        values = [Decimal(v) if v else Decimal("0") for v in row[width:]]
+        if name in found:
+            shared.add(name)
+        found[name] = values
+        if result.kind == "profit_and_loss" and row[0] in ("Income", "Expense"):
+            key = f"total_{row[0].lower()}"
+            totals[key] = [a + b for a, b in zip(totals.get(key, [0] * len(values)), values)]
+    if result.kind == "profit_and_loss":
+        zero = [Decimal("0")] * result.amount_columns
+        totals = {key: totals.get(key, zero) for key in ("total_income", "total_expense")}
+    return {**{k: v for k, v in found.items() if k and k not in shared}, **totals}
+
+
+def formula_names(result):
+    """Row names a calculated row may use."""
+    if result.state != "ok" or result.kind == "general_ledger":
+        return ()
+    return tuple(sorted(_variables(result)))
+
+
+def apply_formulas(result, formulas):
+    """result with one calculated row per (label, expression), worked out in every amount column.
+    Division by zero shows "n/a". Any other problem makes the report unavailable and names the row."""
+    if not formulas or result.state != "ok" or result.kind == "general_ledger":
+        return result
+    width = len(result.rows[0]) - result.amount_columns
+    variables = _variables(result)
+    added = []
+    for label, expression in formulas:
+        values = []
+        for column in range(result.amount_columns):
+            try:
+                value = evaluate(expression, {name: v[column] for name, v in variables.items()})
+                values.append(_money(value))
+            except FormulaDivisionError:
+                values.append("n/a")
+            except (FormulaError, ArithmeticError, RecursionError) as error:
+                return _unavailable(result.kind, result.title, f"Calculated row {label!r}: {error}")
+        head = ("Calculated", label) if width == 2 else (label,)
+        added.append(head + tuple(values))
+    return replace(result, rows=tuple(result.rows) + tuple(added))
 
 
 def export_report(result, fmt):

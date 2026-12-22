@@ -209,3 +209,20 @@ class ComparisonColumnScreenTests(unittest.TestCase):
         self.page.account.setCurrentIndex(1)
         self.page.run()
         self.assertEqual(self.headers(), ["Date", "Transaction", "Amount", "Balance"])
+
+
+class CalculatedRowScreenTests(ComparisonColumnScreenTests):
+    def test_add_save_and_reload_a_calculated_row(self):
+        self.choose("profit_and_loss", "total")
+        self.page.formula_label.setText("Double")
+        self.page.formula_text.setText("net_income * 2")
+        self.page.add_formula()
+        table = self.page.table
+        self.assertEqual(table.item(table.rowCount() - 1, 2).text(), "330.50")
+        self.page.template_name.setText("Doubled")
+        self.page.save_template()
+        self.page.clear_formulas()
+        self.assertNotEqual(table.item(table.rowCount() - 1, 1).text(), "Double")
+        self.page.templates.setCurrentIndex(self.page.templates.findText("Doubled"))
+        self.page.load_template()
+        self.assertEqual(table.item(table.rowCount() - 1, 1).text(), "Double")

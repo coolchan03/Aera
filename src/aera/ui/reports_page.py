@@ -4,12 +4,14 @@ Figures come from services.run_report (aera.reports). This widget only lays out 
 table and the notice; an unavailable report shows its reason and no figures.
 """
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QPushButton,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import export
-from aera.ui import services
-from aera.ui.report_view import COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, export_report
+from aera.storage import CompanyStore
+from aera.ui import report_templates, services
+from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, apply_formulas, export_report,
+                                 formula_names)
 
 _FILTERS = {"csv": "CSV (*.csv)", "html": "HTML (*.html)", "xlsx": "Excel workbook (*.xlsx)",
             "pdf": "PDF (*.pdf)"}
@@ -20,6 +22,7 @@ class ReportsPage(QWidget):
         super().__init__()
         self.window = window
         self._result = None
+        self.formulas = []  # (label, expression) calculated rows
         today = QDate.currentDate()
 
         self.kind = QComboBox()
@@ -49,6 +52,33 @@ class ReportsPage(QWidget):
             controls.addWidget(widget)
         controls.addWidget(self.run_button)
 
+        self.formula_label = QLineEdit()
+        self.formula_text = QLineEdit()
+        self.formula_text.setPlaceholderText("for example ratio(net_income, total_income) * 100")
+        self.template_name = QLineEdit()
+        self.templates = QComboBox()
+        self.templates.setAccessibleName("Saved templates")
+        calculated = QHBoxLayout()
+        for label, widget, stretch in (("Row label", self.formula_label, 1), ("Formula", self.formula_text, 2)):
+            caption = QLabel(label)
+            caption.setBuddy(widget)
+            calculated.addWidget(caption)
+            calculated.addWidget(widget, stretch)
+        for text, action in (("Add row", self.add_formula), ("Remove rows", self.clear_formulas)):
+            button = QPushButton(text)
+            button.clicked.connect(lambda _checked=False, a=action: a())
+            calculated.addWidget(button)
+        saved = QHBoxLayout()
+        saved.addWidget(QLabel("Template name"))
+        saved.addWidget(self.template_name, 1)
+        save_button = QPushButton("Save template")
+        save_button.clicked.connect(lambda _checked=False: self.save_template())
+        saved.addWidget(save_button)
+        saved.addWidget(self.templates, 1)
+        load_button = QPushButton("Use template")
+        load_button.clicked.connect(lambda _checked=False: self.load_template())
+        saved.addWidget(load_button)
+
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.table = QTableWidget(0, 0)
@@ -65,6 +95,8 @@ class ReportsPage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addLayout(controls)
+        layout.addLayout(calculated)
+        layout.addLayout(saved)
         layout.addWidget(self.notice)
         layout.addWidget(self.table)
         layout.addLayout(exports)
@@ -99,8 +131,71 @@ class ReportsPage(QWidget):
             self.start.date().toString("yyyy-MM-dd"), self.end.date().toString("yyyy-MM-dd"),
             account=self.account.currentData(),
             columns=self.columns.currentData() if self.columns.isEnabled() else "total")
+        self._names = formula_names(result)
+        result = apply_formulas(result, self.formulas)
+        self.formula_text.setToolTip("Row names: " + ", ".join(self._names))
         self._result = result
         self._show(result)
+        self._fill_templates()
+
+    def _store(self):
+        workspace = self.window.workspace
+        return None if workspace is None else CompanyStore(workspace.path)
+
+    def _fill_templates(self):
+        current = self.templates.currentText()
+        self.templates.clear()
+        store = self._store()
+        self._templates = report_templates.saved(store) if store else []
+        self.templates.addItems([t.name for t in self._templates])
+        self.templates.setCurrentIndex(max(self.templates.findText(current), 0 if self._templates else -1))
+
+    def add_formula(self):
+        label, expression = self.formula_label.text().strip(), self.formula_text.text().strip()
+        if not label or not expression:
+            self.notice.setText("A calculated row needs a label and a formula.")
+            return
+        if label in [a for a, _b in self.formulas]:
+            self.notice.setText(f"There is already a calculated row called {label!r}.")
+            return
+        self.run()
+        trial = apply_formulas(self._result, [(label, expression)])
+        if trial.state != "ok":
+            self.notice.setText(trial.reason or "Run a report before adding a row.")
+            return
+        self.formulas.append((label, expression))
+        self.run()
+
+    def clear_formulas(self):
+        self.formulas = []
+        self.run()
+
+    def save_template(self):
+        store = self._store()
+        if store is None:
+            self.notice.setText("No company is open. Nothing was saved.")
+            return
+        try:
+            report_templates.save(store, self.template_name.text(), self.kind.currentData(),
+                                  self.columns.currentData(), self.formulas)
+        except ValueError as error:
+            self.notice.setText(f"Template not saved: {error}")
+            return
+        self._fill_templates()
+        self.templates.setCurrentIndex(self.templates.findText(self.template_name.text().strip()))
+        self.notice.setText(f"Saved template {self.template_name.text().strip()!r}.")
+
+    def load_template(self):
+        index = self.templates.currentIndex()
+        if index < 0:
+            self.notice.setText("No saved template to use.")
+            return
+        template = self._templates[index]
+        self.kind.setCurrentIndex(self.kind.findData(template.kind))
+        self.columns.setCurrentIndex(self.columns.findData(template.columns))
+        self.formulas = list(template.formulas)
+        self.template_name.setText(template.name)
+        self.run()
 
     def _show(self, result):
         self.table.clear()
