@@ -2,7 +2,7 @@
 Post to ledger for an approved run. Figures and decisions come from aera.ui.services; this widget only
 lays out the table, the actions and the notice.
 """
-from PySide6.QtWidgets import (QMessageBox, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QPushButton,
+from PySide6.QtWidgets import (QInputDialog, QMessageBox, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
 
 from aera.engine import NativeEngineError
@@ -60,6 +60,10 @@ class PayrollPage(QWidget):
         actions.addWidget(self.new_button)
         actions.addWidget(self.approve_button)
         actions.addWidget(self.post_button)
+        for text, action in (("Reverse selected...", self.reverse_selected), ("Pay what is owed...", self.pay_owed)):
+            button = QPushButton(text)
+            button.clicked.connect(lambda _c=False, a=action: a())
+            actions.addWidget(button)
         actions.addStretch(1)
         setup = QHBoxLayout()
         setup.addWidget(self.setup_button)
@@ -76,6 +80,52 @@ class PayrollPage(QWidget):
         layout.addWidget(self.notice)
         layout.addStretch(1)
         self.refresh()
+
+    def reverse_selected(self):
+        from datetime import date
+        from aera.ui import payroll_actions
+        run = self._selected_run()
+        if run is None:
+            self.notice.setText("Select a pay run first.")
+            return
+        if QMessageBox.question(self, "Reverse pay run", f"Reverse {run.run_id} dated today?") != QMessageBox.Yes:
+            return
+        try:
+            payroll_actions.reverse_run(self.window.workspace, run.run_id, date.today().isoformat(), "desktop")
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        self.refresh()
+        self.notice.setText(f"Reversed {run.run_id}.")
+
+    def pay_owed(self):
+        from datetime import date
+        from aera.ui import payroll_actions
+        try:
+            owed = [r for r in payroll_actions.liabilities(self.window.workspace) if r[2] > 0]
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        if not owed:
+            self.notice.setText("Nothing is owed on the payroll accounts.")
+            return
+        labels = [f"{name}: {amount:.2f}" for _role, name, amount in owed]
+        choice, ok = QInputDialog.getItem(self, "Pay what is owed", "Account:", labels, 0, False)
+        if not ok:
+            return
+        role, _name, amount = owed[labels.index(choice)]
+        text, ok = QInputDialog.getText(self, "Pay what is owed", "Amount:", text=f"{amount:.2f}")
+        if not ok:
+            return
+        bank, ok = QInputDialog.getText(self, "Pay what is owed", "Paid from account:", text="Operating bank")
+        if not ok:
+            return
+        try:
+            payroll_actions.pay_liability(self.window.workspace, role, text, bank, date.today().isoformat())
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        self.notice.setText("Payment posted.")
 
     def new_run(self):
         from aera.ui.pay_run_dialog import PayRunDialog

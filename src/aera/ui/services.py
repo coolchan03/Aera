@@ -192,6 +192,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             p.W4Inputs(row.get("step2", "").strip().lower() == "yes", number(row, "step3"),
                        number(row, "step4a"), number(row, "step4b"), number(row, "step4c")),
             prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances,
+            pretax=(("pre-tax", number(row, "pretax")),) if row.get("pretax", "").strip() else (),
+            posttax=(("post-tax", number(row, "posttax")),) if row.get("posttax", "").strip() else (),
             suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
             suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
     if any(e.pay_periods <= 0 for e in employees):

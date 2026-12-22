@@ -13,6 +13,7 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("state_exemptions", "MI exemptions / GA dependents"),
            ("la_block", "LA L-4 block A"), ("az_percent", "AZ A-4 percent"),
            ("state_extra", "Extra state tax per pay"), ("prior_wages", "Wages already paid this year"),
+           ("pretax", "Pre-tax deductions"), ("posttax", "After-tax deductions"),
            ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
         "and hours. State income tax is figured for AZ, GA, IL, KY, LA, MI, PA and UT; states without a wage income tax need "
