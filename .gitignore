@@ -22,3 +22,6 @@ __pycache__/
 foundation-batch.json
 apply_batch.py
 .tmp/
+
+# Blank official IRS forms the app fills in (U.S. government works; no client data)
+!src/aera/tax_form_pdfs/*.pdf
