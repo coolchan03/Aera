@@ -41,6 +41,9 @@ Run the web service (read/write endpoints and role checks live there):
     python -m aera.web --port 8000
 
 Then enter `http://10.0.2.2:8000` (emulator host loopback) or the server's LAN address.
+`--dir` names the folder holding company files; paths outside it are refused. A LAN device needs
+`--host`; connect by IP address, or add `--allow-host <name>`. Creating the first admin, creating a
+company and loading the demo work only from the computer running the server.
 
 ## Limits
 

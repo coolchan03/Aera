@@ -4,12 +4,18 @@ Serves a single-page UI and a JSON API over the same `.aera` company files the d
 Reading needs a signed-in user. Writing needs the matching role permission (aera.security) and the
 native GnuCash engine; without an engine the write endpoints refuse and change nothing.
 
+Boundaries: client paths are confined to the company folder (--dir); POST bodies must be declared
+application/json, and Host must be localhost, an IP address or an --allow-host name, so another web
+page cannot drive the server; first-admin setup, company creation and the demo are accepted only
+from this computer. Traffic is plain HTTP: put it behind HTTPS before using it over a network.
+
 Run:  python -m aera.web --port 8000 [--dir <company folder>]
 """
 from __future__ import annotations
 
 import argparse
 from datetime import date
+import ipaddress
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,8 +54,10 @@ class AeraWebServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, address, handler, *, engine=None, engine_error=""):
+    def __init__(self, address, handler, *, engine=None, engine_error="", root=None, allowed_hosts=()):
         super().__init__(address, handler)
+        self.root = None if root is None else Path(root).resolve()
+        self.allowed_hosts = {"localhost", *(name.lower() for name in allowed_hosts)}
         self.engine = engine
         self.engine_error = engine_error
         self.sessions = {}
@@ -158,7 +166,7 @@ async function setup(){
 }
 function logout(){state.token=null;state.user=null;$('login').classList.remove('hidden');$('nav').classList.add('hidden');$('main').innerHTML='';$('who').textContent='';}
 const PANELS=[['dashboard','Dashboard'],['accounts','Accounts'],['register','Register'],['journal','Journal'],['banking','Banking'],['parties','Parties'],['documents','Documents'],['reports','Reports'],['payroll','Payroll'],['budgets','Budgets'],['taxes','Taxes'],['attachments','Attachments'],['assets','Assets'],['loans','Loans'],['backups','Backups'],['ai','AI'],['benchmarks','Benchmarks'],['taxora','Taxora'],['company','Company'],['users','Users']];
-function hq(s){return '&quot;'+esc(s)+'&quot;';}
+function hq(s){return esc(JSON.stringify(String(s??'')));}
 function setTheme(v){if(v==='system'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',v);}try{localStorage.setItem('aera-theme',v);}catch(e){}}
 function setAccent(v){document.documentElement.style.setProperty('--primary',v);try{localStorage.setItem('aera-accent',v);}catch(e){}}
 (function(){try{const t=localStorage.getItem('aera-theme')||'system';const s=$('theme');if(s){s.value=t;}setTheme(t);const ac=localStorage.getItem('aera-accent');if(ac){const a=$('accent');if(a){a.value=ac;}setAccent(ac);}}catch(e){}})();
@@ -596,7 +604,14 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         return
 
     def _body(self):
-        length = int(self.headers.get("Content-Length") or 0)
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            raise ApiError(415, "request body must be sent as application/json")
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ApiError(400, "Content-Length is not a number") from None
+        if length < 0:
+            raise ApiError(400, "Content-Length must not be negative")
         if length > 2_000_000:
             raise ApiError(413, "request body is too large")
         if length == 0:
@@ -618,7 +633,33 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             session = self.server.sessions.get(token)
         if session is None:
             raise ApiError(401, "sign in first")
-        return session
+        # Read the user again so deactivation and role changes apply to sessions already open.
+        users = security.list_users(CompanyStore(session["path"]))
+        current = next((u for u in users if u["username"] == session["username"]), None)
+        if current is None or not current.get("active", True):
+            raise ApiError(401, "this account is no longer active; sign in again")
+        return dict(session, role=current["role"])
+
+    def _check_host(self):
+        value = (self.headers.get("Host") or "").strip().lower()
+        name = value[1:].partition("]")[0] if value.startswith("[") else value.partition(":")[0]
+        if name in self.server.allowed_hosts:
+            return
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            raise ApiError(403, "this host name is not allowed; start the server with --allow-host") from None
+
+    def _local_client(self):
+        address = ipaddress.ip_address(self.client_address[0].partition("%")[0])
+        return (getattr(address, "ipv4_mapped", None) or address).is_loopback
+
+    def _confine(self, value):
+        """A client-supplied path, refused when it falls outside the company folder."""
+        root = self.server.root
+        if root is not None and not Path(value).resolve().is_relative_to(root):
+            raise ApiError(403, "that path is outside the server's company folder")
+        return value
 
     def _require(self, session, permission):
         try:
@@ -627,6 +668,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             raise ApiError(403, str(error)) from None
 
     def _company_path(self, value):
+        self._confine(str(value))
         try:
             return company_path(value)
         except ValueError as error:
@@ -653,10 +695,11 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         route = parsed.path
         params = parse_qs(parsed.query)
         try:
+            self._check_host()
             if route == "/":
                 return self._html(INDEX_HTML)
             if route == "/api/companies":
-                return _json(self, 200, list_companies(params.get("dir", ["."])[0]))
+                return _json(self, 200, list_companies(self._confine(params.get("dir", ["."])[0])))
             if route.startswith("/api/"):
                 return self._get_api(route, params)
             _json(self, 404, {"error": "not found"})
@@ -790,7 +833,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         route = parsed.path
         params = parse_qs(parsed.query)
         try:
+            self._check_host()
             body = self._body()
+            if route in ("/api/setup", "/api/companies/create", "/api/demo") and not self._local_client():
+                raise ApiError(403, "this action is only available on the computer running the server")
             if route == "/api/login":
                 return self._login(body)
             if route == "/api/setup":
@@ -861,7 +907,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         folder = str(body.get("dir", ".")).strip() or "."
         if not name or "/" in name or "\\" in name or name.startswith(".") or ".." in name:
             raise ApiError(400, "company name must be a plain name without path characters")
-        target = Path(folder) / (name + ".aera")
+        target = Path(self._confine(folder)) / (name + ".aera")
         if target.exists():
             raise ApiError(400, f"{target.name} already exists; choose a new name.")
         path = services.create_company_file(self.server.engine, target, name, password=body.get("password") or None)
@@ -869,7 +915,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
 
     def _create_demo(self, body):
         folder = str(body.get("dir", ".runtime/web-demo")).strip() or ".runtime/web-demo"
-        workspace = services.load_demo(folder)
+        workspace = services.load_demo(self._confine(folder))
         return _json(self, 201, {"path": str(workspace.path)})
 
     def _post_api(self, route, session, body):
@@ -1212,11 +1258,12 @@ def _loan_from_body(body):
                       int(body.get("periods", 0)))
 
 
-def make_server(host="127.0.0.1", port=8000, *, engine=None, engine_error=""):
-    return AeraWebServer((host, port), AeraWebHandler, engine=engine, engine_error=engine_error)
+def make_server(host="127.0.0.1", port=8000, *, engine=None, engine_error="", root=None, allowed_hosts=()):
+    return AeraWebServer((host, port), AeraWebHandler, engine=engine, engine_error=engine_error,
+                         root=root, allowed_hosts=allowed_hosts)
 
 
-def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
+def serve(host: str = "127.0.0.1", port: int = 8000, root=".", allowed_hosts=()) -> None:
     engine, engine_error = None, ""
     try:
         engine = services.engine_from_environment(Path.cwd() / ".runtime" / "web-stage")
@@ -1224,7 +1271,8 @@ def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
         engine_error = str(error)
     if engine is None and not engine_error:
         engine_error = "no native GnuCash engine is configured (AERA_GNUCASH_PYTHON or bundled engine)"
-    httpd = make_server(host, port, engine=engine, engine_error=engine_error)
+    httpd = make_server(host, port, engine=engine, engine_error=engine_error, root=root,
+                        allowed_hosts=allowed_hosts)
     print(f"Aera web listening on http://{host}:{port}")
     httpd.serve_forever()
 
@@ -1233,8 +1281,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Aera web client")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--dir", default=".", help="folder holding the company files (default: current)")
+    parser.add_argument("--allow-host", action="append", default=[], help="extra host name clients may use")
     args = parser.parse_args(argv)
-    serve(args.host, args.port)
+    serve(args.host, args.port, args.dir, tuple(args.allow_host))
 
 
 if __name__ == "__main__":
