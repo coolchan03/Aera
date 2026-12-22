@@ -157,3 +157,32 @@ class RecentListTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewCompanyPasswordTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.win = MainWindow(self.folder / "config", engine=DemoEngine())
+        self.addCleanup(self.win.close)
+
+    def create(self, *answers):
+        from aera import encryption
+        target = self.folder / "Secret.aera"
+        with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")), \
+                mock.patch.object(QInputDialog, "getText", side_effect=[(a, True) for a in answers]):
+            self.win.new_company_requested()
+        return target.exists() and encryption.is_encrypted(target), target
+
+    def test_a_password_encrypts_the_new_company(self):
+        self.assertTrue(self.create("Secret", "long enough pw", "long enough pw")[0])
+
+    def test_blank_password_is_an_explicit_choice(self):
+        encrypted, target = self.create("Secret", "")
+        self.assertTrue(target.exists())
+        self.assertFalse(encrypted)
+
+    def test_mismatched_passwords_create_nothing(self):
+        self.assertFalse(self.create("Secret", "long enough pw", "typo")[1].exists())
+        self.assertIn("did not match", self.win.statusBar().currentMessage())

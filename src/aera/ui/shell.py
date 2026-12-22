@@ -715,8 +715,19 @@ class MainWindow(QMainWindow):
         name, ok = QInputDialog.getText(self, "New company", "Company name:", text=Path(path).stem)
         if not ok or not name.strip():
             return
+        password, ok = QInputDialog.getText(
+            self, "Protect the company", "Password that encrypts the file (leave blank for none). "
+            "A lost password cannot be recovered:", QLineEdit.Password)
+        if not ok:
+            return
+        if password:
+            again, ok = QInputDialog.getText(self, "Protect the company", "Repeat the password:",
+                                             QLineEdit.Password)
+            if not ok or again != password:
+                self.show_message("The passwords did not match. Nothing was created.")
+                return
         try:
-            workspace = services.create_company(path, name.strip(), self.engine)
+            workspace = services.create_company(path, name.strip(), self.engine, password=password or None)
         except (services.EngineUnavailable, ValueError, OSError, RuntimeError) as error:
             self.show_message(f"Company was not created: {error}")
             return
