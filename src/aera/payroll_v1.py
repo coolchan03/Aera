@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
+from aera import state_withholding
 from aera.payroll import PayrollError, payroll_cost_view
 from aera.payroll_roles import PAYROLL_ROLES
 from aera.payroll_flow import FlowJournal
@@ -61,6 +62,7 @@ class EmployeeInput:
     prior_ss: Decimal = Decimal("0")
     prior_medicare: Decimal = Decimal("0")
     prior_futa: Decimal = Decimal("0")
+    state_allowances: dict | None = None  # state certificate answers, see aera.state_withholding
 
 
 @dataclass(frozen=True)
@@ -121,7 +123,12 @@ def _income_tax(e, fica_wages, year):
     return _q(per_period + e.w4.step4c)
 
 
-def _state_tax(e, rules):
+def _state_tax(e, rules, wages, year):
+    if e.state in state_withholding.SUPPORTED and year == state_withholding.YEAR:
+        try:
+            return state_withholding.withholding(e.state, wages, e.pay_periods, e.state_allowances)
+        except state_withholding.StateWithholdingError as error:
+            raise PayrollV1Error(f"{e.employee_id}: {error}; run refused") from None
     if e.state not in NO_WAGE_INCOME_TAX_STATES:
         raise PayrollV1Error(f"{e.employee_id}: state income tax withholding for {e.state} is not in v1; run refused")
     if e.state not in rules.confirmed:
@@ -138,7 +145,7 @@ def employee_result(e, year, rules):
     if fica_wages < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
     income = _income_tax(e, fica_wages, year)
-    state = _state_tax(e, rules)
+    state = _state_tax(e, rules, fica_wages, year)
     try:
         view = payroll_cost_view(fica_wages, year, e.prior_ss, e.prior_medicare, e.prior_futa, income,
                                  Decimal("0"))
