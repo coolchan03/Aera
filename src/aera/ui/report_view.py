@@ -20,6 +20,7 @@ REPORTS = (
     ("general_ledger", "General Ledger"),
     ("trial_balance", "Trial Balance"),
     ("cash_flow", "Cash Flow"),
+    ("by_customer", "Sales by Customer"),
 )
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
 COLUMN_CHOICES = (("total", "Total only"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))

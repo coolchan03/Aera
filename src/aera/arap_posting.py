@@ -330,6 +330,23 @@ def post_document(service, path, doc_id, *, actor):
                  make_command=lambda accounts, company: document_command(doc, accounts, company))
 
 
+def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, actor):
+    """Post a credit note (reverses part of the invoice or bill) or a refund (reverses part of a payment)."""
+    doc = _document(CompanyStore(path), doc_id)
+
+    def make(accounts, company):
+        receivable = doc["kind"] == "AR"
+        if kind == "credit":
+            debit, credit = (("income", "receivable") if receivable else ("payable", "expense"))
+        else:
+            debit, credit = (("receivable", "bank") if receivable else ("bank", "payable"))
+        return _journal(command_id_for(company, f"{kind}:{doc_id}/{adjustment_id}"), company, on,
+                        f"{kind.title()} {adjustment_id} on {doc_id}", accounts[debit], accounts[credit], amount)
+
+    return _post(service, path, key=f"{doc_id}/{adjustment_id}", kind=doc["kind"], doc_id=doc_id,
+                 payment_id=adjustment_id, label=f"{kind} {adjustment_id}", make_command=make, actor=actor)
+
+
 def post_payment(service, path, doc_id, payment_id, *, actor):
     """Post one payment against a document that is itself posted natively. Returns its Link."""
     if payment_id.startswith(DEPOSIT_PREFIX):

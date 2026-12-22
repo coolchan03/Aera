@@ -196,6 +196,26 @@ def record_payment(store, doc_id, amount, posted_on):
     return update_group(store, "receivables", ReceivablesBook, mutate)
 
 
+def record_adjustment(store, kind, doc_id, amount, posted_on, payment_id=""):
+    """A credit note (kind "credit") or a refund of one payment (kind "refund"). Returns its id."""
+    problems = _amount_problems(amount) + _date_problems(posted_on)
+    if problems:
+        raise RecordError("; ".join(problems))
+    identity = f"{'CRD' if kind == 'credit' else 'RFD'}-{uuid.uuid4().hex[:8]}"
+
+    def mutate(book):
+        try:
+            if kind == "credit":
+                book.credit(doc_id, identity, _amount(amount))
+            else:
+                book.refund(doc_id, payment_id, identity, _amount(amount))
+        except BookError as error:
+            raise RecordError(str(error)) from None
+        return book, identity
+
+    return update_group(store, "receivables", ReceivablesBook, mutate)
+
+
 def record_deposit(store, party_id, gross, merchant_fee, posted_on):
     """Take a customer's deposit and apply it oldest-first. Any excess is reported as unapplied."""
     parties = list_parties(store)

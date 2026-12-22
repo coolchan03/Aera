@@ -448,19 +448,20 @@ class WorkpapersPage(WorksheetPage):
 
 class LoanRatesPage(WorksheetPage):
     group, title = "loan_rates", "Variable-rate loans"
-    hint = ("Monthly payments; rates are annual, as fractions (0.06 is 6%). The payment is worked out again "
+    hint = ("Payments a year can be 12, 4, 26, 52 and so on; rates are annual, as fractions (0.06 is 6%). The payment is worked out again "
             "at each rate change.")
-    tables = (("loans", "Loan", ("Name", "Principal", "Starting rate", "Months")),
-              ("changes", "Rate change", ("Name", "From month", "New rate")))
-    result_headers = ("Name", "Month", "Payment", "Interest", "Principal", "Balance")
+    tables = (("loans", "Loan", ("Name", "Principal", "Starting rate", "Payments", "Payments a year")),
+              ("changes", "Rate change", ("Name", "From payment", "New rate")))
+    result_headers = ("Name", "No.", "Payment", "Interest", "Principal", "Balance")
 
     def compute(self, data):
         out = []
-        for name, principal, rate, months in data["loans"]:
+        for name, principal, rate, months, *rest in data["loans"]:
             changes = {_whole(month, name): str(_money(new, name))
                        for loan, month, new in data["changes"] if loan == name}
             for row in loans.variable_rate_schedule(str(_money(principal, name)), str(_money(rate, name)),
-                                                    _whole(months, name), changes):
+                                                    _whole(months, name), changes,
+                                                    _whole(rest[0], name) if rest and rest[0] else 12):
                 out.append((name, row.period, row.payment, row.interest, row.principal, row.closing_balance))
         return out
 
@@ -469,7 +470,7 @@ PAGES = {"loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": Fore
          "group": GroupCompaniesPage, "close": CloseChecklistPage}
 
 SAMPLE = {
-    "loan_rates": {"loans": [["Test line", "12000.00", "0.06", "12"]], "changes": [["Test line", "7", "0.09"]]},
+    "loan_rates": {"loans": [["Test line", "12000.00", "0.06", "12", "12"]], "changes": [["Test line", "7", "0.09"]]},
     "accruals": {"schedules": [["Insurance", "1200.00", "2026-01", "12", "Operating expenses", "Operating bank"]]},
     "forecasts": {"history": [["Example Bakery (test)", "2026-10", "150.00"],
                               ["Example Bakery (test)", "2026-11", "250.00"]],

@@ -365,6 +365,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
+    if kind == "by_customer":
+        return sales_by_customer(workspace, start, end)
     store = CompanyStore(workspace.path)
     postings = read_postings(store)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
@@ -481,6 +483,65 @@ def _post_refusal_guard(workspace):
         raise RecordError("No company is open. Nothing was posted.")
     if workspace.demo:
         raise RecordError("Demo companies do not post to a ledger. Nothing was posted.")
+
+
+def document_payments(workspace, doc_id):
+    """(payment id, amount, date) recorded against one invoice or bill."""
+    from aera.company_records import load_state
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    documents = book.to_dict()["documents"] if book else []
+    return [tuple(p) for d in documents if d["id"] == doc_id for p in d["payments"]]
+
+
+def credit_document(workspace, doc_id, amount, posted_on):
+    """Record and post a credit note against a posted invoice or bill."""
+    return _adjust(workspace, "credit", doc_id, amount, posted_on, "")
+
+
+def refund_document(workspace, doc_id, payment_id, amount, posted_on):
+    """Record and post a refund of one posted payment."""
+    return _adjust(workspace, "refund", doc_id, amount, posted_on, payment_id)
+
+
+def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
+    from aera import arap_posting, party_book
+    from aera.company_records import load_state, update_group
+    _post_refusal_guard(workspace)
+    store = CompanyStore(workspace.path)
+    links = arap_posting.read_links(store)
+    if doc_id not in links:
+        raise party_book.RecordError(f"Post {doc_id} to the ledger first. Nothing was changed.")
+    if kind == "refund" and not any(l.payment_id == payment_id or l.key == payment_id for l in links.values()):
+        raise party_book.RecordError("Post that payment to the ledger first. Nothing was changed.")
+    book = load_state(store)["receivables"]
+    book_type, saved = type(book), book.to_dict()
+    identity = party_book.record_adjustment(_records_store(workspace), kind, doc_id, amount, posted_on,
+                                            payment_id)
+    try:
+        arap_posting.post_adjustment(workspace.service, workspace.path, doc_id, identity, kind,
+                                     str(amount).strip(), str(posted_on).strip(), actor=POST_ACTOR)
+    except (ValueError, PermissionError) as error:
+        update_group(store, "receivables", book_type, lambda _c: (book_type.from_dict(saved), None))
+        raise party_book.RecordError(str(error)) from None
+    return identity
+
+
+def sales_by_customer(workspace, start, end):
+    """Invoice totals less credit notes per customer, for invoices dated start..end."""
+    from decimal import Decimal
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    names = {p["id"]: p["name"] for p in list_parties(workspace)}
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    totals = {}
+    for doc in (book.to_dict()["documents"] if book else []):
+        if doc["kind"] == "AR" and start <= doc["posted_on"] <= end:
+            net = Decimal(doc["total"]) - sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0"))
+            totals[doc["party"]] = totals.get(doc["party"], Decimal("0")) + net
+    rows = [["Customer", "Invoiced"]]
+    rows += [[names.get(k, k), f"{v:.2f}"] for k, v in sorted(totals.items(), key=lambda kv: names.get(kv[0], ""))]
+    rows.append(["Total", f"{sum(totals.values(), Decimal('0')):.2f}"])
+    return report_view.ReportResult("by_customer", "Sales by Customer", tuple(rows))
 
 
 def post_document(workspace, doc_id):
