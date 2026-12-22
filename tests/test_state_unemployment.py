@@ -3,7 +3,7 @@ import unittest
 from decimal import Decimal as D
 
 from aera import state_unemployment as sui
-from aera.tax_rules import NO_WAGE_INCOME_TAX_STATES
+from aera.payroll_v1 import NO_WAGE_INCOME_TAX_STATES
 
 
 class UnemploymentTests(unittest.TestCase):
