@@ -639,3 +639,10 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   checklist. Company rename. A process-kill test for writes.
 - Fixed: the IRS PDFs had never been committed (ignored by *.pdf), so a clean checkout could not fill forms.
 - Linux suite: 1621 passed, 80 skipped.
+
+## 2026-12-22 (third pass): employees, checks and more screens
+
+- Saved employees that fill a new pay run; check printing with a numbered register, void and positive-pay
+  export; double-click from a summary report to the account ledger; financial package (cover, note, P&L,
+  balance sheet, trial balance); variable-rate loan, accrual, forecast and workpaper screens.
+- Check alignment is unverified on real stock. Linux suite: 1629 passed, 80 skipped.

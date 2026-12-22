@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 
 from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, mileage, schedules,
+from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, loans, mileage, schedules,
                   vehicles, workpapers)
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
@@ -364,10 +364,30 @@ class WorkpapersPage(WorksheetPage):
                 for paper in dict.fromkeys(row[0] for row in data["notes"])]
 
 
-PAGES = {"accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+class LoanRatesPage(WorksheetPage):
+    group, title = "loan_rates", "Variable-rate loans"
+    hint = ("Monthly payments; rates are annual, as fractions (0.06 is 6%). The payment is worked out again "
+            "at each rate change.")
+    tables = (("loans", "Loan", ("Name", "Principal", "Starting rate", "Months")),
+              ("changes", "Rate change", ("Name", "From month", "New rate")))
+    result_headers = ("Name", "Month", "Payment", "Interest", "Principal", "Balance")
+
+    def compute(self, data):
+        out = []
+        for name, principal, rate, months in data["loans"]:
+            changes = {_whole(month, name): str(_money(new, name))
+                       for loan, month, new in data["changes"] if loan == name}
+            for row in loans.variable_rate_schedule(str(_money(principal, name)), str(_money(rate, name)),
+                                                    _whole(months, name), changes):
+                out.append((name, row.period, row.payment, row.interest, row.principal, row.closing_balance))
+        return out
+
+
+PAGES = {"loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}
 
 SAMPLE = {
+    "loan_rates": {"loans": [["Test line", "12000.00", "0.06", "12"]], "changes": [["Test line", "7", "0.09"]]},
     "accruals": {"schedules": [["Insurance", "1200.00", "2026-01", "12"]]},
     "forecasts": {"history": [["Example Bakery (test)", "2026-10", "150.00"],
                               ["Example Bakery (test)", "2026-11", "250.00"]],

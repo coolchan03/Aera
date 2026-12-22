@@ -4,7 +4,7 @@ Figures come from services.run_report (aera.reports). This widget only lays out 
 table and the notice; an unavailable report shows its reason and no figures.
 """
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QInputDialog, QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import export
@@ -100,6 +100,9 @@ class ReportsPage(QWidget):
         layout.addLayout(calculated)
         layout.addLayout(saved)
         layout.addWidget(self.notice)
+        package = QPushButton("Financial package...")
+        package.clicked.connect(lambda _c=False: self.package_requested())
+        layout.addWidget(package)
         layout.addWidget(self.table)
         layout.addLayout(exports)
         self._sync_controls()
@@ -198,6 +201,47 @@ class ReportsPage(QWidget):
         self.formulas = list(template.formulas)
         self.template_name.setText(template.name)
         self.run()
+
+    def save_package(self, path, prepared_by, note):
+        """One HTML or PDF file: cover, P&L, balance sheet, trial balance and the note."""
+        from aera.package import Cover
+        from aera.package_bundle import PackageBundle, Table, bundle_to_html, bundle_to_pdf
+        workspace = self.window.workspace
+        if workspace is None:
+            self.notice.setText("No company is open.")
+            return False
+        start, end = (d.date().toString("yyyy-MM-dd") for d in (self.start, self.end))
+        try:
+            services.require(workspace, "export")
+            notes = {"1": note.strip()} if note.strip() else {}
+            tables, revision = [], workspace.summary()["generation"]
+            for kind in ("profit_and_loss", "balance_sheet", "trial_balance"):
+                result = services.run_report(workspace, kind, start, end)
+                if result.exportable:
+                    tables.append(Table(result.title, tuple(tuple(r) for r in result.rows), tuple(notes)))
+            period = f"{start or 'start'} to {end or 'latest'}"
+            bundle = PackageBundle(Cover("Financial statements", workspace.name, period,
+                                         prepared_by.strip(), revision), tuple(tables), notes)
+            as_pdf = str(path).lower().endswith(".pdf")
+            with open(path, "wb") as handle:
+                made = bundle_to_pdf(bundle) if as_pdf else bundle_to_html(bundle)
+                handle.write(made if isinstance(made, bytes) else made.encode("utf-8"))
+        except (ValueError, PermissionError, OSError) as error:
+            self.notice.setText(f"Package not saved: {error}")
+            return False
+        self.notice.setText(f"Saved {path}.")
+        return True
+
+    def package_requested(self):
+        who, ok = QInputDialog.getText(self, "Financial package", "Prepared by:")
+        if not ok:
+            return
+        note, ok = QInputDialog.getMultiLineText(self, "Financial package", "Note to include (optional):")
+        if not ok:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Save package", "statements.pdf", "PDF (*.pdf);;HTML (*.html)")
+        if path:
+            self.save_package(path, who, note)
 
     def drill(self, row):
         """From a summary line, open the general ledger of the account it names."""

@@ -60,6 +60,7 @@ NAV = (
     ("Rules and recurring", "rules", "bank rules and recurring items"),
     ("Employees", "employees", "saved employees for pay runs"),
     ("Checks", "checks", "write and print checks"),
+    ("Variable-rate loans", "loanrates", "rate-change schedules"),
     ("Accruals", "accruals", "prepaid and accrual schedules"),
     ("Forecasts", "forecasts", "customer and vendor forecasts"),
     ("Workpapers", "workpapers", "review notes"),

@@ -91,3 +91,21 @@ class MoreWorksheetTests(Base):
                      for c in range(page.results.columnCount())]
             self.assertIn(wanted, cells, f"{key}: {page.notice.text()} {cells}")
             self.window.open_page(key)
+
+
+class PackageAndLoanTests(Base):
+    def test_a_financial_package_has_a_cover_notes_and_three_statements(self):
+        page = ReportsPage(self.window)
+        target = self.folder / "package.html"
+        self.assertTrue(page.save_package(target, "Preparer", "Unaudited test note."), page.notice.text())
+        text = target.read_text(encoding="utf-8")
+        for wanted in ("Aera Test Company", "Preparer", "Unaudited test note.", "Profit", "Balance", "Trial"):
+            self.assertIn(wanted, text)
+
+    def test_a_variable_rate_loan_changes_payment_at_the_reset(self):
+        page = worksheets.PAGES["loanrates"](self.window)
+        page.calculate()
+        table = page.results
+        payments = {table.item(r, 1).text(): table.item(r, 2).text() for r in range(table.rowCount())}
+        self.assertEqual(table.rowCount(), 12, page.notice.text())
+        self.assertNotEqual(payments["6"], payments["7"])

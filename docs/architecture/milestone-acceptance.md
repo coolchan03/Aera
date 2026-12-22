@@ -18,16 +18,16 @@ may not be complete. Much of the "Built" column is calculation code with tests b
 | M06 | CSV, Excel, OFX/QFX/QBO, QIF, IIF, PDF and clipboard readers; review and duplicate flags | Confidence scoring, page/hash retention and batch reversal not shown end to end in the app |
 | M07 | SimpleFIN sync against a local test server, reconciliation and reports | A live bank connection; Plaid (optional) is only an adapter; discrepancy handling against a real feed |
 | M08 | Invoices, bills, payments, deposits, customer/vendor lists; estimate and purchase-order screen with conversion | Merchant fees, refunds and credits not shown end to end |
-| M09 | Account changes, period locks, edit/void history, schedule and batch calculations, close-checklist screen | Workpapers and accrual schedules have no screens; native prepaid/accrual fixtures |
-| M10 | P&L, balance sheet, trial balance, ledger, cash flow, partial cash basis | Drill-down from a report to source splits; full cash-basis fixtures (credits, inventory, fees); tax basis |
+| M09 | Account changes, period locks, edit/void history, schedule and batch calculations, close-checklist, workpaper and accrual-schedule screens | Schedules are not tied to entries; native prepaid/accrual fixtures |
+| M10 | P&L, balance sheet, trial balance, ledger, cash flow, partial cash basis | Drill-down stops at the account ledger, not the source splits; full cash-basis fixtures (credits, inventory, fees); tax basis |
 | M11 | Period columns, saved templates, formula rows | Grouping and filtering by customer, project, class or fund in the app |
-| M12 | PDF, XLSX, CSV and HTML export; budgets; benchmarks | Cover pages, notes, full packages and forecasts in the app; export fixtures for every format |
-| M13 | Loan and schedule calculations, loan screen | Variable rates, all frequencies and day counts, statement tie-out, automatic import splitting |
+| M12 | PDF, XLSX, CSV and HTML export; budgets; benchmarks | A cover, one note, three statements and simple forecasts only; export fixtures for every format |
+| M13 | Loan and schedule calculations, loan screen | Variable rates are a separate worksheet; all frequencies and day counts, statement tie-out, automatic import splitting |
 | M14 | Depreciation and disposal, asset screen, lease classification | Tax depreciation by jurisdiction from sourced rules; lease schedules tied to entries; tax-ready reports |
 | M15 | Vehicle, trip and mileage screen and calculations | Attached evidence; annual report export; ledger tie-out |
-| M16 | Pay runs entered, approved, posted; payroll accounts; pay stubs | Employee records, benefits, liability payments, corrections and reversals, checks and direct deposit |
+| M16 | Pay runs entered, approved, posted; payroll accounts; pay stubs | Saved employees (no history), benefits, liability payments, corrections and reversals, checks and direct deposit |
 | M17 | 2026 941, 940, 944, W-2, W-2c, W-3, W-4, W-9, 1099-NEC, 1096; withholding for eight wage-tax states; state unemployment in pay runs | 941-X and W-3c; e-file formats; other states' withholding; unemployment returns; local taxes |
-| M18 | Check layout and register, attachments with hashes | Check designer and printing screen; printer alignment; positive-pay bank layouts |
+| M18 | Check layout and register, attachments with hashes | Check designer (one fixed layout with offsets); printer alignment; positive-pay bank layouts |
 | M19 | Fund, HOA, job-costing and intercompany calculations; inventory, fund, HOA, job and group screens | Screens take typed figures, not ledger data; consolidation and reconciliation fixtures against native books |
 | M20 | Versioned export and import of returned adjustments | A round trip with the real Taxora application |
 | M21 | Ollama client and proposal checks | No in-app setup; OCR; permission-scoped MCP |

@@ -128,7 +128,7 @@ GROUP_CODECS = {
     "inventory": (_identity, _identity),
     "bank_rules": (_identity, _identity),
     **{group: (_identity, _identity) for group in
-       ("accruals", "forecasts", "workpapers", "employees_pay", "check_book", "orders", "mileage", "funds", "job_costs", "group_companies", "close_checklist")},
+       ("loan_rates", "accruals", "forecasts", "workpapers", "employees_pay", "check_book", "orders", "mileage", "funds", "job_costs", "group_companies", "close_checklist")},
     "attachments": (_identity, _identity),
     "benchmarks": (_identity, _identity),
     "backup_schedule": (_identity, _identity),
