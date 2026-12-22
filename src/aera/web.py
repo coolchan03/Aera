@@ -218,7 +218,7 @@ async function show(panel){
     '<div class="row"><div><label>Date</label><input id="j-date" type="date"></div><div><label>Description</label><input id="j-desc"></div></div>'+
     '<div class="row"><div><label>Debit account</label><select id="j-debit">'+opts+'</select></div><div><label>Debit amount</label><input id="j-damount" inputmode="decimal" placeholder="125.25"></div>'+
     '<div><label>Credit account</label><select id="j-credit">'+opts+'</select></div><div><label>Credit amount</label><input id="j-camount" inputmode="decimal" placeholder="125.25"></div></div>'+
-    '<p><button class="primary" onclick="postJournal()">Post entry</button></p><p id="jmsg" class="error"></p></div>'+
+    '<p><button class="primary" onclick="postJournal()">Post entry</button></p><p id="jmsg" class="error"></p>'+(queued().length?'<p class="note">'+queued().length+' entry(s) waiting on this device. <button onclick="sendQueued()">Send waiting entries</button> <button onclick="dropQueued()">Discard</button></p>':'')+'</div>'+
     '<div class="panel"><h2>Saved postings</h2><table><tr><th>Date</th><th>Description</th><th>Splits</th><th>Native transaction</th><th></th></tr>'+rows+'</table></div>';
   }else if(panel==='reports'){
    const glAccts=await api('GET','/api/reports/accounts?path='+p);
@@ -291,7 +291,10 @@ async function show(panel){
    const sch=await api('GET','/api/backup/schedule?path='+p);
    main.innerHTML='<div class="panel"><h2>Backup schedule</h2><div class="row"><div><label>External folder</label><input id="b-folder" value="'+esc(sch.external_folder||'')+'"></div><div><label>Keep</label><input id="b-keep" value="'+esc(sch.keep||30)+'"></div><div><label>Interval days</label><input id="b-days" value="'+esc(sch.interval_days||7)+'"></div></div><p><button class="primary" onclick="saveSchedule()">Save schedule</button> <button onclick="runBackup(true)">Back up now</button> <button onclick="runBackup(false)">Run if due</button></p><p class="note">Last backup: '+esc(sch.last_backup||'never')+'</p><p id="bmsg" class="error"></p></div>'+'<div class="panel"><h2>Backup folders and restore</h2><div class="row"><div><label>Backups root folder</label><input id="br-root" value="'+esc(sch.external_folder||'')+'"></div><div><label>Restore to new company file (.aera)</label><input id="br-dest"></div><div><label>Backup folder to restore</label><input id="br-folder"></div></div><p><button onclick="listBackupRoot()">List backups</button> <button onclick="restoreBackup()">Restore to new file</button></p><p id="br-msg" class="error"></p><pre id="br-out"></pre></div>';
   }else if(panel==='ai'){
-   main.innerHTML='<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><pre id="ai-out"></pre></div>'+
+   const props=await api('GET','/api/ai/proposals?path='+p);
+   let prows='';for(const x of props.slice().reverse()){prows+='<tr><td>'+esc(x.action)+'</td><td>'+esc(JSON.stringify(x.params))+'</td><td>'+esc(x.reason)+'</td><td>'+esc(x.status+(x.result?': '+x.result:''))+'</td><td>'+(x.status==='pending'?'<button onclick="decideAi('+hq(x.id)+',true)">Approve</button> <button onclick="decideAi('+hq(x.id)+',false)">Reject</button>':'')+'</td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Proposed actions</h2><p class="note">Nothing happens until you approve it.</p><table><tr><th>Action</th><th>Details</th><th>Why</th><th>Status</th><th></th></tr>'+prows+'</table></div>'+
+   '<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><pre id="ai-out"></pre></div>'+
     '<div class="panel"><h2>Categorise bank lines</h2><div class="row"><div><label>Lines (JSON list of date, description, amount)</label><input id="ai-lines" value="[]"></div></div><p><button class="primary" onclick="categorizeAi()">Propose accounts</button></p><pre id="ai-proposal"></pre></div>';
   }else if(panel==='benchmarks'){
    const d=await api('GET','/api/benchmarks?path='+p);
@@ -312,14 +315,31 @@ async function show(panel){
   }
  }catch(e){main.innerHTML='<div class="panel"><p class="error">'+esc(e.message)+'</p></div>';}
 }
+function newId(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
+function queued(){try{return JSON.parse(localStorage.getItem('aera-queue')||'[]');}catch(e){return [];}}
+function saveQueue(q){localStorage.setItem('aera-queue',JSON.stringify(q));}
 async function postJournal(){
- try{
-  const dateVal=$('j-date').value, desc=$('j-desc').value, debit=$('j-debit').value, credit=$('j-credit').value;
-  const damt=$('j-damount').value, camt=$('j-camount').value;
-  await api('POST','/api/postings',{path:state.path,posted_on:dateVal,description:desc,splits:[{account_id:debit,value:damt},{account_id:credit,value:'-'+camt}]});
-  show('journal');
- }catch(e){$('jmsg').textContent=e.message;}
+ const dateVal=$('j-date').value, desc=$('j-desc').value, debit=$('j-debit').value, credit=$('j-credit').value;
+ const damt=$('j-damount').value, camt=$('j-camount').value;
+ const entry={command_id:newId(),path:state.path,posted_on:dateVal,description:desc,splits:[{account_id:debit,value:damt},{account_id:credit,value:'-'+camt}]};
+ try{await api('POST','/api/postings',entry);show('journal');}
+ catch(e){
+  if(e instanceof TypeError){saveQueue(queued().concat([entry]));$('jmsg').textContent='No connection. Saved on this device; use Send waiting entries when you are back.';}
+  else{$('jmsg').textContent=e.message;}
+ }
 }
+async function sendQueued(){
+ const left=[];let problem='';
+ for(const entry of queued()){
+  if(entry.path!==state.path){left.push(entry);continue;}
+  try{await api('POST','/api/postings',entry);}
+  catch(e){left.push(entry);problem=entry.posted_on+' '+entry.description+': '+e.message;}
+ }
+ saveQueue(left);
+ if(problem){alert('Not sent. '+problem);}
+ show('journal');
+}
+function dropQueued(){if(confirm('Discard every entry waiting on this device?')){saveQueue([]);show('journal');}}
 async function runReport(){
  try{
   let url='/api/reports?path='+encodeURIComponent(state.path)+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value;
@@ -588,6 +608,11 @@ async function askAi(){
   $('ai-out').textContent=JSON.stringify(d,null,2);
  }catch(e){$('ai-out').textContent=e.message;}
 }
+async function decideAi(id,approve){
+ if(approve&&!confirm('Carry out this action?'))return;
+ try{await api('POST','/api/ai/decide',{path:state.path,id:id,approve:approve});}catch(e){alert(e.message);}
+ show('ai');
+}
 async function categorizeAi(){
  try{
   const lines=JSON.parse($('ai-lines').value||'[]');
@@ -737,6 +762,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/postings":
             postings = read_postings(CompanyStore(ws.path))
             return _json(self, 200, {"postings": postings})
+        if route == "/api/ai/proposals":
+            self._require(session, "ai")
+            from aera.ui import ai_actions
+            return _json(self, 200, ai_actions.proposals(ws))
         if route == "/api/assets":
             return _json(self, 200, [_asset_payload(a) for a in list_assets(ws)])
         if route == "/api/loans":
@@ -1123,6 +1152,17 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "ai")
             proposal = services.ai_categorize(ws, body.get("lines", []), use_llm=bool(body.get("use_llm", False)))
             return _json(self, 200, proposal)
+        if route == "/api/ai/decide":
+            self._require(session, "ai")
+            self._require(session, "records")
+            from aera.ui import ai_actions
+            if body.get("approve") is not True:
+                return _json(self, 200, ai_actions.reject(ws, body.get("id", "")))
+            row = next((r for r in ai_actions.proposals(ws) if r["id"] == body.get("id")), {})
+            if row.get("action") == "record_transaction":
+                self._require(session, "post")
+                self._write_guard(ws)
+            return _json(self, 200, ai_actions.approve(ws, body.get("id", "")))
         if route == "/api/ai/ask":
             self._require(session, "ai")
             answer = services.ai_ask(ws, body.get("question", ""), use_llm=bool(body.get("use_llm", False)))

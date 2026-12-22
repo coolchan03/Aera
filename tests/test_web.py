@@ -339,3 +339,21 @@ class WebApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WebAiApprovalTests(unittest.TestCase):
+    setUp, call, login = WebApiTests.setUp, WebApiTests.call, WebApiTests.login
+
+    def test_ai_proposals_are_listed_and_need_an_explicit_approval(self):
+        from aera.company_records import load_state
+        from aera.ui import ai_actions, services
+        token = self.login("admin", "synthetic-admin-pass")
+        item = {"action": "add_customer_or_vendor", "params": {"kind": "vendor", "name": "Web AI"}}
+        made = ai_actions.submit(services.open_company(self.path), [item], "test")[0]
+        status, rows = self.call("GET", "/api/ai/proposals", token=token)
+        self.assertEqual((status, rows[0]["status"]), (200, "pending"), rows)
+        self.assertFalse(load_state(CompanyStore(self.path)).get("parties"))
+        status, out = self.call("POST", "/api/ai/decide", {"id": made["id"], "approve": True}, token)
+        self.assertEqual((status, out["status"]), (200, "done"), out)
+        status, _ = self.call("POST", "/api/ai/decide", {"id": made["id"], "approve": True}, token)
+        self.assertEqual(status, 400)
