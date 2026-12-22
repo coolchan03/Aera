@@ -48,6 +48,8 @@ def create(path, engine):
     _records(workspace, accounts)
     _banking(workspace, accounts)
     _stock_and_rules(workspace, accounts)
+    for group, data in SAMPLE.items():
+        update_group(CompanyStore(workspace.path), group, dict, lambda _current, data=data: (data, data))
     _payroll(workspace)
     return workspace
 
@@ -127,6 +129,10 @@ def _banking(workspace, accounts):
                               bank_account_id=accounts["1010"], granted_by="Test user",
                               mapping={"name": "test statement",
                                        "fields": {"date": "Date", "payee": "Description", "amount": "Amount"}})
+
+
+from aera.company_records import update_group
+from aera.ui.worksheets import SAMPLE
 
 
 def _stock_and_rules(workspace, accounts):

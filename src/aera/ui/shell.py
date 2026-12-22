@@ -30,6 +30,7 @@ from aera.ui.taxes_page import TaxesPage
 from aera.ui.accessibility import name_controls
 from aera.ui.inventory_page import InventoryPage
 from aera.ui.rules_page import RulesPage
+from aera.ui import worksheets
 from aera.ui.tax_forms_page import TaxFormsPage
 from aera.ui.services import EngineUnavailable
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
@@ -55,6 +56,12 @@ NAV = (
     ("Tax forms", "taxforms", "2026 federal payroll forms and 1099-NEC"),
     ("Inventory", "inventory", "stock costing"),
     ("Rules and recurring", "rules", "bank rules and recurring items"),
+    ("Estimates and orders", "orders", "nonposting estimates and purchase orders"),
+    ("Mileage", "mileage", "vehicles and trips"),
+    ("Funds and HOA", "funds", "fund balances and owner accounts"),
+    ("Job costing", "jobs", "costs by job"),
+    ("Group companies", "group", "intercompany and consolidation"),
+    ("Close checklist", "close", "period close tasks"),
     ("Attachments", "attachments", "source documents per transaction: needs attachment storage in the company file"),
     ("Assets and loans", "assets", "fixed-asset and loan register: needs record groups in the company file"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
@@ -526,6 +533,9 @@ class MainWindow(QMainWindow):
         elif key == "taxforms":
             page = TaxFormsPage(self)
             self.pages[key] = page
+        elif key in worksheets.PAGES:
+            page = worksheets.PAGES[key](self)
+            self.pages[key] = page
         elif key == "inventory":
             page = InventoryPage(self)
             self.pages[key] = page
@@ -548,7 +558,7 @@ class MainWindow(QMainWindow):
     def refresh_receivables(self):
         """Refresh the customer, vendor and invoice screens after any change or company switch."""
         for key in ("parties", "documents", "budgets", "backup", "attachments", "taxforms",
-                    "inventory", "rules"):
+                    "inventory", "rules", *worksheets.PAGES):
             if key in self.pages:
                 self.pages[key].refresh()
 

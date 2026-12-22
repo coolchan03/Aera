@@ -127,6 +127,8 @@ GROUP_CODECS = {
     "tax_profile": (_identity, _identity),
     "inventory": (_identity, _identity),
     "bank_rules": (_identity, _identity),
+    **{group: (_identity, _identity) for group in
+       ("orders", "mileage", "funds", "job_costs", "group_companies", "close_checklist")},
     "attachments": (_identity, _identity),
     "benchmarks": (_identity, _identity),
     "backup_schedule": (_identity, _identity),
