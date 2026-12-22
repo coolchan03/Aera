@@ -4,13 +4,14 @@ calculation modules. Only "Convert" creates anything outside the screen."""
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QVBoxLayout,
+                               QWidget)
 
 from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, loans, mileage, schedules,
                   vehicles, workpapers)
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
-from aera.ui import services
+from aera.ui import book_links, services
 from aera.ui.inventory_page import add_row, editable_table, table_rows
 
 
@@ -204,6 +205,34 @@ class MileagePage(WorksheetPage):
                                  "Rate source")))
     result_headers = ("Vehicle", "Year", "Business miles", "Business use %", "Mileage amount")
 
+    def extra_buttons(self, layout):
+        self._button(layout, "Post reimbursement...", self.reimbursement_requested)
+
+    def reimbursement_requested(self):
+        expense, ok = QInputDialog.getText(self, "Reimbursement", "Expense account:")
+        if not ok:
+            return
+        paid_from, ok = QInputDialog.getText(self, "Reimbursement", "Paid from account:")
+        if ok:
+            self.post_reimbursement(expense, paid_from, date.today().isoformat())
+
+    def post_reimbursement(self, expense, paid_from, posted_on):
+        """Post each vehicle-year's mileage amount once."""
+        workspace = self.window.workspace
+        if workspace is None:
+            return
+        try:
+            rows = self.compute({name: self.rows(name) for name in self.grids})
+            posted = 0
+            for vehicle, year, _miles, _pct, amount in rows:
+                book_links.post_once(workspace, f"mileage|{vehicle}|{year}", posted_on,
+                                     f"Mileage {vehicle} {year}", expense, paid_from, amount)
+                posted += 1
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        self.notice.setText(f"Posted {posted} reimbursement(s).")
+
     def compute(self, data):
         log = vehicles.VehicleLog()
         for identity, description in data["vehicles"]:
@@ -223,16 +252,20 @@ class MileagePage(WorksheetPage):
 
 class FundsPage(WorksheetPage):
     group, title = "funds", "Funds and HOA owners"
-    hint = ("Restriction is " + ", ".join(funds.RESTRICTIONS) + ". For HOA rows, kind is assessment or payment.")
-    tables = (("funds", "Fund", ("Fund ID", "Name", "Restriction")),
+    hint = ("Restriction is " + ", ".join(funds.RESTRICTIONS) + ". Name a ledger account to take a fund's "
+            "balance from your books. For HOA rows, kind is assessment or payment.")
+    tables = (("funds", "Fund", ("Fund ID", "Name", "Restriction", "Ledger account")),
               ("lines", "Fund amount", ("Fund ID", "Amount")),
               ("reserves", "Reserve", ("Reserve ID", "Fund ID", "Amount", "Purpose")),
               ("owners", "Owner entry", ("Unit", "Kind", "Period or date", "Amount", "Reference")))
     result_headers = ("Fund or unit", "Balance", "Reserved", "Available or owed")
 
     def compute(self, data):
-        definitions = [funds.FundDefinition(*row) for row in data["funds"]]
-        balances = funds.fund_balances(definitions, [funds.FundLine(f, _money(a, f)) for f, a in data["lines"]])
+        definitions = [funds.FundDefinition(*row[:3]) for row in data["funds"]]
+        lines = [funds.FundLine(f, _money(a, f)) for f, a in data["lines"]]
+        lines += [funds.FundLine(row[0], book_links.balance(self.window.workspace, row[3]))
+                  for row in data["funds"] if len(row) > 3 and row[3]]
+        balances = funds.fund_balances(definitions, lines)
         check = funds.reserve_check(definitions, balances,
                                     [funds.Reserve(r, f, _money(a, r), why) for r, f, a, why in data["reserves"]])
         out = [(d.name, balances.by_fund[d.fund_id], check.reserved_by_fund[d.fund_id],
@@ -254,6 +287,22 @@ class JobCostsPage(WorksheetPage):
     hint = "One row per cost. Figures are for review; nothing is posted."
     tables = (("costs", "Job cost", ("Job", "Category", "Amount")),)
     result_headers = ("Job", "Category", "Total")
+
+    def extra_buttons(self, layout):
+        self._button(layout, "Load from books", self.load_from_books)
+
+    def load_from_books(self):
+        """Replace the rows with costs from entries tagged [Job: name] in their description."""
+        if self.window.workspace is None:
+            return
+        found = book_links.job_costs(self.window.workspace)
+        if not found:
+            self.notice.setText("No entries are tagged. Put [Job: name] in an expense entry's description.")
+            return
+        self.grids["costs"].setRowCount(0)
+        for job, account, total in found:
+            self.add("costs", [job, account, f"{total:.2f}"])
+        self.calculate()
 
     def compute(self, data):
         ledger = job_costing.JobLedger()
@@ -321,13 +370,46 @@ class CloseChecklistPage(WorksheetPage):
 
 class AccrualsPage(WorksheetPage):
     group, title = "accruals", "Prepaid and accrual schedules"
-    hint = "Start month is YYYY-MM. Amounts are released evenly; post each release in the register."
-    tables = (("schedules", "Schedule", ("Name", "Amount", "Start month", "Months")),)
+    hint = ("Start month is YYYY-MM. Amounts are released evenly. Name the expense account and the prepaid or "
+            "accrual account, then 'Post a month' posts that month's releases once.")
+    tables = (("schedules", "Schedule", ("Name", "Amount", "Start month", "Months", "Expense account",
+                                         "Balance sheet account")),)
     result_headers = ("Name", "Month", "Release")
 
     def compute(self, data):
-        return [(name, row.period, f"{row.amount:.2f}") for name, amount, start, months in data["schedules"]
+        return [(name, row.period, f"{row.amount:.2f}") for name, amount, start, months, *_ in data["schedules"]
                 for row in schedules.prepaid_schedule(_money(amount, name), start, _whole(months, name))]
+
+    def extra_buttons(self, layout):
+        self._button(layout, "Post a month...", self.month_requested)
+
+    def month_requested(self):
+        month, ok = QInputDialog.getText(self, "Post releases", "Month (YYYY-MM):",
+                                         text=date.today().strftime("%Y-%m"))
+        if ok:
+            self.post_month(month.strip())
+
+    def post_month(self, month):
+        workspace = self.window.workspace
+        if workspace is None:
+            return
+        posted, messages = 0, []
+        for row in self.rows("schedules"):
+            name, amount, start, months, expense, balance = (list(row) + [""] * 6)[:6]
+            try:
+                release = next((r for r in schedules.prepaid_schedule(_money(amount, name), start,
+                                                                      _whole(months, name))
+                                if r.period == month), None)
+                if release is None:
+                    continue
+                if not expense or not balance:
+                    raise ValueError("name both accounts first")
+                book_links.post_once(workspace, f"accrual|{name}|{month}", f"{month}-01",
+                                     f"{name} release {month}", expense, balance, release.amount)
+                posted += 1
+            except (ValueError, PermissionError) as error:
+                messages.append(f"{name}: {error}")
+        self.notice.setText(" ".join([f"Posted {posted} release(s)."] + messages))
 
 
 class ForecastsPage(WorksheetPage):
@@ -388,7 +470,7 @@ PAGES = {"loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": Fore
 
 SAMPLE = {
     "loan_rates": {"loans": [["Test line", "12000.00", "0.06", "12"]], "changes": [["Test line", "7", "0.09"]]},
-    "accruals": {"schedules": [["Insurance", "1200.00", "2026-01", "12"]]},
+    "accruals": {"schedules": [["Insurance", "1200.00", "2026-01", "12", "Operating expenses", "Operating bank"]]},
     "forecasts": {"history": [["Example Bakery (test)", "2026-10", "150.00"],
                               ["Example Bakery (test)", "2026-11", "250.00"]],
                   "horizon": [["Example Bakery (test)", "3"]]},
@@ -399,7 +481,7 @@ SAMPLE = {
                 "trips": [["T1", "VAN", "2026-02-02", "40", "business", "1000", "1040"],
                           ["T2", "VAN", "2026-02-03", "10", "personal", "1040", "1050"]],
                 "years": [["VAN", "2026", "1000", "1050", "0.50", "Test rate, not an official rate"]]},
-    "funds": {"funds": [["OP", "Operating", "unrestricted"], ["RES", "Reserve", "temporarily_restricted"]],
+    "funds": {"funds": [["OP", "Operating", "unrestricted", ""], ["RES", "Reserve", "temporarily_restricted", ""]],
               "lines": [["OP", "5000.00"], ["RES", "12000.00"]],
               "reserves": [["R1", "RES", "8000.00", "Roof replacement"]],
               "owners": [["101", "assessment", "2026-Q1", "300.00", "A1"],
