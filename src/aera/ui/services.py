@@ -267,16 +267,19 @@ def report_accounts(workspace):
     return [(a, names.get(a) or a) for a in accounts]
 
 
-def run_report(workspace, kind, start, end, account=None):
+def run_report(workspace, kind, start, end, account=None, columns="total"):
     """One report over the saved postings. Demo types come only from the labelled demo file."""
     from aera.postings import read_postings
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
-    postings = read_postings(CompanyStore(workspace.path))
+    store = CompanyStore(workspace.path)
+    postings = read_postings(store)
+    fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
     types, names, cash = company_types(workspace)
     return report_view.build_report(kind, postings, start=start, end=end, types=types, names=names,
-                                    demo=workspace.demo, account=account, cash_accounts=cash)
+                                    demo=workspace.demo, account=account, cash_accounts=cash,
+                                    columns=columns, fiscal_start_month=fiscal)
 
 
 def create_company(path, name, engine):

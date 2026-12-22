@@ -3,13 +3,13 @@
 Figures come from services.run_report (aera.reports). This widget only lays out the controls, the
 table and the notice; an unavailable report shows its reason and no figures.
 """
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import export
 from aera.ui import services
-from aera.ui.report_view import EXPORT_FORMATS, REPORTS, export_report
+from aera.ui.report_view import COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, export_report
 
 _FILTERS = {"csv": "CSV (*.csv)", "html": "HTML (*.html)", "xlsx": "Excel workbook (*.xlsx)",
             "pdf": "PDF (*.pdf)"}
@@ -27,6 +27,10 @@ class ReportsPage(QWidget):
             self.kind.addItem(label, key)
         self.start = self._date(QDate(today.year(), 1, 1))
         self.end = self._date(today)
+        self.columns = QComboBox()
+        for key, label in COLUMN_CHOICES:
+            self.columns.addItem(label, key)
+        self.columns.setToolTip("Compare by fiscal year, fiscal quarter or month between the two dates")
         self.account = QComboBox()
         self.class_filter = QComboBox()
         self.class_filter.setEnabled(False)
@@ -38,8 +42,10 @@ class ReportsPage(QWidget):
 
         controls = QHBoxLayout()
         for label, widget in (("Report", self.kind), ("From", self.start), ("To", self.end),
-                              ("Account", self.account), ("Class", self.class_filter)):
-            controls.addWidget(QLabel(label))
+                              ("Columns", self.columns), ("Account", self.account), ("Class", self.class_filter)):
+            caption = QLabel(label)
+            caption.setBuddy(widget)
+            controls.addWidget(caption)
             controls.addWidget(widget)
         controls.addWidget(self.run_button)
 
@@ -73,7 +79,9 @@ class ReportsPage(QWidget):
         return edit
 
     def _sync_controls(self):
-        self.account.setEnabled(self.kind.currentData() == "general_ledger")
+        ledger = self.kind.currentData() == "general_ledger"
+        self.account.setEnabled(ledger)
+        self.columns.setEnabled(not ledger)
 
     def _fill_accounts(self):
         current = self.account.currentData()
@@ -89,7 +97,8 @@ class ReportsPage(QWidget):
         result = services.run_report(
             self.window.workspace, self.kind.currentData(),
             self.start.date().toString("yyyy-MM-dd"), self.end.date().toString("yyyy-MM-dd"),
-            account=self.account.currentData())
+            account=self.account.currentData(),
+            columns=self.columns.currentData() if self.columns.isEnabled() else "total")
         self._result = result
         self._show(result)
 
@@ -99,12 +108,20 @@ class ReportsPage(QWidget):
         self.table.setColumnCount(0)
         if result.rows:
             header, body = result.rows[0], result.rows[1:]
+            first_amount = len(header) - result.amount_columns
+            right = Qt.AlignRight | Qt.AlignVCenter
             self.table.setColumnCount(len(header))
             self.table.setHorizontalHeaderLabels(list(header))
             self.table.setRowCount(len(body))
             for row, values in enumerate(body):
                 for column, value in enumerate(values):
-                    self.table.setItem(row, column, QTableWidgetItem(str(value)))
+                    item = QTableWidgetItem(str(value))
+                    if column >= first_amount:
+                        item.setTextAlignment(right)
+                    self.table.setItem(row, column, item)
+            for column in range(len(header)):
+                align = right if column >= first_amount else Qt.AlignLeft | Qt.AlignVCenter
+                self.table.horizontalHeaderItem(column).setTextAlignment(align)
             self.table.resizeColumnsToContents()
         if result.state == "ok":
             self.notice.setText(result.title)
