@@ -598,3 +598,11 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - Status correction: SimpleFIN sync was already built; the v1 record that called it a stub is updated.
 - Verification, local (Linux container, Python 3.13.18, pytest 9.1.1, PySide6 6.12.1 offscreen): `PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider` gave 1408 passed, 77 skipped (native-gated, AERA_RUN_NATIVE unset), 418 subtests passed, exit 0. PyInstaller 6.22.3 built the spec on Linux with the `licenses` folder present.
 - Not run: the native GnuCash gate, any Windows run, a real display.
+
+## 2026-12-22 merge of PR #23 and PR #24, web server fixes
+
+- Combined `integration/atlas-taxora` (PR #23) with this branch and reviewed its web server before merging. Fixed: script injection through names in page handlers; cross-site and DNS-rebinding requests; first-admin setup, company creation and demo open to remote clients; no company-folder limit (`--dir` now works); sessions keeping old roles after deactivation or demotion; negative Content-Length. Tests: `tests/test_web_security.py`.
+- Fixed: the licence collector left out the LGPL text on Windows, where the Qt wheels carry only a commercial licence file.
+- Verification, Windows (GitHub Actions `phase-b-tests` run 51114943159, commit cdb3359, default suite plus native gate with the bundled GnuCash 5.17 engine): 1545 passed, 0 failed, 1 skipped, 430 subtests passed, exit 0 (`evidence/phase-b-tests.json`). The run is marked failed only because the log artifact upload step failed.
+- Closed as out of date: PRs #1, #3 and #4; their branches are kept.
+- Still open in the web and encryption work: no login rate limit; traffic is plain HTTP; encryption is the project's own ChaCha20-Poly1305 code and has had no outside review; native staging files are written unencrypted; accounts created on the web are not asked for by the desktop app.
