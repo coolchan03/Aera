@@ -615,3 +615,15 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - Desktop: calculated report rows with saved templates; register column widths are remembered.
 - Verification, local (Linux, Python 3.13, PySide6 offscreen): `PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider` gave 1549 passed, 79 skipped (native-gated), 474 subtests passed, exit 0. Windows results are recorded in `evidence/`.
 - Still open: encrypted temporary files are not possible while GnuCash needs a plain file (folders are deleted after each operation); no outside security review; distribution licence, code signing certificate, SimpleFIN token, sample company files, state tax sources and forms need the owner or official sources; most milestones other than M01 have no formal acceptance.
+
+## 2026-12-22: test company, 2026 forms, new screens
+
+- Built-in synthetic test company (no password), opened on first run and from File > Open test company.
+- 2026 941, 940, 944, W-2, W-3, 1099-NEC and 1096 filled into the official IRS PDFs; a Tax forms screen.
+  941, 940, W-2 and 1096 layouts were checked visually; 944, W-3 and 1099-NEC were not. W-2 Copy A, W-3
+  and 1096 printouts are not fileable.
+- Illinois 2026 withholding (IL-700-T example). State unemployment 2026 wage bases and rates are recorded
+  as data but not used by payroll or any screen.
+- Desktop: create pay runs; Inventory and Rules and recurring screens; saved workspaces; accessible names.
+- Milestone assessment: docs/architecture/milestone-acceptance.md (only M01 accepted).
+- Linux suite: 1598 passed, 80 skipped. Windows runs on the final head are recorded under evidence/.

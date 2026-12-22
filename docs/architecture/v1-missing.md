@@ -98,3 +98,8 @@ No states are parked. The five states parked earlier (Alaska, New Hampshire, Ten
 - Reconciliation changes note: audit entries use the real save time (owner decision 2026-12-21). When the last reconciliation has a saved time (`reconciled_at`), a change made later the same day is listed in the next statement. Older reconciliations saved without a time compare by date only, and the review text says that a later same-day change is not listed.
 - Open on Windows: code signing and the release build (certificate needed), and a GUI launch on a display. Windows native verification and the bundled exe build passed on windows-latest on 2026-12-21.
 - Blocked on an owner decision: license decision.
+
+## Updated 2026-12-22
+
+See `milestone-acceptance.md` for the gate-by-gate list. Federal 2026 forms, a test company, inventory and
+bank-rule screens, saved workspaces and Illinois withholding now exist.
