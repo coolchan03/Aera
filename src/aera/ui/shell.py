@@ -428,6 +428,7 @@ class MainWindow(QMainWindow):
             "File": [("New company...", self.new_company_requested, "Ctrl+N"),
                      ("Open company...", self.open_company_requested, "Ctrl+O"),
                      ("Switch company...", self.switch_company_requested, "Ctrl+Shift+O"),
+                     ("Open test company", self.open_test_company, ""),
                      ("Load demo company", self.load_demo_company, ""),
                      ("Close company", self.close_company, ""),
                      ("Settings...", self.open_settings_page, "Ctrl+,"),
@@ -537,6 +538,35 @@ class MainWindow(QMainWindow):
         self._save(replace(self.settings, nav_visible=visible))
 
     # --- company lifecycle --------------------------------------------
+    def open_test_company(self):
+        """The built-in synthetic company: no password, no sign-in. Built the first time."""
+        from aera.ui import sample_company
+        if self.engine is None:
+            self.show_message("The test company needs the native GnuCash engine. Use Load demo company.")
+            return
+        folder = Path(self.config_folder) / "test-company"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / sample_company.FILE_NAME
+        existed = path.exists()
+        if not existed:  # each record is a real engine operation, so this takes a while
+            self.show_message("Creating the test company. This can take a minute...")
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.processEvents()
+        try:
+            workspace = sample_company.open_or_create(path, self.engine)
+        except Exception as error:  # startup must survive any failure here
+            if not existed:
+                path.unlink(missing_ok=True)
+            self.show_message(f"The test company was not created: {error}")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._open(workspace)
+
+    def open_test_company_on_first_run(self):
+        if self.engine is not None and not self.settings.recent_companies:
+            self.open_test_company()
+
     def load_demo_company(self):
         self._open(services.load_demo(self.config_folder))
 
