@@ -23,6 +23,7 @@ import uuid
 
 from aera.engine import NativeRuntimeUnavailable
 from aera.models import PostingCommand, SplitInput
+from aera.postings import record_posting
 from aera.company_records import update_group
 from aera.storage import CompanyStore
 
@@ -311,6 +312,8 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
             f"The GnuCash engine is unavailable, so {label} was not posted and stays {PENDING}.") from None
     if not receipt.native_transaction_id:
         raise ArapPostingError(f"Native post returned no transaction id; {label} is not marked posted.")
+    # keep the app's own record, which reports and balances read
+    record_posting(CompanyStore(path), command, receipt.native_transaction_id)
     link = Link(key, kind, doc_id, payment_id, command.command_id,
                 receipt.native_transaction_id, command.posted_on)
     _save_link(CompanyStore(path), link)
