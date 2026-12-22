@@ -627,3 +627,15 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - Desktop: create pay runs; Inventory and Rules and recurring screens; saved workspaces; accessible names.
 - Milestone assessment: docs/architecture/milestone-acceptance.md (only M01 accepted).
 - Linux suite: 1598 passed, 80 skipped. Windows runs on the final head are recorded under evidence/.
+
+## 2026-12-22 (later): more states, forms and screens
+
+- State unemployment in pay runs at the employer's entered rate, with its own payable account.
+- Withholding added for AZ, GA, KY, LA, MI, PA, UT, each from its 2026 publication (see
+  src/aera/state_withholding.py).
+- W-4, W-9, W-2c and corrected 1099-NEC. E-file formats not built: the SSA specification download was
+  refused and the IRS IRIS templates need a filer code.
+- Screens: estimates and purchase orders, mileage, funds and HOA, job costing, group companies, close
+  checklist. Company rename. A process-kill test for writes.
+- Fixed: the IRS PDFs had never been committed (ignored by *.pdf), so a clean checkout could not fill forms.
+- Linux suite: 1621 passed, 80 skipped.

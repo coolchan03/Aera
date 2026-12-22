@@ -39,6 +39,14 @@ class Workspace:
                 "currency": snapshot.metadata.get("currency", "")}
 
 
+def rename_company(workspace, name):
+    """Rename the open company and return the updated workspace."""
+    from dataclasses import replace
+    _permit(workspace, "records")
+    CompanyStore(workspace.path).rename(name, actor="desktop")
+    return replace(workspace, name=str(name).strip())
+
+
 def require(workspace, action):
     """For screens: refuse when the signed-in desktop user's role may not do this."""
     _permit(workspace, action)

@@ -11,24 +11,24 @@ may not be complete. Much of the "Built" column is calculation code with tests b
 |---|---|---|
 | M00 | Source hashes and licence notices kept; GnuCash 5.17 builds on Windows in CI and the bindings import | No upstream GnuCash test run is recorded (the build stages have none); a locked, reproducible rebuild |
 | M01 | Accepted | None for its stated USD-only scope |
-| M02 | Multiple companies, four starter charts, one `.aera` file, version rejection and migration code | Renaming a company; validated fiscal settings and migration tests not reviewed against the gate |
-| M03 | Autosaved journal draft, recovery screen, idempotent posting with receipts | Process-crash and power-loss evidence for drafts and publication |
+| M02 | Multiple companies, renaming, four starter charts, one `.aera` file, version rejection and migration code | Validated fiscal settings and migration tests not reviewed against the gate |
+| M03 | Autosaved journal draft, recovery screen, idempotent posting with receipts, one process-kill test | Process-crash tests for drafts and publication; power-loss evidence |
 | M04 | Optional password encryption, roles, key change, backups with rotation and restore | Encryption is optional, not the default; temporary engine files are unencrypted; no outside review; live restore on real hardware |
 | M05 | Design system, one navigation bar, themes, shortcuts, register columns, saved workspaces, named controls | Verification in real use on Windows, including a screen reader and keyboard-only pass |
 | M06 | CSV, Excel, OFX/QFX/QBO, QIF, IIF, PDF and clipboard readers; review and duplicate flags | Confidence scoring, page/hash retention and batch reversal not shown end to end in the app |
 | M07 | SimpleFIN sync against a local test server, reconciliation and reports | A live bank connection; Plaid (optional) is only an adapter; discrepancy handling against a real feed |
-| M08 | Invoices, bills, payments, deposits, customer/vendor lists; estimate calculations | Estimates and purchase orders have no screens; merchant fees, refunds and credits not shown end to end |
-| M09 | Account changes, period locks, edit/void history, schedule and batch calculations | Workpapers, close checklist and accrual schedules have no screens; native prepaid/accrual fixtures |
+| M08 | Invoices, bills, payments, deposits, customer/vendor lists; estimate and purchase-order screen with conversion | Merchant fees, refunds and credits not shown end to end |
+| M09 | Account changes, period locks, edit/void history, schedule and batch calculations, close-checklist screen | Workpapers and accrual schedules have no screens; native prepaid/accrual fixtures |
 | M10 | P&L, balance sheet, trial balance, ledger, cash flow, partial cash basis | Drill-down from a report to source splits; full cash-basis fixtures (credits, inventory, fees); tax basis |
 | M11 | Period columns, saved templates, formula rows | Grouping and filtering by customer, project, class or fund in the app |
 | M12 | PDF, XLSX, CSV and HTML export; budgets; benchmarks | Cover pages, notes, full packages and forecasts in the app; export fixtures for every format |
 | M13 | Loan and schedule calculations, loan screen | Variable rates, all frequencies and day counts, statement tie-out, automatic import splitting |
 | M14 | Depreciation and disposal, asset screen, lease classification | Tax depreciation by jurisdiction from sourced rules; lease schedules tied to entries; tax-ready reports |
-| M15 | Vehicle, trip and mileage calculations | No screen; evidence-backed annual report; ledger tie-out |
+| M15 | Vehicle, trip and mileage screen and calculations | Attached evidence; annual report export; ledger tie-out |
 | M16 | Pay runs entered, approved, posted; payroll accounts; pay stubs | Employee records, benefits, liability payments, corrections and reversals, checks and direct deposit |
-| M17 | 2026 941, 940, 944, W-2, W-3, 1099-NEC, 1096; Illinois withholding; unemployment rate data | W-4, W-9 and corrected forms; e-file formats; other states' withholding; unemployment returns; local taxes |
+| M17 | 2026 941, 940, 944, W-2, W-2c, W-3, W-4, W-9, 1099-NEC, 1096; withholding for eight wage-tax states; state unemployment in pay runs | 941-X and W-3c; e-file formats; other states' withholding; unemployment returns; local taxes |
 | M18 | Check layout and register, attachments with hashes | Check designer and printing screen; printer alignment; positive-pay bank layouts |
-| M19 | Fund, HOA, job-costing and intercompany calculations; inventory costing screen | No fund, HOA, job or group screens; consolidation results and reconciliation fixtures |
+| M19 | Fund, HOA, job-costing and intercompany calculations; inventory, fund, HOA, job and group screens | Screens take typed figures, not ledger data; consolidation and reconciliation fixtures against native books |
 | M20 | Versioned export and import of returned adjustments | A round trip with the real Taxora application |
 | M21 | Ollama client and proposal checks | No in-app setup; OCR; permission-scoped MCP |
 | M22 | Web server with sign-in and roles; Android client builds | Offline drafts and conflict handling; web/Android parity; testing on a device |
@@ -36,6 +36,6 @@ may not be complete. Much of the "Built" column is calculation code with tests b
 
 ## State income tax withholding
 
-Implemented: the nine states with no wage income tax, and Illinois (Booklet IL-700-T, 2026). Every other
-state and DC is refused. Each needs its own 2026 publication, an example to test against, and in many
-states local taxes and employee certificate fields that the app does not yet hold.
+Implemented for 2026: the nine states with no wage income tax, plus AZ, GA (pay dates from May 11), IL, KY,
+LA, MI, PA and UT (pay dates from June 1). Every other state and DC is refused. Local income taxes and
+employee-paid unemployment or disability contributions are not figured.

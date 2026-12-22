@@ -444,6 +444,7 @@ class MainWindow(QMainWindow):
                      ("Switch company...", self.switch_company_requested, "Ctrl+Shift+O"),
                      ("Open test company", self.open_test_company, ""),
                      ("Load demo company", self.load_demo_company, ""),
+                     ("Rename company...", self.rename_company_requested, ""),
                      ("Close company", self.close_company, ""),
                      ("Settings...", self.open_settings_page, "Ctrl+,"),
                      ("Quit", self.close, "Ctrl+Q")],
@@ -622,6 +623,23 @@ class MainWindow(QMainWindow):
         self._save(replace(self.settings, nav_visible=visible))
 
     # --- company lifecycle --------------------------------------------
+    def rename_company_requested(self):
+        if self.workspace is None:
+            self.show_message("No company is open.")
+            return
+        name, ok = QInputDialog.getText(self, "Rename company", "Name:", text=self.workspace.name)
+        if ok:
+            self.rename_company(name)
+
+    def rename_company(self, name):
+        try:
+            self.workspace = services.rename_company(self.workspace, name)
+        except (ValueError, PermissionError) as error:
+            self.show_message(str(error))
+            return
+        self.refresh_chrome()
+        self.show_message(f"Renamed to {self.workspace.name}.")
+
     def open_test_company(self):
         """The built-in synthetic company: no password, no sign-in. Built the first time."""
         from aera.ui import sample_company
