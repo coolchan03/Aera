@@ -606,3 +606,12 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - Verification, Windows (GitHub Actions `phase-b-tests` run 51114943159, commit cdb3359, default suite plus native gate with the bundled GnuCash 5.17 engine): 1545 passed, 0 failed, 1 skipped, 430 subtests passed, exit 0 (`evidence/phase-b-tests.json`). The run is marked failed only because the log artifact upload step failed.
 - Closed as out of date: PRs #1, #3 and #4; their branches are kept.
 - Still open in the web and encryption work: no login rate limit; traffic is plain HTTP; encryption is the project's own ChaCha20-Poly1305 code and has had no outside review; native staging files are written unencrypted; accounts created on the web are not asked for by the desktop app.
+
+## 2026-12-22 security, installer, ports from PR #1, desktop polish (branch claude/cool-ritchie-p3kff8)
+
+- Security: web login lockout (5 failures, 15 minutes); TLS with --cert/--key, plain HTTP beyond this computer only with --allow-plain-http; `cryptography` ChaCha20-Poly1305 with the same file format; desktop sign-in and role checks for companies with users; stale plain-text staging folders removed.
+- Packaging: unsigned Inno Setup installer, built and checked by `windows-bundled-build`.
+- Ported from closed PR #1, calculators only (no screens, nothing stored): inventory costing, transaction rules, categorisation history, recurring labels. Not ported: repairs warning (needs account roles), hidden backups and ledger view (main has its own backup schedule).
+- Desktop: calculated report rows with saved templates; register column widths are remembered.
+- Verification, local (Linux, Python 3.13, PySide6 offscreen): `PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider` gave 1549 passed, 79 skipped (native-gated), 474 subtests passed, exit 0. Windows results are recorded in `evidence/`.
+- Still open: encrypted temporary files are not possible while GnuCash needs a plain file (folders are deleted after each operation); no outside security review; distribution licence, code signing certificate, SimpleFIN token, sample company files, state tax sources and forms need the owner or official sources; most milestones other than M01 have no formal acceptance.
