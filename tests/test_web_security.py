@@ -134,3 +134,11 @@ process.stdout.write(JSON.stringify(got));
         out = subprocess.run(["node", "-e", script], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(json.loads(out.stdout), [attack])
+
+
+class HandlerQuotingTests(unittest.TestCase):
+    def test_no_handler_wraps_an_escaped_value_in_quotes(self):
+        # The HTML parser decodes &#39; before the script runs, so '...esc(v)...' can be broken out of.
+        import re
+        source = Path(web.__file__).read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"\\\\''\+esc\([^)]*\)", source), [])
