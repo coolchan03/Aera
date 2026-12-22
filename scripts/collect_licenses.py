@@ -44,7 +44,9 @@ def _package(name, out, static):
     except PackageNotFoundError:
         raise LicenseError(f"{name} is bundled but not installed; its licence cannot be read") from None
     declared = _declared(dist)
-    files = [f for f in dist.files or () if _LICENCE_FILE.search(f.name) and f.suffix not in (".py", ".pyc")]
+    # A commercial licence reference is not the licence Aera uses, so it is neither shipped nor counted.
+    files = [f for f in dist.files or () if _LICENCE_FILE.search(f.name) and f.suffix not in (".py", ".pyc")
+             and "commercial" not in f.name.lower()]
     shipped = []
     for entry in files:
         source = Path(dist.locate_file(entry))
@@ -53,11 +55,10 @@ def _package(name, out, static):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
             shipped.append(f"{name}/{source.name}")
-    if not shipped:
-        texts = next((v for k, v in FALLBACK.items() if declared.startswith(k)), ())
-        if not texts or not all((static / t).is_file() for t in texts):
-            raise LicenseError(f"{name}: no licence text is available for {declared!r}")
-        shipped = list(texts)
+    required = next((v for k, v in FALLBACK.items() if declared.startswith(k)), ())
+    if not all((static / t).is_file() for t in required) or not (shipped or required):
+        raise LicenseError(f"{name}: no licence text is available for {declared!r}")
+    shipped += required
     return f"{name} {dist.version}\n  Declared licence: {declared}\n  Texts: {', '.join(sorted(set(shipped)))}"
 
 

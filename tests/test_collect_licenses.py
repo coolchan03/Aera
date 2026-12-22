@@ -2,6 +2,7 @@
 import importlib.util
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +53,27 @@ class CollectLicenseTests(unittest.TestCase):
     def test_a_package_with_no_text_and_no_known_licence_fails(self):
         with self.assertRaises(collect_licenses.LicenseError):
             collect_licenses.collect(self.out, self.out / "empty", ("PySide6",))
+
+    def test_a_commercial_licence_file_does_not_replace_the_lgpl_text(self):
+        # The Windows Qt for Python wheels carry only the commercial licence reference.
+        wheel = self.out / "wheel"
+        wheel.mkdir()
+        (wheel / "LicenseRef-Qt-Commercial.txt").write_text("commercial terms", encoding="utf-8")
+
+        class Wheel:
+            version = "0"
+            metadata = {"License-Expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"}
+            files = [Path("LicenseRef-Qt-Commercial.txt")]
+
+            def locate_file(self, entry):
+                return wheel / entry
+
+        with mock.patch.object(collect_licenses, "distribution", return_value=Wheel()):
+            notices = self.collect(("PySide6",))
+            self.assertIn("LGPL-3.0.txt", notices)
+            self.assertNotIn("Commercial", notices)
+            with self.assertRaises(collect_licenses.LicenseError):
+                collect_licenses.collect(self.out / "none", self.out / "empty", ("PySide6",))
 
     def test_the_windows_spec_packages_the_notices(self):
         text = (ROOT / "packaging" / "aera-windows.spec").read_text(encoding="utf-8")
