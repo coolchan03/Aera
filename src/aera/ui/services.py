@@ -39,6 +39,11 @@ class Workspace:
                 "currency": snapshot.metadata.get("currency", "")}
 
 
+def require(workspace, action):
+    """For screens: refuse when the signed-in desktop user's role may not do this."""
+    _permit(workspace, action)
+
+
 def _permit(workspace, action):
     """Refuse when the signed-in desktop user's role may not do this."""
     if workspace is not None:

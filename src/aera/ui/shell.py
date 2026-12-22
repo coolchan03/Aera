@@ -27,6 +27,8 @@ from aera.ui.assets_page import AssetsLoansPage
 from aera.ui.attachments_page import AttachmentsPage
 from aera.ui.budgets_page import BudgetsPage
 from aera.ui.taxes_page import TaxesPage
+from aera.ui.inventory_page import InventoryPage
+from aera.ui.rules_page import RulesPage
 from aera.ui.tax_forms_page import TaxFormsPage
 from aera.ui.services import EngineUnavailable
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
@@ -50,6 +52,8 @@ NAV = (
     ("Budgets", "budgets", "budget and forecast screens over the existing budgets module"),
     ("Taxes", "taxes", "employer payroll tax estimate from the draft table; not for filing"),
     ("Tax forms", "taxforms", "2026 federal payroll forms and 1099-NEC"),
+    ("Inventory", "inventory", "stock costing"),
+    ("Rules and recurring", "rules", "bank rules and recurring items"),
     ("Attachments", "attachments", "source documents per transaction: needs attachment storage in the company file"),
     ("Assets and loans", "assets", "fixed-asset and loan register: needs record groups in the company file"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
@@ -518,6 +522,12 @@ class MainWindow(QMainWindow):
         elif key == "taxforms":
             page = TaxFormsPage(self)
             self.pages[key] = page
+        elif key == "inventory":
+            page = InventoryPage(self)
+            self.pages[key] = page
+        elif key == "rules":
+            page = RulesPage(self)
+            self.pages[key] = page
         elif key == "assets":
             page = AssetsLoansPage(self)
             self.pages[key] = page
@@ -533,7 +543,8 @@ class MainWindow(QMainWindow):
 
     def refresh_receivables(self):
         """Refresh the customer, vendor and invoice screens after any change or company switch."""
-        for key in ("parties", "documents", "budgets", "backup", "attachments", "taxforms"):
+        for key in ("parties", "documents", "budgets", "backup", "attachments", "taxforms",
+                    "inventory", "rules"):
             if key in self.pages:
                 self.pages[key].refresh()
 

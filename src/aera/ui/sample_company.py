@@ -47,6 +47,7 @@ def create(path, engine):
     _customers_and_vendors(workspace)
     _records(workspace, accounts)
     _banking(workspace, accounts)
+    _stock_and_rules(workspace, accounts)
     _payroll(workspace)
     return workspace
 
@@ -119,12 +120,32 @@ def _banking(workspace, accounts):
     lines = ("Date,Description,Amount\n"
              "2026-11-03,Card payment Example Fuel,-54.20\n"
              "2026-11-05,Transfer from Example Bakery,900.00\n"
+             "2026-10-17,Monthly software subscription,-29.00\n"
              "2026-11-17,Monthly software subscription,-29.00\n"
              "2026-12-17,Monthly software subscription,-29.00\n")
     services.import_bank_file(workspace, lines.encode("utf-8"), "test-statement.csv",
                               bank_account_id=accounts["1010"], granted_by="Test user",
                               mapping={"name": "test statement",
-                                       "fields": {"date": "Date", "description": "Description", "amount": "Amount"}})
+                                       "fields": {"date": "Date", "payee": "Description", "amount": "Amount"}})
+
+
+def _stock_and_rules(workspace, accounts):
+    from aera.company_records import update_group
+    store = CompanyStore(workspace.path)
+
+    def move(identity, day, kind, quantity, cost=None):
+        return {"movement_id": identity, "item_id": "WIDGET", "on": day, "kind": kind,
+                "quantity": quantity, "unit_cost": cost, "note": "test"}
+
+    stock = {"items": [{"item_id": "WIDGET", "name": "Test widget", "unit": "each"}],
+             "movements": [move("M1", "2026-01-05", "purchase", "10", "13.00"),
+                           move("M2", "2026-04-05", "purchase", "10", "15.00"),
+                           move("M3", "2026-06-05", "sale", "10")]}
+    update_group(store, "inventory", dict, lambda _current: (stock, stock))
+    rule = {"rule_id": "test-fuel", "name": "Fuel", "priority": 1,
+            "conditions": [{"field": "description", "operator": "contains", "value": "Fuel"}],
+            "actions": {"category_account_id": accounts["5200"]}, "enabled": True, "stop": True}
+    update_group(store, "bank_rules", list, lambda _current: ([rule], rule))
 
 
 def _payroll(workspace):
