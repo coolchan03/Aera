@@ -4,11 +4,13 @@ Runs the existing functions in aera.reports over saved postings and shapes the r
 the table and the exporters in aera.export. Every figure comes from aera.reports. When a report cannot
 be computed, the result carries the reason and no rows: a missing figure is never shown as zero.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import date
 from decimal import Decimal
 
 from aera import export, reports
 from aera.dashboard import postings_to_splits
+from aera.periods import PeriodError, monthly_periods, quarterly_periods
 
 REPORTS = (
     ("profit_and_loss", "Profit and Loss"),
@@ -18,6 +20,11 @@ REPORTS = (
     ("cash_flow", "Cash Flow"),
 )
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
+COLUMN_CHOICES = (("total", "Total only"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))
+MAX_PERIOD_COLUMNS = 60
+# Leading text columns of each report that can be compared across periods. Other columns are amounts.
+_LABEL_COLUMNS = {"profit_and_loss": 2, "balance_sheet": 2, "trial_balance": 1, "cash_flow": 1}
+_FLOW_REPORTS = ("profit_and_loss", "cash_flow")  # only flows add up to a Total column
 NO_TYPES_REASON = ("This company file has no saved account types (it was created before they were "
                    "recorded), so this report cannot be computed for it.")
 
@@ -29,6 +36,7 @@ class ReportResult:
     rows: tuple = ()  # header row first; empty when there is no data or the report is unavailable
     state: str = "ok"  # "ok", "no data" or "unavailable"
     reason: str = ""
+    amount_columns: int = 1  # number of trailing amount columns
 
     @property
     def exportable(self):
@@ -50,9 +58,16 @@ def _unavailable(kind, title, reason):
     return ReportResult(kind, title, (), "unavailable", reason)
 
 
-def build_report(kind, postings, *, start, end, types, names, demo, account=None, cash_accounts=()):
+def build_report(kind, postings, *, start, end, types, names, demo, account=None, cash_accounts=(),
+                 columns="total", fiscal_start_month=1):
     """Run one report. postings are saved posting records; types maps account id to ASSET, LIABILITY,
-    EQUITY, INCOME or EXPENSE (empty when the company does not provide them)."""
+    EQUITY, INCOME or EXPENSE (empty when the company does not provide them). columns other than "total"
+    gives one column per fiscal year, fiscal quarter or month between start and end."""
+    if columns not in dict(COLUMN_CHOICES):
+        raise ValueError(f"unknown column choice {columns!r}")
+    if columns != "total":
+        return _compare(kind, postings, columns, fiscal_start_month, start=start, end=end, types=types,
+                        names=names, demo=demo, cash_accounts=cash_accounts)
     if kind not in dict(REPORTS):
         raise ValueError(f"unknown report {kind!r}")
     title = _title(kind, start, end, demo)
@@ -75,6 +90,72 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
         return _cash_flow(splits, types, cash_accounts, start, end, names, title)
     except reports.ReportError as error:
         return _unavailable(kind, title, str(error))
+
+
+def _periods(start, end, grain, fiscal_start_month):
+    """(label, start, end) for each period that overlaps start..end, clipped to it and marked "(part)"."""
+    first, last = date.fromisoformat(start).year - 1, date.fromisoformat(end).year
+    out = []
+    for year in range(first, last + 1):
+        months = monthly_periods(year, fiscal_start_month)
+        if grain == "month":
+            found = [(p.label, p.start, p.end) for p in months]
+        elif grain == "quarter":
+            found = [(p.label, p.start, p.end) for p in quarterly_periods(year, fiscal_start_month)]
+        else:
+            label = str(year) if fiscal_start_month == 1 else f"FY{year}"
+            found = [(label, months[0].start, months[-1].end)]
+        for label, low, high in found:
+            if high < start or low > end:
+                continue
+            clipped = low < start or high > end
+            out.append((f"{label} (part)" if clipped else label, max(low, start), min(high, end)))
+    return out
+
+
+def _compare(kind, postings, grain, fiscal_start_month, *, start, end, types, names, demo, cash_accounts):
+    """The single-period report run once per period, merged by account id (never by name)."""
+    def single(low, high):
+        return build_report(kind, postings, start=low, end=high, types=types, names={}, demo=demo,
+                            cash_accounts=cash_accounts)
+
+    heading = f"by {grain}"
+    if kind not in _LABEL_COLUMNS:
+        title = dict(REPORTS).get(kind, kind)
+        return _unavailable(kind, title, "The General Ledger has no comparison columns. Choose Total only.")
+    title = f"{dict(REPORTS)[kind]} {heading} {start} to {end}" + (" [DEMO]" if demo else "")
+    if start > end:
+        return _unavailable(kind, title, "The start date is after the end date.")
+    whole = single(start, end)  # every account and section that appears anywhere in the range
+    if whole.state != "ok":
+        return replace(whole, title=title)
+    try:
+        periods = _periods(start, end, grain, fiscal_start_month)
+    except PeriodError as error:
+        return _unavailable(kind, title, str(error))
+    if len(periods) > MAX_PERIOD_COLUMNS:
+        return _unavailable(kind, title, f"This range has {len(periods)} {grain} columns; the limit is "
+                                         f"{MAX_PERIOD_COLUMNS}. Choose a shorter range or longer periods.")
+    width = _LABEL_COLUMNS[kind]
+    results = []
+    for _label_text, low, high in periods:
+        result = single(low, high)
+        if result.state != "ok":
+            return _unavailable(kind, title, result.reason)
+        results.append({tuple(row[:width]): row[width] for row in result.rows[1:]})
+    total = kind in _FLOW_REPORTS
+    header = tuple(whole.rows[0][:width]) + tuple(p[0] for p in periods) + (("Total",) if total else ())
+    body = []
+    for row in whole.rows[1:]:
+        key = tuple(row[:width])
+        labels = list(key)
+        if kind == "trial_balance":
+            labels[0] = _label(key[0], names)
+        elif width == 2:
+            labels[1] = _label(key[1], names) if key[1] else ""
+        values = [found.get(key, "0.00") for found in results] + ([row[width]] if total else [])
+        body.append(tuple(labels + values))
+    return ReportResult(kind, title, (header,) + tuple(body), amount_columns=len(header) - width)
 
 
 def _label(account, names):
@@ -153,5 +234,5 @@ def export_report(result, fmt):
     if fmt == "html":
         return export.to_html(rows, result.title)
     if fmt == "xlsx":
-        return export.to_xlsx(rows, result.title)
-    return export.to_pdf(rows, result.title)
+        return export.to_xlsx(rows, result.title, amount_columns=result.amount_columns)
+    return export.to_pdf(rows, result.title, amount_columns=result.amount_columns)

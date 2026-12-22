@@ -13,6 +13,8 @@
 # the bundled interpreter can run it without reading the PyInstaller archive.
 # PySide6 (LGPL v3) is collected by PyInstaller's own hooks and stays dynamically linked.
 import os
+import shutil
+import sys
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))
 SRC = os.path.join(ROOT, "src")
@@ -23,11 +25,19 @@ WORKER_DATAS = [
     if name.endswith(".py") and os.path.isfile(os.path.join(AERA, name))
 ]
 
+# Third-party licence texts and notices (PySide6 is LGPL v3). Collection fails the build if one is missing.
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import collect_licenses
+
+NOTICES = os.path.join(ROOT, ".runtime", "licenses")
+shutil.rmtree(NOTICES, ignore_errors=True)
+collect_licenses.collect(NOTICES)
+
 a = Analysis(
     [os.path.join(ROOT, "src", "aera", "ui", "__main__.py")],
     pathex=[SRC],
     binaries=[],
-    datas=WORKER_DATAS + [(os.path.join(AERA, "ui", "assets"), "aera-ui-assets")],
+    datas=WORKER_DATAS + [(os.path.join(AERA, "ui", "assets"), "aera-ui-assets"), (NOTICES, "licenses")],
     hiddenimports=["aera.ui.selfcheck"],
     hookspath=[],
     hooksconfig={},

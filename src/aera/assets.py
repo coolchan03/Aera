@@ -56,3 +56,71 @@ def add_improvement(asset, improvement_id, date, amount):
     if any(i.improvement_id == improvement_id for i in asset.improvements):
         raise AssetError(f"improvement {improvement_id!r} already recorded")
     return replace(asset, improvements=asset.improvements + (Improvement(improvement_id, date, value),))
+
+
+def asset_to_dict(asset):
+    return {
+        "asset_id": asset.asset_id,
+        "description": asset.description,
+        "acquisition_date": asset.acquisition_date,
+        "placed_in_service": asset.placed_in_service,
+        "cost": str(asset.cost),
+        "depreciable": asset.depreciable,
+        "depreciable_reason": asset.depreciable_reason,
+        "business_use_pct": str(asset.business_use_pct),
+        "improvements": [
+            {"improvement_id": i.improvement_id, "date": i.date, "amount": str(i.amount)}
+            for i in asset.improvements
+        ],
+    }
+
+
+def asset_from_dict(data):
+    return Asset(
+        asset_id=data["asset_id"],
+        description=data["description"],
+        acquisition_date=data["acquisition_date"],
+        placed_in_service=data["placed_in_service"],
+        cost=Decimal(data["cost"]),
+        depreciable=bool(data["depreciable"]),
+        depreciable_reason=data["depreciable_reason"],
+        business_use_pct=Decimal(data["business_use_pct"]),
+        improvements=tuple(
+            Improvement(i["improvement_id"], i["date"], Decimal(i["amount"]))
+            for i in data.get("improvements", [])
+        ),
+    )
+
+
+def list_assets(store):
+    from aera.company_records import load_state
+    rows = load_state(store).get("assets") or []
+    return [asset_from_dict(r) for r in rows]
+
+
+def save_asset(store, asset):
+    from aera.company_records import update_group
+    from aera.records_store import encode_records
+
+    def mutate(current):
+        current = [asset_to_dict(a) for a in (current if isinstance(current, list) else [])]
+        # Replace an existing asset with the same id, otherwise append.
+        index = next((i for i, r in enumerate(current) if r["asset_id"] == asset.asset_id), None)
+        record = asset_to_dict(asset)
+        if index is None:
+            current.append(record)
+        else:
+            current[index] = record
+        return current, asset
+
+    return update_group(store, "assets", list, mutate)
+
+
+def delete_asset(store, asset_id):
+    from aera.company_records import update_group
+
+    def mutate(current):
+        current = [r for r in (current if isinstance(current, list) else []) if r.get("asset_id") != asset_id]
+        return current, None
+
+    return update_group(store, "assets", list, mutate)

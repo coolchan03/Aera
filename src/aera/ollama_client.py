@@ -1,0 +1,102 @@
+"""Optional local LLM adapter for Ollama.
+
+Aera is local-first: the LLM is optional. This module provides a thin HTTP client
+that turns an Ollama model into the callable expected by ``aera.bank_categorization.Categorizer``.
+
+Nothing here is required for categorisation to work; when Ollama is unavailable the
+deterministic keyword matcher is used instead.
+"""
+from __future__ import annotations
+
+import json
+import urllib.request
+import urllib.error
+from typing import Any, Callable, List, Optional
+
+
+class OllamaUnavailable(RuntimeError):
+    pass
+
+
+def make_categorizer_llm(
+    *, base_url: str = "http://127.0.0.1:11434", model: str = "llama3.2",
+    timeout: float = 30.0,
+) -> Callable[[str, List[dict]], Any]:
+    """Return a callable suitable for ``Categorizer(llm=...)``.
+
+    The callable sends the transaction list to Ollama and parses a JSON array of
+    ``{index, account_id, confidence, reason, question}`` records. On any failure
+    it returns ``None`` so the caller falls back to the deterministic matcher.
+    """
+
+    def llm(prompt: str, lines: List[dict]) -> Optional[List[dict]]:
+        body = {
+            "model": model,
+            "stream": False,
+            "format": "json",
+            "messages": [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": json.dumps(lines)},
+            ],
+        }
+        try:
+            request = urllib.request.Request(
+                base_url.rstrip("/") + "/api/chat",
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            return None
+        content = (raw.get("message") or {}).get("content") if isinstance(raw, dict) else None
+        if not isinstance(content, str):
+            return None
+        try:
+            parsed = json.loads(content)
+        except ValueError:
+            return None
+        if isinstance(parsed, dict):
+            # Accept {"suggestions": [...]} or {"results": [...]} wrappers.
+            for key in ("suggestions", "results", "items", "lines"):
+                if isinstance(parsed.get(key), list):
+                    parsed = parsed[key]
+                    break
+        if not isinstance(parsed, list):
+            return None
+        return parsed
+
+    return llm
+
+
+def make_chat_llm(*, base_url: str = "http://127.0.0.1:11434", model: str = "llama3.2",
+                  timeout: float = 30.0) -> Callable[[str, List[dict]], Optional[str]]:
+    """Return a chat callable (system prompt, messages) -> reply text, or None on any failure."""
+    def llm(prompt: str, messages: List[dict]) -> Optional[str]:
+        body = {"model": model, "stream": False,
+                "messages": [{"role": "system", "content": prompt}]}
+        if isinstance(messages, list):
+            for item in messages:
+                if isinstance(item, dict):
+                    body["messages"].append({"role": "user", "content": json.dumps(item, default=str)})
+        try:
+            request = urllib.request.Request(
+                base_url.rstrip("/") + "/api/chat", data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            return None
+        content = (raw.get("message") or {}).get("content") if isinstance(raw, dict) else None
+        return content.strip() if isinstance(content, str) and content.strip() else None
+
+    return llm
+
+
+def ollama_available(base_url: str = "http://127.0.0.1:11434", timeout: float = 3.0) -> bool:
+    try:
+        with urllib.request.urlopen(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:
+            return response.status == 200
+    except Exception:
+        return False

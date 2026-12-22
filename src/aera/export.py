@@ -44,8 +44,9 @@ def _is_amount(text):
     return text.strip() != ""
 
 
-def to_xlsx(rows, title):
-    """XLSX bytes. The first row is a header; amount-looking cells in later rows are written as numbers."""
+def to_xlsx(rows, title, *, amount_columns=1):
+    """XLSX bytes. The first row is a header; amount-looking cells in the last amount_columns columns of
+    later rows are written as numbers."""
     try:
         import openpyxl
     except ImportError as error:
@@ -56,7 +57,7 @@ def to_xlsx(rows, title):
     for index, row in enumerate(rows):
         values = []
         for column, value in enumerate(row):
-            if index > 0 and column == len(row) - 1 and _is_amount(value):
+            if index > 0 and column >= len(row) - amount_columns and _is_amount(value):
                 values.append(float(Decimal(value)))
             else:
                 values.append(value if value != "" else None)
@@ -66,22 +67,32 @@ def to_xlsx(rows, title):
     return buffer.getvalue()
 
 
-def to_pdf(rows, title):
-    """PDF bytes: a title and a simple table. Source text is escaped so markup is shown literally."""
+PDF_AMOUNTS_PER_TABLE = 6
+
+
+def to_pdf(rows, title, *, amount_columns=1):
+    """PDF bytes: a title and a simple table. Source text is escaped so markup is shown literally.
+    A table with many amount columns is split, repeating the label columns, so none runs off the page."""
     try:
         from reportlab.lib.pagesizes import letter
         from reportlab.lib import colors
         from reportlab.lib.styles import getSampleStyleSheet
-        from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     except ImportError as error:
         raise ExportDependencyError("reportlab is required for PDF export") from error
     styles = getSampleStyleSheet()
     cell = lambda value: Paragraph(html.escape(str(value)), styles["BodyText"])
-    table = Table([[cell(v) for v in row] for row in rows], repeatRows=1)
-    table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
-                               ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
-                               ("ALIGN", (-1, 0), (-1, -1), "RIGHT")]))
+    width = len(rows[0])
+    labels = max(width - amount_columns, 0)
+    story = [Paragraph(html.escape(title), styles["Title"])]
+    for first in range(labels, width, PDF_AMOUNTS_PER_TABLE):
+        keep = list(range(labels)) + list(range(first, min(first + PDF_AMOUNTS_PER_TABLE, width)))
+        table = Table([[cell(row[i]) for i in keep] for row in rows], repeatRows=1)
+        amounts = len(keep) - labels
+        table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                                   ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+                                   ("ALIGN", (-amounts, 0), (-1, -1), "RIGHT")]))
+        story += [table, Spacer(1, 12)]
     buffer = io.BytesIO()
-    SimpleDocTemplate(buffer, pagesize=letter, title=title).build(
-        [Paragraph(html.escape(title), styles["Title"]), table])
+    SimpleDocTemplate(buffer, pagesize=letter, title=title).build(story)
     return buffer.getvalue()

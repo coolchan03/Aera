@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 from uuid import NAMESPACE_URL, uuid5
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from aera.company import CompanyService
@@ -172,3 +173,39 @@ class ExportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ComparisonColumnScreenTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.window = MainWindow(Path(self.folder.name) / "config")
+        self.addCleanup(self.window.deleteLater)
+        self.window.workspace = services.load_demo(self.folder.name)
+        self.page = ReportsPage(self.window)
+        self.page.start.setDate(self.page.start.date().fromString("2026-01-01", "yyyy-MM-dd"))
+        self.page.end.setDate(self.page.end.date().fromString("2026-12-31", "yyyy-MM-dd"))
+
+    def choose(self, kind, columns):
+        self.page.kind.setCurrentIndex(self.page.kind.findData(kind))
+        self.page.columns.setCurrentIndex(self.page.columns.findData(columns))
+        self.page.run()
+
+    def headers(self):
+        table = self.page.table
+        return [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
+
+    def test_quarter_columns_are_shown_with_right_aligned_amounts(self):
+        self.choose("profit_and_loss", "quarter")
+        self.assertEqual(self.headers(),
+                         ["Section", "Account", "Q1 2026", "Q2 2026", "Q3 2026", "Q4 2026", "Total"])
+        self.assertTrue(self.page.table.item(0, 6).textAlignment() & int(Qt.AlignRight))
+        self.assertFalse(self.page.table.item(0, 1).textAlignment() & int(Qt.AlignRight))
+
+    def test_general_ledger_disables_the_column_choice(self):
+        self.page.columns.setCurrentIndex(self.page.columns.findData("year"))
+        self.page.kind.setCurrentIndex(self.page.kind.findData("general_ledger"))
+        self.assertFalse(self.page.columns.isEnabled())
+        self.page.account.setCurrentIndex(1)
+        self.page.run()
+        self.assertEqual(self.headers(), ["Date", "Transaction", "Amount", "Balance"])

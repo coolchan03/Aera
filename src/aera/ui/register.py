@@ -1,11 +1,12 @@
 """Transaction register for one account: saved rows with running balance, filters, sorting, and a bottom
 row for a new entry. Rules live in aera.ui.entries; posting goes through aera.ui.entry_service."""
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
-                               QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QLineEdit, QListWidget, QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.ui import entry_service, recovery
 from aera.ui.entries import (EntryError, difference, money, parse_amount, parse_signed, register_view,
@@ -15,6 +16,87 @@ from aera.ui.journal import open_journal
 COLUMNS = ("Date", "No.", "Description", "Transfer", "Deposit", "Withdrawal", "Balance")
 SORT_KEYS = ("date", None, "description", "transfer", "deposit", "withdrawal", "balance")
 NOT_AVAILABLE = "not available"
+HIDEABLE = ("No.", "Transfer", "Balance")  # date, description and amounts always stay on screen
+_AMOUNTS = ("Deposit", "Withdrawal", "Balance")
+
+
+def column_order(saved):
+    """Every column once: saved names first, then any the saved order does not mention."""
+    known = [name for name in dict.fromkeys(saved) if name in COLUMNS]
+    return tuple(known + [name for name in COLUMNS if name not in known])
+
+
+class ColumnDialog(QDialog):
+    """Show, hide and reorder register columns without a mouse."""
+
+    def __init__(self, layout_choice, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Register columns")
+        order, hidden = layout_choice
+        self.list = QListWidget()
+        self._fill(order, hidden)
+        up = QPushButton("Move up")
+        up.clicked.connect(lambda: self._move_current(-1))
+        down = QPushButton("Move down")
+        down.clicked.connect(lambda: self._move_current(1))
+        default = QPushButton("Reset to default")
+        default.clicked.connect(self.reset)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        moves = QHBoxLayout()
+        for button in (up, down, default):
+            button.setAutoDefault(False)
+            moves.addWidget(button)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Tick the columns to show, top to bottom is left to right."))
+        layout.addWidget(self.list)
+        layout.addLayout(moves)
+        layout.addWidget(buttons)
+
+    def _fill(self, order, hidden):
+        self.list.clear()
+        for name in order:
+            item = QListWidgetItem(name)
+            if name in HIDEABLE:
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Unchecked if name in hidden else Qt.Checked)
+            else:
+                item.setText(f"{name} (always shown)")
+                item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
+            item.setData(Qt.UserRole, name)
+            self.list.addItem(item)
+        self.list.setCurrentRow(0)
+
+    def _row(self, name):
+        return next(r for r in range(self.list.count()) if self.list.item(r).data(Qt.UserRole) == name)
+
+    def set_visible(self, name, visible):
+        if name in HIDEABLE:
+            self.list.item(self._row(name)).setCheckState(Qt.Checked if visible else Qt.Unchecked)
+
+    def move(self, name, offset):
+        row = self._row(name)
+        target = max(0, min(self.list.count() - 1, row + offset))
+        item = self.list.takeItem(row)
+        self.list.insertItem(target, item)
+        self.list.setCurrentRow(target)
+
+    def _move_current(self, offset):
+        item = self.list.currentItem()
+        if item is not None:
+            self.move(item.data(Qt.UserRole), offset)
+
+    def reset(self):
+        self._fill(COLUMNS, ())
+
+    def choice(self):
+        """(order, hidden) as column titles."""
+        items = [self.list.item(r) for r in range(self.list.count())]
+        order = tuple(i.data(Qt.UserRole) for i in items)
+        hidden = tuple(i.data(Qt.UserRole) for i in items
+                       if i.data(Qt.UserRole) in HIDEABLE and i.checkState() == Qt.Unchecked)
+        return order, hidden
 
 
 class SplitDialog(QDialog):
@@ -167,6 +249,7 @@ class RegisterPage(QWidget):
         self._sort = "date"
         self._descending = False
         self._split_lines = None
+        self._applying_layout = False
         self._build()
         if account_id is not None:
             self.select_account(account_id)
@@ -214,6 +297,13 @@ class RegisterPage(QWidget):
         self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        for index, name in enumerate(COLUMNS):
+            side = Qt.AlignRight if name in _AMOUNTS else Qt.AlignLeft
+            self.table.horizontalHeaderItem(index).setTextAlignment(side | Qt.AlignVCenter)
+        self.table.horizontalHeader().setSectionsMovable(True)
+        self.table.horizontalHeader().sectionMoved.connect(self._header_moved)
+        columns = QPushButton("Columns...")
+        columns.clicked.connect(self._choose_columns)
 
         self.entry_date = QLineEdit(date.today().isoformat())
         self.entry_date.setToolTip("Date of the new entry, YYYY-MM-DD")
@@ -249,6 +339,7 @@ class RegisterPage(QWidget):
         dates.addWidget(QLabel("To"))
         dates.addWidget(self.date_to)
         dates.addStretch(1)
+        dates.addWidget(columns)
         entry = QHBoxLayout()
         for widget in (self.entry_date, self.entry_description, self.entry_transfer, self.entry_deposit,
                        self.entry_withdrawal, self.split_button, self.post_button):
@@ -268,6 +359,39 @@ class RegisterPage(QWidget):
         layout.addLayout(entry)
         layout.addWidget(self.row_error)
 
+    # --- column layout ------------------------------------------------
+    def column_layout(self):
+        settings = self.window.settings
+        return column_order(settings.register_order), tuple(
+            n for n in settings.register_hidden if n in HIDEABLE)
+
+    def _apply_column_layout(self):
+        order, hidden = self.column_layout()
+        header = self.table.horizontalHeader()
+        self._applying_layout = True
+        for position, name in enumerate(order):
+            header.moveSection(header.visualIndex(COLUMNS.index(name)), position)
+        for index, name in enumerate(COLUMNS):
+            self.table.setColumnHidden(index, name in hidden)
+        self._applying_layout = False
+
+    def apply_column_choice(self, order, hidden):
+        self.window.apply_settings(replace(self.window.settings, register_order=tuple(order),
+                                           register_hidden=tuple(hidden)))
+        self._apply_column_layout()
+
+    def _header_moved(self, *_args):
+        if self._applying_layout:
+            return
+        header = self.table.horizontalHeader()
+        order = tuple(COLUMNS[header.logicalIndex(position)] for position in range(header.count()))
+        self.apply_column_choice(order, self.column_layout()[1])
+
+    def _choose_columns(self):
+        dialog = ColumnDialog(self.column_layout(), self)
+        if dialog.exec() == QDialog.Accepted:
+            self.apply_column_choice(*dialog.choice())
+
     def select_account(self, account_id):
         index = self.account.findData(account_id)
         if index >= 0:
@@ -278,6 +402,7 @@ class RegisterPage(QWidget):
         return entry_service.accounts(self.window.workspace)
 
     def refresh(self):
+        self._apply_column_layout()
         ws = self.window.workspace
         accounts = self._accounts()
         current = self.account.currentData()

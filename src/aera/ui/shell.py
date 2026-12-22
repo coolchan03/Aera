@@ -54,9 +54,10 @@ MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "W
 
 # Shown on the Company page and under Help. Mirrors docs/architecture/v1-scope.md ("Not in v1").
 VERSION_SCOPE_NOTICE = (
-    "Not in this version: file encryption and multi-user access. Company files are saved as plain files "
-    "on this computer, and only one user can work in a company file at a time. Encryption and "
-    "multi-user access are planned for a later version."
+    "Company file encryption and user roles (admin, manager, user) are available for company files "
+    "created with a password and in the Aera web service. The desktop app opens an encrypted company "
+    "file with its password. Multi-user access goes through one owning service: open one company "
+    "file in one writer at a time, and use the web client for several users."
 )
 
 
@@ -580,8 +581,18 @@ class MainWindow(QMainWindow):
         self._open_path_or_report(dialog.selected_path)
 
     def _open_path_or_report(self, path):
+        from aera.storage import CompanyLocked
         try:
-            workspace = services.open_company(path, self.engine)
+            try:
+                workspace = services.open_company(path, self.engine)
+            except CompanyLocked as error:
+                password, ok = QInputDialog.getText(self, "Unlock company",
+                                                    f"Company password for {Path(path).name}:",
+                                                    QLineEdit.Password)
+                if not ok:
+                    self.show_message("Company was not opened: no password was given.")
+                    return False
+                workspace = services.open_company(path, self.engine, password=password)
         except (ValueError, OSError) as error:
             self.show_message(f"Could not open {Path(path).name}: {error}")
             return False
