@@ -1,21 +1,93 @@
-"""Assets and loans screen. Not built: the calculators exist, but nothing saves or lists them.
+"""Assets and loans screen.
 
-aera.assets, aera.depreciation and aera.loans are in-memory calculators. records_store has no group for
-fixed assets or loans, so the company file cannot hold a register yet. This page names each gap and shows
-no figures; it does not invent a register.
+Fixed assets and loan records saved in the company file (record groups "assets" and "loans")
+are listed, added, edited and deleted here. Schedules and amortization are computed by aera.assets
+and aera.loans; nothing is posted to the ledger from this screen.
 """
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from decimal import Decimal, InvalidOperation
 
-STATUS = "Not built yet: no saved fixed-asset or loan register in the company file."
-REASONS = (
-    "Fixed assets: aera.assets defines the asset record (cost, dates, business use, improvements) but no "
-    "company-file group stores it, so there is no list to show.",
-    "Depreciation: aera.depreciation computes straight-line schedules from a given cost, but it is not "
-    "linked to any saved asset, so no schedule is shown for a company.",
-    "Loans: aera.loans computes amortization, extra principal and allocations from inputs, but no loan "
-    "record is saved, so no loan list or balance is shown.",
-    "Next step: add asset and loan record groups to the company file, then list them here.",
-)
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+                               QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton,
+                               QVBoxLayout, QWidget)
+
+from aera.assets import Asset, AssetError
+from aera.loans import LoanError, LoanRecord
+from aera.ui import services
+
+
+STATUS = ("Assets and loans saved in the company file are listed below. Records are not posted to a ledger.")
+
+
+class AssetDialog(QDialog):
+    """Create or edit one saved fixed asset."""
+
+    def __init__(self, parent=None, asset=None):
+        super().__init__(parent)
+        self.setWindowTitle("Edit asset" if asset else "New asset")
+        self.fields = {}
+        form = QFormLayout(self)
+        for key, label, default in (
+                ("asset_id", "Asset ID", asset.asset_id if asset else ""),
+                ("description", "Description", asset.description if asset else ""),
+                ("acquisition_date", "Acquired (YYYY-MM-DD)", asset.acquisition_date if asset else ""),
+                ("placed_in_service", "In service (YYYY-MM-DD)", asset.placed_in_service if asset else ""),
+                ("cost", "Cost", str(asset.cost) if asset else ""),
+                ("business_use_pct", "Business use %", str(asset.business_use_pct) if asset else "100"),
+                ("depreciable_reason", "Depreciable reason", asset.depreciable_reason if asset else "")):
+            edit = QLineEdit(default)
+            self.fields[key] = edit
+            form.addRow(label, edit)
+        self.depreciable = QCheckBox("Depreciable")
+        self.depreciable.setChecked(asset.depreciable if asset else True)
+        form.addRow("", self.depreciable)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def asset(self):
+        text = {key: edit.text().strip() for key, edit in self.fields.items()}
+        try:
+            cost = Decimal(text["cost"])
+            use = Decimal(text["business_use_pct"])
+        except InvalidOperation:
+            raise AssetError("Cost and business use % must be numbers.") from None
+        return Asset(text["asset_id"], text["description"], text["acquisition_date"],
+                     text["placed_in_service"] or text["acquisition_date"], cost, self.depreciable.isChecked(),
+                     text["depreciable_reason"], use)
+
+
+class LoanDialog(QDialog):
+    """Create or edit one saved loan record."""
+
+    def __init__(self, parent=None, loan=None):
+        super().__init__(parent)
+        self.setWindowTitle("Edit loan" if loan else "New loan")
+        self.fields = {}
+        form = QFormLayout(self)
+        for key, label, default in (
+                ("loan_id", "Loan ID", loan.loan_id if loan else ""),
+                ("name", "Name", loan.name if loan else ""),
+                ("principal", "Principal", str(loan.principal) if loan else ""),
+                ("annual_rate", "Annual rate (0.05 = 5%)", str(loan.annual_rate) if loan else ""),
+                ("periods", "Periods", str(loan.periods) if loan else "12")):
+            edit = QLineEdit(default)
+            self.fields[key] = edit
+            form.addRow(label, edit)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def loan(self):
+        text = {key: edit.text().strip() for key, edit in self.fields.items()}
+        try:
+            principal = Decimal(text["principal"])
+            rate = Decimal(text["annual_rate"])
+            periods = int(text["periods"])
+        except (InvalidOperation, ValueError):
+            raise LoanError("Principal, rate and periods must be numbers.") from None
+        return LoanRecord(text["loan_id"], text["name"], principal, rate, periods)
 
 
 class AssetsLoansPage(QWidget):
@@ -27,8 +99,154 @@ class AssetsLoansPage(QWidget):
         self.status = QLabel(STATUS)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        for reason in REASONS:
-            label = QLabel(reason)
-            label.setWordWrap(True)
-            layout.addWidget(label)
+        self.list_label = QLabel("")
+        self.list_label.setWordWrap(True)
+        layout.addWidget(self.list_label)
+        self.list_label_loans = QLabel("")
+        self.list_label_loans.setWordWrap(True)
+        layout.addWidget(self.list_label_loans)
+
+        asset_buttons = QHBoxLayout()
+        for label, handler in (("New asset", self.new_asset), ("Edit asset", self.edit_asset),
+                               ("Delete asset", self.delete_asset)):
+            button = QPushButton(label)
+            button.clicked.connect(handler)
+            asset_buttons.addWidget(button)
+        layout.addLayout(asset_buttons)
+
+        loan_buttons = QHBoxLayout()
+        for label, handler in (("New loan", self.new_loan), ("Edit loan", self.edit_loan),
+                               ("Delete loan", self.delete_loan)):
+            button = QPushButton(label)
+            button.clicked.connect(handler)
+            loan_buttons.addWidget(button)
+        layout.addLayout(loan_buttons)
         layout.addStretch(1)
+        self.refresh()
+
+    @property
+    def workspace(self):
+        return self.window.workspace
+
+    def refresh(self):
+        try:
+            assets = services.list_assets(self.workspace)
+        except Exception as error:
+            self.list_label.setText(f"Could not read assets: {error}")
+            assets = []
+        if not assets:
+            self.list_label.setText("No saved fixed assets.")
+        else:
+            lines = [f"{a.asset_id}: {a.description} (cost basis {a.cost_basis})" for a in assets]
+            self.list_label.setText("\n".join(lines))
+        try:
+            loans = services.list_loans(self.workspace)
+        except Exception as error:
+            self.list_label_loans.setText(f"Could not read loans: {error}")
+            return
+        if not loans:
+            self.list_label_loans.setText("No saved loans.")
+        else:
+            lines = [f"{l.loan_id}: {l.name} (principal {l.principal}, rate {l.annual_rate}, {l.periods} periods)"
+                     for l in loans]
+            self.list_label_loans.setText("\n".join(lines))
+
+    def _require_company(self):
+        if self.workspace is None:
+            QMessageBox.warning(self, "Assets and loans", "No company is open.")
+            return False
+        return True
+
+    def _pick_asset(self, title):
+        ids = [a.asset_id for a in services.list_assets(self.workspace)]
+        if not ids:
+            QMessageBox.information(self, title, "No saved fixed assets.")
+            return None
+        chosen, ok = QInputDialog.getItem(self, title, "Asset:", ids, 0, False)
+        return chosen if ok else None
+
+    def _pick_loan(self, title):
+        ids = [l.loan_id for l in services.list_loans(self.workspace)]
+        if not ids:
+            QMessageBox.information(self, title, "No saved loans.")
+            return None
+        chosen, ok = QInputDialog.getItem(self, title, "Loan:", ids, 0, False)
+        return chosen if ok else None
+
+    def new_asset(self):
+        if not self._require_company():
+            return
+        dialog = AssetDialog(self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            services.save_asset(self.workspace, dialog.asset())
+        except (AssetError, ValueError) as error:
+            QMessageBox.warning(self, "New asset", str(error))
+            return
+        self.refresh()
+
+    def edit_asset(self):
+        if not self._require_company():
+            return
+        asset_id = self._pick_asset("Edit asset")
+        if asset_id is None:
+            return
+        current = next(a for a in services.list_assets(self.workspace) if a.asset_id == asset_id)
+        dialog = AssetDialog(self, current)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            services.save_asset(self.workspace, dialog.asset())
+        except (AssetError, ValueError) as error:
+            QMessageBox.warning(self, "Edit asset", str(error))
+            return
+        self.refresh()
+
+    def delete_asset(self):
+        if not self._require_company():
+            return
+        asset_id = self._pick_asset("Delete asset")
+        if asset_id is None:
+            return
+        services.delete_asset(self.workspace, asset_id)
+        self.refresh()
+
+    def new_loan(self):
+        if not self._require_company():
+            return
+        dialog = LoanDialog(self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            services.save_loan(self.workspace, dialog.loan())
+        except (LoanError, ValueError) as error:
+            QMessageBox.warning(self, "New loan", str(error))
+            return
+        self.refresh()
+
+    def edit_loan(self):
+        if not self._require_company():
+            return
+        loan_id = self._pick_loan("Edit loan")
+        if loan_id is None:
+            return
+        current = next(l for l in services.list_loans(self.workspace) if l.loan_id == loan_id)
+        dialog = LoanDialog(self, current)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            services.save_loan(self.workspace, dialog.loan())
+        except (LoanError, ValueError) as error:
+            QMessageBox.warning(self, "Edit loan", str(error))
+            return
+        self.refresh()
+
+    def delete_loan(self):
+        if not self._require_company():
+            return
+        loan_id = self._pick_loan("Delete loan")
+        if loan_id is None:
+            return
+        services.delete_loan(self.workspace, loan_id)
+        self.refresh()

@@ -17,7 +17,8 @@ import shutil
 import sqlite3
 from uuid import uuid4
 
-from aera.storage import CompanyStore, _new_file
+from aera import encryption
+from aera.storage import CompanyLocked, CompanyStore, _new_file
 
 MANIFEST_NAME = "manifest.json"
 MANIFEST_FORMAT = 1
@@ -90,12 +91,40 @@ def backup_company(company_file, backup_root, *, now=None):
         "records_hash": records_hash,
     }
     (folder / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
-    verify_backup(folder)
+    # An encrypted company copy needs its key in this process to verify; keys are never written.
+    key = store._key if store._key is not None else encryption.key_for(store.path)
+    if key is not None:
+        encryption.remember_key(target, key)
+        try:
+            verify_backup(folder)
+        finally:
+            encryption.forget_key(target)
+    else:
+        verify_backup(folder)
     return {"folder": str(folder), **manifest}
 
 
-def verify_backup(folder):
-    """Return the manifest if the backup folder is intact; raise BackupError otherwise."""
+def rotate_backups(root, keep):
+    """Keep the newest `keep` backup folders under root and remove older ones. Only folders with a
+    backup manifest are considered; other files and folders are left alone."""
+    if type(keep) is not int or keep < 1:
+        raise BackupError("keep must be a positive integer")
+    folder = Path(root)
+    if not folder.is_dir():
+        raise BackupError("backup folder not found")
+    backups = sorted((p for p in folder.iterdir()
+                      if p.is_dir() and (p / MANIFEST_NAME).is_file() and not p.name.startswith(".")),
+                     key=lambda p: p.name, reverse=True)
+    removed = []
+    for old in backups[keep:]:
+        shutil.rmtree(old)
+        removed.append(str(old))
+    return removed
+
+
+def verify_backup(folder, *, password=None):
+    """Return the manifest if the backup folder is intact; raise BackupError otherwise.
+    An encrypted company backup needs its company password (or an unlocked key in this process)."""
     folder = Path(folder)
     manifest_path = folder / MANIFEST_NAME
     if not manifest_path.is_file():
@@ -116,8 +145,19 @@ def verify_backup(folder):
         raise BackupError("backup company file hash does not match the manifest; backup is corrupt")
     try:
         store = CompanyStore(copy)
-        snapshot = store.read()
+        try:
+            snapshot = store.read()
+        except CompanyLocked:
+            if not password:
+                raise BackupError("backup company file is encrypted; enter its company password") from None
+            try:
+                encryption.unlock_company(copy, password)
+            except encryption.EncryptionError as error:
+                raise BackupError(str(error)) from None
+            snapshot = store.read()
         records_hash = store.records_hash()
+    except BackupError:
+        raise
     except Exception as error:
         raise BackupError("backup company file does not open as a valid .aera file") from error
     if (snapshot.metadata.get("company_id") != manifest.get("company_id")
@@ -128,10 +168,10 @@ def verify_backup(folder):
     return manifest
 
 
-def restore_backup(folder, destination, *, confirm_overwrite=False):
+def restore_backup(folder, destination, *, confirm_overwrite=False, password=None):
     """Restore a verified backup into destination. Existing files are replaced only when
     confirm_overwrite is True."""
-    manifest = verify_backup(folder)
+    manifest = verify_backup(folder, password=password)
     target = CompanyStore(destination).path
     if not target.parent.is_dir():
         raise FileNotFoundError(target.parent)

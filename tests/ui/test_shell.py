@@ -43,18 +43,18 @@ class ShellTests(unittest.TestCase):
         self.win.open_page("reports")
         self.assertEqual(self.win.tabs.count(), count)
 
-    def test_company_page_states_encryption_and_multiuser_are_not_in_this_version(self):
+    def test_company_page_states_the_encryption_and_role_scope(self):
         self.win.open_page("company")
         notice = self.win.pages["company"].scope
         self.assertEqual(notice.text(), VERSION_SCOPE_NOTICE)
-        self.assertIn("Not in this version", notice.text())
-        self.assertIn("file encryption", notice.text())
-        self.assertIn("multi-user access", notice.text())
+        self.assertIn("encryption", notice.text())
+        self.assertIn("user roles", notice.text())
+        self.assertIn("Multi-user access", notice.text())
 
-    def test_deferral_notice_is_visible_with_a_demo_company_open(self):
+    def test_scope_notice_is_visible_with_a_demo_company_open(self):
         self.win.load_demo_company()
         self.win.open_page("company")
-        self.assertIn("multi-user access", self.win.pages["company"].scope.text())
+        self.assertIn("Multi-user access", self.win.pages["company"].scope.text())
 
     def test_help_menu_shows_the_deferral_notice(self):
         titles = [a.text() for a in self.win.menus["Help"].actions()]

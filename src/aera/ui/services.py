@@ -4,6 +4,7 @@ Widgets call these functions only. Posting and reading go through CompanyService
 """
 import os
 import sqlite3
+from datetime import date
 from uuid import uuid4
 from dataclasses import dataclass
 from decimal import Decimal
@@ -282,19 +283,28 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
                                     columns=columns, fiscal_start_month=fiscal)
 
 
-def create_company(path, name, engine):
+def create_company(path, name, engine, password=None):
     if engine is None:
         raise EngineUnavailable("No native GnuCash engine is available. Install the bundled engine or set AERA_GNUCASH_PYTHON.")
     path = Path(path)
     if path.exists():
         raise ValueError(f"{path.name} already exists; choose a new file name.")
     service = CompanyService(engine)
-    service.create(path, name=name)
+    service.create(path, name=name, password=password)
     return open_company(path, engine)
 
 
-def open_company(path, engine=None):
+def open_company(path, engine=None, password=None):
+    """Open a company file. An encrypted file needs its company password (or an earlier unlock in
+    this process). Raises CompanyLocked when the password is missing or wrong."""
+    from aera import encryption
+    from aera.storage import CompanyLocked
     path = Path(path)
+    if password is not None and encryption.is_encrypted(path):
+        try:
+            encryption.unlock_company(path, password)
+        except encryption.EncryptionError as error:
+            raise CompanyLocked(str(error)) from None
     try:
         snapshot = CompanyStore(path).read()
     except sqlite3.Error:
@@ -650,3 +660,427 @@ def clear_payroll_account(workspace, key, reason=""):
     if workspace is None or workspace.demo:
         raise PayrollAccountError("payroll accounts can only be unset on a real company")
     clear_role(CompanyStore(workspace.path), key, actor=ACCOUNT_ACTOR, reason=reason)
+
+
+def build_taxora_export(workspace, tax_year, accounting_basis, *, assets=None, period_start=None,
+                        period_end=None, currency="USD"):
+    """Build a Taxora-compatible export payload for the open company. Returns a dict. Saved assets and
+    the saved tax account mapping are included unless the caller passes its own asset list."""
+    from aera.postings import read_postings
+    from aera.taxora_export import build_export
+    if workspace is None:
+        raise ValueError("No company is open.")
+    store = CompanyStore(workspace.path)
+    postings = read_postings(store)
+    types, names, _cash = company_types(workspace)
+    if period_start is None:
+        period_start = f"{tax_year}-01-01"
+    if period_end is None:
+        period_end = f"{tax_year}-12-31"
+    snapshot = store.read()
+    if assets is None:
+        assets = list_assets(workspace)
+    return build_export(
+        company_id=snapshot.metadata.get("company_id", ""),
+        tax_year=tax_year,
+        accounting_basis=accounting_basis,
+        period_start=period_start,
+        period_end=period_end,
+        postings=postings,
+        account_types=types,
+        account_names=names,
+        currency=currency,
+        assets=assets,
+        tax_mapping=read_tax_mapping(workspace),
+        source_revision=snapshot.generation,
+        company_generation=snapshot.generation,
+        aera_version="aera",
+    )
+
+
+def read_tax_mapping(workspace):
+    """Saved tax mapping: {account_id: tax category or code}. Empty when none is saved."""
+    from aera.company_records import load_state
+    if workspace is None:
+        return {}
+    return dict(load_state(CompanyStore(workspace.path)).get("tax_mapping") or {})
+
+
+def save_tax_mapping(workspace, mapping):
+    """Save the account-to-tax mapping (records group "tax_mapping"). Values are text codes or categories."""
+    from aera.company_records import update_group
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    if not isinstance(mapping, dict):
+        raise ValueError("Tax mapping must be an object of account id to tax category.")
+    cleaned = {}
+    for account_id, value in mapping.items():
+        if not isinstance(account_id, str) or not account_id:
+            raise ValueError("Tax mapping account ids must be non-empty text.")
+        if value is not None and not isinstance(value, str):
+            raise ValueError("Tax mapping values must be text or null.")
+        if value:
+            cleaned[account_id] = value.strip()
+    return update_group(CompanyStore(workspace.path), "tax_mapping", dict, lambda _current: (cleaned, cleaned))
+
+
+# --- assets and loans (saved in the company file's records; calculators live in aera.assets / aera.loans) ---
+
+def list_assets(workspace):
+    """Saved fixed assets of the open company, or [] when none are saved or no company is open."""
+    from aera.assets import list_assets as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path))
+
+
+def save_asset(workspace, asset):
+    from aera.assets import save_asset as _save
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _save(CompanyStore(workspace.path), asset)
+
+
+def delete_asset(workspace, asset_id):
+    from aera.assets import delete_asset as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), asset_id)
+
+
+def list_loans(workspace):
+    """Saved loan records of the open company, or [] when none are saved or no company is open."""
+    from aera.loans import list_loans as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path))
+
+
+def save_loan(workspace, loan):
+    from aera.loans import save_loan as _save
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _save(CompanyStore(workspace.path), loan)
+
+
+def delete_loan(workspace, loan_id):
+    from aera.loans import delete_loan as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), loan_id)
+
+
+# --- attachments saved in the company file (records group "attachments") -----------------------------
+
+def list_attachments(workspace, transaction_id=None):
+    from aera.attachment_store import list_attachments as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path), transaction_id)
+
+
+def add_attachment(workspace, transaction_id, file_name, data, added_by="aera-ui"):
+    from aera.attachment_store import add_attachment as _add
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _add(CompanyStore(workspace.path), transaction_id, file_name, data, added_by=added_by)
+
+
+def read_attachment(workspace, attachment_id):
+    from aera.attachment_store import read_attachment as _read
+    if workspace is None:
+        raise ValueError("No company is open.")
+    return _read(CompanyStore(workspace.path), attachment_id)
+
+
+def delete_attachment(workspace, attachment_id):
+    from aera.attachment_store import delete_attachment as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), attachment_id)
+
+
+# --- Taxora round trip: import approved financial-book adjustment proposals -------------------------
+
+def import_taxora_adjustments(workspace, proposals, *, actor, approved=False):
+    """Post approved Taxora adjustment proposals through the common posting boundary. Needs the
+    native engine on a real company."""
+    from aera.taxora_import import TaxoraImportError, book_sha256, import_adjustments
+    if workspace is None:
+        raise TaxoraImportError("No company is open. Nothing was posted.")
+    if workspace.demo:
+        raise TaxoraImportError("[DEMO] Demo companies do not post adjustments. Nothing was posted.")
+    if workspace.service is None:
+        raise TaxoraImportError("Posting adjustments needs the native GnuCash engine (AERA_GNUCASH_PYTHON).")
+    from aera.postings import read_postings
+    store = CompanyStore(workspace.path)
+    postings = read_postings(store)
+    types, _names, _cash = company_types(workspace)
+    return import_adjustments(workspace.service, workspace.path, proposals, actor=actor, approved=approved,
+                              current_book_sha256=book_sha256(postings, types))
+
+
+# --- scheduled external backups with rotation (records group "backup_schedule") ----------------------
+
+def read_backup_schedule(workspace):
+    from aera.backup_schedule import read_schedule
+    if workspace is None:
+        return {}
+    return read_schedule(CompanyStore(workspace.path))
+
+
+def save_backup_schedule(workspace, external_folder, keep=30, interval_days=7):
+    from aera.backup_schedule import save_schedule
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return save_schedule(CompanyStore(workspace.path), external_folder, keep=keep, interval_days=interval_days)
+
+
+def run_backup_schedule(workspace, *, force=False, now=None):
+    from aera.backup_schedule import run_due_backup
+    if workspace is None:
+        raise ValueError("No company is open.")
+    return run_due_backup(CompanyStore(workspace.path), now=now, force=force)
+
+
+# --- optional local AI (proposals only; nothing is posted) -------------------------------------------
+
+def ai_categorize(workspace, lines, *, use_llm=True, llm=None):
+    """Suggest accounts for bank lines. Returns a reviewable proposal; nothing is posted."""
+    from aera.ai_service import categorize_bank_lines
+    if workspace is None:
+        raise ValueError("No company is open.")
+    types, names, _cash = company_types(workspace)
+    accounts = [{"account_id": aid, "name": names.get(aid, aid), "account_type": types[aid]}
+                for aid in sorted(types)]
+    return categorize_bank_lines(lines, accounts, use_llm=use_llm, llm=llm)
+
+
+def ai_ask(workspace, question, *, use_llm=True, llm=None):
+    """Ask the bookkeeper assistant. Context carries counts only, no invented balances."""
+    from aera.ai_service import ask_bookkeeper
+    from aera.postings import read_postings
+    if workspace is None:
+        raise ValueError("No company is open.")
+    postings = read_postings(CompanyStore(workspace.path))
+    context = {"company": workspace.name, "postings_count": len(postings),
+               "latest_posting_date": max((p["posted_on"] for p in postings), default=None)}
+    return ask_bookkeeper(question, context, use_llm=use_llm, llm=llm)
+
+
+# --- external benchmark records (records group "benchmarks") -----------------------------------------
+
+def list_benchmarks(workspace):
+    from aera.benchmark_store import list_benchmarks as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path))
+
+
+def save_benchmark(workspace, record):
+    from aera.benchmark_store import save_benchmark as _save
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _save(CompanyStore(workspace.path), record)
+
+
+def delete_benchmark(workspace, metric, as_of):
+    from aera.benchmark_store import delete_benchmark as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), metric, as_of)
+
+
+def compare_benchmark(workspace, metric, company_value):
+    from aera.benchmark_store import compare_metric
+    if workspace is None:
+        raise ValueError("No company is open.")
+    return compare_metric(CompanyStore(workspace.path), metric, company_value)
+
+
+# --- company password change (re-encrypt an encrypted company) ---------------------------------------
+
+def change_company_password(workspace, new_password):
+    if workspace is None:
+        raise ValueError("No company is open.")
+    return CompanyStore(workspace.path).rekey(new_password)
+
+
+# --- web / Android parity helpers: payroll, banking, tasks, budgets variance, backups ---------------
+
+def pay_runs_payload(workspace):
+    """Saved pay runs as plain dictionaries for the web and Android clients."""
+    rows = []
+    for run in pay_runs(workspace):
+        rows.append({
+            "run_id": run.run_id,
+            "pay_date": run.pay_date.isoformat() if hasattr(run.pay_date, "isoformat") else str(run.pay_date),
+            "year": run.year, "preparer": run.preparer, "status": run.status, "approver": run.approver,
+            "journal_status": getattr(run, "journal_status", "pending native"),
+            "native_transaction_id": getattr(run, "native_transaction_id", ""),
+            "employees": len(getattr(run, "results", ()) or ()),
+        })
+    return rows
+
+
+def banking_state(workspace):
+    """Saved bank-feed lines plus the reconciliation change warning. No write."""
+    from aera import bank_review
+    if workspace is None:
+        return {"book": None, "watch": None}
+    store = CompanyStore(workspace.path)
+    book = bank_review.read_book(store)
+    watch = None
+    if book is not None and book.bank_account_id is not None:
+        found = bank_review.reconciliation_watch(store, as_of=date.today().isoformat())
+        if found is not None:
+            watch = {"problem": found.problem, "last_reconciled_on": found.last_reconciled_on,
+                     "reconciled_changes": len(found.reconciled_changes), "changes": len(found.changes)}
+    return {"book": book.to_dict() if book is not None else None, "watch": watch}
+
+
+def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None, granted_by="", mapping=None):
+    """Import a bank statement file (OFX, QIF or CSV) as saved bank lines. Writes records only."""
+    from aera import bank_file_import, bank_review
+    if workspace is None:
+        raise bank_file_import.BankFileError("No company is open. Nothing was imported.")
+    store = CompanyStore(workspace.path)
+    if not bank_account_id:
+        book = bank_review.read_book(store)
+        bank_account_id = (book.bank_account_id if book is not None else "") or ""
+    if not bank_account_id:
+        raise bank_file_import.BankFileError("Choose the bank account for this feed first. Nothing was imported.")
+    if not granted_by:
+        raise bank_file_import.BankFileError("The import needs an owner name for consent. Nothing was imported.")
+    from aera.imports import ColumnMapping
+    fmt = fmt or bank_file_import.resolve_format(data, filename)
+    if isinstance(mapping, dict):
+        mapping = ColumnMapping.from_dict(mapping)
+    if fmt == "csv" and mapping is None:
+        mapping = bank_file_import.saved_mapping(store, bank_account_id)
+    counts = bank_file_import.import_bank_file(store, data=data, fmt=fmt, bank_account_id=bank_account_id,
+                                               granted_by=granted_by, mapping=mapping)
+    if fmt == "csv" and mapping is not None:
+        bank_file_import.save_mapping(store, bank_account_id, mapping)
+    return counts
+
+
+def bank_categorise(workspace, provider_id, account_id):
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was changed.")
+    types, _names, _cash = company_types(workspace)
+    bank_review.categorise(CompanyStore(workspace.path), provider_id, account_id, set(types))
+
+
+def bank_match(workspace, provider_id, command_id):
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was changed.")
+    bank_review.match(CompanyStore(workspace.path), provider_id, command_id)
+
+
+def bank_post(workspace, provider_id, *, actor):
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was posted.")
+    return bank_review.post_line(CompanyStore(workspace.path), workspace.service, provider_id, actor=actor)
+
+
+def _preview_payload(preview):
+    from aera import bank_review
+    balance = preview.balance
+    return {
+        "account_id": preview.account_id, "statement_date": preview.statement_date,
+        "last_reconciled_on": preview.last_reconciled_on, "beginning": str(preview.beginning),
+        "ending": str(preview.ending), "adjusted_beginning": str(balance.adjusted),
+        "reconciled_changes": str(balance.adjustment), "cleared_ids": list(preview.cleared_ids),
+        "difference": str(preview.difference), "balanced": preview.balanced,
+        "review": bank_review.review_text(preview),
+    }
+
+
+def bank_reconcile_preview(workspace, statement_date, beginning, ending):
+    """Compute the preview only. Returns (payload, preview); the preview is needed for confirmation."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open.")
+    preview = bank_review.reconciliation_preview(CompanyStore(workspace.path), statement_date=statement_date,
+                                                 beginning=beginning, ending=ending)
+    return _preview_payload(preview), preview
+
+
+def bank_reconcile(workspace, statement_date, beginning, ending, *, confirmed, actor):
+    """Save a reconciliation after an explicit matching preview. Real companies write GnuCash flags natively."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was saved.")
+    store = CompanyStore(workspace.path)
+    if workspace.service is None:
+        raise bank_review.BankReviewError("Native reconcile needs the GnuCash engine, which is not configured "
+                                          "(AERA_GNUCASH_PYTHON). Nothing was saved.")
+    return bank_review.reconcile_native(store, workspace.service, statement_date=statement_date,
+                                        beginning=beginning, ending=ending, actor=actor, confirmed=confirmed)
+
+
+def budget_variance_payload(workspace, name, version=None):
+    budget, rows = budget_variance(workspace, name, version)
+    return {"name": budget.name, "version": budget.version, "rows": rows}
+
+
+# --- remaining desktop features shared with the web and Android clients ------------------------------
+
+def register_rows(workspace, account_id, *, date_from="", date_to="", text=""):
+    """Register rows with running balance for one account, from saved postings."""
+    from aera.ui import entry_service
+    from aera.ui.entries import register_view
+    if workspace is None:
+        return {"account_id": account_id, "brought_forward": "0", "rows": []}
+    view = register_view(entry_service.saved_postings(workspace), account_id,
+                         entry_service.account_names(workspace), date_from=date_from, date_to=date_to, text=text)
+    return {"account_id": account_id, "brought_forward": str(view.brought_forward),
+            "rows": [{"posted_on": r.posted_on, "command_id": r.command_id, "description": r.description,
+                      "transfer": r.transfer,
+                      "deposit": None if r.deposit is None else str(r.deposit),
+                      "withdrawal": None if r.withdrawal is None else str(r.withdrawal),
+                      "balance": str(r.balance)} for r in view.rows]}
+
+
+def edit_posting_fields(workspace, command_id, description, posted_on, reason):
+    """Edit the description and date of a saved posting; its splits stay the same."""
+    from aera.ui import entry_service
+    if workspace is None:
+        raise entry_service.PostingRefused("No company is open. Nothing was changed.")
+    return entry_service.edit_posting(workspace, command_id, description=description,
+                                      posted_on=posted_on, reason=reason)
+
+
+def import_chart_csv(workspace, text):
+    from aera.chart_import import parse_chart_csv
+    rows = parse_chart_csv(text)
+    return import_chart(workspace, rows)
+
+
+def bank_sync_simplefin(workspace, access_url, bank_account_id, since, *, granted_by):
+    """Live SimpleFIN sync. The access URL is used for this call only and is never saved."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was synced.")
+    return bank_review.sync_simplefin(CompanyStore(workspace.path), access_url=access_url,
+                                      bank_account_id=bank_account_id, since=since, granted_by=granted_by)
+
+
+def report_export(workspace, kind, start, end, account=None, fmt="csv"):
+    """Export bytes for a report as (filename, base64 content)."""
+    import base64
+    from aera.ui.report_view import export_report
+    result = run_report(workspace, kind, start, end, account=account)
+    payload = export_report(result, fmt)
+    data = payload.encode("utf-8") if isinstance(payload, str) else payload
+    name = f"{kind}-{end}.{fmt}"
+    return {"filename": name, "format": fmt, "content_b64": base64.b64encode(data).decode("ascii")}
+
+
+def create_company_file(engine, path, name, password=None):
+    workspace = create_company(Path(path), name, engine, password=password)
+    return str(workspace.path)
