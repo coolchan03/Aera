@@ -39,3 +39,25 @@ class IllinoisTests(unittest.TestCase):
     def test_other_states_stay_refused(self):
         with self.assertRaises(StateWithholdingError):
             withholding("CA", D("800"), 52, {})
+
+
+class FlatRateStateTests(unittest.TestCase):
+    def test_kentucky_formula_examples(self):
+        self.assertEqual(withholding("KY", D("3270"), 12, None), D("104.65"))
+        # the publication prints "$47" for 1,247.40 / 26; the formula gives 47.98
+        self.assertEqual(withholding("KY", D("1500"), 26, None), D("47.98"))
+
+    def test_pennsylvania_is_a_flat_rate_on_compensation(self):
+        self.assertEqual(withholding("PA", D("1000"), 26, None), D("30.70"))
+
+    def test_arizona_uses_the_elected_percentage_or_two_percent_without_a_form(self):
+        self.assertEqual(withholding("AZ", D("1000"), 26, None), D("20.00"))
+        self.assertEqual(withholding("AZ", D("1000"), 26, {"percent": "3.5", "additional": "5"}), D("40.00"))
+        self.assertEqual(withholding("AZ", D("1000"), 26, {"percent": "0"}), D("0.00"))
+        with self.assertRaises(StateWithholdingError):
+            withholding("AZ", D("1000"), 26, {"percent": "4"})
+
+    def test_michigan_deducts_exemptions_by_pay_period(self):
+        # (1000 - 2 x 5900 / 26) x 4.25% = (1000 - 453.85) x .0425
+        self.assertEqual(withholding("MI", D("1000"), 26, {"exemptions": 2}), D("23.21"))
+        self.assertEqual(withholding("MI", D("1000"), 26, None), D("42.50"))

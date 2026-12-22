@@ -163,6 +163,12 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
         allowances = None
         if state == "IL" and (row.get("il_line1", "").strip() or row.get("il_line2", "").strip()):
             allowances = {"line1": int(number(row, "il_line1")), "line2": int(number(row, "il_line2"))}
+        elif state == "MI" and row.get("state_exemptions", "").strip():
+            allowances = {"exemptions": int(number(row, "state_exemptions"))}
+        elif state == "AZ" and row.get("az_percent", "").strip():
+            allowances = {"percent": row["az_percent"].strip()}
+        if row.get("state_extra", "").strip():
+            allowances = dict(allowances or {}, additional=str(number(row, "state_extra")))
         salaried = bool(row.get("salary", "").strip())
         prior = number(row, "prior_wages")
         employees.append(p.EmployeeInput(
