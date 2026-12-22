@@ -82,7 +82,8 @@ class PayrollPage(QWidget):
         if self.window.workspace is None:
             self.notice.setText("No company is open.")
             return
-        dialog = PayRunDialog(self)
+        from aera.ui.employees_page import saved_pay_rows
+        dialog = PayRunDialog(self, lambda day: saved_pay_rows(self.window.workspace, day))
         while dialog.exec() == PayRunDialog.Accepted:  # reopen on a refusal so nothing typed is lost
             try:
                 run = services.create_pay_run(self.window.workspace, dialog.run_id.text(), dialog.pay_date.text(),

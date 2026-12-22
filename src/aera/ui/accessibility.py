@@ -19,6 +19,9 @@ NAMES = {
     "TaxesPage": {"year": "Tax year", "wages": "Wages per employee", "table": "Estimated taxes"},
     "AttachmentsPage": {"table": "Attachments"},
     "BackupPage": {"table": "Backups"},
+    "ChecksPage": {"payee": "Payee", "amount": "Amount", "memo": "Memo", "day": "Check date",
+                   "account_name": "Expense account", "first_number": "First check number",
+                   "offset_x": "Move right in millimetres", "offset_y": "Move down in millimetres"},
 }
 
 

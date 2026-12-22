@@ -48,6 +48,9 @@ def create(path, engine):
     _records(workspace, accounts)
     _banking(workspace, accounts)
     _stock_and_rules(workspace, accounts)
+    from aera.ui.employees_page import SAMPLE_ROWS
+    update_group(CompanyStore(workspace.path), "employees_pay", dict,
+                 lambda _current: ({"employees": SAMPLE_ROWS},) * 2)
     for group, data in SAMPLE.items():
         update_group(CompanyStore(workspace.path), group, dict, lambda _current, data=data: (data, data))
     _payroll(workspace)

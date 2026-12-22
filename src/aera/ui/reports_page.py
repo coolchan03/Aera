@@ -82,6 +82,8 @@ class ReportsPage(QWidget):
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.table = QTableWidget(0, 0)
+        self.table.cellDoubleClicked.connect(lambda row, _column: self.drill(row))
+        self.table.setToolTip("Double-click an account line to open its ledger")
         self.table.verticalHeader().setVisible(False)
         self.exports = {}
         exports = QHBoxLayout()
@@ -196,6 +198,20 @@ class ReportsPage(QWidget):
         self.formulas = list(template.formulas)
         self.template_name.setText(template.name)
         self.run()
+
+    def drill(self, row):
+        """From a summary line, open the general ledger of the account it names."""
+        item = self.table.item(row, 0)
+        if item is None or self.kind.currentData() == "general_ledger":
+            return
+        label = item.text().strip()
+        for index in range(self.account.count()):
+            name = self.account.itemText(index).strip()
+            if self.account.itemData(index) and (name == label or label.endswith(name) or name.endswith(label)):
+                self.kind.setCurrentIndex(self.kind.findData("general_ledger"))
+                self.account.setCurrentIndex(index)
+                self.run()
+                return
 
     def _show(self, result):
         self.table.clear()

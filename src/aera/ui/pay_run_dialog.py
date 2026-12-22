@@ -22,7 +22,8 @@ HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a 
 
 
 class PayRunDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, saved_rows=None):
+        """saved_rows: optional function(pay date text) -> rows for the saved employees."""
         super().__init__(parent)
         self.setWindowTitle("New pay run")
         self.run_id = QLineEdit()
@@ -38,6 +39,9 @@ class PayRunDialog(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         add = QPushButton("Add employee")
         add.clicked.connect(lambda _c=False: self.add_row())
+        saved = QPushButton("Add saved employees")
+        saved.setEnabled(saved_rows is not None)
+        saved.clicked.connect(lambda _c=False: self.fill(saved_rows(self.pay_date.text().strip())))
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -48,6 +52,7 @@ class PayRunDialog(QDialog):
         layout.addWidget(help_text)
         layout.addWidget(self.table)
         layout.addWidget(add)
+        layout.addWidget(saved)
         layout.addWidget(buttons)
         self.resize(1000, 420)
         self.add_row()
@@ -60,6 +65,16 @@ class PayRunDialog(QDialog):
 
     def set_cell(self, row, key, value):
         self.table.item(row, [k for k, _ in COLUMNS].index(key)).setText(value)
+
+    def fill(self, rows):
+        """Put rows in the table, replacing blank ones."""
+        keep = self.rows()
+        self.table.setRowCount(0)
+        have = {r["employee_id"] for r in keep}
+        for values in keep + [r for r in rows if r.get("employee_id") not in have]:
+            self.add_row()
+            for key, _title in COLUMNS:
+                self.set_cell(self.table.rowCount() - 1, key, values.get(key, ""))
 
     def rows(self):
         """The filled rows as dictionaries; wholly empty rows are left out."""

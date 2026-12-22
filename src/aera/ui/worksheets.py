@@ -6,7 +6,8 @@ from decimal import Decimal, InvalidOperation
 
 from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from aera import controls, documents, funds, hoa, intercompany, job_costing, mileage, vehicles
+from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, mileage, schedules,
+                  vehicles, workpapers)
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera.ui import services
@@ -318,10 +319,60 @@ class CloseChecklistPage(WorksheetPage):
         return out
 
 
-PAGES = {"orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
+class AccrualsPage(WorksheetPage):
+    group, title = "accruals", "Prepaid and accrual schedules"
+    hint = "Start month is YYYY-MM. Amounts are released evenly; post each release in the register."
+    tables = (("schedules", "Schedule", ("Name", "Amount", "Start month", "Months")),)
+    result_headers = ("Name", "Month", "Release")
+
+    def compute(self, data):
+        return [(name, row.period, f"{row.amount:.2f}") for name, amount, start, months in data["schedules"]
+                for row in schedules.prepaid_schedule(_money(amount, name), start, _whole(months, name))]
+
+
+class ForecastsPage(WorksheetPage):
+    group, title = "forecasts", "Customer and vendor forecasts"
+    hint = "Enter past monthly amounts. The forecast is their average; no growth is assumed."
+    tables = (("history", "Past month", ("Customer or vendor", "Month", "Amount")),
+              ("horizon", "Forecast length", ("Customer or vendor", "Months ahead")))
+    result_headers = ("Customer or vendor", "Per month", "Total")
+
+    def compute(self, data):
+        history = {}
+        for party, month, amount in data["history"]:
+            history.setdefault(party, {})[month] = _money(amount, party)
+        out = []
+        for party, months in data["horizon"]:
+            made = forecasts.forecast_from_inputs(party, history.get(party, {}), _whole(months, party))
+            out.append((party, f"{made['monthly_forecast']:.2f}", f"{made['horizon_total']:.2f}"))
+        return out
+
+
+class WorkpapersPage(WorksheetPage):
+    group, title = "workpapers", "Workpapers and review notes"
+    hint = "One note per row. Fill in who resolved a note; keep resolved notes as the record."
+    tables = (("notes", "Review note", ("Workpaper", "Author role", "Note", "Resolved by")),)
+    result_headers = ("Workpaper", "Notes", "Open")
+
+    def compute(self, data):
+        log = workpapers.WorkpaperLog()
+        for paper, role, text, resolver in data["notes"]:
+            note = log.add_note(paper, role, text)
+            if resolver:
+                log.resolve(note.note_id, resolver)
+        return [(paper, len(log.notes(paper)), sum(not n.resolved for n in log.notes(paper)))
+                for paper in dict.fromkeys(row[0] for row in data["notes"])]
+
+
+PAGES = {"accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,
          "group": GroupCompaniesPage, "close": CloseChecklistPage}
 
 SAMPLE = {
+    "accruals": {"schedules": [["Insurance", "1200.00", "2026-01", "12"]]},
+    "forecasts": {"history": [["Example Bakery (test)", "2026-10", "150.00"],
+                              ["Example Bakery (test)", "2026-11", "250.00"]],
+                  "horizon": [["Example Bakery (test)", "3"]]},
+    "workpapers": {"notes": [["Bank", "manager", "Confirm statement balance", ""]]},
     "orders": {"orders": [["EST-1", "estimate", "Example Bakery (test)", "750.00", "draft"],
                           ["PO-1", "purchase order", "Placeholder Supplies (test)", "320.00", "draft"]]},
     "mileage": {"vehicles": [["VAN", "Test van"]],
