@@ -35,6 +35,8 @@ class Settings:
     last_company: str = ""
     recent_companies: tuple = ()  # company file paths, most recent first; never demo files
     default_folder: str = ""  # where open, new and switch dialogs start; empty means the home folder
+    register_order: tuple = ()  # register column titles left to right; empty means the default order
+    register_hidden: tuple = ()  # register column titles the user has hidden
 
     def __post_init__(self):
         if not isinstance(self.default_folder, str):
@@ -47,6 +49,9 @@ class Settings:
             raise SettingsError("nav_visible must be a boolean")
         if not isinstance(self.recent_companies, tuple) or not all(isinstance(p, str) for p in self.recent_companies):
             raise SettingsError("recent_companies must be a list of paths")
+        for names in (self.register_order, self.register_hidden):
+            if not isinstance(names, tuple) or not all(isinstance(n, str) for n in names):
+                raise SettingsError("register columns must be a list of column names")
 
 
 def with_recent_company(settings, path):
@@ -69,8 +74,9 @@ def load_settings(folder):
     unknown = set(data) - set(asdict(Settings()))
     if unknown:
         raise SettingsError(f"unknown settings: {', '.join(sorted(unknown))}")
-    if isinstance(data.get("recent_companies"), list):
-        data["recent_companies"] = tuple(data["recent_companies"])
+    for key in ("recent_companies", "register_order", "register_hidden"):
+        if isinstance(data.get(key), list):
+            data[key] = tuple(data[key])
     return Settings(**data)
 
 
