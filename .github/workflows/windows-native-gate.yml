@@ -73,7 +73,7 @@ jobs:
           path: |
             evidence/windows-native-gate.json
             build/native-gate-logs/pytest.log
-          if-no-files-found: warning
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Commit native gate evidence
