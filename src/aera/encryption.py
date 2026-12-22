@@ -1,4 +1,4 @@
-"""Authenticated encryption for company files (standard library only).
+"""Authenticated encryption for company files.
 
 Construction: RFC 8439 ChaCha20-Poly1305 with a 256-bit key and 96-bit nonce. The company key is
 derived from a password with PBKDF2-HMAC-SHA256 and a random 16-byte salt. The nonce is random for
@@ -17,6 +17,12 @@ import json
 import os
 from pathlib import Path
 import struct
+
+try:  # the maintained library when installed; the code below reads and writes the same bytes
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+except ImportError:  # pragma: no cover - environments without the dependency
+    ChaCha20Poly1305 = None
 
 ALGORITHM = "chacha20-poly1305"
 KDF = "pbkdf2-sha256"
@@ -111,6 +117,8 @@ def encrypt(plaintext, key, *, nonce=None, aad=b""):
         nonce = os.urandom(NONCE_SIZE)
     if not isinstance(nonce, (bytes, bytearray)) or len(nonce) != NONCE_SIZE:
         raise EncryptionError("Nonce must be 12 bytes.")
+    if ChaCha20Poly1305 is not None:
+        return bytes(nonce) + ChaCha20Poly1305(bytes(key)).encrypt(bytes(nonce), bytes(plaintext), aad)
     ciphertext = _chacha20_xor(bytes(key), 1, bytes(nonce), bytes(plaintext))
     return bytes(nonce) + ciphertext + _tag(bytes(key), bytes(nonce), ciphertext, aad)
 
@@ -120,6 +128,11 @@ def decrypt(blob, key, *, aad=b""):
     if not isinstance(blob, (bytes, bytearray)) or len(blob) < NONCE_SIZE + TAG_SIZE:
         raise EncryptionError("Encrypted data is too short or damaged.")
     data = bytes(blob)
+    if ChaCha20Poly1305 is not None:
+        try:
+            return ChaCha20Poly1305(bytes(key)).decrypt(data[:NONCE_SIZE], data[NONCE_SIZE:], aad)
+        except InvalidTag:
+            raise EncryptionError("Wrong password or damaged encrypted data.") from None
     nonce, ciphertext, tag = data[:NONCE_SIZE], data[NONCE_SIZE:-TAG_SIZE], data[-TAG_SIZE:]
     expected = _tag(bytes(key), nonce, ciphertext, aad)
     if not hmac.compare_digest(tag, expected):

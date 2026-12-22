@@ -7,7 +7,8 @@ native GnuCash engine; without an engine the write endpoints refuse and change n
 Boundaries: client paths are confined to the company folder (--dir); POST bodies must be declared
 application/json, and Host must be localhost, an IP address or an --allow-host name, so another web
 page cannot drive the server; first-admin setup, company creation and the demo are accepted only
-from this computer. Traffic is plain HTTP: put it behind HTTPS before using it over a network.
+from this computer. Five wrong passwords lock a name for 15 minutes. Listening beyond this computer
+needs --cert and --key (TLS), unless --allow-plain-http is given.
 
 Run:  python -m aera.web --port 8000 [--dir <company folder>]
 """
@@ -20,7 +21,9 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
+import ssl
 import threading
+import time
 from urllib.parse import urlparse, parse_qs
 
 from aera import encryption, security
@@ -30,6 +33,10 @@ from aera.postings import post_and_record, read_postings
 from aera.storage import CompanyLocked, CompanyStore
 from aera.ui import services
 from aera.ui.services import Workspace, read_dashboard, read_accounts, run_report, list_assets, list_loans
+
+
+LOCKOUT_ATTEMPTS = 5
+LOCKOUT_SECONDS = 15 * 60
 
 
 class ApiError(Exception):
@@ -63,6 +70,7 @@ class AeraWebServer(ThreadingHTTPServer):
         self.sessions = {}
         self.sessions_lock = threading.Lock()
         self.bank_previews = {}
+        self.failures = {}  # (client address, company, name) -> (count, time of last failure)
 
 
 def _workspace(path, engine=None):
@@ -599,6 +607,7 @@ loadCompanies();
 
 class AeraWebHandler(BaseHTTPRequestHandler):
     server: AeraWebServer
+    timeout = 60
 
     def log_message(self, *args):
         return
@@ -867,10 +876,27 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             except encryption.EncryptionError as error:
                 raise ApiError(401, str(error)) from None
 
+    def _attempt_key(self, path, body):
+        name = str(body.get("username", "")).strip().lower()
+        return self.client_address[0], str(Path(path).resolve()), name
+
+    def _check_lockout(self, key):
+        """Count this attempt. Refuses once the limit of failures inside the window is reached."""
+        with self.server.sessions_lock:
+            count, last = self.server.failures.get(key, (0, 0.0))
+            now = time.monotonic()
+            if now - last > LOCKOUT_SECONDS:
+                count = 0
+            if count >= LOCKOUT_ATTEMPTS:
+                raise ApiError(429, "too many wrong passwords; wait 15 minutes and try again")
+            self.server.failures[key] = (count + 1, now)
+
     def _login(self, body):
         path = self._company_path(body.get("path", ""))
         if not Path(path).is_file():
             raise ApiError(404, "company file not found")
+        attempt = self._attempt_key(path, body)
+        self._check_lockout(attempt)
         self._unlock_if_needed(path, body)
         store = CompanyStore(path)
         if security.user_count(store) == 0:
@@ -879,6 +905,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             user = security.authenticate(store, body.get("username", ""), body.get("password", ""))
         except security.SecurityError as error:
             raise ApiError(401, str(error)) from None
+        with self.server.sessions_lock:
+            self.server.failures.pop(attempt, None)
         token = secrets.token_urlsafe(32)
         with self.server.sessions_lock:
             self.server.sessions[token] = {"path": str(Path(path)), "username": user["username"], "role": user["role"]}
@@ -1258,12 +1286,33 @@ def _loan_from_body(body):
                       int(body.get("periods", 0)))
 
 
-def make_server(host="127.0.0.1", port=8000, *, engine=None, engine_error="", root=None, allowed_hosts=()):
-    return AeraWebServer((host, port), AeraWebHandler, engine=engine, engine_error=engine_error,
-                         root=root, allowed_hosts=allowed_hosts)
+def check_transport(host, certfile, allow_plain_http):
+    """Refuse to send passwords over a network unencrypted unless the operator asks for it."""
+    if certfile or allow_plain_http or host == "localhost":
+        return
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return
+    except ValueError:
+        pass
+    raise SystemExit("Listening beyond this computer needs TLS: give --cert and --key, "
+                     "or --allow-plain-http to send passwords unencrypted.")
 
 
-def serve(host: str = "127.0.0.1", port: int = 8000, root=".", allowed_hosts=()) -> None:
+def make_server(host="127.0.0.1", port=8000, *, engine=None, engine_error="", root=None, allowed_hosts=(),
+                certfile=None, keyfile=None):
+    server = AeraWebServer((host, port), AeraWebHandler, engine=engine, engine_error=engine_error,
+                           root=root, allowed_hosts=allowed_hosts)
+    if certfile:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certfile, keyfile)
+        # The handshake happens on the request thread, so a stalled client cannot block accepting.
+        server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    return server
+
+
+def serve(host: str = "127.0.0.1", port: int = 8000, root=".", allowed_hosts=(), certfile=None,
+          keyfile=None) -> None:
     engine, engine_error = None, ""
     try:
         engine = services.engine_from_environment(Path.cwd() / ".runtime" / "web-stage")
@@ -1272,8 +1321,8 @@ def serve(host: str = "127.0.0.1", port: int = 8000, root=".", allowed_hosts=())
     if engine is None and not engine_error:
         engine_error = "no native GnuCash engine is configured (AERA_GNUCASH_PYTHON or bundled engine)"
     httpd = make_server(host, port, engine=engine, engine_error=engine_error, root=root,
-                        allowed_hosts=allowed_hosts)
-    print(f"Aera web listening on http://{host}:{port}")
+                        allowed_hosts=allowed_hosts, certfile=certfile, keyfile=keyfile)
+    print(f"Aera web listening on {'https' if certfile else 'http'}://{host}:{port}")
     httpd.serve_forever()
 
 
@@ -1283,8 +1332,13 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--dir", default=".", help="folder holding the company files (default: current)")
     parser.add_argument("--allow-host", action="append", default=[], help="extra host name clients may use")
+    parser.add_argument("--cert", help="TLS certificate file (PEM)")
+    parser.add_argument("--key", help="TLS private key file (PEM)")
+    parser.add_argument("--allow-plain-http", action="store_true",
+                        help="serve other computers without TLS (passwords travel unencrypted)")
     args = parser.parse_args(argv)
-    serve(args.host, args.port, args.dir, tuple(args.allow_host))
+    check_transport(args.host, args.cert, args.allow_plain_http)
+    serve(args.host, args.port, args.dir, tuple(args.allow_host), args.cert, args.key)
 
 
 if __name__ == "__main__":
