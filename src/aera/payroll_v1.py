@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
-from aera import state_withholding
+from aera import state_unemployment, state_withholding
 from aera.payroll import PayrollError, payroll_cost_view
 from aera.payroll_roles import PAYROLL_ROLES
 from aera.payroll_flow import FlowJournal
@@ -23,7 +23,7 @@ CENT = Decimal("0.01")
 # are confirmed from a primary source; the rest refuse the run.
 NO_WAGE_INCOME_TAX_STATES = ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY")
 FILING_STATUSES = ("single", "married", "head_of_household")  # married means Married Filing Jointly
-JOURNAL_KEYS = ("wages", "employer_tax", "withholding", "fica", "futa", "deductions", "net_pay")
+JOURNAL_KEYS = ("wages", "employer_tax", "withholding", "fica", "futa", "suta", "deductions", "net_pay")
 
 
 class PayrollV1Error(ValueError):
@@ -63,6 +63,9 @@ class EmployeeInput:
     prior_medicare: Decimal = Decimal("0")
     prior_futa: Decimal = Decimal("0")
     state_allowances: dict | None = None  # state certificate answers, see aera.state_withholding
+    suta_rate: Decimal | None = None  # the employer's assigned state unemployment rate, percent
+    prior_suta: Decimal = Decimal("0")  # wages already paid this year in this state
+    suta_wage_base: Decimal | None = None  # only where the employer's base differs (MI, NE, RI)
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,8 @@ class EmployeeResult:
     medicare_employer: Decimal
     futa_employer: Decimal
     net_pay: Decimal
+    suta_employer: Decimal = Decimal("0.00")
+    suta_figured: bool = False  # False when no employer rate was entered; nothing is assumed
 
 
 def _gross(e):
@@ -155,9 +160,16 @@ def employee_result(e, year, rules):
     net = gross - pretax - posttax - employee_taxes - state
     if net < 0:
         raise PayrollV1Error(f"{e.employee_id}: net pay would be negative")
+    suta, figured = Decimal("0.00"), e.suta_rate is not None
+    if figured:
+        try:
+            suta = state_unemployment.contribution(e.state, fica_wages, e.prior_suta, e.suta_rate,
+                                                   wage_base=e.suta_wage_base)[1]
+        except state_unemployment.UnemploymentError as error:
+            raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     return EmployeeResult(e.employee_id, e.name, e.state, gross, pretax, posttax, fica_wages, income, state,
                           view["ss_employee"], view["medicare_employee"], view["additional_medicare_employee"],
-                          view["ss_employer"], view["medicare_employer"], view["futa_employer"], net)
+                          view["ss_employer"], view["medicare_employer"], view["futa_employer"], net, suta, figured)
 
 
 @dataclass(frozen=True)
@@ -195,7 +207,8 @@ def approve_run(run, approver):
 def journal_for_run(run, accounts):
     if run.status != "approved":
         raise PayrollV1Error(f"the journal needs an approved run; this run is {run.status}")
-    missing = [role.label for role in PAYROLL_ROLES if role.key not in accounts]
+    suta = sum((x.suta_employer for x in run.results), Decimal("0"))
+    missing = [role.label for role in PAYROLL_ROLES if role.key not in accounts and (role.key != "suta" or suta)]
     if missing:
         raise PayrollV1Error(f"missing journal accounts: {', '.join(missing)}")
     r = run.results
@@ -209,10 +222,11 @@ def journal_for_run(run, accounts):
     net = sum((x.net_pay for x in r), Decimal("0"))
     raw = (
         (accounts["wages"], gross),
-        (accounts["employer_tax"], er_fica + futa),
+        (accounts["employer_tax"], er_fica + futa + suta),
         (accounts["withholding"], -income),
         (accounts["fica"], -(ee_fica + er_fica)),
         (accounts["futa"], -futa),
+        (accounts.get("suta"), -suta),
         (accounts["deductions"], -(pretax + posttax)),
         (accounts["net_pay"], -net),
     )
@@ -230,12 +244,16 @@ def result_to_dict(result):
     out = {"employee_id": result.employee_id, "name": result.name, "state": result.state}
     for key in _RESULT_MONEY:
         out[key] = str(getattr(result, key))
+    out["suta_employer"] = str(result.suta_employer)
+    out["suta_figured"] = result.suta_figured
     return out
 
 
 def result_from_dict(data):
     values = {key: Decimal(data[key]) for key in _RESULT_MONEY}
-    return EmployeeResult(data["employee_id"], data["name"], data["state"], **values)
+    return EmployeeResult(data["employee_id"], data["name"], data["state"], **values,
+                          suta_employer=Decimal(data.get("suta_employer", "0.00")),
+                          suta_figured=bool(data.get("suta_figured", False)))
 
 
 def pay_run_to_dict(run):

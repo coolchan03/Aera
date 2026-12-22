@@ -173,7 +173,9 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             number(row, "salary") if salaried else None, Decimal("40"), Decimal("1.5"),
             p.W4Inputs(row.get("step2", "").strip().lower() == "yes", number(row, "step3"),
                        number(row, "step4a"), number(row, "step4b"), number(row, "step4c")),
-            prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances))
+            prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances,
+            suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
+            suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())

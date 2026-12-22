@@ -91,7 +91,10 @@ class PayrollPage(QWidget):
                 QMessageBox.warning(self, "Pay run not saved", str(error))
                 continue
             self.refresh()
-            self.notice.setText(f"Saved draft pay run {run.run_id}. A different person must approve it.")
+            skipped = ", ".join(r.name for r in run.results if not r.suta_figured)
+            self.notice.setText(f"Saved draft pay run {run.run_id}. A different person must approve it."
+                                + (f" State unemployment was not figured for {skipped}: no rate entered."
+                                   if skipped else ""))
             return
 
     def _runs(self):

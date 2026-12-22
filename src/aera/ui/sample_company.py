@@ -153,7 +153,8 @@ def _payroll(workspace):
     from aera.payroll_v1 import EmployeeInput, StateRules, W4Inputs, run_payroll
     zero = Decimal("0")
     employee = EmployeeInput("E-1", "Test Employee", "TX", "single", 26, None, zero, None, Decimal("2000.00"),
-                             Decimal("40"), Decimal("1.5"), W4Inputs(False, zero, zero, zero, zero))
+                             Decimal("40"), Decimal("1.5"), W4Inputs(False, zero, zero, zero, zero),
+                             suta_rate=Decimal("2.7"))
     run = run_payroll("TEST-RUN-1", date(2026, 11, 13), [employee], "Test preparer", 2026, StateRules())
     save_pay_run(CompanyStore(workspace.path), run)
     services.create_payroll_accounts(workspace)
