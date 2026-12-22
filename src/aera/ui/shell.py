@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from aera import security
+from aera.storage import CompanyStore
 from aera import account_view
 from aera.account_changes import EDITABLE_TYPES
 from aera.engine import NativeEngineError, NativeRuntimeUnavailable
@@ -596,15 +598,44 @@ class MainWindow(QMainWindow):
         except (ValueError, OSError) as error:
             self.show_message(f"Could not open {Path(path).name}: {error}")
             return False
-        self._open(workspace)
+        return self._open(workspace)
+
+    def ask_sign_in(self, path):
+        """(username, password) from the user, or None when cancelled."""
+        name, ok = QInputDialog.getText(self, "Sign in", f"Username for {Path(path).name}:")
+        if not ok:
+            return None
+        password, ok = QInputDialog.getText(self, "Sign in", f"Password for {name}:", QLineEdit.Password)
+        return (name, password) if ok else None
+
+    def _sign_in(self, workspace):
+        """True when the company may be opened: it has no users, or one signed in."""
+        store = CompanyStore(workspace.path)
+        if workspace.demo or security.user_count(store) == 0:
+            security.sign_out_all()
+            return True
+        answer = self.ask_sign_in(workspace.path)
+        if answer is None:
+            self.show_message("Company was not opened: sign-in was cancelled.")
+            return False
+        try:
+            user = security.authenticate(store, *answer)
+        except security.SecurityError as error:
+            self.show_message(f"Company was not opened: {error}")
+            return False
+        security.sign_out_all()
+        security.sign_in(workspace.path, user)
         return True
 
     def close_company(self):
+        security.sign_out_all()
         self.workspace = None
         self.pages.get("company") and self.pages["company"].refresh()
         self.refresh_chrome()
 
     def _open(self, workspace):
+        if not self._sign_in(workspace):
+            return False
         self.workspace = workspace
         if not workspace.demo:
             self._save(with_recent_company(self.settings, workspace.path))
@@ -619,6 +650,7 @@ class MainWindow(QMainWindow):
         self.refresh_receivables()
         self.refresh_chrome()
         recovery.offer_on_open(self, workspace)
+        return True
 
     # --- appearance and settings --------------------------------------
     def set_theme(self, theme):

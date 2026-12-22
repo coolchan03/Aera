@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
+from aera import security
 from aera.company import CompanyService
 from aera.models import PostingCommand, SplitInput
 from aera.postings import post_and_record
@@ -36,6 +37,12 @@ class Workspace:
         return {"name": snapshot.metadata.get("name", ""), "path": str(self.path),
                 "generation": snapshot.generation, "demo": self.demo,
                 "currency": snapshot.metadata.get("currency", "")}
+
+
+def _permit(workspace, action):
+    """Refuse when the signed-in desktop user's role may not do this."""
+    if workspace is not None:
+        security.permit(workspace.path, action)
 
 
 def engine_from_environment(stage_root):
@@ -116,6 +123,7 @@ def payroll_accounts(workspace):
 
 def approve_pay_run(workspace, run_id, approver):
     """Approve a saved draft pay run. Raises PayrollV1Error for a refusal; nothing changes then."""
+    _permit(workspace, "payroll")
     from aera.payroll_posting import approve_saved_pay_run
     from aera.payroll_v1 import PayrollV1Error
     if workspace is None:
@@ -127,6 +135,7 @@ def post_pay_run_to_ledger(workspace, run_id, actor, accounts=None):
     """Post an approved saved pay run through the company's posting boundary. Returns the run with its
     journal status: "posted native" with a transaction id, or "pending native" when no native runtime
     is available. Refusals and native failures raise and leave the saved run unchanged."""
+    _permit(workspace, "payroll")
     from aera.payroll_posting import post_saved_pay_run
     from aera.payroll_v1 import PayrollV1Error
     if workspace is None:
@@ -528,6 +537,7 @@ def backup_root(config_folder):
 
 def create_backup(workspace, root):
     """Copy the open company file into a new verified backup folder under root."""
+    _permit(workspace, "backup")
     from aera.backup import backup_company
     if workspace is None:
         raise ValueError("No company is open. Nothing was backed up.")
@@ -634,6 +644,7 @@ def payroll_account_choices(workspace, key):
 def create_payroll_accounts(workspace, actor=None):
     """Create the payroll role accounts that are not mapped yet. Native on a real company (needs the
     engine); controlled [DEMO] records on the demo. Returns the (role, account id) pairs created."""
+    _permit(workspace, "payroll")
     from aera.payroll_accounts import PayrollAccountError, create_missing_accounts
     if workspace is None:
         raise PayrollAccountError("no company is open")
@@ -646,6 +657,7 @@ def create_payroll_accounts(workspace, actor=None):
 
 def set_payroll_account(workspace, key, account_id, reason=""):
     """Map a payroll role to an existing account. Refused for the demo; a changed mapping needs a reason."""
+    _permit(workspace, "payroll")
     from aera.payroll_accounts import PayrollAccountError, set_role
     if workspace is None:
         raise PayrollAccountError("no company is open")
@@ -656,6 +668,7 @@ def set_payroll_account(workspace, key, account_id, reason=""):
 
 def clear_payroll_account(workspace, key, reason=""):
     """Unset a payroll role's mapping. Needs a reason; future postings of that role are then refused."""
+    _permit(workspace, "payroll")
     from aera.payroll_accounts import PayrollAccountError, clear_role
     if workspace is None or workspace.demo:
         raise PayrollAccountError("payroll accounts can only be unset on a real company")
@@ -901,6 +914,7 @@ def compare_benchmark(workspace, metric, company_value):
 # --- company password change (re-encrypt an encrypted company) ---------------------------------------
 
 def change_company_password(workspace, new_password):
+    _permit(workspace, "users")
     if workspace is None:
         raise ValueError("No company is open.")
     return CompanyStore(workspace.path).rekey(new_password)

@@ -11,6 +11,7 @@ saved. Every decision is made by `require_permission`; web and UI write paths ca
 import hashlib
 import hmac
 import os
+from pathlib import Path
 import re
 
 from aera.company_records import load_state, update_group
@@ -32,8 +33,8 @@ class SecurityError(ValueError):
     pass
 
 
-class AccessDenied(PermissionError):
-    pass
+class AccessDenied(PermissionError, ValueError):
+    """Also a ValueError, so every screen that shows a refused action shows this one."""
 
 
 def _users(store):
@@ -159,3 +160,26 @@ def require_permission(role, action):
     if action not in ROLE_PERMISSIONS[role]:
         raise AccessDenied(f"Role {role!r} may not {action}.")
     return True
+
+
+# --- signed-in user for this process (the desktop app; the web server keeps its own sessions) --------
+
+_SESSIONS = {}  # resolved company path -> (username, role)
+
+
+def sign_in(path, user):
+    _SESSIONS[str(Path(path).resolve())] = (user["username"], user["role"])
+
+
+def sign_out_all():
+    _SESSIONS.clear()
+
+
+def permit(path, action):
+    """The signed-in username, or None when this company has no desktop sign-in. Raises AccessDenied
+    when the signed-in role may not perform the action."""
+    session = _SESSIONS.get(str(Path(path).resolve()))
+    if session is None:
+        return None
+    require_permission(session[1], action)
+    return session[0]
