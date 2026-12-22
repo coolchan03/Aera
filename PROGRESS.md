@@ -514,3 +514,14 @@ All four Phase A items were built and verified on GitHub's windows-latest runner
 - Triggered a fresh bundled build on `main` (head commit ff96fa1) via `windows-bundled-build` run 50881938365 (queued at time of writing) so the packaged exe carries the Phase C source changes; evidence will be committed back to `main` by the workflow.
 - Local default suite re-run on the Phase D branch (Linux container, Python 3.12.3, pytest 9.1.1, PySide6 offscreen): `PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider` gave 1372 passed, 82 skipped (native-gated, AERA_RUN_NATIVE unset), 418 subtests passed, exit 0, 92.44 s.
 - GitHub release v1.0.0-pre4 to be created as a pre-release once the bundled build run completes and its artifact id is known.
+
+## 2026-12-22 report columns, register columns, licence notices (branch claude/cool-ritchie-p3kff8)
+
+Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and loan screens, attachments).
+
+- Reports: a Columns choice (Total only, Years, Quarters, Months) for P&L, balance sheet, trial balance and cash flow. Years and quarters follow the company fiscal-year start month; partial periods are marked "(part)"; flows have a Total column; accounts are merged by ID; more than 60 columns is refused. XLSX writes every amount column as a number; PDF splits wide tables.
+- Register: "Columns..." dialog and header drag; order and visibility saved in the user settings file. Date, Description, Deposit and Withdrawal cannot be hidden. An older Aera reading a settings file with these new keys falls back to default settings.
+- Packaging: `scripts/collect_licenses.py` puts licence texts and notices into the packaged app and fails the build if one is missing. Inventory limits are stated in the notices file. No distribution licence is chosen.
+- Status correction: SimpleFIN sync was already built; the v1 record that called it a stub is updated.
+- Verification, local (Linux container, Python 3.13.18, pytest 9.1.1, PySide6 6.12.1 offscreen): `PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider` gave 1408 passed, 77 skipped (native-gated, AERA_RUN_NATIVE unset), 418 subtests passed, exit 0. PyInstaller 6.22.3 built the spec on Linux with the `licenses` folder present.
+- Not run: the native GnuCash gate, any Windows run, a real display.
