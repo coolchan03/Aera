@@ -10,13 +10,18 @@ from aera.storage import CompanyStore
 
 FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": "Form 944 (annual)",
          "w2": "Form W-2 (one employee)", "w3": "Form W-3 (worksheet)",
-         "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)"}
+         "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)",
+         "w2c": "Form W-2c (correct one employee)", "w4": "Form W-4 (blank, for an employee)",
+         "w9": "Form W-9 (blank, for a vendor)"}
 FIELDS = {
     "employer": ("name", "ein", "trade_name", "address", "city", "state", "zip", "state_id", "contact",
                  "phone", "email"),
-    "employees": ("ssn", "first", "last", "address", "city", "state", "zip"),
-    "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip"),
+    "employees": ("ssn", "first", "last", "address", "city", "state", "zip", "reported_wages",
+                  "reported_federal_tax", "reported_ss_wages", "reported_ss_tax", "reported_medicare_wages",
+                  "reported_medicare_tax"),
+    "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected"),
 }
+_REPORTED = dict(zip("123456", FIELDS["employees"][-6:]))
 
 
 def _store(workspace):
@@ -86,11 +91,11 @@ def _payees(workspace):
 
 def default_subject(workspace, form, current):
     """The details entry a one-person form should use: the current one when it fits, else the first."""
-    group = {"w2": "employees", "nec": "payees"}.get(form)
+    group = {"w2": "employees", "w2c": "employees", "w4": "employees", "nec": "payees", "w9": "payees"}.get(form)
     if group is None:
         return current
     keys = [value[1] for _label, value in subjects(workspace) if value[0] == group]
-    if group == "payees":
+    if group == "payees" and form == "nec":
         _saved, totals = _payees(workspace)
         keys = [k for k in keys if k in totals]
     if current and current[0] == group and current[1] in keys:
@@ -126,6 +131,28 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
                 raise tax_forms.TaxFormError("Choose an employee under Details first.")
             values = tax_forms.form_w2(runs, key)
             make = lambda: tax_forms.pdf_w2(values, employer, info["employees"].get(key, {}))
+    elif form == "w2c":
+        if group != "employees":
+            raise tax_forms.TaxFormError("Choose an employee under Details first.")
+        values = tax_forms.form_w2(_runs(workspace), key)
+        person = info["employees"].get(key, {})
+        previous = {box: person.get(field, "") for box, field in _REPORTED.items()}
+        make = lambda: tax_forms.pdf_w2c(values, employer, person, previous)
+    elif form in ("w4", "w9"):
+        wanted = "employees" if form == "w4" else "payees"
+        if group != wanted:
+            raise tax_forms.TaxFormError("Choose " + ("an employee" if form == "w4" else "a vendor")
+                                         + " under Details first.")
+        if form == "w4":
+            person = info["employees"].get(key, {})
+            make = lambda: tax_forms.pdf_w4(employer, person)
+        else:
+            names = {value: label.split(": ", 1)[-1] for label, value in subjects(workspace)}
+            vendor = dict(info["payees"].get(key, {}))
+            vendor["name"] = vendor.get("name") or names.get(("payees", key), "")
+            person = vendor
+            make = lambda: tax_forms.pdf_w9(vendor, employer)
+        values = {"filled in": person.get("name") or f"{person.get('first', '')} {person.get('last', '')}".strip()}
     elif form in ("nec", "1096"):
         payees, totals = _payees(workspace)
         if not totals:
@@ -138,7 +165,8 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
                 raise tax_forms.TaxFormError(
                     "Under Details choose a vendor marked for 1099 and paid $2,000 or more in 2026.")
             values = {"1a": totals[key]}
-            make = lambda: tax_forms.pdf_1099nec(totals[key], employer, payees[key])
+            corrected = payees[key].get("corrected", "").lower() in ("yes", "y", "true")
+            make = lambda: tax_forms.pdf_1099nec(totals[key], employer, payees[key], corrected=corrected)
     else:
         raise tax_forms.TaxFormError(f"Unknown form {form!r}.")
     lines = [(name, ", ".join(value) if isinstance(value, tuple) else str(value))

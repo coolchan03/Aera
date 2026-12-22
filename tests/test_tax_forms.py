@@ -117,3 +117,37 @@ class PdfTests(unittest.TestCase):
     def test_employer_details_are_required(self):
         with self.assertRaises(tf.TaxFormError):
             tf.pdf_941(tf.form_941(RUNS, 1), {"name": "No EIN"}, 1)
+
+
+class BlankAndCorrectedFormTests(unittest.TestCase):
+    def values(self, data):
+        from pypdf import PdfReader
+        fields = PdfReader(io.BytesIO(data)).get_fields()
+        return [str(f.get("/V", "")) for f in fields.values() if f.get("/V")]
+
+    def test_w4_and_w9_are_prefilled_with_names_and_addresses_only(self):
+        w4 = self.values(tf.pdf_w4(EMPLOYER, EMPLOYEE))
+        self.assertIn("Test", w4)
+        self.assertIn("12-3456789", w4)
+        w9 = self.values(tf.pdf_w9({"name": "Vendor (test)", "address": "3 Example"}, EMPLOYER))
+        self.assertIn("Vendor (test)", w9)
+        self.assertTrue(any("Synthetic Co" in v for v in w9))
+
+    def test_w2c_fills_only_the_boxes_that_changed(self):
+        form = tf.form_w2(RUNS, "E-1")
+        previous = {"1": "100.00", "2": str(form["2"])}
+        values = self.values(tf.pdf_w2c(form, EMPLOYER, EMPLOYEE, previous))
+        self.assertIn("100.00", values)
+        self.assertIn(f"{form['1']:.2f}", values)
+        self.assertNotIn(f"{form['2']:.2f}", values)
+
+    def test_w2c_needs_a_difference(self):
+        form = tf.form_w2(RUNS, "E-1")
+        for previous in ({}, {"1": str(form["1"])}, {"1": "abc"}):
+            with self.assertRaises(tf.TaxFormError):
+                tf.pdf_w2c(form, EMPLOYER, EMPLOYEE, previous)
+
+    def test_a_corrected_1099_is_marked(self):
+        payee = {"name": "V", "tin": "11-1111111", "address": "a", "city": "c", "state": "TX", "zip": "73301"}
+        self.assertIn("/2", self.values(tf.pdf_1099nec(D("2100"), EMPLOYER, payee, corrected=True)))
+        self.assertNotIn("/2", self.values(tf.pdf_1099nec(D("2100"), EMPLOYER, payee)))

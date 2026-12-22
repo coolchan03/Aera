@@ -87,7 +87,7 @@ def _customers_and_vendors(workspace):
     tax_forms_service.save_details(workspace, "employer", "", dict(
         where, name="Aera Test Company", ein="00-0000000", contact="Test User", phone="512-555-0100"))
     tax_forms_service.save_details(workspace, "employees", "E-1", dict(
-        where, ssn="000-00-0000", first="Test", last="Employee"))
+        where, ssn="000-00-0000", first="Test", last="Employee", reported_wages="1800.00"))
 
 
 def _records(workspace, accounts):

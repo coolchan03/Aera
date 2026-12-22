@@ -295,6 +295,60 @@ def pdf_w2(form, employer, employee):
     return _fill("fw2", (3, 5, 7), text)
 
 
+_W2C_BOXES = {"1": ("f2_11", "f2_12"), "2": ("f2_13", "f2_14"), "3": ("f2_15", "f2_16"),
+              "4": ("f2_17", "f2_18"), "5": ("f2_19", "f2_20"), "6": ("f2_21", "f2_22")}
+
+
+def pdf_w2c(form, employer, employee, previous):
+    """Copies B, C and 2 of a W-2c. previous: box number -> amount reported before; only boxes whose
+    amount differs from the figures now worked out are filled. Name and SSN corrections are not covered."""
+    missing = [k for k in ("ssn", "first", "last", "address", "city", "state", "zip")
+               if not str(employee.get(k, "")).strip()]
+    if missing:
+        raise TaxFormError(f"Fill in {form['name']}'s " + ", ".join(missing) + " first.")
+    _ein(employer)
+    text = {"f2_01": _block(employer), "f2_02": employer["ein"], "f2_03_Year": str(YEAR),
+            "f2_04": employee["ssn"], "f2_07": employee["first"], "f2_08": employee["last"],
+            "f2_10": f"{employee['address']}\n{_cityline(employee)}"}
+    changed = False
+    for box, (old_field, new_field) in _W2C_BOXES.items():
+        raw = str(previous.get(box, "")).strip()
+        if not raw:
+            continue
+        try:
+            old = _cents(Decimal(raw))
+        except ArithmeticError:
+            raise TaxFormError(f"The amount previously reported in box {box} is not a number.") from None
+        if old != _cents(form[box]):
+            changed = True
+            text[old_field], text[new_field] = f"{old:.2f}", f"{_cents(form[box]):.2f}"
+    if not changed:
+        raise TaxFormError("Enter what was previously reported; none of the boxes differs.")
+    return _fill("fw2c", (3, 4, 6), text)
+
+
+def pdf_w4(employer, employee):
+    """A blank 2026 W-4 with the names, address and employer filled in, for the employee to complete."""
+    missing = [k for k in ("first", "last") if not str(employee.get(k, "")).strip()]
+    if missing:
+        raise TaxFormError("Fill in the employee's " + ", ".join(missing) + " name first.")
+    _ein(employer)
+    text = {"f1_01": employee["first"], "f1_02": employee["last"], "f1_03": employee.get("address", ""),
+            "f1_04": _cityline(employee) if employee.get("city") else "", "f1_05": employee.get("ssn", ""),
+            "f1_12": _block(employer).replace("\n", ", "), "f1_14": employer["ein"]}
+    return _fill("fw4", (0, 1, 2, 3, 4), text)
+
+
+def pdf_w9(vendor, requester):
+    """A blank W-9 with the vendor's name and address and the requester, for the vendor to complete."""
+    if not str(vendor.get("name", "")).strip():
+        raise TaxFormError("The vendor needs a name.")
+    text = {"f1_01": vendor["name"], "f1_07": vendor.get("address", ""),
+            "f1_08": _cityline(vendor) if vendor.get("city") else "",
+            "f1_09": _block(requester) if requester.get("name") else ""}
+    return _fill("fw9", (0, 1, 2, 3, 4, 5), text)
+
+
 def pdf_w3(form, employer):
     _ein(employer)
     text = {"f1_02": form["count"], "f1_04": employer["ein"], "f1_05": employer["name"],
@@ -309,8 +363,8 @@ def pdf_w3(form, employer):
     return _fill("fw3", (1,), text, checks=(("c1_1", "/1"), ("c1_2", "/1")))
 
 
-def pdf_1099nec(amount, employer, payee):
-    """Copy B for the recipient."""
+def pdf_1099nec(amount, employer, payee, *, corrected=False):
+    """Copy B for the recipient, optionally marked CORRECTED."""
     _ein(employer)
     missing = [k for k in ("name", "tin", "address", "city", "state", "zip") if not str(payee.get(k, "")).strip()]
     if missing:
@@ -320,7 +374,7 @@ def pdf_1099nec(amount, employer, payee):
             "f2_10": employer["ein"], "f2_11": payee["tin"], "f2_12": payee["name"],
             "f2_13": payee["address"], "f2_15": payee["city"], "f2_16": payee["state"], "f2_18": payee["zip"],
             "f2_20": _money(amount)}
-    return _fill("f1099nec", (3,), text)
+    return _fill("f1099nec", (3,), text, checks=(("c2_1", "/2"),) if corrected else ())
 
 
 def pdf_1096(summary, employer):
