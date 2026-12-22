@@ -27,6 +27,7 @@ from aera.ui.assets_page import AssetsLoansPage
 from aera.ui.attachments_page import AttachmentsPage
 from aera.ui.budgets_page import BudgetsPage
 from aera.ui.taxes_page import TaxesPage
+from aera.ui.accessibility import name_controls
 from aera.ui.inventory_page import InventoryPage
 from aera.ui.rules_page import RulesPage
 from aera.ui.tax_forms_page import TaxFormsPage
@@ -439,7 +440,9 @@ class MainWindow(QMainWindow):
                      ("Close company", self.close_company, ""),
                      ("Settings...", self.open_settings_page, "Ctrl+,"),
                      ("Quit", self.close, "Ctrl+Q")],
-            "Window": [("Toggle navigation", self.toggle_navigation)],
+            "Window": [("Toggle navigation", self.toggle_navigation),
+                       ("Save workspace...", self.save_workspace_requested),
+                       ("Open workspace...", self.open_workspace_requested)],
             "Help": [("About Aera", self.show_about), ("What is not in this version", self.show_version_scope)],
             "Edit": [("Use system theme", lambda: self.set_theme("system")),
                      ("Use light theme", lambda: self.set_theme("light")),
@@ -465,6 +468,7 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self.tabs.removeTab)
+        self.tabs.currentChanged.connect(lambda index: index >= 0 and name_controls(self.tabs.widget(index)))
         splitter = QSplitter()
         splitter.addWidget(self.nav)
         splitter.addWidget(self.tabs)
@@ -547,6 +551,60 @@ class MainWindow(QMainWindow):
                     "inventory", "rules"):
             if key in self.pages:
                 self.pages[key].refresh()
+
+    # --- saved workspaces: which screens are open and which is in front ---------------------
+    def _saved_workspaces(self):
+        out = {}
+        for entry in self.settings.workspaces:
+            parts = entry.split("|")
+            if len(parts) == 3:
+                out[parts[0]] = (parts[1], [k for k in parts[2].split(",") if k])
+        return out
+
+    def workspace_names(self):
+        return sorted(self._saved_workspaces())
+
+    def save_workspace(self, name):
+        name = name.strip()
+        if not name or "|" in name:
+            self.show_message("A workspace needs a name without the | character.")
+            return
+        known = {key for _label, key, _text in NAV}
+        keys = [self.tabs.widget(i).objectName() for i in range(self.tabs.count())]
+        current = self.tabs.currentWidget().objectName() if self.tabs.count() else ""
+        saved = self._saved_workspaces()
+        saved[name] = (current, [k for k in keys if k in known])
+        self._save(replace(self.settings, workspaces=tuple(
+            f"{n}|{c}|{','.join(k)}" for n, (c, k) in sorted(saved.items()))))
+        self.show_message(f"Saved workspace {name}.")
+
+    def apply_workspace(self, name):
+        entry = self._saved_workspaces().get(name)
+        if entry is None:
+            self.show_message(f"There is no saved workspace called {name}.")
+            return
+        current, keys = entry
+        known = {key for _label, key, _text in NAV}
+        self.tabs.clear()
+        for key in keys:
+            if key in known:
+                self.open_page(key)
+        if current in keys and current in known:
+            self.open_page(current)
+
+    def save_workspace_requested(self):
+        name, ok = QInputDialog.getText(self, "Save workspace", "Name:")
+        if ok:
+            self.save_workspace(name)
+
+    def open_workspace_requested(self):
+        names = self.workspace_names()
+        if not names:
+            self.show_message("No workspaces are saved yet. Use Window > Save workspace.")
+            return
+        name, ok = QInputDialog.getItem(self, "Open workspace", "Workspace:", names, 0, False)
+        if ok:
+            self.apply_workspace(name)
 
     def toggle_navigation(self):
         visible = self.nav.isHidden()

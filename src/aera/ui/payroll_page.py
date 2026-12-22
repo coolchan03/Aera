@@ -133,6 +133,7 @@ class PayrollPage(QWidget):
             self.role_table.setItem(row, 0, QTableWidgetItem(info["label"]))
             self.role_table.setItem(row, 1, QTableWidgetItem(" or ".join(info["types"])))
             combo = QComboBox()
+            combo.setAccessibleName(f"Account for {info['label']}")
             combo.addItem(UNSET, "")
             choices = services.payroll_account_choices(self.window.workspace, info["key"])
             for account_id, name in choices:
