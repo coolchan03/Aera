@@ -74,6 +74,19 @@ def _customers_and_vendors(workspace):
     services.post_document(workspace, bill)
     payment = services.record_payment(workspace, paid, "600.00", "2026-09-20")
     services.post_payment(workspace, paid, payment)
+    contractor = party("vendor", "Test Contractor (1099)", "contractor@example.com")
+    work = services.create_document(workspace, "AP", contractor, "2400.00", "2026-06-01")
+    services.post_document(workspace, work)
+    settled = services.record_payment(workspace, work, "2400.00", "2026-06-15")
+    services.post_payment(workspace, work, settled)
+    from aera.ui import tax_forms_service
+    where = {"address": "1 Example Street", "city": "Austin", "state": "TX", "zip": "73301"}
+    tax_forms_service.save_details(workspace, "payees", contractor, dict(
+        where, reports_1099="yes", tin="00-0000000", name="Test Contractor"))
+    tax_forms_service.save_details(workspace, "employer", "", dict(
+        where, name="Aera Test Company", ein="00-0000000", contact="Test User", phone="512-555-0100"))
+    tax_forms_service.save_details(workspace, "employees", "E-1", dict(
+        where, ssn="000-00-0000", first="Test", last="Employee"))
 
 
 def _records(workspace, accounts):
