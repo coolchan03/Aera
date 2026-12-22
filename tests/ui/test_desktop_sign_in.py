@@ -84,7 +84,9 @@ class SignInTests(unittest.TestCase):
         for call in (lambda: services.approve_pay_run(workspace, "run", "clerk"),
                      lambda: services.clear_payroll_account(workspace, "net_pay", "why"),
                      lambda: services.create_backup(workspace, str(self.path.parent / "b")),
-                     lambda: services.change_company_password(workspace, "another-pass-1")):
+                     lambda: services.change_company_password(workspace, "another-pass-1"),
+                     lambda: services.save_backup_schedule(workspace, str(self.path.parent)),
+                     lambda: services.run_backup_schedule(workspace, force=True)):
             with self.assertRaises(security.AccessDenied):
                 call()
 

@@ -843,6 +843,7 @@ def read_backup_schedule(workspace):
 
 
 def save_backup_schedule(workspace, external_folder, keep=30, interval_days=7):
+    _permit(workspace, "backup")
     from aera.backup_schedule import save_schedule
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
@@ -850,6 +851,7 @@ def save_backup_schedule(workspace, external_folder, keep=30, interval_days=7):
 
 
 def run_backup_schedule(workspace, *, force=False, now=None):
+    _permit(workspace, "backup")
     from aera.backup_schedule import run_due_backup
     if workspace is None:
         raise ValueError("No company is open.")
