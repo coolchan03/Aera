@@ -33,6 +33,7 @@ from aera.ui.rules_page import RulesPage
 from aera.ui import worksheets
 from aera.ui.employees_page import EmployeesPage
 from aera.ui.checks_page import ChecksPage
+from aera.ui.ai_page import AIPage
 from aera.ui.tax_forms_page import TaxFormsPage
 from aera.ui.services import EngineUnavailable
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
@@ -58,6 +59,7 @@ NAV = (
     ("Tax forms", "taxforms", "2026 federal payroll forms and 1099-NEC"),
     ("Inventory", "inventory", "stock costing"),
     ("Rules and recurring", "rules", "bank rules and recurring items"),
+    ("AI assistant", "ai", "AI proposals you approve"),
     ("Employees", "employees", "saved employees for pay runs"),
     ("Checks", "checks", "write and print checks"),
     ("Variable-rate loans", "loanrates", "rate-change schedules"),
@@ -545,6 +547,9 @@ class MainWindow(QMainWindow):
         elif key in worksheets.PAGES:
             page = worksheets.PAGES[key](self)
             self.pages[key] = page
+        elif key == "ai":
+            page = AIPage(self)
+            self.pages[key] = page
         elif key == "employees":
             page = EmployeesPage(self)
             self.pages[key] = page
@@ -573,7 +578,7 @@ class MainWindow(QMainWindow):
     def refresh_receivables(self):
         """Refresh the customer, vendor and invoice screens after any change or company switch."""
         for key in ("parties", "documents", "budgets", "backup", "attachments", "taxforms",
-                    "inventory", "rules", "employees", "checks",
+                    "inventory", "rules", "employees", "checks", "ai",
                     *worksheets.PAGES):
             if key in self.pages:
                 self.pages[key].refresh()
