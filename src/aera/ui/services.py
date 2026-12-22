@@ -165,6 +165,10 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = {"line1": int(number(row, "il_line1")), "line2": int(number(row, "il_line2"))}
         elif state == "MI" and row.get("state_exemptions", "").strip():
             allowances = {"exemptions": int(number(row, "state_exemptions"))}
+        elif state == "LA" and row.get("la_block", "").strip():
+            allowances = {"block_a": int(number(row, "la_block"))}
+        elif state == "GA" and row.get("state_exemptions", "").strip():
+            allowances = {"dependents": int(number(row, "state_exemptions"))}
         elif state == "AZ" and row.get("az_percent", "").strip():
             allowances = {"percent": row["az_percent"].strip()}
         if row.get("state_extra", "").strip():

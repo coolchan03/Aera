@@ -61,3 +61,29 @@ class FlatRateStateTests(unittest.TestCase):
         # (1000 - 2 x 5900 / 26) x 4.25% = (1000 - 453.85) x .0425
         self.assertEqual(withholding("MI", D("1000"), 26, {"exemptions": 2}), D("23.21"))
         self.assertEqual(withholding("MI", D("1000"), 26, None), D("42.50"))
+
+
+class StatusBasedStateTests(unittest.TestCase):
+    def test_louisiana_formula_examples(self):
+        self.assertEqual(withholding("LA", D("700"), 52, {"block_a": 1}), D("13.98"))
+        self.assertEqual(withholding("LA", D("4600"), 26, {"block_a": 2}), D("111.54"))
+        self.assertEqual(withholding("LA", D("700"), 52, {"block_a": 0}), D("21.63"))
+        with self.assertRaises(StateWithholdingError):
+            withholding("LA", D("700"), 52, None)
+
+    def test_georgia_percentage_method_example_and_effective_date(self):
+        self.assertEqual(withholding("GA", D("2000"), 24, {"dependents": 1}, "mfj", date(2026, 6, 1)), D("27.03"))
+        self.assertEqual(withholding("GA", D("2000"), 24, None, "single", date(2026, 6, 1)), D("68.61"))
+        for day in (date(2026, 5, 8), None):
+            with self.assertRaises(StateWithholdingError):
+                withholding("GA", D("2000"), 24, None, "single", day)
+
+    def test_utah_schedule_examples_and_effective_date(self):
+        day = date(2026, 7, 1)
+        for wages, periods, status, tax in (("400", 52, "single", "12"), ("2600", 26, "single", "116"),
+                                            ("1200", 24, "mfj", "18"), ("7800", 12, "mfj", "347"),
+                                            ("9000", 4, "single", "367")):
+            with self.subTest(wages=wages):
+                self.assertEqual(withholding("UT", D(wages), periods, None, status, day), D(tax))
+        with self.assertRaises(StateWithholdingError):
+            withholding("UT", D("400"), 52, None, "single", date(2026, 5, 29))

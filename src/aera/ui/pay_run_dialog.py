@@ -10,11 +10,12 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("step2", "W-4 step 2 (yes/no)"), ("step3", "W-4 step 3"), ("step4a", "W-4 4a"),
            ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("il_line1", "IL-W-4 line 1"),
            ("il_line2", "IL-W-4 line 2"),
-           ("state_exemptions", "MI-W4 exemptions"), ("az_percent", "AZ A-4 percent"),
+           ("state_exemptions", "MI exemptions / GA dependents"),
+           ("la_block", "LA L-4 block A"), ("az_percent", "AZ A-4 percent"),
            ("state_extra", "Extra state tax per pay"), ("prior_wages", "Wages already paid this year"),
            ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
-        "and hours. State income tax is figured for AZ, IL, KY, MI and PA; states without a wage income tax need "
+        "and hours. State income tax is figured for AZ, GA, IL, KY, LA, MI, PA and UT; states without a wage income tax need "
         "nothing; other states are refused. Local income taxes are not figured. Wages already paid this year matter for the wage bases. "
         "Enter your assigned state unemployment rate to have that tax figured. Employee-paid state unemployment "
         "or disability contributions (for example AK, NJ, PA) are not figured.")

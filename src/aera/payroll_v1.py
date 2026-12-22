@@ -128,10 +128,11 @@ def _income_tax(e, fica_wages, year):
     return _q(per_period + e.w4.step4c)
 
 
-def _state_tax(e, rules, wages, year):
+def _state_tax(e, rules, wages, year, pay_date):
     if e.state in state_withholding.SUPPORTED and year == state_withholding.YEAR:
         try:
-            return state_withholding.withholding(e.state, wages, e.pay_periods, e.state_allowances)
+            return state_withholding.withholding(e.state, wages, e.pay_periods, e.state_allowances,
+                                                 e.filing_status, pay_date)
         except state_withholding.StateWithholdingError as error:
             raise PayrollV1Error(f"{e.employee_id}: {error}; run refused") from None
     if e.state not in NO_WAGE_INCOME_TAX_STATES:
@@ -142,7 +143,7 @@ def _state_tax(e, rules, wages, year):
     return Decimal("0.00")
 
 
-def employee_result(e, year, rules):
+def employee_result(e, year, rules, pay_date=None):
     gross = _gross(e)
     pretax = sum((a for _, a in e.pretax), Decimal("0"))
     posttax = sum((a for _, a in e.posttax), Decimal("0"))
@@ -150,7 +151,7 @@ def employee_result(e, year, rules):
     if fica_wages < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
     income = _income_tax(e, fica_wages, year)
-    state = _state_tax(e, rules, fica_wages, year)
+    state = _state_tax(e, rules, fica_wages, year, pay_date)
     try:
         view = payroll_cost_view(fica_wages, year, e.prior_ss, e.prior_medicare, e.prior_futa, income,
                                  Decimal("0"))
@@ -190,7 +191,7 @@ def run_payroll(run_id, pay_date, employees, preparer, year, rules):
         raise PayrollV1Error("a preparer is required")
     if not employees:
         raise PayrollV1Error("the run has no employees")
-    results = tuple(employee_result(e, year, rules) for e in employees)
+    results = tuple(employee_result(e, year, rules, pay_date) for e in employees)
     return PayRun(run_id, pay_date, year, preparer.strip(), "draft", "", results)
 
 
