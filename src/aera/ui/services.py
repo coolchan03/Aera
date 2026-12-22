@@ -121,6 +121,61 @@ def payroll_accounts(workspace):
     return partial_accounts(CompanyStore(workspace.path))
 
 
+def create_pay_run(workspace, run_id, pay_date, preparer, rows):
+    """Figure and save a draft pay run from text rows. Refusals raise PayrollV1Error; nothing is saved."""
+    from datetime import date
+    from decimal import Decimal, InvalidOperation
+    from aera.payroll_run_store import load_pay_runs, save_pay_run
+    from aera import payroll_v1 as p
+    _permit(workspace, "payroll")
+    if workspace is None:
+        raise p.PayrollV1Error("no company is open")
+    store = CompanyStore(workspace.path)
+    run_id = run_id.strip()
+    if not run_id or any(r.run_id == run_id for r in load_pay_runs(store)):
+        raise p.PayrollV1Error("give the run an ID that is not already used")
+    try:
+        paid_on = date.fromisoformat(pay_date.strip())
+    except ValueError:
+        raise p.PayrollV1Error("the pay date must be YYYY-MM-DD") from None
+    if paid_on.year != 2026:
+        raise p.PayrollV1Error("only 2026 pay dates can be figured; the 2027 tax tables are not included")
+
+    def number(row, key, default="0"):
+        try:
+            value = Decimal(row.get(key, "").strip() or default)
+        except InvalidOperation:
+            raise p.PayrollV1Error(f"{row.get('name') or 'employee'}: {key} is not a number") from None
+        if not value.is_finite() or value < 0:
+            raise p.PayrollV1Error(f"{row.get('name') or 'employee'}: {key} cannot be negative")
+        return value
+
+    employees = []
+    for row in rows:
+        if not row.get("employee_id", "").strip() or not row.get("name", "").strip():
+            raise p.PayrollV1Error("every employee needs an ID and a name")
+        state = row.get("state", "").strip().upper()
+        allowances = None
+        if state == "IL" and (row.get("il_line1", "").strip() or row.get("il_line2", "").strip()):
+            allowances = {"line1": int(number(row, "il_line1")), "line2": int(number(row, "il_line2"))}
+        salaried = bool(row.get("salary", "").strip())
+        prior = number(row, "prior_wages")
+        employees.append(p.EmployeeInput(
+            row["employee_id"].strip(), row["name"].strip(), state,
+            row.get("filing_status", "").strip().lower(), int(number(row, "pay_periods")),
+            None if salaried else number(row, "regular_hours"), number(row, "overtime_hours"),
+            None if salaried else number(row, "hourly_rate"),
+            number(row, "salary") if salaried else None, Decimal("40"), Decimal("1.5"),
+            p.W4Inputs(row.get("step2", "").strip().lower() == "yes", number(row, "step3"),
+                       number(row, "step4a"), number(row, "step4b"), number(row, "step4c")),
+            prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances))
+    if any(e.pay_periods <= 0 for e in employees):
+        raise p.PayrollV1Error("pay periods a year must be more than zero")
+    run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())
+    save_pay_run(store, run)
+    return run
+
+
 def approve_pay_run(workspace, run_id, approver):
     """Approve a saved draft pay run. Raises PayrollV1Error for a refusal; nothing changes then."""
     _permit(workspace, "payroll")

@@ -2,7 +2,7 @@
 Post to ledger for an approved run. Figures and decisions come from aera.ui.services; this widget only
 lays out the table, the actions and the notice.
 """
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QPushButton,
+from PySide6.QtWidgets import (QMessageBox, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
 
 from aera.engine import NativeEngineError
@@ -39,6 +39,8 @@ class PayrollPage(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.itemSelectionChanged.connect(self._sync_buttons)
+        self.new_button = QPushButton("New pay run...")
+        self.new_button.clicked.connect(self.new_run)
         self.approve_button = QPushButton("Approve")
         self.approve_button.clicked.connect(self.approve_selected)
         self.post_button = QPushButton("Post to ledger")
@@ -55,6 +57,7 @@ class PayrollPage(QWidget):
         self.notice.setWordWrap(True)
 
         actions = QHBoxLayout()
+        actions.addWidget(self.new_button)
         actions.addWidget(self.approve_button)
         actions.addWidget(self.post_button)
         actions.addStretch(1)
@@ -73,6 +76,23 @@ class PayrollPage(QWidget):
         layout.addWidget(self.notice)
         layout.addStretch(1)
         self.refresh()
+
+    def new_run(self):
+        from aera.ui.pay_run_dialog import PayRunDialog
+        if self.window.workspace is None:
+            self.notice.setText("No company is open.")
+            return
+        dialog = PayRunDialog(self)
+        while dialog.exec() == PayRunDialog.Accepted:  # reopen on a refusal so nothing typed is lost
+            try:
+                run = services.create_pay_run(self.window.workspace, dialog.run_id.text(), dialog.pay_date.text(),
+                                              dialog.preparer.text(), dialog.rows())
+            except (ValueError, PermissionError) as error:
+                QMessageBox.warning(self, "Pay run not saved", str(error))
+                continue
+            self.refresh()
+            self.notice.setText(f"Saved draft pay run {run.run_id}. A different person must approve it.")
+            return
 
     def _runs(self):
         return tuple(services.pay_runs(self.window.workspace))
