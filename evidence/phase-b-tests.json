@@ -1,20 +1,20 @@
 {
   "workflow": "phase-b-tests",
-  "result": "failed",
-  "exit_code": 1,
+  "result": "passed",
+  "exit_code": 0,
   "timed_out": false,
-  "duration_seconds": 746.36,
-  "recorded_at_utc": "2026-12-22T16:44:27.353194+00:00",
+  "duration_seconds": 532.55,
+  "recorded_at_utc": "2026-12-22T17:00:59.872242+00:00",
   "runner": {
     "os": "Windows",
     "arch": "X64",
-    "name": "GitHub Actions 1000005545",
+    "name": "GitHub Actions 1000005547",
     "image": "win25-vs2026"
   },
   "github": {
-    "run_id": "51110379625",
+    "run_id": "51114943159",
     "run_attempt": "1",
-    "head_sha": "e01661e58173aacfab6e882e0defe965e96e41ed",
+    "head_sha": "cdb33593ddde600db009b23799b494595890d100",
     "ref": "claude/cool-ritchie-p3kff8"
   },
   "command": [
@@ -31,20 +31,20 @@
     "AERA_GNUCASH_BUILD_DIR": "D:/a/Aera/Aera/build/gnucash-engine"
   },
   "counts": {
-    "passed": 1542,
-    "failed": 2,
+    "passed": 1545,
+    "failed": 0,
     "skipped": 1,
     "errors": 0,
     "subtests_passed": 430,
     "subtests_failed": 0,
-    "summary": "2 failed, 1542 passed, 1 skipped, 430 subtests passed in 745.06s (0:12:25)"
+    "summary": "1545 passed, 1 skipped, 430 subtests passed in 531.07s (0:08:51)"
   },
   "log_file": "build\\phase-b-logs\\pytest.log",
   "log_tail": [
     ".............................................................. [  4%]",
     "...................................................................................................................... [ 11%]",
     "........................................................................ [ 16%]",
-    "............................F..F....................... [ 19%]",
+    "....................................................... [ 19%]",
     "........................................................... [ 23%]",
     "........................................................................ [ 28%]",
     "............................................................ [ 32%]",
@@ -59,36 +59,12 @@
     ".................................................................. [ 74%]",
     ".................. [ 75%]",
     "..................... [ 77%]",
-    ".....................................s.......................... [ 81%]",
-    "........................................ [ 84%]",
+    "......................................s......................... [ 81%]",
+    "........................................ [ 83%]",
     "........................................................................ [ 88%]",
     "........................................................................ [ 93%]",
     "........................................................................ [ 97%]",
-    "...............................                                          [100%]",
-    "================================== FAILURES ===================================",
-    "_ CollectLicenseTests.test_a_package_with_no_text_and_no_known_licence_fails __",
-    "",
-    "self = <test_collect_licenses.CollectLicenseTests testMethod=test_a_package_with_no_text_and_no_known_licence_fails>",
-    "",
-    "    def test_a_package_with_no_text_and_no_known_licence_fails(self):",
-    ">       with self.assertRaises(collect_licenses.LicenseError):",
-    "             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-    "E       AssertionError: LicenseError not raised",
-    "",
-    "tests\\test_collect_licenses.py:53: AssertionError",
-    "_ CollectLicenseTests.test_lgpl_and_gpl_texts_ship_because_the_pyside_wheels_carry_none _",
-    "",
-    "self = <test_collect_licenses.CollectLicenseTests testMethod=test_lgpl_and_gpl_texts_ship_because_the_pyside_wheels_carry_none>",
-    "",
-    "    def test_lgpl_and_gpl_texts_ship_because_the_pyside_wheels_carry_none(self):",
-    "        notices = self.collect()",
-    ">       self.assertIn(\"LGPL-3.0.txt\", notices)",
-    "E       AssertionError: 'LGPL-3.0.txt' not found in 'Third-party software distributed with Aera\\n\\nPySide6 and Qt are used under the LGPL version 3 and are dynamically linked; you may replace\\nthose libraries with your own builds.\\n\\nLimits of this list: the libraries inside the GnuCash engine folder (from MSYS2), the\\ncomponents inside Qt and the PyInstaller bootloader are not inventoried here.\\nNo distribution licence has been chosen for Aera itself.\\n\\nPySide6 6.12.1\\n  Declared licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\\n  Texts: PySide6/LicenseRef-Qt-Commercial.txt\\n\\nPySide6_Essentials 6.12.1\\n  Declared licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\\n  Texts: PySide6_Essentials/LicenseRef-Qt-Commercial.txt\\n\\nPySide6_Addons 6.12.1\\n  Declared licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\\n  Texts: PySide6_Addons/LicenseRef-Qt-Commercial.txt\\n\\nshiboken6 6.12.1\\n  Declared licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\\n  Texts: shiboken6/LicenseRef-Qt-Commercial.txt\\n\\nopenpyxl 3.1.5\\n  Declared licence: MIT\\n  Texts: openpyxl/LICENCE.rst\\n\\net_xmlfile 2.0.0\\n  Declared licence: MIT\\n  Texts: et_xmlfile/LICENCE.python, et_xmlfile/LICENCE.rst\\n\\npypdf 6.17.0\\n  Declared licence: BSD-3-Clause\\n  Texts: pypdf/LICENSE\\n\\nreportlab 5.0.1\\n  Declared licence: BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc.\\n  Texts: reportlab/DarkGarden-copying-gpl.txt, reportlab/DarkGarden-copying.txt, reportlab/LICENSE, reportlab/bitstream-vera-license.txt\\n\\npillow 13.0.0\\n  Declared licence: MIT-CMU\\n  Texts: pillow/LICENSE\\n\\ncharset-normalizer 3.5.3\\n  Declared licence: MIT\\n  Texts: charset-normalizer/LICENSE\\n\\nPython 3.13.17\\n  Texts: Python-LICENSE.txt\\n\\nGnuCash 5.17 (the engine folder next to the program)\\n  Licence: GNU GPL version 2 or later. Texts: GPL-2.0.txt, GPL-3.0.txt\\n  Source: https://github.com/Gnucash/gnucash commit 0e302675fff4bf6dccf62ba876c7d306b7152d0e\\n'",
-    "",
-    "tests\\test_collect_licenses.py:34: AssertionError",
-    "=========================== short test summary info ===========================",
-    "FAILED tests/test_collect_licenses.py::CollectLicenseTests::test_a_package_with_no_text_and_no_known_licence_fails - AssertionError: LicenseError not raised",
-    "FAILED tests/test_collect_licenses.py::CollectLicenseTests::test_lgpl_and_gpl_texts_ship_because_the_pyside_wheels_carry_none - AssertionError: 'LGPL-3.0.txt' not found in 'Third-party software distributed with Aera\\n\\nPySide6 and Qt are used under the LGPL version 3 and are dynamically linked; you may replace\\nthose libraries with your own builds.\\n\\nLimits of this list: the libraries inside the GnuCash engine folder (from MSYS2), the\\ncomponents inside Qt and the PyInstaller bootloader are not inventoried here.\\nNo distribution licence has been chosen for Aera itself.\\n\\nPySide6 6.12.1\\n  Declared licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\\n  Texts: PySide6/LicenseRef-Qt-Commercial.txt\\n\\nPySide6_Essentials 6.12.1\\n  Declared licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\\n  Texts: PySide6_Essentials/LicenseRef-Qt-Commercial.txt\\n\\nPySide6_Addons 6.12.1\\n  Declared licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\\n  Texts: PySide6_Addons/LicenseRef-Qt-Commercial.txt\\n\\nshiboken6 6.12.1\\n  Declared licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only\\n  Texts: shiboken6/LicenseRef-Qt-Commercial.txt\\n\\nopenpyxl 3.1.5\\n  Declared licence: MIT\\n  Texts: openpyxl/LICENCE.rst\\n\\net_xmlfile 2.0.0\\n  Declared licence: MIT\\n  Texts: et_xmlfile/LICENCE.python, et_xmlfile/LICENCE.rst\\n\\npypdf 6.17.0\\n  Declared licence: BSD-3-Clause\\n  Texts: pypdf/LICENSE\\n\\nreportlab 5.0.1\\n  Declared licence: BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc.\\n  Texts: reportlab/DarkGarden-copying-gpl.txt, reportlab/DarkGarden-copying.txt, reportlab/LICENSE, reportlab/bitstream-vera-license.txt\\n\\npillow 13.0.0\\n  Declared licence: MIT-CMU\\n  Texts: pillow/LICENSE\\n\\ncharset-normalizer 3.5.3\\n  Declared licence: MIT\\n  Texts: charset-normalizer/LICENSE\\n\\nPython 3.13.17\\n  Texts: Python-LICENSE.txt\\n\\nGnuCash 5.17 (the engine folder next to the program)\\n  Licence: GNU GPL version 2 or later. Texts: GPL-2.0.txt, GPL-3.0.txt\\n  Source: https://github.com/Gnucash/gnucash commit 0e302675fff4bf6dccf62ba876c7d306b7152d0e\\n'",
-    "2 failed, 1542 passed, 1 skipped, 430 subtests passed in 745.06s (0:12:25)"
+    "................................                                         [100%]",
+    "1545 passed, 1 skipped, 430 subtests passed in 531.07s (0:08:51)"
   ]
 }
