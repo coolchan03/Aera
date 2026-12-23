@@ -85,6 +85,17 @@ class BankLineBook:
             raise BankLineError("choose an offset account before categorising")
         return self._replace(provider_id, status="categorised", category_account_id=account_id)
 
+    def reverse_signs(self):
+        """Negate every line that is not in the books yet. Returns (book, provider IDs changed)."""
+        lines, changed = [], []
+        for item in self.lines:
+            if item.status in ("unmatched", "categorised"):
+                item = replace(item, amount=-item.amount)
+                item = replace(item, fingerprint=item.transaction().fingerprint)
+                changed.append(item.provider_id)
+            lines.append(item)
+        return replace(self, lines=tuple(lines)), changed
+
     def match(self, provider_id, command_id):
         item = self.line(provider_id)
         if item.status not in ("unmatched", "categorised"):

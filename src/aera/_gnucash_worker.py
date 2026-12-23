@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aera.account_changes import (EDITABLE_TYPES, account_identity as checked_account_identity, create_spec,
                                   update_changes, validate_import_specs)
+from aera.account_merge import check_merge
 from aera.models import AccountView, BookView, PostingCommand, SplitInput
 from aera.validation import validate_posting
 from aera.reconciliation import Item, reconcile as reconcile_statement
@@ -301,6 +302,22 @@ def delete_account(gnc, session, objects, account_id, before):
     else:
         destroy()
     session.raise_backend_errors("Destroy")
+
+def merge_accounts(gnc, session, objects, source_id, target_id, before):
+    """Move every split of source to target with GnuCash's own function, then delete source."""
+    check_merge({a["id"]: a for a in before["accounts"]}, source_id, target_id)
+    from gnucash import gnucash_core_c
+    gnucash_core_c.xaccAccountMoveAllSplits(objects[source_id].get_instance(), objects[target_id].get_instance())
+    session.raise_backend_errors("MoveAllSplits")
+    delete_account(gnc, session, objects, source_id, before)
+
+def require_merge_only(before, after, source, target):
+    """Only the source account is gone and only the splits' account changed."""
+    require([a for a in before["accounts"] if a["id"] != source] == after["accounts"],
+            "Native merge changed another account.")
+    moved = [dict(t, splits=[dict(s, account_id=target if s["account_id"] == source else s["account_id"])
+                             for s in t["splits"]]) for t in before["transactions"]]
+    require(moved == after["transactions"], "Native merge changed more than the account of the moved splits.")
 
 def import_accounts(gnc, session, metadata, specs, objects, before):
     """Create all accounts of a chart import in one native edit. Returns the new account ids in row
@@ -617,6 +634,13 @@ def execute(request):
             delete_account(gnc, session, objects, account_identity, before)
             book_view, after, _ = state(gnc, session.book, metadata)
             _require_only_account_removed(before, after, account_identity)
+            details = after
+        elif request["operation"] == "merge_accounts":
+            source = account_identity_or_fail(request["source_id"])
+            account_identity = account_identity_or_fail(request["target_id"])
+            merge_accounts(gnc, session, objects, source, account_identity, before)
+            book_view, after, _ = state(gnc, session.book, metadata)
+            require_merge_only(before, after, source, account_identity)
             details = after
         elif request["operation"] == "import_accounts":
             raw = request["accounts"]

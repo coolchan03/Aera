@@ -71,7 +71,7 @@ adb("shell", "am", "start", "-W", "-n", "com.aera.app/.FullAppActivity")
 fill(find(lambda n: "EditText" in n.get("class", "")), "http://10.0.2.2:8000")
 shot("1-address")
 tap(find(label("Open Aera")))
-find(label("Emulator check"))  # the company list loaded through the web page
+find(field("username"))  # the page loaded; Android does not report the text of a closed drop-down
 fill(find(field("username")), "tester")
 fill(find(field("password")), "synthetic-pass-1")
 shot("2-sign-in")

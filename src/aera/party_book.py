@@ -12,6 +12,7 @@ import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from aera import list_status
 from aera.ar_ap import BookError, ReceivablesBook
 from aera.company_records import load_state, update_group
 
@@ -165,6 +166,8 @@ def create_document(store, kind, party_id, amount, posted_on):
         raise RecordError("document kind must be invoice or bill")
     parties = list_parties(store)
     problems = _document_problems(parties, kind, party_id, amount, posted_on)
+    if party_id in list_status.inactive(store, "parties"):
+        problems.append("that contact is inactive; make it active first")
     if problems:
         raise RecordError("; ".join(problems))
 

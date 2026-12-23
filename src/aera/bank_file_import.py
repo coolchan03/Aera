@@ -149,6 +149,15 @@ def parse_file(data, fmt, mapping=None):
     return [FeedTransaction(provider_id, day, amount, text) for provider_id, day, amount, text in raw]
 
 
+def looks_reversed(transactions, account_type):
+    """True when a card file lists charges as positive. A card has far more charges than payments, and Aera
+    records a charge as money out (negative)."""
+    if account_type != "CREDIT" or not transactions:
+        return False
+    positive = sum(1 for t in transactions if t.amount > 0)
+    return positive > len(transactions) - positive
+
+
 def csv_header(data):
     try:
         text = data.decode("utf-8-sig")

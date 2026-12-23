@@ -8,11 +8,12 @@ creates nothing. Nothing here keeps a second ledger.
 Reconciliation records the controlled-engine result in the existing ReconciliationHistory. It does not write
 GnuCash's native reconcile flags: that is not wired in the native worker.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import NAMESPACE_URL, uuid5
 
+from aera import list_status
 from aera.bank_lines import BankLineBook, BankLineError, empty_book
 from aera.company_records import load_state, update_group
 from aera.feeds import Consent, Credential, FeedError, sync_feed
@@ -41,10 +42,39 @@ def read_book(store):
     return load_state(store).get("bank_lines")
 
 
+class _Reversed:
+    """An adapter whose amounts are negated: some card issuers list charges as positive."""
+
+    def __init__(self, adapter):
+        self.adapter = adapter
+
+    def fetch(self, credential, since):
+        return [replace(t, amount=-t.amount) for t in self.adapter.fetch(credential, since)]
+
+
+def reverse_signs(store):
+    """Negate saved lines that are not in the books yet and remember the choice for later imports."""
+    state = load_state(store)
+    book, changed = _book(store).reverse_signs()
+    if not changed:
+        raise BankReviewError("Every line is already in the books, so no sign was changed.")
+    known = dict(state.get("feeds", {}).get("known", {}))
+    known.update({line.provider_id: line.fingerprint for line in book.lines if line.provider_id in changed})
+    state["bank_lines"], state["feeds"] = book, {"known": known}
+    store.save_records(encode_records(state))
+    list_status.remember_reversed_import(store, book.bank_account_id,
+                                         not list_status.reversed_import(store, book.bank_account_id))
+    return len(changed)
+
+
 def sync_into_company(store, *, adapter, credential, consent, since, bank_account_id=None):
     """Fetch through the feed boundary and save new lines in one write. Re-running with the same lines adds
     nothing. Lines whose content changed under a known ID are counted for review and not applied."""
     state = load_state(store)
+    if bank_account_id and bank_account_id in list_status.inactive(store, "accounts"):
+        raise BankReviewError("That bank account is inactive. Make it active first. Nothing was imported.")
+    if bank_account_id and list_status.reversed_import(store, bank_account_id):
+        adapter = _Reversed(adapter)
     known = state.get("feeds", {}).get("known", {})
     try:
         result = sync_feed(adapter, credential, consent, known, since)
@@ -100,6 +130,8 @@ def _save(store, book):
 
 def categorise(store, provider_id, account_id, known_accounts):
     book = _book(store)
+    if account_id in list_status.inactive(store, "accounts"):
+        raise BankReviewError("That account is inactive. Choose another or make it active. Nothing was changed.")
     if account_id not in known_accounts:
         raise BankReviewError("Choose an account from the chart of accounts. Nothing was changed.")
     try:

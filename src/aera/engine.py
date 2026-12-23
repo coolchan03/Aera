@@ -153,6 +153,15 @@ class GnuCashEngine:
             raise NativeEngineError("Native read-back still contains the deleted account.")
         return result
 
+    def merge_accounts(self, payload, metadata, source_id, target_id):
+        """Move every split of source to target, then delete source. Dates, amounts, memos and reconcile flags
+        stay as they are; the worker checks each one."""
+        candidate = self._run("merge_accounts", metadata, payload, source_id=source_id, target_id=target_id)
+        result = self._verify_saved(candidate, metadata)
+        if any(a["id"] == source_id for a in result.details.get("accounts", ())):
+            raise NativeEngineError("Native read-back still contains the merged account.")
+        return result
+
     def import_accounts(self, payload, metadata, specs):
         """Create all accounts of a chart import in one native operation. specs come from
         aera.account_changes.validate_import_specs. Read-back must show every new account."""

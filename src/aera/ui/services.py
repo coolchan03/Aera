@@ -383,6 +383,80 @@ def delete_account(workspace, account_id, *, command_id=None):
         actor=ACCOUNT_ACTOR, approved=True)
 
 
+def merge_accounts(workspace, source_id, target_id):
+    """Merge one account into another. No renaming is needed, and a bank feed follows the account."""
+    from aera.account_view import check_account_change
+    check_account_change(workspace, "merge")
+    return workspace.service.merge_accounts(
+        workspace.path, command_id=str(uuid4()), source_id=source_id, target_id=target_id,
+        expected_generation=CompanyStore(workspace.path).read().generation, actor=ACCOUNT_ACTOR, approved=True)
+
+
+def account_closing(workspace, account_id):
+    """The last transaction date and balance of an account, and whether a balance would be left behind."""
+    data = read_accounts(workspace)
+    if account_id not in data["types"]:
+        raise ValueError("That account is not in this company.")
+    lines = [(p["posted_on"], Decimal(value)) for p in data["postings"] for account, value in p["splits"]
+             if account == account_id]
+    balance = sum((value for _day, value in lines), Decimal("0"))
+    return {"last": max((day for day, _value in lines), default=""), "balance": balance,
+            "needs_closing": balance != 0 and data["types"][account_id] not in ("INCOME", "EXPENSE")}
+
+
+def set_account_active(workspace, account_id, active, *, close_to=None):
+    """Make an account inactive as of its last transaction, or active again. With close_to, a remaining balance
+    moves there on that same last date; without it the balance stays on the balance sheet."""
+    from aera import list_status
+    from aera.ui import entry_service
+    require(workspace, "accounts")
+    found = account_closing(workspace, account_id)
+    store = _records_store(workspace)
+    if active:
+        return list_status.set_active(store, "accounts", account_id)
+    chart = read_accounts(workspace).get("chart") or {}
+    if any(a["parent_id"] == account_id for a in chart.get("accounts", ())):
+        raise ValueError("The account has accounts under it. Move or close those first.")
+    if close_to and found["needs_closing"]:
+        amount = abs(found["balance"])
+        into, out_of = (amount, None) if found["balance"] < 0 else (None, amount)
+        name = entry_service.account_names(workspace)[account_id]
+        entry_service.post_command(workspace, entry_service.new_register_command(
+            workspace, account_id, close_to, found["last"], f"Close account: {name}", into, out_of))
+    list_status.set_inactive(store, "accounts", account_id, found["last"])
+
+
+def set_party_active(workspace, party_id, active):
+    from aera import list_status
+    if party_id not in {p["id"] for p in list_parties(workspace)}:
+        raise ValueError("That customer or vendor is not in this company.")
+    store = _records_store(workspace)
+    if active:
+        list_status.set_active(store, "parties", party_id)
+    else:
+        list_status.set_inactive(store, "parties", party_id)
+
+
+def import_sign_advice(workspace, data, filename, bank_account_id, *, fmt=None, mapping=None):
+    """Whether this file looks reversed for the account, and any choice remembered for it. No write."""
+    from aera import bank_file_import, list_status
+    from aera.imports import ColumnMapping
+    store = CompanyStore(workspace.path)
+    fmt = fmt or bank_file_import.resolve_format(data, filename)
+    if isinstance(mapping, dict):
+        mapping = ColumnMapping.from_dict(mapping)
+    if fmt == "csv" and mapping is None:
+        mapping = bank_file_import.saved_mapping(store, bank_account_id)
+    lines = bank_file_import.parse_file(data, fmt, mapping)
+    return {"reversed": bank_file_import.looks_reversed(lines, company_types(workspace)[0].get(bank_account_id)),
+            "remembered": list_status.reversed_import(store, bank_account_id)}
+
+
+def reverse_bank_signs(workspace):
+    from aera import bank_review
+    return bank_review.reverse_signs(_records_store(workspace))
+
+
 def import_chart(workspace, rows, *, command_id=None):
     """Import validated chart rows as new native accounts. Refused (nothing written) when no company is
     open, for the demo company, or when no native engine is configured."""
@@ -483,11 +557,14 @@ def _records_store(workspace):
     return CompanyStore(workspace.path)
 
 
-def list_parties(workspace):
-    from aera import party_book
+def list_parties(workspace, *, active_only=False):
+    from aera import list_status, party_book
     if workspace is None:
         return []
-    return party_book.list_parties(CompanyStore(workspace.path))
+    store = CompanyStore(workspace.path)
+    closed = list_status.inactive(store, "parties")
+    parties = [dict(p, inactive=p["id"] in closed) for p in party_book.list_parties(store)]
+    return [p for p in parties if not (active_only and p["inactive"])]
 
 
 def save_party(workspace, fields, party_id=None):
@@ -1146,8 +1223,10 @@ def banking_state(workspace):
     return {"book": book.to_dict() if book is not None else None, "watch": watch}
 
 
-def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None, granted_by="", mapping=None):
-    """Import a bank statement file (OFX, QIF or CSV) as saved bank lines. Writes records only."""
+def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None, granted_by="", mapping=None,
+                     reverse=None):
+    """Import a bank statement file (OFX, QIF or CSV) as saved bank lines. Writes records only.
+    reverse: True or False flips or keeps the amounts and is remembered for the account; None uses that."""
     from aera import bank_file_import, bank_review
     if workspace is None:
         raise bank_file_import.BankFileError("No company is open. Nothing was imported.")
@@ -1165,6 +1244,10 @@ def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None,
         mapping = ColumnMapping.from_dict(mapping)
     if fmt == "csv" and mapping is None:
         mapping = bank_file_import.saved_mapping(store, bank_account_id)
+    if reverse is not None:
+        from aera import list_status
+        bank_file_import.parse_file(data, fmt, mapping)  # a refused file changes nothing, not even the choice
+        list_status.remember_reversed_import(store, bank_account_id, reverse)
     counts = bank_file_import.import_bank_file(store, data=data, fmt=fmt, bank_account_id=bank_account_id,
                                                granted_by=granted_by, mapping=mapping)
     if fmt == "csv" and mapping is not None:

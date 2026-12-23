@@ -12,6 +12,7 @@ import hashlib
 import json
 
 from . import security
+from .account_merge import check_merge, moved_records
 from .account_changes import account_identity, create_spec, import_rows, update_changes, validate_import_specs
 from .company_records import load_state
 from .reconciliation import Item, reconcile as reconcile_statement
@@ -176,6 +177,12 @@ class CompanyService:
         return self._account_change(path, command_id, "delete", {}, account_id,
                                     expected_generation, actor, approved)
 
+    def merge_accounts(self, path, *, command_id, source_id, target_id, expected_generation, actor, approved=False):
+        """Merge source into target: postings move natively and every saved reference moves in the same write."""
+        actor = security.permit(path, "accounts") or actor
+        return self._account_change(path, command_id, "merge", {"target_id": account_identity(target_id)},
+                                    account_identity(source_id), expected_generation, actor, approved)
+
     def _account_change(self, path, command_id, action, body, account_id, expected_generation, actor, approved):
         """Create, edit or delete one account through the native engine. Idempotent by command id. The
         request hash covers the full request, so a reused command id with other content is a conflict."""
@@ -229,6 +236,12 @@ class CompanyService:
             result = self.engine.update_account(snapshot.native_payload, snapshot.metadata, account_id, body)
             action_name = "account.updated"
             target = account_id
+        elif action == "merge":
+            check_merge(accounts, account_id, body["target_id"])
+            result = self.engine.merge_accounts(snapshot.native_payload, snapshot.metadata, account_id,
+                                                body["target_id"])
+            action_name = "account.merged"
+            target = account_id
         else:
             target = account_id
             if target not in accounts or accounts[target]["type"] == "ROOT":
@@ -263,7 +276,8 @@ class CompanyService:
         published = store.publish_account_change(
             expected_generation=expected_generation, command_id=command_id, request_hash=request_hash,
             native_payload=result.native_payload, account_id=target, actor=actor.strip(),
-            action=action_name)
+            action=action_name, move_records=None if action != "merge" else
+            lambda text: moved_records(text, account_id, body["target_id"]))
         save_chart(store, result.details["accounts"])
         return published
 

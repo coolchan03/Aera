@@ -55,7 +55,7 @@ def check_account_change(workspace, action):
     if workspace.service is None:
         raise AccountChangeRefused(
             f"Account {action} is not available: no native engine is configured (AERA_GNUCASH_PYTHON).")
-    if action not in ("create", "edit", "delete", "import"):
+    if action not in ("create", "edit", "delete", "import", "merge"):
         raise AccountChangeRefused(f"Account {action} is not available: this operation is not implemented.")
 
 
