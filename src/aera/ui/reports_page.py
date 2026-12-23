@@ -4,12 +4,12 @@ Figures come from services.run_report (aera.reports). This widget only lays out 
 table and the notice; an unavailable report shows its reason and no figures.
 """
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QInputDialog, QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QMessageBox, QInputDialog, QComboBox, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import export
 from aera.storage import CompanyStore
-from aera.ui import report_templates, services
+from aera.ui import entry_service, report_templates, services
 from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, apply_formulas, export_report,
                                  formula_names)
 
@@ -244,18 +244,33 @@ class ReportsPage(QWidget):
             self.save_package(path, who, note)
 
     def drill(self, row):
-        """From a summary line, open the general ledger of the account it names."""
-        item = self.table.item(row, 0)
-        if item is None or self.kind.currentData() == "general_ledger":
+        """From a summary line open that account's ledger; from a ledger line show the whole entry."""
+        if self.kind.currentData() == "general_ledger":
+            text = self.entry_text(row)
+            if text:
+                QMessageBox.information(self, "Entry", text)
             return
-        label = item.text().strip()
-        for index in range(self.account.count()):
-            name = self.account.itemText(index).strip()
-            if self.account.itemData(index) and (name == label or label.endswith(name) or name.endswith(label)):
-                self.kind.setCurrentIndex(self.kind.findData("general_ledger"))
-                self.account.setCurrentIndex(index)
-                self.run()
-                return
+        labels = [self.table.item(row, c).text().strip() for c in (1, 0) if self.table.item(row, c)]
+        for label in labels:
+            for index in range(self.account.count()):
+                if self.account.itemData(index) and self.account.itemText(index).strip() == label:
+                    self.kind.setCurrentIndex(self.kind.findData("general_ledger"))
+                    self.account.setCurrentIndex(index)
+                    self.run()
+                    return
+
+    def entry_text(self, row):
+        """Every line of the entry on one general-ledger row, or "" for a balance row."""
+        item = self.table.item(row, 1)
+        if item is None:
+            return ""
+        _types, names, _cash = services.company_types(self.window.workspace)
+        for posting in entry_service.saved_postings(self.window.workspace):
+            if posting["command_id"] == item.text():
+                lines = [f"{posting['posted_on']}  {posting.get('description', '')}"]
+                lines += [f"{names.get(account, account)}: {value}" for account, value in posting["splits"]]
+                return "\n".join(lines)
+        return ""
 
     def _show(self, result):
         self.table.clear()

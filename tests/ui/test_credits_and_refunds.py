@@ -62,3 +62,25 @@ class FrequencyTests(unittest.TestCase):
         self.assertEqual(rows[-1].closing_balance, 0)
         changed = loans.variable_rate_schedule("1000.00", "0.08", 4, {3: "0.12"}, payments_per_year=4)
         self.assertGreater(changed[2].interest, rows[2].interest)
+
+
+class DrillDownTests(unittest.TestCase):
+    def test_profit_and_loss_opens_the_ledger_then_the_entry(self):
+        from aera.ui.reports_page import ReportsPage
+        from aera.ui.shell import MainWindow
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        window = MainWindow(Path(folder.name) / "config", engine=ControlledLedgerEngine())
+        self.addCleanup(window.close)
+        window.workspace = sample_company.create(Path(folder.name) / "T.aera", ControlledLedgerEngine())
+        page = ReportsPage(window)
+        page.kind.setCurrentIndex(page.kind.findData("profit_and_loss"))
+        page.run()
+        row = next(r for r in range(page.table.rowCount()) if page.table.item(r, 1).text() == "Sales")
+        page.drill(row)
+        self.assertEqual(page.kind.currentData(), "general_ledger")
+        self.assertEqual(page.account.currentText(), "Sales")
+        entry = next(r for r in range(page.table.rowCount()) if page.table.item(r, 0).text())
+        text = page.entry_text(entry)
+        self.assertIn("Sales", text)
+        self.assertIn("Operating bank", text)
