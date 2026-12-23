@@ -524,8 +524,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
-    if kind == "by_customer":
-        return sales_by_customer(workspace, start, end)
+    if kind in ("by_customer", "by_vendor"):
+        return sales_by_customer(workspace, start, end, kind)
     store = CompanyStore(workspace.path)
     postings = read_postings(store)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
@@ -726,8 +726,18 @@ def save_document_accounts(workspace, names):
     update_group(CompanyStore(workspace.path), ap.ACCOUNTS_GROUP, dict, lambda _c: (saved, None))
 
 
-def sales_by_customer(workspace, start, end):
-    """Invoice totals less credit notes per customer, for invoices dated start..end."""
+def report_entries(workspace, rows):
+    """command id -> date, description and named lines, for the entries a general ledger lists."""
+    from aera.postings import read_postings
+    wanted = {row[1] for row in rows[1:]}
+    _types, names, _cash = company_types(workspace)
+    return {p["command_id"]: {"posted_on": p["posted_on"], "description": p.get("description", ""),
+                              "lines": [[names.get(a, a), v] for a, v in p["splits"]]}
+            for p in read_postings(CompanyStore(workspace.path)) if p["command_id"] in wanted}
+
+
+def sales_by_customer(workspace, start, end, kind="by_customer"):
+    """Invoice (or bill) totals less credit notes per customer (or vendor), for those dated start..end."""
     from decimal import Decimal
     from aera.company_records import load_state
     from aera.ui import report_view
@@ -735,13 +745,15 @@ def sales_by_customer(workspace, start, end):
     book = load_state(CompanyStore(workspace.path)).get("receivables")
     totals = {}
     for doc in (book.to_dict()["documents"] if book else []):
-        if doc["kind"] == "AR" and start <= doc["posted_on"] <= end:
+        if doc["kind"] == ("AR" if kind == "by_customer" else "AP") and start <= doc["posted_on"] <= end:
             net = Decimal(doc["total"]) - sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0"))
             totals[doc["party"]] = totals.get(doc["party"], Decimal("0")) + net
-    rows = [["Customer", "Invoiced"]]
+    who, what, title = (("Customer", "Invoiced", "Sales by Customer") if kind == "by_customer"
+                        else ("Vendor", "Billed", "Purchases by Vendor"))
+    rows = [[who, what]]
     rows += [[names.get(k, k), f"{v:.2f}"] for k, v in sorted(totals.items(), key=lambda kv: names.get(kv[0], ""))]
     rows.append(["Total", f"{sum(totals.values(), Decimal('0')):.2f}"])
-    return report_view.ReportResult("by_customer", "Sales by Customer", tuple(rows))
+    return report_view.ReportResult(kind, title, tuple(rows))
 
 
 def post_document(workspace, doc_id):

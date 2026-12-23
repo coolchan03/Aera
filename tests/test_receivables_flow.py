@@ -70,3 +70,14 @@ class ReceivablesFlowTests(unittest.TestCase):
         services.refund_document(self.ws, document, paid, "25.00", "2026-05-04")
         self.assertEqual(self.totals()["Second bank"], D("75.00"))
 
+    def test_purchases_by_vendor_and_ledger_entries(self):
+        vendor = services.save_party(self.ws, {"kind": "vendor", "name": "Flow Vendor"})["id"]
+        bill = services.create_document(self.ws, "AP", vendor, "75.00", "2026-05-01")
+        services.post_document(self.ws, bill)
+        rows = services.run_report(self.ws, "by_vendor", "2026-05-01", "2026-05-01").rows
+        self.assertEqual([list(r) for r in rows], [["Vendor", "Billed"], ["Flow Vendor", "75.00"], ["Total", "75.00"]])
+        types, names, _cash = services.company_types(self.ws)
+        payable = next(i for i, n in names.items() if n == "Accounts payable")
+        ledger = services.run_report(self.ws, "general_ledger", "2026-05-01", "2026-05-01", account=payable)
+        entry = next(iter(services.report_entries(self.ws, ledger.rows).values()))
+        self.assertIn(["Accounts payable", "-75.00"], entry["lines"])
