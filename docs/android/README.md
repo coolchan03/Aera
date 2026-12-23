@@ -1,5 +1,13 @@
 # Aera Android client
 
+## Full app (2026-12-23)
+
+The app now opens Aera's web interface inside the app, so it has every screen the web version has. Start
+the server on your computer (`python -m aera.web --dir <company folder> --cert ... --key ... --host 0.0.0.0`),
+enter its `https://` address in the app and sign in. It does not work without the server. A self-signed
+certificate is refused by Android; use one the device trusts. The earlier native screens remain under
+"Classic screens". Exports are saved to Downloads.
+
 Aera's ledger is the GnuCash engine and the `.aera` company file. The Android client is a thin
 client over the Aera web service (`src/aera/web.py`), which owns the company file and checks every
 user's role and permission.

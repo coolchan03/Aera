@@ -1,25 +1,11 @@
 """Bank rules and recurring items over the saved bank lines. Suggestions change nothing until accepted.
 
 Calculations are aera.rules, aera.categorize and aera.recurring."""
-from datetime import date
-from fractions import Fraction
-import uuid
-
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from aera import recurring, rules
-from aera.categorize import Categorizer
-from aera.company_records import load_state, update_group
-from aera.storage import CompanyStore
-from aera.ui import services
+from aera.ui import rules_service, services
 from aera.ui.inventory_page import add_row, editable_table
-
-
-def _line(raw):
-    return rules.BankLine(raw["provider_id"], date.fromisoformat(raw["date"]), raw["description"],
-                          Fraction(str(raw["amount"])),
-                          category_account_id=raw.get("category_account_id") or "")
 
 
 class RulesPage(QWidget):
@@ -69,10 +55,6 @@ class RulesPage(QWidget):
         layout.addWidget(self.notice)
         self.refresh()
 
-    def _saved_rules(self):
-        saved = load_state(CompanyStore(self.window.workspace.path)).get("bank_rules") or []
-        return [rules.rule_from_dict(r) for r in saved]
-
     def refresh(self):
         for table in (self.suggestions, self.rules, self.recurring):
             table.setRowCount(0)
@@ -87,55 +69,30 @@ class RulesPage(QWidget):
         for identity in sorted(types, key=lambda a: names.get(a, a)):
             if types[identity] in ("INCOME", "EXPENSE"):
                 self.account.addItem(names.get(identity, identity), identity)
-        saved = self._saved_rules()
-        for rule in saved:
+        for rule in rules_service.saved_rules(workspace):
             add_row(self.rules, (rule.conditions[0].value,
                                  names.get(rule.actions.get("category_account_id"), "")))
-        book = services.banking_state(workspace)["book"]
-        if not book:
+        review = rules_service.review(workspace)
+        if review is None:
             self.notice.setText("Import a bank file on the Banking screen to get suggestions.")
             return
-        lines = [_line(raw) for raw in book["lines"]]
-        history = Categorizer()
-        history.learn(lines)
-        for line in lines:
-            if line.category_account_id:
-                continue
-            account, why = "", "no rule or past example matched"
-            result = rules.apply_rules(saved, line)
-            if result.proposal.get("category_account_id"):
-                account, why = result.proposal["category_account_id"], result.explanation
-            else:
-                guess = history.suggest(line)
-                if guess is not None:
-                    account, why = guess.category_account_id, guess.reason
-            self._suggested.append((line.line_id, account))
-            add_row(self.suggestions, (line.on.isoformat(), line.description,
-                                       f"{float(line.amount):.2f}", names.get(account, ""), why))
-        for series in recurring.find_recurring(lines):
-            data = series.as_dict()
-            add_row(self.recurring, (series.label, series.cadence, data["typical_amount"],
-                                     series.next_expected.isoformat()))
+        suggestions, recurring = review
+        for provider_id, on, description, amount, account, why in suggestions:
+            self._suggested.append((provider_id, account))
+            add_row(self.suggestions, (on, description, amount, names.get(account, ""), why))
+        for row in recurring:
+            add_row(self.recurring, row)
 
     def add_rule(self):
         workspace = self.window.workspace
-        text, account = self.text.text().strip(), self.account.currentData()
-        if workspace is None or not text or not account:
-            self.notice.setText("Enter the description text and choose an account.")
+        if workspace is None:
             return
         try:
             services.require(workspace, "records")
-        except PermissionError as error:
+            rules_service.add_rule(workspace, self.text.text(), self.account.currentData())
+        except (ValueError, PermissionError) as error:
             self.notice.setText(str(error))
             return
-        rule = rules.Rule(uuid.uuid4().hex, text, len(self._saved_rules()) + 1,
-                          ({"field": "description", "operator": "contains", "value": text},),
-                          {"category_account_id": account})
-
-        def mutate(current):
-            return list(current) + [rule.as_dict()], rule
-
-        update_group(CompanyStore(workspace.path), "bank_rules", list, mutate)
         self.text.clear()
         self.refresh()
 

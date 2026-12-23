@@ -646,3 +646,16 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   export; double-click from a summary report to the account ledger; financial package (cover, note, P&L,
   balance sheet, trial balance); variable-rate loan, accrual, forecast and workpaper screens.
 - Check alignment is unverified on real stock. Linux suite: 1629 passed, 80 skipped.
+
+## 2026-12-23: state withholding, full web and Android
+
+- 2026 wage withholding for 36 states, each from that state's publication (src/aera/state_withholding.py).
+  Refused: DC, DE, IN, MA, NC, NM (no usable official 2026 document obtained). Local taxes are not
+  calculated, except the Maryland county rate the user enters. VA uses the formula dated April 2024;
+  Montana has tables only for the pay frequencies its guide prints.
+- Web: the 17 desktop-only screens (worksheets, employees, inventory, rules, checks, tax forms, payroll
+  payments and reversals, credit notes and refunds) with the same calculation code and role checks.
+  Screen logic moved out of the Qt files into worksheet_logic, check_service, rules_service,
+  inventory_service. Checked in Chromium at phone width.
+- Android: opens the web interface in the app; native screens kept as "Classic screens". Needs the server.
+- Linux suite: 1685 passed, 80 skipped.

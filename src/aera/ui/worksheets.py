@@ -2,41 +2,18 @@
 and the close checklist. Each keeps its rows in the company file and works results out with the existing
 calculation modules. Only "Convert" creates anything outside the screen."""
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
-from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, loans, mileage, schedules,
-                  vehicles, workpapers)
+from aera import documents, schedules
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera.ui import book_links, services
+from aera.ui import worksheet_logic as wl
+from aera.ui.worksheet_logic import _money, _whole
 from aera.ui.inventory_page import add_row, editable_table, table_rows
-
-
-def _money(value, name):
-    try:
-        number = Decimal(str(value).replace(",", "").strip())
-    except InvalidOperation:
-        raise ValueError(f"{name}: {value!r} is not a number") from None
-    if not number.is_finite():
-        raise ValueError(f"{name}: {value!r} is not a number")
-    return number
-
-
-def _whole(value, name):
-    number = _money(value, name)
-    if number != number.to_integral_value():
-        raise ValueError(f"{name}: {value!r} must be a whole number")
-    return int(number)
-
-
-def _day(value):
-    try:
-        return date.fromisoformat(value).isoformat()
-    except ValueError:
-        raise ValueError(f"{value!r} is not a date (YYYY-MM-DD)") from None
 
 
 class WorksheetPage(QWidget):
@@ -44,6 +21,7 @@ class WorksheetPage(QWidget):
     group = title = hint = ""
     tables = ()  # (name, accessible title, column titles)
     result_headers = ()
+    logic = None  # the worksheet_logic class that does the working out
 
     def __init__(self, window):
         super().__init__()
@@ -130,37 +108,16 @@ class WorksheetPage(QWidget):
         self.notice.setText("" if out else "Nothing to work out yet.")
 
     def compute(self, data):
-        raise NotImplementedError
+        return self.logic(self.window.workspace).compute(data)
 
 
 class OrdersPage(WorksheetPage):
-    group, title = "orders", "Estimates and purchase orders"
-    hint = ("Kind is estimate or purchase order. Neither posts anything. Select one row and Convert to make "
-            "it an invoice (estimate) or a bill (purchase order) dated today.")
-    tables = (("orders", "Order", ("Number", "Kind", "Customer or vendor", "Total", "Status")),)
-    result_headers = ("Kind", "Open", "Open total")
+    logic = wl.OrdersSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
     def extra_buttons(self, layout):
         self._button(layout, "Convert selected", self.convert_selected)
-
-    def _order(self, row):
-        number, kind, _party, total, status = row
-        if not number or kind not in ("estimate", "purchase order"):
-            raise ValueError("Every order needs a number, and a kind of estimate or purchase order.")
-        cls = documents.Estimate if kind == "estimate" else documents.PurchaseOrder
-        return cls(number, _party, _money(total, number), status or "draft")
-
-    def compute(self, data):
-        orders = [(row[1], self._order(row)) for row in data["orders"]]
-        numbers = [o.document_id for _k, o in orders]
-        if len(numbers) != len(set(numbers)):
-            raise ValueError("Two orders have the same number.")
-        out = []
-        for kind in ("estimate", "purchase order"):
-            open_ones = [o.total for k, o in orders if k == kind and o.status != "converted"]
-            if any(k == kind for k, _o in orders):
-                out.append((kind, len(open_ones), f"{sum(open_ones, Decimal('0')):.2f}"))
-        return out
 
     def convert_selected(self):
         table = self.grids["orders"]
@@ -172,7 +129,7 @@ class OrdersPage(WorksheetPage):
         index = selected[0].row()
         row = [table.item(index, c).text().strip() for c in range(table.columnCount())]
         try:
-            order = self._order(row)
+            order = self.logic(self.window.workspace)._order(row)
             wanted = "customer" if row[1] == "estimate" else "vendor"
             party = next((p for p in services.list_parties(workspace)
                           if p["kind"] == wanted and p["name"].lower() == row[2].lower()), None)
@@ -195,15 +152,9 @@ class OrdersPage(WorksheetPage):
 
 
 class MileagePage(WorksheetPage):
-    group, title = "mileage", "Vehicles and mileage"
-    hint = ("Purpose is business, personal, commuting or other. Trip miles must add up to the year's odometer "
-            "readings. Enter the mileage rate and where it comes from; no rate is built in.")
-    tables = (("vehicles", "Vehicle", ("Vehicle ID", "Description")),
-              ("trips", "Trip", ("Trip ID", "Vehicle ID", "Date", "Miles", "Purpose", "Odometer start",
-                                 "Odometer end")),
-              ("years", "Year", ("Vehicle ID", "Year", "Odometer at start", "Odometer at end", "Rate per mile",
-                                 "Rate source")))
-    result_headers = ("Vehicle", "Year", "Business miles", "Business use %", "Mileage amount")
+    logic = wl.MileageSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
     def extra_buttons(self, layout):
         self._button(layout, "Post reimbursement...", self.reimbursement_requested)
@@ -233,60 +184,17 @@ class MileagePage(WorksheetPage):
             return
         self.notice.setText(f"Posted {posted} reimbursement(s).")
 
-    def compute(self, data):
-        log = vehicles.VehicleLog()
-        for identity, description in data["vehicles"]:
-            log = log.add_vehicle(identity, description)
-        for trip, vehicle, day, miles, purpose, start, end in data["trips"]:
-            log = log.add_trip({"trip_id": trip, "vehicle_id": vehicle, "trip_date": _day(day),
-                                "miles": str(_money(miles, trip)), "purpose": purpose,
-                                "odometer_start": _whole(start, trip), "odometer_end": _whole(end, trip)})
-        out = []
-        for vehicle, year, start, end, rate, source in data["years"]:
-            report = vehicles.annual_vehicle_report(log, vehicle, _whole(year, "year"), _money(start, "start"),
-                                                    _money(end, "end"), _money(rate, "rate"), source)
-            out.append((vehicle, year, report["business_miles"], report["business_use_pct"],
-                        report["mileage_amount"]))
-        return out
-
 
 class FundsPage(WorksheetPage):
-    group, title = "funds", "Funds and HOA owners"
-    hint = ("Restriction is " + ", ".join(funds.RESTRICTIONS) + ". Name a ledger account to take a fund's "
-            "balance from your books. For HOA rows, kind is assessment or payment.")
-    tables = (("funds", "Fund", ("Fund ID", "Name", "Restriction", "Ledger account")),
-              ("lines", "Fund amount", ("Fund ID", "Amount")),
-              ("reserves", "Reserve", ("Reserve ID", "Fund ID", "Amount", "Purpose")),
-              ("owners", "Owner entry", ("Unit", "Kind", "Period or date", "Amount", "Reference")))
-    result_headers = ("Fund or unit", "Balance", "Reserved", "Available or owed")
-
-    def compute(self, data):
-        definitions = [funds.FundDefinition(*row[:3]) for row in data["funds"]]
-        lines = [funds.FundLine(f, _money(a, f)) for f, a in data["lines"]]
-        lines += [funds.FundLine(row[0], book_links.balance(self.window.workspace, row[3]))
-                  for row in data["funds"] if len(row) > 3 and row[3]]
-        balances = funds.fund_balances(definitions, lines)
-        check = funds.reserve_check(definitions, balances,
-                                    [funds.Reserve(r, f, _money(a, r), why) for r, f, a, why in data["reserves"]])
-        out = [(d.name, balances.by_fund[d.fund_id], check.reserved_by_fund[d.fund_id],
-                check.available_by_fund[d.fund_id]) for d in definitions]
-        ledger = hoa.OwnerLedger()
-        for unit, kind, when, amount, reference in data["owners"]:
-            if kind not in ("assessment", "payment"):
-                raise ValueError(f"{unit}: kind must be assessment or payment")
-            add = ledger.assess if kind == "assessment" else ledger.pay
-            ledger = add(unit, _money(amount, unit), when, reference) if kind == "payment" \
-                else add(unit, when, _money(amount, unit), reference)
-        for unit in dict.fromkeys(e.unit for e in ledger.entries):
-            out.append((f"Unit {unit}", ledger.balance(unit), "", max(ledger.balance(unit), Decimal("0"))))
-        return out
+    logic = wl.FundsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
 
 class JobCostsPage(WorksheetPage):
-    group, title = "job_costs", "Job costing"
-    hint = "One row per cost. Figures are for review; nothing is posted."
-    tables = (("costs", "Job cost", ("Job", "Category", "Amount")),)
-    result_headers = ("Job", "Category", "Total")
+    logic = wl.JobCostsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
     def extra_buttons(self, layout):
         self._button(layout, "Load from books", self.load_from_books)
@@ -304,81 +212,23 @@ class JobCostsPage(WorksheetPage):
             self.add("costs", [job, account, f"{total:.2f}"])
         self.calculate()
 
-    def compute(self, data):
-        ledger = job_costing.JobLedger()
-        for job, category, amount in data["costs"]:
-            ledger = ledger.add_cost(job, category, _money(amount, job))
-        out = []
-        for job in dict.fromkeys(j for j, _c, _a in ledger.entries):
-            out += [(job, category, total) for category, total in ledger.by_category(job).items()]
-            out.append((job, "All", ledger.job_total(job)))
-        return out
-
 
 class GroupCompaniesPage(WorksheetPage):
-    group, title = "group_companies", "Group companies"
-    hint = ("Amounts are debit positive. Each intercompany pair shares a link ID. Each company's balances "
-            "and each elimination must sum to zero. The books of the companies are not changed.")
-    tables = (("intercompany", "Intercompany entry", ("Company", "Other company", "Link ID", "Amount", "Date")),
-              ("balances", "Company balance", ("Company", "Account", "Amount")),
-              ("eliminations", "Elimination line", ("Elimination ID", "Account", "Amount", "Approved by")))
-    result_headers = ("Item", "Detail", "Amount")
-
-    def compute(self, data):
-        matched = intercompany.match_intercompany(
-            [intercompany.IcEntry(a, b, link, _money(amount, link), _day(day))
-             for a, b, link, amount, day in data["intercompany"]])
-        out = [(f"Link {link}", "matched", "") for link in matched.matched]
-        out += [(f"Link {i.link_id}", f"{i.kind}: {i.detail}", i.difference) for i in matched.issues]
-        books = {}
-        for company, account, amount in data["balances"]:
-            accounts = books.setdefault(company, {})
-            accounts[account] = accounts.get(account, Decimal("0")) + _money(amount, account)
-        grouped = {}
-        for identity, account, amount, approver in data["eliminations"]:
-            entry = grouped.setdefault(identity, ({}, approver))
-            entry[0][account] = entry[0].get(account, Decimal("0")) + _money(amount, identity)
-        eliminations = [intercompany.Elimination(k, adjustments, who, k)
-                        for k, (adjustments, who) in grouped.items()]
-        if books:
-            combined = intercompany.consolidate(books, eliminations)
-            out += [("Consolidated", account, total) for account, total in sorted(combined.balances.items())]
-        return out
+    logic = wl.GroupCompaniesSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
 
 class CloseChecklistPage(WorksheetPage):
-    group, title = "close_checklist", "Close checklist"
-    hint = "Enter each period's tasks. Fill in who completed a task when it is done."
-    tables = (("tasks", "Task", ("Period", "Task", "Completed by")),)
-    result_headers = ("Period", "Still open", "Ready to close")
-
-    def compute(self, data):
-        periods = {}
-        for period, task, who in data["tasks"]:
-            if not period or not task:
-                raise ValueError("Every task needs a period and a description.")
-            periods.setdefault(period, []).append((task, who))
-        out = []
-        for period, tasks in periods.items():
-            checklist = controls.ClosingChecklist(period, [t for t, _w in tasks])
-            for task, who in tasks:
-                if who:
-                    checklist = checklist.complete(task, who)
-            out.append((period, "; ".join(checklist.open_items()), "yes" if checklist.can_close() else "no"))
-        return out
+    logic = wl.CloseChecklistSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
 
 class AccrualsPage(WorksheetPage):
-    group, title = "accruals", "Prepaid and accrual schedules"
-    hint = ("Start month is YYYY-MM. Amounts are released evenly. Name the expense account and the prepaid or "
-            "accrual account, then 'Post a month' posts that month's releases once.")
-    tables = (("schedules", "Schedule", ("Name", "Amount", "Start month", "Months", "Expense account",
-                                         "Balance sheet account")),)
-    result_headers = ("Name", "Month", "Release")
-
-    def compute(self, data):
-        return [(name, row.period, f"{row.amount:.2f}") for name, amount, start, months, *_ in data["schedules"]
-                for row in schedules.prepaid_schedule(_money(amount, name), start, _whole(months, name))]
+    logic = wl.AccrualsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
     def extra_buttons(self, layout):
         self._button(layout, "Post a month...", self.month_requested)
@@ -413,57 +263,21 @@ class AccrualsPage(WorksheetPage):
 
 
 class ForecastsPage(WorksheetPage):
-    group, title = "forecasts", "Customer and vendor forecasts"
-    hint = "Enter past monthly amounts. The forecast is their average; no growth is assumed."
-    tables = (("history", "Past month", ("Customer or vendor", "Month", "Amount")),
-              ("horizon", "Forecast length", ("Customer or vendor", "Months ahead")))
-    result_headers = ("Customer or vendor", "Per month", "Total")
-
-    def compute(self, data):
-        history = {}
-        for party, month, amount in data["history"]:
-            history.setdefault(party, {})[month] = _money(amount, party)
-        out = []
-        for party, months in data["horizon"]:
-            made = forecasts.forecast_from_inputs(party, history.get(party, {}), _whole(months, party))
-            out.append((party, f"{made['monthly_forecast']:.2f}", f"{made['horizon_total']:.2f}"))
-        return out
+    logic = wl.ForecastsSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
 
 class WorkpapersPage(WorksheetPage):
-    group, title = "workpapers", "Workpapers and review notes"
-    hint = "One note per row. Fill in who resolved a note; keep resolved notes as the record."
-    tables = (("notes", "Review note", ("Workpaper", "Author role", "Note", "Resolved by")),)
-    result_headers = ("Workpaper", "Notes", "Open")
-
-    def compute(self, data):
-        log = workpapers.WorkpaperLog()
-        for paper, role, text, resolver in data["notes"]:
-            note = log.add_note(paper, role, text)
-            if resolver:
-                log.resolve(note.note_id, resolver)
-        return [(paper, len(log.notes(paper)), sum(not n.resolved for n in log.notes(paper)))
-                for paper in dict.fromkeys(row[0] for row in data["notes"])]
+    logic = wl.WorkpapersSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
 
 class LoanRatesPage(WorksheetPage):
-    group, title = "loan_rates", "Variable-rate loans"
-    hint = ("Payments a year can be 12, 4, 26, 52 and so on; rates are annual, as fractions (0.06 is 6%). The payment is worked out again "
-            "at each rate change.")
-    tables = (("loans", "Loan", ("Name", "Principal", "Starting rate", "Payments", "Payments a year")),
-              ("changes", "Rate change", ("Name", "From payment", "New rate")))
-    result_headers = ("Name", "No.", "Payment", "Interest", "Principal", "Balance")
-
-    def compute(self, data):
-        out = []
-        for name, principal, rate, months, *rest in data["loans"]:
-            changes = {_whole(month, name): str(_money(new, name))
-                       for loan, month, new in data["changes"] if loan == name}
-            for row in loans.variable_rate_schedule(str(_money(principal, name)), str(_money(rate, name)),
-                                                    _whole(months, name), changes,
-                                                    _whole(rest[0], name) if rest and rest[0] else 12):
-                out.append((name, row.period, row.payment, row.interest, row.principal, row.closing_balance))
-        return out
+    logic = wl.LoanRatesSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
 
 
 PAGES = {"loanrates": LoanRatesPage, "accruals": AccrualsPage, "forecasts": ForecastsPage, "workpapers": WorkpapersPage, "orders": OrdersPage, "mileage": MileagePage, "funds": FundsPage, "jobs": JobCostsPage,

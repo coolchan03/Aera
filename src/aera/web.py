@@ -26,7 +26,7 @@ import threading
 import time
 from urllib.parse import urlparse, parse_qs
 
-from aera import encryption, security
+from aera import encryption, security, web_screens
 from aera.company import CompanyService, list_companies, company_path
 from aera.models import PostingCommand, SplitInput
 from aera.postings import post_and_record, read_postings
@@ -100,15 +100,16 @@ INDEX_HTML = """<!doctype html>
 :root[data-theme="dark"]{--bg:#0B1220;--surface:#121C2E;--alt:#18263D;--text:#E8EEF7;--muted:#AAB8CC;--border:#34445E;--primary:#8CB4FF;--on:#101828;--danger:#FFAAA0}
 *{box-sizing:border-box}body{font-family:"Segoe UI",Arial,sans-serif;font-size:16px;margin:0;color:var(--text);background:var(--bg)}
 header{padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-h1{font-size:20px;margin:0}nav{display:flex;gap:4px;flex-wrap:wrap;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+h1{font-size:20px;margin:0}nav button{flex:0 0 auto}nav{display:flex;gap:4px;flex-wrap:wrap;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
 button{padding:8px 12px;min-height:44px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer}
 button.primary{background:var(--primary);color:var(--on);border-color:var(--primary)}nav button{border-color:transparent;background:transparent}nav button.active{border-bottom:2px solid var(--primary);font-weight:600}
 main{padding:16px;max-width:1200px;margin:0 auto}.panel{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:16px;margin-bottom:12px}
 input,select{padding:8px;min-height:44px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);width:100%}
 label{display:block;font-size:14px;color:var(--muted);margin-top:8px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>div{flex:1 1 160px}
-table{border-collapse:collapse;width:100%;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left}
+.scroll{overflow-x:auto}.scroll input{min-width:110px}table{border-collapse:collapse;width:100%;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left}
 .note{color:var(--muted);font-size:14px}.error{color:var(--danger)}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .hidden{display:none}
+@media (max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}header{gap:6px}main{padding:8px}}
 </style></head><body>
 <header><h1>Aera Web</h1><div id="who" class="note"></div><div class="note"><label style="display:inline">Theme <select id="theme" onchange="setTheme(this.value)" style="width:auto"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label> <label style="display:inline">Accent <input id="accent" type="color" onchange="setAccent(this.value)" style="width:44px;padding:2px"></label></div></header>
 <div id="login" class="panel" style="max-width:420px;margin:24px auto">
@@ -162,7 +163,7 @@ async function login(){
   state.token=d.token;state.path=d.path;state.user=d.user;
   $('login').classList.add('hidden');$('nav').classList.remove('hidden');
   $('who').textContent=state.user.username+' ('+state.user.role+')';
-  renderNav();show('dashboard');
+  await loadScreens();renderNav();show('dashboard');
  }catch(e){msg(e.message);}
 }
 async function setup(){
@@ -178,9 +179,83 @@ function hq(s){return esc(JSON.stringify(String(s??'')));}
 function setTheme(v){if(v==='system'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',v);}try{localStorage.setItem('aera-theme',v);}catch(e){}}
 function setAccent(v){document.documentElement.style.setProperty('--primary',v);try{localStorage.setItem('aera-accent',v);}catch(e){}}
 (function(){try{const t=localStorage.getItem('aera-theme')||'system';const s=$('theme');if(s){s.value=t;}setTheme(t);const ac=localStorage.getItem('aera-accent');if(ac){const a=$('accent');if(a){a.value=ac;}setAccent(ac);}}catch(e){}})();
+const SCREEN_KEYS=new Set();
+let screenData=null;
+async function loadScreens(){
+ try{
+  const list=await api('GET','/api/screens?path='+encodeURIComponent(state.path));
+  for(const s of list){if(!SCREEN_KEYS.has(s.key)){PANELS.push(['s:'+s.key,s.title]);SCREEN_KEYS.add(s.key);}}
+  state.screens=new Set(list.map(s=>'s:'+s.key));
+ }catch(e){state.screens=new Set();}
+}
+function screenTable(t,ti){
+ let h='<div class="panel"><h3>'+esc(t.title)+'</h3><div class="scroll"><table aria-label="'+esc(t.title)+'"><tr>';
+ for(const c of t.columns){h+='<th>'+esc(c)+'</th>';}
+ h+='<th></th></tr>';
+ t.rows.forEach((row,ri)=>{
+  h+='<tr>';
+  row.forEach((v,ci)=>{h+=t.editable?'<td><input aria-label="'+esc(t.columns[ci])+'" data-t="'+ti+'" data-r="'+ri+'" data-c="'+ci+'" value="'+esc(v)+'"></td>':'<td>'+esc(v)+'</td>';});
+  const picks=screenData.actions.filter(a=>a.pick===t.name);
+  h+='<td>'+(t.editable?'<button onclick="removeRow('+ti+','+ri+')">Remove</button>':picks.length?'<label><input type="radio" style="width:auto;min-height:0" name="pick-'+esc(t.name)+'" value="'+ri+'"> Select</label>':'')+'</td></tr>';
+ });
+ h+='</table></div>'+(t.editable?'<p><button onclick="addRow('+ti+')">Add row</button></p>':'')+'</div>';
+ return h;
+}
+function drawScreen(){
+ const d=screenData;
+ let h='<div class="panel"><h2>'+esc(d.title)+'</h2><p class="note">'+esc(d.hint)+'</p><div class="row">';
+ for(const f of d.fields){
+  const id='f-'+f.name;const v=state.values[f.name]??f.default;
+  h+='<div><label for="'+id+'">'+esc(f.label)+'</label>';
+  if(f.options){h+='<select id="'+id+'">';for(const o of f.options){h+='<option'+(String(v)===String(o)?' selected':'')+'>'+esc(o)+'</option>';}h+='</select>';}
+  else{h+='<input id="'+id+'" value="'+esc(v)+'">';}
+  h+='</div>';
+ }
+ h+='</div><p>';
+ for(const a of d.actions){h+='<button onclick="screenAction('+hq(a.name)+')">'+esc(a.label)+'</button> ';}
+ h+='</p><p id="s-msg" class="note" role="status">'+esc(state.message||'')+'</p></div>';
+ d.tables.forEach((t,i)=>{h+=screenTable(t,i);});
+ if(state.results){h+=screenTable(Object.assign({},state.results,{editable:false,name:'results'}),-1);}
+ $('main').innerHTML=h;
+}
+function keepInputs(){
+ for(const f of screenData.fields){const el=$('f-'+f.name);if(el){state.values[f.name]=el.value;}}
+ for(const el of document.querySelectorAll('input[data-t]')){screenData.tables[+el.dataset.t].rows[+el.dataset.r][+el.dataset.c]=el.value;}
+}
+function addRow(ti){keepInputs();const t=screenData.tables[ti];t.rows.push(t.columns.map(()=>''));drawScreen();}
+function removeRow(ti,ri){keepInputs();screenData.tables[ti].rows.splice(ri,1);drawScreen();}
+async function openScreen(key){
+ screenData=await api('GET','/api/screen?path='+encodeURIComponent(state.path)+'&key='+encodeURIComponent(key));
+ if(state.screenKey!==key){state.values={};state.message='';state.results=null;state.screenKey=key;}
+ drawScreen();
+}
+async function screenAction(name){
+ keepInputs();
+ const spec=screenData.actions.find(a=>a.name===name);
+ const values=Object.assign({},state.values);
+ if(spec.pick){
+  const chosen=document.querySelector('input[name="pick-'+spec.pick+'"]:checked');
+  if(!chosen){$('s-msg').textContent='Select a row first.';return;}
+  values.row=screenData.tables.find(t=>t.name===spec.pick).rows[+chosen.value][0];
+ }
+ const tables={};for(const t of screenData.tables){if(t.editable){tables[t.name]=t.rows;}}
+ try{
+  const out=await api('POST','/api/screen',{path:state.path,key:state.screenKey,action:name,values,tables});
+  state.message=out.message||'';state.results=out.results||null;
+  if(out.file){saveFile(out.file.filename,out.file.content_b64);}
+  if(out.tables){for(const t of screenData.tables){if(out.tables[t.name]){t.rows=out.tables[t.name];}}drawScreen();return;}
+  if(name==='calculate'||name==='preview'){drawScreen();return;}
+  await openScreen(state.screenKey);
+ }catch(e){$('s-msg').textContent=e.message;}
+}
+function saveFile(name,b64){
+ if(window.AeraAndroid){window.AeraAndroid.save(name,b64);return;}
+ const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
+ const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+}
 function renderNav(){
  const nav=$('nav');nav.innerHTML='';
- for(const [key,label] of PANELS){const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(key);b.id='nav-'+key;nav.appendChild(b);}
+ for(const [key,label] of PANELS){if(key.startsWith('s:')&&!(state.screens&&state.screens.has(key)))continue;const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(key);b.id='nav-'+key;nav.appendChild(b);}
 }
 async function show(panel){
  state.panel=panel;
@@ -189,7 +264,9 @@ async function show(panel){
  const main=$('main');
  main.innerHTML='<div class="panel">Loading...</div>';
  try{
-  if(panel==='dashboard'){
+  if(panel.startsWith('s:')){
+   await openScreen(panel.slice(2));
+  }else if(panel==='dashboard'){
    const [d,t,r]=await Promise.all([api('GET','/api/dashboard?path='+p),api('GET','/api/tasks?path='+p),api('GET','/api/reconciliation?path='+p)]);
    const money=v=>v===null||v===undefined?'-':esc(v);
    let recent='';for(const x of (d.recent||[])){recent+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc(x.command_id)+'</td></tr>';}
@@ -379,8 +456,7 @@ async function showVariance(name,version){
 async function downloadAttachment(id){
  try{
   const d=await api('GET','/api/attachments/content?path='+encodeURIComponent(state.path)+'&attachment_id='+encodeURIComponent(id));
-  const bin=atob(d.data_b64); const bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
-  const url=URL.createObjectURL(new Blob([bytes])); const a=document.createElement('a'); a.href=url; a.download=d.record.file_name; a.click(); URL.revokeObjectURL(url);
+  saveFile(d.record.file_name,d.data_b64);
  }catch(e){alert(e.message);}
 }
 async function importBank(){
@@ -566,8 +642,7 @@ async function exportReport(fmt){
   let url='/api/reports/export?path='+encodeURIComponent(state.path)+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value+'&format='+fmt;
   if($('r-account').value){url+='&account='+encodeURIComponent($('r-account').value);}
   const d=await api('GET',url);
-  const bin=atob(d.content_b64); const bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
-  const blobUrl=URL.createObjectURL(new Blob([bytes])); const a=document.createElement('a'); a.href=blobUrl; a.download=d.filename; a.click(); URL.revokeObjectURL(blobUrl);
+  saveFile(d.filename,d.content_b64);
  }catch(e){$('r-msg').textContent=e.message;}
 }
 function editAsset(id){
@@ -766,6 +841,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "ai")
             from aera.ui import ai_actions
             return _json(self, 200, ai_actions.proposals(ws))
+        if route in ("/api/screens", "/api/screen"):
+            return self._screens(route, params, session)
         if route == "/api/assets":
             return _json(self, 200, [_asset_payload(a) for a in list_assets(ws)])
         if route == "/api/loans":
@@ -975,9 +1052,32 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         workspace = services.load_demo(self._confine(folder))
         return _json(self, 201, {"path": str(workspace.path)})
 
+    def _screens(self, route, params, session):
+        if route == "/api/screens":
+            return _json(self, 200, web_screens.listing(session["role"]))
+        ws = self._workspace_for(session, params.get("path", [session["path"]])[0])
+        try:
+            return _json(self, 200, web_screens.describe(ws, params.get("key", [""])[0], session["role"]))
+        except KeyError:
+            raise ApiError(404, "there is no such screen") from None
+        except security.AccessDenied as error:
+            raise ApiError(403, str(error)) from None
+
+    def _screen_action(self, session, ws, body):
+        try:
+            return _json(self, 200, web_screens.act(
+                ws, body.get("key", ""), body.get("action", ""), body.get("values"), body.get("tables"),
+                session["role"], session["username"], self._write_guard))
+        except KeyError:
+            raise ApiError(404, "there is no such screen") from None
+        except security.AccessDenied as error:
+            raise ApiError(403, str(error)) from None
+
     def _post_api(self, route, session, body):
         path = body.get("path", session["path"])
         ws = self._workspace_for(session, path)
+        if route == "/api/screen":
+            return self._screen_action(session, ws, body)
         if route == "/api/postings":
             self._require(session, "post")
             self._write_guard(ws)

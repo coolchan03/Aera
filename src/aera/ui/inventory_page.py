@@ -5,15 +5,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from aera import inventory
-from aera.company_records import load_state, update_group
+from aera.company_records import load_state
 from aera.storage import CompanyStore
-from aera.ui import services
-
-ITEM_FIELDS = ("item_id", "name", "unit")
-MOVE_FIELDS = ("movement_id", "item_id", "on", "kind", "quantity", "unit_cost", "note")
-RESULT_HEADERS = ("Method", "Cost of goods sold", "Ending inventory")
-
+from aera.ui import inventory_service, services
+from aera.ui.inventory_service import ITEM_FIELDS, MOVE_FIELDS, RESULT_HEADERS
 
 def editable_table(headers, name):
     table = QTableWidget(0, len(headers))
@@ -89,10 +84,8 @@ class InventoryPage(QWidget):
 
     def _records(self):
         """Checked item and movement objects from the tables. Raises ValueError naming the bad row."""
-        items = [inventory.item_from_dict(r) for r in table_rows(self.items, ITEM_FIELDS)]
-        movements = [inventory.movement_from_dict(dict(r, unit_cost=r["unit_cost"] or None))
-                     for r in table_rows(self.movements, MOVE_FIELDS)]
-        return items, movements
+        return inventory_service.records(table_rows(self.items, ITEM_FIELDS),
+                                         table_rows(self.movements, MOVE_FIELDS))
 
     def save(self):
         workspace = self.window.workspace
@@ -100,28 +93,21 @@ class InventoryPage(QWidget):
             return
         try:
             services.require(workspace, "records")
-            items, movements = self._records()
+            inventory_service.save_records(workspace, *self._records())
         except (ValueError, PermissionError) as error:
             self.notice.setText(f"Not saved: {error}")
             return
-        data = {"items": [i.as_dict() for i in items], "movements": [m.as_dict() for m in movements]}
-        update_group(CompanyStore(workspace.path), "inventory", dict, lambda _current: (data, data))
         self.notice.setText("Saved in the company file.")
 
     def calculate(self):
         self.results.setRowCount(0)
         try:
-            items, movements = self._records()
-            flows = [inventory.cost_flow(items, movements, method) for method in inventory.METHODS]
-        except inventory.InventoryIncomplete as error:
-            self.notice.setText(f"{error} " + " ".join(i["message"] for i in error.issues[:3]))
-            return
+            rows = inventory_service.cost(*self._records())
         except ValueError as error:
             self.notice.setText(str(error))
             return
-        for flow in flows:
-            totals = flow.as_dict()["totals"]
-            add_row(self.results, (flow.method, totals["cost_of_goods_sold"]["value"], totals["ending"]["value"]))
+        for row in rows:
+            add_row(self.results, row)
             for column in (1, 2):
                 self.results.item(self.results.rowCount() - 1, column).setTextAlignment(
                     Qt.AlignRight | Qt.AlignVCenter)
