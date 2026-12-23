@@ -38,7 +38,7 @@ class NewPayRunTests(unittest.TestCase):
         before = len(services.pay_runs(ws))
         for run_id, day, row in (("TEST-RUN-1", "2026-12-04", ROW), ("R", "not a date", ROW),
                                  ("R", "2027-01-08", ROW), ("R", "2026-12-04", dict(ROW, salary="abc")),
-                                 ("R", "2026-12-04", dict(ROW, state="CA")), ("", "2026-12-04", ROW)):
+                                 ("R", "2026-12-04", dict(ROW, state="HI")), ("", "2026-12-04", ROW)):
             with self.assertRaises(PayrollV1Error):
                 services.create_pay_run(ws, run_id, day, "preparer", [row])
         self.assertEqual(len(services.pay_runs(ws)), before)

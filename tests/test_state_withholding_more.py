@@ -56,3 +56,35 @@ class SecondBatchTests(unittest.TestCase):
         self.assertEqual(withholding("ND", D("1000"), 26, None), D("0"))
         self.assertEqual(withholding("ND", D("93600"), 1, None), D("702"))
         self.assertEqual(withholding("ND", D("200000"), 1, None, "mfj"), D("2952"))
+
+
+class ThirdBatchTests(unittest.TestCase):
+    def test_california_published_examples(self):
+        answers = {"allowances": 4}
+        self.assertEqual(withholding("CA", D("2400"), 24, answers, "mfj"), D("4.13"))
+        self.assertEqual(withholding("CA", D("4750"), 12, answers, "mfj"), D("7.17"))
+        self.assertEqual(withholding("CA", D("300"), 52, None), D("0.00"))  # under the low income exemption
+
+    def test_new_york_published_example_and_limit(self):
+        self.assertAlmostEqual(withholding("NY", D("50000"), 12, {"exemptions": 3}), D("3576.63"), delta=D("0.02"))
+        with self.assertRaises(StateWithholdingError):
+            withholding("NY", D("200000"), 12, None)
+
+    def test_arkansas_published_example(self):
+        self.assertEqual(withholding("AR", D("2127"), 12, {"exemptions": 2}), D("36.50"))
+
+    def test_south_carolina_published_example(self):
+        self.assertEqual(withholding("SC", D("750"), 52, {"allowances": 3}), D("10.58"))
+
+    def test_oregon_published_example(self):
+        # $25,000 a year, federal $1,000, no allowances: $1,789 a year
+        self.assertEqual(withholding("OR", D("25000"), 1, None, federal=D("1000")), D("1789"))
+        with self.assertRaises(StateWithholdingError):
+            withholding("OR", D("1000"), 26, None)
+
+    def test_rhode_island_vermont_minnesota_idaho(self):
+        # RI: 2195*52 - 1000 = 113140 -> 3076.88 + 4.75% of 31090
+        self.assertEqual(withholding("RI", D("2195"), 52, {"exemptions": 1}), D("87.57"))
+        self.assertEqual(withholding("VT", D("54676"), 1, None), D("1700.20"))
+        self.assertEqual(withholding("MN", D("38010"), 1, None), D("1782.09"))
+        self.assertEqual(withholding("ID", D("26100"), 1, None), D("530.00"))

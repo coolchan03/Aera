@@ -193,8 +193,12 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = counts(personal="ks_personal", dependents="state_exemptions") or None
         elif state in ("NE", "OK"):
             allowances = counts(allowances="state_allow") or None
-        elif state in ("VA", "WI"):
+        elif state in ("VA", "WI", "AR", "NY", "RI"):
             allowances = counts(exemptions="state_exemptions", age_blind="va_age_blind") or None
+        elif state in ("CA", "MN", "SC", "VT", "OR"):
+            allowances = counts(allowances="state_allow", estimated="ca_estimated") or None
+        elif state == "ID" and row.get("id_child", "").strip():
+            allowances = {"child_allowance": str(number(row, "id_child"))}
         if row.get("state_extra", "").strip():
             allowances = dict(allowances or {}, additional=str(number(row, "state_extra")))
         salaried = bool(row.get("salary", "").strip())
