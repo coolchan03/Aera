@@ -23,8 +23,9 @@ import uuid
 
 from aera.engine import NativeRuntimeUnavailable
 from aera.models import PostingCommand, SplitInput
-from aera.postings import record_posting
+from aera.postings import read_postings, record_posting
 from aera.company_records import update_group
+from aera.company_records import load_state
 from aera.storage import CompanyStore
 
 LINK_GROUP = "arap_links"
@@ -74,13 +75,34 @@ def deposit_roles(*, fee):
     return roles
 
 
-def choose_roles(native_accounts, roles):
-    """role -> account_id for the given roles. Raises ArapPostingError naming the first missing type."""
+ACCOUNTS_GROUP = "document_accounts"  # the accounts a person chose, role -> account id
+ACCOUNT_CHOICES = (("receivable", "Accounts receivable"), ("payable", "Accounts payable"),
+                   ("income", "Sales income"), ("expense", "Bill expense"), ("bank", "Bank account"),
+                   ("fee", "Card and merchant fees"))
+_FEE_HINTS = ("merchant", "card fee", "bank charge", "bank fee", "fee", "office")
+
+
+def account_type_for(role):
+    return ROLES["expense" if role == "fee" else role][0]
+
+
+def choose_roles(native_accounts, roles, details=None, chosen_by_person=None, fee=False):
+    """role -> account_id for the given roles. A person's saved choice wins; otherwise the account with the lowest
+    code, never a payroll one (for a merchant fee, one that sounds like fees). details: id -> {"name", "code"}.
+    Raises ArapPostingError naming the first missing type."""
     chosen = {}
     for role, (account_type, label) in roles.items():
+        wanted = "fee" if fee and role == "expense" else role
+
+        def order(a, wanted=wanted):
+            info = (details or {}).get(a.account_id, {})
+            name = info.get("name", "").lower()
+            hint = next((i for i, h in enumerate(_FEE_HINTS) if h in name), len(_FEE_HINTS)) if wanted == "fee" else 0
+            return (a.account_id != (chosen_by_person or {}).get(wanted), "payroll" in name, hint,
+                    info.get("code") or "~", name, a.account_id)
+
         matches = sorted((a for a in native_accounts
-                          if a.account_type == account_type and not a.placeholder),
-                         key=lambda a: a.account_id)
+                          if a.account_type == account_type and not a.placeholder), key=order)
         if not matches:
             raise ArapPostingError(
                 f"The chart has no non-placeholder {account_type} account for {label}. "
@@ -303,7 +325,12 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
         return existing
     try:
         snapshot, native = service.inspect(path)
-        accounts = choose_roles(native.book.accounts, ROLES if roles is None else roles)
+        state = load_state(CompanyStore(path))
+        details = {a["account_id"]: a for a in (state.get("chart") or {}).get("accounts", [])}
+        accounts = choose_roles(native.book.accounts, ROLES if roles is None else roles, details,
+                                state.get(ACCOUNTS_GROUP), fee=kind == "deposit")
+        if doc_id and key != doc_id:  # reverse or settle the accounts the invoice or bill really used
+            accounts.update(_used_accounts(CompanyStore(path), doc_id, payment_id, kind))
         command = make_command(accounts, snapshot.metadata["company_id"])
         receipt = service.post(path, command, expected_generation=snapshot.generation,
                                actor=actor, approved=True)
@@ -318,6 +345,31 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
                 receipt.native_transaction_id, command.posted_on)
     _save_link(CompanyStore(path), link)
     return link
+
+
+def _used_accounts(store, doc_id, payment_id, kind):
+    """Roles taken from the posted invoice or bill and, for a refund, from the posted payment."""
+    links, postings = read_links(store), {p["command_id"]: p for p in read_postings(store)}
+    document = _document(store, doc_id)
+    receivable = document["kind"] == "AR"
+
+    def sides(link):
+        entry = postings.get(link.command_id) if link is not None else None
+        splits = entry["splits"] if entry else []
+        debit = [a for a, v in splits if Decimal(v) > 0]
+        credit = [a for a, v in splits if Decimal(v) < 0]
+        return (debit[0], credit[0]) if len(debit) == 1 and len(credit) == 1 else None
+
+    found = {}
+    original = sides(links.get(doc_id))
+    if original:
+        debit, credit = original
+        found = {"receivable": debit, "income": credit} if receivable else {"expense": debit, "payable": credit}
+    refunded = next((r[1] for r in document.get("refunds", []) if r[0] == payment_id), None)
+    paid = sides(links.get(f"{doc_id}/{refunded}")) if refunded else None
+    if paid:
+        found["bank"] = paid[0] if receivable else paid[1]
+    return found
 
 
 def post_document(service, path, doc_id, *, actor):

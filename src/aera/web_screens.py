@@ -362,6 +362,27 @@ class NewPayRun(Screen):
                       message="Saved as a draft. Someone else approves it under Payroll." if action == "create" else "")
 
 
+class PostingAccounts(Screen):
+    key, title = "postingaccounts", "Accounts for invoices and bills"
+    hint = ("Which accounts invoices, bills, payments, deposits and card fees post to. Leave one blank to use the "
+            "account with the lowest code. Credits and refunds always reverse the accounts the original used. "
+            "Entries already posted do not change.")
+    view = "view"
+
+    def fields(self, ws):
+        return [_field(role, label, chosen, ["", *names])
+                for role, label, chosen, names in services.document_account_choices(ws)]
+
+    def actions(self, ws):
+        return [_action("save", "Save", "accounts")]
+
+    def run(self, ws, action, values, tables, user):
+        if action != "save":
+            return super().run(ws, action, values, tables, user)
+        services.save_document_accounts(ws, values)
+        return Result(message="Saved.")
+
+
 class DirectDeposit(Screen):
     key, title, view = "directdeposit", "Direct deposit", "payroll"
     hint = ("Makes a bank file (NACHA) for an approved pay run. Employees need a routing and account number under "
@@ -472,7 +493,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("forecasts", wl.ForecastsSheet), SheetScreen("workpapers", wl.WorkpapersSheet),
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
-    Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PayrollActions(), Credits())}
+    Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits())}
 
 
 def listing(role):

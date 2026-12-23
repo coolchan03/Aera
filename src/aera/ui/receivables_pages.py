@@ -349,9 +349,50 @@ class PartiesPage(QWidget):
         self.window.tabs.setCurrentWidget(page)
 
 
+class PostingAccountsDialog(QDialog):
+    """The accounts invoices, bills, payments and fees post to."""
+
+    def __init__(self, workspace, parent=None):
+        super().__init__(parent)
+        self.workspace = workspace
+        self.setWindowTitle("Accounts for invoices and bills")
+        form = QFormLayout()
+        self.boxes = {}
+        for role, label, chosen, names in services.document_account_choices(workspace):
+            box = QComboBox()
+            box.addItem("Automatic (lowest code)", "")
+            for name in names:
+                box.addItem(name, name)
+            box.setCurrentIndex(max(box.findData(chosen), 0))
+            box.setAccessibleName(label)
+            self.boxes[role] = box
+            form.addRow(label, box)
+        self.notice = QLabel("Credits and refunds reverse the accounts the original used. Posted entries do not change.")
+        self.notice.setWordWrap(True)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.save)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self.notice)
+        layout.addWidget(buttons)
+
+    def save(self):
+        try:
+            services.save_document_accounts(self.workspace, {r: b.currentData() for r, b in self.boxes.items()})
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        self.accept()
+
+
 class DocumentsPage(QWidget):
     """Create invoices (customers) and bills (vendors); record payments on a document and deposits from a
     customer. Every entry is refused with a visible message when incomplete; nothing is posted."""
+
+    def choose_accounts(self):
+        if self.window.workspace is not None:
+            PostingAccountsDialog(self.window.workspace, self).exec()
 
     def __init__(self, window):
         super().__init__()
@@ -379,6 +420,9 @@ class DocumentsPage(QWidget):
         self.create_notice = QLabel()
         self.create_notice.setWordWrap(True)
         create_form.addRow(self.create_notice)
+        accounts_button = QPushButton("Accounts they post to...")
+        accounts_button.clicked.connect(lambda _c=False: self.choose_accounts())
+        create_form.addRow(accounts_button)
 
         self.table = _table(["Number", "Type", "Party", "Date", "Total", "Balance", "Status", "Ledger"])
         self._doc_ids = []

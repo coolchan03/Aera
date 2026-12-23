@@ -688,6 +688,44 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
     return identity
 
 
+def document_account_choices(workspace):
+    """[(role, label, chosen account name, [account names])] for the accounts invoices and bills post to."""
+    from aera import arap_posting as ap
+    state = load_state_of(workspace)
+    saved = state.get(ap.ACCOUNTS_GROUP) or {}
+    accounts = sorted((state.get("chart") or {}).get("accounts", []), key=lambda a: (a["code"], a["name"]))
+    out = []
+    for role, label in ap.ACCOUNT_CHOICES:
+        usable = [a for a in accounts if a["account_type"] == ap.account_type_for(role) and not a["placeholder"]]
+        chosen = next((a["name"] for a in usable if a["account_id"] == saved.get(role)), "")
+        out.append((role, label, chosen, [a["name"] for a in usable]))
+    return out
+
+
+def load_state_of(workspace):
+    from aera.company_records import load_state
+    return load_state(CompanyStore(workspace.path))
+
+
+def save_document_accounts(workspace, names):
+    """names: role -> account name, empty for automatic. Affects new postings only."""
+    from aera import arap_posting as ap
+    from aera.company_records import update_group
+    _permit(workspace, "accounts")
+    accounts = (load_state_of(workspace).get("chart") or {}).get("accounts", [])
+    saved = {}
+    for role, label, _chosen, _names in document_account_choices(workspace):
+        name = str(names.get(role, "")).strip()
+        if not name:
+            continue
+        match = next((a["account_id"] for a in accounts if a["name"] == name and not a["placeholder"]
+                      and a["account_type"] == ap.account_type_for(role)), None)
+        if match is None:
+            raise ValueError(f"{label}: there is no suitable account called {name!r}.")
+        saved[role] = match
+    update_group(CompanyStore(workspace.path), ap.ACCOUNTS_GROUP, dict, lambda _c: (saved, None))
+
+
 def sales_by_customer(workspace, start, end):
     """Invoice totals less credit notes per customer, for invoices dated start..end."""
     from decimal import Decimal
