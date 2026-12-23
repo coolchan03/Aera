@@ -136,3 +136,49 @@ def west_virginia(income, exemptions, one_earner):
              if one_earner else
              rows("0 0 .0211, 7500 158.25 .0281, 18750 474.38 .0316, 30000 829.88 .0422, 45000 1462.88 .0458"))
     return bracket(table, max(D("0"), income - exemptions * 2000))
+
+
+# Montana prints a table for each pay period: (starts at, 5.65% starts at, amount at that point)
+_MT = {  # periods a year: single or both working, married filing jointly, head of household
+    12: ((1342, 5300, 187), (2683, 10600, 372), (2013, 7950, 280)),
+    24: ((671, 2650, 94), (1342, 5300, 187), (1006, 3975, 140)),
+    26: ((619, 2446, 86), (1238, 4892, 172), (929, 3669, 129)),
+    52: ((310, 1223, 43), (619, 2446, 86), (464, 1835, 65)),
+    260: ((62, 245, 9), (124, 489, 18), (93, 367, 13)),
+    1: ((16100, 63600, 2233), (32200, 127200, 4465), (24150, 95400, 3349)),
+}
+
+
+def montana(wages, periods, status, both_work):
+    """Withholding for one pay period, or None if the guide has no table for that frequency."""
+    if periods not in _MT:
+        return None
+    column = 1 if status == "mfj" and not both_work else 2 if status == "hoh" else 0
+    start, upper, amount = _MT[periods][column]
+    if wages >= upper:
+        return _whole(amount + (wages - upper) * D(".0565"))
+    return _whole(max(D("0"), wages - start) * D(".047"))
+
+
+def hawaii(income, allowances, married):
+    taxable = max(D("0"), income - allowances * 1144 - 4350)
+    table = rows("0 0 .014, 19200 269 .032, 28800 576 .055, 38400 1104 .064, 48000 1718 .068, 72000 3350 .072, "
+                 "96000 5078 .076, 250000 16782 .079" if married else
+                 "0 0 .014, 9600 134 .032, 14400 288 .055, 19200 552 .064, 24000 859 .068, 36000 1675 .072, "
+                 "48000 2539 .076, 125000 8391 .079")
+    return bracket(table, taxable)
+
+
+def maryland(income, exemptions, local_rate, joint):
+    """State brackets plus the county's flat rate, after the $3,400 deduction and $3,200 exemptions."""
+    taxable = max(D("0"), income - 3400 - exemptions * 3200)
+    bounds = (150000, 175000, 225000, 300000, 600000, 1200000) if joint else (
+        100000, 125000, 150000, 250000, 500000, 1000000)
+    rates = (".0475", ".05", ".0525", ".055", ".0575", ".0625", ".065")
+    tax, low = D("0"), D("0")
+    for top, rate in zip(bounds + (None,), rates):
+        upper = taxable if top is None else min(taxable, D(top))
+        if upper > low:
+            tax += (upper - low) * D(rate)
+        low = D(top) if top else low
+    return tax + taxable * local_rate / 100

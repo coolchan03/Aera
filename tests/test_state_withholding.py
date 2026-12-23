@@ -38,7 +38,7 @@ class IllinoisTests(unittest.TestCase):
 
     def test_other_states_stay_refused(self):
         with self.assertRaises(StateWithholdingError):
-            withholding("HI", D("800"), 52, {})
+            withholding("IN", D("800"), 52, {})
 
 
 class FlatRateStateTests(unittest.TestCase):

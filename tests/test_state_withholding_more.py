@@ -129,3 +129,20 @@ class FourthBatchTests(unittest.TestCase):
         self.assertEqual(withholding("WV", D("10000"), 1, {"one_earner": 1}, pay_date="2026-07-01"), D("211"))
         with self.assertRaises(StateWithholdingError):
             withholding("WV", D("1000"), 52, None, pay_date="2026-01-05")
+
+
+class FifthBatchTests(unittest.TestCase):
+    def test_montana_published_examples(self):
+        self.assertEqual(withholding("MT", D("1375"), 24, None), D("33"))
+        self.assertEqual(withholding("MT", D("2950"), 26, {"both_work": 1}, "mfj"), D("114"))
+        self.assertEqual(withholding("MT", D("5950"), 26, None, "mfj"), D("232"))
+        self.assertEqual(withholding("MT", D("4950"), 26, None, "hoh"), D("201"))
+
+    def test_hawaii_published_example(self):
+        self.assertEqual(withholding("HI", D("500"), 52, {"allowances": 3}), D("9.58"))
+
+    def test_maryland_needs_the_county_rate(self):
+        # $1,000 a week single at 3.20%: taxable 52,000 - 3,400 = 48,600 at 4.75% + 3.20%
+        self.assertEqual(withholding("MD", D("1000"), 52, {"local_rate": "3.20"}), D("74.30"))
+        with self.assertRaises(StateWithholdingError):
+            withholding("MD", D("1000"), 52, None)

@@ -199,6 +199,14 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = counts(exemptions="state_exemptions") or {}
             if row.get("state_code", "").strip():
                 allowances["rate"] = row["state_code"].strip()
+        elif state == "MT":
+            allowances = counts(both_work="second_income") or None
+        elif state == "HI":
+            allowances = counts(allowances="state_allow") or None
+        elif state == "MD":
+            allowances = counts(exemptions="state_exemptions") or {}
+            if row.get("county_rate", "").strip():
+                allowances["local_rate"] = row["county_rate"].strip()
         elif state == "ME":
             allowances = counts(allowances="state_allow") or None
         elif state == "MS":

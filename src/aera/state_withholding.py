@@ -31,8 +31,8 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 YEAR = 2026
 from aera import state_withholding_tables as tables
 
-SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "IA", "ID", "IL", "KS", "KY", "LA", "ME", "MI",
-             "MN", "MO", "MS", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
+SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "HI", "IA", "ID", "IL", "KS", "KY", "LA", "ME", "MI",
+             "MD", "MN", "MO", "MS", "MT", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
              "WI", "WV")
 
 
@@ -171,7 +171,21 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
         return value.quantize(Decimal("1"), ROUND_HALF_UP)
 
     married = 1 if filing_status == "mfj" else 0
-    if state == "CT":
+    if state == "MT":
+        tax = tables.montana(wages, int(periods), filing_status, bool(_number(answers, "both_work", "0")))
+        if tax is None:
+            raise StateWithholdingError("Montana has no withholding table for this pay frequency")
+    elif state == "HI":
+        tax = tables.hawaii(wages * periods, _whole(answers, "allowances"), married) / periods
+    elif state == "MD":
+        if not str((answers or {}).get("local_rate", "")).strip():
+            raise StateWithholdingError("Maryland needs the employee's county income tax rate, for example 3.20")
+        rate = _number(answers, "local_rate", "0")
+        if not Decimal("2.25") <= rate <= Decimal("3.30"):
+            raise StateWithholdingError("Maryland county rates are between 2.25 and 3.30 percent")
+        tax = tables.maryland(wages * periods, _whole(answers, "exemptions"), rate,
+                              filing_status in ("mfj", "hoh")) / periods
+    elif state == "CT":
         code = str((answers or {}).get("code", "")).strip().upper() or {"mfj": "C", "hoh": "B"}.get(filing_status, "A")
         if code not in ("A", "B", "C", "D", "F"):
             raise StateWithholdingError("Connecticut's withholding code is A, B, C, D or F")
