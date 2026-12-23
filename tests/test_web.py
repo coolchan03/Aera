@@ -29,7 +29,10 @@ class WebApiTests(unittest.TestCase):
         self.service.create(self.path, name="Synthetic web company")
         security.create_user(CompanyStore(self.path), "admin", "synthetic-admin-pass", role="admin")
         security.create_user(CompanyStore(self.path), "viewer", "synthetic-user-pass", role="user")
-        self.server = make_server("127.0.0.1", 0, engine=WorkflowOnlyEngine())
+        self.start(WorkflowOnlyEngine())
+
+    def start(self, engine):
+        self.server = make_server("127.0.0.1", 0, engine=engine)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.addCleanup(self.server.server_close)
@@ -351,7 +354,7 @@ if __name__ == "__main__":
 
 
 class WebAiApprovalTests(unittest.TestCase):
-    setUp, call, login = WebApiTests.setUp, WebApiTests.call, WebApiTests.login
+    setUp, start, call, login = WebApiTests.setUp, WebApiTests.start, WebApiTests.call, WebApiTests.login
 
     def test_ai_proposals_are_listed_and_need_an_explicit_approval(self):
         from aera.company_records import load_state

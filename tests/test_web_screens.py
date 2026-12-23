@@ -6,7 +6,7 @@ from tests import test_web
 
 
 class WebScreenTests(unittest.TestCase):
-    call = test_web.WebApiTests.call
+    call, start = test_web.WebApiTests.call, test_web.WebApiTests.start
 
     def setUp(self):
         test_web.WebApiTests.setUp(self)
