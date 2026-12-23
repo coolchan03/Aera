@@ -69,11 +69,14 @@ class SheetScreen(Screen):
                 for name, spoken, headers in self.sheet.tables]
 
     def actions(self, ws):
+        load = [_action("load", self.sheet.load_label, self.view, tables=True)] if self.sheet.load_label else []
         return [_action("save", "Save", self.save_permission, tables=True),
-                _action("calculate", "Calculate", self.view, tables=True), *[a for a, _f, _r in self.extra]]
+                _action("calculate", "Calculate", self.view, tables=True), *load, *[a for a, _f, _r in self.extra]]
 
     def fields(self, ws):
         out, seen = [], set()
+        if self.sheet.load_ask:
+            out.append(_field("load", self.sheet.load_ask))
         for _action_, fields, _run in self.extra:
             for field in fields:
                 if field["name"] not in seen:
@@ -102,6 +105,9 @@ class SheetScreen(Screen):
             rows = sheet.compute(data)
             return Result(results=_table("results", "Results", self.sheet.result_headers, rows),
                           message="" if rows else "Nothing to work out yet.")
+        if action == "load" and self.sheet.load_label:
+            loaded = sheet.from_books(data, str(values.get("load", "")))
+            return Result(tables=loaded, message="Loaded from your books. Press Save to keep the rows.")
         for spec, _fields, run in self.extra:
             if spec["name"] == action:
                 return run(sheet, data, values)
@@ -157,15 +163,6 @@ def _post_month(sheet, data, values):
         except (ValueError, PermissionError) as error:
             messages.append(f"{name}: {error}")
     return Result(message=" ".join([f"Posted {posted} release(s)."] + messages))
-
-
-def _load_jobs(sheet, data, values):
-    found = book_links.job_costs(sheet.workspace)
-    if not found:
-        raise ValueError("No entries are tagged. Put [Job: name] in an expense entry's description.")
-    rows = [[job, account, f"{total:.2f}"] for job, account, total in found]
-    return Result(tables={"costs": rows}, message="Loaded from your books. Press Save to keep them.",
-                  results=_table("results", "Results", sheet.result_headers, sheet.compute({"costs": rows})))
 
 
 class Inventory(Screen):
@@ -468,7 +465,7 @@ SCREENS = {screen.key: screen for screen in (
         "reimburse", "Post reimbursement", "post", _reimburse,
         [_field("expense", "Expense account"), _field("paid_from", "Paid from account")], True)]),
     SheetScreen("funds", wl.FundsSheet),
-    SheetScreen("jobs", wl.JobCostsSheet, extra=[_extra("load", "Load from books", "view", _load_jobs)]),
+    SheetScreen("jobs", wl.JobCostsSheet),
     SheetScreen("group", wl.GroupCompaniesSheet), SheetScreen("close", wl.CloseChecklistSheet),
     SheetScreen("accruals", wl.AccrualsSheet, extra=[_extra(
         "post", "Post a month", "post", _post_month, [_field("month", "Month (YYYY-MM)", _today()[:7])], True)]),

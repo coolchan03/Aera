@@ -33,11 +33,16 @@ class Sheet:
     group = title = hint = ""
     tables = ()  # (name, accessible title, column titles)
     result_headers = ()
+    load_label = load_ask = ""  # a "load from books" button, and the question it asks if it needs input
 
     def __init__(self, workspace):
         self.workspace = workspace
 
     def compute(self, data):
+        raise NotImplementedError
+
+    def from_books(self, data, answer=""):
+        """{table name: rows} to put in place of what is on screen. Nothing is saved."""
         raise NotImplementedError
 
 class OrdersSheet(Sheet):
@@ -96,7 +101,9 @@ class MileageSheet(Sheet):
 class FundsSheet(Sheet):
     group, title = "funds", "Funds and HOA owners"
     hint = ("Restriction is " + ", ".join(funds.RESTRICTIONS) + ". Name a ledger account to take a fund's "
-            "balance from your books. For HOA rows, kind is assessment or payment.")
+            "balance from your books. For HOA rows, kind is assessment or payment. Load from books takes fund "
+            "amounts from entries tagged [Fund: id] and owner rows from customer invoices and payments.")
+    load_label = "Load from books"
     tables = (("funds", "Fund", ("Fund ID", "Name", "Restriction", "Ledger account")),
               ("lines", "Fund amount", ("Fund ID", "Amount")),
               ("reserves", "Reserve", ("Reserve ID", "Fund ID", "Amount", "Purpose")),
@@ -124,11 +131,30 @@ class FundsSheet(Sheet):
             out.append((f"Unit {unit}", ledger.balance(unit), "", max(ledger.balance(unit), Decimal("0"))))
         return out
 
+    def from_books(self, data, answer=""):
+        out = {}
+        amounts = book_links.fund_amounts(self.workspace)
+        if amounts:
+            out["lines"] = [[fund, f"{total:.2f}"] for fund, total in amounts]
+        owners = book_links.owner_entries(self.workspace)
+        if owners:
+            out["owners"] = [list(row) for row in owners]
+        if not out:
+            raise ValueError("Nothing to load: there are no [Fund: id] entries and no customer invoices.")
+        return out
+
 class JobCostsSheet(Sheet):
     group, title = "job_costs", "Job costing"
     hint = "One row per cost. Figures are for review; nothing is posted."
     tables = (("costs", "Job cost", ("Job", "Category", "Amount")),)
     result_headers = ("Job", "Category", "Total")
+    load_label = "Load from books"
+
+    def from_books(self, data, answer=""):
+        found = book_links.job_costs(self.workspace)
+        if not found:
+            raise ValueError("No entries are tagged. Put [Job: name] in an expense entry's description.")
+        return {"costs": [[job, account, f"{total:.2f}"] for job, account, total in found]}
 
     def compute(self, data):
         ledger = job_costing.JobLedger()
@@ -144,6 +170,8 @@ class GroupCompaniesSheet(Sheet):
     group, title = "group_companies", "Group companies"
     hint = ("Amounts are debit positive. Each intercompany pair shares a link ID. Each company's balances "
             "and each elimination must sum to zero. The books of the companies are not changed.")
+    load_label = "Load company balances"
+    load_ask = "Company files beside this one, separated by commas"
     tables = (("intercompany", "Intercompany entry", ("Company", "Other company", "Link ID", "Amount", "Date")),
               ("balances", "Company balance", ("Company", "Account", "Amount")),
               ("eliminations", "Elimination line", ("Elimination ID", "Account", "Amount", "Approved by")))
@@ -169,6 +197,15 @@ class GroupCompaniesSheet(Sheet):
             combined = intercompany.consolidate(books, eliminations)
             out += [("Consolidated", account, total) for account, total in sorted(combined.balances.items())]
         return out
+
+    def from_books(self, data, answer=""):
+        names = [n.strip() for n in answer.split(",") if n.strip()]
+        if not names:
+            raise ValueError("Name the company files to load, separated by commas.")
+        rows = book_links.company_balances(self.workspace, names)
+        if not rows:
+            raise ValueError("Those companies have no entries yet.")
+        return {"balances": [[company, account, f"{total:.2f}"] for company, account, total in rows]}
 
 class CloseChecklistSheet(Sheet):
     group, title = "close_checklist", "Close checklist"
@@ -197,11 +234,26 @@ class AccrualsSheet(Sheet):
             "accrual account, then 'Post a month' posts that month's releases once.")
     tables = (("schedules", "Schedule", ("Name", "Amount", "Start month", "Months", "Expense account",
                                          "Balance sheet account")),)
-    result_headers = ("Name", "Month", "Release")
+    result_headers = ("Name", "Month", "Release", "In the books")
 
     def compute(self, data):
-        return [(name, row.period, f"{row.amount:.2f}") for name, amount, start, months, *_ in data["schedules"]
-                for row in schedules.prepaid_schedule(_money(amount, name), start, _whole(months, name))]
+        """Each release and whether it was posted, then what is left to release against each account's balance."""
+        out, left = [], {}
+        for row in data["schedules"]:
+            name, amount, start, months, _expense, account = (list(row) + [""] * 6)[:6]
+            for release in schedules.prepaid_schedule(_money(amount, name), start, _whole(months, name)):
+                done = book_links.already_posted(self.workspace, f"accrual|{name}|{release.period}")
+                out.append((name, release.period, f"{release.amount:.2f}", "posted" if done else ""))
+                if account and not done:
+                    left[account] = left.get(account, Decimal("0")) + release.amount
+        for account, remaining in left.items():
+            try:
+                held = abs(book_links.balance(self.workspace, account))
+            except ValueError:
+                continue
+            out.append((f"Tie-out: {account}", "left to release / balance", f"{remaining:.2f}",
+                        "ties" if held == remaining else f"balance is {held:.2f}"))
+        return out
 
 class ForecastsSheet(Sheet):
     group, title = "forecasts", "Customer and vendor forecasts"
@@ -209,6 +261,16 @@ class ForecastsSheet(Sheet):
     tables = (("history", "Past month", ("Customer or vendor", "Month", "Amount")),
               ("horizon", "Forecast length", ("Customer or vendor", "Months ahead")))
     result_headers = ("Customer or vendor", "Per month", "Total")
+    load_label = "Load history from books"
+
+    def from_books(self, data, answer=""):
+        rows = book_links.monthly_history(self.workspace)
+        if not rows:
+            raise ValueError("There are no invoices or bills to take history from.")
+        out = {"history": [[name, month, f"{total:.2f}"] for name, month, total in rows]}
+        if not data.get("horizon"):
+            out["horizon"] = [[name, "3"] for name in dict.fromkeys(r[0] for r in rows)]
+        return out
 
     def compute(self, data):
         history = {}
