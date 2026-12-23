@@ -698,10 +698,8 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   tests that looked for posted and matched lines under the new "To review" default; the tests now show all lines.
   (Fixed test re-run here on GnuCash 5.5 only; Windows result pending.)
 
+- 2026-12-23: all three builds passed on 88e06e2e (phase-b run 51427496207). Work paused at the owner's request.
+
 ### Next work
 
-1. Publish the next pre-release once the Windows and Android builds pass.
-2. Other benefit plans (403(b), SIMPLE, HSA); W-2c box 12.
-3. Opening the web page itself without a connection; waiting entries for more than journal entries.
-4. Owner: real Windows desktop and phone test, distribution licence, signing certificate, SimpleFIN token,
-   sample company files, 2026 withholding guides for DC, DE, MA and NM.
+See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).
