@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QMessageBox, QInputDialog, QComboBox, QDateEdit, 
 from aera import export
 from aera.storage import CompanyStore
 from aera.ui import entry_service, report_templates, services
-from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, apply_formulas, export_report,
+from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, TAG_REPORTS, apply_formulas, export_report,
                                  formula_names)
 
 _FILTERS = {"csv": "CSV (*.csv)", "html": "HTML (*.html)", "xlsx": "Excel workbook (*.xlsx)",
@@ -35,9 +35,6 @@ class ReportsPage(QWidget):
             self.columns.addItem(label, key)
         self.columns.setToolTip("Compare by fiscal year, fiscal quarter or month between the two dates")
         self.account = QComboBox()
-        self.class_filter = QComboBox()
-        self.class_filter.setEnabled(False)
-        self.class_filter.setToolTip("Classes are not saved on postings yet, so this filter is not available.")
         self.run_button = QPushButton("Run report")
         self.run_button.setProperty("primary", True)
         self.run_button.clicked.connect(self.run)
@@ -45,7 +42,7 @@ class ReportsPage(QWidget):
 
         controls = QHBoxLayout()
         for label, widget in (("Report", self.kind), ("From", self.start), ("To", self.end),
-                              ("Columns", self.columns), ("Account", self.account), ("Class", self.class_filter)):
+                              ("Columns", self.columns), ("Account", self.account)):
             caption = QLabel(label)
             caption.setBuddy(widget)
             controls.addWidget(caption)
@@ -118,7 +115,8 @@ class ReportsPage(QWidget):
     def _sync_controls(self):
         ledger = self.kind.currentData() == "general_ledger"
         self.account.setEnabled(ledger)
-        self.columns.setEnabled(not ledger)
+        self.columns.setEnabled(not ledger and self.kind.currentData() != "by_customer"
+                                and self.kind.currentData() not in TAG_REPORTS)
 
     def _fill_accounts(self):
         current = self.account.currentData()

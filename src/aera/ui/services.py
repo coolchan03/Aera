@@ -1273,11 +1273,11 @@ def bank_sync_simplefin(workspace, access_url, bank_account_id, since, *, grante
                                       bank_account_id=bank_account_id, since=since, granted_by=granted_by)
 
 
-def report_export(workspace, kind, start, end, account=None, fmt="csv"):
+def report_export(workspace, kind, start, end, account=None, fmt="csv", columns="total"):
     """Export bytes for a report as (filename, base64 content)."""
     import base64
     from aera.ui.report_view import export_report
-    result = run_report(workspace, kind, start, end, account=account)
+    result = run_report(workspace, kind, start, end, account=account, columns=columns)
     payload = export_report(result, fmt)
     data = payload.encode("utf-8") if isinstance(payload, str) else payload
     name = f"{kind}-{end}.{fmt}"

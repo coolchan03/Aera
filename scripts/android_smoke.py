@@ -1,0 +1,87 @@
+"""Drive the app on a running emulator: enter the server address, sign in, open a screen. Needs adb."""
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+OUT = pathlib.Path(sys.argv[2])
+OUT.mkdir(parents=True, exist_ok=True)
+
+
+def adb(*args, binary=False):
+    done = subprocess.run(["adb", *args], capture_output=True, timeout=90)
+    return done.stdout if binary else done.stdout.decode("utf-8", "replace")
+
+
+def shot(name):
+    (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def nodes():
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    text = adb("exec-out", "cat", "/sdcard/ui.xml")
+    try:
+        return list(ET.fromstring(text[text.index("<"):]).iter("node"))
+    except (ValueError, ET.ParseError):
+        return []
+
+
+def find(want, seconds=60):
+    """want(node) -> bool. Waits for the element, dismissing 'not responding' dialogs of the emulator itself."""
+    end = time.time() + seconds
+    while time.time() < end:
+        found = nodes()
+        for node in found:
+            if want(node):
+                return node
+        for node in found:
+            if node.get("text") == "Wait":
+                tap(node)
+        time.sleep(1)
+    shot("failed")
+    seen = [n.get("text") or n.get("content-desc") for n in nodes()]
+    raise SystemExit(f"FAILED: element not found. On screen: {[s for s in seen if s]}")
+
+
+def tap(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(1)
+
+
+def label(text):
+    return lambda n: text in (n.get("text"), n.get("content-desc"))
+
+
+def fill(node, value):
+    tap(node)
+    adb("shell", "input", "text", value)
+    adb("shell", "input", "keyevent", "111")  # Escape closes the keyboard
+    time.sleep(1)
+
+
+def field(identity):
+    return lambda n: n.get("resource-id", "").endswith(identity) and "EditText" in n.get("class", "")
+
+
+print(adb("install", "-r", sys.argv[1]))
+adb("shell", "am", "start", "-W", "-n", "com.aera.app/.FullAppActivity")
+fill(find(lambda n: "EditText" in n.get("class", "")), "http://10.0.2.2:8000")
+shot("1-address")
+tap(find(label("Open Aera")))
+find(label("Emulator check"))  # the company list loaded through the web page
+fill(find(field("username")), "tester")
+fill(find(field("password")), "synthetic-pass-1")
+shot("2-sign-in")
+tap(find(lambda n: n.get("text") == "Sign in" and "Button" in n.get("class", "")))
+find(label("Recent transactions"))
+shot("3-dashboard")
+tap(find(label("Menu")))
+tap(find(label("Journal")))
+find(label("New journal entry"))
+shot("4-journal")
+adb("shell", "input", "keyevent", "4")  # Back returns to the dashboard, not out of the app
+find(label("Recent transactions"))
+print("PASSED: address, sign-in, dashboard, menu, journal and Back all work in the app")
