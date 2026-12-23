@@ -128,11 +128,11 @@ def _income_tax(e, fica_wages, year):
     return _q(per_period + e.w4.step4c)
 
 
-def _state_tax(e, rules, wages, year, pay_date):
+def _state_tax(e, rules, wages, year, pay_date, federal):
     if e.state in state_withholding.SUPPORTED and year == state_withholding.YEAR:
         try:
             return state_withholding.withholding(e.state, wages, e.pay_periods, e.state_allowances,
-                                                 e.filing_status, pay_date)
+                                                 e.filing_status, pay_date, federal)
         except state_withholding.StateWithholdingError as error:
             raise PayrollV1Error(f"{e.employee_id}: {error}; run refused") from None
     if e.state not in NO_WAGE_INCOME_TAX_STATES:
@@ -151,7 +151,7 @@ def employee_result(e, year, rules, pay_date=None):
     if fica_wages < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
     income = _income_tax(e, fica_wages, year)
-    state = _state_tax(e, rules, fica_wages, year, pay_date)
+    state = _state_tax(e, rules, fica_wages, year, pay_date, income)
     try:
         view = payroll_cost_view(fica_wages, year, e.prior_ss, e.prior_medicare, e.prior_futa, income,
                                  Decimal("0"))

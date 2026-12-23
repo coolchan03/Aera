@@ -8,8 +8,9 @@ from aera.ui.worksheets import WorksheetPage
 
 FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), ("filing_status", "Filing status"),
           ("pay_periods", "Pay periods a year"), ("salary", "Salary per pay"), ("hourly_rate", "Hourly rate"),
-          ("il_line1", "IL line 1"), ("il_line2", "IL line 2"), ("state_exemptions", "MI exemptions / GA dependents"),
-          ("la_block", "LA block A"), ("az_percent", "AZ percent"), ("state_extra", "Extra state tax"),
+          ("il_line1", "IL line 1"), ("il_line2", "IL line 2"), ("state_exemptions", "MI exemptions / GA, AL dependents"),
+          ("la_block", "LA block A"), ("az_percent", "AZ percent"), ("al_exemption", "AL exemption"), ("co_allowance", "CO allowance"),
+          ("mo_status", "MO status"), ("state_extra", "Extra state tax"),
           ("suta_rate", "Unemployment rate %"), ("step2", "W-4 step 2 (yes/no)"), ("step3", "W-4 step 3"),
           ("step4a", "W-4 4a"), ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("pretax", "Pre-tax deductions"), ("posttax", "After-tax deductions"))
 
@@ -69,4 +70,4 @@ def saved_pay_rows(workspace, pay_date):
     return [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
 
 
-SAMPLE_ROWS = [["E-1", "Test Employee", "TX", "single", "26", "2000.00"] + [""] * 7 + ["2.7"] + [""] * 7]
+SAMPLE_ROWS = [["E-1", "Test Employee", "TX", "single", "26", "2000.00"] + [""] * 7 + ["2.7"] + [""] * 10]
