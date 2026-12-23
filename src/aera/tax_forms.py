@@ -11,6 +11,7 @@ so 401(k) deferrals are not supported); tips, qualified overtime (W-2 codes TP a
 third-party sick pay are not worked out; only approved pay runs count.
 """
 from collections import defaultdict
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 import io
 from pathlib import Path
@@ -299,6 +300,22 @@ _W2C_BOXES = {"1": ("f2_11", "f2_12"), "2": ("f2_13", "f2_14"), "3": ("f2_15", "
               "4": ("f2_17", "f2_18"), "5": ("f2_19", "f2_20"), "6": ("f2_21", "f2_22")}
 
 
+def w2c_changes(form, previous):
+    """{box: (reported before, corrected)} for the boxes entered as reported that now differ."""
+    changes = {}
+    for box in _W2C_BOXES:
+        raw = str(previous.get(box, "")).strip()
+        if not raw:
+            continue
+        try:
+            old = _cents(Decimal(raw))
+        except ArithmeticError:
+            raise TaxFormError(f"The amount previously reported in box {box} is not a number.") from None
+        if old != _cents(form[box]):
+            changes[box] = (old, _cents(form[box]))
+    return changes
+
+
 def pdf_w2c(form, employer, employee, previous):
     """Copies B, C and 2 of a W-2c. previous: box number -> amount reported before; only boxes whose
     amount differs from the figures now worked out are filled. Name and SSN corrections are not covered."""
@@ -310,19 +327,10 @@ def pdf_w2c(form, employer, employee, previous):
     text = {"f2_01": _block(employer), "f2_02": employer["ein"], "f2_03_Year": str(YEAR),
             "f2_04": employee["ssn"], "f2_07": employee["first"], "f2_08": employee["last"],
             "f2_10": f"{employee['address']}\n{_cityline(employee)}"}
-    changed = False
-    for box, (old_field, new_field) in _W2C_BOXES.items():
-        raw = str(previous.get(box, "")).strip()
-        if not raw:
-            continue
-        try:
-            old = _cents(Decimal(raw))
-        except ArithmeticError:
-            raise TaxFormError(f"The amount previously reported in box {box} is not a number.") from None
-        if old != _cents(form[box]):
-            changed = True
-            text[old_field], text[new_field] = f"{old:.2f}", f"{_cents(form[box]):.2f}"
-    if not changed:
+    changes = w2c_changes(form, previous)
+    for box, (old, new) in changes.items():
+        text[_W2C_BOXES[box][0]], text[_W2C_BOXES[box][1]] = f"{old:.2f}", f"{new:.2f}"
+    if not changes:
         raise TaxFormError("Enter what was previously reported; none of the boxes differs.")
     return _fill("fw2c", (3, 4, 6), text)
 
@@ -404,3 +412,95 @@ def _check_box_at(data, x, y):
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+def form_w3c(runs, previous):
+    """Totals of the W-2c forms to send. previous: employee id -> {box: amount reported before}."""
+    totals, count = {}, 0
+    for identity, _name in employees_paid(runs):
+        changes = w2c_changes(form_w2(runs, identity), previous.get(identity, {}))
+        count += bool(changes)
+        for box, (old, new) in changes.items():
+            before = totals.get(box, (ZERO, ZERO))
+            totals[box] = (before[0] + old, before[1] + new)
+    if not count:
+        raise TaxFormError("No employee has a corrected W-2. Enter what was reported under each employee first.")
+    out = {"count": count}
+    for box in sorted(totals):
+        out[f"{box} reported"], out[f"{box} corrected"] = totals[box]
+    return out
+
+
+def pdf_w3c(form, employer):
+    """A worksheet for the official red W-3c, which goes to the SSA with Copy A of the W-2c forms."""
+    _ein(employer)
+    text = {"f1_01": str(YEAR), "f1_02": "2", "f1_03": _block(employer).replace("\n", ", "),
+            "f1_04": form["count"], "f1_05": employer["ein"], "f1_07": employer.get("state_id", ""),
+            "f1_50": employer.get("contact", ""), "f1_51": employer.get("phone", ""),
+            "f1_53": employer.get("email", "")}
+    for number, box in enumerate("123456"):
+        if f"{box} reported" in form:
+            text[f"f1_{11 + 2 * number}"] = f"{form[f'{box} reported']:.2f}"
+            text[f"f1_{12 + 2 * number}"] = f"{form[f'{box} corrected']:.2f}"
+    return _fill("fw3c", (1,), text, checks=(("c1_1", "/1"), ("c1_2", "/1")))
+
+
+# Form 941-X line -> (Form 941 line, tax rate on the difference; None copies column 3; "" has no tax)
+_941X_LINES = {"6": ("2", ""), "7": ("3", None), "8": ("5a", Decimal("0.124")), "12": ("5c", Decimal("0.029")),
+               "13": ("5d", Decimal("0.009")), "15": ("7", None)}
+_941X_FIELDS = {"6": 2, "7": 8, "8": 16, "12": 48, "13": 56, "15": 72}
+
+
+def form_941x(runs, quarter, filed):
+    """Corrections to a filed 2026 Form 941: the quarter as now worked out against what was reported.
+
+    filed: Form 941 line -> amount reported, for lines 2, 3, 5a, 5c, 5d and 7. All must be given."""
+    now = form_941(runs, quarter)
+    out, total = {}, ZERO
+    for line, (source, rate) in _941X_LINES.items():
+        raw = str(filed.get(source, "")).strip().replace(",", "")
+        if not raw:
+            raise TaxFormError(f"Enter what Form 941 line {source} reported for quarter {quarter} "
+                               "(0 when it was blank).")
+        try:
+            old = _cents(Decimal(raw))
+        except ArithmeticError:
+            raise TaxFormError(f"The amount reported on Form 941 line {source} is not a number.") from None
+        new = _cents(now[source])
+        if new == old:
+            continue
+        out[f"{line} corrected"], out[f"{line} reported"], out[f"{line} difference"] = new, old, new - old
+        if rate != "":
+            tax = new - old if rate is None else _cents((new - old) * rate)
+            out[f"{line} tax"] = tax
+            total += tax
+    if not out:
+        raise TaxFormError(f"Quarter {quarter} matches what was reported; there is nothing to correct.")
+    out["23"] = out["27"] = total
+    return out
+
+
+def pdf_941x(form, employer, quarter, *, discovered, explanation):
+    """The form with its figures. The process (lines 1 and 2), certifications (3 to 5), lines 41 and 42 and
+    the signature are left for the person filing: they state facts this company file does not hold."""
+    try:
+        found = date.fromisoformat(str(discovered).strip())
+    except ValueError:
+        raise TaxFormError("Enter the date the errors were found as YYYY-MM-DD.") from None
+    if not str(explanation).strip():
+        raise TaxFormError("Line 43 needs an explanation of how the corrections were worked out.")
+    text = _header("f1_", employer)
+    text.update({"f1_12": str(YEAR), "f2_1": quarter, "f1_13": f"{found.month:02d}",
+                 "f1_14": f"{found.day:02d}", "f1_15": found.year, "f5_1": str(explanation).strip()})
+
+    def amount(prefix, number, value):
+        dollars, cents = f"{value:.2f}".split(".")
+        text[f"{prefix}{number}"], text[f"{prefix}{number + 1}"] = dollars, cents
+
+    for line, first in _941X_FIELDS.items():
+        for offset, column in enumerate(("corrected", "reported", "difference", "tax")):
+            if f"{line} {column}" in form:
+                amount("f2_", first + 2 * offset, form[f"{line} {column}"])
+    amount("f3_", 9, form["23"])
+    amount("f3_", 51, form["27"])
+    return _fill("f941x", (0, 1, 2, 3, 4), text, checks=(("c1_1", "/1"), ("c1_2", f"/{quarter}")))

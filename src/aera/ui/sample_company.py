@@ -93,6 +93,9 @@ def _customers_and_vendors(workspace):
         where, name="Aera Test Company", ein="00-0000000", contact="Test User", phone="512-555-0100"))
     tax_forms_service.save_details(workspace, "employees", "E-1", dict(
         where, ssn="000-00-0000", first="Test", last="Employee", reported_wages="1800.00"))
+    tax_forms_service.save_details(workspace, "filed_941", "4", {
+        "line_2": "1800.00", "line_3": "0", "line_5a": "1800.00", "line_5c": "1800.00", "line_5d": "0",
+        "line_7": "0", "date_errors_found": "2026-12-15", "explanation": "Sample: wages were entered wrongly."})
 
 
 def _records(workspace, accounts):

@@ -11,7 +11,9 @@ from aera.storage import CompanyStore
 FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": "Form 944 (annual)",
          "w2": "Form W-2 (one employee)", "w3": "Form W-3 (worksheet)",
          "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)",
-         "w2c": "Form W-2c (correct one employee)", "w4": "Form W-4 (blank, for an employee)",
+         "w2c": "Form W-2c (correct one employee)", "w3c": "Form W-3c (worksheet for the W-2c forms)",
+         "941x": "Form 941-X (correct a filed quarter)",
+         "w4": "Form W-4 (blank, for an employee)",
          "w9": "Form W-9 (blank, for a vendor)"}
 FIELDS = {
     "employer": ("name", "ein", "trade_name", "address", "city", "state", "zip", "state_id", "contact",
@@ -19,6 +21,8 @@ FIELDS = {
     "employees": ("ssn", "first", "last", "address", "city", "state", "zip", "reported_wages",
                   "reported_federal_tax", "reported_ss_wages", "reported_ss_tax", "reported_medicare_wages",
                   "reported_medicare_tax"),
+    "filed_941": ("line_2", "line_3", "line_5a", "line_5c", "line_5d", "line_7", "date_errors_found",
+                  "explanation"),
     "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected"),
 }
 _REPORTED = dict(zip("123456", FIELDS["employees"][-6:]))
@@ -34,7 +38,7 @@ def _store(workspace):
 def profile(workspace):
     saved = load_state(_store(workspace)).get("tax_profile") or {}
     return {"employer": dict(saved.get("employer") or {}), "employees": dict(saved.get("employees") or {}),
-            "payees": dict(saved.get("payees") or {})}
+            "payees": dict(saved.get("payees") or {}), "filed_941": dict(saved.get("filed_941") or {})}
 
 
 def save_details(workspace, group, key, values):
@@ -78,6 +82,7 @@ def subjects(workspace):
     except tax_forms.TaxFormError:
         paid = []
     out += [(f"Employee: {name}", ("employees", identity)) for identity, name in paid]
+    out += [(f"Form 941 as filed: quarter {n}", ("filed_941", str(n))) for n in range(1, 5)]
     out += [(f"Vendor: {p['name']}", ("payees", p["id"]))
             for p in party_book.list_parties(store) if p["kind"] == "vendor"]
     return out
@@ -138,6 +143,17 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
         person = info["employees"].get(key, {})
         previous = {box: person.get(field, "") for box, field in _REPORTED.items()}
         make = lambda: tax_forms.pdf_w2c(values, employer, person, previous)
+    elif form == "w3c":
+        previous = {identity: {box: person.get(field, "") for box, field in _REPORTED.items()}
+                    for identity, person in info["employees"].items()}
+        values = tax_forms.form_w3c(_runs(workspace), previous)
+        make = lambda: tax_forms.pdf_w3c(values, employer)
+    elif form == "941x":
+        filed = info["filed_941"].get(str(quarter), {})
+        values = tax_forms.form_941x(_runs(workspace), quarter,
+                                     {k.split("_", 1)[1]: v for k, v in filed.items() if k.startswith("line_")})
+        make = lambda: tax_forms.pdf_941x(values, employer, quarter, discovered=filed.get("date_errors_found", ""),
+                                          explanation=filed.get("explanation", ""))
     elif form in ("w4", "w9"):
         wanted = "employees" if form == "w4" else "payees"
         if group != wanted:

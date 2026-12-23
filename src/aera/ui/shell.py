@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -76,6 +76,18 @@ NAV = (
     ("Assets and loans", "assets", "fixed-asset and loan register: needs record groups in the company file"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
 )
+# One navigation, in the destinations of design-system/aera/pages/desktop-workspace.md. Same groups as the web app.
+NAV_GROUPS = (
+    ("Overview", ("dashboard",)),
+    ("Transactions", ("transactions", "accounts", "checks", "attachments", "mileage")),
+    ("Import inbox", ("banking", "rules")),
+    ("Customers and vendors", ("parties", "documents", "orders")),
+    ("Payroll", ("employees", "payroll", "taxforms", "taxes")),
+    ("Reports", ("reports", "budgets", "forecasts")),
+    ("Accountant tools", ("assets", "loanrates", "inventory", "accruals", "jobs", "funds", "group", "close",
+                          "workpapers")),
+    ("Settings", ("company", "backup", "ai")),
+)
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
 
 # Shown on the Company page and under Help. Mirrors docs/architecture/v1-scope.md ("Not in v1").
@@ -85,6 +97,17 @@ VERSION_SCOPE_NOTICE = (
     "file with its password. Multi-user access goes through one owning service: open one company "
     "file in one writer at a time, and use the web client for several users."
 )
+
+
+class Navigation(QListWidget):
+    """Enter opens the highlighted screen, so the navigation works without a mouse."""
+    enter_pressed = Signal(object)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self.enter_pressed.emit(self.currentItem())
+            return
+        super().keyPressEvent(event)
 
 
 class NotBuiltPage(QWidget):
@@ -473,20 +496,27 @@ class MainWindow(QMainWindow):
                     action.setShortcut(rest[0])
 
     def _build_body(self):
-        self.nav = QListWidget()
+        self.nav = Navigation()
         self.nav.setObjectName("navigation")
         self.nav.setMinimumWidth(232)
         self.nav.setMaximumWidth(272)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        for label, key, _ in NAV:
-            item = QListWidgetItem(label)
-            item.setData(Qt.UserRole, key)
-            self.nav.addItem(item)
-        self.nav.itemClicked.connect(lambda item: self.open_page(item.data(Qt.UserRole)))
+        labels = {key: label for label, key, _ in NAV}
+        for title, keys in NAV_GROUPS:
+            heading = QListWidgetItem(title)
+            heading.setFlags(Qt.NoItemFlags)  # a heading: arrow keys and clicks pass over it
+            self.nav.addItem(heading)
+            for key in keys:
+                item = QListWidgetItem(labels[key])
+                item.setData(Qt.UserRole, key)
+                self.nav.addItem(item)
+        self.nav.itemClicked.connect(self._open_nav_item)
+        self.nav.enter_pressed.connect(self._open_nav_item)
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self.tabs.removeTab)
         self.tabs.currentChanged.connect(lambda index: index >= 0 and name_controls(self.tabs.widget(index)))
+        self.tabs.currentChanged.connect(self._mark_nav)
         splitter = QSplitter()
         splitter.addWidget(self.nav)
         splitter.addWidget(self.tabs)
@@ -500,6 +530,18 @@ class MainWindow(QMainWindow):
         self.open_page("company")
 
     # --- navigation and tabs ------------------------------------------
+    def _open_nav_item(self, item):
+        if item is not None and item.data(Qt.UserRole):
+            self.open_page(item.data(Qt.UserRole))
+
+    def _mark_nav(self, index):
+        """Keep the navigation showing the screen in front, however it was opened."""
+        name = self.tabs.widget(index).objectName() if index >= 0 else ""
+        for row in range(self.nav.count()):
+            if name and self.nav.item(row).data(Qt.UserRole) == name:
+                self.nav.setCurrentRow(row)
+                return
+
     def open_page(self, key):
         for index in range(self.tabs.count()):
             if self.tabs.widget(index).objectName() == key:

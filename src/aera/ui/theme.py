@@ -207,6 +207,12 @@ QListWidget#navigation::item {
     border-radius: $control_radius;
     color: $text;
 }
+QListWidget#navigation::item:disabled {
+    color: $muted_text;
+    font-weight: 600;
+    margin-top: 8px;
+    padding: 6px 12px 4px 8px;
+}
 QListWidget#navigation::item:hover {
     background-color: $surface_alt;
 }

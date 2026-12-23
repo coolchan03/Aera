@@ -5,10 +5,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 
 from aera.ui.settings import load_settings
-from aera.ui.shell import MainWindow, NAV, MENUS, VERSION_SCOPE_NOTICE, NotBuiltPage
+from aera.ui.shell import MainWindow, NAV, NAV_GROUPS, MENUS, VERSION_SCOPE_NOTICE, NotBuiltPage
 from unittest import mock
 
 APP = QApplication.instance() or QApplication([])
@@ -28,8 +30,21 @@ class ShellTests(unittest.TestCase):
             self.assertIn(name, self.win.menus)
 
     def test_navigation_lists_every_area(self):
-        labels = [self.win.nav.item(i).text() for i in range(self.win.nav.count())]
-        self.assertEqual(labels, [label for label, _, _ in NAV])
+        items = [self.win.nav.item(i) for i in range(self.win.nav.count())]
+        areas = [(i.text(), i.data(Qt.UserRole)) for i in items if i.data(Qt.UserRole)]
+        self.assertEqual(sorted(areas), sorted((label, key) for label, key, _ in NAV))
+        headings = [i.text() for i in items if not i.data(Qt.UserRole)]
+        self.assertEqual(headings, [title for title, _keys in NAV_GROUPS])
+
+    def test_navigation_opens_by_keyboard_and_follows_the_screen_in_front(self):
+        self.win.open_page("reports")
+        self.assertEqual(self.win.nav.currentItem().data(Qt.UserRole), "reports")
+        self.win.show()
+        self.win.activateWindow()
+        self.win.nav.setFocus()
+        QTest.keyClick(self.win.nav, Qt.Key_Down)
+        QTest.keyClick(self.win.nav, Qt.Key_Return)
+        self.assertEqual(self.win.tabs.currentWidget().objectName(), "budgets")
 
     def test_unbuilt_pages_say_not_built_and_show_no_numbers(self):
         page = NotBuiltPage("Sample", "a missing module")

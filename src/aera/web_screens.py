@@ -273,7 +273,7 @@ class Checks(Screen):
 class TaxForms(Screen):
     key, title, view = "taxforms", "Tax forms", "payroll"
     hint = ("Tax year 2026, filled from approved pay runs and bill payments on the official IRS forms. Nothing is "
-            "filed. W-2 Copy A, W-3 and 1096 cannot be filed from a printout. Check every figure.")
+            "filed. W-2 Copy A, W-3, W-3c and 1096 cannot be filed from a printout. On 941-X you choose the process, tick the certifications and sign. Check every figure.")
 
     def _subjects(self, ws):
         return {label: list(value) for label, value in tax_forms_service.subjects(ws)}
