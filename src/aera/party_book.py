@@ -7,14 +7,17 @@ settlement rules); this module adds no balance arithmetic.
 Parties are stored in the "parties" record group; documents and payments in "receivables".
 Every refusal raises RecordError with a message the UI shows verbatim, and nothing is saved.
 """
+import json
 import re
 import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from aera import list_status
+from aera.account_merge import HISTORY, swap
 from aera.ar_ap import BookError, ReceivablesBook
 from aera.company_records import load_state, update_group
+from aera.records_store import decode_records, encode_records
 
 from aera.arap_posting import (DEPOSIT_PREFIX, PENDING as LEDGER_NOTE, ArapPostingError, DepositNeedsReview,
                                deposit_facts, ledger_label, links_from_state, read_links)
@@ -101,6 +104,24 @@ def save_party(store, fields, party_id=None):
         return parties, parties[index]
 
     return update_group(store, "parties", list, mutate)
+
+
+def merge_parties(store, source, target):
+    """Move every document, payment, deposit and estimate from source to target, then remove source."""
+    parties = {p["id"]: p for p in list_parties(store)}
+    if source == target or source not in parties or target not in parties:
+        raise RecordError("choose two different contacts of this company to merge")
+    if parties[source]["kind"] != parties[target]["kind"]:
+        raise RecordError("a customer and a vendor cannot be merged")
+    if target in list_status.inactive(store, "parties"):
+        raise RecordError("the contact to keep is inactive; make it active first")
+    data = json.loads(encode_records(load_state(store)))
+    data["parties"] = [p for p in data["parties"] if p["id"] != source]
+    data.get("list_status", {}).get("parties", {}).pop(source, None)
+    for group in data:
+        if group not in HISTORY:
+            data[group] = swap(data[group], source, target)
+    store.save_records(encode_records(decode_records(json.dumps(data))))
 
 
 def _document_problems(parties, kind, party_id, amount, posted_on):

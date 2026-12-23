@@ -244,13 +244,15 @@ class PartiesPage(QWidget):
         self.history_button.clicked.connect(self.open_history)
         self.active_button = QPushButton("Make inactive")
         self.active_button.clicked.connect(self.toggle_active)
+        self.merge_button = QPushButton("Merge into...")
+        self.merge_button.clicked.connect(self.merge_party)
         self.show_inactive = QCheckBox("Show inactive")
         self.show_inactive.toggled.connect(lambda _on: self.refresh())
         self.table.itemSelectionChanged.connect(self._mark_active_button)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         buttons = QHBoxLayout()
-        for button in (self.new_button, self.edit_button, self.history_button, self.active_button):
+        for button in (self.new_button, self.edit_button, self.history_button, self.merge_button, self.active_button):
             buttons.addWidget(button)
         buttons.addStretch(1)
         buttons.addWidget(self.show_inactive)
@@ -296,6 +298,32 @@ class PartiesPage(QWidget):
         self.window.refresh_receivables()
         self.notice.setText(f"{party['name']} is {'active again' if party['inactive'] else 'inactive'}." + (
             "" if party["inactive"] else " It is no longer offered for new invoices, bills or payments."))
+
+    def merge_party(self):
+        from aera.ui.shell import MergeDialog
+        party = self._selected_party()
+        if party is None:
+            return
+        choices = [(p["id"], p["name"]) for p in services.list_parties(self._workspace(), active_only=True)
+                   if p["kind"] == party["kind"] and p["id"] != party["id"]]
+        if not choices:
+            self.notice.setText(f"There is no other active {party['kind']} to merge into.")
+            return
+        dialog = MergeDialog(party["name"], choices, "", self, title="Merge contacts",
+                             moves=f"Every document, payment and deposit of '{party['name']}' moves to the "
+                                   f"{party['kind']} you choose")
+        if dialog.exec() == QDialog.Accepted:
+            self.do_merge(party["id"], dialog.target.currentData())
+
+    def do_merge(self, source, target):
+        try:
+            services.merge_parties(self._workspace(), source, target)
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(f"Not merged: {error}")
+            return
+        self.window.refresh_receivables()
+        self.refresh()
+        self.notice.setText("Merged. Every document moved with it.")
 
     def new_party(self):
         dialog = PartyDialog(self._workspace(), self)

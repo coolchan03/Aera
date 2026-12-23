@@ -503,7 +503,7 @@ async function show(panel){
    main.innerHTML='<div class="panel"><h2>Employer payroll tax estimate</h2><p class="note">Estimate only, from the saved draft table for one year. Not for filing. Nothing is saved.</p><div class="row"><div><label>Year</label><input id="tx-year" value="2026" inputmode="numeric"></div><div><label>Wages per employee (comma separated)</label><input id="tx-wages" placeholder="60000, 45000"></div></div><p><button class="primary" onclick="taxEstimate()">Estimate</button></p><div id="tx-out" class="data"></div></div>';
   }else if(panel==='parties'){
    const d=(await api('GET','/api/parties?path='+p)).filter(x=>state.showInactiveParties||!x.inactive);
-   let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.name)+(x.inactive?' (inactive)':'')+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.email||'')+'</td><td><button onclick="editParty('+hq(x.id)+','+hq(x.kind)+','+hq(x.name)+','+hq(x.email||'')+')">Edit</button> <button onclick="partyHistory('+hq(x.id)+')">History</button> <button onclick="toggleParty('+hq(x.id)+','+x.inactive+')">'+(x.inactive?'Make active':'Make inactive')+'</button></td></tr>';}
+   let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.name)+(x.inactive?' (inactive)':'')+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.email||'')+'</td><td><button onclick="editParty('+hq(x.id)+','+hq(x.kind)+','+hq(x.name)+','+hq(x.email||'')+')">Edit</button> <button onclick="partyHistory('+hq(x.id)+')">History</button> <button onclick="mergeParty('+hq(x.id)+')">Merge</button> <button onclick="toggleParty('+hq(x.id)+','+x.inactive+')">'+(x.inactive?'Make active':'Make inactive')+'</button></td></tr>';}
    main.innerHTML='<div class="panel"><h2>Customers and vendors</h2><p><label><input type="checkbox" '+(state.showInactiveParties?'checked ':'')+'onchange="state.showInactiveParties=this.checked;show(&quot;parties&quot;)"> Show inactive</label></p><table><tr><th>Id</th><th>Name</th><th>Kind</th><th>Email</th><th></th></tr>'+rows+'</table></div>'+
     '<div class="panel"><h2>Add or edit party</h2><div class="row"><div><label>Party id (edit only)</label><input id="p-id"></div><div><label>Kind</label><select id="p-kind"><option value="customer">customer</option><option value="vendor">vendor</option></select></div><div><label>Name</label><input id="p-name"></div><div><label>Email</label><input id="p-email"></div></div><p><button class="primary" onclick="saveParty()">Save party</button></p><p id="pmsg" class="error"></p></div>'+'<div class="panel"><h2>Party history</h2><div id="p-hist" class="data"></div></div>';
   }else if(panel==='documents'){
@@ -774,8 +774,8 @@ async function maybeNew(box,done){
 async function openRegister(id){await show('register');$('rg-acct').value=id;loadRegister();}
 async function editAccount(id){
  const a=state.accounts;const saved=((a.chart||{}).accounts||[]).find(x=>x.account_id===id)||{};
- const got=await ask('Edit account','',[{name:'name',label:'Name',value:a.names[id]},{name:'code',label:'Code (optional)',optional:true,value:saved.code}],'Save');if(!got)return;
- try{await api('POST','/api/accounts',{path:state.path,action:'edit',account_id:id,name:got.name,code:got.code});show('accounts');}catch(e){$('acmsg').textContent=e.message;}
+ const got=await ask('Edit account','',[{name:'name',label:'Name',value:a.names[id]},{name:'code',label:'Code (optional)',optional:true,value:saved.code},{name:'parent',label:'Group',options:a.groups.filter(g=>g.id!==id).map(g=>[g.id,g.name]),value:saved.parent_id}],'Save');if(!got)return;
+ try{await api('POST','/api/accounts',{path:state.path,action:'edit',account_id:id,name:got.name,code:got.code,parent_id:got.parent});show('accounts');}catch(e){$('acmsg').textContent=e.message;}
 }
 async function mergeAccount(id){
  const a=state.accounts;const family=FAMILIES.find(f=>f.includes(a.types[id]))||[];const into=a.choices.filter(c=>c.id!==id&&family.includes(c.type)).map(c=>[c.id,c.name]);
@@ -794,6 +794,14 @@ async function toggleAccount(id,active){
   }
   await api('POST','/api/accounts',{path:state.path,action:active?'activate':'deactivate',account_id:id,close_to:close});show('accounts');
  }catch(e){$('acmsg').textContent=e.message;}
+}
+async function mergeParty(id){
+ try{
+  const all=await api('GET','/api/parties?path='+encodeURIComponent(state.path));const from=all.find(x=>x.id===id);const into=all.filter(x=>x.id!==id&&x.kind===from.kind&&!x.inactive).map(x=>[x.id,x.name]);
+  if(!into.length){toast('There is no other active '+from.kind+' to merge into.');return;}
+  const got=await ask('Merge '+from.name,'Every document, payment and deposit moves to the '+from.kind+' you choose, and '+from.name+' is removed. This cannot be undone.',[{name:'target',label:'Merge into',options:into}],'Merge',true);if(!got)return;
+  await api('POST','/api/parties/merge',{path:state.path,party_id:id,target_id:got.target});await show('parties');toast('Merged.');
+ }catch(e){toast(e.message);}
 }
 async function toggleParty(id,active){try{await api('POST','/api/parties/active',{path:state.path,party_id:id,active:active});show('parties');}catch(e){toast(e.message);}}
 async function deleteAccount(id){
@@ -1421,6 +1429,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             party = services.save_party(ws, body, body.get("party_id"))
             return _json(self, 201, party)
+        if route == "/api/parties/merge":
+            self._require(session, "records")
+            services.merge_parties(ws, body.get("party_id", ""), body.get("target_id", ""))
+            return _json(self, 200, {"ok": True})
         if route == "/api/parties/active":
             self._require(session, "records")
             services.set_party_active(ws, body.get("party_id", ""), bool(body.get("active")))

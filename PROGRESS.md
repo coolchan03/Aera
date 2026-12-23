@@ -671,12 +671,13 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - "+ Add new account" in account boxes. Merging moves entries, bank feed, rules and budgets, bank-linked
   accounts included. Inactive accounts, contacts and employees are not offered, and inactive accounts are
   refused for new entries. A closing entry is dated the account's last transaction.
+- Customers and vendors can be merged too; the web can move an account to another group.
 - 38 states: Indiana and North Carolina added. Refused: DC, DE, MA, NM.
 - Workflow ideas came from QuickBooks and the SlowBooks dashboard; no code, text or schema was copied.
 
 ### Next work
 
-1. Web lists: edit an account's group; customer and vendor merge.
+1. Publish the next pre-release once the Windows and Android builds pass.
 2. Loan payment frequencies, upgrade and rollback tests, benefits and direct deposit.
 3. Offline drafts and conflict handling on web and Android.
 4. Owner: real Windows desktop and phone test, distribution licence, signing certificate, SimpleFIN token,

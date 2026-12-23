@@ -465,6 +465,12 @@ def set_party_active(workspace, party_id, active):
         list_status.set_inactive(store, "parties", party_id)
 
 
+def merge_parties(workspace, source, target):
+    from aera import party_book
+    require(workspace, "records")
+    party_book.merge_parties(_records_store(workspace), source, target)
+
+
 def import_sign_advice(workspace, data, filename, bank_account_id, *, fmt=None, mapping=None):
     """Whether this file looks reversed for the account, and any choice remembered for it. No write."""
     from aera import bank_file_import, list_status

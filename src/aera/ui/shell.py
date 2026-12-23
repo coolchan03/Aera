@@ -340,21 +340,21 @@ def add_account(window, parent=None):
 class MergeDialog(QDialog):
     """Choose the account that stays. Says what will happen before anything does."""
 
-    def __init__(self, name, choices, note, parent=None):
+    def __init__(self, name, choices, note, parent=None, title="Merge accounts", moves=None):
         super().__init__(parent)
-        self.setWindowTitle("Merge accounts")
+        self.setWindowTitle(title)
+        moves = moves or f"Every transaction, bank feed, rule and budget of '{name}' moves to the account you choose"
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(f"Merge '{name}' into:"))
         self.target = QComboBox()
         for identity, label in choices:
             self.target.addItem(label, identity)
         layout.addWidget(self.target)
-        text = QLabel(f"Every transaction, bank feed, rule and budget of '{name}' moves to the account you choose, "
-                      f"and '{name}' is removed. {note}This cannot be undone; make a backup first if unsure.")
+        text = QLabel(f"{moves}, and '{name}' is removed. {note}This cannot be undone; make a backup first if unsure.")
         text.setWordWrap(True)
         layout.addWidget(text)
         buttons = QDialogButtonBox()
-        buttons.addButton("Merge accounts", QDialogButtonBox.AcceptRole)
+        buttons.addButton(title, QDialogButtonBox.AcceptRole)
         buttons.addButton("Keep both", QDialogButtonBox.RejectRole).setDefault(True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)

@@ -85,6 +85,24 @@ class ListAndBankingRouteTests(unittest.TestCase):
                         mapping={"name": "bank-file", "fields": {"date": "Date", "amount": "Amount", "payee": "Description"}})
         self.assertTrue(got["reversed"])
 
+    def party(self, kind, name):
+        return self.post("/api/parties", expect=201, kind=kind, name=name)["id"]
+
+    def test_merging_customers_moves_documents_and_refuses_a_vendor(self):
+        old, kept, vendor = self.party("customer", "Old"), self.party("customer", "Kept"), self.party("vendor", "Supplier")
+        doc = self.post("/api/documents", expect=201, kind="AR", party_id=old, amount="50.00", posted_on="2026-12-01")["id"]
+        self.post("/api/parties/merge", expect=400, party_id=old, target_id=vendor)
+        self.post("/api/parties/merge", party_id=old, target_id=kept)
+        self.assertNotIn(old, [p["id"] for p in self.get("/api/parties")])
+        self.assertEqual(next(d for d in self.get("/api/documents") if d["id"] == doc)["party_id"], kept)
+
+    def test_an_account_moves_to_another_group(self):
+        cash = self.account("Cash on hand")
+        groups = {g["name"]: g["id"] for g in self.get("/api/accounts")["groups"]}
+        self.post("/api/accounts", action="edit", account_id=cash, name="Cash on hand", code="", parent_id=groups["(top level)"])
+        chart = self.get("/api/accounts")["chart"]
+        self.assertEqual(next(a for a in chart["accounts"] if a["account_id"] == cash)["parent_id"], groups["(top level)"])
+
     def test_user_role_cannot_merge_or_deactivate_accounts(self):
         user = self.login("viewer", "synthetic-user-pass")
         for body in ({"action": "merge", "account_id": "a", "target_id": "b"},

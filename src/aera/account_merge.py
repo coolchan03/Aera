@@ -10,7 +10,7 @@ from decimal import Decimal
 # Accounts merge only within one family, so no statement total changes.
 FAMILIES = (("ASSET", "BANK", "CASH"), ("LIABILITY", "CREDIT"), ("RECEIVABLE",), ("PAYABLE",), ("EQUITY",),
             ("INCOME",), ("EXPENSE",))
-_HISTORY = ("audit", "snapshots")
+HISTORY = ("audit", "snapshots")
 
 
 def check_merge(accounts, source, target):
@@ -30,15 +30,15 @@ def check_merge(accounts, source, target):
                          f"{accounts[target]['type'].lower()} account: it would change the statements.")
 
 
-def _swap(value, source, target):
+def swap(value, source, target):
     if isinstance(value, str):
         return target if value == source else value
     if isinstance(value, list):
-        return [_swap(item, source, target) for item in value]
+        return [swap(item, source, target) for item in value]
     if isinstance(value, dict):
-        out = {key: _swap(item, source, target) for key, item in value.items() if key != source}
+        out = {key: swap(item, source, target) for key, item in value.items() if key != source}
         if source in value and target not in out:  # the account that stays keeps its own setting
-            out[target] = _swap(value[source], source, target)
+            out[target] = swap(value[source], source, target)
         return out
     return value
 
@@ -52,8 +52,8 @@ def moved_records(text, source, target):
     chart["cash_accounts"] = [a for a in chart.get("cash_accounts", ()) if a != source]
     data.get("list_status", {}).get("accounts", {}).pop(source, None)
     for group in data:
-        if group not in _HISTORY:
-            data[group] = _swap(data[group], source, target)
+        if group not in HISTORY:
+            data[group] = swap(data[group], source, target)
     for version in data.get("budgets", ()):
         totals = {}
         for account, period, amount in version["lines"]:
