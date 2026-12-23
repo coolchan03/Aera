@@ -31,7 +31,7 @@ may not be complete. Much of the "Built" column is calculation code with tests b
 | M19 | Fund, HOA, job-costing and intercompany calculations; inventory, fund, HOA, job and group screens | Screens take typed figures, not ledger data; consolidation and reconciliation fixtures against native books |
 | M20 | Versioned export and import of returned adjustments | A round trip with the real Taxora application |
 | M21 | Ollama client and proposal checks | No in-app setup; OCR; permission-scoped MCP |
-| M22 | Web server with sign-in and roles; Android client builds | Offline drafts and conflict handling; testing on a real device |
+| M22 | Web server with sign-in and roles; Android client builds | Offline use covers journal entries only and needs the page already open; testing on a real device |
 | M23 | Windows executable and unsigned installer built and self-checked in CI; licence inventory | Code signing, reproducible distribution, rollback and upgrade tests, stress tests, distribution licence |
 
 ## State income tax withholding

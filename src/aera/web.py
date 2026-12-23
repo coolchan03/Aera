@@ -425,7 +425,10 @@ async function show(panel){
    let html='<div class="panel lead"><div><h2>Bank transactions</h2><p>'+(n===null?'No bank transactions have been imported yet.':n?n+(n===1?' transaction':' transactions')+' to review. Choose a category and add '+(n===1?'it':'them')+' to the books.':'Every bank transaction is in the books.')+'</p></div><button class="primary" onclick="show(&quot;banking&quot;)">'+(n===null?'Import transactions':'Review bank transactions')+'</button></div><div class="home"><div>';
    for(const [title,steps] of WORKFLOW){const usable=steps.filter(s=>$('nav-'+s[1]));if(!usable.length)continue;html+='<section class="panel"><h2>'+esc(title)+'</h2><div class="flow">'+usable.map(s=>'<button onclick="show('+hq(s[1])+')">'+esc(s[0])+'</button>').join(title==='Company'?'':'<span aria-hidden="true">'+CHEVRON+'</span>')+'</div></section>';}
    html+='</div><div><section class="panel"><h2>Account balances</h2><table><tr><th>Account</th><th>Balance</th></tr>'+h.balances.map(b=>'<tr><td><button class="link" onclick="openRegister('+hq(b.id)+')">'+esc(b.name)+'</button></td><td>'+esc(b.balance)+'</td></tr>').join('')+'</table></section><section class="panel"><h2>Reminders</h2>'+(h.reminders.length?'<ul>'+h.reminders.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'<p class="note">Nothing needs attention.</p>')+'</section></div></div>';
+   const waiting=queued().filter(x=>x.path===state.path).length;
+   if(waiting){html='<div class="panel lead"><div><h2>Entries waiting on this device</h2><p>'+waiting+(waiting===1?' entry was':' entries were')+' made without a connection and '+(waiting===1?'is':'are')+' not in the books yet.</p></div><button onclick="sendQueued()">Send waiting entries</button></div>'+html;}
    main.innerHTML=html;
+   api('GET','/api/accounts?path='+p).then(a=>{state.offlineAccounts={path:state.path,choices:a.choices};}).catch(()=>{});
   }else if(panel==='accounts'){
    const a=await api('GET','/api/accounts?path='+p);state.accounts=a;
    const closed=a.inactive||{};const every=!!state.showInactive;const groups=new Set(a.groups.map(g=>g.id));
@@ -440,11 +443,13 @@ async function show(panel){
    if(!opts){opts='<option value="">(no accounts)</option>';}
    main.innerHTML='<div class="panel"><h2>Register</h2><div class="row"><div><label>Account</label><select id="rg-acct">'+opts+'</select></div><div><label>From</label><input id="rg-start" type="date"></div><div><label>To</label><input id="rg-end" type="date"></div><div><label>Search</label><input id="rg-text"></div></div><p><button class="primary" onclick="loadRegister()">Show register</button></p><div id="rg-out"></div></div>';
   }else if(panel==='journal'){
-   const accts=await api('GET','/api/accounts?path='+p);
-   const shown=state.journalRows||200;const postings=await api('GET','/api/postings?path='+p+'&limit='+shown);
+   const shown=state.journalRows||200;let accts,postings,offline='';
+   try{accts=await api('GET','/api/accounts?path='+p);state.offlineAccounts={path:state.path,choices:accts.choices};postings=await api('GET','/api/postings?path='+p+'&limit='+shown);}
+   catch(e){if(!(e instanceof TypeError)||!state.offlineAccounts||state.offlineAccounts.path!==state.path)throw e;
+    accts=state.offlineAccounts;postings={postings:[],total:0};offline='<p class="note" role="status">No connection to your computer. New entries are kept on this device until you send them.</p>';}
    let opts='';for(const c of accts.choices){opts+='<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}opts+=NEW_ACCOUNT;
-   let rows='';for(const x of (postings.postings||[])){rows+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc((x.splits||[]).map(s=>Array.isArray(s)?s[0]+' '+s[1]:(s.account_id+' '+s.value)).join(', '))+'</td><td>'+esc(x.native_transaction_id||'')+'</td><td><button onclick="editPosting('+hq(x.command_id)+','+hq(x.description)+','+hq(x.posted_on)+')">Edit</button> <button onclick="deletePosting('+hq(x.command_id)+','+hq(x.native_transaction_id||'')+')">Delete</button></td></tr>';}
-   main.innerHTML='<div class="panel"><h2>New journal entry</h2>'+
+   let rows='';for(const x of (postings.postings||[])){rows+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc((x.splits||[]).map(s=>Array.isArray(s)?s[0]+' '+s[1]:(s.account_id+' '+s.value)).join(', '))+'</td><td>'+esc(x.native_transaction_id||'')+'</td><td><button onclick="editPosting('+hq(x.command_id)+','+hq(x.description)+','+hq(x.posted_on)+')">Edit</button> <button onclick="deletePosting('+hq(x.command_id)+','+hq(x.native_transaction_id||'')+','+hq(x.description)+','+hq(x.posted_on)+')">Delete</button></td></tr>';}
+   main.innerHTML='<div class="panel"><h2>New journal entry</h2>'+offline+
     '<div class="row"><div><label>Date</label><input id="j-date" type="date"></div><div><label>Description</label><input id="j-desc"></div></div>'+
     '<div class="row"><div><label>Debit account</label><select id="j-debit" onchange="maybeNew(this)">'+opts+'</select></div><div><label>Debit amount</label><input id="j-damount" inputmode="decimal" placeholder="125.25"></div>'+
     '<div><label>Credit account</label><select id="j-credit" onchange="maybeNew(this)">'+opts+'</select></div><div><label>Credit amount</label><input id="j-camount" inputmode="decimal" placeholder="125.25"></div></div>'+
@@ -550,7 +555,7 @@ async function show(panel){
     '<div class="panel"><h2>Add user</h2><div class="row"><div><label>Username</label><input id="u-name"></div><div><label>Password (8+ characters)</label><input id="u-pass" type="password"></div><div><label>Role</label><select id="u-role"><option value="user">user</option><option value="manager">manager</option><option value="admin">admin</option></select></div></div><p><button class="primary" onclick="addUser()">Add user</button></p><p id="umsg" class="error"></p></div>'+
     '<div class="panel"><h2>Change company password</h2><div class="row"><div><label>New company password (encrypted companies)</label><input id="cp-new" type="password"></div></div><p><button onclick="changeCompanyPassword()">Change password</button></p><p id="cpmsg" class="error"></p></div>';
   }
- }catch(e){main.innerHTML='<div class="panel"><h2>This screen could not be opened</h2><p class="error">'+esc(e.message)+'</p><p><button onclick="show(state.panel)">Try again</button></p></div>';}
+ }catch(e){main.innerHTML='<div class="panel"><h2>This screen could not be opened</h2><p class="error">'+(e instanceof TypeError?'There is no connection to the computer running Aera.':esc(e.message))+'</p><p><button onclick="show(state.panel)">Try again</button>'+(e instanceof TypeError&&state.offlineAccounts?' <button onclick="show(&quot;journal&quot;)">Write an entry to send later</button>':'')+'</p></div>';}
 }
 function newId(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
 function queued(){try{return JSON.parse(localStorage.getItem('aera-queue')||'[]');}catch(e){return [];}}
@@ -561,7 +566,7 @@ async function postJournal(){
  const entry={command_id:newId(),path:state.path,posted_on:dateVal,description:desc,splits:[{account_id:debit,value:damt},{account_id:credit,value:'-'+camt}]};
  try{await api('POST','/api/postings',entry);show('journal');}
  catch(e){
-  if(e instanceof TypeError){saveQueue(queued().concat([entry]));$('jmsg').textContent='No connection. Saved on this device; use Send waiting entries when you are back.';}
+  if(e instanceof TypeError){saveQueue(queued().concat([entry]));await show('journal');$('jmsg').textContent='No connection. Saved on this device; use Send waiting entries when you are back.';}
   else{$('jmsg').textContent=e.message;}
  }
 }
@@ -589,10 +594,10 @@ async function runReport(){
   for(const cell of $('r-out').querySelectorAll('td')){const id=ledgers.get(cell.textContent.trim());if(id){const b=document.createElement('button');b.textContent=cell.textContent;b.className='link';b.title='Open the ledger';b.onclick=()=>{$('r-kind').value='general_ledger';$('r-columns').value='total';$('r-account').value=id;runReport();};cell.replaceChildren(b);}}
  }catch(e){$('r-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
-async function deletePosting(commandId,nativeId){
+async function deletePosting(commandId,nativeId,description,postedOn){
  const got=await ask('Delete this transaction?','The deletion and its reason stay in the history.',[{name:'reason',label:'Reason'},{name:'override',label:'Delete even if it is reconciled',type:'checkbox'}],'Delete',true); if(!got){return;}
  const reason=got.reason,override=got.override;
- try{await api('POST','/api/postings/delete',{path:state.path,command_id:commandId,transaction_id:nativeId,reason:reason,override_reconciled:override});show('journal');}catch(e){toast(e.message);}
+ try{await api('POST','/api/postings/delete',{path:state.path,command_id:commandId,transaction_id:nativeId,reason:reason,override_reconciled:override,was:{description,posted_on:postedOn}});show('journal');}catch(e){toast(e.message);}
 }
 async function createDoc(){
  try{
@@ -742,11 +747,12 @@ async function addUser(){
 }
 async function saveParty(){
  try{
-  await api('POST','/api/parties',{path:state.path,party_id:$('p-id').value||undefined,kind:$('p-kind').value,name:$('p-name').value,email:$('p-email').value});
+  await api('POST','/api/parties',{path:state.path,party_id:$('p-id').value||undefined,was:state.partyWas&&state.partyWas.id===$('p-id').value?state.partyWas.was:undefined,kind:$('p-kind').value,name:$('p-name').value,email:$('p-email').value});
   show('parties');
  }catch(e){$('pmsg').textContent=e.message;}
 }
 async function editParty(id,kind,name,email){
+ state.partyWas={id,was:{name,email}};
  $('p-id').value=id; $('p-kind').value=kind; $('p-name').value=name; $('p-email').value=email;
 }
 async function partyHistory(id){
@@ -844,7 +850,7 @@ async function loadRegister(){
 async function editPosting(commandId,description,postedOn){
  const got=await ask('Edit transaction','',[{name:'desc',label:'Description',value:description},{name:'day',label:'Date',type:'date',value:postedOn},{name:'reason',label:'Reason for this change'}],'Save change'); if(!got){return;}
  const desc=got.desc,day=got.day,reason=got.reason;
- try{await api('POST','/api/postings/edit',{path:state.path,command_id:commandId,description:desc,posted_on:day,reason:reason}); show('journal');}catch(e){toast(e.message);}
+ try{await api('POST','/api/postings/edit',{path:state.path,command_id:commandId,description:desc,posted_on:day,reason:reason,was:{description,posted_on:postedOn}}); show('journal');}catch(e){toast(e.message);}
 }
 async function recordPayment(){
  try{await api('POST','/api/documents/payment',{path:state.path,doc_id:$('pm-doc').value,amount:$('pm-amt').value,posted_on:$('pm-date').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
@@ -1044,6 +1050,15 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             raise ApiError(423, str(error)) from None
         except (OSError, ValueError) as error:
             raise ApiError(400, str(error)) from None
+
+    @staticmethod
+    def _still(was, now, what):
+        """Refuse a change made from an old copy. was: the values the person was looking at, or None if not sent."""
+        if now is None:
+            raise ApiError(409, f"Someone else removed this {what}. Nothing was changed.")
+        if was and any(str(value) != str(now.get(key) or "") for key, value in was.items()):
+            raise ApiError(409, f"This {what} was changed after you opened it. Nothing was saved; look at the "
+                                "current version and try again.")
 
     def _write_guard(self, workspace):
         if workspace.service is None:
@@ -1371,6 +1386,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/postings/edit" and body.get("splits") is None:
             self._require(session, "edit")
             self._write_guard(ws)
+            if body.get("was"):
+                self._still(body["was"], next((p for p in read_postings(CompanyStore(ws.path))
+                                               if p["command_id"] == body.get("command_id")), None), "entry")
             services.edit_posting_fields(ws, body.get("command_id", ""), body.get("description", ""),
                                          body.get("posted_on", ""), body.get("reason", ""))
             return _json(self, 200, {"ok": True})
@@ -1390,10 +1408,17 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/postings/delete":
             self._require(session, "delete")
             self._write_guard(ws)
+            generation = CompanyStore(ws.path).read().generation
+            command_id = body.get("command_id") or str(__import__("uuid").uuid4())
+            entry = next((p for p in read_postings(CompanyStore(ws.path)) if p["command_id"] == command_id), None)
+            if body.get("was"):
+                self._still(body["was"], entry, "entry")
+            if entry is not None:  # the entry's own ID was used when it was posted; a deletion needs its own
+                command_id = str(__import__("uuid").uuid4())
             ws.service.delete_transaction(
-                ws.path, command_id=body.get("command_id") or str(__import__("uuid").uuid4()),
+                ws.path, command_id=command_id,
                 transaction_id=body.get("transaction_id", ""), reason=body.get("reason", ""),
-                expected_generation=CompanyStore(ws.path).read().generation, actor=session["username"],
+                expected_generation=generation, actor=session["username"],
                 approved=True, override_reconciled=bool(body.get("override_reconciled", False)),
                 override_linked_documents=bool(body.get("override_linked_documents", False)))
             return _json(self, 200, {"ok": True})
@@ -1460,7 +1485,12 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, mapping)
         if route == "/api/parties":
             self._require(session, "records")
-            party = services.save_party(ws, body, body.get("party_id"))
+            fields = body
+            if body.get("party_id"):
+                now = next((p for p in services.list_parties(ws) if p["id"] == body["party_id"]), None)
+                self._still(body.get("was"), now, "contact")
+                fields = {**now, **body}  # the page sends only some fields; keep the others
+            party = services.save_party(ws, fields, body.get("party_id"))
             return _json(self, 201, party)
         if route == "/api/parties/merge":
             self._require(session, "records")

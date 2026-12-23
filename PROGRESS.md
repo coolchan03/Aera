@@ -689,11 +689,16 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - Direct deposit: a NACHA (PPD credit) bank file from an approved pay run, desktop and web, refused a second time
   unless asked for. Layout checked against East West Bank's published specification; no bank has checked a file yet.
   Bank account numbers are stored in the company file, protected only if the file is encrypted.
+- Web fixes: Delete on a journal entry could never succeed (it reused the entry's spent command ID; Android's classic
+  screens too); editing a contact erased its address, phone and terms; an edit or delete made from an old copy of an
+  entry or contact is now refused instead of overwriting someone else's change.
+- Web and Android without a connection: while the page stays open, journal entries can still be written, wait on the
+  device, are announced on Home and post once when sent. The page itself cannot be opened without a connection.
 
 ### Next work
 
 1. Publish the next pre-release once the Windows and Android builds pass.
 2. Other benefit plans (403(b), SIMPLE, HSA); W-2c box 12.
-3. Offline drafts and conflict handling on web and Android.
+3. Opening the web page itself without a connection; waiting entries for more than journal entries.
 4. Owner: real Windows desktop and phone test, distribution licence, signing certificate, SimpleFIN token,
    sample company files, 2026 withholding guides for DC, DE, MA and NM.
