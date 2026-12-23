@@ -416,7 +416,7 @@ async function show(panel){
    main.innerHTML='<div class="panel"><h2>Register</h2><div class="row"><div><label>Account</label><select id="rg-acct">'+opts+'</select></div><div><label>From</label><input id="rg-start" type="date"></div><div><label>To</label><input id="rg-end" type="date"></div><div><label>Search</label><input id="rg-text"></div></div><p><button class="primary" onclick="loadRegister()">Show register</button></p><div id="rg-out"></div></div>';
   }else if(panel==='journal'){
    const accts=await api('GET','/api/accounts?path='+p);
-   const postings=await api('GET','/api/postings?path='+p);
+   const shown=state.journalRows||200;const postings=await api('GET','/api/postings?path='+p+'&limit='+shown);
    let opts='';for(const [id,name] of Object.entries(accts.names||{})){opts+='<option value="'+esc(id)+'">'+esc(name)+'</option>';}
    let rows='';for(const x of (postings.postings||[])){rows+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc((x.splits||[]).map(s=>Array.isArray(s)?s[0]+' '+s[1]:(s.account_id+' '+s.value)).join(', '))+'</td><td>'+esc(x.native_transaction_id||'')+'</td><td><button onclick="editPosting('+hq(x.command_id)+','+hq(x.description)+','+hq(x.posted_on)+')">Edit</button> <button onclick="deletePosting('+hq(x.command_id)+','+hq(x.native_transaction_id||'')+')">Delete</button></td></tr>';}
    main.innerHTML='<div class="panel"><h2>New journal entry</h2>'+
@@ -424,7 +424,7 @@ async function show(panel){
     '<div class="row"><div><label>Debit account</label><select id="j-debit">'+opts+'</select></div><div><label>Debit amount</label><input id="j-damount" inputmode="decimal" placeholder="125.25"></div>'+
     '<div><label>Credit account</label><select id="j-credit">'+opts+'</select></div><div><label>Credit amount</label><input id="j-camount" inputmode="decimal" placeholder="125.25"></div></div>'+
     '<p><button class="primary" onclick="postJournal()">Post entry</button></p><p id="jmsg" class="error"></p>'+(queued().length?'<p class="note">'+queued().length+' entry(s) waiting on this device. <button onclick="sendQueued()">Send waiting entries</button> <button onclick="dropQueued()">Discard</button></p>':'')+'</div>'+
-    '<div class="panel"><h2>Saved postings</h2><table><tr><th>Date</th><th>Description</th><th>Splits</th><th>Native transaction</th><th></th></tr>'+rows+'</table></div>';
+    '<div class="panel"><h2>Saved postings</h2><table><tr><th>Date</th><th>Description</th><th>Splits</th><th>Native transaction</th><th></th></tr>'+rows+'</table>'+(postings.total>shown?'<p class="note">Showing the latest '+shown+' of '+postings.total+' entries.</p><p><button onclick="state.journalRows='+(shown+200)+';show(&quot;journal&quot;)">Show 200 more</button></p>':'')+'</div>';
   }else if(panel==='reports'){
    const glAccts=await api('GET','/api/reports/accounts?path='+p);
    let glopts='<option value="">(choose for general ledger)</option>';for(const a of glAccts){glopts+='<option value="'+esc(a.account_id)+'">'+esc(a.name)+'</option>';}
@@ -969,7 +969,11 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, read_accounts(ws))
         if route == "/api/postings":
             postings = read_postings(CompanyStore(ws.path))
-            return _json(self, 200, {"postings": postings})
+            total = len(postings)
+            if "limit" in params:  # the newest entries by date, newest first
+                limit = max(1, int(params["limit"][0]))
+                postings = sorted(postings, key=lambda entry: entry["posted_on"], reverse=True)[:limit]
+            return _json(self, 200, {"postings": postings, "total": total})
         if route == "/api/ai/proposals":
             self._require(session, "ai")
             from aera.ui import ai_actions

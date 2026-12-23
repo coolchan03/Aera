@@ -310,6 +310,15 @@ class WebApiTests(unittest.TestCase):
             "path": str(self.path), "access_url": "", "bank_account_id": "a" * 32}, token=token)
         self.assertEqual(status, 400, data)
 
+    def test_the_journal_can_ask_for_only_the_newest_entries(self):
+        from aera.company_records import update_group
+        entries = [{"command_id": f"c{i}", "posted_on": f"2026-01-{i:02d}", "description": f"Entry {i}",
+                    "splits": [["a", "1.00"], ["b", "-1.00"]]} for i in (3, 1, 2)]
+        update_group(CompanyStore(self.path), "postings", list, lambda _current: (entries, None))
+        _status, body = self.call("GET", f"/api/postings?path={self.path}&limit=2", token=self.login("admin", "synthetic-admin-pass"))
+        self.assertEqual([p["command_id"] for p in body["postings"]], ["c3", "c2"])
+        self.assertEqual(body["total"], 3)
+
     def test_write_without_engine_is_refused(self):
         server = make_server("127.0.0.1", 0, engine=None, engine_error="synthetic no engine")
         thread = threading.Thread(target=server.serve_forever, daemon=True)
