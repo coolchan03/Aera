@@ -207,6 +207,10 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = counts(exemptions="state_exemptions") or {}
             if row.get("county_rate", "").strip():
                 allowances["local_rate"] = row["county_rate"].strip()
+        elif state == "IN":
+            allowances = counts(exemptions="state_exemptions", dependents="in_dependents", adopted="in_adopted")
+            if row.get("county_rate", "").strip():
+                allowances["local_rate"] = row["county_rate"].strip()
         elif state == "ME":
             allowances = counts(allowances="state_allow") or None
         elif state == "MS":
@@ -219,7 +223,7 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = counts(exemptions="state_exemptions", one_earner="one_earner") or None
         elif state in ("VA", "WI", "AR", "NY", "RI"):
             allowances = counts(exemptions="state_exemptions", age_blind="va_age_blind") or None
-        elif state in ("CA", "MN", "SC", "VT", "OR"):
+        elif state in ("CA", "MN", "NC", "SC", "VT", "OR"):
             allowances = counts(allowances="state_allow", estimated="ca_estimated") or None
         elif state == "ID" and row.get("id_child", "").strip():
             allowances = {"child_allowance": str(number(row, "id_child"))}

@@ -10,19 +10,19 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("step2", "W-4 step 2 (yes/no)"), ("step3", "W-4 step 3"), ("step4a", "W-4 4a"),
            ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("il_line1", "IL-W-4 line 1"),
            ("il_line2", "IL-W-4 line 2"),
-           ("state_exemptions", "Exemptions (AL AR GA KS MD MI NJ NY OH RI VA WI WV)"),
+           ("state_exemptions", "Exemptions (AL AR GA IN KS MD MI NJ NY OH RI VA WI WV)"),
            ("la_block", "LA L-4 block A"), ("az_percent", "AZ A-4 percent"),
            ("al_exemption", "AL A-4 exemption"), ("co_allowance", "CO DR 0004 line 2"), ("mo_status", "MO W-4 status"),
-           ("ks_personal", "KS K-4 personal (0-2)"), ("state_allow", "Allowances (CA HI ME MN NE OK OR SC VT)"),
+           ("ks_personal", "KS K-4 personal (0-2)"), ("state_allow", "Allowances (CA HI ME MN NC NE OK OR SC VT)"),
            ("ca_estimated", "CA estimated deductions"), ("id_child", "ID child credit allowance ($/year)"),
            ("state_code", "CT code or NJ rate letter"), ("state_amount", "IA allowances or MS exemption ($/year)"),
-           ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "MD county rate %"), ("va_age_blind", "VA age/blind"),
+           ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "IN or MD county rate %"), ("in_dependents", "IN WH-4 lines 6 and 7"), ("in_adopted", "IN WH-4 line 8"), ("va_age_blind", "VA age/blind"),
            ("state_extra", "Extra state tax per pay"), ("prior_wages", "Wages already paid this year"),
            ("pretax", "Pre-tax deductions"), ("posttax", "After-tax deductions"),
            ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
-        "and hours. State income tax is figured for AZ, GA, IL, KY, LA, MI, PA and UT; states without a wage income tax need "
-        "nothing; other states are refused. Local income taxes are not figured. Wages already paid this year matter for the wage bases. "
+        "and hours. DC, DE, MA and NM income tax cannot be figured and is refused; states without a "
+        "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
         "Enter your assigned state unemployment rate to have that tax figured. Employee-paid state unemployment "
         "or disability contributions (for example AK, NJ, PA) are not figured.")
 
