@@ -99,6 +99,7 @@ class SheetScreen(Screen):
         data = self._data(tables)
         if action == "save":
             sheet.compute(data)  # rows that cannot be worked out are not stored
+            sheet.before_save(data)
             update_group(CompanyStore(ws.path), self.sheet.group, dict, lambda _c: (data, data))
             return Result(message="Saved in the company file.")
         if action == "calculate":

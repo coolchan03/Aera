@@ -700,6 +700,12 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 
 - 2026-12-23: all three builds passed on 88e06e2e (phase-b run 51427496207). Work paused at the owner's request.
 
+- Worksheet screens read the books: fund amounts, owner entries, forecast history, group balances; accrual tie-out.
+- Fixed: invoices, bills and card fees posted to whichever account had the lowest internal ID (a fee could land in
+  payroll wages). Accounts are now chosen by code, can be set by the user, and reversals use the original's accounts.
+- Payroll: 403(b), SIMPLE IRA, HSA; employee change history; state unemployment by quarter. Purchases by vendor.
+- Linux suite passes. Not yet checked: these changes on a real screen or with the GnuCash engine (CI pending).
+
 ### Next work
 
 See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).

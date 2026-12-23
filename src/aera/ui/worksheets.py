@@ -91,6 +91,7 @@ class WorksheetPage(QWidget):
             services.require(workspace, "records")
             data = {name: self.rows(name) for name in self.grids}
             self.compute(data)  # refuse rows that cannot be worked out, so nothing bad is stored
+            self.logic(workspace).before_save(data)
         except (ValueError, PermissionError) as error:
             self.notice.setText(f"Not saved: {error}")
             return False

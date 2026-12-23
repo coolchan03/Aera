@@ -528,6 +528,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
     if kind in ("by_customer", "by_vendor"):
         return sales_by_customer(workspace, start, end, kind)
+    if kind == "unemployment":
+        return unemployment_by_quarter(workspace, start, end)
     store = CompanyStore(workspace.path)
     postings = read_postings(store)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
@@ -726,6 +728,32 @@ def save_document_accounts(workspace, names):
             raise ValueError(f"{label}: there is no suitable account called {name!r}.")
         saved[role] = match
     update_group(CompanyStore(workspace.path), ap.ACCOUNTS_GROUP, dict, lambda _c: (saved, None))
+
+
+def unemployment_by_quarter(workspace, start, end):
+    """Approved pay runs paid start..end: unemployment wages and employer contributions by state and quarter.
+    A summary to fill the state's own return from; wage-base limits are already in the contributions only."""
+    from decimal import Decimal
+    from aera.payroll_run_store import load_pay_runs
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    totals = {}
+    for run in load_pay_runs(CompanyStore(workspace.path)):
+        day = run.pay_date.isoformat()
+        if run.status != "approved" or not start <= day <= end:
+            continue
+        for r in run.results:
+            key = (r.state, f"{day[:4]} Q{(run.pay_date.month + 2) // 3}")
+            row = totals.setdefault(key, [set(), Decimal("0"), Decimal("0"), False])
+            row[0].add(r.employee_id)
+            row[1] += r.fica_wages + (r.hsa if r.state == "CA" else 0)
+            row[2] += r.suta_employer
+            row[3] |= not r.suta_figured
+    rows = [["State", "Quarter", "Employees", "Wages paid", "Contributions", "Note"]]
+    rows += [[state, quarter, str(len(people)), f"{wages:.2f}", f"{paid:.2f}",
+              "some pay has no rate entered" if missing else ""]
+             for (state, quarter), (people, wages, paid, missing) in sorted(totals.items())]
+    return report_view.ReportResult("unemployment", "State Unemployment by Quarter", tuple(rows))
 
 
 def report_entries(workspace, rows):

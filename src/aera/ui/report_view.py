@@ -22,6 +22,7 @@ REPORTS = (
     ("cash_flow", "Cash Flow"),
     ("by_customer", "Sales by Customer"),
     ("by_vendor", "Purchases by Vendor"),
+    ("unemployment", "State Unemployment by Quarter"),
     ("by_job", "Profit and Loss by Job"),
     ("by_project", "Profit and Loss by Project"),
     ("by_class", "Profit and Loss by Class"),

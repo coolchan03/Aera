@@ -2,7 +2,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from aera.company_records import load_state
+from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, loans, schedules,
                   vehicles, workpapers)
@@ -40,6 +40,9 @@ class Sheet:
 
     def compute(self, data):
         raise NotImplementedError
+
+    def before_save(self, data):
+        """Anything to record about the change from the saved rows to these."""
 
     def from_books(self, data, answer=""):
         """{table name: rows} to put in place of what is on screen. Nothing is saved."""
@@ -339,7 +342,28 @@ class EmployeesSheet(Sheet):
             "mfj, mfs or hoh. Type yes under Inactive to keep an employee's record but leave them out of new pay "
             "runs.")
     tables = (("employees", "Employee", tuple(label for _key, label in FIELDS)),)
-    result_headers = ("Employee ID", "Name", "State")
+    result_headers = ("Employee ID", "Name or change", "State or date")
+
+    def before_save(self, data):
+        """Keep what changed for each employee, and when. Bank account numbers are not copied into the history."""
+        store = CompanyStore(self.workspace.path)
+        old = {r[0]: r for r in (load_state(store).get(self.group) or {}).get("employees", [])}
+        new = {r[0]: r for r in data["employees"]}
+        today, changes = date.today().isoformat(), []
+        for identity in dict.fromkeys([*old, *new]):
+            if identity not in old:
+                changes.append([identity, "added", today])
+                continue
+            if identity not in new:
+                changes.append([identity, "removed", today])
+                continue
+            for column, (key, label) in enumerate(FIELDS):
+                was, now = ((row[column] if column < len(row) else "") for row in (old[identity], new[identity]))
+                if was != now:
+                    detail = f"{label} changed" if key.startswith("bank_") else f"{label}: {was or 'blank'} to {now or 'blank'}"
+                    changes.append([identity, detail, today])
+        if changes:
+            update_group(store, "employee_history", list, lambda past: (list(past) + changes, None))
 
     def compute(self, data):
         seen = set()
@@ -349,7 +373,8 @@ class EmployeesSheet(Sheet):
             if row[0] in seen:
                 raise ValueError(f"Two employees have the ID {row[0]!r}.")
             seen.add(row[0])
-        return [(row[0], row[1], row[2]) for row in data["employees"]]
+        history = load_state(CompanyStore(self.workspace.path)).get("employee_history") or []
+        return [(row[0], row[1], row[2]) for row in data["employees"]] + [tuple(r) for r in reversed(history)]
 
 
 def saved_pay_rows(workspace, pay_date):

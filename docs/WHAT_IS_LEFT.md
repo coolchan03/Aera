@@ -18,12 +18,14 @@ Only milestone M01 is formally accepted.
 - [ ] Check payroll and tax form figures against official tables before relying on them.
 
 ## Features not built
-- [ ] Payroll: 403(b), SIMPLE and HSA plans; local income taxes; state unemployment returns; employee change history.
+- [ ] Payroll: local income taxes; filling each state's own unemployment return (a quarterly summary by state exists);
+      employer HSA contributions; designated Roth plans on the W-2.
 - [ ] Tax: e-filing file formats (specifications or a filer code are needed); tax depreciation by jurisdiction.
 - [ ] Bank imports: confidence scores, page and hash retention, batch reversal from start to finish.
-- [ ] Accounting: merchant fees, refunds and credits tested from start to finish; report drill-down to individual
-      entries; grouping by customer in reports.
-- [ ] Screens that still use typed figures, not the books: schedules, funds, HOA, job costs, group companies.
+- [ ] Accounting: opening an entry from a report works from the general ledger only; customer and vendor reports do not
+      drill down to their invoices.
+- [ ] Group companies with their own sign-in or password must still be typed in. Fund amounts and job costs need
+      [Fund: id] and [Job: name] tags on entries.
 - [ ] Check designer and bank-specific positive pay layouts.
 - [ ] AI: in-app model setup, OCR, permission-scoped MCP.
 - [ ] Web and Android: open the page without a connection; offline use beyond journal entries.
