@@ -466,9 +466,9 @@ async function show(panel){
   }else if(panel==='loans'){
    const d=await api('GET','/api/loans?path='+p);
    state.loans=d;
-   let rows='';for(const l of d){rows+='<tr><td>'+esc(l.loan_id)+'</td><td>'+esc(l.name)+'</td><td>'+esc(l.principal)+'</td><td>'+esc(l.annual_rate)+'</td><td>'+esc(l.periods)+'</td><td><button onclick="editLoan('+hq(l.loan_id)+')">Edit</button> <button onclick="deleteLoan('+hq(l.loan_id)+')">Delete</button></td></tr>';}
-   main.innerHTML='<div class="panel"><h2>Loans</h2><table><tr><th>Id</th><th>Name</th><th>Principal</th><th>Annual rate</th><th>Periods</th><th></th></tr>'+rows+'</table></div>'+
-    '<div class="panel"><h2>Add or edit loan</h2><div class="row"><div><label>Loan id</label><input id="l-id"></div><div><label>Name</label><input id="l-name"></div><div><label>Principal</label><input id="l-principal" inputmode="decimal"></div><div><label>Annual rate (0.05 = 5%)</label><input id="l-rate" inputmode="decimal"></div><div><label>Periods</label><input id="l-periods" inputmode="numeric"></div></div>'+
+   let rows='';for(const l of d){rows+='<tr><td>'+esc(l.loan_id)+'</td><td>'+esc(l.name)+'</td><td>'+esc(l.principal)+'</td><td>'+esc(l.annual_rate)+'</td><td>'+esc(l.periods)+'</td><td>'+esc((LOAN_EVERY.find(x=>x[0]===l.payments_per_year)||[])[1])+'</td><td><button onclick="loanSchedule('+hq(l.loan_id)+')">Schedule</button> <button onclick="editLoan('+hq(l.loan_id)+')">Edit</button> <button onclick="deleteLoan('+hq(l.loan_id)+')">Delete</button></td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Loans</h2><table><tr><th>Id</th><th>Name</th><th>Principal</th><th>Annual rate</th><th>Payments</th><th>Paid</th><th></th></tr>'+rows+'</table></div><div id="l-out"></div>'+
+    '<div class="panel"><h2>Add or edit loan</h2><div class="row"><div><label>Loan id</label><input id="l-id"></div><div><label>Name</label><input id="l-name"></div><div><label>Principal</label><input id="l-principal" inputmode="decimal"></div><div><label>Annual rate (0.05 = 5%)</label><input id="l-rate" inputmode="decimal"></div><div><label>Number of payments</label><input id="l-periods" inputmode="numeric"></div><div><label>Paid</label><select id="l-every">'+LOAN_EVERY.map(x=>'<option value="'+x[0]+'">'+esc(x[1])+'</option>').join('')+'</select></div><div><label>First payment date</label><input id="l-first" type="date"></div></div>'+
     '<p><button class="primary" onclick="saveLoan()">Save loan</button></p><p id="lmsg" class="error"></p></div>';
   }else if(panel==='taxora'){
    const d=await api('GET','/api/taxora?path='+p);
@@ -710,9 +710,25 @@ async function deleteAsset(id){
 }
 async function saveLoan(){
  try{
-  await api('POST','/api/loans',{path:state.path,loan_id:$('l-id').value,name:$('l-name').value,principal:$('l-principal').value,annual_rate:$('l-rate').value,periods:Number($('l-periods').value)});
+  await api('POST','/api/loans',{path:state.path,loan_id:$('l-id').value,name:$('l-name').value,principal:$('l-principal').value,annual_rate:$('l-rate').value,periods:Number($('l-periods').value),payments_per_year:Number($('l-every').value),first_payment:$('l-first').value});
   show('loans');
  }catch(e){$('lmsg').textContent=e.message;}
+}
+const LOAN_EVERY=[[12, "Monthly"], [24, "Twice a month"], [26, "Every two weeks"], [52, "Weekly"], [6, "Every two months"], [4, "Quarterly"], [2, "Twice a year"], [1, "Yearly"]];
+async function loanSchedule(id){
+ try{
+  const rows=await api('GET','/api/loans/schedule?path='+encodeURIComponent(state.path)+'&loan_id='+encodeURIComponent(id));const loan=state.loans.find(l=>l.loan_id===id);
+  $('l-out').innerHTML='<div class="panel"><h2>'+esc(loan.name)+': payments</h2><table><tr><th>No.</th><th>Due</th><th>Payment</th><th>Interest</th><th>Principal</th><th>Balance</th><th></th></tr>'+rows.map(r=>'<tr><td>'+r.number+'</td><td>'+esc(r.due||'-')+'</td><td>'+esc(r.payment)+'</td><td>'+esc(r.interest)+'</td><td>'+esc(r.principal)+'</td><td>'+esc(r.balance)+'</td><td>'+(r.posted?'In the books':'<button onclick="payLoan('+hq(id)+','+r.number+','+hq(r.due)+')">Record payment</button>')+'</td></tr>').join('')+'</table></div>';
+  $('l-out').scrollIntoView();
+ }catch(e){toast(e.message);}
+}
+async function payLoan(id,number,due){
+ try{
+  const a=await loadAccounts();const of=(...k)=>a.choices.filter(c=>k.includes(c.type)).map(c=>[c.id,c.name]);const like=(list,word)=>(list.find(x=>x[1].toLowerCase().includes(word))||[''])[0];const pick=list=>[['','Choose an account']].concat(list);
+  const owed=of('LIABILITY'),cost=of('EXPENSE'),from=of('BANK','CASH','CREDIT');
+  const got=await ask('Record payment '+number,'The payment is split between the loan and its interest as the schedule shows.',[{name:'on',label:'Date paid',type:'date',value:due||new Date().toLocaleDateString('en-CA')},{name:'loan',label:'Loan account',options:pick(owed),value:like(owed,'loan')},{name:'interest',label:'Interest account',options:pick(cost),value:like(cost,'interest')},{name:'paid',label:'Paid from',options:pick(from),value:(a.choices.find(c=>c.type==='BANK')||{id:''}).id}],'Record payment');if(!got)return;
+  await api('POST','/api/loans/payment',{path:state.path,loan_id:id,number:number,loan_account:got.loan,interest_account:got.interest,paid_from:got.paid,posted_on:got.on});await loanSchedule(id);toast('Payment recorded.');
+ }catch(e){toast(e.message);}
 }
 async function deleteLoan(id){
  if(!await ask('Delete this loan?','This cannot be undone.',[],'Delete',true)){return;}
@@ -885,7 +901,7 @@ function editAsset(id){
 }
 function editLoan(id){
  const l=(state.loans||[]).find(x=>x.loan_id===id); if(!l){return;}
- $('l-id').value=l.loan_id; $('l-name').value=l.name||''; $('l-principal').value=l.principal||''; $('l-rate').value=l.annual_rate||''; $('l-periods').value=l.periods||'';
+ $('l-id').value=l.loan_id; $('l-name').value=l.name||''; $('l-principal').value=l.principal||''; $('l-rate').value=l.annual_rate||''; $('l-periods').value=l.periods||''; $('l-every').value=l.payments_per_year; $('l-first').value=l.first_payment||''; $('l-name').focus();
 }
 async function addAttachment(){
  try{
@@ -1101,6 +1117,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, [_asset_payload(a) for a in list_assets(ws)])
         if route == "/api/loans":
             return _json(self, 200, [_loan_payload(l) for l in list_loans(ws)])
+        if route == "/api/loans/schedule":
+            rows = services.loan_schedule(ws, params.get("loan_id", [""])[0])
+            return _json(self, 200, [{k: str(v) if k in ("payment", "interest", "principal", "balance") else v
+                                      for k, v in row.items()} for row in rows])
         if route == "/api/reports":
             kind = params.get("kind", ["profit_and_loss"])[0]
             start = params.get("start", ["2026-01-01"])[0]
@@ -1414,9 +1434,19 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, {"ok": True})
         if route == "/api/loans":
             self._require(session, "records")
-            loan = _loan_from_body(body)
+            old = next((l for l in list_loans(ws) if l.loan_id == str(body.get("loan_id", "")).strip()), None)
+            kept = {} if old is None else {"payments_per_year": old.payments_per_year, "first_payment": old.first_payment}
+            loan = _loan_from_body({**kept, **body})
             services.save_loan(ws, loan)
             return _json(self, 201, _loan_payload(loan))
+        if route == "/api/loans/payment":
+            self._require(session, "post")
+            self._write_guard(ws)
+            services.post_loan_payment(ws, body.get("loan_id", ""), body.get("number"),
+                                       loan_account=body.get("loan_account", ""), paid_from=body.get("paid_from", ""),
+                                       interest_account=body.get("interest_account", ""),
+                                       posted_on=body.get("posted_on", ""))
+            return _json(self, 200, {"ok": True})
         if route == "/api/loans/delete":
             self._require(session, "records")
             services.delete_loan(ws, body.get("loan_id", ""))
@@ -1709,7 +1739,8 @@ def _loan_from_body(body):
     from aera.loans import LoanRecord
     return LoanRecord(str(body.get("loan_id", "")).strip(), str(body.get("name", "")).strip(),
                       Decimal(str(body.get("principal", ""))), Decimal(str(body.get("annual_rate", ""))),
-                      int(body.get("periods", 0)))
+                      int(body.get("periods", 0)), int(body.get("payments_per_year") or 12),
+                      str(body.get("first_payment") or "").strip())
 
 
 def check_transport(host, certfile, allow_plain_http):

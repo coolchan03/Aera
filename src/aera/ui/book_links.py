@@ -54,17 +54,26 @@ def already_posted(workspace, key):
 
 def post_once(workspace, key, posted_on, description, debit_account, credit_account, amount):
     """Post debit/credit once per key. The key is recorded first, and removed again if posting is refused."""
+    debit, credit = account_id(workspace, debit_account), account_id(workspace, credit_account)
+
+    _post_command_once(workspace, key, entry_service.new_register_command(
+        workspace, debit, credit, posted_on, description, amount, None))
+
+
+def post_lines_once(workspace, key, posted_on, description, lines):
+    """Post (account id, signed amount, memo) lines once per key."""
+    _post_command_once(workspace, key, entry_service.new_split_command(workspace, posted_on, description, lines))
+
+
+def _post_command_once(workspace, key, command):
     services.require(workspace, "post")
     store = CompanyStore(workspace.path)
-    debit, credit = account_id(workspace, debit_account), account_id(workspace, credit_account)
 
     def claim(current):
         if key in current:
             raise ValueError("That was already posted.")
         return list(current) + [key], None
 
-    command = entry_service.new_register_command(workspace, debit, credit, posted_on, description,
-                                                 amount, None)
     update_group(store, POSTED_GROUP, list, claim)
     try:
         entry_service.post_command(workspace, command)

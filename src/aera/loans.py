@@ -1,5 +1,7 @@
 """Loan amortization. Pure exact-decimal math; no ledger mutation."""
+from calendar import monthrange
 from dataclasses import dataclass
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP, getcontext
 
 getcontext().prec = 50
@@ -35,6 +37,37 @@ def _per_year(value):
     if value not in (1, 2, 4, 6, 12, 24, 26, 52):
         raise LoanError("payments_per_year must be 1, 2, 4, 6, 12, 24, 26 or 52")
     return value
+
+
+FREQUENCIES = ((12, "Monthly"), (24, "Twice a month"), (26, "Every two weeks"), (52, "Weekly"), (6, "Every two months"),
+               (4, "Quarterly"), (2, "Twice a year"), (1, "Yearly"))
+
+
+def _add_months(day, months):
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return date(year, month + 1, min(day.day, monthrange(year, month + 1)[1]))
+
+
+def due_date(first, payments_per_year, number):
+    """ISO date of payment number. Month-based dates keep the first payment's day, or the month's last day.
+    Twice a month: every second payment falls 15 days of the month after the first one's day."""
+    try:
+        start = date.fromisoformat(str(first))
+    except ValueError:
+        raise LoanError("first payment must be a date (YYYY-MM-DD)") from None
+    step = number - 1
+    if _per_year(payments_per_year) in (26, 52):
+        return (start + timedelta(days=step * (364 // payments_per_year))).isoformat()
+    if payments_per_year == 24:
+        months, second = divmod(step, 2)
+        day = _add_months(start, months)
+        if second:
+            if start.day <= 15:
+                day = day.replace(day=min(start.day + 15, monthrange(day.year, day.month)[1]))
+            else:
+                day = _add_months(start.replace(day=start.day - 15), months + 1)
+        return day.isoformat()
+    return _add_months(start, step * (12 // payments_per_year)).isoformat()
 
 
 def amortization_schedule(principal, annual_rate, periods, payments_per_year=12):
@@ -299,6 +332,8 @@ class LoanRecord:
     principal: Decimal
     annual_rate: Decimal
     periods: int
+    payments_per_year: int = 12
+    first_payment: str = ""  # ISO date of payment 1; empty when not known
 
     def __post_init__(self):
         if not self.loan_id or not self.name:
@@ -307,15 +342,27 @@ class LoanRecord:
         _exact(self.annual_rate, "annual_rate")
         if not isinstance(self.periods, int) or isinstance(self.periods, bool) or self.periods <= 0:
             raise LoanError("periods must be a positive integer")
+        _per_year(self.payments_per_year)
+        if self.first_payment:
+            due_date(self.first_payment, self.payments_per_year, 1)
+
+    def schedule(self):
+        return amortization_schedule(self.principal, self.annual_rate, self.periods, self.payments_per_year)
+
+    def due(self, number):
+        """Date of payment number, or "" when the first payment date is not known."""
+        return due_date(self.first_payment, self.payments_per_year, number) if self.first_payment else ""
 
     def to_dict(self):
         return {"loan_id": self.loan_id, "name": self.name, "principal": str(self.principal),
-                "annual_rate": str(self.annual_rate), "periods": self.periods}
+                "annual_rate": str(self.annual_rate), "periods": self.periods,
+                "payments_per_year": self.payments_per_year, "first_payment": self.first_payment}
 
     @classmethod
     def from_dict(cls, data):
         return cls(data["loan_id"], data["name"], Decimal(data["principal"]),
-                   Decimal(data["annual_rate"]), int(data["periods"]))
+                   Decimal(data["annual_rate"]), int(data["periods"]),
+                   int(data.get("payments_per_year", 12)), data.get("first_payment", ""))
 
 
 def list_loans(store):

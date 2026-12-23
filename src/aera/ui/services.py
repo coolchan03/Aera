@@ -1080,6 +1080,41 @@ def save_loan(workspace, loan):
     return _save(CompanyStore(workspace.path), loan)
 
 
+def _loan(workspace, loan_id):
+    loan = next((l for l in list_loans(workspace) if l.loan_id == loan_id), None)
+    if loan is None:
+        raise ValueError("That loan is not in this company.")
+    return loan
+
+
+def loan_schedule(workspace, loan_id):
+    """Each payment of a saved loan with its due date and whether it is already in the books."""
+    from aera.ui import book_links
+    loan = _loan(workspace, loan_id)
+    return [{"number": r.period, "due": loan.due(r.period), "payment": r.payment, "interest": r.interest,
+             "principal": r.principal, "balance": r.closing_balance,
+             "posted": book_links.already_posted(workspace, f"loan:{loan_id}:{r.period}")} for r in loan.schedule()]
+
+
+def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_account, paid_from, posted_on):
+    """Record one scheduled payment, split between the loan and its interest. Each payment posts once."""
+    from aera.ui import book_links
+    loan = _loan(workspace, loan_id)
+    row = next((r for r in loan.schedule() if r.period == number), None)
+    if row is None:
+        raise ValueError("That payment is not in the loan's schedule.")
+    types = read_accounts(workspace)["types"]
+    for account, kinds, label in ((loan_account, ("LIABILITY",), "loan account"),
+                                  (interest_account, ("EXPENSE",), "interest account"),
+                                  (paid_from, ("BANK", "CASH", "CREDIT", "ASSET"), "account it was paid from")):
+        if types.get(account) not in kinds:
+            raise ValueError(f"Choose the {label} ({' or '.join(k.lower() for k in kinds)}).")
+    lines = [(loan_account, row.principal, "Principal"), (interest_account, row.interest, "Interest"),
+             (paid_from, -row.payment, "")]
+    book_links.post_lines_once(workspace, f"loan:{loan_id}:{number}", posted_on,
+                               f"{loan.name}: payment {number} of {loan.periods}", [l for l in lines if l[1]])
+
+
 def delete_loan(workspace, loan_id):
     from aera.loans import delete_loan as _delete
     if workspace is None:

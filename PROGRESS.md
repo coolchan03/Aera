@@ -675,10 +675,13 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - 38 states: Indiana and North Carolina added. Refused: DC, DE, MA, NM.
 - Workflow ideas came from QuickBooks and the SlowBooks dashboard; no code, text or schema was copied.
 
+- Loans: eight payment frequencies, due dates, a payment schedule, and recording each payment once, split
+  between principal and interest, on desktop and web.
+
 ### Next work
 
 1. Publish the next pre-release once the Windows and Android builds pass.
-2. Loan payment frequencies, upgrade and rollback tests, benefits and direct deposit.
+2. Upgrade and rollback tests, benefits and direct deposit.
 3. Offline drafts and conflict handling on web and Android.
 4. Owner: real Windows desktop and phone test, distribution licence, signing certificate, SimpleFIN token,
    sample company files, 2026 withholding guides for DC, DE, MA and NM.

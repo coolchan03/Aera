@@ -4,15 +4,17 @@ Fixed assets and loan records saved in the company file (record groups "assets" 
 are listed, added, edited and deleted here. Schedules and amortization are computed by aera.assets
 and aera.loans; nothing is posted to the ledger from this screen.
 """
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton,
-                               QVBoxLayout, QWidget)
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.assets import Asset, AssetError
-from aera.loans import LoanError, LoanRecord
-from aera.ui import services
+from aera.loans import FREQUENCIES, LoanError, LoanRecord
+from aera.ui import entry_service, services
 
 
 STATUS = ("Assets and loans saved in the company file are listed below. Records are not posted to a ledger.")
@@ -70,10 +72,16 @@ class LoanDialog(QDialog):
                 ("name", "Name", loan.name if loan else ""),
                 ("principal", "Principal", str(loan.principal) if loan else ""),
                 ("annual_rate", "Annual rate (0.05 = 5%)", str(loan.annual_rate) if loan else ""),
-                ("periods", "Periods", str(loan.periods) if loan else "12")):
+                ("periods", "Number of payments", str(loan.periods) if loan else "12"),
+                ("first_payment", "First payment (YYYY-MM-DD)", loan.first_payment if loan else "")):
             edit = QLineEdit(default)
             self.fields[key] = edit
             form.addRow(label, edit)
+        self.every = QComboBox()
+        for count, label in FREQUENCIES:
+            self.every.addItem(label, count)
+        self.every.setCurrentIndex(self.every.findData(loan.payments_per_year if loan else 12))
+        form.addRow("Paid", self.every)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -87,7 +95,94 @@ class LoanDialog(QDialog):
             periods = int(text["periods"])
         except (InvalidOperation, ValueError):
             raise LoanError("Principal, rate and periods must be numbers.") from None
-        return LoanRecord(text["loan_id"], text["name"], principal, rate, periods)
+        return LoanRecord(text["loan_id"], text["name"], principal, rate, periods,
+                          self.every.currentData(), text["first_payment"])
+
+
+class LoanScheduleDialog(QDialog):
+    """Every payment of one loan. The selected payment can be recorded in the books, once."""
+
+    def __init__(self, workspace, loan, parent=None):
+        super().__init__(parent)
+        self.workspace, self.loan = workspace, loan
+        self.setWindowTitle(f"{loan.name}: payments")
+        self.resize(820, 560)
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels(["No.", "Due", "Payment", "Interest", "Principal", "Balance", "Status"])
+        self.table.setAccessibleName("Loan payments")
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.verticalHeader().hide()
+        self.table.itemSelectionChanged.connect(self._show_due)
+        self.paid_on = QLineEdit()
+        self.loan_account = self._accounts(("LIABILITY",), "loan")
+        self.interest_account = self._accounts(("EXPENSE",), "interest")
+        self.paid_from = self._accounts(("BANK", "CASH", "CREDIT"), "")
+        bank = next((a for a, _n, k in entry_service.accounts(workspace) if k == "BANK"), "")
+        self.paid_from.setCurrentIndex(self.paid_from.findData(bank))
+        form = QFormLayout()
+        for label, field in (("Date paid (YYYY-MM-DD)", self.paid_on), ("Loan account", self.loan_account),
+                             ("Interest account", self.interest_account), ("Paid from", self.paid_from)):
+            form.addRow(label, field)
+        self.record_button = QPushButton("Record selected payment")
+        self.record_button.clicked.connect(self.record)
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.table, 1)
+        layout.addLayout(form)
+        layout.addWidget(self.record_button)
+        layout.addWidget(self.notice)
+        self.refresh()
+
+    def _accounts(self, kinds, word):
+        box = QComboBox()
+        box.addItem("Choose an account", "")
+        for identity, name, kind in entry_service.accounts(self.workspace):
+            if kind in kinds:
+                box.addItem(name, identity)
+        match = next((i for i in range(box.count()) if word and word in box.itemText(i).lower()), 0)
+        box.setCurrentIndex(match)
+        return box
+
+    def refresh(self):
+        self.rows = services.loan_schedule(self.workspace, self.loan.loan_id)
+        self.table.setRowCount(len(self.rows))
+        for at, row in enumerate(self.rows):
+            values = [row["number"], row["due"] or "-"] + [f"{row[k]:,.2f}" for k in (
+                "payment", "interest", "principal", "balance")] + ["In the books" if row["posted"] else "Not recorded"]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column in (0, 2, 3, 4, 5):
+                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.table.setItem(at, column, item)
+        self.table.resizeColumnsToContents()
+        waiting = next((i for i, row in enumerate(self.rows) if not row["posted"]), None)
+        if waiting is not None:
+            self.table.selectRow(waiting)
+
+    def _show_due(self):
+        at = self.table.currentRow()
+        if at >= 0:
+            self.paid_on.setText(self.rows[at]["due"] or date.today().isoformat())
+            self.record_button.setEnabled(not self.rows[at]["posted"])
+
+    def record(self):
+        at = self.table.currentRow()
+        if at < 0:
+            self.notice.setText("Select a payment first.")
+            return
+        number = self.rows[at]["number"]
+        try:
+            services.post_loan_payment(
+                self.workspace, self.loan.loan_id, number, loan_account=self.loan_account.currentData(),
+                interest_account=self.interest_account.currentData(), paid_from=self.paid_from.currentData(),
+                posted_on=self.paid_on.text().strip())
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(f"Not recorded: {error}")
+            return
+        self.refresh()
+        self.notice.setText(f"Payment {number} is in the books.")
 
 
 class AssetsLoansPage(QWidget):
@@ -115,7 +210,7 @@ class AssetsLoansPage(QWidget):
         layout.addLayout(asset_buttons)
 
         loan_buttons = QHBoxLayout()
-        for label, handler in (("New loan", self.new_loan), ("Edit loan", self.edit_loan),
+        for label, handler in (("New loan", self.new_loan), ("Loan payments", self.loan_payments), ("Edit loan", self.edit_loan),
                                ("Delete loan", self.delete_loan)):
             button = QPushButton(label)
             button.clicked.connect(handler)
@@ -147,7 +242,8 @@ class AssetsLoansPage(QWidget):
         if not loans:
             self.list_label_loans.setText("No saved loans.")
         else:
-            lines = [f"{l.loan_id}: {l.name} (principal {l.principal}, rate {l.annual_rate}, {l.periods} periods)"
+            lines = [f"{l.loan_id}: {l.name} (principal {l.principal}, rate {l.annual_rate}, {l.periods} payments, "
+                     f"{dict(FREQUENCIES)[l.payments_per_year].lower()})"
                      for l in loans]
             self.list_label_loans.setText("\n".join(lines))
 
@@ -241,6 +337,14 @@ class AssetsLoansPage(QWidget):
             QMessageBox.warning(self, "Edit loan", str(error))
             return
         self.refresh()
+
+    def loan_payments(self):
+        if not self._require_company():
+            return
+        loan_id = self._pick_loan("Loan payments")
+        if loan_id is not None:
+            loan = next(l for l in services.list_loans(self.workspace) if l.loan_id == loan_id)
+            LoanScheduleDialog(self.workspace, loan, self).exec()
 
     def delete_loan(self):
         if not self._require_company():

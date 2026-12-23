@@ -22,7 +22,7 @@ may not be complete. Much of the "Built" column is calculation code with tests b
 | M10 | P&L, balance sheet, trial balance, ledger, cash flow, partial cash basis | Drill-down stops at the account ledger, not the source splits; full cash-basis fixtures (credits, inventory, fees); tax basis |
 | M11 | Period columns, saved templates, formula rows | Grouping and filtering by customer, project, class or fund in the app |
 | M12 | PDF, XLSX, CSV and HTML export; budgets; benchmarks | A cover, one note, three statements and simple forecasts only; export fixtures for every format |
-| M13 | Loan and schedule calculations, loan screen | Variable rates are a separate worksheet; all frequencies and day counts, statement tie-out, automatic import splitting |
+| M13 | Loan screen with eight payment frequencies, due dates, schedule and split payments recorded once | Variable rates are a separate worksheet; day counts, statement tie-out, automatic import splitting |
 | M14 | Depreciation and disposal, asset screen, lease classification | Tax depreciation by jurisdiction from sourced rules; lease schedules tied to entries; tax-ready reports |
 | M15 | Vehicle, trip and mileage screen and calculations | Attached evidence; annual report export; ledger tie-out |
 | M16 | Pay runs entered, approved, posted; payroll accounts; pay stubs | Saved employees (no history), benefits, liability payments, corrections and reversals, checks and direct deposit |
