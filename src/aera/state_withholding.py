@@ -29,7 +29,28 @@ from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 
 YEAR = 2026
-SUPPORTED = ("AL", "AZ", "CO", "GA", "IL", "KY", "LA", "MI", "MO", "PA", "UT")
+SUPPORTED = ("AL", "AZ", "CO", "GA", "IL", "KS", "KY", "LA", "MI", "MO", "ND", "NE", "OK", "PA", "UT", "VA", "WI")
+
+
+def _rows(text):
+    """"over base rate, ..." as Decimal rows, for annual bracket tables."""
+    return tuple(tuple(Decimal(v) for v in row.split()) for row in text.split(","))
+
+
+# Annual tables: (over, tax on that amount, rate on the excess). (single or head of household, married)
+# KS: KW-100 (Rev. 10-24), table 7. NE: 2026 Circular EN, table 7. OK: 2026 OW-2, table 7.
+_TABLES = {
+    "KS": (_rows("3605 0 .052, 26605 1196 .0558"), _rows("8240 0 .052, 54240 2392 .0558")),
+    "NE": (_rows("3430 0 .0226, 6710 74.13 .0322, 21810 560.35 .0421, 31610 972.93 .0435, "
+                 "40130 1343.55 .0448, 75370 2922.30 .046"),
+           _rows("8190 0 .0226, 13010 108.93 .0322, 32400 733.29 .0421, 50400 1491.09 .0435, "
+                 "62530 2018.75 .0448, 82920 2932.22 .046")),
+    "OK": (_rows("10100 0 .025, 11250 28.75 .035, 13550 109.25 .045"),
+           _rows("20200 0 .025, 22500 57.50 .035, 27100 218.50 .045")),
+}
+# ND: 2026 rates booklet, annual tables for Forms W-4 from 2020 on.
+_ND = {"single": _rows("57625 0 .0195, 258450 3916.09 .025"), "mfj": _rows("57500 0 .0195, 168525 2164.99 .025"),
+       "hoh": _rows("78475 0 .0195, 289675 4118.40 .025")}
 # AL: Revenue Department withholding booklet (01/2026), pages 6-7.
 # (maximum, minimum, step, per GI step, income where the reduction starts)
 _AL_DEDUCTION = {"0": (3000, 2500, 500, 25, 25999), "S": (3000, 2500, 500, 25, 25999),
@@ -84,7 +105,8 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     GA and UT also use the filing status and need the pay date.
     AL {"exemption": "0", "S", "MS", "M" or "H", "dependents"} is required, and federal is the federal
     income tax withheld from the same payment. CO {"allowance"} (DR 0004 line 2) is optional.
-    MO {"status"} is needed when married."""
+    MO {"status"} is needed when married. KS {"personal": 0, 1 or 2, "dependents"} is required.
+    NE and OK {"allowances"}; VA {"exemptions", "age_blind"}; WI {"exemptions"}."""
     if state not in SUPPORTED:
         raise StateWithholdingError(f"state income tax withholding for {state} is not implemented")
     if state == "IL" and answers is None:
@@ -105,7 +127,51 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
         if pay_date is None or pay_date < start:
             raise StateWithholdingError(f"{state} is only figured for pay dates from {start.isoformat()}; "
                                         "the earlier 2026 rules are not included")
-    if state == "AL":
+    def bracket(rows, amount):
+        for over, base, rate in reversed(rows):
+            if amount > over:
+                return base + (amount - over) * rate
+        return Decimal("0")
+
+    def whole(value):
+        return value.quantize(Decimal("1"), ROUND_HALF_UP)
+
+    married = 1 if filing_status == "mfj" else 0
+    if state == "KS":
+        if answers.get("personal") is None:
+            raise StateWithholdingError("the Kansas K-4 personal allowances (0, 1 or 2) are required")
+        personal = _whole(answers, "personal")
+        if personal > 2:
+            raise StateWithholdingError("Kansas personal allowances must be 0, 1 or 2")
+        head = 2320 if filing_status == "hoh" and personal else 0
+        exempt = personal * 9160 + head + _whole(answers, "dependents") * 2320
+        tax = whole(bracket(_TABLES["KS"][married], wages * periods - exempt) / periods)  # KW-100 allows this
+    elif state == "OK":
+        exempt = _whole(answers, "allowances") * 1000
+        tax = whole(bracket(_TABLES["OK"][married], wages * periods - exempt) / periods)
+    elif state == "NE":
+        def nebraska(count):
+            return bracket(_TABLES["NE"][married], wages * periods - count * 2440) / periods
+
+        tax = nebraska(_whole(answers, "allowances"))
+        if tax < wages * Decimal("0.015"):
+            # special minimum: at least half of a single person with 1 allowance (married with 2)
+            tax = max(tax, nebraska(2 if married else 1) / 2)
+    elif state == "ND":
+        tax = whole(bracket(_ND.get(filing_status, _ND["single"]), wages * periods) / periods)
+    elif state == "VA":
+        annual = max(Decimal("0"), wages * periods - 8500 - _whole(answers, "exemptions") * 930
+                     - _whole(answers, "age_blind") * 800)
+        rows = _rows("0 0 .02, 3000 60 .03, 5000 120 .05, 17000 720 .0575")
+        tax = whole(bracket(rows, annual) / periods)
+    elif state == "WI":
+        gross = wages * periods
+        low, high, full, rate = (25727, 73032, 9461, Decimal(".20")) if married else (17780, 73630, 6702, Decimal(".12"))
+        deduction = Decimal("0") if gross >= high else full - max(Decimal("0"), gross - low) * rate
+        net = max(Decimal("0"), gross - deduction - _whole(answers, "exemptions") * 400)
+        rows = _rows("0 0 .0354, 12760 451.70 .0465, 25520 1045.04 .053, 280950 14582.83 .0765")
+        tax = bracket(rows, net) / periods
+    elif state == "AL":
         claim = str(answers.get("exemption", "")).strip().upper()
         if claim not in _AL_PERSONAL:
             raise StateWithholdingError("the Alabama Form A-4 exemption (0, S, MS, M or H) is required")

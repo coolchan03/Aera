@@ -186,6 +186,15 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = {"allowance": str(number(row, "co_allowance"))}
         elif state == "MO" and row.get("mo_status", "").strip():
             allowances = {"status": row["mo_status"].strip()}
+        def counts(**fields):
+            return {key: int(number(row, column)) for key, column in fields.items() if row.get(column, "").strip()}
+
+        if state == "KS":
+            allowances = counts(personal="ks_personal", dependents="state_exemptions") or None
+        elif state in ("NE", "OK"):
+            allowances = counts(allowances="state_allow") or None
+        elif state in ("VA", "WI"):
+            allowances = counts(exemptions="state_exemptions", age_blind="va_age_blind") or None
         if row.get("state_extra", "").strip():
             allowances = dict(allowances or {}, additional=str(number(row, "state_extra")))
         salaried = bool(row.get("salary", "").strip())
