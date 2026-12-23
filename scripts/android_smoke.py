@@ -76,12 +76,13 @@ fill(find(field("username")), "tester")
 fill(find(field("password")), "synthetic-pass-1")
 shot("2-sign-in")
 tap(find(lambda n: n.get("text") == "Sign in" and "Button" in n.get("class", "")))
-find(label("Recent transactions"))
-shot("3-dashboard")
+find(label("Bank transactions"))
+shot("3-home")
 tap(find(label("Menu")))
+tap(find(label("Transactions")))  # the menu groups start closed
 tap(find(label("Journal")))
 find(label("New journal entry"))
 shot("4-journal")
-adb("shell", "input", "keyevent", "4")  # Back returns to the dashboard, not out of the app
-find(label("Recent transactions"))
-print("PASSED: address, sign-in, dashboard, menu, journal and Back all work in the app")
+adb("shell", "input", "keyevent", "4")  # Back returns to Home, not out of the app
+find(label("Bank transactions"))
+print("PASSED: address, sign-in, home, menu, journal and Back all work in the app")
