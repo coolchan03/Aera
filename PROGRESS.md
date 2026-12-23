@@ -694,6 +694,9 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   entry or contact is now refused instead of overwriting someone else's change.
 - Web and Android without a connection: while the page stays open, journal entries can still be written, wait on the
   device, are announced on Home and post once when sent. The page itself cannot be opened without a connection.
+- Phase-b runs on a0c130e1, ab2448f2, e5c66a84 and b38826a0 failed. The run on b38826a0 failed two native bank-page
+  tests that looked for posted and matched lines under the new "To review" default; the tests now show all lines.
+  (Fixed test re-run here on GnuCash 5.5 only; Windows result pending.)
 
 ### Next work
 

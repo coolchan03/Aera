@@ -63,6 +63,7 @@ class BankingPageNativeTests(unittest.TestCase):
         self.win.open_page("banking")
         page = self.win.tabs.currentWidget()
         self.assertIsInstance(page, BankingPage)
+        page.show_lines.setCurrentIndex(page.show_lines.count() - 1)  # "All lines": posted and matched leave "To review"
         return page
 
     def _native_transactions(self):
