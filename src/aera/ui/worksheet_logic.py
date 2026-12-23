@@ -266,7 +266,8 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("step4a", "W-4 4a"), ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("pretax", "Pre-tax health/cafeteria"), ("posttax", "After-tax deductions"),
           # Saved rows are read by position, so new columns go at the end only.
           ("in_dependents", "IN dependents"), ("in_adopted", "IN adopted"), ("inactive", "Inactive (yes)"),
-          ("retirement", "401(k) per pay"), ("employer_match", "Employer match"))
+          ("retirement", "401(k) per pay"), ("employer_match", "Employer match"),
+          ("bank_routing", "Bank routing no."), ("bank_account", "Bank account no."), ("bank_type", "checking / savings"))
 
 
 class EmployeesSheet(Sheet):

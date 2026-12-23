@@ -25,7 +25,7 @@ may not be complete. Much of the "Built" column is calculation code with tests b
 | M13 | Loan screen with eight payment frequencies, due dates, schedule and split payments recorded once | Variable rates are a separate worksheet; day counts, statement tie-out, automatic import splitting |
 | M14 | Depreciation and disposal, asset screen, lease classification | Tax depreciation by jurisdiction from sourced rules; lease schedules tied to entries; tax-ready reports |
 | M15 | Vehicle, trip and mileage screen and calculations | Attached evidence; annual report export; ledger tie-out |
-| M16 | Pay runs entered, approved, posted; payroll accounts; pay stubs | Direct deposit; benefit plans other than 401(k) and cafeteria plans; employee change history |
+| M16 | Pay runs entered, approved, posted; payroll accounts; pay stubs | Direct deposit file not tested with a bank; benefit plans other than 401(k) and cafeteria plans; employee change history |
 | M17 | 2026 941, 940, 944, W-2, W-2c, W-3, W-4, W-9, 1099-NEC, 1096, 941-X, W-3c; withholding for 38 states; state unemployment in pay runs | E-file formats; other states' withholding; unemployment returns; local taxes |
 | M18 | Check layout and register, attachments with hashes | Check designer (one fixed layout with offsets); printer alignment; positive-pay bank layouts |
 | M19 | Fund, HOA, job-costing and intercompany calculations; inventory, fund, HOA, job and group screens | Screens take typed figures, not ledger data; consolidation and reconciliation fixtures against native books |

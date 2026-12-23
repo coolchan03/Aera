@@ -686,11 +686,14 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   before, any pre-tax deduction lowered them. Cafeteria plan deductions still lower them. PA taxes 401(k) deferrals
   and NJ taxes cafeteria plan deductions. Employer match, W-2 box 12 code D and box 13, W-3 box 12a.
 - Web: a New pay run screen (the web could approve and post runs but not start one).
+- Direct deposit: a NACHA (PPD credit) bank file from an approved pay run, desktop and web, refused a second time
+  unless asked for. Layout checked against East West Bank's published specification; no bank has checked a file yet.
+  Bank account numbers are stored in the company file, protected only if the file is encrypted.
 
 ### Next work
 
 1. Publish the next pre-release once the Windows and Android builds pass.
-2. Direct deposit; other benefit plans (403(b), SIMPLE, HSA); W-2c box 12.
+2. Other benefit plans (403(b), SIMPLE, HSA); W-2c box 12.
 3. Offline drafts and conflict handling on web and Android.
 4. Owner: real Windows desktop and phone test, distribution licence, signing certificate, SimpleFIN token,
    sample company files, 2026 withholding guides for DC, DE, MA and NM.

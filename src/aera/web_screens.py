@@ -6,6 +6,7 @@ because a web request has no desktop sign-in."""
 import base64
 from datetime import date
 
+from aera import direct_deposit
 from aera.company_records import load_state, update_group
 from aera.security import require_permission
 from aera.storage import CompanyStore
@@ -364,6 +365,36 @@ class NewPayRun(Screen):
                       message="Saved as a draft. Someone else approves it under Payroll." if action == "create" else "")
 
 
+class DirectDeposit(Screen):
+    key, title, view = "directdeposit", "Direct deposit", "payroll"
+    hint = ("Makes a bank file (NACHA) for an approved pay run. Employees need a routing and account number under "
+            "Employees. Upload the file at your bank; nothing is sent from here and nothing is posted.")
+
+    def fields(self, ws):
+        saved = direct_deposit.read(ws)["settings"]
+        return [_field(key, label, saved.get(key) or (ws.name if key == "company_name" else ""))
+                for key, label in direct_deposit.SETTINGS] + [
+                _field("again", "Make a run's file again", "No", ["No", "Yes"])]
+
+    def tables(self, ws):
+        from aera.payroll_run_store import load_pay_runs
+        files = direct_deposit.read(ws)["files"]
+        return [_table("runs", "Approved pay runs", ("Run", "Pay date", "Net pay", "File made"),
+                       [(r.run_id, r.pay_date.isoformat(), f"{sum(x.net_pay for x in r.results):.2f}",
+                         files.get(r.run_id, "")) for r in load_pay_runs(CompanyStore(ws.path))
+                        if r.status == "approved"])]
+
+    def actions(self, ws):
+        return [_action("make", "Make bank file", "payroll", pick="runs")]
+
+    def run(self, ws, action, values, tables, user):
+        if action != "make":
+            return super().run(ws, action, values, tables, user)
+        run_id = values.get("row", "")
+        text, left_out = direct_deposit.make_file(ws, run_id, values, again=values.get("again") == "Yes")
+        return Result(message=direct_deposit.told(left_out), file=_file("direct-deposit-" + "".join(c if c.isalnum() else "-" for c in run_id) + ".ach", text.encode("ascii")))
+
+
 class PayrollActions(Screen):
     key, title, view = "payrollactions", "Payroll payments and reversals", "payroll"
     hint = "Pay what payroll owes, or reverse an approved run. A posted run gets the opposite journal entry."
@@ -444,7 +475,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("forecasts", wl.ForecastsSheet), SheetScreen("workpapers", wl.WorkpapersSheet),
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
-    Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), PayrollActions(), Credits())}
+    Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PayrollActions(), Credits())}
 
 
 def listing(role):
