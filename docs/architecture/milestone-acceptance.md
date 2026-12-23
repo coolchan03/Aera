@@ -26,16 +26,16 @@ may not be complete. Much of the "Built" column is calculation code with tests b
 | M14 | Depreciation and disposal, asset screen, lease classification | Tax depreciation by jurisdiction from sourced rules; lease schedules tied to entries; tax-ready reports |
 | M15 | Vehicle, trip and mileage screen and calculations | Attached evidence; annual report export; ledger tie-out |
 | M16 | Pay runs entered, approved, posted; payroll accounts; pay stubs | Saved employees (no history), benefits, liability payments, corrections and reversals, checks and direct deposit |
-| M17 | 2026 941, 940, 944, W-2, W-2c, W-3, W-4, W-9, 1099-NEC, 1096; withholding for eight wage-tax states; state unemployment in pay runs | 941-X and W-3c; e-file formats; other states' withholding; unemployment returns; local taxes |
+| M17 | 2026 941, 940, 944, W-2, W-2c, W-3, W-4, W-9, 1099-NEC, 1096, 941-X, W-3c; withholding for 38 states; state unemployment in pay runs | E-file formats; other states' withholding; unemployment returns; local taxes |
 | M18 | Check layout and register, attachments with hashes | Check designer (one fixed layout with offsets); printer alignment; positive-pay bank layouts |
 | M19 | Fund, HOA, job-costing and intercompany calculations; inventory, fund, HOA, job and group screens | Screens take typed figures, not ledger data; consolidation and reconciliation fixtures against native books |
 | M20 | Versioned export and import of returned adjustments | A round trip with the real Taxora application |
 | M21 | Ollama client and proposal checks | No in-app setup; OCR; permission-scoped MCP |
-| M22 | Web server with sign-in and roles; Android client builds | Offline drafts and conflict handling; web/Android parity; testing on a device |
+| M22 | Web server with sign-in and roles; Android client builds | Offline drafts and conflict handling; testing on a real device |
 | M23 | Windows executable and unsigned installer built and self-checked in CI; licence inventory | Code signing, reproducible distribution, rollback and upgrade tests, stress tests, distribution licence |
 
 ## State income tax withholding
 
-Implemented for 2026: the nine states with no wage income tax, plus AZ, GA (pay dates from May 11), IL, KY,
-LA, MI, PA and UT (pay dates from June 1). Every other state and DC is refused. Local income taxes and
+Implemented for 2026: 38 states, including the nine with no wage income tax. GA covers pay dates from May 11 and
+UT from June 1. DC, DE, MA and NM are refused. Local income taxes (except entered MD and IN county rates) and
 employee-paid unemployment or disability contributions are not figured.

@@ -70,6 +70,14 @@ class ListAndBankingRouteTests(unittest.TestCase):
         self.post("/api/banking/add", provider_id=line["provider_id"], account_id=self.account("Sales"))
         self.assertEqual(self.get("/api/home")["to_review"], before - 1)
 
+    def test_bank_line_cannot_use_an_inactive_account(self):
+        cash = self.account("Cash on hand")
+        lines = [x for x in self.get("/api/banking")["book"]["lines"] if x["status"] == "unmatched"]
+        self.post("/api/banking/categorise", provider_id=lines[0]["provider_id"], account_id=cash)
+        self.post("/api/accounts", action="deactivate", account_id=cash)
+        self.post("/api/banking/categorise", expect=400, provider_id=lines[1]["provider_id"], account_id=cash)
+        self.post("/api/banking/post", expect=400, provider_id=lines[0]["provider_id"])
+
     def test_card_file_advice_warns_about_reversed_signs(self):
         data = b"Date,Description,Amount\n2026-12-01,Fuel,40.00\n2026-12-02,Paper,12.50\n2026-12-03,Lunch,9.00\n"
         got = self.post("/api/banking/advice", filename="card.csv", bank_account_id=self.account("Credit card"),

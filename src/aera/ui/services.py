@@ -933,8 +933,10 @@ def payroll_account_choices(workspace, key):
     from aera.payroll_accounts import role_by_key
     if workspace is None:
         return []
+    from aera import list_status
     allowed = role_by_key(key).allowed_types
-    return [(i, n) for i, n, t in _payroll_chart_accounts(workspace) if t in allowed]
+    closed = list_status.inactive(CompanyStore(workspace.path), "accounts")
+    return [(i, n) for i, n, t in _payroll_chart_accounts(workspace) if t in allowed and i not in closed]
 
 
 def create_payroll_accounts(workspace, actor=None):
@@ -1287,6 +1289,8 @@ def bank_categorise(workspace, provider_id, account_id):
     from aera import bank_review
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was changed.")
+    from aera.ui import entry_service
+    entry_service.refuse_inactive(workspace, [account_id])
     types, _names, _cash = company_types(workspace)
     bank_review.categorise(CompanyStore(workspace.path), provider_id, account_id, set(types))
 
@@ -1302,6 +1306,11 @@ def bank_post(workspace, provider_id, *, actor):
     from aera import bank_review
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was posted.")
+    from aera.ui import entry_service
+    book = bank_review.read_book(CompanyStore(workspace.path))
+    if book is not None:
+        entry_service.refuse_inactive(workspace, [line.category_account_id for line in book.lines
+                                                  if line.provider_id == provider_id])
     return bank_review.post_line(CompanyStore(workspace.path), workspace.service, provider_id, actor=actor)
 
 

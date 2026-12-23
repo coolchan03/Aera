@@ -659,3 +659,25 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   inventory_service. Checked in Chromium at phone width.
 - Android: opens the web interface in the app; native screens kept as "Classic screens". Needs the server.
 - Linux suite: 1685 passed, 80 skipped.
+
+## 2026-12-23 (later): QuickBooks-style home, bank review and lists
+
+- Home screen first on desktop, web and Android: bank lines to review, workflow steps, balances, reminders.
+- Several windows: desktop tabs, tiled, cascaded or separate windows; on the web, "Open in new window" keeps
+  the sign-in and other windows refresh or say the books changed.
+- Bank review in place: category and Add on each line, Match, Add all, To review / In the books / All.
+- Reversed signs: importing a credit card file whose charges are positive shows a warning with the reverse
+  box ticked; the choice is remembered per account. Lines still to review can be reversed later.
+- "+ Add new account" in account boxes. Merging moves entries, bank feed, rules and budgets, bank-linked
+  accounts included. Inactive accounts, contacts and employees are not offered, and inactive accounts are
+  refused for new entries. A closing entry is dated the account's last transaction.
+- 38 states: Indiana and North Carolina added. Refused: DC, DE, MA, NM.
+- Workflow ideas came from QuickBooks and the SlowBooks dashboard; no code, text or schema was copied.
+
+### Next work
+
+1. Web lists: edit an account's group; customer and vendor merge.
+2. Loan payment frequencies, upgrade and rollback tests, benefits and direct deposit.
+3. Offline drafts and conflict handling on web and Android.
+4. Owner: real Windows desktop and phone test, distribution licence, signing certificate, SimpleFIN token,
+   sample company files, 2026 withholding guides for DC, DE, MA and NM.
