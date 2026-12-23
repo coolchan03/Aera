@@ -88,3 +88,44 @@ class ThirdBatchTests(unittest.TestCase):
         self.assertEqual(withholding("VT", D("54676"), 1, None), D("1700.20"))
         self.assertEqual(withholding("MN", D("38010"), 1, None), D("1782.09"))
         self.assertEqual(withholding("ID", D("26100"), 1, None), D("530.00"))
+
+
+class FourthBatchTests(unittest.TestCase):
+    def test_maine_published_examples(self):
+        self.assertEqual(withholding("ME", D("300"), 52, {"allowances": 2}), D("0"))
+        self.assertEqual(withholding("ME", D("1000"), 52, {"allowances": 2}), D("32"))
+        self.assertEqual(withholding("ME", D("4500"), 52, {"allowances": 2}, "mfj"), D("256"))
+
+    def test_iowa_published_examples(self):
+        self.assertEqual(withholding("IA", D("2100"), 26, {"allowance_amount": "40"}), D("59.26"))
+        self.assertEqual(withholding("IA", D("2100"), 26, {"allowance_amount": "80", "spouse_no_income": 1}, "mfj"),
+                         D("38.72"))
+        self.assertEqual(withholding("IA", D("2100"), 26, {"allowance_amount": "160"}, "hoh"), D("45.15"))
+
+    def test_connecticut_tables(self):
+        # code A at $52,000: (2,000 + 5.5% of 2,000 + 25 add-back) x 0.98
+        self.assertEqual(withholding("CT", D("52000"), 1, None), D("2092.30"))
+        self.assertEqual(withholding("CT", D("12000"), 1, None), D("0.00"))
+        with self.assertRaises(StateWithholdingError):
+            withholding("CT", D("1000"), 52, {"code": "Z"})
+
+    def test_new_jersey_rate_tables(self):
+        self.assertEqual(withholding("NJ", D("52000"), 1, {"exemptions": 0}), D("1527.00"))
+        self.assertEqual(withholding("NJ", D("101000"), 1, {"exemptions": 1, "rate": "E"}), D("4370.00"))
+        self.assertEqual(withholding("NJ", D("50000"), 1, None, "mfj"), D("900.00"))  # rate B
+
+    def test_mississippi_formula(self):
+        # 52,000 - 2,300 - 6,000 = 43,700; 4% above 10,000 = 1,348; /52 = 25.92
+        self.assertEqual(withholding("MS", D("1000"), 52, {"exemption_amount": "6000"}), D("26"))
+
+    def test_ohio_uses_the_formula_in_force_on_the_pay_date(self):
+        self.assertEqual(withholding("OH", D("26050"), 1, None, pay_date="2026-09-01"), D("416.80"))
+        self.assertEqual(withholding("OH", D("26050"), 1, None, pay_date="2026-07-31"), D("462.39"))
+        with self.assertRaises(StateWithholdingError):
+            withholding("OH", D("1000"), 52, None)
+
+    def test_west_virginia_tables_and_date(self):
+        self.assertEqual(withholding("WV", D("7500"), 1, None, pay_date="2026-07-01"), D("158"))
+        self.assertEqual(withholding("WV", D("10000"), 1, {"one_earner": 1}, pay_date="2026-07-01"), D("211"))
+        with self.assertRaises(StateWithholdingError):
+            withholding("WV", D("1000"), 52, None, pay_date="2026-01-05")

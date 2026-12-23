@@ -193,6 +193,22 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = counts(personal="ks_personal", dependents="state_exemptions") or None
         elif state in ("NE", "OK"):
             allowances = counts(allowances="state_allow") or None
+        elif state == "CT" and row.get("state_code", "").strip():
+            allowances = {"code": row["state_code"].strip()}
+        elif state == "NJ":
+            allowances = counts(exemptions="state_exemptions") or {}
+            if row.get("state_code", "").strip():
+                allowances["rate"] = row["state_code"].strip()
+        elif state == "ME":
+            allowances = counts(allowances="state_allow") or None
+        elif state == "MS":
+            allowances = counts(exemption_amount="state_amount", both_work="second_income") or None
+        elif state == "IA":
+            allowances = counts(allowance_amount="state_amount") or {}
+            if row.get("second_income", "").strip() == "0":
+                allowances["spouse_no_income"] = 1
+        elif state in ("OH", "WV"):
+            allowances = counts(exemptions="state_exemptions", one_earner="one_earner") or None
         elif state in ("VA", "WI", "AR", "NY", "RI"):
             allowances = counts(exemptions="state_exemptions", age_blind="va_age_blind") or None
         elif state in ("CA", "MN", "SC", "VT", "OR"):

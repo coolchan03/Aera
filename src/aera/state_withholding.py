@@ -29,8 +29,11 @@ from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 
 YEAR = 2026
-SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "GA", "ID", "IL", "KS", "KY", "LA", "MI", "MN", "MO", "ND", "NE",
-             "NY", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT", "WI")
+from aera import state_withholding_tables as tables
+
+SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "IA", "ID", "IL", "KS", "KY", "LA", "ME", "MI",
+             "MN", "MO", "MS", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
+             "WI", "WV")
 
 
 def _rows(text):
@@ -168,7 +171,41 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
         return value.quantize(Decimal("1"), ROUND_HALF_UP)
 
     married = 1 if filing_status == "mfj" else 0
-    if state == "AR":
+    if state == "CT":
+        code = str((answers or {}).get("code", "")).strip().upper() or {"mfj": "C", "hoh": "B"}.get(filing_status, "A")
+        if code not in ("A", "B", "C", "D", "F"):
+            raise StateWithholdingError("Connecticut's withholding code is A, B, C, D or F")
+        tax = tables.connecticut(wages * periods, code) / periods
+    elif state == "NJ":
+        rate = str((answers or {}).get("rate", "")).strip().upper() or (
+            "B" if filing_status in ("mfj", "hoh") else "A")
+        if rate not in ("A", "B", "C", "D", "E"):
+            raise StateWithholdingError("New Jersey's rate table is A, B, C, D or E")
+        income = max(Decimal("0"), wages * periods - _whole(answers, "exemptions") * 1000)
+        tax = tables.new_jersey(income, rate) / periods
+    elif state == "ME":
+        annual = tables.maine(wages * periods, _whole(answers, "allowances"), married)
+        tax = whole(annual / periods)
+    elif state == "MS":
+        deduction = {"mfj": 2300 if _number(answers, "both_work", "0") else 4600, "hoh": 3400}.get(filing_status, 2300)
+        income = wages * periods - deduction - _number(answers, "exemption_amount", "0")
+        tax = whole(max(Decimal("0"), income - 10000) * Decimal(".04") / periods)
+    elif state == "IA":
+        column = 26000 if married and _number(answers, "spouse_no_income", "0") else (
+            19500 if filing_status == "hoh" else 13000)
+        annual = max(Decimal("0"), wages * periods - column) * Decimal(".038") - _number(answers, "allowance_amount", "0")
+        tax = max(Decimal("0"), annual) / periods
+    elif state == "OH":
+        if not pay_date:
+            raise StateWithholdingError("Ohio needs the pay date: the formula changed on August 1, 2026")
+        tax = tables.ohio(wages * periods, _whole(answers, "exemptions"), str(pay_date) >= "2026-08-01") / periods
+    elif state == "WV":
+        if not pay_date or str(pay_date) < "2026-06-12":
+            raise StateWithholdingError("West Virginia's 2026 tables are used here only for pay dates from June 12, 2026")
+        annual = tables.west_virginia(wages * periods, _whole(answers, "exemptions"),
+                                      bool(_number(answers, "one_earner", "0")))
+        tax = whole(annual / periods)
+    elif state == "AR":
         income = max(Decimal("0"), wages * periods - 2470)
         if income < 97801:
             income = (income // 100) * 100 + 50  # middle of the $100 range
