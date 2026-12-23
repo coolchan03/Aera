@@ -72,7 +72,7 @@ def saved_postings(workspace):
     return read_postings(CompanyStore(workspace.path))
 
 
-def _refuse_inactive(workspace, identities):
+def refuse_inactive(workspace, identities):
     closed = list_status.inactive(CompanyStore(workspace.path), "accounts")
     for identity in identities:
         if identity in closed:
@@ -82,7 +82,7 @@ def _refuse_inactive(workspace, identities):
 
 def new_register_command(workspace, account_id, transfer_id, posted_on, description, deposit, withdrawal):
     company_id, currency = _company(workspace)
-    _refuse_inactive(workspace, (account_id, transfer_id))
+    refuse_inactive(workspace, (account_id, transfer_id))
     return register_command(company_id, currency, account_id, transfer_id, posted_on, description,
                             deposit=deposit, withdrawal=withdrawal)
 
@@ -90,7 +90,7 @@ def new_register_command(workspace, account_id, transfer_id, posted_on, descript
 def new_split_command(workspace, posted_on, description, lines):
     company_id, currency = _company(workspace)
     command = split_command(company_id, currency, posted_on, description, lines)
-    _refuse_inactive(workspace, [split.account_id for split in command.splits])
+    refuse_inactive(workspace, [split.account_id for split in command.splits])
     return command
 
 

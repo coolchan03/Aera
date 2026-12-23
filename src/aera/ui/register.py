@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 from aera.ui import entry_service, recovery
 from aera.ui.entries import (EntryError, difference, money, parse_amount, parse_signed, register_view,
                              require_balanced)
+from aera.ui.account_picker import AccountPicker
 from aera.ui.journal import open_journal
 
 COLUMNS = ("Date", "No.", "Description", "Transfer", "Deposit", "Withdrawal", "Balance")
@@ -310,7 +311,7 @@ class RegisterPage(QWidget):
         self.entry_date.setToolTip("Date of the new entry, YYYY-MM-DD")
         self.entry_description = QLineEdit()
         self.entry_description.setPlaceholderText("Description")
-        self.entry_transfer = QComboBox()
+        self.entry_transfer = AccountPicker(self.window)
         self.entry_deposit = QLineEdit()
         self.entry_deposit.setPlaceholderText("Deposit")
         self.entry_withdrawal = QLineEdit()
@@ -440,15 +441,13 @@ class RegisterPage(QWidget):
         current = self.account.currentData()
         self.account.blockSignals(True)
         self.account.clear()
-        for acct_id, name, _type in accounts:
+        for acct_id, name, _type in entry_service.accounts(ws, every=True):
             self.account.addItem(name, acct_id)
         if current is not None and self.account.findData(current) >= 0:
             self.account.setCurrentIndex(self.account.findData(current))
         self.account.blockSignals(False)
         self.entry_transfer.blockSignals(True)
-        self.entry_transfer.clear()
-        for acct_id, name, _type in accounts:
-            self.entry_transfer.addItem(name, acct_id)
+        self.entry_transfer.fill()
         for index in range(self.entry_transfer.count()):
             if self.entry_transfer.itemData(index) != self.account.currentData():
                 self.entry_transfer.setCurrentIndex(index)
@@ -598,7 +597,7 @@ class RegisterPage(QWidget):
         self.row_error.setText("")
         ws = self.window.workspace
         try:
-            if self.entry_transfer.currentData() is None:
+            if self.entry_transfer.account_id() is None:
                 raise EntryError("Choose a transfer account.")
             deposit = parse_amount(self.entry_deposit.text()) if self.entry_deposit.text().strip() else None
             withdrawal = (parse_amount(self.entry_withdrawal.text())
@@ -608,7 +607,7 @@ class RegisterPage(QWidget):
                     ws, self.entry_date.text(), self.entry_description.text(), self._split_lines)
             else:
                 command = entry_service.new_register_command(
-                    ws, account_id, self.entry_transfer.currentData(),
+                    ws, account_id, self.entry_transfer.account_id(),
                     self.entry_date.text(), self.entry_description.text(), deposit, withdrawal)
             before = entry_service.generation(ws)
             entry_service.post_command(ws, command)
@@ -641,7 +640,7 @@ class RegisterPage(QWidget):
         if self._split_lines is not None:
             split = [[acct, str(value), memo] for acct, value, memo in self._split_lines]
         return {"account_id": self.account.currentData(), "date": self.entry_date.text(),
-                "description": description, "transfer_id": self.entry_transfer.currentData(),
+                "description": description, "transfer_id": self.entry_transfer.account_id(),
                 "deposit": deposit, "withdrawal": withdrawal, "split": split}
 
     def load_draft(self, draft):

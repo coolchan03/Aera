@@ -261,15 +261,18 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("la_block", "LA block A"), ("az_percent", "AZ percent"), ("al_exemption", "AL exemption"), ("co_allowance", "CO allowance"),
           ("mo_status", "MO status"),
           ("ks_personal", "KS personal"), ("state_allow", "Allowances"), ("ca_estimated", "CA estimated"), ("id_child", "ID child $"), ("state_code", "CT/NJ code"), ("state_amount", "IA/MS $"),
-           ("second_income", "Spouse earns"), ("one_earner", "WV one job"), ("county_rate", "IN/MD county %"), ("in_dependents", "IN dependents"), ("in_adopted", "IN adopted"), ("va_age_blind", "VA age/blind"), ("state_extra", "Extra state tax"),
+           ("second_income", "Spouse earns"), ("one_earner", "WV one job"), ("county_rate", "IN/MD county %"), ("va_age_blind", "VA age/blind"), ("state_extra", "Extra state tax"),
           ("suta_rate", "Unemployment rate %"), ("step2", "W-4 step 2 (yes/no)"), ("step3", "W-4 step 3"),
-          ("step4a", "W-4 4a"), ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("pretax", "Pre-tax deductions"), ("posttax", "After-tax deductions"))
+          ("step4a", "W-4 4a"), ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("pretax", "Pre-tax deductions"), ("posttax", "After-tax deductions"),
+          # Saved rows are read by position, so new columns go at the end only.
+          ("in_dependents", "IN dependents"), ("in_adopted", "IN adopted"), ("inactive", "Inactive (yes)"))
 
 
 class EmployeesSheet(Sheet):
     group, title = "employees_pay", "Employees"
     hint = ("Saved here once, then added to a new pay run with 'Add saved employees'. Filing status is single, "
-            "mfj, mfs or hoh.")
+            "mfj, mfs or hoh. Type yes under Inactive to keep an employee's record but leave them out of new pay "
+            "runs.")
     tables = (("employees", "Employee", tuple(label for _key, label in FIELDS)),)
     result_headers = ("Employee ID", "Name", "State")
 
@@ -298,4 +301,5 @@ def saved_pay_rows(workspace, pay_date):
             for result in run.results:
                 paid[result.employee_id] = paid.get(result.employee_id, Decimal("0")) + result.fica_wages
     keys = [key for key, _label in FIELDS]
-    return [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
+    rows = [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
+    return [row for row in rows if str(row.get("inactive", "")).strip().lower() not in ("yes", "y", "1", "true")]

@@ -66,12 +66,12 @@ class AccountChangeTests(unittest.TestCase):
         dialog.name.setText("Savings")
         dialog.code.setText("1040")
         dialog.kind.setCurrentText("BANK")
-        self.assertEqual(dialog.parent.currentData(), "c" * 32)
+        self.assertEqual(dialog.parent.currentData(), "1" * 32)  # the group follows the type
         self.assertEqual(dialog.parent.itemText(1), "Assets")
         values = dialog.values()
         self.assertEqual(values["name"], "Savings")
         self.assertEqual(values["account_type"], "BANK")
-        self.assertEqual(values["parent_id"], "c" * 32)
+        self.assertEqual(values["parent_id"], "1" * 32)
         self.assertFalse(values["placeholder"])
         self.assertEqual(len(dialog.command_id), 36)
 

@@ -5,22 +5,25 @@ CompanyService.post. Refusals are shown in the notice line and nothing is writte
 """
 import os
 from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from aera import bank_file_import, bank_review
+from aera import bank_file_import, bank_review, list_status
 from aera.bank_review import BankReviewError
 from aera.bank_file_import import BankFileError, FORMATS
 from aera.imports import ColumnMapping
 from aera.company_records import load_state
 from aera.reconciliation import ReconciliationHistory
 from aera.storage import CompanyStore
-from aera.ui import entry_service
+from aera.ui import entry_service, services
+from aera.ui.account_picker import AccountPicker
 
 ACTOR = "aera-desktop-banking"
-COLUMNS = ("Date", "Description", "Amount", "Status", "Offset or entry")
+COLUMNS = ("Date", "Description", "Amount", "Status", "Category or entry", "Action")
+WAITING = ("unmatched", "categorised")
 FILE_FILTER = "Bank files (*.ofx *.qfx *.qif *.csv)"
 
 
@@ -57,7 +60,7 @@ class ColumnMappingDialog(QDialog):
 class BankFilePreviewDialog(QDialog):
     """Detected format and the first rows of the file, shown before anything is imported."""
 
-    def __init__(self, preview, account_label, parent=None):
+    def __init__(self, preview, account_label, parent=None, *, advice=None, first_amount=None):
         super().__init__(parent)
         self.setWindowTitle("Import bank file")
         layout = QVBoxLayout(self)
@@ -72,10 +75,35 @@ class BankFilePreviewDialog(QDialog):
                 table.setItem(r, c, QTableWidgetItem(text))
         table.resizeColumnsToContents()
         layout.addWidget(table)
+        advice = advice or {"reversed": False, "remembered": None}
+        if advice["reversed"] and not advice["remembered"]:
+            warning = QLabel("Warning: this credit card file lists charges as positive amounts. Aera records a charge "
+                             "as money out, so importing it unchanged would turn purchases into payments. "
+                             "Reversing the signs is recommended and is ticked below.")
+            warning.setObjectName("warning")
+            warning.setWordWrap(True)
+            layout.addWidget(warning)
+        self.reverse = QCheckBox("Reverse all signs: positive becomes negative, and negative becomes positive")
+        remembered = advice["remembered"]
+        self.reverse.setChecked(advice["reversed"] if remembered is None else remembered)
+        self.example = QLabel()
+        layout.addWidget(self.reverse)
+        layout.addWidget(self.example)
+        self.first_amount = first_amount
+        self.reverse.toggled.connect(self._show_example)
+        self._show_example()
         buttons = QDialogButtonBox()
         buttons.addButton("Import", QDialogButtonBox.AcceptRole).clicked.connect(self.accept)
         buttons.addButton(QDialogButtonBox.Cancel).clicked.connect(self.reject)
         layout.addWidget(buttons)
+
+
+    def _show_example(self, _on=False):
+        if self.first_amount is None:
+            return
+        amount = -self.first_amount if self.reverse.isChecked() else self.first_amount
+        self.example.setText(f"The first line will be imported as {amount:,.2f}: money "
+                             f"{'in' if amount > 0 else 'out'}. This choice is remembered for the account.")
 
 
 def _account_label(names, account_id):
@@ -102,6 +130,20 @@ class BankingPage(QWidget):
         self.notice.setWordWrap(True)
         self.buttons = {}
         self.sync_adapter = None  # None means the live SimpleFIN adapter; tests inject a local fixture adapter
+        self.show_lines = QComboBox()
+        for label, statuses in (("To review", WAITING), ("In the books", ("matched", "posted")), ("All lines", None)):
+            self.show_lines.addItem(label, statuses)
+        self.show_lines.setAccessibleName("Which bank lines to show")
+        self.show_lines.currentIndexChanged.connect(lambda _i: self.refresh())
+        self.add_all = QPushButton("Add all with a category")
+        self.add_all.clicked.connect(self._on_add_all)
+        self.flip = QPushButton("Reverse signs...")
+        self.flip.clicked.connect(self._on_reverse)
+        top = QHBoxLayout()
+        top.addWidget(self.show_lines)
+        top.addWidget(self.add_all)
+        top.addStretch(1)
+        top.addWidget(self.flip)
         row = QHBoxLayout()
         for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Import bank file...", self._on_import_file),
                                ("Categorise...", self._on_categorise),
@@ -115,6 +157,7 @@ class BankingPage(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.warning)
         layout.addWidget(self.header)
+        layout.addLayout(top)
         layout.addWidget(self.table)
         layout.addLayout(row)
         layout.addWidget(self.notice)
@@ -171,7 +214,17 @@ class BankingPage(QWidget):
         flag = "[DEMO] " if ws.demo else ""
         self.header.setText(f"{flag}Bank account: {bank}. Lines: {len(book.lines)}. "
                             f"Unmatched: {book.unmatched_count()}.")
+        wanted = self.show_lines.currentData()
+        waiting = [line for line in book.lines if line.status in WAITING]
+        self.show_lines.setItemText(0, f"To review ({len(waiting)})")
+        self.add_all.setEnabled(any(line.status == "categorised" for line in waiting))
+        self.flip.setEnabled(bool(waiting))
+        entries = [(p, Decimal(v)) for p in entry_service.saved_postings(ws) for a, v in p["splits"]
+                   if a == book.bank_account_id] if waiting else []
+        used = {line.command_id for line in book.lines if line.command_id}
         for line in book.lines:
+            if wanted is not None and line.status not in wanted:
+                continue
             row = self.table.rowCount()
             self.table.insertRow(row)
             if line.status == "categorised":
@@ -184,8 +237,93 @@ class BankingPage(QWidget):
             for column, text in enumerate(values):
                 item = QTableWidgetItem(text)
                 item.setData(Qt.UserRole, line.provider_id)
+                if column == 2:
+                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(row, column, item)
+            if line.status in WAITING:
+                self._add_controls(row, line, [p for p, v in entries if v == line.amount
+                                               and p["posted_on"] == line.date and p["command_id"] not in used])
         self.table.resizeColumnsToContents()
+        self.table.setColumnWidth(1, max(self.table.columnWidth(1), 260))
+        self.table.setColumnWidth(4, max(self.table.columnWidth(4), 280))
+
+    def _add_controls(self, row, line, matches):
+        """Choose a category on the line itself, then add it to the books or match what is already there."""
+        picker = AccountPicker(self.window)
+        picker.fill(line.category_account_id, exclude=(self._book().bank_account_id,))
+        picker.setAccessibleName(f"Category for {line.description}")
+        self.table.setCellWidget(row, 4, picker)
+        if matches:
+            button = QPushButton("Match")
+            button.setToolTip(f"Already in the books: {matches[0]['description']}")
+            button.clicked.connect(lambda: self.do_match(line.provider_id, matches[0]["command_id"]))
+        else:
+            button = QPushButton("Add")
+            button.setEnabled(picker.account_id() is not None)
+            button.clicked.connect(lambda: self.do_add(line.provider_id, picker.account_id()))
+        button.setAccessibleName(f"{button.text()} {line.description}")
+        picker.activated.connect(lambda _i: self._chosen(line.provider_id, picker, button))
+        self.table.setCellWidget(row, 5, button)
+        self.table.setRowHeight(row, 44)
+
+    def _chosen(self, provider_id, picker, button):
+        account_id = picker.account_id()
+        if account_id is None:
+            return
+        try:
+            services.bank_categorise(self.workspace, provider_id, account_id)  # kept if the screen is closed
+        except (BankReviewError, ValueError) as error:
+            self._show(str(error))
+            return
+        button.setEnabled(True)
+        self.add_all.setEnabled(True)
+
+    def do_add(self, provider_id, account_id):
+        """Categorise and post one line in a single step."""
+        if account_id is None:
+            self._show("Choose a category first.")
+            return
+        try:
+            services.bank_categorise(self.workspace, provider_id, account_id)
+        except (BankReviewError, ValueError) as error:
+            self._show(str(error))
+            return
+        self.do_post(provider_id)
+
+    def _on_add_all(self):
+        lines = [line for line in self._book().lines if line.status == "categorised"]
+        if QMessageBox.question(self, "Add to the books", f"Add {len(lines)} categorised transaction(s) to the books?",
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes:
+            self.do_add_all()
+
+    def do_add_all(self):
+        added = 0
+        for line in [line for line in self._book().lines if line.status == "categorised"]:
+            try:
+                bank_review.post_line(self._store(), self.workspace.service, line.provider_id, actor=ACTOR)
+            except BankReviewError as error:
+                self.refresh()
+                self._show(f"Added {added}. Stopped at {line.date} {line.description}: {error}")
+                return
+            added += 1
+        self.refresh()
+        self._show(f"Added {added} transaction(s) to the books.")
+
+    def _on_reverse(self):
+        if QMessageBox.question(
+                self, "Reverse signs", "Reverse every line still to review? Money in becomes money out and the other "
+                "way round. Lines already in the books are not changed. Later imports into this account are reversed "
+                "the same way.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+            self.do_reverse()
+
+    def do_reverse(self):
+        try:
+            count = services.reverse_bank_signs(self.workspace)
+        except BankReviewError as error:
+            self._show(str(error))
+            return
+        self.refresh()
+        self._show(f"Reversed the sign of {count} line(s).")
 
     def selected_provider_id(self):
         row = self.table.currentRow()
@@ -266,10 +404,12 @@ class BankingPage(QWidget):
                     if dialog.exec() != QDialog.Accepted:
                         raise BankFileError("Import cancelled. Nothing was imported.")
                     mapping = dialog.mapping()
-            bank_file_import.parse_file(data, fmt, mapping)  # refuses bad rows before the preview
+            lines = bank_file_import.parse_file(data, fmt, mapping)  # refuses bad rows before the preview
+            advice = services.import_sign_advice(self.workspace, data, filename, account, fmt=fmt, mapping=mapping)
             preview = bank_file_import.inspect_file(data, filename, fmt)
             label = _account_label(self._names(), account)
-            preview_dialog = BankFilePreviewDialog(preview, label, self)
+            preview_dialog = BankFilePreviewDialog(preview, label, self, advice=advice,
+                                                   first_amount=lines[0].amount if lines else None)
             if preview_dialog.exec() != QDialog.Accepted:
                 raise BankFileError("Import cancelled. Nothing was imported.")
         except BankFileError as error:
@@ -278,11 +418,13 @@ class BankingPage(QWidget):
         except BankReviewError as error:
             self._show(str(error))
             return
-        self.do_import_file(data, fmt, account, mapping)
+        self.do_import_file(data, fmt, account, mapping, reverse=preview_dialog.reverse.isChecked())
 
-    def do_import_file(self, data, fmt, bank_account_id, mapping=None):
+    def do_import_file(self, data, fmt, bank_account_id, mapping=None, reverse=None):
         store = self._store()
         try:
+            if reverse is not None:
+                list_status.remember_reversed_import(store, bank_account_id, reverse)
             counts = bank_file_import.import_bank_file(store, data=data, fmt=fmt, bank_account_id=bank_account_id,
                                                        granted_by=ACTOR, mapping=mapping)
             if fmt == "csv":

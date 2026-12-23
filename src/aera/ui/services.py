@@ -289,6 +289,34 @@ def _read_or_none(read):
         return None, str(error)
 
 
+def read_home(workspace, as_of):
+    """Home screen figures: bank lines to review (None before any import), balances and reminders.
+    Balances are shown the way people read them: money owed on a card or loan is positive."""
+    from aera import bank_review, list_status
+    store = CompanyStore(workspace.path)
+    book = bank_review.read_book(store)
+    data = read_accounts(workspace)
+    totals = {}
+    for posting in data["postings"]:
+        for account, value in posting["splits"]:
+            totals[account] = totals.get(account, Decimal("0")) + Decimal(value)
+    order = ("BANK", "CASH", "CREDIT", "RECEIVABLE", "PAYABLE", "ASSET", "LIABILITY")
+    closed = list_status.inactive(store, "accounts")
+    owed = ("CREDIT", "PAYABLE", "LIABILITY")
+    balances = [{"id": a, "name": data["names"].get(a, a), "type": kind,
+                 "balance": -totals.get(a, Decimal("0")) if kind in owed else totals.get(a, Decimal("0"))}
+                for a, kind in data["types"].items()
+                if kind in order and a not in closed and (kind in order[:3] or totals.get(a))]
+    placeholders = {a["account_id"] for a in (data.get("chart") or {}).get("accounts", ()) if a["placeholder"]}
+    balances = sorted((b for b in balances if b["id"] not in placeholders),
+                      key=lambda b: (order.index(b["type"]), b["name"].lower()))
+    reminders = [f"{task['label']}: " + (f"{task['value']:,.2f}" if isinstance(task["value"], Decimal)
+                                         else str(task["value"])) for task in read_tasks(workspace, as_of)
+                 if task["value"] and task["label"] != "Unmatched bank lines"]
+    waiting = None if book is None else sum(line.status in ("unmatched", "categorised") for line in book.lines)
+    return {"to_review": waiting, "balances": balances, "reminders": reminders}
+
+
 def read_tasks(workspace, as_of):
     """Outstanding tasks from the saved company records. None for a value means it cannot be read here."""
     if workspace is None:

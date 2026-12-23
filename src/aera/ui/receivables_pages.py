@@ -8,7 +8,7 @@ from decimal import Decimal
 import uuid
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -242,12 +242,18 @@ class PartiesPage(QWidget):
         self.new_button.clicked.connect(self.new_party)
         self.edit_button.clicked.connect(self.edit_party)
         self.history_button.clicked.connect(self.open_history)
+        self.active_button = QPushButton("Make inactive")
+        self.active_button.clicked.connect(self.toggle_active)
+        self.show_inactive = QCheckBox("Show inactive")
+        self.show_inactive.toggled.connect(lambda _on: self.refresh())
+        self.table.itemSelectionChanged.connect(self._mark_active_button)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         buttons = QHBoxLayout()
-        for button in (self.new_button, self.edit_button, self.history_button):
+        for button in (self.new_button, self.edit_button, self.history_button, self.active_button):
             buttons.addWidget(button)
         buttons.addStretch(1)
+        buttons.addWidget(self.show_inactive)
         layout = QVBoxLayout(self)
         layout.addLayout(buttons)
         layout.addWidget(self.table)
@@ -263,8 +269,8 @@ class PartiesPage(QWidget):
             self.table.setRowCount(0)
             self.notice.setText("No company is open. Open a company or load the demo company.")
             return
-        parties = services.list_parties(ws)
-        _fill(self.table, [(p["name"], _KIND_NAMES[p["kind"]], p["email"], p["phone"], p["default_terms"])
+        parties = services.list_parties(ws, active_only=not self.show_inactive.isChecked())
+        _fill(self.table, [(p["name"] + (" (inactive)" if p["inactive"] else ""), _KIND_NAMES[p["kind"]], p["email"], p["phone"], p["default_terms"])
                            for p in parties])
         self._party_ids = [p["id"] for p in parties]
         self.notice.setText("No customers or vendors yet." if not parties else "")
@@ -275,6 +281,21 @@ class PartiesPage(QWidget):
             self.notice.setText("Select a customer or vendor first.")
             return None
         return next(p for p in services.list_parties(self._workspace()) if p["id"] == self._party_ids[row])
+
+    def _mark_active_button(self):
+        row = self.table.currentRow()
+        item = self.table.item(row, 0) if row >= 0 else None
+        self.active_button.setText("Make active" if item is not None and item.text().endswith(" (inactive)")
+                                   else "Make inactive")
+
+    def toggle_active(self):
+        party = self._selected_party()
+        if party is None:
+            return
+        services.set_party_active(self._workspace(), party["id"], party["inactive"])
+        self.window.refresh_receivables()
+        self.notice.setText(f"{party['name']} is {'active again' if party['inactive'] else 'inactive'}." + (
+            "" if party["inactive"] else " It is no longer offered for new invoices, bills or payments."))
 
     def new_party(self):
         dialog = PartyDialog(self._workspace(), self)
@@ -396,7 +417,7 @@ class DocumentsPage(QWidget):
 
     def _fill_party_choices(self):
         ws = self._workspace()
-        parties = services.list_parties(ws)
+        parties = services.list_parties(ws, active_only=True)
         wanted = "customer" if self.doc_kind.currentData() == "AR" else "vendor"
         self.doc_party.clear()
         for party in parties:

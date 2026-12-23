@@ -415,6 +415,11 @@ QComboBox::drop-down {
     width: 24px;
     background: transparent;
 }
+QComboBox::down-arrow {
+    image: url("$combo_icon");
+    width: 12px;
+    height: 12px;
+}
 QComboBox QAbstractItemView {
     background-color: $surface;
     color: $text;
@@ -506,6 +511,7 @@ def stylesheet(theme, accent=None):
     assets = asset_dir()
     return _STYLESHEET.substitute(
         colours,
+        combo_icon=(assets / "combo-arrow.png").as_posix(),
         close_icon=(assets / "tab-close.png").as_posix(),
         close_icon_hover=(assets / "tab-close-hover.png").as_posix(),
         font_family=font["body"][0],
