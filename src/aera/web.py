@@ -210,7 +210,7 @@ async function login(){
   const d=await api('POST','/api/login',{path:$('company').value,username:$('username').value,password:$('password').value});
   state.token=d.token;state.path=d.path;state.user=d.user;
   const company=$('company').selectedOptions[0];state.company=company?company.textContent:'';
-  $('password').value='';await openCompany();
+  $('password').value='';await openCompany();if(d.notice)toast(d.notice);
  }catch(e){msg(e.message);}
 }
 async function setup(){
@@ -1291,7 +1291,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         token = secrets.token_urlsafe(32)
         with self.server.sessions_lock:
             self.server.sessions[token] = {"path": str(Path(path)), "username": user["username"], "role": user["role"]}
-        return _json(self, 200, {"token": token, "path": str(Path(path)), "user": user,
+        from aera.upgrade_copy import try_copy
+        with self.server.sessions_lock:
+            notice = try_copy(path, Path(path).parent / "Aera backups")
+        return _json(self, 200, {"token": token, "path": str(Path(path)), "user": user, "notice": notice,
                                  "permissions": sorted(security.permissions_for(user["role"]))})
 
     def _setup(self, body):

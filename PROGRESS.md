@@ -678,10 +678,14 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - Loans: eight payment frequencies, due dates, a payment schedule, and recording each payment once, split
   between principal and interest, on desktop and web.
 
+- Upgrades: a file written by release v1.0.0-pre4 is a test fixture and opens with its records. Before a version
+  with a different file layout first opens a company, Aera makes a verified backup (desktop: its backups folder;
+  web: "Aera backups" beside the company). The older release refuses a newer file without changing it.
+
 ### Next work
 
 1. Publish the next pre-release once the Windows and Android builds pass.
-2. Upgrade and rollback tests, benefits and direct deposit.
+2. Benefits and direct deposit.
 3. Offline drafts and conflict handling on web and Android.
 4. Owner: real Windows desktop and phone test, distribution licence, signing certificate, SimpleFIN token,
    sample company files, 2026 withholding guides for DC, DE, MA and NM.

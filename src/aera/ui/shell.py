@@ -21,6 +21,7 @@ from aera import account_view, bank_review, list_status
 from aera.account_merge import FAMILIES
 from aera.account_changes import EDITABLE_TYPES
 from aera.engine import NativeEngineError, NativeRuntimeUnavailable
+from aera.upgrade_copy import try_copy
 from aera.ui import entry_service, recovery, register, services, theme as ui_theme
 from aera.ui.banking import BankingPage
 from aera.ui.home_page import HomePage
@@ -1043,6 +1044,10 @@ class MainWindow(QMainWindow):
     def _open(self, workspace):
         if not self._sign_in(workspace):
             return False
+        if not workspace.demo:  # before anything in this version can write to the file
+            told = try_copy(workspace.path, services.backup_root(self.config_folder))
+            if told:
+                self.statusBar().showMessage(told, 20000)
         self.workspace = workspace
         if not workspace.demo:
             self._save(with_recent_company(self.settings, workspace.path))

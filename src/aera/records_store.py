@@ -156,7 +156,9 @@ def decode_records(text):
         raise RecordsError("unsupported records schema version")
     unknown = set(data) - set(_KEYS) - {"schema_version"}
     if unknown:
-        raise RecordsError(f"unknown record groups: {', '.join(sorted(unknown))}")
+        raise RecordsError("This company file was saved by a newer version of Aera. Install that version, or restore "
+                           "the backup made before the upgrade. Nothing was changed. "
+                           f"(unknown record groups: {', '.join(sorted(unknown))})")
     out = {}
     for group, (_encode, decode) in GROUP_CODECS.items():
         if group in data:
