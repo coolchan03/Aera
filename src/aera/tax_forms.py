@@ -78,7 +78,7 @@ def _column(rows, key):
 
 def _federal(rows):
     """The wage and tax lines shared by Forms 941 and 944."""
-    out = {"wages": _total(rows, "fica_wages"), "withheld": _total(rows, "income_tax"),
+    out = {"wages": _total(rows, "income_wages"), "withheld": _total(rows, "income_tax"),
            "ss_wages": _column(rows, "ss"), "medicare_wages": _total(rows, "fica_wages"),
            "extra_wages": _column(rows, "extra")}
     out["ss_tax"] = _cents(out["ss_wages"] * 2 * SS_RATE)
@@ -146,7 +146,7 @@ def form_940(runs, *, deposits=ZERO, credit_reduction_wages=None):
 
 def _w2(rows):
     wages = _total(rows, "fica_wages")
-    return {"1": wages, "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
+    return {"1": _total(rows, "income_wages"), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
             "4": _total(rows, "ss_employee"), "5": wages,
             "6": _total(rows, "medicare_employee") + _total(rows, "additional_medicare"),
             "17": _total(rows, "state_income_tax")}
@@ -292,8 +292,10 @@ def pdf_w2(form, employer, employee):
             "f2_12": _money(form["4"]), "f2_13": _money(form["5"]), "f2_14": _money(form["6"])}
     if form["17"]:
         text.update({"f2_31": form["state"], "f2_32": employer.get("state_id", ""),
-                     "f2_35": _money(form["1"]), "f2_37": _money(form["17"])})
-    return _fill("fw2", (3, 5, 7), text)
+                     "f2_35": _money(form["16"]), "f2_37": _money(form["17"])})
+    if form["12D"]:  # traditional 401(k) deferrals: box 12 code D and the retirement plan box
+        text.update({"f2_20": "D", "f2_21": _money(form["12D"])})
+    return _fill("fw2", (3, 5, 7), text, checks=(("c2_3", "/1"),) if form["12D"] else ())
 
 
 _W2C_BOXES = {"1": ("f2_11", "f2_12"), "2": ("f2_13", "f2_14"), "3": ("f2_15", "f2_16"),
@@ -363,11 +365,11 @@ def pdf_w3(form, employer):
             "f1_06": f"{employer['address']}\n{_cityline(employer)}",
             "f1_08": _money(form["1"]), "f1_09": _money(form["2"]), "f1_10": _money(form["3"]),
             "f1_11": _money(form["4"]), "f1_12": _money(form["5"]), "f1_13": _money(form["6"]),
-            "f1_29": employer.get("contact", ""), "f1_30": employer.get("phone", ""),
+            "f1_19": _money(form["12D"]), "f1_29": employer.get("contact", ""), "f1_30": employer.get("phone", ""),
             "f1_32": employer.get("email", "")}
     if form["17"] and len(form["states"]) == 1:
         text.update({"f1_23": form["states"][0], "f1_24": employer.get("state_id", ""),
-                     "f1_25": _money(form["1"]), "f1_26": _money(form["17"])})
+                     "f1_25": _money(form["16"]), "f1_26": _money(form["17"])})
     return _fill("fw3", (1,), text, checks=(("c1_1", "/1"), ("c1_2", "/1")))
 
 

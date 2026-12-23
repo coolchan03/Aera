@@ -317,6 +317,53 @@ class TaxForms(Screen):
                       message="The file contains taxpayer numbers; store it safely.")
 
 
+class NewPayRun(Screen):
+    key, title, view = "newpayrun", "New pay run", "payroll"
+    hint = ("Your saved employees are filled in. Enter hours for hourly staff, change this pay's amounts if needed, "
+            "and delete the row of anyone not paid. Preview shows the figures; Save makes a draft for someone else "
+            "to approve. Add people and their tax details under Employees.")
+    COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("salary", "Salary this pay"),
+               ("hourly_rate", "Hourly rate"), ("regular_hours", "Hours"), ("overtime_hours", "Extra overtime hours"),
+               ("pretax", "Pre-tax health"), ("retirement", "401(k)"), ("employer_match", "Employer match"),
+               ("posttax", "After-tax deductions"))
+
+    def fields(self, ws):
+        return [_field("run_id", "Run ID", f"PAY-{_today()}"), _field("date", "Pay date (YYYY-MM-DD)", _today())]
+
+    def tables(self, ws):
+        rows = [[row.get(key, "") for key, _label in self.COLUMNS] for row in wl.saved_pay_rows(ws, _today())]
+        return [_table("pay", "Employee", [label for _key, label in self.COLUMNS], rows, True)]
+
+    def actions(self, ws):
+        return [_action("preview", "Preview", "payroll", tables=True),
+                _action("create", "Save as draft", "payroll", tables=True)]
+
+    def run(self, ws, action, values, tables, user):
+        if action not in ("preview", "create"):
+            return super().run(ws, action, values, tables, user)
+        paid_on = str(values.get("date", "")).strip()
+        saved = {row["employee_id"]: row for row in wl.saved_pay_rows(ws, paid_on)}
+        rows = []
+        for typed in tables.get("pay", []):
+            entered = {key: str(value).strip() for (key, _label), value in zip(self.COLUMNS, typed)}
+            if not any(entered.values()):
+                continue
+            if entered.get("employee_id") not in saved:
+                raise ValueError(f"{entered.get('employee_id') or 'A row'} is not an active saved employee. "
+                                 "Add them under Employees first.")
+            rows.append({**saved[entered["employee_id"]], **entered})
+        ids = [row["employee_id"] for row in rows]
+        if len(ids) != len(set(ids)):
+            raise ValueError("An employee is listed twice.")
+        run = services.create_pay_run(ws, str(values.get("run_id", "")), paid_on, user, rows, save=action == "create")
+        figures = [(r.name, r.gross, r.income_tax, r.state_income_tax,
+                    r.ss_employee + r.medicare_employee + r.additional_medicare,
+                    r.pretax + r.retirement + r.posttax, r.net_pay) for r in run.results]
+        return Result(results=_table("results", "Pay", ("Name", "Gross", "Federal tax", "State tax",
+                                                        "Social Security and Medicare", "Deductions", "Net pay"), figures),
+                      message="Saved as a draft. Someone else approves it under Payroll." if action == "create" else "")
+
+
 class PayrollActions(Screen):
     key, title, view = "payrollactions", "Payroll payments and reversals", "payroll"
     hint = "Pay what payroll owes, or reverse an approved run. A posted run gets the opposite journal entry."
@@ -397,7 +444,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("forecasts", wl.ForecastsSheet), SheetScreen("workpapers", wl.WorkpapersSheet),
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
-    Inventory(), Rules(), Checks(), TaxForms(), PayrollActions(), Credits())}
+    Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), PayrollActions(), Credits())}
 
 
 def listing(role):

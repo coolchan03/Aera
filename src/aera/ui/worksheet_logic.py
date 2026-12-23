@@ -263,9 +263,10 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("ks_personal", "KS personal"), ("state_allow", "Allowances"), ("ca_estimated", "CA estimated"), ("id_child", "ID child $"), ("state_code", "CT/NJ code"), ("state_amount", "IA/MS $"),
            ("second_income", "Spouse earns"), ("one_earner", "WV one job"), ("county_rate", "IN/MD county %"), ("va_age_blind", "VA age/blind"), ("state_extra", "Extra state tax"),
           ("suta_rate", "Unemployment rate %"), ("step2", "W-4 step 2 (yes/no)"), ("step3", "W-4 step 3"),
-          ("step4a", "W-4 4a"), ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("pretax", "Pre-tax deductions"), ("posttax", "After-tax deductions"),
+          ("step4a", "W-4 4a"), ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("pretax", "Pre-tax health/cafeteria"), ("posttax", "After-tax deductions"),
           # Saved rows are read by position, so new columns go at the end only.
-          ("in_dependents", "IN dependents"), ("in_adopted", "IN adopted"), ("inactive", "Inactive (yes)"))
+          ("in_dependents", "IN dependents"), ("in_adopted", "IN adopted"), ("inactive", "Inactive (yes)"),
+          ("retirement", "401(k) per pay"), ("employer_match", "Employer match"))
 
 
 class EmployeesSheet(Sheet):

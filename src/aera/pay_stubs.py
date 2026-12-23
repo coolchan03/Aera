@@ -49,6 +49,7 @@ def stub_lines(result, run, period, check_number):
         f"Pay period: {start.isoformat()} to {end.isoformat()}",
         f"Gross pay {_money(result.gross)}",
         f"Pre-tax deductions {_money(result.pretax)}",
+        *((f"401(k) contribution {_money(result.retirement)}",) if result.retirement else ()),
         f"Post-tax deductions {_money(result.posttax)}",
         f"Federal income tax withholding {_money(result.income_tax)}",
         f"Social Security {_money(result.ss_employee)}",
@@ -59,6 +60,7 @@ def stub_lines(result, run, period, check_number):
         f"Employer Medicare {_money(result.medicare_employer)}",
         f"FUTA {_money(result.futa_employer)}",
         *((f"State unemployment {_money(result.suta_employer)}",) if result.suta_figured else ()),
+        *((f"Employer 401(k) match {_money(result.employer_match)}",) if result.employer_match else ()),
         f"Net pay {_money(result.net_pay)}",
     )
 

@@ -1,0 +1,89 @@
+"""401(k) deferrals, cafeteria plan deductions and employer match: wages, journal, stub and forms.
+
+Treatment: IRS Pub. 15 section 15 (401(k) deferrals exempt from income tax withholding, taxable for Social
+Security, Medicare and FUTA); PA REV-415 and NJ-WT for those states.
+"""
+import io
+import unittest
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal as D
+
+from aera import tax_forms
+from aera.pay_stubs import stub_lines
+from aera.payroll_v1 import (EmployeeInput, PayrollV1Error, StateRules, W4Inputs, approve_run, employee_result,
+                             journal_for_run, pay_run_from_dict, pay_run_to_dict, run_payroll, state_wages)
+from tests.test_tax_forms import EMPLOYER
+
+W4 = W4Inputs(False, D(0), D(0), D(0), D(0))
+
+
+def person(state="TX", **change):
+    base = EmployeeInput("E1", "Synthetic Person", state, "single", 26, None, D(0), None, D("4000"), D("40"), D("1.5"), W4)
+    return replace(base, **change)
+
+
+def result(**change):
+    return employee_result(person(**change), 2026, StateRules(), date(2026, 6, 5))
+
+
+class BenefitTests(unittest.TestCase):
+    def test_401k_lowers_income_tax_but_not_social_security_medicare_or_futa(self):
+        plain, saver = result(), result(retirement=D("400"))
+        self.assertEqual(saver.ss_employee, D("248.00"))
+        self.assertEqual((saver.ss_employee, saver.medicare_employee, saver.futa_employer),
+                         (plain.ss_employee, plain.medicare_employee, plain.futa_employer))
+        self.assertEqual(saver.income_tax, result(salary=D("3600")).income_tax)
+        self.assertLess(saver.income_tax, plain.income_tax)
+        self.assertEqual(saver.net_pay, plain.net_pay - D("400") + (plain.income_tax - saver.income_tax))
+
+    def test_health_insurance_lowers_all_of_them(self):
+        health = result(pretax=(("health", D("400")),))
+        self.assertEqual(health.ss_employee, D("223.20"))
+        self.assertEqual(health.income_wages, D("3600"))
+
+    def test_pennsylvania_and_new_jersey_differ(self):
+        amounts = (D("4000"), D("300"), D("400"))
+        self.assertEqual([state_wages(s, *amounts) for s in ("PA", "NJ", "OH")], [D("3700"), D("3600"), D("3300")])
+        self.assertEqual(result(state="PA", retirement=D("400")).state_income_tax, result(state="PA").state_income_tax)
+
+    def test_match_costs_the_employer_only_and_the_journal_balances(self):
+        run = approve_run(run_payroll("R", date(2026, 6, 5), [person(retirement=D("400"), employer_match=D("200"))],
+                                      "Preparer", 2026, StateRules()), "Approver")
+        self.assertEqual(run.results[0].net_pay, result(retirement=D("400")).net_pay)
+        names = {k: k for k in ("wages", "employer_tax", "withholding", "fica", "futa", "deductions", "net_pay")}
+        with self.assertRaisesRegex(PayrollV1Error, "Employer benefits expense"):
+            journal_for_run(run, names)
+        lines = dict(journal_for_run(run, dict(names, benefits="benefits")).lines)
+        self.assertEqual((lines["benefits"], lines["deductions"], sum(lines.values())), (D("200"), D("-600"), D(0)))
+        self.assertEqual(pay_run_from_dict(pay_run_to_dict(run)), run)
+        stub = stub_lines(run.results[0], run, (date(2026, 5, 20), date(2026, 6, 2)), "1")
+        self.assertIn("401(k) contribution 400.00", stub)
+
+    def test_a_run_saved_before_401k_reads_as_zero(self):
+        run = run_payroll("R", date(2026, 6, 5), [person()], "Preparer", 2026, StateRules())
+        saved = pay_run_to_dict(run)
+        for row in saved["results"]:
+            del row["retirement"], row["employer_match"]
+        self.assertEqual(pay_run_from_dict(saved), run)
+
+    def test_forms_show_the_two_wage_amounts_and_code_d(self):
+        from pypdf import PdfReader
+        run = approve_run(run_payroll("R", date(2026, 6, 5), [person(state="PA", retirement=D("400"))], "Preparer",
+                                      2026, StateRules()), "Approver")
+        w2 = tax_forms.form_w2([run], "E1")
+        self.assertEqual((w2["1"], w2["3"], w2["5"], w2["12D"], w2["16"]),
+                         (D("3600"), D("4000"), D("4000"), D("400"), D("4000")))
+        f941 = tax_forms.form_941([run], 2)
+        self.assertEqual((f941["2"], f941["5a"]), (D("3600"), D("4000")))
+        self.assertEqual(tax_forms.form_940([run])["7"], D("4000"))
+        person_info = {"ssn": "000-00-0000", "first": "Synthetic", "last": "Person", "address": "1 Test St",
+                       "city": "Testville", "state": "PA", "zip": "00000"}
+        page = PdfReader(io.BytesIO(tax_forms.pdf_w2(w2, EMPLOYER, person_info))).pages[0]
+        values = {str(a.get_object().get("/T")): str(a.get_object().get("/V")) for a in page["/Annots"]}
+        self.assertEqual((values["f2_20[0]"], values["f2_21[0]"], values["c2_3[0]"], values["c2_2[0]"] == "/1"),
+                         ("D", "400.00", "/1", False))
+
+    def test_more_than_the_pay_is_refused(self):
+        with self.assertRaisesRegex(PayrollV1Error, "exceed gross pay"):
+            result(retirement=D("4000.01"))

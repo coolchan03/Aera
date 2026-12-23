@@ -22,8 +22,9 @@ PAYROLL_ROLES = (
     PayrollRole("futa", "FUTA payable", ("LIABILITY", "PAYABLE"), "LIABILITY", "Payroll FUTA Payable"),
     PayrollRole("suta", "State unemployment tax payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
                 "Payroll State Unemployment Payable"),
-    PayrollRole("deductions", "Employee deductions payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
+    PayrollRole("deductions", "Deductions and benefits payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
                 "Payroll Employee Deductions Payable"),
+    PayrollRole("benefits", "Employer benefits expense", ("EXPENSE",), "EXPENSE", "Payroll Employer Benefits Expense"),
     PayrollRole("net_pay", "Net pay (bank or clearing)", ("BANK", "CASH", "ASSET"), "ASSET",
                 "Payroll Net Pay Clearing"),
 )

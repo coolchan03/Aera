@@ -78,6 +78,22 @@ class ListAndBankingRouteTests(unittest.TestCase):
         self.post("/api/banking/categorise", expect=400, provider_id=lines[1]["provider_id"], account_id=cash)
         self.post("/api/banking/post", expect=400, provider_id=lines[0]["provider_id"])
 
+    def test_pay_run_is_previewed_then_saved_from_saved_employees(self):
+        key = "&key=newpayrun"
+        table = self.get("/api/screen", key)["tables"][0]
+        self.assertTrue(table["rows"])
+        ask = {"key": "newpayrun", "values": {"run_id": "WEB-1", "date": "2026-12-18"}, "tables": {"pay": table["rows"]}}
+        before = len(self.get("/api/payroll/runs"))
+        shown = self.post("/api/screen", action="preview", **ask)["results"]["rows"]
+        self.assertEqual(len(shown), len(table["rows"]))
+        self.assertEqual(len(self.get("/api/payroll/runs")), before)
+        self.post("/api/screen", action="create", **ask)
+        run = next(r for r in self.get("/api/payroll/runs") if r["run_id"] == "WEB-1")
+        self.assertEqual((run["status"], run["preparer"]), ("draft", "admin"))
+        self.post("/api/screen", expect=400, action="create", **ask)  # the same ID again
+        ask["tables"] = {"pay": [["nobody", "X"]]}
+        self.post("/api/screen", expect=400, action="preview", **ask)
+
     def test_card_file_advice_warns_about_reversed_signs(self):
         data = b"Date,Description,Amount\n2026-12-01,Fuel,40.00\n2026-12-02,Paper,12.50\n2026-12-03,Lunch,9.00\n"
         got = self.post("/api/banking/advice", filename="card.csv", bank_account_id=self.account("Credit card"),

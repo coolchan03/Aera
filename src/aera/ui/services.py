@@ -134,8 +134,9 @@ def payroll_accounts(workspace):
     return partial_accounts(CompanyStore(workspace.path))
 
 
-def create_pay_run(workspace, run_id, pay_date, preparer, rows):
-    """Figure and save a draft pay run from text rows. Refusals raise PayrollV1Error; nothing is saved."""
+def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
+    """Figure and save a draft pay run from text rows; save=False only figures it. Refusals raise PayrollV1Error
+    and nothing is saved."""
     from datetime import date
     from decimal import Decimal, InvalidOperation
     from aera.payroll_run_store import load_pay_runs, save_pay_run
@@ -242,12 +243,14 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances,
             pretax=(("pre-tax", number(row, "pretax")),) if row.get("pretax", "").strip() else (),
             posttax=(("post-tax", number(row, "posttax")),) if row.get("posttax", "").strip() else (),
+            retirement=number(row, "retirement"), employer_match=number(row, "employer_match"),
             suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
             suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())
-    save_pay_run(store, run)
+    if save:
+        save_pay_run(store, run)
     return run
 
 

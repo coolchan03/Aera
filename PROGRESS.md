@@ -682,10 +682,15 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   with a different file layout first opens a company, Aera makes a verified backup (desktop: its backups folder;
   web: "Aera backups" beside the company). The older release refuses a newer file without changing it.
 
+- Payroll fix: 401(k) deferrals now stay in Social Security, Medicare, FUTA and state unemployment wages (IRS Pub. 15);
+  before, any pre-tax deduction lowered them. Cafeteria plan deductions still lower them. PA taxes 401(k) deferrals
+  and NJ taxes cafeteria plan deductions. Employer match, W-2 box 12 code D and box 13, W-3 box 12a.
+- Web: a New pay run screen (the web could approve and post runs but not start one).
+
 ### Next work
 
 1. Publish the next pre-release once the Windows and Android builds pass.
-2. Benefits and direct deposit.
+2. Direct deposit; other benefit plans (403(b), SIMPLE, HSA); W-2c box 12.
 3. Offline drafts and conflict handling on web and Android.
 4. Owner: real Windows desktop and phone test, distribution licence, signing certificate, SimpleFIN token,
    sample company files, 2026 withholding guides for DC, DE, MA and NM.
