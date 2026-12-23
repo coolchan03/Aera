@@ -18,15 +18,17 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("state_code", "CT code or NJ rate letter"), ("state_amount", "IA allowances or MS exemption ($/year)"),
            ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "IN or MD county rate %"), ("in_dependents", "IN WH-4 lines 6 and 7"), ("in_adopted", "IN WH-4 line 8"), ("va_age_blind", "VA age/blind"),
            ("state_extra", "Extra state tax per pay"), ("prior_wages", "Wages already paid this year"),
-           ("pretax", "Pre-tax health and cafeteria plan"), ("retirement", "401(k) contribution"),
-           ("employer_match", "Employer 401(k) match"), ("posttax", "After-tax deductions"),
+           ("pretax", "Pre-tax health and cafeteria plan"), ("retirement", "Retirement contribution"), ("retirement_plan", "Plan (401k, 403b, simple)"),
+           ("hsa", "HSA through cafeteria plan"),
+           ("employer_match", "Employer match"), ("posttax", "After-tax deductions"),
            ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
         "and hours. DC, DE, MA and NM income tax cannot be figured and is refused; states without a "
         "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
         "Enter your assigned state unemployment rate to have that tax figured. Employee-paid state unemployment "
         "or disability contributions (for example AK, NJ, PA) are not figured. "
-        "A 401(k) contribution lowers income tax but not Social Security or Medicare; Roth contributions go under "
+        "A 401(k), 403(b) or SIMPLE contribution lowers income tax but not Social Security or Medicare; Roth "
+        "contributions go under "
         "after-tax deductions.")
 
 

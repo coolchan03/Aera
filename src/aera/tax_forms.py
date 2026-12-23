@@ -17,6 +17,7 @@ import io
 from pathlib import Path
 
 from aera.tax_rules import get_year
+from aera.payroll_v1 import RETIREMENT_PLANS
 
 YEAR = 2026
 ZERO = Decimal("0")
@@ -146,7 +147,15 @@ def form_940(runs, *, deposits=ZERO, credit_reduction_wages=None):
 
 def _w2(rows):
     wages = _total(rows, "fica_wages")
-    return {"1": _total(rows, "income_wages"), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
+    codes = {}
+    for row in rows:
+        result = row["r"]
+        if result.retirement:
+            code = RETIREMENT_PLANS[result.retirement_plan][1]
+            codes[code] = codes.get(code, ZERO) + result.retirement
+        if result.hsa:
+            codes["W"] = codes.get("W", ZERO) + result.hsa
+    return {"1": _total(rows, "income_wages"), "12": dict(sorted(codes.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
             "4": _total(rows, "ss_employee"), "5": wages,
             "6": _total(rows, "medicare_employee") + _total(rows, "additional_medicare"),
             "17": _total(rows, "state_income_tax")}
@@ -293,8 +302,8 @@ def pdf_w2(form, employer, employee):
     if form["17"]:
         text.update({"f2_31": form["state"], "f2_32": employer.get("state_id", ""),
                      "f2_35": _money(form["16"]), "f2_37": _money(form["17"])})
-    if form["12D"]:  # traditional 401(k) deferrals: box 12 code D and the retirement plan box
-        text.update({"f2_20": "D", "f2_21": _money(form["12D"])})
+    for slot, (code, amount) in enumerate(form["12"].items()):  # boxes 12a to 12d
+        text.update({f"f2_{20 + 2 * slot}": code, f"f2_{21 + 2 * slot}": _money(amount)})
     return _fill("fw2", (3, 5, 7), text, checks=(("c2_3", "/1"),) if form["12D"] else ())
 
 

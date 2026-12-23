@@ -7,7 +7,10 @@ the Social Security wage base come from tax_rules.py.
 Two kinds of pre-tax deduction are kept apart (IRS Pub. 15, section 15, read 2026-12-23):
 - pretax: benefits under a section 125 cafeteria plan, such as health insurance. Exempt from income tax
   withholding, Social Security, Medicare and FUTA.
-- retirement: traditional 401(k) deferrals. Exempt from income tax withholding, but taxable for Social Security,
+- hsa: the employee's health savings account contributions through a cafeteria plan. Exempt like other section
+  125 amounts, except that California taxes them for income tax and unemployment (EDD DE 231TP, November 2026).
+- retirement: traditional 401(k), 403(b) or SIMPLE IRA deferrals (retirement_plan says which; New Jersey excludes
+  only 401(k)). Exempt from income tax withholding, but taxable for Social Security,
   Medicare and FUTA, and treated the same way for state unemployment.
 State income tax follows the federal treatment except where a state's own guide was read to say otherwise:
 Pennsylvania taxes 401(k) deferrals (REV-415); New Jersey excludes them but taxes salary-reduction cafeteria plan
@@ -74,8 +77,10 @@ class EmployeeInput:
     state_allowances: dict | None = None  # state certificate answers, see aera.state_withholding
     suta_rate: Decimal | None = None  # the employer's assigned state unemployment rate, percent
     prior_suta: Decimal = Decimal("0")  # wages already paid this year in this state
-    retirement: Decimal = Decimal("0")  # traditional 401(k) deferral this pay
+    retirement: Decimal = Decimal("0")  # traditional 401(k), 403(b) or SIMPLE deferral this pay
     employer_match: Decimal = Decimal("0")  # employer's own contribution this pay
+    retirement_plan: str = "401k"
+    hsa: Decimal = Decimal("0")
     suta_wage_base: Decimal | None = None  # only where the employer's base differs (MI, NE, RI)
 
 
@@ -111,6 +116,8 @@ class EmployeeResult:
     suta_figured: bool = False  # False when no employer rate was entered; nothing is assumed
     retirement: Decimal = Decimal("0.00")
     employer_match: Decimal = Decimal("0.00")
+    retirement_plan: str = "401k"
+    hsa: Decimal = Decimal("0.00")
 
     @property
     def income_wages(self):
@@ -119,15 +126,20 @@ class EmployeeResult:
 
     @property
     def state_wages(self):
-        return state_wages(self.state, self.gross, self.pretax, self.retirement)
+        return state_wages(self.state, self.gross, self.pretax, self.retirement, self.hsa, self.retirement_plan)
 
 
-def state_wages(state, gross, pretax, retirement):
+RETIREMENT_PLANS = {"401k": ("401(k)", "D"), "403b": ("403(b)", "E"), "simple": ("SIMPLE IRA", "S")}
+
+
+def state_wages(state, gross, pretax, retirement, hsa=Decimal("0"), plan="401k"):
     if state == "PA":
-        return gross - pretax
+        return gross - pretax - hsa
     if state == "NJ":
-        return gross - retirement
-    return gross - pretax - retirement
+        return gross - (retirement if plan == "401k" else 0)
+    if state == "CA":
+        return gross - pretax - retirement
+    return gross - pretax - hsa - retirement
 
 
 def _gross(e):
@@ -177,33 +189,37 @@ def employee_result(e, year, rules, pay_date=None):
     gross = _gross(e)
     pretax = sum((a for _, a in e.pretax), Decimal("0"))
     posttax = sum((a for _, a in e.posttax), Decimal("0"))
-    fica_wages = gross - pretax
+    if e.retirement_plan not in RETIREMENT_PLANS:
+        raise PayrollV1Error(f"{e.employee_id}: the retirement plan must be 401k, 403b or simple")
+    if e.hsa < 0:
+        raise PayrollV1Error(f"{e.employee_id}: HSA contributions cannot be negative")
+    fica_wages = gross - pretax - e.hsa
     if e.retirement < 0 or e.employer_match < 0:
-        raise PayrollV1Error(f"{e.employee_id}: 401(k) amounts cannot be negative")
+        raise PayrollV1Error(f"{e.employee_id}: retirement amounts cannot be negative")
     if fica_wages - e.retirement < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
     income = _income_tax(e, fica_wages - e.retirement, year)
-    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement), year, pay_date, income)
+    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan), year, pay_date, income)
     try:
         view = payroll_cost_view(fica_wages, year, e.prior_ss, e.prior_medicare, e.prior_futa, income,
                                  Decimal("0"))
     except PayrollError as error:
         raise PayrollV1Error(str(error)) from error
     employee_taxes = income + view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
-    net = gross - pretax - e.retirement - posttax - employee_taxes - state
+    net = gross - pretax - e.hsa - e.retirement - posttax - employee_taxes - state
     if net < 0:
         raise PayrollV1Error(f"{e.employee_id}: net pay would be negative")
     suta, figured = Decimal("0.00"), e.suta_rate is not None
     if figured:
         try:
-            suta = state_unemployment.contribution(e.state, fica_wages, e.prior_suta, e.suta_rate,
+            suta = state_unemployment.contribution(e.state, fica_wages + (e.hsa if e.state == "CA" else 0), e.prior_suta, e.suta_rate,
                                                    wage_base=e.suta_wage_base)[1]
         except state_unemployment.UnemploymentError as error:
             raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     return EmployeeResult(e.employee_id, e.name, e.state, gross, pretax, posttax, fica_wages, income, state,
                           view["ss_employee"], view["medicare_employee"], view["additional_medicare_employee"],
                           view["ss_employer"], view["medicare_employer"], view["futa_employer"], net, suta, figured,
-                          _q(e.retirement), _q(e.employer_match))
+                          _q(e.retirement), _q(e.employer_match), e.retirement_plan, _q(e.hsa))
 
 
 @dataclass(frozen=True)
@@ -244,6 +260,7 @@ def journal_for_run(run, accounts):
     suta = sum((x.suta_employer for x in run.results), Decimal("0"))
     match = sum((x.employer_match for x in run.results), Decimal("0"))
     retirement = sum((x.retirement for x in run.results), Decimal("0"))
+    hsa = sum((x.hsa for x in run.results), Decimal("0"))
     used = {"suta": suta, "benefits": match}
     missing = [role.label for role in PAYROLL_ROLES if role.key not in accounts and used.get(role.key, True)]
     if missing:
@@ -265,7 +282,7 @@ def journal_for_run(run, accounts):
         (accounts["futa"], -futa),
         (accounts.get("suta"), -suta),
         (accounts.get("benefits"), match),
-        (accounts["deductions"], -(pretax + retirement + posttax + match)),
+        (accounts["deductions"], -(pretax + retirement + posttax + match + hsa)),
         (accounts["net_pay"], -net),
     )
     lines = tuple((a, v) for a, v in raw if v != 0)
@@ -286,6 +303,8 @@ def result_to_dict(result):
     out["suta_figured"] = result.suta_figured
     out["retirement"] = str(result.retirement)
     out["employer_match"] = str(result.employer_match)
+    out["retirement_plan"] = result.retirement_plan
+    out["hsa"] = str(result.hsa)
     return out
 
 
@@ -295,7 +314,8 @@ def result_from_dict(data):
                           suta_employer=Decimal(data.get("suta_employer", "0.00")),
                           suta_figured=bool(data.get("suta_figured", False)),
                           retirement=Decimal(data.get("retirement", "0.00")),
-                          employer_match=Decimal(data.get("employer_match", "0.00")))
+                          employer_match=Decimal(data.get("employer_match", "0.00")),
+                          retirement_plan=data.get("retirement_plan", "401k"), hsa=Decimal(data.get("hsa", "0.00")))
 
 
 def pay_run_to_dict(run):

@@ -87,3 +87,35 @@ class BenefitTests(unittest.TestCase):
     def test_more_than_the_pay_is_refused(self):
         with self.assertRaisesRegex(PayrollV1Error, "exceed gross pay"):
             result(retirement=D("4000.01"))
+
+
+class PlanAndHsaTests(unittest.TestCase):
+    AMOUNTS = (D("4000"), D("300"), D("400"), D("100"))  # gross, cafeteria, retirement, HSA
+
+    def test_each_state_that_differs(self):
+        got = {s: state_wages(s, *self.AMOUNTS, "403b") for s in ("OH", "PA", "NJ", "CA")}
+        self.assertEqual(got, {"OH": D("3200"), "PA": D("3600"), "NJ": D("4000"), "CA": D("3300")})
+        self.assertEqual(state_wages("NJ", *self.AMOUNTS, "401k"), D("3600"))
+
+    def test_hsa_and_simple_on_the_paycheck_and_w2(self):
+        saver = result(retirement=D("400"), retirement_plan="simple", hsa=D("100"))
+        plain = result()
+        self.assertEqual(plain.ss_employee - saver.ss_employee, D("6.20"))  # only the HSA lowers Social Security
+        self.assertEqual(saver.income_wages, D("3500"))
+        run = approve_run(run_payroll("R", date(2026, 6, 5), [person(retirement=D("400"), retirement_plan="403b",
+                                      hsa=D("100"))], "Preparer", 2026, StateRules()), "Approver")
+        self.assertEqual(tax_forms.form_w2([run], "E1")["12"], {"E": D("400"), "W": D("100")})
+        self.assertEqual(pay_run_from_dict(pay_run_to_dict(run)), run)
+        stub = stub_lines(run.results[0], run, (date(2026, 5, 20), date(2026, 6, 2)), "1")
+        self.assertIn("403(b) contribution 400.00", stub)
+        self.assertIn("HSA contribution 100.00", stub)
+        info = {"ssn": "000-00-0000", "first": "Synthetic", "last": "Person", "address": "1 Test St",
+                "city": "Testville", "state": "TX", "zip": "00000"}
+        from pypdf import PdfReader
+        page = PdfReader(io.BytesIO(tax_forms.pdf_w2(tax_forms.form_w2([run], "E1"), EMPLOYER, info))).pages[0]
+        values = {str(a.get_object().get("/T")): str(a.get_object().get("/V")) for a in page["/Annots"]}
+        self.assertEqual([values[f"f2_{n}[0]"] for n in (20, 21, 22, 23)], ["E", "400.00", "W", "100.00"])
+
+    def test_an_unknown_plan_is_refused(self):
+        with self.assertRaisesRegex(PayrollV1Error, "401k, 403b or simple"):
+            result(retirement=D("1"), retirement_plan="ira")
