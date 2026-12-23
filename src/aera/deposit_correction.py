@@ -20,6 +20,7 @@ from aera.company import _decimal_text
 from aera.company_records import load_state
 from aera.models import PostingCommand, SplitInput
 from aera.records_store import encode_records
+from aera.postings import record_posting
 from aera.storage import CompanyStore
 
 REASON = "Correct net-basis deposit to gross basis"
@@ -108,6 +109,7 @@ def _native_reversal(service, path, deposit_id, link, command_id, actor):
     command = PostingCommand(command_id, snapshot.metadata["company_id"], txn["posted_on"], "USD",
                              f"{REASON}: {deposit_id}", tuple(splits), kind="document")
     receipt = service.post(path, command, expected_generation=snapshot.generation, actor=actor, approved=True)
+    record_posting(CompanyStore(path), command, receipt.native_transaction_id)
     return receipt.native_transaction_id
 
 

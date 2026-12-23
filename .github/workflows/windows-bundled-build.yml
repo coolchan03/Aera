@@ -60,6 +60,23 @@ jobs:
           echo "driver exit=$code"
           exit "$code"
 
+      - name: Build and verify the installer
+        id: installer
+        if: steps.bundle.outcome == 'success'
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./scripts/windows-installer-verify.ps1
+
+      - name: Upload installer artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aera-windows-installer
+          path: build/installer/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload bundled exe artifact
         if: success()
         uses: actions/upload-artifact@v4
@@ -84,9 +101,10 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
           BUNDLE_OUTCOME: ${{ steps.bundle.outcome }}
+          INSTALLER_OUTCOME: ${{ steps.installer.outcome }}
         run: |
           EXIT=0
-          if [ "$BUNDLE_OUTCOME" != "success" ]; then EXIT=1; fi
+          if [ "$BUNDLE_OUTCOME" != "success" ] || [ "$INSTALLER_OUTCOME" != "success" ]; then EXIT=1; fi
           python scripts/windows-ci-evidence.py --stages build/bundle-logs/stages.tsv --logs build/bundle-logs --driver-log build/bundle-logs/00-driver.log --counts build/bundle-logs/counts.json --output evidence/windows-bundled-build.json --workflow windows-bundled-build --job-status "$JOB_STATUS" --exit-code "$EXIT"
 
       - name: Commit bundle evidence

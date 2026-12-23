@@ -15,6 +15,7 @@ from aera.models import PostingCommand, SplitInput
 from aera.payroll_accounts import refuse_demo_mapping
 from aera.payroll_run_store import load_pay_runs, save_pay_run
 from aera.payroll_v1 import PayrollV1Error, approve_run, journal_for_run
+from aera.postings import record_posting
 from aera.storage import CompanyStore
 
 PENDING = "pending native"
@@ -75,6 +76,9 @@ def post_saved_pay_run(service, path, run_id, accounts, *, expected_generation, 
     updated = post_pay_run(service, path, run, accounts, company_id=company_id,
                            expected_generation=expected_generation, actor=actor, approved=approved)
     if updated != run:
+        if updated.journal_status == POSTED:
+            # keep the app's own record, which reports and balances read
+            record_posting(store, pay_run_command(run, accounts, company_id), updated.native_transaction_id)
         save_pay_run(store, updated)
     return updated
 

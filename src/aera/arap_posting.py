@@ -23,6 +23,7 @@ import uuid
 
 from aera.engine import NativeRuntimeUnavailable
 from aera.models import PostingCommand, SplitInput
+from aera.postings import record_posting
 from aera.company_records import update_group
 from aera.storage import CompanyStore
 
@@ -311,6 +312,8 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
             f"The GnuCash engine is unavailable, so {label} was not posted and stays {PENDING}.") from None
     if not receipt.native_transaction_id:
         raise ArapPostingError(f"Native post returned no transaction id; {label} is not marked posted.")
+    # keep the app's own record, which reports and balances read
+    record_posting(CompanyStore(path), command, receipt.native_transaction_id)
     link = Link(key, kind, doc_id, payment_id, command.command_id,
                 receipt.native_transaction_id, command.posted_on)
     _save_link(CompanyStore(path), link)
@@ -325,6 +328,23 @@ def post_document(service, path, doc_id, *, actor):
     return _post(service, path, key=doc_id, kind=doc["kind"], doc_id=doc_id, payment_id="",
                  label=label, actor=actor,
                  make_command=lambda accounts, company: document_command(doc, accounts, company))
+
+
+def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, actor):
+    """Post a credit note (reverses part of the invoice or bill) or a refund (reverses part of a payment)."""
+    doc = _document(CompanyStore(path), doc_id)
+
+    def make(accounts, company):
+        receivable = doc["kind"] == "AR"
+        if kind == "credit":
+            debit, credit = (("income", "receivable") if receivable else ("payable", "expense"))
+        else:
+            debit, credit = (("receivable", "bank") if receivable else ("bank", "payable"))
+        return _journal(command_id_for(company, f"{kind}:{doc_id}/{adjustment_id}"), company, on,
+                        f"{kind.title()} {adjustment_id} on {doc_id}", accounts[debit], accounts[credit], amount)
+
+    return _post(service, path, key=f"{doc_id}/{adjustment_id}", kind=doc["kind"], doc_id=doc_id,
+                 payment_id=adjustment_id, label=f"{kind} {adjustment_id}", make_command=make, actor=actor)
 
 
 def post_payment(service, path, doc_id, payment_id, *, actor):

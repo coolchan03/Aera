@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
+import shutil
 
 from .models import AccountView, BookView, ValidatedPosting
 
@@ -78,6 +80,19 @@ def _worker_script():
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return (Path(sys._MEIPASS) / "aera-worker" / "aera" / "_gnucash_worker.py").resolve()
     return Path(__file__).with_name("_gnucash_worker.py").resolve()
+
+STALE_STAGE_SECONDS = 24 * 3600  # far longer than any native operation may run
+
+
+def remove_stale_stages(stage_root):
+    """Delete plain-text staging folders that a crash left behind."""
+    cutoff = time.time() - STALE_STAGE_SECONDS
+    for stage in Path(stage_root).glob("aera-native-*"):
+        try:
+            if stage.is_dir() and not stage.is_symlink() and stage.stat().st_mtime < cutoff:
+                shutil.rmtree(stage, ignore_errors=True)
+        except OSError:
+            continue
 
 
 class GnuCashEngine:
@@ -251,6 +266,7 @@ class GnuCashEngine:
         if operation != "create" and (not isinstance(payload, bytes) or not payload):
             raise ValueError("An existing native payload is required.")
         self.stage_root.mkdir(parents=True, exist_ok=True)
+        remove_stale_stages(self.stage_root)
         worker = _worker_script()
         if not worker.is_file():
             raise NativeRuntimeUnavailable("The native worker script is missing from this build.")

@@ -606,3 +606,56 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - Verification, Windows (GitHub Actions `phase-b-tests` run 51114943159, commit cdb3359, default suite plus native gate with the bundled GnuCash 5.17 engine): 1545 passed, 0 failed, 1 skipped, 430 subtests passed, exit 0 (`evidence/phase-b-tests.json`). The run is marked failed only because the log artifact upload step failed.
 - Closed as out of date: PRs #1, #3 and #4; their branches are kept.
 - Still open in the web and encryption work: no login rate limit; traffic is plain HTTP; encryption is the project's own ChaCha20-Poly1305 code and has had no outside review; native staging files are written unencrypted; accounts created on the web are not asked for by the desktop app.
+
+## 2026-12-22 security, installer, ports from PR #1, desktop polish (branch claude/cool-ritchie-p3kff8)
+
+- Security: web login lockout (5 failures, 15 minutes); TLS with --cert/--key, plain HTTP beyond this computer only with --allow-plain-http; `cryptography` ChaCha20-Poly1305 with the same file format; desktop sign-in and role checks for companies with users; stale plain-text staging folders removed.
+- Packaging: unsigned Inno Setup installer, built and checked by `windows-bundled-build`.
+- Ported from closed PR #1, calculators only (no screens, nothing stored): inventory costing, transaction rules, categorisation history, recurring labels. Not ported: repairs warning (needs account roles), hidden backups and ledger view (main has its own backup schedule).
+- Desktop: calculated report rows with saved templates; register column widths are remembered.
+- Verification, local (Linux, Python 3.13, PySide6 offscreen): `PYTHONPATH=src:tests python -m pytest -q -p no:cacheprovider` gave 1549 passed, 79 skipped (native-gated), 474 subtests passed, exit 0. Windows results are recorded in `evidence/`.
+- Still open: encrypted temporary files are not possible while GnuCash needs a plain file (folders are deleted after each operation); no outside security review; distribution licence, code signing certificate, SimpleFIN token, sample company files, state tax sources and forms need the owner or official sources; most milestones other than M01 have no formal acceptance.
+
+## 2026-12-22: test company, 2026 forms, new screens
+
+- Built-in synthetic test company (no password), opened on first run and from File > Open test company.
+- 2026 941, 940, 944, W-2, W-3, 1099-NEC and 1096 filled into the official IRS PDFs; a Tax forms screen.
+  941, 940, W-2 and 1096 layouts were checked visually; 944, W-3 and 1099-NEC were not. W-2 Copy A, W-3
+  and 1096 printouts are not fileable.
+- Illinois 2026 withholding (IL-700-T example). State unemployment 2026 wage bases and rates are recorded
+  as data but not used by payroll or any screen.
+- Desktop: create pay runs; Inventory and Rules and recurring screens; saved workspaces; accessible names.
+- Milestone assessment: docs/architecture/milestone-acceptance.md (only M01 accepted).
+- Linux suite: 1598 passed, 80 skipped. Windows runs on the final head are recorded under evidence/.
+
+## 2026-12-22 (later): more states, forms and screens
+
+- State unemployment in pay runs at the employer's entered rate, with its own payable account.
+- Withholding added for AZ, GA, KY, LA, MI, PA, UT, each from its 2026 publication (see
+  src/aera/state_withholding.py).
+- W-4, W-9, W-2c and corrected 1099-NEC. E-file formats not built: the SSA specification download was
+  refused and the IRS IRIS templates need a filer code.
+- Screens: estimates and purchase orders, mileage, funds and HOA, job costing, group companies, close
+  checklist. Company rename. A process-kill test for writes.
+- Fixed: the IRS PDFs had never been committed (ignored by *.pdf), so a clean checkout could not fill forms.
+- Linux suite: 1621 passed, 80 skipped.
+
+## 2026-12-22 (third pass): employees, checks and more screens
+
+- Saved employees that fill a new pay run; check printing with a numbered register, void and positive-pay
+  export; double-click from a summary report to the account ledger; financial package (cover, note, P&L,
+  balance sheet, trial balance); variable-rate loan, accrual, forecast and workpaper screens.
+- Check alignment is unverified on real stock. Linux suite: 1629 passed, 80 skipped.
+
+## 2026-12-23: state withholding, full web and Android
+
+- 2026 wage withholding for 36 states, each from that state's publication (src/aera/state_withholding.py).
+  Refused: DC, DE, IN, MA, NC, NM (no usable official 2026 document obtained). Local taxes are not
+  calculated, except the Maryland county rate the user enters. VA uses the formula dated April 2024;
+  Montana has tables only for the pay frequencies its guide prints.
+- Web: the 17 desktop-only screens (worksheets, employees, inventory, rules, checks, tax forms, payroll
+  payments and reversals, credit notes and refunds) with the same calculation code and role checks.
+  Screen logic moved out of the Qt files into worksheet_logic, check_service, rules_service,
+  inventory_service. Checked in Chromium at phone width.
+- Android: opens the web interface in the app; native screens kept as "Classic screens". Needs the server.
+- Linux suite: 1685 passed, 80 skipped.

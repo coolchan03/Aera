@@ -610,6 +610,22 @@ class CompanyStore:
         encryption.remember_key(self.path, new_key)
         return generation
 
+    def rename(self, name, *, actor):
+        """Change the company's display name. Its identity and book are unchanged."""
+        name = str(name).strip()
+        if not name or len(name) > 200:
+            raise ValueError("A company name needs 1 to 200 characters.")
+        with self._write() as connection:
+            before = self._snapshot(connection)
+            generation = before.generation + 1
+            connection.execute("UPDATE company_state SET metadata=?,generation=? WHERE singleton=1",
+                               (_json(dict(before.metadata, name=name)), generation))
+            connection.execute("INSERT INTO audit_events(action,actor,occurred_at,generation,"
+                               "before_hash,after_hash,details) VALUES(?,?,?,?,?,?,?)",
+                               ("company.renamed", actor, _now(), generation, before.payload_hash,
+                                before.payload_hash, _json({"from": before.metadata.get("name"), "to": name})))
+        return generation
+
     def audit_events(self):
         with self._connection() as connection:
             return [dict(row) for row in connection.execute("SELECT * FROM audit_events ORDER BY sequence")]

@@ -1,0 +1,92 @@
+"""Enter a new pay run: one row per employee. Figures are worked out when it is saved as a draft."""
+from datetime import date
+
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel, QLineEdit,
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+
+COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
+           ("filing_status", "Filing status"), ("pay_periods", "Pay periods a year"), ("salary", "Salary this pay"),
+           ("hourly_rate", "Hourly rate"), ("regular_hours", "Hours"), ("overtime_hours", "Extra overtime hours"),
+           ("step2", "W-4 step 2 (yes/no)"), ("step3", "W-4 step 3"), ("step4a", "W-4 4a"),
+           ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("il_line1", "IL-W-4 line 1"),
+           ("il_line2", "IL-W-4 line 2"),
+           ("state_exemptions", "Exemptions (AL AR GA KS MD MI NJ NY OH RI VA WI WV)"),
+           ("la_block", "LA L-4 block A"), ("az_percent", "AZ A-4 percent"),
+           ("al_exemption", "AL A-4 exemption"), ("co_allowance", "CO DR 0004 line 2"), ("mo_status", "MO W-4 status"),
+           ("ks_personal", "KS K-4 personal (0-2)"), ("state_allow", "Allowances (CA HI ME MN NE OK OR SC VT)"),
+           ("ca_estimated", "CA estimated deductions"), ("id_child", "ID child credit allowance ($/year)"),
+           ("state_code", "CT code or NJ rate letter"), ("state_amount", "IA allowances or MS exemption ($/year)"),
+           ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "MD county rate %"), ("va_age_blind", "VA age/blind"),
+           ("state_extra", "Extra state tax per pay"), ("prior_wages", "Wages already paid this year"),
+           ("pretax", "Pre-tax deductions"), ("posttax", "After-tax deductions"),
+           ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"))
+HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
+        "and hours. State income tax is figured for AZ, GA, IL, KY, LA, MI, PA and UT; states without a wage income tax need "
+        "nothing; other states are refused. Local income taxes are not figured. Wages already paid this year matter for the wage bases. "
+        "Enter your assigned state unemployment rate to have that tax figured. Employee-paid state unemployment "
+        "or disability contributions (for example AK, NJ, PA) are not figured.")
+
+
+class PayRunDialog(QDialog):
+    def __init__(self, parent=None, saved_rows=None):
+        """saved_rows: optional function(pay date text) -> rows for the saved employees."""
+        super().__init__(parent)
+        self.setWindowTitle("New pay run")
+        self.run_id = QLineEdit()
+        self.pay_date = QLineEdit(date.today().isoformat())
+        self.preparer = QLineEdit()
+        form = QFormLayout()
+        form.addRow("Run ID", self.run_id)
+        form.addRow("Pay date (YYYY-MM-DD)", self.pay_date)
+        form.addRow("Prepared by", self.preparer)
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setAccessibleName("Employees in this pay run")
+        self.table.setHorizontalHeaderLabels([title for _key, title in COLUMNS])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        add = QPushButton("Add employee")
+        add.clicked.connect(lambda _c=False: self.add_row())
+        saved = QPushButton("Add saved employees")
+        saved.setEnabled(saved_rows is not None)
+        saved.clicked.connect(lambda _c=False: self.fill(saved_rows(self.pay_date.text().strip())))
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        help_text = QLabel(HELP)
+        help_text.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(help_text)
+        layout.addWidget(self.table)
+        layout.addWidget(add)
+        layout.addWidget(saved)
+        layout.addWidget(buttons)
+        self.resize(1000, 420)
+        self.add_row()
+
+    def add_row(self):
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+        for column in range(len(COLUMNS)):
+            self.table.setItem(row, column, QTableWidgetItem(""))
+
+    def set_cell(self, row, key, value):
+        self.table.item(row, [k for k, _ in COLUMNS].index(key)).setText(value)
+
+    def fill(self, rows):
+        """Put rows in the table, replacing blank ones."""
+        keep = self.rows()
+        self.table.setRowCount(0)
+        have = {r["employee_id"] for r in keep}
+        for values in keep + [r for r in rows if r.get("employee_id") not in have]:
+            self.add_row()
+            for key, _title in COLUMNS:
+                self.set_cell(self.table.rowCount() - 1, key, values.get(key, ""))
+
+    def rows(self):
+        """The filled rows as dictionaries; wholly empty rows are left out."""
+        out = []
+        for row in range(self.table.rowCount()):
+            values = {key: self.table.item(row, i).text().strip() for i, (key, _t) in enumerate(COLUMNS)}
+            if any(values.values()):
+                out.append(values)
+        return out

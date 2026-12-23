@@ -31,11 +31,17 @@ def _exact(value, name):
     return number
 
 
-def amortization_schedule(principal, annual_rate, periods):
-    """Level-payment schedule, monthly periods, payments rounded to cents.
+def _per_year(value):
+    if value not in (1, 2, 4, 6, 12, 24, 26, 52):
+        raise LoanError("payments_per_year must be 1, 2, 4, 6, 12, 24, 26 or 52")
+    return value
+
+
+def amortization_schedule(principal, annual_rate, periods, payments_per_year=12):
+    """Level-payment schedule, monthly periods unless payments_per_year says otherwise, payments rounded to cents.
     The final period absorbs rounding so principal retires exactly."""
     p = _exact(principal, "principal")
-    r = _exact(annual_rate, "annual_rate") / 12
+    r = _exact(annual_rate, "annual_rate") / _per_year(payments_per_year)
     if p <= 0:
         raise LoanError("principal must be positive")
     if not isinstance(periods, int) or isinstance(periods, bool) or periods <= 0:
@@ -154,7 +160,7 @@ def _level_payment(balance, monthly_rate, remaining):
     return (balance * factor).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def variable_rate_schedule(principal, initial_rate, periods, changes):
+def variable_rate_schedule(principal, initial_rate, periods, changes, payments_per_year=12):
     """Schedule where the annual rate changes at given period numbers (2..periods).
     The level payment is recomputed at each reset from the remaining balance and periods."""
     balance = _exact(principal, "principal")
@@ -163,6 +169,7 @@ def variable_rate_schedule(principal, initial_rate, periods, changes):
         raise LoanError("principal must be positive")
     if not isinstance(periods, int) or isinstance(periods, bool) or periods <= 0:
         raise LoanError("periods must be a positive integer")
+    per_year = _per_year(payments_per_year)
     resets = {}
     for period, new_rate in changes.items():
         if not isinstance(period, int) or isinstance(period, bool) or not 2 <= period <= periods:
@@ -175,8 +182,8 @@ def variable_rate_schedule(principal, initial_rate, periods, changes):
     for period in range(1, periods + 1):
         if period == 1 or period in resets:
             rate = resets.get(period, rate)
-            level = _level_payment(balance, rate / 12, periods - period + 1)
-        interest = (balance * rate / 12).quantize(CENT, rounding=ROUND_HALF_UP)
+            level = _level_payment(balance, rate / per_year, periods - period + 1)
+        interest = (balance * rate / per_year).quantize(CENT, rounding=ROUND_HALF_UP)
         principal_part = balance if period == periods else min(level - interest, balance)
         balance -= principal_part
         rows.append(VariableRow(period, rate, interest + principal_part, interest, principal_part, balance))

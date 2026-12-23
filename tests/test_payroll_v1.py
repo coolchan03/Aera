@@ -81,7 +81,7 @@ class GrossAndTaxTests(unittest.TestCase):
 class StateRuleTests(unittest.TestCase):
     def test_state_with_income_tax_refuses_the_run(self):
         with self.assertRaises(PayrollV1Error) as cm:
-            employee_result(emp(state="CA"), 2026, no_tax_confirmed())
+            employee_result(emp(state="IN"), 2026, no_tax_confirmed())
         self.assertIn("state income tax", str(cm.exception))
 
     def test_no_tax_state_without_a_confirmed_primary_source_blocks_the_run(self):

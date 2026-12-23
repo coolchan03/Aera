@@ -58,6 +58,7 @@ def stub_lines(result, run, period, check_number):
         f"Employer Social Security {_money(result.ss_employer)}",
         f"Employer Medicare {_money(result.medicare_employer)}",
         f"FUTA {_money(result.futa_employer)}",
+        *((f"State unemployment {_money(result.suta_employer)}",) if result.suta_figured else ()),
         f"Net pay {_money(result.net_pay)}",
     )
 

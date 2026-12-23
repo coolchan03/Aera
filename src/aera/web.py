@@ -7,7 +7,8 @@ native GnuCash engine; without an engine the write endpoints refuse and change n
 Boundaries: client paths are confined to the company folder (--dir); POST bodies must be declared
 application/json, and Host must be localhost, an IP address or an --allow-host name, so another web
 page cannot drive the server; first-admin setup, company creation and the demo are accepted only
-from this computer. Traffic is plain HTTP: put it behind HTTPS before using it over a network.
+from this computer. Five wrong passwords lock a name for 15 minutes. Listening beyond this computer
+needs --cert and --key (TLS), unless --allow-plain-http is given.
 
 Run:  python -m aera.web --port 8000 [--dir <company folder>]
 """
@@ -20,16 +21,22 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
+import ssl
 import threading
+import time
 from urllib.parse import urlparse, parse_qs
 
-from aera import encryption, security
+from aera import encryption, security, web_screens
 from aera.company import CompanyService, list_companies, company_path
 from aera.models import PostingCommand, SplitInput
 from aera.postings import post_and_record, read_postings
 from aera.storage import CompanyLocked, CompanyStore
 from aera.ui import services
 from aera.ui.services import Workspace, read_dashboard, read_accounts, run_report, list_assets, list_loans
+
+
+LOCKOUT_ATTEMPTS = 5
+LOCKOUT_SECONDS = 15 * 60
 
 
 class ApiError(Exception):
@@ -63,6 +70,7 @@ class AeraWebServer(ThreadingHTTPServer):
         self.sessions = {}
         self.sessions_lock = threading.Lock()
         self.bank_previews = {}
+        self.failures = {}  # (client address, company, name) -> (count, time of last failure)
 
 
 def _workspace(path, engine=None):
@@ -92,15 +100,16 @@ INDEX_HTML = """<!doctype html>
 :root[data-theme="dark"]{--bg:#0B1220;--surface:#121C2E;--alt:#18263D;--text:#E8EEF7;--muted:#AAB8CC;--border:#34445E;--primary:#8CB4FF;--on:#101828;--danger:#FFAAA0}
 *{box-sizing:border-box}body{font-family:"Segoe UI",Arial,sans-serif;font-size:16px;margin:0;color:var(--text);background:var(--bg)}
 header{padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-h1{font-size:20px;margin:0}nav{display:flex;gap:4px;flex-wrap:wrap;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+h1{font-size:20px;margin:0}nav button{flex:0 0 auto}nav{display:flex;gap:4px;flex-wrap:wrap;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
 button{padding:8px 12px;min-height:44px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer}
 button.primary{background:var(--primary);color:var(--on);border-color:var(--primary)}nav button{border-color:transparent;background:transparent}nav button.active{border-bottom:2px solid var(--primary);font-weight:600}
 main{padding:16px;max-width:1200px;margin:0 auto}.panel{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:16px;margin-bottom:12px}
 input,select{padding:8px;min-height:44px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);width:100%}
 label{display:block;font-size:14px;color:var(--muted);margin-top:8px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>div{flex:1 1 160px}
-table{border-collapse:collapse;width:100%;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left}
+.scroll{overflow-x:auto}.scroll input{min-width:110px}table{border-collapse:collapse;width:100%;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left}
 .note{color:var(--muted);font-size:14px}.error{color:var(--danger)}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .hidden{display:none}
+@media (max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}header{gap:6px}main{padding:8px}}
 </style></head><body>
 <header><h1>Aera Web</h1><div id="who" class="note"></div><div class="note"><label style="display:inline">Theme <select id="theme" onchange="setTheme(this.value)" style="width:auto"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label> <label style="display:inline">Accent <input id="accent" type="color" onchange="setAccent(this.value)" style="width:44px;padding:2px"></label></div></header>
 <div id="login" class="panel" style="max-width:420px;margin:24px auto">
@@ -154,7 +163,7 @@ async function login(){
   state.token=d.token;state.path=d.path;state.user=d.user;
   $('login').classList.add('hidden');$('nav').classList.remove('hidden');
   $('who').textContent=state.user.username+' ('+state.user.role+')';
-  renderNav();show('dashboard');
+  await loadScreens();renderNav();show('dashboard');
  }catch(e){msg(e.message);}
 }
 async function setup(){
@@ -170,9 +179,83 @@ function hq(s){return esc(JSON.stringify(String(s??'')));}
 function setTheme(v){if(v==='system'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',v);}try{localStorage.setItem('aera-theme',v);}catch(e){}}
 function setAccent(v){document.documentElement.style.setProperty('--primary',v);try{localStorage.setItem('aera-accent',v);}catch(e){}}
 (function(){try{const t=localStorage.getItem('aera-theme')||'system';const s=$('theme');if(s){s.value=t;}setTheme(t);const ac=localStorage.getItem('aera-accent');if(ac){const a=$('accent');if(a){a.value=ac;}setAccent(ac);}}catch(e){}})();
+const SCREEN_KEYS=new Set();
+let screenData=null;
+async function loadScreens(){
+ try{
+  const list=await api('GET','/api/screens?path='+encodeURIComponent(state.path));
+  for(const s of list){if(!SCREEN_KEYS.has(s.key)){PANELS.push(['s:'+s.key,s.title]);SCREEN_KEYS.add(s.key);}}
+  state.screens=new Set(list.map(s=>'s:'+s.key));
+ }catch(e){state.screens=new Set();}
+}
+function screenTable(t,ti){
+ let h='<div class="panel"><h3>'+esc(t.title)+'</h3><div class="scroll"><table aria-label="'+esc(t.title)+'"><tr>';
+ for(const c of t.columns){h+='<th>'+esc(c)+'</th>';}
+ h+='<th></th></tr>';
+ t.rows.forEach((row,ri)=>{
+  h+='<tr>';
+  row.forEach((v,ci)=>{h+=t.editable?'<td><input aria-label="'+esc(t.columns[ci])+'" data-t="'+ti+'" data-r="'+ri+'" data-c="'+ci+'" value="'+esc(v)+'"></td>':'<td>'+esc(v)+'</td>';});
+  const picks=screenData.actions.filter(a=>a.pick===t.name);
+  h+='<td>'+(t.editable?'<button onclick="removeRow('+ti+','+ri+')">Remove</button>':picks.length?'<label><input type="radio" style="width:auto;min-height:0" name="pick-'+esc(t.name)+'" value="'+ri+'"> Select</label>':'')+'</td></tr>';
+ });
+ h+='</table></div>'+(t.editable?'<p><button onclick="addRow('+ti+')">Add row</button></p>':'')+'</div>';
+ return h;
+}
+function drawScreen(){
+ const d=screenData;
+ let h='<div class="panel"><h2>'+esc(d.title)+'</h2><p class="note">'+esc(d.hint)+'</p><div class="row">';
+ for(const f of d.fields){
+  const id='f-'+f.name;const v=state.values[f.name]??f.default;
+  h+='<div><label for="'+id+'">'+esc(f.label)+'</label>';
+  if(f.options){h+='<select id="'+id+'">';for(const o of f.options){h+='<option'+(String(v)===String(o)?' selected':'')+'>'+esc(o)+'</option>';}h+='</select>';}
+  else{h+='<input id="'+id+'" value="'+esc(v)+'">';}
+  h+='</div>';
+ }
+ h+='</div><p>';
+ for(const a of d.actions){h+='<button onclick="screenAction('+hq(a.name)+')">'+esc(a.label)+'</button> ';}
+ h+='</p><p id="s-msg" class="note" role="status">'+esc(state.message||'')+'</p></div>';
+ d.tables.forEach((t,i)=>{h+=screenTable(t,i);});
+ if(state.results){h+=screenTable(Object.assign({},state.results,{editable:false,name:'results'}),-1);}
+ $('main').innerHTML=h;
+}
+function keepInputs(){
+ for(const f of screenData.fields){const el=$('f-'+f.name);if(el){state.values[f.name]=el.value;}}
+ for(const el of document.querySelectorAll('input[data-t]')){screenData.tables[+el.dataset.t].rows[+el.dataset.r][+el.dataset.c]=el.value;}
+}
+function addRow(ti){keepInputs();const t=screenData.tables[ti];t.rows.push(t.columns.map(()=>''));drawScreen();}
+function removeRow(ti,ri){keepInputs();screenData.tables[ti].rows.splice(ri,1);drawScreen();}
+async function openScreen(key){
+ screenData=await api('GET','/api/screen?path='+encodeURIComponent(state.path)+'&key='+encodeURIComponent(key));
+ if(state.screenKey!==key){state.values={};state.message='';state.results=null;state.screenKey=key;}
+ drawScreen();
+}
+async function screenAction(name){
+ keepInputs();
+ const spec=screenData.actions.find(a=>a.name===name);
+ const values=Object.assign({},state.values);
+ if(spec.pick){
+  const chosen=document.querySelector('input[name="pick-'+spec.pick+'"]:checked');
+  if(!chosen){$('s-msg').textContent='Select a row first.';return;}
+  values.row=screenData.tables.find(t=>t.name===spec.pick).rows[+chosen.value][0];
+ }
+ const tables={};for(const t of screenData.tables){if(t.editable){tables[t.name]=t.rows;}}
+ try{
+  const out=await api('POST','/api/screen',{path:state.path,key:state.screenKey,action:name,values,tables});
+  state.message=out.message||'';state.results=out.results||null;
+  if(out.file){saveFile(out.file.filename,out.file.content_b64);}
+  if(out.tables){for(const t of screenData.tables){if(out.tables[t.name]){t.rows=out.tables[t.name];}}drawScreen();return;}
+  if(name==='calculate'||name==='preview'){drawScreen();return;}
+  await openScreen(state.screenKey);
+ }catch(e){$('s-msg').textContent=e.message;}
+}
+function saveFile(name,b64){
+ if(window.AeraAndroid){window.AeraAndroid.save(name,b64);return;}
+ const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
+ const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+}
 function renderNav(){
  const nav=$('nav');nav.innerHTML='';
- for(const [key,label] of PANELS){const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(key);b.id='nav-'+key;nav.appendChild(b);}
+ for(const [key,label] of PANELS){if(key.startsWith('s:')&&!(state.screens&&state.screens.has(key)))continue;const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(key);b.id='nav-'+key;nav.appendChild(b);}
 }
 async function show(panel){
  state.panel=panel;
@@ -181,7 +264,9 @@ async function show(panel){
  const main=$('main');
  main.innerHTML='<div class="panel">Loading...</div>';
  try{
-  if(panel==='dashboard'){
+  if(panel.startsWith('s:')){
+   await openScreen(panel.slice(2));
+  }else if(panel==='dashboard'){
    const [d,t,r]=await Promise.all([api('GET','/api/dashboard?path='+p),api('GET','/api/tasks?path='+p),api('GET','/api/reconciliation?path='+p)]);
    const money=v=>v===null||v===undefined?'-':esc(v);
    let recent='';for(const x of (d.recent||[])){recent+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc(x.command_id)+'</td></tr>';}
@@ -210,7 +295,7 @@ async function show(panel){
     '<div class="row"><div><label>Date</label><input id="j-date" type="date"></div><div><label>Description</label><input id="j-desc"></div></div>'+
     '<div class="row"><div><label>Debit account</label><select id="j-debit">'+opts+'</select></div><div><label>Debit amount</label><input id="j-damount" inputmode="decimal" placeholder="125.25"></div>'+
     '<div><label>Credit account</label><select id="j-credit">'+opts+'</select></div><div><label>Credit amount</label><input id="j-camount" inputmode="decimal" placeholder="125.25"></div></div>'+
-    '<p><button class="primary" onclick="postJournal()">Post entry</button></p><p id="jmsg" class="error"></p></div>'+
+    '<p><button class="primary" onclick="postJournal()">Post entry</button></p><p id="jmsg" class="error"></p>'+(queued().length?'<p class="note">'+queued().length+' entry(s) waiting on this device. <button onclick="sendQueued()">Send waiting entries</button> <button onclick="dropQueued()">Discard</button></p>':'')+'</div>'+
     '<div class="panel"><h2>Saved postings</h2><table><tr><th>Date</th><th>Description</th><th>Splits</th><th>Native transaction</th><th></th></tr>'+rows+'</table></div>';
   }else if(panel==='reports'){
    const glAccts=await api('GET','/api/reports/accounts?path='+p);
@@ -283,7 +368,10 @@ async function show(panel){
    const sch=await api('GET','/api/backup/schedule?path='+p);
    main.innerHTML='<div class="panel"><h2>Backup schedule</h2><div class="row"><div><label>External folder</label><input id="b-folder" value="'+esc(sch.external_folder||'')+'"></div><div><label>Keep</label><input id="b-keep" value="'+esc(sch.keep||30)+'"></div><div><label>Interval days</label><input id="b-days" value="'+esc(sch.interval_days||7)+'"></div></div><p><button class="primary" onclick="saveSchedule()">Save schedule</button> <button onclick="runBackup(true)">Back up now</button> <button onclick="runBackup(false)">Run if due</button></p><p class="note">Last backup: '+esc(sch.last_backup||'never')+'</p><p id="bmsg" class="error"></p></div>'+'<div class="panel"><h2>Backup folders and restore</h2><div class="row"><div><label>Backups root folder</label><input id="br-root" value="'+esc(sch.external_folder||'')+'"></div><div><label>Restore to new company file (.aera)</label><input id="br-dest"></div><div><label>Backup folder to restore</label><input id="br-folder"></div></div><p><button onclick="listBackupRoot()">List backups</button> <button onclick="restoreBackup()">Restore to new file</button></p><p id="br-msg" class="error"></p><pre id="br-out"></pre></div>';
   }else if(panel==='ai'){
-   main.innerHTML='<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><pre id="ai-out"></pre></div>'+
+   const props=await api('GET','/api/ai/proposals?path='+p);
+   let prows='';for(const x of props.slice().reverse()){prows+='<tr><td>'+esc(x.action)+'</td><td>'+esc(JSON.stringify(x.params))+'</td><td>'+esc(x.reason)+'</td><td>'+esc(x.status+(x.result?': '+x.result:''))+'</td><td>'+(x.status==='pending'?'<button onclick="decideAi('+hq(x.id)+',true)">Approve</button> <button onclick="decideAi('+hq(x.id)+',false)">Reject</button>':'')+'</td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Proposed actions</h2><p class="note">Nothing happens until you approve it.</p><table><tr><th>Action</th><th>Details</th><th>Why</th><th>Status</th><th></th></tr>'+prows+'</table></div>'+
+   '<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><pre id="ai-out"></pre></div>'+
     '<div class="panel"><h2>Categorise bank lines</h2><div class="row"><div><label>Lines (JSON list of date, description, amount)</label><input id="ai-lines" value="[]"></div></div><p><button class="primary" onclick="categorizeAi()">Propose accounts</button></p><pre id="ai-proposal"></pre></div>';
   }else if(panel==='benchmarks'){
    const d=await api('GET','/api/benchmarks?path='+p);
@@ -304,14 +392,31 @@ async function show(panel){
   }
  }catch(e){main.innerHTML='<div class="panel"><p class="error">'+esc(e.message)+'</p></div>';}
 }
+function newId(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
+function queued(){try{return JSON.parse(localStorage.getItem('aera-queue')||'[]');}catch(e){return [];}}
+function saveQueue(q){localStorage.setItem('aera-queue',JSON.stringify(q));}
 async function postJournal(){
- try{
-  const dateVal=$('j-date').value, desc=$('j-desc').value, debit=$('j-debit').value, credit=$('j-credit').value;
-  const damt=$('j-damount').value, camt=$('j-camount').value;
-  await api('POST','/api/postings',{path:state.path,posted_on:dateVal,description:desc,splits:[{account_id:debit,value:damt},{account_id:credit,value:'-'+camt}]});
-  show('journal');
- }catch(e){$('jmsg').textContent=e.message;}
+ const dateVal=$('j-date').value, desc=$('j-desc').value, debit=$('j-debit').value, credit=$('j-credit').value;
+ const damt=$('j-damount').value, camt=$('j-camount').value;
+ const entry={command_id:newId(),path:state.path,posted_on:dateVal,description:desc,splits:[{account_id:debit,value:damt},{account_id:credit,value:'-'+camt}]};
+ try{await api('POST','/api/postings',entry);show('journal');}
+ catch(e){
+  if(e instanceof TypeError){saveQueue(queued().concat([entry]));$('jmsg').textContent='No connection. Saved on this device; use Send waiting entries when you are back.';}
+  else{$('jmsg').textContent=e.message;}
+ }
 }
+async function sendQueued(){
+ const left=[];let problem='';
+ for(const entry of queued()){
+  if(entry.path!==state.path){left.push(entry);continue;}
+  try{await api('POST','/api/postings',entry);}
+  catch(e){left.push(entry);problem=entry.posted_on+' '+entry.description+': '+e.message;}
+ }
+ saveQueue(left);
+ if(problem){alert('Not sent. '+problem);}
+ show('journal');
+}
+function dropQueued(){if(confirm('Discard every entry waiting on this device?')){saveQueue([]);show('journal');}}
 async function runReport(){
  try{
   let url='/api/reports?path='+encodeURIComponent(state.path)+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value;
@@ -351,8 +456,7 @@ async function showVariance(name,version){
 async function downloadAttachment(id){
  try{
   const d=await api('GET','/api/attachments/content?path='+encodeURIComponent(state.path)+'&attachment_id='+encodeURIComponent(id));
-  const bin=atob(d.data_b64); const bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
-  const url=URL.createObjectURL(new Blob([bytes])); const a=document.createElement('a'); a.href=url; a.download=d.record.file_name; a.click(); URL.revokeObjectURL(url);
+  saveFile(d.record.file_name,d.data_b64);
  }catch(e){alert(e.message);}
 }
 async function importBank(){
@@ -538,8 +642,7 @@ async function exportReport(fmt){
   let url='/api/reports/export?path='+encodeURIComponent(state.path)+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value+'&format='+fmt;
   if($('r-account').value){url+='&account='+encodeURIComponent($('r-account').value);}
   const d=await api('GET',url);
-  const bin=atob(d.content_b64); const bytes=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
-  const blobUrl=URL.createObjectURL(new Blob([bytes])); const a=document.createElement('a'); a.href=blobUrl; a.download=d.filename; a.click(); URL.revokeObjectURL(blobUrl);
+  saveFile(d.filename,d.content_b64);
  }catch(e){$('r-msg').textContent=e.message;}
 }
 function editAsset(id){
@@ -580,6 +683,11 @@ async function askAi(){
   $('ai-out').textContent=JSON.stringify(d,null,2);
  }catch(e){$('ai-out').textContent=e.message;}
 }
+async function decideAi(id,approve){
+ if(approve&&!confirm('Carry out this action?'))return;
+ try{await api('POST','/api/ai/decide',{path:state.path,id:id,approve:approve});}catch(e){alert(e.message);}
+ show('ai');
+}
 async function categorizeAi(){
  try{
   const lines=JSON.parse($('ai-lines').value||'[]');
@@ -599,6 +707,7 @@ loadCompanies();
 
 class AeraWebHandler(BaseHTTPRequestHandler):
     server: AeraWebServer
+    timeout = 60
 
     def log_message(self, *args):
         return
@@ -728,6 +837,12 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/postings":
             postings = read_postings(CompanyStore(ws.path))
             return _json(self, 200, {"postings": postings})
+        if route == "/api/ai/proposals":
+            self._require(session, "ai")
+            from aera.ui import ai_actions
+            return _json(self, 200, ai_actions.proposals(ws))
+        if route in ("/api/screens", "/api/screen"):
+            return self._screens(route, params, session)
         if route == "/api/assets":
             return _json(self, 200, [_asset_payload(a) for a in list_assets(ws)])
         if route == "/api/loans":
@@ -867,10 +982,27 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             except encryption.EncryptionError as error:
                 raise ApiError(401, str(error)) from None
 
+    def _attempt_key(self, path, body):
+        name = str(body.get("username", "")).strip().lower()
+        return self.client_address[0], str(Path(path).resolve()), name
+
+    def _check_lockout(self, key):
+        """Count this attempt. Refuses once the limit of failures inside the window is reached."""
+        with self.server.sessions_lock:
+            count, last = self.server.failures.get(key, (0, 0.0))
+            now = time.monotonic()
+            if now - last > LOCKOUT_SECONDS:
+                count = 0
+            if count >= LOCKOUT_ATTEMPTS:
+                raise ApiError(429, "too many wrong passwords; wait 15 minutes and try again")
+            self.server.failures[key] = (count + 1, now)
+
     def _login(self, body):
         path = self._company_path(body.get("path", ""))
         if not Path(path).is_file():
             raise ApiError(404, "company file not found")
+        attempt = self._attempt_key(path, body)
+        self._check_lockout(attempt)
         self._unlock_if_needed(path, body)
         store = CompanyStore(path)
         if security.user_count(store) == 0:
@@ -879,6 +1011,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             user = security.authenticate(store, body.get("username", ""), body.get("password", ""))
         except security.SecurityError as error:
             raise ApiError(401, str(error)) from None
+        with self.server.sessions_lock:
+            self.server.failures.pop(attempt, None)
         token = secrets.token_urlsafe(32)
         with self.server.sessions_lock:
             self.server.sessions[token] = {"path": str(Path(path)), "username": user["username"], "role": user["role"]}
@@ -918,9 +1052,32 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         workspace = services.load_demo(self._confine(folder))
         return _json(self, 201, {"path": str(workspace.path)})
 
+    def _screens(self, route, params, session):
+        if route == "/api/screens":
+            return _json(self, 200, web_screens.listing(session["role"]))
+        ws = self._workspace_for(session, params.get("path", [session["path"]])[0])
+        try:
+            return _json(self, 200, web_screens.describe(ws, params.get("key", [""])[0], session["role"]))
+        except KeyError:
+            raise ApiError(404, "there is no such screen") from None
+        except security.AccessDenied as error:
+            raise ApiError(403, str(error)) from None
+
+    def _screen_action(self, session, ws, body):
+        try:
+            return _json(self, 200, web_screens.act(
+                ws, body.get("key", ""), body.get("action", ""), body.get("values"), body.get("tables"),
+                session["role"], session["username"], self._write_guard))
+        except KeyError:
+            raise ApiError(404, "there is no such screen") from None
+        except security.AccessDenied as error:
+            raise ApiError(403, str(error)) from None
+
     def _post_api(self, route, session, body):
         path = body.get("path", session["path"])
         ws = self._workspace_for(session, path)
+        if route == "/api/screen":
+            return self._screen_action(session, ws, body)
         if route == "/api/postings":
             self._require(session, "post")
             self._write_guard(ws)
@@ -1095,6 +1252,17 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "ai")
             proposal = services.ai_categorize(ws, body.get("lines", []), use_llm=bool(body.get("use_llm", False)))
             return _json(self, 200, proposal)
+        if route == "/api/ai/decide":
+            self._require(session, "ai")
+            self._require(session, "records")
+            from aera.ui import ai_actions
+            if body.get("approve") is not True:
+                return _json(self, 200, ai_actions.reject(ws, body.get("id", "")))
+            row = next((r for r in ai_actions.proposals(ws) if r["id"] == body.get("id")), {})
+            if row.get("action") == "record_transaction":
+                self._require(session, "post")
+                self._write_guard(ws)
+            return _json(self, 200, ai_actions.approve(ws, body.get("id", "")))
         if route == "/api/ai/ask":
             self._require(session, "ai")
             answer = services.ai_ask(ws, body.get("question", ""), use_llm=bool(body.get("use_llm", False)))
@@ -1258,12 +1426,33 @@ def _loan_from_body(body):
                       int(body.get("periods", 0)))
 
 
-def make_server(host="127.0.0.1", port=8000, *, engine=None, engine_error="", root=None, allowed_hosts=()):
-    return AeraWebServer((host, port), AeraWebHandler, engine=engine, engine_error=engine_error,
-                         root=root, allowed_hosts=allowed_hosts)
+def check_transport(host, certfile, allow_plain_http):
+    """Refuse to send passwords over a network unencrypted unless the operator asks for it."""
+    if certfile or allow_plain_http or host == "localhost":
+        return
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return
+    except ValueError:
+        pass
+    raise SystemExit("Listening beyond this computer needs TLS: give --cert and --key, "
+                     "or --allow-plain-http to send passwords unencrypted.")
 
 
-def serve(host: str = "127.0.0.1", port: int = 8000, root=".", allowed_hosts=()) -> None:
+def make_server(host="127.0.0.1", port=8000, *, engine=None, engine_error="", root=None, allowed_hosts=(),
+                certfile=None, keyfile=None):
+    server = AeraWebServer((host, port), AeraWebHandler, engine=engine, engine_error=engine_error,
+                           root=root, allowed_hosts=allowed_hosts)
+    if certfile:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certfile, keyfile)
+        # The handshake happens on the request thread, so a stalled client cannot block accepting.
+        server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    return server
+
+
+def serve(host: str = "127.0.0.1", port: int = 8000, root=".", allowed_hosts=(), certfile=None,
+          keyfile=None) -> None:
     engine, engine_error = None, ""
     try:
         engine = services.engine_from_environment(Path.cwd() / ".runtime" / "web-stage")
@@ -1272,8 +1461,8 @@ def serve(host: str = "127.0.0.1", port: int = 8000, root=".", allowed_hosts=())
     if engine is None and not engine_error:
         engine_error = "no native GnuCash engine is configured (AERA_GNUCASH_PYTHON or bundled engine)"
     httpd = make_server(host, port, engine=engine, engine_error=engine_error, root=root,
-                        allowed_hosts=allowed_hosts)
-    print(f"Aera web listening on http://{host}:{port}")
+                        allowed_hosts=allowed_hosts, certfile=certfile, keyfile=keyfile)
+    print(f"Aera web listening on {'https' if certfile else 'http'}://{host}:{port}")
     httpd.serve_forever()
 
 
@@ -1283,8 +1472,13 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--dir", default=".", help="folder holding the company files (default: current)")
     parser.add_argument("--allow-host", action="append", default=[], help="extra host name clients may use")
+    parser.add_argument("--cert", help="TLS certificate file (PEM)")
+    parser.add_argument("--key", help="TLS private key file (PEM)")
+    parser.add_argument("--allow-plain-http", action="store_true",
+                        help="serve other computers without TLS (passwords travel unencrypted)")
     args = parser.parse_args(argv)
-    serve(args.host, args.port, args.dir, tuple(args.allow_host))
+    check_transport(args.host, args.cert, args.allow_plain_http)
+    serve(args.host, args.port, args.dir, tuple(args.allow_host), args.cert, args.key)
 
 
 if __name__ == "__main__":

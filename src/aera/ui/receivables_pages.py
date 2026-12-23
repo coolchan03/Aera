@@ -347,6 +347,11 @@ class DocumentsPage(QWidget):
         pay_form.addRow("Amount", self.pay_amount)
         pay_form.addRow("Date (YYYY-MM-DD)", self.pay_date)
         pay_form.addRow(pay_button)
+        for text, action in (("Credit note for this amount", self.record_credit),
+                             ("Refund the last payment by this amount", self.record_refund)):
+            button = QPushButton(text)
+            button.clicked.connect(lambda _c=False, a=action: a())
+            pay_form.addRow(button)
         self.pay_notice = QLabel()
         self.pay_notice.setWordWrap(True)
         pay_form.addRow(self.pay_notice)
@@ -452,6 +457,34 @@ class DocumentsPage(QWidget):
             self._show(self.pay_notice, f"Not recorded: {error}")
             return
         self._show(self.pay_notice, f"Payment recorded on {doc_id}. {LEDGER_NOTE.capitalize()} until posted.")
+        self.pay_amount.clear()
+        self.refresh()
+        self.window.refresh_receivables()
+
+    def record_credit(self):
+        doc_id = self._selected_doc()
+        if doc_id is not None:
+            self._adjust(lambda: services.credit_document(self._workspace(), doc_id, self.pay_amount.text(),
+                                                          self.pay_date.text()))
+
+    def record_refund(self):
+        doc_id = self._selected_doc()
+        if doc_id is None:
+            return
+        payments = services.document_payments(self._workspace(), doc_id)
+        if not payments:
+            self._show(self.pay_notice, f"{doc_id} has no payment to refund.")
+            return
+        self._adjust(lambda: services.refund_document(self._workspace(), doc_id, payments[-1][0],
+                                                      self.pay_amount.text(), self.pay_date.text()))
+
+    def _adjust(self, action):
+        try:
+            identity = action()
+        except RecordError as error:
+            self._show(self.pay_notice, f"Not recorded: {error}")
+            return
+        self._show(self.pay_notice, f"{identity} recorded and posted.")
         self.pay_amount.clear()
         self.refresh()
         self.window.refresh_receivables()

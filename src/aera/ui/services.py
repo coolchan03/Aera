@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
+from aera import security
 from aera.company import CompanyService
 from aera.models import PostingCommand, SplitInput
 from aera.postings import post_and_record
@@ -36,6 +37,25 @@ class Workspace:
         return {"name": snapshot.metadata.get("name", ""), "path": str(self.path),
                 "generation": snapshot.generation, "demo": self.demo,
                 "currency": snapshot.metadata.get("currency", "")}
+
+
+def rename_company(workspace, name):
+    """Rename the open company and return the updated workspace."""
+    from dataclasses import replace
+    _permit(workspace, "records")
+    CompanyStore(workspace.path).rename(name, actor="desktop")
+    return replace(workspace, name=str(name).strip())
+
+
+def require(workspace, action):
+    """For screens: refuse when the signed-in desktop user's role may not do this."""
+    _permit(workspace, action)
+
+
+def _permit(workspace, action):
+    """Refuse when the signed-in desktop user's role may not do this."""
+    if workspace is not None:
+        security.permit(workspace.path, action)
 
 
 def engine_from_environment(stage_root):
@@ -114,8 +134,122 @@ def payroll_accounts(workspace):
     return partial_accounts(CompanyStore(workspace.path))
 
 
+def create_pay_run(workspace, run_id, pay_date, preparer, rows):
+    """Figure and save a draft pay run from text rows. Refusals raise PayrollV1Error; nothing is saved."""
+    from datetime import date
+    from decimal import Decimal, InvalidOperation
+    from aera.payroll_run_store import load_pay_runs, save_pay_run
+    from aera import payroll_v1 as p
+    _permit(workspace, "payroll")
+    if workspace is None:
+        raise p.PayrollV1Error("no company is open")
+    store = CompanyStore(workspace.path)
+    run_id = run_id.strip()
+    if not run_id or any(r.run_id == run_id for r in load_pay_runs(store)):
+        raise p.PayrollV1Error("give the run an ID that is not already used")
+    try:
+        paid_on = date.fromisoformat(pay_date.strip())
+    except ValueError:
+        raise p.PayrollV1Error("the pay date must be YYYY-MM-DD") from None
+    if paid_on.year != 2026:
+        raise p.PayrollV1Error("only 2026 pay dates can be figured; the 2027 tax tables are not included")
+
+    def number(row, key, default="0"):
+        try:
+            value = Decimal(row.get(key, "").strip() or default)
+        except InvalidOperation:
+            raise p.PayrollV1Error(f"{row.get('name') or 'employee'}: {key} is not a number") from None
+        if not value.is_finite() or value < 0:
+            raise p.PayrollV1Error(f"{row.get('name') or 'employee'}: {key} cannot be negative")
+        return value
+
+    employees = []
+    for row in rows:
+        if not row.get("employee_id", "").strip() or not row.get("name", "").strip():
+            raise p.PayrollV1Error("every employee needs an ID and a name")
+        state = row.get("state", "").strip().upper()
+        allowances = None
+        if state == "IL" and (row.get("il_line1", "").strip() or row.get("il_line2", "").strip()):
+            allowances = {"line1": int(number(row, "il_line1")), "line2": int(number(row, "il_line2"))}
+        elif state == "MI" and row.get("state_exemptions", "").strip():
+            allowances = {"exemptions": int(number(row, "state_exemptions"))}
+        elif state == "LA" and row.get("la_block", "").strip():
+            allowances = {"block_a": int(number(row, "la_block"))}
+        elif state == "GA" and row.get("state_exemptions", "").strip():
+            allowances = {"dependents": int(number(row, "state_exemptions"))}
+        elif state == "AZ" and row.get("az_percent", "").strip():
+            allowances = {"percent": row["az_percent"].strip()}
+        if state == "AL" and row.get("al_exemption", "").strip():
+            allowances = {"exemption": row["al_exemption"].strip(),
+                          "dependents": int(number(row, "state_exemptions")) if row.get("state_exemptions", "").strip() else 0}
+        elif state == "CO" and row.get("co_allowance", "").strip():
+            allowances = {"allowance": str(number(row, "co_allowance"))}
+        elif state == "MO" and row.get("mo_status", "").strip():
+            allowances = {"status": row["mo_status"].strip()}
+        def counts(**fields):
+            return {key: int(number(row, column)) for key, column in fields.items() if row.get(column, "").strip()}
+
+        if state == "KS":
+            allowances = counts(personal="ks_personal", dependents="state_exemptions") or None
+        elif state in ("NE", "OK"):
+            allowances = counts(allowances="state_allow") or None
+        elif state == "CT" and row.get("state_code", "").strip():
+            allowances = {"code": row["state_code"].strip()}
+        elif state == "NJ":
+            allowances = counts(exemptions="state_exemptions") or {}
+            if row.get("state_code", "").strip():
+                allowances["rate"] = row["state_code"].strip()
+        elif state == "MT":
+            allowances = counts(both_work="second_income") or None
+        elif state == "HI":
+            allowances = counts(allowances="state_allow") or None
+        elif state == "MD":
+            allowances = counts(exemptions="state_exemptions") or {}
+            if row.get("county_rate", "").strip():
+                allowances["local_rate"] = row["county_rate"].strip()
+        elif state == "ME":
+            allowances = counts(allowances="state_allow") or None
+        elif state == "MS":
+            allowances = counts(exemption_amount="state_amount", both_work="second_income") or None
+        elif state == "IA":
+            allowances = counts(allowance_amount="state_amount") or {}
+            if row.get("second_income", "").strip() == "0":
+                allowances["spouse_no_income"] = 1
+        elif state in ("OH", "WV"):
+            allowances = counts(exemptions="state_exemptions", one_earner="one_earner") or None
+        elif state in ("VA", "WI", "AR", "NY", "RI"):
+            allowances = counts(exemptions="state_exemptions", age_blind="va_age_blind") or None
+        elif state in ("CA", "MN", "SC", "VT", "OR"):
+            allowances = counts(allowances="state_allow", estimated="ca_estimated") or None
+        elif state == "ID" and row.get("id_child", "").strip():
+            allowances = {"child_allowance": str(number(row, "id_child"))}
+        if row.get("state_extra", "").strip():
+            allowances = dict(allowances or {}, additional=str(number(row, "state_extra")))
+        salaried = bool(row.get("salary", "").strip())
+        prior = number(row, "prior_wages")
+        employees.append(p.EmployeeInput(
+            row["employee_id"].strip(), row["name"].strip(), state,
+            row.get("filing_status", "").strip().lower(), int(number(row, "pay_periods")),
+            None if salaried else number(row, "regular_hours"), number(row, "overtime_hours"),
+            None if salaried else number(row, "hourly_rate"),
+            number(row, "salary") if salaried else None, Decimal("40"), Decimal("1.5"),
+            p.W4Inputs(row.get("step2", "").strip().lower() == "yes", number(row, "step3"),
+                       number(row, "step4a"), number(row, "step4b"), number(row, "step4c")),
+            prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances,
+            pretax=(("pre-tax", number(row, "pretax")),) if row.get("pretax", "").strip() else (),
+            posttax=(("post-tax", number(row, "posttax")),) if row.get("posttax", "").strip() else (),
+            suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
+            suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
+    if any(e.pay_periods <= 0 for e in employees):
+        raise p.PayrollV1Error("pay periods a year must be more than zero")
+    run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())
+    save_pay_run(store, run)
+    return run
+
+
 def approve_pay_run(workspace, run_id, approver):
     """Approve a saved draft pay run. Raises PayrollV1Error for a refusal; nothing changes then."""
+    _permit(workspace, "payroll")
     from aera.payroll_posting import approve_saved_pay_run
     from aera.payroll_v1 import PayrollV1Error
     if workspace is None:
@@ -127,6 +261,7 @@ def post_pay_run_to_ledger(workspace, run_id, actor, accounts=None):
     """Post an approved saved pay run through the company's posting boundary. Returns the run with its
     journal status: "posted native" with a transaction id, or "pending native" when no native runtime
     is available. Refusals and native failures raise and leave the saved run unchanged."""
+    _permit(workspace, "payroll")
     from aera.payroll_posting import post_saved_pay_run
     from aera.payroll_v1 import PayrollV1Error
     if workspace is None:
@@ -274,6 +409,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
+    if kind == "by_customer":
+        return sales_by_customer(workspace, start, end)
     store = CompanyStore(workspace.path)
     postings = read_postings(store)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
@@ -390,6 +527,65 @@ def _post_refusal_guard(workspace):
         raise RecordError("No company is open. Nothing was posted.")
     if workspace.demo:
         raise RecordError("Demo companies do not post to a ledger. Nothing was posted.")
+
+
+def document_payments(workspace, doc_id):
+    """(payment id, amount, date) recorded against one invoice or bill."""
+    from aera.company_records import load_state
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    documents = book.to_dict()["documents"] if book else []
+    return [tuple(p) for d in documents if d["id"] == doc_id for p in d["payments"]]
+
+
+def credit_document(workspace, doc_id, amount, posted_on):
+    """Record and post a credit note against a posted invoice or bill."""
+    return _adjust(workspace, "credit", doc_id, amount, posted_on, "")
+
+
+def refund_document(workspace, doc_id, payment_id, amount, posted_on):
+    """Record and post a refund of one posted payment."""
+    return _adjust(workspace, "refund", doc_id, amount, posted_on, payment_id)
+
+
+def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
+    from aera import arap_posting, party_book
+    from aera.company_records import load_state, update_group
+    _post_refusal_guard(workspace)
+    store = CompanyStore(workspace.path)
+    links = arap_posting.read_links(store)
+    if doc_id not in links:
+        raise party_book.RecordError(f"Post {doc_id} to the ledger first. Nothing was changed.")
+    if kind == "refund" and not any(l.payment_id == payment_id or l.key == payment_id for l in links.values()):
+        raise party_book.RecordError("Post that payment to the ledger first. Nothing was changed.")
+    book = load_state(store)["receivables"]
+    book_type, saved = type(book), book.to_dict()
+    identity = party_book.record_adjustment(_records_store(workspace), kind, doc_id, amount, posted_on,
+                                            payment_id)
+    try:
+        arap_posting.post_adjustment(workspace.service, workspace.path, doc_id, identity, kind,
+                                     str(amount).strip(), str(posted_on).strip(), actor=POST_ACTOR)
+    except (ValueError, PermissionError) as error:
+        update_group(store, "receivables", book_type, lambda _c: (book_type.from_dict(saved), None))
+        raise party_book.RecordError(str(error)) from None
+    return identity
+
+
+def sales_by_customer(workspace, start, end):
+    """Invoice totals less credit notes per customer, for invoices dated start..end."""
+    from decimal import Decimal
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    names = {p["id"]: p["name"] for p in list_parties(workspace)}
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    totals = {}
+    for doc in (book.to_dict()["documents"] if book else []):
+        if doc["kind"] == "AR" and start <= doc["posted_on"] <= end:
+            net = Decimal(doc["total"]) - sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0"))
+            totals[doc["party"]] = totals.get(doc["party"], Decimal("0")) + net
+    rows = [["Customer", "Invoiced"]]
+    rows += [[names.get(k, k), f"{v:.2f}"] for k, v in sorted(totals.items(), key=lambda kv: names.get(kv[0], ""))]
+    rows.append(["Total", f"{sum(totals.values(), Decimal('0')):.2f}"])
+    return report_view.ReportResult("by_customer", "Sales by Customer", tuple(rows))
 
 
 def post_document(workspace, doc_id):
@@ -528,6 +724,7 @@ def backup_root(config_folder):
 
 def create_backup(workspace, root):
     """Copy the open company file into a new verified backup folder under root."""
+    _permit(workspace, "backup")
     from aera.backup import backup_company
     if workspace is None:
         raise ValueError("No company is open. Nothing was backed up.")
@@ -634,6 +831,7 @@ def payroll_account_choices(workspace, key):
 def create_payroll_accounts(workspace, actor=None):
     """Create the payroll role accounts that are not mapped yet. Native on a real company (needs the
     engine); controlled [DEMO] records on the demo. Returns the (role, account id) pairs created."""
+    _permit(workspace, "payroll")
     from aera.payroll_accounts import PayrollAccountError, create_missing_accounts
     if workspace is None:
         raise PayrollAccountError("no company is open")
@@ -646,6 +844,7 @@ def create_payroll_accounts(workspace, actor=None):
 
 def set_payroll_account(workspace, key, account_id, reason=""):
     """Map a payroll role to an existing account. Refused for the demo; a changed mapping needs a reason."""
+    _permit(workspace, "payroll")
     from aera.payroll_accounts import PayrollAccountError, set_role
     if workspace is None:
         raise PayrollAccountError("no company is open")
@@ -656,6 +855,7 @@ def set_payroll_account(workspace, key, account_id, reason=""):
 
 def clear_payroll_account(workspace, key, reason=""):
     """Unset a payroll role's mapping. Needs a reason; future postings of that role are then refused."""
+    _permit(workspace, "payroll")
     from aera.payroll_accounts import PayrollAccountError, clear_role
     if workspace is None or workspace.demo:
         raise PayrollAccountError("payroll accounts can only be unset on a real company")
@@ -830,6 +1030,7 @@ def read_backup_schedule(workspace):
 
 
 def save_backup_schedule(workspace, external_folder, keep=30, interval_days=7):
+    _permit(workspace, "backup")
     from aera.backup_schedule import save_schedule
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
@@ -837,6 +1038,7 @@ def save_backup_schedule(workspace, external_folder, keep=30, interval_days=7):
 
 
 def run_backup_schedule(workspace, *, force=False, now=None):
+    _permit(workspace, "backup")
     from aera.backup_schedule import run_due_backup
     if workspace is None:
         raise ValueError("No company is open.")
@@ -901,6 +1103,7 @@ def compare_benchmark(workspace, metric, company_value):
 # --- company password change (re-encrypt an encrypted company) ---------------------------------------
 
 def change_company_password(workspace, new_password):
+    _permit(workspace, "users")
     if workspace is None:
         raise ValueError("No company is open.")
     return CompanyStore(workspace.path).rekey(new_password)

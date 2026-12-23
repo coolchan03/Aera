@@ -11,6 +11,7 @@ from fractions import Fraction
 import hashlib
 import json
 
+from . import security
 from .account_changes import account_identity, create_spec, import_rows, update_changes, validate_import_specs
 from .company_records import load_state
 from .reconciliation import Item, reconcile as reconcile_statement
@@ -154,6 +155,7 @@ class CompanyService:
 
     def create_account(self, path, *, command_id, name, account_type, parent_id, code="",
                        description="", placeholder=False, expected_generation, actor, approved=False):
+        actor = security.permit(path, "accounts") or actor
         spec = create_spec(name, account_type=account_type, parent_id=parent_id, code=code,
                            description=description, placeholder=placeholder)
         return self._account_change(path, command_id, "create", spec, None,
@@ -161,6 +163,7 @@ class CompanyService:
 
     def update_account(self, path, *, command_id, account_id, changes, expected_generation, actor,
                        approved=False):
+        actor = security.permit(path, "accounts") or actor
         account_id = account_identity(account_id)
         checked = update_changes(changes)
         return self._account_change(path, command_id, "update", checked, account_id,
@@ -168,6 +171,7 @@ class CompanyService:
 
     def delete_account(self, path, *, command_id, account_id, expected_generation, actor, approved=False):
         """Delete one account with no children and no postings. The root account is refused."""
+        actor = security.permit(path, "accounts") or actor
         account_id = account_identity(account_id)
         return self._account_change(path, command_id, "delete", {}, account_id,
                                     expected_generation, actor, approved)
@@ -267,6 +271,7 @@ class CompanyService:
         """Import a chart list as new native accounts. Validated in full before any native call; one
         native operation creates all accounts and one receipt records it. Existing accounts are never
         changed. Idempotent by command ID: a retry with the same rows returns the same receipt."""
+        actor = security.permit(path, "accounts") or actor
         _post_authority(approved, actor, expected_generation)
         if not isinstance(command_id, str) or not command_id:
             raise ValueError("A command ID is required.")
@@ -356,6 +361,7 @@ class CompanyService:
         """Mark the named splits of one native account as reconciled on statement_date. Refused unless the
         statement ties exactly (aera.reconciliation.reconcile). Idempotent by command ID: a retry with the same
         content returns the existing receipt; the same ID with other content is a conflict."""
+        actor = security.permit(path, "reconcile") or actor
         _post_authority(approved, actor, expected_generation)
         if not isinstance(command_id, str) or not command_id:
             raise ValueError("A command ID is required.")
@@ -414,6 +420,9 @@ class CompanyService:
         one publication under command_id. A transaction with a reconciled split needs override_reconciled.
         A transaction posted for an invoice, bill or payment is refused unless override_linked_documents
         is set; the override is recorded as broken links in the audit entry."""
+        actor = security.permit(path, "edit") or actor
+        if override_reconciled or override_linked_documents:
+            security.permit(path, "override")
         return self._change_transaction(
             path, action="edit", command_id=command_id, transaction_id=transaction_id, description=description,
             posted_on=posted_on, splits=splits, reason=reason, expected_generation=expected_generation,
@@ -424,6 +433,9 @@ class CompanyService:
                            approved=False, override_reconciled=False, override_linked_documents=False):
         """Delete a posted transaction. Written natively and audited in one publication under command_id.
         Linked invoice, bill or payment postings need override_linked_documents (see edit_transaction)."""
+        actor = security.permit(path, "delete") or actor
+        if override_reconciled or override_linked_documents:
+            security.permit(path, "override")
         return self._change_transaction(
             path, action="delete", command_id=command_id, transaction_id=transaction_id, description=None,
             posted_on=None, splits=None, reason=reason, expected_generation=expected_generation, actor=actor,
@@ -544,6 +556,7 @@ class CompanyService:
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
              draft_id=None, draft_revision=None):
+        actor = security.permit(path, "post") or actor
         _post_authority(approved, actor, expected_generation)
         store = CompanyStore(company_path(path))
         snapshot = store.read()

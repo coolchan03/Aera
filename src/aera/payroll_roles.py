@@ -20,6 +20,8 @@ PAYROLL_ROLES = (
     PayrollRole("fica", "Social Security and Medicare payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
                 "Payroll Social Security and Medicare Payable"),
     PayrollRole("futa", "FUTA payable", ("LIABILITY", "PAYABLE"), "LIABILITY", "Payroll FUTA Payable"),
+    PayrollRole("suta", "State unemployment tax payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
+                "Payroll State Unemployment Payable"),
     PayrollRole("deductions", "Employee deductions payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
                 "Payroll Employee Deductions Payable"),
     PayrollRole("net_pay", "Net pay (bank or clearing)", ("BANK", "CASH", "ASSET"), "ASSET",

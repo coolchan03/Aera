@@ -295,13 +295,14 @@ class RegisterPage(QWidget):
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.horizontalHeader().sectionClicked.connect(self._sort_by)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         for index, name in enumerate(COLUMNS):
             side = Qt.AlignRight if name in _AMOUNTS else Qt.AlignLeft
             self.table.horizontalHeaderItem(index).setTextAlignment(side | Qt.AlignVCenter)
         self.table.horizontalHeader().setSectionsMovable(True)
         self.table.horizontalHeader().sectionMoved.connect(self._header_moved)
+        self.table.horizontalHeader().sectionResized.connect(self._header_resized)
         columns = QPushButton("Columns...")
         columns.clicked.connect(self._choose_columns)
 
@@ -374,6 +375,37 @@ class RegisterPage(QWidget):
         for index, name in enumerate(COLUMNS):
             self.table.setColumnHidden(index, name in hidden)
         self._applying_layout = False
+        self._apply_column_widths()
+
+    def _saved_widths(self):
+        out = {}
+        for entry in self.window.settings.register_widths:
+            name, _, pixels = entry.partition("=")
+            if name in COLUMNS and pixels.isdigit() and 20 <= int(pixels) <= 2000:
+                out[name] = int(pixels)
+        return out
+
+    def _apply_column_widths(self):
+        """Saved widths where the user chose one; otherwise wide enough for the text. Description stretches."""
+        saved = self._saved_widths()
+        self._applying_layout = True
+        for index, name in enumerate(COLUMNS):
+            if name == "Description":
+                continue
+            if name in saved:
+                self.table.setColumnWidth(index, saved[name])
+            else:
+                self.table.resizeColumnToContents(index)
+        self._applying_layout = False
+
+    def _header_resized(self, index, _old, new):
+        # A hidden column reports size 0 and the stretched one resizes by itself; neither is a user choice.
+        if self._applying_layout or COLUMNS[index] == "Description" or new < 20:
+            return
+        widths = dict(self._saved_widths())
+        widths[COLUMNS[index]] = new
+        self.window.apply_settings(replace(
+            self.window.settings, register_widths=tuple(f"{n}={w}" for n, w in sorted(widths.items()))))
 
     def apply_column_choice(self, order, hidden):
         self.window.apply_settings(replace(self.window.settings, register_order=tuple(order),
@@ -466,6 +498,7 @@ class RegisterPage(QWidget):
                 if col >= 4:
                     cell.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(row, col, cell)
+        self._apply_column_widths()
 
     def _set_enabled(self, enabled):
         for widget in (self.entry_date, self.entry_description, self.entry_transfer, self.entry_deposit,

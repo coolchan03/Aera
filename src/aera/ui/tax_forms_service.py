@@ -1,0 +1,174 @@
+"""Tax form inputs and results for the Tax forms screen. No Qt here.
+
+Employer, employee and vendor tax details are saved in the company file (records group
+"tax_profile"). They include taxpayer numbers: only roles allowed to run payroll may read them."""
+from decimal import Decimal, InvalidOperation
+
+from aera import security, tax_forms
+from aera.company_records import load_state, update_group
+from aera.storage import CompanyStore
+
+FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": "Form 944 (annual)",
+         "w2": "Form W-2 (one employee)", "w3": "Form W-3 (worksheet)",
+         "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)",
+         "w2c": "Form W-2c (correct one employee)", "w4": "Form W-4 (blank, for an employee)",
+         "w9": "Form W-9 (blank, for a vendor)"}
+FIELDS = {
+    "employer": ("name", "ein", "trade_name", "address", "city", "state", "zip", "state_id", "contact",
+                 "phone", "email"),
+    "employees": ("ssn", "first", "last", "address", "city", "state", "zip", "reported_wages",
+                  "reported_federal_tax", "reported_ss_wages", "reported_ss_tax", "reported_medicare_wages",
+                  "reported_medicare_tax"),
+    "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected"),
+}
+_REPORTED = dict(zip("123456", FIELDS["employees"][-6:]))
+
+
+def _store(workspace):
+    if workspace is None:
+        raise tax_forms.TaxFormError("No company is open.")
+    security.permit(workspace.path, "payroll")
+    return CompanyStore(workspace.path)
+
+
+def profile(workspace):
+    saved = load_state(_store(workspace)).get("tax_profile") or {}
+    return {"employer": dict(saved.get("employer") or {}), "employees": dict(saved.get("employees") or {}),
+            "payees": dict(saved.get("payees") or {})}
+
+
+def save_details(workspace, group, key, values):
+    if group not in FIELDS:
+        raise tax_forms.TaxFormError(f"Unknown details group {group!r}.")
+    clean = {f: str(values.get(f, "")).strip() for f in FIELDS[group]}
+
+    def mutate(current):
+        data = dict(current or {})
+        if group == "employer":
+            data["employer"] = clean
+        else:
+            data[group] = dict(data.get(group) or {}, **{key: clean})
+        return data, clean
+
+    return update_group(_store(workspace), "tax_profile", dict, mutate)
+
+
+def _runs(workspace):
+    _store(workspace)
+    from aera.payroll_run_store import load_pay_runs
+    return load_pay_runs(CompanyStore(workspace.path))
+
+
+def vendor_payments(workspace):
+    """(vendor id, date, amount) for every payment recorded on a bill."""
+    book = load_state(_store(workspace)).get("receivables")
+    if book is None:
+        return []
+    return [(doc["party"], on, amount) for doc in book.to_dict()["documents"] if doc["kind"] == "AP"
+            for _payment_id, amount, on in doc["payments"] if on]
+
+
+def subjects(workspace):
+    """(label, (group, key)) for the details editor: the employer, paid employees, then vendors."""
+    from aera import party_book
+    store = _store(workspace)
+    out = [("Employer", ("employer", ""))]
+    try:
+        paid = tax_forms.employees_paid(_runs(workspace))
+    except tax_forms.TaxFormError:
+        paid = []
+    out += [(f"Employee: {name}", ("employees", identity)) for identity, name in paid]
+    out += [(f"Vendor: {p['name']}", ("payees", p["id"]))
+            for p in party_book.list_parties(store) if p["kind"] == "vendor"]
+    return out
+
+
+def _payees(workspace):
+    saved = profile(workspace)["payees"]
+    flagged = {k for k, v in saved.items() if v.get("reports_1099", "").lower() in ("yes", "y", "true")}
+    return saved, tax_forms.nec_totals(vendor_payments(workspace), flagged)
+
+
+def default_subject(workspace, form, current):
+    """The details entry a one-person form should use: the current one when it fits, else the first."""
+    group = {"w2": "employees", "w2c": "employees", "w4": "employees", "nec": "payees", "w9": "payees"}.get(form)
+    if group is None:
+        return current
+    keys = [value[1] for _label, value in subjects(workspace) if value[0] == group]
+    if group == "payees" and form == "nec":
+        _saved, totals = _payees(workspace)
+        keys = [k for k in keys if k in totals]
+    if current and current[0] == group and current[1] in keys:
+        return current
+    return (group, keys[0]) if keys else current
+
+
+def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0"):
+    """(lines to show, function returning the PDF bytes). Raises TaxFormError with what is missing."""
+    info = profile(workspace)
+    employer = info["employer"]
+    try:
+        paid_in = Decimal(str(deposits).strip() or "0")
+    except InvalidOperation:
+        raise tax_forms.TaxFormError(f"Deposits {deposits!r} is not an amount.") from None
+    group, key = subject
+    if form in ("941", "944", "940", "w2", "w3"):
+        runs = _runs(workspace)
+        if form == "941":
+            values = tax_forms.form_941(runs, quarter, deposits=paid_in)
+            make = lambda: tax_forms.pdf_941(values, employer, quarter)
+        elif form == "944":
+            values = tax_forms.form_944(runs, deposits=paid_in)
+            make = lambda: tax_forms.pdf_944(values, employer)
+        elif form == "940":
+            values = tax_forms.form_940(runs, deposits=paid_in)
+            make = lambda: tax_forms.pdf_940(values, employer)
+        elif form == "w3":
+            values = tax_forms.form_w3(runs)
+            make = lambda: tax_forms.pdf_w3(values, employer)
+        else:
+            if group != "employees":
+                raise tax_forms.TaxFormError("Choose an employee under Details first.")
+            values = tax_forms.form_w2(runs, key)
+            make = lambda: tax_forms.pdf_w2(values, employer, info["employees"].get(key, {}))
+    elif form == "w2c":
+        if group != "employees":
+            raise tax_forms.TaxFormError("Choose an employee under Details first.")
+        values = tax_forms.form_w2(_runs(workspace), key)
+        person = info["employees"].get(key, {})
+        previous = {box: person.get(field, "") for box, field in _REPORTED.items()}
+        make = lambda: tax_forms.pdf_w2c(values, employer, person, previous)
+    elif form in ("w4", "w9"):
+        wanted = "employees" if form == "w4" else "payees"
+        if group != wanted:
+            raise tax_forms.TaxFormError("Choose " + ("an employee" if form == "w4" else "a vendor")
+                                         + " under Details first.")
+        if form == "w4":
+            person = info["employees"].get(key, {})
+            make = lambda: tax_forms.pdf_w4(employer, person)
+        else:
+            names = {value: label.split(": ", 1)[-1] for label, value in subjects(workspace)}
+            vendor = dict(info["payees"].get(key, {}))
+            vendor["name"] = vendor.get("name") or names.get(("payees", key), "")
+            person = vendor
+            make = lambda: tax_forms.pdf_w9(vendor, employer)
+        values = {"filled in": person.get("name") or f"{person.get('first', '')} {person.get('last', '')}".strip()}
+    elif form in ("nec", "1096"):
+        payees, totals = _payees(workspace)
+        if not totals:
+            raise tax_forms.TaxFormError("No vendor marked for 1099 was paid $2,000 or more in 2026.")
+        if form == "1096":
+            values = {"count": len(totals), "total": sum(totals.values())}
+            make = lambda: tax_forms.pdf_1096(values, employer)
+        else:
+            if group != "payees" or key not in totals:
+                raise tax_forms.TaxFormError(
+                    "Under Details choose a vendor marked for 1099 and paid $2,000 or more in 2026.")
+            values = {"1a": totals[key]}
+            corrected = payees[key].get("corrected", "").lower() in ("yes", "y", "true")
+            make = lambda: tax_forms.pdf_1099nec(totals[key], employer, payees[key], corrected=corrected)
+    else:
+        raise tax_forms.TaxFormError(f"Unknown form {form!r}.")
+    lines = [(name, ", ".join(value) if isinstance(value, tuple) else str(value))
+             for name, value in values.items()]
+    return lines, make

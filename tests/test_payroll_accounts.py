@@ -28,7 +28,7 @@ class PayrollRoleTests(unittest.TestCase):
 
     def test_unknown_role_is_refused(self):
         with self.assertRaisesRegex(ValueError, "unknown payroll role"):
-            role_by_key("suta")
+            role_by_key("nonsense")
 
 
 if __name__ == "__main__":

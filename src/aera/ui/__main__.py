@@ -21,6 +21,7 @@ def main(arguments=None):
     window = MainWindow(folder, engine=engine_from_environment(folder / "stage"))
     window.resize(1280, 800)
     window.show()
+    window.open_test_company_on_first_run()
     return app.exec()
 
 

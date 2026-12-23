@@ -1,0 +1,406 @@
+"""2026 Form 941, 940, 944, W-2, W-3, 1099-NEC and 1096 from saved pay runs and vendor payments.
+
+The PDFs in tax_form_pdfs/ are the official IRS 2026 editions (1099-NEC: Rev. December 2026),
+downloaded from irs.gov on 2026-12-22; 1099-NEC's $2,000 threshold for payments made after 2025 is
+from the Instructions for Forms 1099-MISC and 1099-NEC read the same day. Nothing is filed or sent.
+W-2 Copy A, W-3 and 1096 printed from here are NOT acceptable to file on paper (the agencies require
+their scannable red forms or electronic filing); use them as worksheets.
+
+Limits: pre-tax deductions are treated as section 125 cafeteria-plan amounts (payroll does the same,
+so 401(k) deferrals are not supported); tips, qualified overtime (W-2 codes TP and TT) and
+third-party sick pay are not worked out; only approved pay runs count.
+"""
+from collections import defaultdict
+from decimal import ROUND_HALF_UP, Decimal
+import io
+from pathlib import Path
+
+from aera.tax_rules import get_year
+
+YEAR = 2026
+ZERO = Decimal("0")
+SS_RATE, MEDICARE_RATE, FUTA_RATE = Decimal("0.062"), Decimal("0.0145"), Decimal("0.006")
+CREDIT_REDUCTION = {"CA": Decimal("0.015")}  # Schedule A (Form 940) 2026
+NEC_THRESHOLD = Decimal("2000")
+PDF_FOLDER = Path(__file__).resolve().parent / "tax_form_pdfs"
+
+
+class TaxFormError(ValueError):
+    pass
+
+
+def _cents(value):
+    return Decimal(value).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def _lines(runs, year=YEAR):
+    """One row per employee payment in approved runs, in pay-date order, with the taxable wages
+    under each wage base. Refused when the withholding disagrees with the wages paid in this file."""
+    table = get_year(year)
+    paid = defaultdict(lambda: ZERO)
+    rows = []
+    for run in sorted(runs, key=lambda r: (r.pay_date, r.run_id)):
+        if run.status != "approved" or run.pay_date.year != year:
+            continue
+        for r in run.results:
+            prior = paid[r.employee_id]
+            wages = r.fica_wages
+            ss = max(ZERO, min(wages, table.ss_wage_base - prior))
+            futa = max(ZERO, min(wages, table.futa_wage_base - prior))
+            extra = (max(ZERO, prior + wages - table.additional_medicare_threshold)
+                     - max(ZERO, prior - table.additional_medicare_threshold))
+            for label, taxable, rate, withheld in (("social security", ss, SS_RATE, r.ss_employee),
+                                                   ("FUTA", futa, FUTA_RATE, r.futa_employer)):
+                if abs(_cents(taxable * rate) - withheld) > Decimal("0.01"):
+                    raise TaxFormError(
+                        f"{r.name}, pay date {run.pay_date}: the {label} tax does not match the wages "
+                        "recorded in this company file. Wages paid before the first pay run here are not "
+                        "included, so this form cannot be worked out.")
+            paid[r.employee_id] = prior + wages
+            rows.append({"date": run.pay_date, "r": r, "ss": ss, "futa": futa, "extra": extra})
+    return rows
+
+
+def _require(rows, what):
+    if not rows:
+        raise TaxFormError(f"There are no approved pay runs for {what}.")
+    return rows
+
+
+def _total(rows, attribute):
+    return sum((getattr(row["r"], attribute) for row in rows), ZERO)
+
+
+def _column(rows, key):
+    return sum((row[key] for row in rows), ZERO)
+
+
+def _federal(rows):
+    """The wage and tax lines shared by Forms 941 and 944."""
+    out = {"wages": _total(rows, "fica_wages"), "withheld": _total(rows, "income_tax"),
+           "ss_wages": _column(rows, "ss"), "medicare_wages": _total(rows, "fica_wages"),
+           "extra_wages": _column(rows, "extra")}
+    out["ss_tax"] = _cents(out["ss_wages"] * 2 * SS_RATE)
+    out["medicare_tax"] = _cents(out["medicare_wages"] * 2 * MEDICARE_RATE)
+    out["extra_tax"] = _cents(out["extra_wages"] * Decimal("0.009"))
+    out["fica_tax"] = out["ss_tax"] + out["medicare_tax"] + out["extra_tax"]
+    actual = sum((_total(rows, a) for a in ("ss_employee", "ss_employer", "medicare_employee",
+                                            "medicare_employer", "additional_medicare")), ZERO)
+    out["fractions"] = actual - out["fica_tax"]
+    out["total"] = out["withheld"] + out["fica_tax"] + out["fractions"]
+    return out
+
+
+def _settle(total, deposits):
+    deposits = _cents(deposits)
+    if deposits < 0:
+        raise TaxFormError("Deposits cannot be negative.")
+    return deposits, max(ZERO, total - deposits), max(ZERO, deposits - total)
+
+
+def form_941(runs, quarter, *, deposits=ZERO, employees_on_12th=None):
+    """Line values for one quarter. Line 1 defaults to the employees paid in the quarter's third month;
+    correct it when the pay period including the 12th says otherwise."""
+    if quarter not in (1, 2, 3, 4):
+        raise TaxFormError("The quarter must be 1 to 4.")
+    rows = _require([r for r in _lines(runs) if (r["date"].month - 1) // 3 + 1 == quarter],
+                    f"quarter {quarter} of {YEAR}")
+    f = _federal(rows)
+    count = employees_on_12th
+    if count is None:
+        count = len({r["r"].employee_id for r in rows if r["date"].month == quarter * 3})
+    deposits, due, over = _settle(f["total"], deposits)
+    return {"1": count, "2": f["wages"], "3": f["withheld"], "5a": f["ss_wages"], "5a_tax": f["ss_tax"],
+            "5c": f["medicare_wages"], "5c_tax": f["medicare_tax"], "5d": f["extra_wages"],
+            "5d_tax": f["extra_tax"], "5e": f["fica_tax"], "6": f["withheld"] + f["fica_tax"],
+            "7": f["fractions"], "10": f["total"], "12": f["total"], "13": deposits, "14": due, "15a": over}
+
+
+def form_944(runs, *, deposits=ZERO):
+    f = _federal(_require(_lines(runs), str(YEAR)))
+    deposits, due, over = _settle(f["total"], deposits)
+    return {"1": f["wages"], "2": f["withheld"], "4a": f["ss_wages"], "4a_tax": f["ss_tax"],
+            "4c": f["medicare_wages"], "4c_tax": f["medicare_tax"], "4d": f["extra_wages"],
+            "4d_tax": f["extra_tax"], "4e": f["fica_tax"], "5": f["withheld"] + f["fica_tax"],
+            "6": f["fractions"], "7": f["total"], "9": f["total"], "10": deposits, "11": due, "12a": over}
+
+
+def form_940(runs, *, deposits=ZERO, credit_reduction_wages=None):
+    """Assumes state unemployment tax was paid in full and on time (lines 9 and 10 left blank)."""
+    rows = _require(_lines(runs), str(YEAR))
+    payments, exempt = _total(rows, "gross"), _total(rows, "pretax")
+    taxable = _column(rows, "futa")
+    excess = payments - exempt - taxable
+    if credit_reduction_wages is None:
+        credit_reduction_wages = {state: sum((r["futa"] for r in rows if r["r"].state == state), ZERO)
+                                  for state in CREDIT_REDUCTION}
+    reduction = sum((_cents(Decimal(amount) * CREDIT_REDUCTION[state])
+                     for state, amount in credit_reduction_wages.items()), ZERO)
+    tax = _cents(taxable * FUTA_RATE)
+    deposits, due, over = _settle(tax + reduction, deposits)
+    return {"3": payments, "4": exempt, "5": excess, "6": exempt + excess, "7": taxable, "8": tax,
+            "11": reduction, "12": tax + reduction, "13": deposits, "14": due, "15a": over,
+            "states": tuple(sorted({r["r"].state for r in rows}))}
+
+
+def _w2(rows):
+    wages = _total(rows, "fica_wages")
+    return {"1": wages, "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
+            "4": _total(rows, "ss_employee"), "5": wages,
+            "6": _total(rows, "medicare_employee") + _total(rows, "additional_medicare"),
+            "17": _total(rows, "state_income_tax")}
+
+
+def form_w2(runs, employee_id):
+    rows = _require([r for r in _lines(runs) if r["r"].employee_id == employee_id],
+                    f"employee {employee_id} in {YEAR}")
+    last = rows[-1]["r"]
+    return dict(_w2(rows), employee_id=employee_id, name=last.name, state=last.state)
+
+
+def employees_paid(runs):
+    """(employee id, name) for everyone paid by an approved run this year."""
+    return sorted({(r["r"].employee_id, r["r"].name) for r in _lines(runs)})
+
+
+def form_w3(runs):
+    rows = _require(_lines(runs), str(YEAR))
+    return dict(_w2(rows), count=len({r["r"].employee_id for r in rows}),
+                states=tuple(sorted({r["r"].state for r in rows})))
+
+
+def nec_totals(payments, flagged, year=YEAR):
+    """payments: (vendor id, "YYYY-MM-DD", amount). Vendors marked for 1099 whose payments in the
+    year reach the threshold. Card and third-party network payments must not be included."""
+    totals = defaultdict(lambda: ZERO)
+    for vendor, day, amount in payments:
+        if vendor in flagged and str(day).startswith(f"{year}-"):
+            totals[vendor] += Decimal(amount)
+    return {vendor: total for vendor, total in totals.items() if total >= NEC_THRESHOLD}
+
+
+# --- filling the official PDFs ------------------------------------------------------------------
+
+def _ein(employer):
+    missing = [k for k in ("ein", "name", "address", "city", "state", "zip")
+               if not str(employer.get(k, "")).strip()]
+    if missing:
+        raise TaxFormError("Fill in the employer's " + ", ".join(missing) + " first.")
+    digits = "".join(c for c in employer["ein"] if c.isdigit())
+    if len(digits) != 9:
+        raise TaxFormError("An employer identification number has nine digits.")
+    return digits
+
+
+def _cityline(who):
+    return f"{who.get('city', '')}, {who.get('state', '')} {who.get('zip', '')}".strip(" ,")
+
+
+def _block(who):
+    return "\n".join((who.get("name", ""), who.get("address", ""), _cityline(who)))
+
+
+def _fill(form, pages, text, checks=()):
+    """text: field short name -> value. checks: (short name, on-state). Returns PDF bytes."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import BooleanObject, NameObject
+    writer = PdfWriter()
+    writer.append(PdfReader(str(PDF_FOLDER / f"{form}.pdf")), pages=list(pages))
+    values = {f"{key}[0]": str(value) for key, value in text.items() if str(value) != ""}
+    for page in writer.pages:
+        writer.update_page_form_field_values(page, values, auto_regenerate=False)
+        for annot in page.get("/Annots", []):
+            annot = annot.get_object()
+            name = str(annot.get("/T", ""))
+            for short, state in checks:
+                if name.startswith(f"{short}[") and state in annot.get("/AP", {}).get("/N", {}):
+                    annot[NameObject("/V")] = NameObject(state)
+                    annot[NameObject("/AS")] = NameObject(state)
+    acro = writer._root_object.get("/AcroForm")
+    if acro is not None:
+        acro = acro.get_object()
+        acro.pop(NameObject("/XFA"), None)  # otherwise some viewers ignore the filled values
+        acro[NameObject("/NeedAppearances")] = BooleanObject(True)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def _header(prefix, employer):
+    ein = _ein(employer)
+    values = (ein[:2], ein[2:], employer["name"], employer.get("trade_name", ""), employer["address"],
+              employer["city"], employer["state"], employer["zip"])
+    return {f"{prefix}{n}": v for n, v in enumerate(values, start=1)}
+
+
+def _split(prefix, amounts):
+    """{first field number: amount} -> dollar and cent fields."""
+    out = {}
+    for number, amount in amounts.items():
+        if amount:
+            dollars, cents = f"{_cents(amount):.2f}".split(".")
+            out[f"{prefix}{number}"], out[f"{prefix}{number + 1}"] = dollars, cents
+    return out
+
+
+def pdf_941(form, employer, quarter):
+    text = _header("f1_", employer)
+    text["f1_12"] = form["1"]
+    text.update(_split("f1_", {13: form["2"], 15: form["3"], 17: form["5a"], 19: form["5a_tax"],
+                               25: form["5c"], 27: form["5c_tax"], 29: form["5d"], 31: form["5d_tax"],
+                               33: form["5e"], 37: form["6"], 39: form["7"], 45: form["10"],
+                               49: form["12"], 51: form["13"], 53: form["14"], 55: form["15a"]}))
+    return _fill("f941", (0, 1), text, checks=(("c1_1", f"/{quarter}"),))
+
+
+def pdf_944(form, employer):
+    text = _header("f1_", employer)
+    text.update(_split("f1_", {12: form["1"], 14: form["2"], 16: form["4a"], 18: form["4a_tax"],
+                               24: form["4c"], 26: form["4c_tax"], 28: form["4d"], 30: form["4d_tax"],
+                               32: form["4e"], 34: form["5"], 36: form["6"], 38: form["7"],
+                               42: form["9"], 44: form["10"], 46: form["11"], 48: form["12a"]}))
+    return _fill("f944", (0, 1), text)
+
+
+def pdf_940(form, employer):
+    text = _header("f1_", employer)
+    if len(form["states"]) == 1:
+        text["f1_12"], text["f1_13"] = form["states"][0][0], form["states"][0][1]
+    text.update(_split("f1_", {14: form["3"], 16: form["4"], 18: form["5"], 20: form["6"],
+                               22: form["7"], 24: form["8"], 30: form["11"], 32: form["12"],
+                               34: form["13"], 36: form["14"], 38: form["15a"]}))
+    checks = (("c1_8", "/1"),) if form["4"] else ()
+    return _fill("f940", (0, 1), text, checks=checks)
+
+
+def _money(value):
+    return f"{_cents(value):.2f}" if value else ""
+
+
+def pdf_w2(form, employer, employee):
+    """Copies B, C and 2 for the employee (Copy A must be filed on the red form or electronically)."""
+    missing = [k for k in ("ssn", "first", "last", "address", "city", "state", "zip")
+               if not str(employee.get(k, "")).strip()]
+    if missing:
+        raise TaxFormError(f"Fill in {form['name']}'s " + ", ".join(missing) + " first.")
+    _ein(employer)
+    text = {"f2_01": employee["ssn"], "f2_02": employer["ein"], "f2_03": _block(employer),
+            "f2_05": employee["first"], "f2_06": employee["last"],
+            "f2_08": f"{employee['address']}\n{_cityline(employee)}",
+            "f2_09": _money(form["1"]), "f2_10": _money(form["2"]), "f2_11": _money(form["3"]),
+            "f2_12": _money(form["4"]), "f2_13": _money(form["5"]), "f2_14": _money(form["6"])}
+    if form["17"]:
+        text.update({"f2_31": form["state"], "f2_32": employer.get("state_id", ""),
+                     "f2_35": _money(form["1"]), "f2_37": _money(form["17"])})
+    return _fill("fw2", (3, 5, 7), text)
+
+
+_W2C_BOXES = {"1": ("f2_11", "f2_12"), "2": ("f2_13", "f2_14"), "3": ("f2_15", "f2_16"),
+              "4": ("f2_17", "f2_18"), "5": ("f2_19", "f2_20"), "6": ("f2_21", "f2_22")}
+
+
+def pdf_w2c(form, employer, employee, previous):
+    """Copies B, C and 2 of a W-2c. previous: box number -> amount reported before; only boxes whose
+    amount differs from the figures now worked out are filled. Name and SSN corrections are not covered."""
+    missing = [k for k in ("ssn", "first", "last", "address", "city", "state", "zip")
+               if not str(employee.get(k, "")).strip()]
+    if missing:
+        raise TaxFormError(f"Fill in {form['name']}'s " + ", ".join(missing) + " first.")
+    _ein(employer)
+    text = {"f2_01": _block(employer), "f2_02": employer["ein"], "f2_03_Year": str(YEAR),
+            "f2_04": employee["ssn"], "f2_07": employee["first"], "f2_08": employee["last"],
+            "f2_10": f"{employee['address']}\n{_cityline(employee)}"}
+    changed = False
+    for box, (old_field, new_field) in _W2C_BOXES.items():
+        raw = str(previous.get(box, "")).strip()
+        if not raw:
+            continue
+        try:
+            old = _cents(Decimal(raw))
+        except ArithmeticError:
+            raise TaxFormError(f"The amount previously reported in box {box} is not a number.") from None
+        if old != _cents(form[box]):
+            changed = True
+            text[old_field], text[new_field] = f"{old:.2f}", f"{_cents(form[box]):.2f}"
+    if not changed:
+        raise TaxFormError("Enter what was previously reported; none of the boxes differs.")
+    return _fill("fw2c", (3, 4, 6), text)
+
+
+def pdf_w4(employer, employee):
+    """A blank 2026 W-4 with the names, address and employer filled in, for the employee to complete."""
+    missing = [k for k in ("first", "last") if not str(employee.get(k, "")).strip()]
+    if missing:
+        raise TaxFormError("Fill in the employee's " + ", ".join(missing) + " name first.")
+    _ein(employer)
+    text = {"f1_01": employee["first"], "f1_02": employee["last"], "f1_03": employee.get("address", ""),
+            "f1_04": _cityline(employee) if employee.get("city") else "", "f1_05": employee.get("ssn", ""),
+            "f1_12": _block(employer).replace("\n", ", "), "f1_14": employer["ein"]}
+    return _fill("fw4", (0, 1, 2, 3, 4), text)
+
+
+def pdf_w9(vendor, requester):
+    """A blank W-9 with the vendor's name and address and the requester, for the vendor to complete."""
+    if not str(vendor.get("name", "")).strip():
+        raise TaxFormError("The vendor needs a name.")
+    text = {"f1_01": vendor["name"], "f1_07": vendor.get("address", ""),
+            "f1_08": _cityline(vendor) if vendor.get("city") else "",
+            "f1_09": _block(requester) if requester.get("name") else ""}
+    return _fill("fw9", (0, 1, 2, 3, 4, 5), text)
+
+
+def pdf_w3(form, employer):
+    _ein(employer)
+    text = {"f1_02": form["count"], "f1_04": employer["ein"], "f1_05": employer["name"],
+            "f1_06": f"{employer['address']}\n{_cityline(employer)}",
+            "f1_08": _money(form["1"]), "f1_09": _money(form["2"]), "f1_10": _money(form["3"]),
+            "f1_11": _money(form["4"]), "f1_12": _money(form["5"]), "f1_13": _money(form["6"]),
+            "f1_29": employer.get("contact", ""), "f1_30": employer.get("phone", ""),
+            "f1_32": employer.get("email", "")}
+    if form["17"] and len(form["states"]) == 1:
+        text.update({"f1_23": form["states"][0], "f1_24": employer.get("state_id", ""),
+                     "f1_25": _money(form["1"]), "f1_26": _money(form["17"])})
+    return _fill("fw3", (1,), text, checks=(("c1_1", "/1"), ("c1_2", "/1")))
+
+
+def pdf_1099nec(amount, employer, payee, *, corrected=False):
+    """Copy B for the recipient, optionally marked CORRECTED."""
+    _ein(employer)
+    missing = [k for k in ("name", "tin", "address", "city", "state", "zip") if not str(payee.get(k, "")).strip()]
+    if missing:
+        raise TaxFormError(f"Fill in {payee.get('name') or 'the vendor'}'s " + ", ".join(missing) + " first.")
+    text = {"f2_1": str(YEAR), "f2_2": employer["name"], "f2_3": employer["address"], "f2_5": employer["city"],
+            "f2_6": employer.get("phone", ""), "f2_7": employer["state"], "f2_9": employer["zip"],
+            "f2_10": employer["ein"], "f2_11": payee["tin"], "f2_12": payee["name"],
+            "f2_13": payee["address"], "f2_15": payee["city"], "f2_16": payee["state"], "f2_18": payee["zip"],
+            "f2_20": _money(amount)}
+    return _fill("f1099nec", (3,), text, checks=(("c2_1", "/2"),) if corrected else ())
+
+
+def pdf_1096(summary, employer):
+    ein = _ein(employer)
+    text = {"f1_1": employer["name"], "f1_2": employer["address"], "f1_4": employer["city"],
+            "f1_5": employer["state"], "f1_7": employer["zip"], "f1_8": employer.get("contact", ""),
+            "f1_9": employer.get("phone", ""), "f1_10": employer.get("email", ""),
+            "f1_12": f"{ein[:2]}-{ein[2:]}", "f1_14": summary["count"], "f1_16": _money(summary["total"])}
+    data = _fill("f1096", (1,), text)
+    return _check_box_at(data, 214, 436)
+
+
+def _check_box_at(data, x, y):
+    """Tick the checkbox whose lower-left corner is at (x, y); Form 1096's boxes share one name."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import NameObject
+    writer = PdfWriter()
+    writer.append(PdfReader(io.BytesIO(data)))
+    for annot in writer.pages[0].get("/Annots", []):
+        annot = annot.get_object()
+        rect = annot.get("/Rect")
+        if abs(float(rect[0]) - x) <= 3 and abs(float(rect[1]) - y) <= 3:
+            for state in annot["/AP"]["/N"]:
+                if state != "/Off":
+                    annot[NameObject("/V")] = NameObject(state)
+                    annot[NameObject("/AS")] = NameObject(state)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()

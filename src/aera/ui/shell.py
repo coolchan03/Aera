@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from aera import security
+from aera.storage import CompanyStore
 from aera import account_view
 from aera.account_changes import EDITABLE_TYPES
 from aera.engine import NativeEngineError, NativeRuntimeUnavailable
@@ -25,6 +27,14 @@ from aera.ui.assets_page import AssetsLoansPage
 from aera.ui.attachments_page import AttachmentsPage
 from aera.ui.budgets_page import BudgetsPage
 from aera.ui.taxes_page import TaxesPage
+from aera.ui.accessibility import name_controls
+from aera.ui.inventory_page import InventoryPage
+from aera.ui.rules_page import RulesPage
+from aera.ui import worksheets
+from aera.ui.employees_page import EmployeesPage
+from aera.ui.checks_page import ChecksPage
+from aera.ui.ai_page import AIPage
+from aera.ui.tax_forms_page import TaxFormsPage
 from aera.ui.services import EngineUnavailable
 from aera.ui.dialogs import COMPANY_FILTER, CompanySwitcher
 from aera.ui.payroll_page import PayrollPage
@@ -46,6 +56,22 @@ NAV = (
     ("Company", "company", "company details"),
     ("Budgets", "budgets", "budget and forecast screens over the existing budgets module"),
     ("Taxes", "taxes", "employer payroll tax estimate from the draft table; not for filing"),
+    ("Tax forms", "taxforms", "2026 federal payroll forms and 1099-NEC"),
+    ("Inventory", "inventory", "stock costing"),
+    ("Rules and recurring", "rules", "bank rules and recurring items"),
+    ("AI assistant", "ai", "AI proposals you approve"),
+    ("Employees", "employees", "saved employees for pay runs"),
+    ("Checks", "checks", "write and print checks"),
+    ("Variable-rate loans", "loanrates", "rate-change schedules"),
+    ("Accruals", "accruals", "prepaid and accrual schedules"),
+    ("Forecasts", "forecasts", "customer and vendor forecasts"),
+    ("Workpapers", "workpapers", "review notes"),
+    ("Estimates and orders", "orders", "nonposting estimates and purchase orders"),
+    ("Mileage", "mileage", "vehicles and trips"),
+    ("Funds and HOA", "funds", "fund balances and owner accounts"),
+    ("Job costing", "jobs", "costs by job"),
+    ("Group companies", "group", "intercompany and consolidation"),
+    ("Close checklist", "close", "period close tasks"),
     ("Attachments", "attachments", "source documents per transaction: needs attachment storage in the company file"),
     ("Assets and loans", "assets", "fixed-asset and loan register: needs record groups in the company file"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
@@ -426,11 +452,15 @@ class MainWindow(QMainWindow):
             "File": [("New company...", self.new_company_requested, "Ctrl+N"),
                      ("Open company...", self.open_company_requested, "Ctrl+O"),
                      ("Switch company...", self.switch_company_requested, "Ctrl+Shift+O"),
+                     ("Open test company", self.open_test_company, ""),
                      ("Load demo company", self.load_demo_company, ""),
+                     ("Rename company...", self.rename_company_requested, ""),
                      ("Close company", self.close_company, ""),
                      ("Settings...", self.open_settings_page, "Ctrl+,"),
                      ("Quit", self.close, "Ctrl+Q")],
-            "Window": [("Toggle navigation", self.toggle_navigation)],
+            "Window": [("Toggle navigation", self.toggle_navigation),
+                       ("Save workspace...", self.save_workspace_requested),
+                       ("Open workspace...", self.open_workspace_requested)],
             "Help": [("About Aera", self.show_about), ("What is not in this version", self.show_version_scope)],
             "Edit": [("Use system theme", lambda: self.set_theme("system")),
                      ("Use light theme", lambda: self.set_theme("light")),
@@ -456,6 +486,7 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self.tabs.removeTab)
+        self.tabs.currentChanged.connect(lambda index: index >= 0 and name_controls(self.tabs.widget(index)))
         splitter = QSplitter()
         splitter.addWidget(self.nav)
         splitter.addWidget(self.tabs)
@@ -510,6 +541,27 @@ class MainWindow(QMainWindow):
         elif key == "taxes":
             page = TaxesPage(self)
             self.pages[key] = page
+        elif key == "taxforms":
+            page = TaxFormsPage(self)
+            self.pages[key] = page
+        elif key in worksheets.PAGES:
+            page = worksheets.PAGES[key](self)
+            self.pages[key] = page
+        elif key == "ai":
+            page = AIPage(self)
+            self.pages[key] = page
+        elif key == "employees":
+            page = EmployeesPage(self)
+            self.pages[key] = page
+        elif key == "checks":
+            page = ChecksPage(self)
+            self.pages[key] = page
+        elif key == "inventory":
+            page = InventoryPage(self)
+            self.pages[key] = page
+        elif key == "rules":
+            page = RulesPage(self)
+            self.pages[key] = page
         elif key == "assets":
             page = AssetsLoansPage(self)
             self.pages[key] = page
@@ -525,9 +577,65 @@ class MainWindow(QMainWindow):
 
     def refresh_receivables(self):
         """Refresh the customer, vendor and invoice screens after any change or company switch."""
-        for key in ("parties", "documents", "budgets", "backup", "attachments"):
+        for key in ("parties", "documents", "budgets", "backup", "attachments", "taxforms",
+                    "inventory", "rules", "employees", "checks", "ai",
+                    *worksheets.PAGES):
             if key in self.pages:
                 self.pages[key].refresh()
+
+    # --- saved workspaces: which screens are open and which is in front ---------------------
+    def _saved_workspaces(self):
+        out = {}
+        for entry in self.settings.workspaces:
+            parts = entry.split("|")
+            if len(parts) == 3:
+                out[parts[0]] = (parts[1], [k for k in parts[2].split(",") if k])
+        return out
+
+    def workspace_names(self):
+        return sorted(self._saved_workspaces())
+
+    def save_workspace(self, name):
+        name = name.strip()
+        if not name or "|" in name:
+            self.show_message("A workspace needs a name without the | character.")
+            return
+        known = {key for _label, key, _text in NAV}
+        keys = [self.tabs.widget(i).objectName() for i in range(self.tabs.count())]
+        current = self.tabs.currentWidget().objectName() if self.tabs.count() else ""
+        saved = self._saved_workspaces()
+        saved[name] = (current, [k for k in keys if k in known])
+        self._save(replace(self.settings, workspaces=tuple(
+            f"{n}|{c}|{','.join(k)}" for n, (c, k) in sorted(saved.items()))))
+        self.show_message(f"Saved workspace {name}.")
+
+    def apply_workspace(self, name):
+        entry = self._saved_workspaces().get(name)
+        if entry is None:
+            self.show_message(f"There is no saved workspace called {name}.")
+            return
+        current, keys = entry
+        known = {key for _label, key, _text in NAV}
+        self.tabs.clear()
+        for key in keys:
+            if key in known:
+                self.open_page(key)
+        if current in keys and current in known:
+            self.open_page(current)
+
+    def save_workspace_requested(self):
+        name, ok = QInputDialog.getText(self, "Save workspace", "Name:")
+        if ok:
+            self.save_workspace(name)
+
+    def open_workspace_requested(self):
+        names = self.workspace_names()
+        if not names:
+            self.show_message("No workspaces are saved yet. Use Window > Save workspace.")
+            return
+        name, ok = QInputDialog.getItem(self, "Open workspace", "Workspace:", names, 0, False)
+        if ok:
+            self.apply_workspace(name)
 
     def toggle_navigation(self):
         visible = self.nav.isHidden()
@@ -535,6 +643,52 @@ class MainWindow(QMainWindow):
         self._save(replace(self.settings, nav_visible=visible))
 
     # --- company lifecycle --------------------------------------------
+    def rename_company_requested(self):
+        if self.workspace is None:
+            self.show_message("No company is open.")
+            return
+        name, ok = QInputDialog.getText(self, "Rename company", "Name:", text=self.workspace.name)
+        if ok:
+            self.rename_company(name)
+
+    def rename_company(self, name):
+        try:
+            self.workspace = services.rename_company(self.workspace, name)
+        except (ValueError, PermissionError) as error:
+            self.show_message(str(error))
+            return
+        self.refresh_chrome()
+        self.show_message(f"Renamed to {self.workspace.name}.")
+
+    def open_test_company(self):
+        """The built-in synthetic company: no password, no sign-in. Built the first time."""
+        from aera.ui import sample_company
+        if self.engine is None:
+            self.show_message("The test company needs the native GnuCash engine. Use Load demo company.")
+            return
+        folder = Path(self.config_folder) / "test-company"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / sample_company.FILE_NAME
+        existed = path.exists()
+        if not existed:  # each record is a real engine operation, so this takes a while
+            self.show_message("Creating the test company. This can take a minute...")
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.processEvents()
+        try:
+            workspace = sample_company.open_or_create(path, self.engine)
+        except Exception as error:  # startup must survive any failure here
+            if not existed:
+                path.unlink(missing_ok=True)
+            self.show_message(f"The test company was not created: {error}")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._open(workspace)
+
+    def open_test_company_on_first_run(self):
+        if self.engine is not None and not self.settings.recent_companies:
+            self.open_test_company()
+
     def load_demo_company(self):
         self._open(services.load_demo(self.config_folder))
 
@@ -561,8 +715,19 @@ class MainWindow(QMainWindow):
         name, ok = QInputDialog.getText(self, "New company", "Company name:", text=Path(path).stem)
         if not ok or not name.strip():
             return
+        password, ok = QInputDialog.getText(
+            self, "Protect the company", "Password that encrypts the file (leave blank for none). "
+            "A lost password cannot be recovered:", QLineEdit.Password)
+        if not ok:
+            return
+        if password:
+            again, ok = QInputDialog.getText(self, "Protect the company", "Repeat the password:",
+                                             QLineEdit.Password)
+            if not ok or again != password:
+                self.show_message("The passwords did not match. Nothing was created.")
+                return
         try:
-            workspace = services.create_company(path, name.strip(), self.engine)
+            workspace = services.create_company(path, name.strip(), self.engine, password=password or None)
         except (services.EngineUnavailable, ValueError, OSError, RuntimeError) as error:
             self.show_message(f"Company was not created: {error}")
             return
@@ -596,15 +761,44 @@ class MainWindow(QMainWindow):
         except (ValueError, OSError) as error:
             self.show_message(f"Could not open {Path(path).name}: {error}")
             return False
-        self._open(workspace)
+        return self._open(workspace)
+
+    def ask_sign_in(self, path):
+        """(username, password) from the user, or None when cancelled."""
+        name, ok = QInputDialog.getText(self, "Sign in", f"Username for {Path(path).name}:")
+        if not ok:
+            return None
+        password, ok = QInputDialog.getText(self, "Sign in", f"Password for {name}:", QLineEdit.Password)
+        return (name, password) if ok else None
+
+    def _sign_in(self, workspace):
+        """True when the company may be opened: it has no users, or one signed in."""
+        store = CompanyStore(workspace.path)
+        if workspace.demo or security.user_count(store) == 0:
+            security.sign_out_all()
+            return True
+        answer = self.ask_sign_in(workspace.path)
+        if answer is None:
+            self.show_message("Company was not opened: sign-in was cancelled.")
+            return False
+        try:
+            user = security.authenticate(store, *answer)
+        except security.SecurityError as error:
+            self.show_message(f"Company was not opened: {error}")
+            return False
+        security.sign_out_all()
+        security.sign_in(workspace.path, user)
         return True
 
     def close_company(self):
+        security.sign_out_all()
         self.workspace = None
         self.pages.get("company") and self.pages["company"].refresh()
         self.refresh_chrome()
 
     def _open(self, workspace):
+        if not self._sign_in(workspace):
+            return False
         self.workspace = workspace
         if not workspace.demo:
             self._save(with_recent_company(self.settings, workspace.path))
@@ -619,6 +813,7 @@ class MainWindow(QMainWindow):
         self.refresh_receivables()
         self.refresh_chrome()
         recovery.offer_on_open(self, workspace)
+        return True
 
     # --- appearance and settings --------------------------------------
     def set_theme(self, theme):

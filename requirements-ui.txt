@@ -8,3 +8,5 @@ pytest-qt>=4.4
 openpyxl==3.1.5
 pypdf==6.17.0
 reportlab==5.0.1
+# Cipher for encrypted company files (src/aera/encryption.py).
+cryptography==51.0.1

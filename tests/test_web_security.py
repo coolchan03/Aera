@@ -142,3 +142,60 @@ class HandlerQuotingTests(unittest.TestCase):
         import re
         source = Path(web.__file__).read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"\\\\''\+esc\([^)]*\)", source), [])
+
+
+class LockoutTests(Server):
+    def attempt(self, password, username="admin"):
+        return self.call("POST", "/api/login",
+                         {"path": str(self.path), "username": username, "password": password})[0]
+
+    def test_five_wrong_passwords_lock_that_name_even_for_the_right_one(self):
+        for _ in range(5):
+            self.assertEqual(self.attempt("wrong-password"), 401)
+        self.assertEqual(self.attempt(PASSWORD), 429)
+
+    def test_the_lock_ends_after_the_wait(self):
+        with mock.patch.object(web.time, "monotonic", return_value=1000.0):
+            for _ in range(5):
+                self.attempt("wrong-password")
+        with mock.patch.object(web.time, "monotonic", return_value=1000.0 + web.LOCKOUT_SECONDS + 1):
+            self.assertEqual(self.attempt(PASSWORD), 200)
+
+    def test_success_clears_the_count(self):
+        for _ in range(4):
+            self.attempt("wrong-password")
+        self.assertEqual(self.attempt(PASSWORD), 200)
+        for _ in range(4):
+            self.assertEqual(self.attempt("wrong-password"), 401)
+
+
+class TransportTests(unittest.TestCase):
+    def test_a_network_address_needs_tls_or_an_explicit_opt_in(self):
+        for host in ("0.0.0.0", "192.168.1.5", "server.lan"):
+            with self.assertRaises(SystemExit):
+                web.check_transport(host, None, False)
+            web.check_transport(host, "cert.pem", False)
+            web.check_transport(host, None, True)
+        for host in ("127.0.0.1", "localhost", "::1"):
+            web.check_transport(host, None, False)
+
+    @unittest.skipUnless(shutil.which("openssl"), "openssl is needed to make a test certificate")
+    def test_the_server_speaks_tls_when_given_a_certificate(self):
+        import ssl
+        from urllib.request import urlopen
+        with tempfile.TemporaryDirectory() as folder:
+            cert, key = Path(folder) / "c.pem", Path(folder) / "k.pem"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                            "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                            "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+            server = web.make_server("127.0.0.1", 0, certfile=cert, keyfile=key)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                context = ssl.create_default_context(cafile=str(cert))
+                url = f"https://127.0.0.1:{server.server_address[1]}/"
+                with urlopen(url, context=context, timeout=10) as response:
+                    self.assertIn(b"Aera Web", response.read())
+            finally:
+                server.shutdown()
+                server.server_close()

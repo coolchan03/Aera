@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLED = ("PySide6", "PySide6_Essentials", "PySide6_Addons", "shiboken6", "openpyxl", "et_xmlfile",
-           "pypdf", "reportlab", "pillow", "charset-normalizer")
+           "pypdf", "reportlab", "pillow", "charset-normalizer",
+           "cryptography", "cffi", "pycparser")
 # Licence texts for wheels that declare a licence but carry no copy of it (the Qt for Python wheels).
 FALLBACK = {"LGPL-3.0-only": ("LGPL-3.0.txt", "GPL-3.0.txt")}
 _LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice)", re.IGNORECASE)

@@ -72,7 +72,7 @@ jobs:
           path: |
             evidence/phase-b-tests.json
             build/phase-b-logs/pytest.log
-          if-no-files-found: warning
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Commit test evidence

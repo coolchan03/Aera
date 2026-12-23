@@ -1,5 +1,13 @@
 # Aera Android client
 
+## Full app (2026-12-23)
+
+The app now opens Aera's web interface inside the app, so it has every screen the web version has. Start
+the server on your computer (`python -m aera.web --dir <company folder> --cert ... --key ... --host 0.0.0.0`),
+enter its `https://` address in the app and sign in. It does not work without the server. A self-signed
+certificate is refused by Android; use one the device trusts. The earlier native screens remain under
+"Classic screens". Exports are saved to Downloads.
+
 Aera's ledger is the GnuCash engine and the `.aera` company file. The Android client is a thin
 client over the Aera web service (`src/aera/web.py`), which owns the company file and checks every
 user's role and permission.
@@ -42,14 +50,15 @@ Run the web service (read/write endpoints and role checks live there):
 
 Then enter `http://10.0.2.2:8000` (emulator host loopback) or the server's LAN address.
 `--dir` names the folder holding company files; paths outside it are refused. A LAN device needs
-`--host`; connect by IP address, or add `--allow-host <name>`. Creating the first admin, creating a
+`--host` with `--cert` and `--key` (or `--allow-plain-http`); connect by IP address, or add
+`--allow-host <name>`. Creating the first admin, creating a
 company and loading the demo work only from the computer running the server.
 
 ## Limits
 
 - One writer: the web service is the single process that writes a company file. The Android client
   never opens the `.aera` file directly.
-- Plain HTTP for local development; put the service behind HTTPS before use over a network.
+- The service speaks TLS with `--cert`/`--key`; a certificate the device does not trust is refused by the app.
 - The web service must have the native GnuCash engine configured for journal, account, document
   post, payroll post, bank line post and reconcile writes; reads work without it.
 - The debug APK is for testing only. It is not signed for release distribution.
