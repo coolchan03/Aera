@@ -31,7 +31,7 @@ Only milestone M01 is formally accepted.
 - [ ] Group companies with their own sign-in or password must still be typed in. Fund amounts and job costs need
       [Fund: id] and [Job: name] tags on entries.
 - [ ] Check designer and bank-specific positive pay layouts.
-- [ ] AI: in-app model setup, OCR, permission-scoped MCP.
+- [ ] AI: in-app model setup, OCR. (MCP tools and actions can be narrowed with AERA_MCP_TOOLS and AERA_MCP_ACTIONS since 2026-12-24.)
 - [ ] Web and Android: open the page without a connection; offline use beyond journal entries.
 - [ ] Round trip with the real Taxora application.
 
