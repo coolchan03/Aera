@@ -334,7 +334,9 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("retirement", "Retirement per pay"), ("employer_match", "Employer match"),
           ("bank_routing", "Bank routing no."), ("bank_account", "Bank account no."), ("bank_type", "checking / savings"),
           ("retirement_plan", "Plan: 401k / 403b / simple"), ("hsa", "HSA per pay"),
-          ("roth", "Roth deferral per pay"), ("employer_hsa", "Employer HSA per pay"))
+          ("roth", "Roth deferral per pay"), ("employer_hsa", "Employer HSA per pay"),
+          ("hsa_coverage", "HSA coverage: self / family"), ("hsa_55_or_older", "55 or older (yes)"),
+          ("prior_hsa", "HSA paid so far this year"))
 
 
 class EmployeesSheet(Sheet):

@@ -19,7 +19,8 @@ W4 = W4Inputs(False, D(0), D(0), D(0), D(0))
 
 
 def person(state="TX", **change):
-    base = EmployeeInput("E1", "Synthetic Person", state, "single", 26, None, D(0), None, D("4000"), D("40"), D("1.5"), W4)
+    base = EmployeeInput("E1", "Synthetic Person", state, "single", 26, None, D(0), None, D("4000"), D("40"), D("1.5"), W4,
+                         hsa_coverage="self")
     return replace(base, **change)
 
 
@@ -161,3 +162,25 @@ class RothAndEmployerHsaTests(unittest.TestCase):
                 employee_result(person(state=state, employer_hsa=D("10")), 2026, StateRules(), date(2026, 6, 5))
         with self.assertRaisesRegex(PayrollV1Error, "negative"):
             result(roth=D("-1"))
+
+
+class HsaLimitTests(unittest.TestCase):
+    """2026 limits: $4,400 self-only, $8,750 family (Rev. Proc. 2025-19), plus $1,000 at 55 or older."""
+
+    def test_the_year_limit_counts_employee_and_employer_amounts(self):
+        # 4,000 already this year + 300 employee + 100 employer = 4,400: exactly the self-only limit.
+        self.assertEqual(result(hsa=D("300"), employer_hsa=D("100"), prior_hsa=D("4000")).hsa, D("300.00"))
+        with self.assertRaisesRegex(PayrollV1Error, r"to 4400.01, over the 2026 limit of 4400.00 \(400.00 is left\)"):
+            result(hsa=D("300.01"), employer_hsa=D("100"), prior_hsa=D("4000"))
+        # Family 8,750 plus 1,000 catch-up = 9,750.
+        self.assertEqual(result(hsa=D("750"), prior_hsa=D("9000"), hsa_coverage="family", hsa_catch_up=True).hsa,
+                         D("750.00"))
+        with self.assertRaisesRegex(PayrollV1Error, "over the 2026 limit of 8750.00"):
+            result(hsa=D("751"), prior_hsa=D("8000"), hsa_coverage="family")
+
+    def test_coverage_is_needed_only_with_hsa_amounts(self):
+        self.assertEqual(result(hsa_coverage="").hsa, D("0.00"))
+        with self.assertRaisesRegex(PayrollV1Error, "self-only or family"):
+            result(hsa=D("10"), hsa_coverage="")
+        with self.assertRaisesRegex(PayrollV1Error, "limits for 2027 are not entered"):
+            employee_result(person(hsa=D("10")), 2027, StateRules(), date(2027, 6, 4))

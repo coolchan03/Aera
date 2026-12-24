@@ -20,7 +20,11 @@ amounts (NJ-WT, September 2025). An employer match is an employer cost and chang
 - employer_hsa: the employer's own HSA contribution, treated as excludable (an amount over the employee's annual limit
   is not, and Aera does not check that limit). An employer cost that changes no federal tax; box 12 code W with the
   employee's HSA. California, New Jersey and Pennsylvania treat HSAs their own way, so employer HSA amounts there are
-  refused until their guides are read for it. A state
+  refused until their guides are read for it.
+- HSA limits: employee plus employer HSA contributions through payroll may not pass the year's limit for the
+  person's coverage (2026: $4,400 self-only, $8,750 family, Rev. Proc. 2025-19), plus $1,000 for someone 55 or older
+  by the end of the year (IRC 223(b)(3); Pub. 969). A run with HSA amounts needs the coverage type. Months without
+  coverage and contributions made outside payroll are not checked. A state
 with an income tax refuses the run; a no-income-tax state needs a confirmed primary source.
 """
 from dataclasses import dataclass, field
@@ -90,6 +94,9 @@ class EmployeeInput:
     suta_wage_base: Decimal | None = None  # only where the employer's base differs (MI, NE, RI)
     roth: Decimal = Decimal("0")  # designated Roth deferral to the same plan, after tax
     employer_hsa: Decimal = Decimal("0")  # employer's own HSA contribution
+    hsa_coverage: str = ""  # "self" or "family"; needed when there are HSA amounts
+    hsa_catch_up: bool = False  # 55 or older by the end of the year
+    prior_hsa: Decimal = Decimal("0")  # employee and employer HSA amounts already paid through payroll this year
 
 
 @dataclass(frozen=True)
@@ -142,6 +149,26 @@ class EmployeeResult:
 RETIREMENT_PLANS = {"401k": ("401(k)", "D"), "403b": ("403(b)", "E"), "simple": ("SIMPLE IRA", "S")}
 ROTH_CODES = {"401k": "AA", "403b": "BB", "simple": "S"}  # 2026 General Instructions for Forms W-2 and W-3
 OWN_HSA_RULES = ("CA", "NJ", "PA")
+HSA_LIMITS = {2026: {"self": Decimal("4400"), "family": Decimal("8750")}}  # Rev. Proc. 2025-19, section 2.02
+HSA_CATCH_UP = Decimal("1000")  # IRC 223(b)(3)(B)
+
+
+def check_hsa_limit(e, year):
+    """Refuse an HSA amount that would take this year's payroll HSA total past the person's limit."""
+    total = e.hsa + e.employer_hsa
+    if not total:
+        return
+    if year not in HSA_LIMITS:
+        raise PayrollV1Error(f"{e.employee_id}: HSA limits for {year} are not entered; run refused")
+    if e.hsa_coverage not in HSA_LIMITS[year]:
+        raise PayrollV1Error(f"{e.employee_id}: say whether the HSA coverage is self-only or family; run refused")
+    limit = HSA_LIMITS[year][e.hsa_coverage] + (HSA_CATCH_UP if e.hsa_catch_up else 0)
+    if e.prior_hsa < 0:
+        raise PayrollV1Error(f"{e.employee_id}: HSA amounts already paid cannot be negative")
+    if e.prior_hsa + total > limit:
+        raise PayrollV1Error(f"{e.employee_id}: this pay's HSA amounts would bring the year to "
+                             f"{_q(e.prior_hsa + total)}, over the {year} limit of {_q(limit)} "
+                             f"({_q(max(limit - e.prior_hsa, Decimal('0')))} is left); run refused")
 
 
 def state_wages(state, gross, pretax, retirement, hsa=Decimal("0"), plan="401k"):
@@ -213,6 +240,7 @@ def employee_result(e, year, rules, pay_date=None):
     if e.employer_hsa and e.state in OWN_HSA_RULES:
         raise PayrollV1Error(f"{e.employee_id}: {e.state} treats employer HSA contributions its own way, which Aera "
                              "has not read yet; run refused")
+    check_hsa_limit(e, year)
     if fica_wages - e.retirement < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
     income = _income_tax(e, fica_wages - e.retirement, year)

@@ -36,7 +36,8 @@ Only milestone M01 is formally accepted.
 - [ ] Check payroll and tax form figures against official tables before relying on them.
 
 ## Features not built
-- [ ] Payroll: the HSA annual limit is not checked (it needs each person's coverage type and age).
+- [ ] Payroll: HSA limits are checked for 2026 payroll amounts (2026-12-24); months without HSA coverage and
+      contributions made outside payroll are not.
 - [ ] Loans, assets and leases: desktop and web screens for loan rate changes, day basis, statement lines and
       split rules; tax depreciation attributes; leases; the land and building split; the repairs review; market
       values. The calculations and services exist (2026-12-24), including splitting a loan payment from a bank line;
