@@ -1181,6 +1181,135 @@ def tax_depreciation_report(workspace, tax_year, jurisdiction):
                                                    tax_year, jurisdiction))
 
 
+# --- leases (aera.lease_accounting): terms and history saved in the company file, journals posted once ---
+
+LEASE_ROLE_KINDS = {"right_of_use": ("ASSET",), "liability": ("LIABILITY",),
+                    "cash": ("BANK", "CASH", "CREDIT"), "expense": ("EXPENSE",),
+                    "gain": ("INCOME",), "loss": ("EXPENSE",)}
+
+
+def list_leases(workspace):
+    from aera.company_records import load_state
+    from aera.lease_accounting import LeaseAccounting
+    if workspace is None:
+        return []
+    return [LeaseAccounting.from_payload(row)
+            for row in (load_state(CompanyStore(workspace.path)).get("leases") or [])]
+
+
+def _lease(workspace, lease_id):
+    lease = next((l for l in list_leases(workspace) if l.lease_id == lease_id), None)
+    if lease is None:
+        raise ValueError("That lease is not in this company.")
+    return lease
+
+
+def _save_lease(workspace, lease, *, new=False):
+    from aera.company_records import update_group
+
+    def mutate(current):
+        rows = list(current) if isinstance(current, list) else []
+        index = next((i for i, row in enumerate(rows) if row.get("lease_id") == lease.lease_id), None)
+        if new and index is not None:
+            raise ValueError("A lease with that ID is already saved.")
+        if not new and index is None:
+            raise ValueError("That lease is not in this company.")
+        if index is None:
+            rows.append(lease.to_payload())
+        else:
+            rows[index] = lease.to_payload()
+        return rows, lease
+
+    return update_group(CompanyStore(workspace.path), "leases", list, mutate)
+
+
+def save_new_lease(workspace, lease):
+    """Save a lease's terms (an aera.lease_accounting.LeaseAccounting). The ID must be new."""
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _save_lease(workspace, lease, new=True)
+
+
+def _lease_posted(workspace, lease):
+    from aera.ui import book_links
+    candidates = ["commencement", "termination"] + [f"{kind}:{row['period']}" for row in lease.schedule()["periods"]
+                                                    for kind in ("payment", "cost")]
+    candidates += [f"remeasurement:{m['period']}" for m in lease.schedule()["measurements"][1:]]
+    return [j for j in candidates if book_links.already_posted(workspace, f"lease:{lease.lease_id}:{j}")]
+
+
+def lease_schedule(workspace, lease_id):
+    """Each month of a saved lease: due date, payment, interest, lease cost, closing balances, whether the
+    payment was recorded, and whether its payment and cost journals are in the books."""
+    lease = _lease(workspace, lease_id)
+    posted = set(_lease_posted(workspace, lease))
+    paid = {row["period"]: row for row in lease.reconcile_payments(date(9999, 12, 31))["payments"]}
+    return [{**dict(row), "paid_on": paid[row["period"]]["paid_on"] if row["period"] in paid else None,
+             "payment_posted": f"payment:{row['period']}" in posted, "cost_posted": f"cost:{row['period']}" in posted}
+            for row in lease.schedule()["periods"]]
+
+
+def record_lease_payment(workspace, lease_id, period, *, paid_on, amount, source_id):
+    """Record a month's rent as paid. It must match the terms (otherwise record a modification)."""
+    lease = _lease(workspace, lease_id)
+    result = lease.record_payment(period, paid_on=date.fromisoformat(paid_on), amount=amount, source_id=source_id)
+    _save_lease(workspace, lease)
+    return result
+
+
+def modify_lease(workspace, lease_id, *, effective_period, payments, annual_rate_percent, source_id, reason,
+                 approved_by):
+    """Change the remaining payments from a month on; the liability is remeasured. Refused when later
+    months already have journals in the books."""
+    lease = _lease(workspace, lease_id)
+    result = lease.modify(effective_period=effective_period, payments=payments,
+                          annual_rate_percent=annual_rate_percent, source_id=source_id, reason=reason,
+                          approved_by=approved_by, posted=_lease_posted(workspace, lease))
+    _save_lease(workspace, lease)
+    return result
+
+
+def terminate_lease(workspace, lease_id, *, after_period, penalty, source_id, reason):
+    lease = _lease(workspace, lease_id)
+    result = lease.terminate(after_period=after_period, penalty=penalty, source_id=source_id, reason=reason,
+                             posted=_lease_posted(workspace, lease))
+    _save_lease(workspace, lease)
+    return result
+
+
+def post_lease_entry(workspace, lease_id, journal_id, accounts):
+    """Post one lease journal once: commencement, remeasurement:N, payment:N, cost:N or termination.
+    accounts maps each role the journal uses (right_of_use, liability, cash, expense, gain, loss) to an
+    account of a suitable kind. Principal reduces the lease liability; only the lease cost is expense."""
+    from aera.ui import book_links
+    lease = _lease(workspace, lease_id)
+    posted_on, lines = lease.journal(journal_id)
+    types = read_accounts(workspace)["types"]
+    entry = []
+    for role, value in lines:
+        account = accounts.get(role)
+        kinds = LEASE_ROLE_KINDS[role]
+        if types.get(account) not in kinds:
+            raise ValueError(f"Choose the {role.replace('_', '-')} account "
+                             f"({' or '.join(k.lower() for k in kinds)}).")
+        entry.append((account, value, role.replace("_", "-")))
+    book_links.post_lines_once(workspace, f"lease:{lease.lease_id}:{journal_id}", posted_on.isoformat(),
+                               f"Lease {lease.lease_id}: {journal_id}", entry)
+
+
+def lease_tie_out(workspace, lease_id, through_period, *, liability_account, right_of_use_account):
+    """Schedule, posted journals and ledger balances after a month, side by side."""
+    lease = _lease(workspace, lease_id)
+    balances = {liability_account: Decimal(0), right_of_use_account: Decimal(0)}
+    for posting in read_accounts(workspace)["postings"]:
+        for account, value in posting["splits"]:
+            if account in balances:
+                balances[account] += Decimal(value)
+    return lease.reconcile_ledger(through_period, posted=_lease_posted(workspace, lease),
+                                  ledger_liability=-balances[liability_account],
+                                  ledger_right_of_use=balances[right_of_use_account])
+
+
 def list_loans(workspace):
     """Saved loan records of the open company, or [] when none are saved or no company is open."""
     from aera.loans import list_loans as _list
