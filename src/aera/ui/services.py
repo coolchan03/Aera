@@ -1792,6 +1792,35 @@ def reverse_bank_import(workspace, import_id, *, reversal_date, reason, actor):
                                       reversal_date=reversal_date, reason=reason, actor=actor)
 
 
+def bank_split_loan_payment(workspace, provider_id, loan_id, *, loan_account, interest_account, fee_account=None,
+                            escrow_account=None):
+    """From bank review: split an imported payment to a loan. With an approved split rule for exactly this amount,
+    the loan's next payment is posted from the feed's bank account on the line's date and the line is matched to it.
+    Otherwise nothing changes and the suggested split comes back for review."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was posted.")
+    book = bank_review.read_book(CompanyStore(workspace.path))
+    line = next((l for l in (book.lines if book else ()) if l.provider_id == provider_id), None)
+    if line is None:
+        raise bank_review.BankReviewError("That bank line is not saved. Nothing was posted.")
+    if line.status not in ("unmatched", "categorised"):
+        raise bank_review.BankReviewError(f"That line is already {line.status}. Nothing was posted.")
+    if line.amount >= 0:
+        raise bank_review.BankReviewError("A loan payment is money leaving the account; this line is money in.")
+    loan = _loan(workspace, loan_id)
+    result = split_imported_loan_payment(workspace, loan_id, amount=format(-line.amount, "f"), posted_on=line.date,
+                                         loan_account=loan_account, interest_account=interest_account,
+                                         paid_from=book.bank_account_id, fee_account=fee_account,
+                                         escrow_account=escrow_account)
+    if result["status"] == "posted":
+        description = f"{loan.name}: payment {result['number']} of {loan.periods} (approved automatic split)"
+        entry = next(p for p in reversed(read_accounts(workspace)["postings"])
+                     if p["description"] == description and p["posted_on"] == line.date)
+        bank_match(workspace, provider_id, entry["command_id"])
+    return result
+
+
 def bank_categorise(workspace, provider_id, account_id):
     from aera import bank_review
     if workspace is None:

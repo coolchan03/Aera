@@ -111,5 +111,35 @@ class EditKeepsTermsTests(unittest.TestCase):
                          (saved.rate_changes, 365, "2027-01-01", "Daily renamed"))
 
 
+
+class BankReviewSplitTests(unittest.TestCase):
+    def test_an_imported_loan_payment_is_split_and_matched(self):
+        from aera import bank_review
+        from aera.storage import CompanyStore
+        with tempfile.TemporaryDirectory() as folder:
+            ws = services.create_company(Path(folder) / "B.aera", "B", ControlledLedgerEngine())
+            rows = entry_service.accounts(ws)
+            ids = {name: identity for identity, name, _kind in rows}
+            expense = next(i for i, _n, k in rows if k == "EXPENSE")
+            services.save_loan(ws, LoanRecord("L-1", "Van", D("3000.00"), D("0.12"), 3, 12, "2027-02-01"))
+            data = b"Date,Payee,Amount\n2027-02-01,Van loan,-1020.07\n2027-02-03,Deposit,500.00\n"
+            services.import_bank_file(ws, data, "b.csv", bank_account_id=ids["Operating bank"], granted_by="t",
+                                      mapping={"name": "b", "fields": {"date": "Date", "payee": "Payee",
+                                                                       "amount": "Amount"}})
+            loan_line, deposit = [l.provider_id for l in bank_review.read_book(CompanyStore(ws.path)).lines]
+            accounts = {"loan_account": ids["Loans payable"], "interest_account": expense}
+            review = services.bank_split_loan_payment(ws, loan_line, "L-1", **accounts)
+            self.assertEqual(review["status"], "needs_review")  # no approved rule yet
+            services.approve_loan_split_rule(ws, "L-1", amount="1020.07", approved_by="Alex", source="Loan agreement")
+            posted = services.bank_split_loan_payment(ws, loan_line, "L-1", **accounts)
+            self.assertEqual((posted["status"], posted["principal"]), ("posted", D("990.07")))
+            line = bank_review.read_book(CompanyStore(ws.path)).line(loan_line)
+            self.assertEqual(line.status, "matched")
+            with self.assertRaisesRegex(bank_review.BankReviewError, "money in"):
+                services.bank_split_loan_payment(ws, deposit, "L-1", **accounts)
+            with self.assertRaisesRegex(bank_review.BankReviewError, "already matched"):
+                services.bank_split_loan_payment(ws, loan_line, "L-1", **accounts)
+
+
 if __name__ == "__main__":
     unittest.main()
