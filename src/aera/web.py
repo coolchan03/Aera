@@ -618,6 +618,12 @@ async function runReport(){
   for(const cell of $('r-out').querySelectorAll('td')){const docs=(d.documents||{})[cell.textContent.trim()];if(docs){const b=document.createElement('button');b.textContent=cell.textContent;b.className='link';b.title=d.kind==='by_customer'?'Show the invoices':'Show the bills';b.onclick=()=>ask(cell.textContent.trim(),docs.map(x=>x.posted_on+' '+x.id+': total '+x.total+', credits '+x.credits+', paid '+x.paid+', open '+x.open).join('; '),[],'Close');cell.replaceChildren(b);}}
   const ledgers=new Map([...$('r-account').options].filter(o=>o.value).map(o=>[o.textContent.trim(),o.value]));
   for(const cell of $('r-out').querySelectorAll('td')){const id=ledgers.get(cell.textContent.trim());if(id){const b=document.createElement('button');b.textContent=cell.textContent;b.className='link';b.title='Open the ledger';b.onclick=()=>{$('r-kind').value='general_ledger';$('r-columns').value='total';$('r-account').value=id;runReport();};cell.replaceChildren(b);}}
+  if(['by_job','by_project','by_class','by_fund'].includes(d.kind)){const head=d.rows[0];
+   $('r-out').querySelectorAll('tr').forEach((tr,i)=>{if(i===0)return;const r=d.rows[i];
+    tr.querySelectorAll('td').forEach((td,c)=>{if(c<2||c>=head.length-1||!r[c]||Number(String(r[c]).replace(/,/g,''))===0)return;
+     const b=document.createElement('button');b.textContent=r[c];b.className='link';b.title='Show the entries';
+     b.onclick=async()=>{try{const t=await api('GET','/api/reports/tag-entries?path='+encodeURIComponent(state.path)+'&kind='+d.kind+'&start='+$('r-start').value+'&end='+$('r-end').value+'&value='+encodeURIComponent(head[c])+'&account='+encodeURIComponent(r[1]));ask(head[c]+': '+r[1],(t.text||'No entries.').split(String.fromCharCode(10)).join('; '),[],'Close');}catch(e){toast(e.message);}};
+     td.replaceChildren(b);});});}
  }catch(e){$('r-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
 async function deletePosting(commandId,nativeId,description,postedOn){
@@ -1177,6 +1183,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                                         if result.kind == "general_ledger" else {}),
                                      **({"documents": services.report_documents(ws, start, end, result.kind)}
                                         if result.kind in ("by_customer", "by_vendor") else {})})
+        if route == "/api/reports/tag-entries":
+            get = lambda key: params.get(key, [""])[0]
+            return _json(self, 200, {"text": services.tag_entries_text(ws, get("start"), get("end"), get("kind"),
+                                                                      get("value"), get("account"))})
         if route == "/api/taxora":
             year = int(params.get("year", ["2026"])[0])
             basis = params.get("basis", ["accrual"])[0]

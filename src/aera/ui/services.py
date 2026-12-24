@@ -545,6 +545,29 @@ def tagged_postings(workspace):
     return [dict(p, tags=dict(tags[p["command_id"]])) if p["command_id"] in tags else p for p in read_postings(store)]
 
 
+def tag_entries_text(workspace, start, end, kind, value, account_label):
+    """For a Profit and Loss by job, project, class or fund cell: the entries dated start..end with that tag
+    (or none, for the unassigned column) that touch the row's account, one line each, or ""."""
+    from aera.reports import UNASSIGNED
+    from aera.ui.report_view import TAG_REPORTS, posting_tags
+    word = TAG_REPORTS.get(kind)
+    if word is None:
+        return ""
+    _types, names, _cash = company_types(workspace)
+    wanted = str(value).strip().casefold()
+    lines = []
+    for posting in tagged_postings(workspace):
+        if not start <= posting["posted_on"] <= end:
+            continue
+        tag = posting_tags(posting).get(word)
+        if (tag is None and wanted != str(UNASSIGNED).casefold()) or (tag is not None and tag.casefold() != wanted):
+            continue
+        for account, amount in posting["splits"]:
+            if (names.get(account) or account) == account_label:
+                lines.append(f"{posting['posted_on']}  {posting.get('description', '')}: {amount}")
+    return "\n".join(sorted(lines))
+
+
 def set_entry_tags(workspace, command_id, **tags):
     """Set an entry's job, project, class or fund without touching the entry itself. An empty value removes that
     tag. These win over [Job: x] style tags in the description."""

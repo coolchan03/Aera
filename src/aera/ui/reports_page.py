@@ -79,7 +79,7 @@ class ReportsPage(QWidget):
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.table = QTableWidget(0, 0)
-        self.table.cellDoubleClicked.connect(lambda row, _column: self.drill(row))
+        self.table.cellDoubleClicked.connect(lambda row, column: self.drill(row, column))
         self.table.setToolTip("Double-click an account line to open its ledger")
         self.table.verticalHeader().setVisible(False)
         self.exports = {}
@@ -241,9 +241,20 @@ class ReportsPage(QWidget):
         if path:
             self.save_package(path, who, note)
 
-    def drill(self, row):
+    def drill(self, row, column=None):
         """From a summary line open that account's ledger; from a ledger line show the whole entry; from a
-        customer or vendor line show its invoices or bills."""
+        customer or vendor line show its invoices or bills; from a job, project, class or fund amount show
+        the entries behind it."""
+        from aera.ui.report_view import TAG_REPORTS
+        if self.kind.currentData() in TAG_REPORTS and column is not None and column >= 2 \
+                and column < self.table.columnCount() - 1:
+            header, account = self.table.horizontalHeaderItem(column), self.table.item(row, 1)
+            if header and account:
+                start, end = (d.date().toString("yyyy-MM-dd") for d in (self.start, self.end))
+                text = services.tag_entries_text(self.window.workspace, start, end, self.kind.currentData(),
+                                                 header.text(), account.text())
+                QMessageBox.information(self, f"{header.text()}: {account.text()}", text or "No entries.")
+                return
         if self.kind.currentData() in ("by_customer", "by_vendor"):
             item = self.table.item(row, 0)
             start, end = (d.date().toString("yyyy-MM-dd") for d in (self.start, self.end))

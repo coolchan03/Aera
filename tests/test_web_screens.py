@@ -1,5 +1,6 @@
 """The web app offers the screens the desktop app has, with the same calculations and role checks."""
 import base64
+from urllib.parse import quote
 import unittest
 
 from tests import test_web
@@ -118,6 +119,17 @@ class LoanAssetLeaseWebScreenTests(unittest.TestCase):
         fields = {f["name"]: f.get("value", f.get("default")) for f in self.screen("checklayout")[1]["fields"]}
         self.assertEqual(fields["payee_x"], "30")
         self.assertEqual(self.act("checklayout", "save", {"payee_x": "500"})[0], 400)
+
+    def test_a_tag_report_amount_opens_its_entries(self):
+        # The figures are checked in test_entry_tags; this checks the route passes the cell through.
+        from unittest import mock
+        with mock.patch("aera.ui.services.tag_entries_text", return_value="2026-05-01  Lumber: 300.00") as found:
+            status, body = self.call("GET", f"/api/reports/tag-entries?path={self.path}&kind=by_job"
+                                            f"&start=2026-01-01&end=2026-12-31&value=Kitchen"
+                                            f"&account={quote('Office & supplies')}", token=self.admin)
+        self.assertEqual((status, body), (200, {"text": "2026-05-01  Lumber: 300.00"}))
+        self.assertEqual(found.call_args.args[1:], ("2026-01-01", "2026-12-31", "by_job", "Kitchen",
+                                                    "Office & supplies"))
 
     def test_a_loan_statement_is_checked(self):
         from decimal import Decimal as D

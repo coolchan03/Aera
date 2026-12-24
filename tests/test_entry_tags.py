@@ -40,6 +40,18 @@ class EntryTagTests(unittest.TestCase):
         services.set_entry_tags(self.ws, paint, job="")  # removing the tag brings the description back
         self.assertEqual(sorted(job for job, _a, _t in book_links.job_costs(self.ws)), ["Garage", "Kitchen"])
 
+    def test_a_tag_report_cell_lists_its_entries(self):
+        lumber = self.post("Lumber", self.expense, "-300.00")
+        self.post("Paint", self.expense, "-40.00")
+        services.set_entry_tags(self.ws, lumber, job="Kitchen")
+        report = services.run_report(self.ws, "by_job", "2026-01-01", "2026-12-31")
+        label = next(r[1] for r in report.rows[1:] if r[0] == "Expense")
+        self.assertEqual(services.tag_entries_text(self.ws, "2026-01-01", "2026-12-31", "by_job", "kitchen", label),
+                         "2026-05-01  Lumber: 300.00")
+        self.assertEqual(services.tag_entries_text(self.ws, "2026-01-01", "2026-12-31", "by_job", "(unassigned)",
+                                                   label), "2026-05-01  Paint: 40.00")
+        self.assertEqual(services.tag_entries_text(self.ws, "2026-06-01", "2026-12-31", "by_job", "Kitchen", label), "")
+
     def test_refusals(self):
         entry = self.post("Lumber", self.expense, "-1.00")
         with self.assertRaisesRegex(ValueError, "not colour"):

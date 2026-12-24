@@ -40,9 +40,9 @@ Only milestone M01 is formally accepted.
 - [ ] Bank imports: keeping the PDF page behind each line waits on PDF and scanned statement import (see text
       recognition above). (Suggestions show how sure they are, rule or a percentage from past lines; desktop and
       web show each imported file with its SHA-256 and reverse a whole import, 2026-12-24.)
-- [ ] Accounting: opening an entry from a report works from the general ledger only. Sales by Customer and Purchases by
-      Vendor open each name's invoices or bills on the web and, by double-click, on the desktop (2026-12-24; tested
-      offscreen, not yet on a real screen).
+- [ ] Report drill-down on a real screen: summary to ledger to entry, customer or vendor to their invoices or bills,
+      and a job, project, class or fund amount to its entries all work on the web and desktop (2026-12-24), tested
+      offscreen only.
 - [ ] AI: the web still takes its model server from AERA_OLLAMA_URL and AERA_OLLAMA_MODEL, on purpose: a server address
       typed on the web page would let a web user make the Aera server call any address. Owner decision whether to
       allow it for admins only. (The desktop keeps the server
