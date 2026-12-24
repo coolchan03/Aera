@@ -724,3 +724,9 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 ### Next work
 
 See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).
+
+## 2026-12-24 browser edition (branch claude/cool-ritchie-p3kff8)
+
+- PR #26 merged; pre-release not published (the session may not create releases).
+- Added aera.xml_engine, aera.browser, browser/, scripts/build_pages.py, pages workflow. See docs/BROWSER.md.
+- Verified locally: Linux suite; agreement with GnuCash 5.5; Chromium run of 48 screens, download and reopen.

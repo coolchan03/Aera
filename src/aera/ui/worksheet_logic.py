@@ -399,3 +399,37 @@ def saved_pay_rows(workspace, pay_date):
     keys = [key for key, _label in FIELDS]
     rows = [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
     return [row for row in rows if str(row.get("inactive", "")).strip().lower() not in ("yes", "y", "1", "true")]
+
+
+SAMPLE = {
+    "loan_rates": {"loans": [["Test line", "12000.00", "0.06", "12", "12"]], "changes": [["Test line", "7", "0.09"]]},
+    "accruals": {"schedules": [["Insurance", "1200.00", "2026-01", "12", "Operating expenses", "Operating bank"]]},
+    "forecasts": {"history": [["Example Bakery (test)", "2026-10", "150.00"],
+                              ["Example Bakery (test)", "2026-11", "250.00"]],
+                  "horizon": [["Example Bakery (test)", "3"]]},
+    "workpapers": {"notes": [["Bank", "manager", "Confirm statement balance", ""]]},
+    "orders": {"orders": [["EST-1", "estimate", "Example Bakery (test)", "750.00", "draft"],
+                          ["PO-1", "purchase order", "Placeholder Supplies (test)", "320.00", "draft"]]},
+    "mileage": {"vehicles": [["VAN", "Test van"]],
+                "trips": [["T1", "VAN", "2026-02-02", "40", "business", "1000", "1040"],
+                          ["T2", "VAN", "2026-02-03", "10", "personal", "1040", "1050"]],
+                "years": [["VAN", "2026", "1000", "1050", "0.50", "Test rate, not an official rate"]]},
+    "funds": {"funds": [["OP", "Operating", "unrestricted", ""], ["RES", "Reserve", "temporarily_restricted", ""]],
+              "lines": [["OP", "5000.00"], ["RES", "12000.00"]],
+              "reserves": [["R1", "RES", "8000.00", "Roof replacement"]],
+              "owners": [["101", "assessment", "2026-Q1", "300.00", "A1"],
+                         ["101", "payment", "2026-02-01", "200.00", "P1"]]},
+    "job_costs": {"costs": [["Job A", "labor", "400.00"], ["Job A", "materials", "250.00"]]},
+    "group_companies": {
+        "intercompany": [["North", "South", "L1", "500.00", "2026-03-31"],
+                         ["South", "North", "L1", "-500.00", "2026-03-31"]],
+        "balances": [["North", "Due from affiliate", "500.00"], ["North", "Equity", "-500.00"],
+                     ["South", "Cash", "500.00"], ["South", "Due to affiliate", "-500.00"]],
+        "eliminations": [["E1", "Due from affiliate", "-500.00", "Test approver"],
+                         ["E1", "Due to affiliate", "500.00", "Test approver"]]},
+    "close_checklist": {"tasks": [["2026-11", "Reconcile bank", "Test approver"],
+                                  ["2026-11", "Review open bills", ""]]},
+}
+
+
+SAMPLE_ROWS = [["E-1", "Test Employee", "TX", "single", "26", "2000.00"] + [""] * 7 + ["2.7"] + [""] * 20]
