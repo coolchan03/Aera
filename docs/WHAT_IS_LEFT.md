@@ -23,6 +23,8 @@ Only milestone M01 is formally accepted.
       the ones on their tax sites. Payroll refuses these until then.
 - [ ] Employer HSA contributions in CA, NJ and PA. How: say to read EDD DE 231TP, NJ-WT and PA REV-415 for them.
 - [ ] Local income taxes in payroll. How: list the cities or school districts you pay people in.
+- [ ] State unemployment returns. How: say which states you file unemployment returns in; each state's own
+      return is built from its form and instructions (a quarterly summary by state exists).
 - [ ] Direct deposit. How: send a first NACHA file to your bank's test channel and share their acceptance or
       return record.
 - [ ] Bank positive pay. How: get your bank's positive pay file layout.
@@ -34,8 +36,7 @@ Only milestone M01 is formally accepted.
 - [ ] Check payroll and tax form figures against official tables before relying on them.
 
 ## Features not built
-- [ ] Payroll: filling each state's own unemployment return (a quarterly summary by state exists); the HSA annual
-      limit is not checked.
+- [ ] Payroll: the HSA annual limit is not checked (it needs each person's coverage type and age).
 - [ ] Loans, assets and leases: desktop and web screens for loan rate changes, day basis, statement lines and
       split rules; tax depreciation attributes; leases; the land and building split; the repairs review; market
       values. The calculations and services exist (2026-12-24), including splitting a loan payment from a bank line;
