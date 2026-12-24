@@ -591,6 +591,7 @@ async function runReport(){
   let html='<h3>'+esc(d.title)+'</h3><table>';for(let i=0;i<d.rows.length;i++){html+='<tr>';for(const cell of d.rows[i]){html+=(i===0?'<th>':'<td>')+esc(cell)+(i===0?'</th>':'</td>');}html+='</tr>';}
   $('r-out').innerHTML=html+'</table>';
   for(const cell of $('r-out').querySelectorAll('td')){const entry=(d.entries||{})[cell.textContent.trim()];if(entry){const b=document.createElement('button');b.textContent=entry.description||'Entry';b.className='link';b.title='Show the whole entry';b.onclick=()=>ask(entry.posted_on+' '+entry.description,entry.lines.map(x=>x[0]+': '+x[1]).join('; '),[],'Close');cell.replaceChildren(b);}}
+  for(const cell of $('r-out').querySelectorAll('td')){const docs=(d.documents||{})[cell.textContent.trim()];if(docs){const b=document.createElement('button');b.textContent=cell.textContent;b.className='link';b.title=d.kind==='by_customer'?'Show the invoices':'Show the bills';b.onclick=()=>ask(cell.textContent.trim(),docs.map(x=>x.posted_on+' '+x.id+': total '+x.total+', credits '+x.credits+', paid '+x.paid+', open '+x.open).join('; '),[],'Close');cell.replaceChildren(b);}}
   const ledgers=new Map([...$('r-account').options].filter(o=>o.value).map(o=>[o.textContent.trim(),o.value]));
   for(const cell of $('r-out').querySelectorAll('td')){const id=ledgers.get(cell.textContent.trim());if(id){const b=document.createElement('button');b.textContent=cell.textContent;b.className='link';b.title='Open the ledger';b.onclick=()=>{$('r-kind').value='general_ledger';$('r-columns').value='total';$('r-account').value=id;runReport();};cell.replaceChildren(b);}}
  }catch(e){$('r-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
@@ -1147,7 +1148,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                                      "status": result.state, "reason": result.reason,
                                      "message": result.reason, "rows": result.rows,
                                      **({"entries": services.report_entries(ws, result.rows)}
-                                        if result.kind == "general_ledger" else {})})
+                                        if result.kind == "general_ledger" else {}),
+                                     **({"documents": services.report_documents(ws, start, end, result.kind)}
+                                        if result.kind in ("by_customer", "by_vendor") else {})})
         if route == "/api/taxora":
             year = int(params.get("year", ["2026"])[0])
             basis = params.get("basis", ["accrual"])[0]

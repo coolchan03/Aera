@@ -28,8 +28,8 @@ Only milestone M01 is formally accepted.
       values. The calculations and services exist (2026-12-24). Bank review does not call the loan split yet.
 - [ ] Bank imports: confidence scores and PDF page retention in the review screen; screens for the import log and
       reversing a whole import (each file's SHA-256, its lines and a batch reversal are kept and work since 2026-12-24).
-- [ ] Accounting: opening an entry from a report works from the general ledger only; customer and vendor reports do not
-      drill down to their invoices.
+- [ ] Accounting: opening an entry from a report works from the general ledger only. On the web, Sales by Customer and
+      Purchases by Vendor open each name's invoices or bills (2026-12-24); the desktop report doesn't yet.
 - [ ] Group companies with their own sign-in or password must still be typed in. Fund amounts and job costs need
       [Fund: id] and [Job: name] tags on entries.
 - [ ] Check designer and bank-specific positive pay layouts.

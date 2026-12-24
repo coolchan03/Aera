@@ -787,6 +787,30 @@ def sales_by_customer(workspace, start, end, kind="by_customer"):
     return report_view.ReportResult(kind, title, tuple(rows))
 
 
+def report_documents(workspace, start, end, kind="by_customer"):
+    """For Sales by Customer and Purchases by Vendor: each name's invoices (or bills) dated start..end, with
+    the total, credit notes, payments less refunds and what is still open, so a report row can open them."""
+    from decimal import Decimal
+    from aera.company_records import load_state
+    names = {p["id"]: p["name"] for p in list_parties(workspace)}
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    wanted = "AR" if kind == "by_customer" else "AP"
+    out = {}
+    for doc in (book.to_dict()["documents"] if book else []):
+        if doc["kind"] != wanted or not start <= doc["posted_on"] <= end:
+            continue
+        total = Decimal(doc["total"])
+        credits = sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0"))
+        paid = (sum((Decimal(p[1]) for p in doc["payments"]), Decimal("0"))
+                - sum((Decimal(r[2]) for r in doc["refunds"]), Decimal("0")))
+        out.setdefault(names.get(doc["party"], doc["party"]), []).append(
+            {"id": doc["id"], "posted_on": doc["posted_on"], "total": f"{total:.2f}", "credits": f"{credits:.2f}",
+             "paid": f"{paid:.2f}", "open": f"{total - credits - paid:.2f}"})
+    for docs in out.values():
+        docs.sort(key=lambda d: (d["posted_on"], d["id"]))
+    return out
+
+
 def post_document(workspace, doc_id):
     """Post an invoice or bill to GnuCash. Refusals raise RecordError with nothing posted."""
     from aera import arap_posting
