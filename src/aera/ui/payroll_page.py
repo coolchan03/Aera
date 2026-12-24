@@ -2,9 +2,12 @@
 Post to ledger for an approved run. Figures and decisions come from aera.ui.services; this widget only
 lays out the table, the actions and the notice.
 """
-from PySide6.QtWidgets import (QInputDialog, QMessageBox, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QPushButton,
+from pathlib import Path
+
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QMessageBox, QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QAbstractItemView)
 
+from aera import direct_deposit
 from aera.engine import NativeEngineError
 from aera.payroll_accounts import PayrollAccountError
 from aera.payroll_posting import PENDING, POSTED
@@ -22,6 +25,55 @@ def journal_text(run):
     if run.journal_status == POSTED and run.native_transaction_id:
         return f"{POSTED} ({run.native_transaction_id})"
     return run.journal_status or PENDING
+
+
+class DirectDepositDialog(QDialog):
+    """The bank's details, then where to keep the file. A refusal keeps the dialog open with the reason."""
+
+    def __init__(self, workspace, run, parent=None):
+        super().__init__(parent)
+        self.workspace, self.run, self.told = workspace, run, ""
+        self.setWindowTitle(f"Direct deposit for {run.run_id}")
+        saved = direct_deposit.read(workspace)
+        form = QFormLayout()
+        self.fields = {}
+        for key, label in direct_deposit.SETTINGS:
+            self.fields[key] = QLineEdit(saved["settings"].get(key) or (workspace.name if key == "company_name" else ""))
+            form.addRow(label, self.fields[key])
+        self.again = QCheckBox("Make this run's file again; the first one was never used")
+        self.again.setVisible(run.run_id in saved["files"])
+        self.notice = QLabel("Makes a bank file (NACHA) for employees with a routing and account number. Nothing is "
+                             "sent from here and nothing is posted.")
+        self.notice.setWordWrap(True)
+        buttons = QDialogButtonBox()
+        buttons.addButton("Make bank file...", QDialogButtonBox.AcceptRole)
+        buttons.addButton(QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self._choose)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self.again)
+        layout.addWidget(self.notice)
+        layout.addWidget(buttons)
+
+    def _choose(self):
+        path, _kind = QFileDialog.getSaveFileName(self, "Save bank file", f"direct-deposit-{self.run.pay_date}.ach",
+                                                  "Bank file (*.ach)")
+        if path:
+            self.make(path)
+
+    def make(self, path):
+        settings = {key: field.text() for key, field in self.fields.items()}
+        try:
+            text, left_out = direct_deposit.make_file(self.workspace, self.run.run_id, settings,
+                                                      again=self.again.isChecked())
+            Path(path).write_bytes(text.encode("ascii"))
+        except (ValueError, PermissionError, OSError) as error:
+            self.notice.setText(f"No file made: {error}")
+            self.again.setVisible(self.run.run_id in direct_deposit.read(self.workspace)["files"])
+            return
+        self.told = direct_deposit.told(left_out)
+        self.accept()
 
 
 class PayrollPage(QWidget):
@@ -60,7 +112,8 @@ class PayrollPage(QWidget):
         actions.addWidget(self.new_button)
         actions.addWidget(self.approve_button)
         actions.addWidget(self.post_button)
-        for text, action in (("Reverse selected...", self.reverse_selected), ("Pay what is owed...", self.pay_owed)):
+        for text, action in (("Reverse selected...", self.reverse_selected), ("Direct deposit...", self.direct_deposit),
+                             ("Pay what is owed...", self.pay_owed)):
             button = QPushButton(text)
             button.clicked.connect(lambda _c=False, a=action: a())
             actions.addWidget(button)
@@ -80,6 +133,15 @@ class PayrollPage(QWidget):
         layout.addWidget(self.notice)
         layout.addStretch(1)
         self.refresh()
+
+    def direct_deposit(self):
+        run = self._selected_run()
+        if run is None:
+            self.notice.setText("Select an approved pay run first.")
+            return
+        dialog = DirectDepositDialog(self.window.workspace, run, self)
+        if dialog.exec() == QDialog.Accepted:
+            self.notice.setText(dialog.told)
 
     def reverse_selected(self):
         from datetime import date

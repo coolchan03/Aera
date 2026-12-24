@@ -207,6 +207,16 @@ class RegisterChangeTests(unittest.TestCase):
             self.assertTrue(self.page.row_error.text().startswith("[DEMO] "))
         self.assertEqual(self.page.table.rowCount(), 2)
 
+    def test_job_and_fund_are_set_on_the_selected_entry(self):
+        from aera.ui import services
+        self._select_first_row()
+        self.page._on_tags({"job": "Kitchen", "fund": "GEN"})
+        self.assertIn("Saved.", self.page.notice.text())
+        (posting,) = [p for p in services.tagged_postings(self.win.workspace) if p.get("tags")]
+        self.assertEqual(posting["tags"], {"job": "Kitchen", "fund": "GEN"})
+        self.page._on_tags({"job": "[bad]"})
+        self.assertIn("square brackets", self.page.row_error.text())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -128,7 +128,7 @@ GROUP_CODECS = {
     "inventory": (_identity, _identity),
     "bank_rules": (_identity, _identity),
     **{group: (_identity, _identity) for group in
-       ("worksheet_posted", "ai_proposals", "ai_settings", "loan_rates", "accruals", "forecasts", "workpapers", "employees_pay", "check_book", "orders", "mileage", "funds", "job_costs", "group_companies", "close_checklist")},
+       ("list_status", "direct_deposit", "document_accounts", "employee_history", "worksheet_posted", "ai_proposals", "ai_settings", "loan_rates", "accruals", "forecasts", "workpapers", "employees_pay", "check_book", "orders", "mileage", "funds", "job_costs", "group_companies", "close_checklist", "tax_depreciation", "leases", "asset_market_values", "loan_split_rules", "loan_statements", "bank_imports", "entry_tags", "check_layout")},
     "attachments": (_identity, _identity),
     "benchmarks": (_identity, _identity),
     "backup_schedule": (_identity, _identity),
@@ -156,7 +156,9 @@ def decode_records(text):
         raise RecordsError("unsupported records schema version")
     unknown = set(data) - set(_KEYS) - {"schema_version"}
     if unknown:
-        raise RecordsError(f"unknown record groups: {', '.join(sorted(unknown))}")
+        raise RecordsError("This company file was saved by a newer version of Aera. Install that version, or restore "
+                           "the backup made before the upgrade. Nothing was changed. "
+                           f"(unknown record groups: {', '.join(sorted(unknown))})")
     out = {}
     for group, (_encode, decode) in GROUP_CODECS.items():
         if group in data:

@@ -5,12 +5,13 @@ from datetime import date
 from decimal import Decimal
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from aera.ui import entry_service, recovery
+from aera.ui import entry_service, recovery, services
 from aera.ui.entries import (EntryError, difference, money, parse_amount, parse_signed, register_view,
                              require_balanced)
+from aera.ui.account_picker import AccountPicker
 from aera.ui.journal import open_journal
 
 COLUMNS = ("Date", "No.", "Description", "Transfer", "Deposit", "Withdrawal", "Balance")
@@ -288,6 +289,9 @@ class RegisterPage(QWidget):
         self.delete_button = QPushButton("Delete...")
         self.delete_button.setToolTip("Delete the selected posted entry (a reason is required)")
         self.delete_button.clicked.connect(self._on_delete)
+        self.tags_button = QPushButton("Job and fund...")
+        self.tags_button.setToolTip("Set the job, project, class or fund of the selected posted entry")
+        self.tags_button.clicked.connect(self._on_tags)
         self._rows = ()
 
         self.table = QTableWidget(0, len(COLUMNS))
@@ -310,7 +314,7 @@ class RegisterPage(QWidget):
         self.entry_date.setToolTip("Date of the new entry, YYYY-MM-DD")
         self.entry_description = QLineEdit()
         self.entry_description.setPlaceholderText("Description")
-        self.entry_transfer = QComboBox()
+        self.entry_transfer = AccountPicker(self.window)
         self.entry_deposit = QLineEdit()
         self.entry_deposit.setPlaceholderText("Deposit")
         self.entry_withdrawal = QLineEdit()
@@ -354,6 +358,7 @@ class RegisterPage(QWidget):
         row_actions = QHBoxLayout()
         row_actions.addWidget(self.edit_button)
         row_actions.addWidget(self.delete_button)
+        row_actions.addWidget(self.tags_button)
         row_actions.addStretch(1)
         layout.addLayout(row_actions)
         layout.addWidget(self.table, 1)
@@ -440,15 +445,13 @@ class RegisterPage(QWidget):
         current = self.account.currentData()
         self.account.blockSignals(True)
         self.account.clear()
-        for acct_id, name, _type in accounts:
+        for acct_id, name, _type in entry_service.accounts(ws, every=True):
             self.account.addItem(name, acct_id)
         if current is not None and self.account.findData(current) >= 0:
             self.account.setCurrentIndex(self.account.findData(current))
         self.account.blockSignals(False)
         self.entry_transfer.blockSignals(True)
-        self.entry_transfer.clear()
-        for acct_id, name, _type in accounts:
-            self.entry_transfer.addItem(name, acct_id)
+        self.entry_transfer.fill()
         for index in range(self.entry_transfer.count()):
             if self.entry_transfer.itemData(index) != self.account.currentData():
                 self.entry_transfer.setCurrentIndex(index)
@@ -542,6 +545,40 @@ class RegisterPage(QWidget):
             return
         self._after_change("Entry changed. The change and its reason are in the audit history.")
 
+    def _on_tags(self, values=None):
+        """Set the job, project, class and fund of the selected entry; values skips the form (tests)."""
+        from aera.ui.report_view import TAG_WORDS, posting_tags
+        self.row_error.setText("")
+        ws = self.window.workspace
+        item = self._selected_entry()
+        if item is None:
+            self.row_error.setText("Select a posted entry first. Nothing was changed.")
+            return
+        if values is None:
+            current = next((posting_tags(p) for p in services.tagged_postings(ws)
+                            if p["command_id"] == item.command_id), {})
+            dialog = QDialog(self)
+            dialog.setWindowTitle("Job and fund")
+            form = QFormLayout(dialog)
+            edits = {}
+            for word in TAG_WORDS:
+                edits[word] = QLineEdit(current.get(word, ""))
+                edits[word].setAccessibleName(word.capitalize())
+                form.addRow(word.capitalize(), edits[word])
+            buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            form.addRow(buttons)
+            if dialog.exec() != QDialog.Accepted:
+                return
+            values = {word: edit.text().strip() for word, edit in edits.items()}
+        try:
+            services.set_entry_tags(ws, item.command_id, **values)
+        except ValueError as error:
+            self.row_error.setText(str(error))
+            return
+        self.notice.setText("Saved. Job costs, funds and the reports by job, project, class and fund use it.")
+
     def _on_delete(self):
         self.row_error.setText("")
         ws = self.window.workspace
@@ -598,7 +635,7 @@ class RegisterPage(QWidget):
         self.row_error.setText("")
         ws = self.window.workspace
         try:
-            if self.entry_transfer.currentData() is None:
+            if self.entry_transfer.account_id() is None:
                 raise EntryError("Choose a transfer account.")
             deposit = parse_amount(self.entry_deposit.text()) if self.entry_deposit.text().strip() else None
             withdrawal = (parse_amount(self.entry_withdrawal.text())
@@ -608,7 +645,7 @@ class RegisterPage(QWidget):
                     ws, self.entry_date.text(), self.entry_description.text(), self._split_lines)
             else:
                 command = entry_service.new_register_command(
-                    ws, account_id, self.entry_transfer.currentData(),
+                    ws, account_id, self.entry_transfer.account_id(),
                     self.entry_date.text(), self.entry_description.text(), deposit, withdrawal)
             before = entry_service.generation(ws)
             entry_service.post_command(ws, command)
@@ -641,7 +678,7 @@ class RegisterPage(QWidget):
         if self._split_lines is not None:
             split = [[acct, str(value), memo] for acct, value, memo in self._split_lines]
         return {"account_id": self.account.currentData(), "date": self.entry_date.text(),
-                "description": description, "transfer_id": self.entry_transfer.currentData(),
+                "description": description, "transfer_id": self.entry_transfer.account_id(),
                 "deposit": deposit, "withdrawal": withdrawal, "split": split}
 
     def load_draft(self, draft):

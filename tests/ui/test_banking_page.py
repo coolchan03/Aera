@@ -98,6 +98,8 @@ class BankingPageTests(unittest.TestCase):
         page.do_categorise("p1", INCOME)
         self.assertEqual(page.table.item(0, 3).text(), "categorised")
         page.do_post("p1")
+        self.assertEqual(page.table.rowCount(), 0)  # nothing left to review
+        page.show_lines.setCurrentIndex(1)
         self.assertEqual(page.table.item(0, 3).text(), "posted")
         self.assertIn("Posted", page.notice.text())
 

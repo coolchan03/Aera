@@ -1,6 +1,6 @@
 # Aera
 
-Aera Desktop is a Windows-first accounting application under development, intended as a QuickBooks alternative. Aera Online (web) and Aera Mobile (Android) are planned to use the same authoritative accounting service. GnuCash is the ledger foundation; the application does not maintain a substitute ledger.
+Aera Desktop is a Windows-first accounting application under development, intended as a QuickBooks alternative. Aera Online (web) and Aera Mobile (Android, which opens the web version from your own server) use the same accounting service and company files. GnuCash is the ledger foundation; the application does not maintain a substitute ledger.
 
 **This repository is a development foundation, not an accepted professional accounting release.** Use synthetic data. The current .aera envelope is plaintext development storage; professional-data encryption, recovery/security acceptance and native accounting integration remain open.
 
@@ -36,7 +36,7 @@ The reproducible next steps and pins are in [docs/GNUCASH_BASELINE.md](docs/GNUC
 
 The foundation stores an opaque native XML snapshot plus application metadata, drafts, audit records and receipts inside a versioned .aera SQLite envelope. A separate native worker stages changes. Candidate native bytes must reopen in a fresh worker and match the supported logical snapshot before atomic publication.
 
-The full desktop interface, production encryption, backup/restore and crash acceptance, multiuser service, imports/bank feeds, AR/AP, cash/accrual/tax-basis reports, payroll and statutory forms, assets/mileage, inventory/industry modules, Taxora exchange, AI automation and web/Android clients remain planned or unaccepted. Starter charts do not establish industry compliance; draft Taxora schemas do not establish interoperability; no nationwide tax or filing coverage is claimed.
+Desktop, web and Android versions exist and cover banking, invoices and bills, reports, payroll, tax forms, assets and inventory, but only the first of 24 milestones is formally accepted. See docs/architecture/milestone-acceptance.md for what each one lacks. Starter charts do not establish industry compliance; draft Taxora schemas do not establish interoperability; no nationwide tax or filing coverage is claimed.
 
 The governing documents are:
 
@@ -51,6 +51,9 @@ The governing documents are:
 
 ## Licensing and packaging
 
-The whole-Aera distribution license and final packaging model are **undecided**. The exact GnuCash component/distribution compatibility and bundled dependencies still need a complete release decision. No combined application license is established by a copied development tool, an archive inventory or a repository label.
+Aera is distributed under the **GNU General Public License, version 3 or (at your option) any later version** (owner
+decision, 2026-12-24; full text in [LICENSE](LICENSE)). This fits the bundled GnuCash engine (GPL, version 2 or 3 at
+your option) and PySide6 (LGPL 3). Upstream notices stay with their components. Releases attach the Windows and
+Android builds and point to the source.
 
 [docs/UPSTREAM_REVIEW.md](docs/UPSTREAM_REVIEW.md) records pinned supplemental sources, retained notices, isolated-reference/reuse decisions and unresolved questions. Supplemental accounting projects remain isolated references; their acquisition does not authorize arbitrary code combination. Preserve upstream notices and resolve compatibility before distributing an Aera package.

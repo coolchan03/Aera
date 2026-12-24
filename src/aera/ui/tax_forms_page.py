@@ -9,8 +9,8 @@ from aera.tax_forms import TaxFormError
 from aera.ui import tax_forms_service as svc
 
 BANNER = ("Tax year 2026. Filled from approved pay runs and bill payments on the official IRS forms. Nothing "
-          "is filed. W-2 Copy A, W-3 and 1096 cannot be filed from a printout: file those electronically or on "
-          "the official red forms. Check every figure before using it.")
+          "is filed. W-2 Copy A, W-3, W-3c and 1096 cannot be filed from a printout: file those electronically or on "
+          "the official red forms. On 941-X you choose the process, tick the certifications and sign. Check every figure before using it.")
 
 
 def _table(headers, editable_column=None):

@@ -2,7 +2,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from aera.company_records import load_state
+from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, loans, schedules,
                   vehicles, workpapers)
@@ -33,11 +33,19 @@ class Sheet:
     group = title = hint = ""
     tables = ()  # (name, accessible title, column titles)
     result_headers = ()
+    load_label = load_ask = ""  # a "load from books" button, and the question it asks if it needs input
 
     def __init__(self, workspace):
         self.workspace = workspace
 
     def compute(self, data):
+        raise NotImplementedError
+
+    def before_save(self, data):
+        """Anything to record about the change from the saved rows to these."""
+
+    def from_books(self, data, answer=""):
+        """{table name: rows} to put in place of what is on screen. Nothing is saved."""
         raise NotImplementedError
 
 class OrdersSheet(Sheet):
@@ -96,7 +104,9 @@ class MileageSheet(Sheet):
 class FundsSheet(Sheet):
     group, title = "funds", "Funds and HOA owners"
     hint = ("Restriction is " + ", ".join(funds.RESTRICTIONS) + ". Name a ledger account to take a fund's "
-            "balance from your books. For HOA rows, kind is assessment or payment.")
+            "balance from your books. For HOA rows, kind is assessment or payment. Load from books takes fund "
+            "amounts from entries tagged [Fund: id] and owner rows from customer invoices and payments.")
+    load_label = "Load from books"
     tables = (("funds", "Fund", ("Fund ID", "Name", "Restriction", "Ledger account")),
               ("lines", "Fund amount", ("Fund ID", "Amount")),
               ("reserves", "Reserve", ("Reserve ID", "Fund ID", "Amount", "Purpose")),
@@ -124,11 +134,30 @@ class FundsSheet(Sheet):
             out.append((f"Unit {unit}", ledger.balance(unit), "", max(ledger.balance(unit), Decimal("0"))))
         return out
 
+    def from_books(self, data, answer=""):
+        out = {}
+        amounts = book_links.fund_amounts(self.workspace)
+        if amounts:
+            out["lines"] = [[fund, f"{total:.2f}"] for fund, total in amounts]
+        owners = book_links.owner_entries(self.workspace)
+        if owners:
+            out["owners"] = [list(row) for row in owners]
+        if not out:
+            raise ValueError("Nothing to load: there are no [Fund: id] entries and no customer invoices.")
+        return out
+
 class JobCostsSheet(Sheet):
     group, title = "job_costs", "Job costing"
     hint = "One row per cost. Figures are for review; nothing is posted."
     tables = (("costs", "Job cost", ("Job", "Category", "Amount")),)
     result_headers = ("Job", "Category", "Total")
+    load_label = "Load from books"
+
+    def from_books(self, data, answer=""):
+        found = book_links.job_costs(self.workspace)
+        if not found:
+            raise ValueError("No entries are tagged. Put [Job: name] in an expense entry's description.")
+        return {"costs": [[job, account, f"{total:.2f}"] for job, account, total in found]}
 
     def compute(self, data):
         ledger = job_costing.JobLedger()
@@ -144,6 +173,8 @@ class GroupCompaniesSheet(Sheet):
     group, title = "group_companies", "Group companies"
     hint = ("Amounts are debit positive. Each intercompany pair shares a link ID. Each company's balances "
             "and each elimination must sum to zero. The books of the companies are not changed.")
+    load_label = "Load company balances"
+    load_ask = "Company files beside this one, separated by commas"
     tables = (("intercompany", "Intercompany entry", ("Company", "Other company", "Link ID", "Amount", "Date")),
               ("balances", "Company balance", ("Company", "Account", "Amount")),
               ("eliminations", "Elimination line", ("Elimination ID", "Account", "Amount", "Approved by")))
@@ -169,6 +200,17 @@ class GroupCompaniesSheet(Sheet):
             combined = intercompany.consolidate(books, eliminations)
             out += [("Consolidated", account, total) for account, total in sorted(combined.balances.items())]
         return out
+
+    credentials = None  # company -> {"password"} or {"username", "user_password"}, set for one load only
+
+    def from_books(self, data, answer=""):
+        names = [n.strip() for n in answer.split(",") if n.strip()]
+        if not names:
+            raise ValueError("Name the company files to load, separated by commas.")
+        rows = book_links.company_balances(self.workspace, names, self.credentials)
+        if not rows:
+            raise ValueError("Those companies have no entries yet.")
+        return {"balances": [[company, account, f"{total:.2f}"] for company, account, total in rows]}
 
 class CloseChecklistSheet(Sheet):
     group, title = "close_checklist", "Close checklist"
@@ -197,11 +239,26 @@ class AccrualsSheet(Sheet):
             "accrual account, then 'Post a month' posts that month's releases once.")
     tables = (("schedules", "Schedule", ("Name", "Amount", "Start month", "Months", "Expense account",
                                          "Balance sheet account")),)
-    result_headers = ("Name", "Month", "Release")
+    result_headers = ("Name", "Month", "Release", "In the books")
 
     def compute(self, data):
-        return [(name, row.period, f"{row.amount:.2f}") for name, amount, start, months, *_ in data["schedules"]
-                for row in schedules.prepaid_schedule(_money(amount, name), start, _whole(months, name))]
+        """Each release and whether it was posted, then what is left to release against each account's balance."""
+        out, left = [], {}
+        for row in data["schedules"]:
+            name, amount, start, months, _expense, account = (list(row) + [""] * 6)[:6]
+            for release in schedules.prepaid_schedule(_money(amount, name), start, _whole(months, name)):
+                done = book_links.already_posted(self.workspace, f"accrual|{name}|{release.period}")
+                out.append((name, release.period, f"{release.amount:.2f}", "posted" if done else ""))
+                if account and not done:
+                    left[account] = left.get(account, Decimal("0")) + release.amount
+        for account, remaining in left.items():
+            try:
+                held = abs(book_links.balance(self.workspace, account))
+            except ValueError:
+                continue
+            out.append((f"Tie-out: {account}", "left to release / balance", f"{remaining:.2f}",
+                        "ties" if held == remaining else f"balance is {held:.2f}"))
+        return out
 
 class ForecastsSheet(Sheet):
     group, title = "forecasts", "Customer and vendor forecasts"
@@ -209,6 +266,16 @@ class ForecastsSheet(Sheet):
     tables = (("history", "Past month", ("Customer or vendor", "Month", "Amount")),
               ("horizon", "Forecast length", ("Customer or vendor", "Months ahead")))
     result_headers = ("Customer or vendor", "Per month", "Total")
+    load_label = "Load history from books"
+
+    def from_books(self, data, answer=""):
+        rows = book_links.monthly_history(self.workspace)
+        if not rows:
+            raise ValueError("There are no invoices or bills to take history from.")
+        out = {"history": [[name, month, f"{total:.2f}"] for name, month, total in rows]}
+        if not data.get("horizon"):
+            out["horizon"] = [[name, "3"] for name in dict.fromkeys(r[0] for r in rows)]
+        return out
 
     def compute(self, data):
         history = {}
@@ -261,17 +328,48 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("la_block", "LA block A"), ("az_percent", "AZ percent"), ("al_exemption", "AL exemption"), ("co_allowance", "CO allowance"),
           ("mo_status", "MO status"),
           ("ks_personal", "KS personal"), ("state_allow", "Allowances"), ("ca_estimated", "CA estimated"), ("id_child", "ID child $"), ("state_code", "CT/NJ code"), ("state_amount", "IA/MS $"),
-           ("second_income", "Spouse earns"), ("one_earner", "WV one job"), ("county_rate", "MD county %"), ("va_age_blind", "VA age/blind"), ("state_extra", "Extra state tax"),
+           ("second_income", "Spouse earns"), ("one_earner", "WV one job"), ("county_rate", "IN/MD county %"), ("va_age_blind", "VA age/blind"), ("state_extra", "Extra state tax"),
           ("suta_rate", "Unemployment rate %"), ("step2", "W-4 step 2 (yes/no)"), ("step3", "W-4 step 3"),
-          ("step4a", "W-4 4a"), ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("pretax", "Pre-tax deductions"), ("posttax", "After-tax deductions"))
+          ("step4a", "W-4 4a"), ("step4b", "W-4 4b"), ("step4c", "W-4 4c"), ("pretax", "Pre-tax health/cafeteria"), ("posttax", "After-tax deductions"),
+          # Saved rows are read by position, so new columns go at the end only.
+          ("in_dependents", "IN dependents"), ("in_adopted", "IN adopted"), ("inactive", "Inactive (yes)"),
+          ("retirement", "Retirement per pay"), ("employer_match", "Employer match"),
+          ("bank_routing", "Bank routing no."), ("bank_account", "Bank account no."), ("bank_type", "checking / savings"),
+          ("retirement_plan", "Plan: 401k / 403b / simple"), ("hsa", "HSA per pay"),
+          ("roth", "Roth deferral per pay"), ("employer_hsa", "Employer HSA per pay"),
+          ("hsa_coverage", "HSA coverage: self / family"), ("hsa_55_or_older", "55 or older (yes)"),
+          ("prior_hsa", "HSA paid so far this year"), ("hsa_months", "Months with HSA coverage (empty: 12)"),
+          ("hsa_outside", "HSA paid outside payroll this year"))
 
 
 class EmployeesSheet(Sheet):
     group, title = "employees_pay", "Employees"
     hint = ("Saved here once, then added to a new pay run with 'Add saved employees'. Filing status is single, "
-            "mfj, mfs or hoh.")
+            "mfj, mfs or hoh. Type yes under Inactive to keep an employee's record but leave them out of new pay "
+            "runs.")
     tables = (("employees", "Employee", tuple(label for _key, label in FIELDS)),)
-    result_headers = ("Employee ID", "Name", "State")
+    result_headers = ("Employee ID", "Name or change", "State or date")
+
+    def before_save(self, data):
+        """Keep what changed for each employee, and when. Bank account numbers are not copied into the history."""
+        store = CompanyStore(self.workspace.path)
+        old = {r[0]: r for r in (load_state(store).get(self.group) or {}).get("employees", [])}
+        new = {r[0]: r for r in data["employees"]}
+        today, changes = date.today().isoformat(), []
+        for identity in dict.fromkeys([*old, *new]):
+            if identity not in old:
+                changes.append([identity, "added", today])
+                continue
+            if identity not in new:
+                changes.append([identity, "removed", today])
+                continue
+            for column, (key, label) in enumerate(FIELDS):
+                was, now = ((row[column] if column < len(row) else "") for row in (old[identity], new[identity]))
+                if was != now:
+                    detail = f"{label} changed" if key.startswith("bank_") else f"{label}: {was or 'blank'} to {now or 'blank'}"
+                    changes.append([identity, detail, today])
+        if changes:
+            update_group(store, "employee_history", list, lambda past: (list(past) + changes, None))
 
     def compute(self, data):
         seen = set()
@@ -281,7 +379,8 @@ class EmployeesSheet(Sheet):
             if row[0] in seen:
                 raise ValueError(f"Two employees have the ID {row[0]!r}.")
             seen.add(row[0])
-        return [(row[0], row[1], row[2]) for row in data["employees"]]
+        history = load_state(CompanyStore(self.workspace.path)).get("employee_history") or []
+        return [(row[0], row[1], row[2]) for row in data["employees"]] + [tuple(r) for r in reversed(history)]
 
 
 def saved_pay_rows(workspace, pay_date):
@@ -298,4 +397,5 @@ def saved_pay_rows(workspace, pay_date):
             for result in run.results:
                 paid[result.employee_id] = paid.get(result.employee_id, Decimal("0")) + result.fica_wages
     keys = [key for key, _label in FIELDS]
-    return [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
+    rows = [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
+    return [row for row in rows if str(row.get("inactive", "")).strip().lower() not in ("yes", "y", "1", "true")]

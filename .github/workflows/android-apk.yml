@@ -56,3 +56,36 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start a synthetic Aera server
+        run: |
+          python3 -m pip install --quiet cryptography pypdf
+          python3 scripts/android_smoke_server.py /tmp/aera-smoke > /tmp/aera-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/ > /dev/null && exit 0; sleep 1; done
+          cat /tmp/aera-server.log; exit 1
+
+      - name: Run the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 scripts/android_smoke.py android/app/build/outputs/apk/debug/app-debug.apk /tmp/android-smoke
+
+      - name: Upload emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-screenshots
+          path: /tmp/android-smoke
+          if-no-files-found: ignore
+          retention-days: 30

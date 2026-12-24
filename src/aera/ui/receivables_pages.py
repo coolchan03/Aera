@@ -8,7 +8,7 @@ from decimal import Decimal
 import uuid
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -242,12 +242,20 @@ class PartiesPage(QWidget):
         self.new_button.clicked.connect(self.new_party)
         self.edit_button.clicked.connect(self.edit_party)
         self.history_button.clicked.connect(self.open_history)
+        self.active_button = QPushButton("Make inactive")
+        self.active_button.clicked.connect(self.toggle_active)
+        self.merge_button = QPushButton("Merge into...")
+        self.merge_button.clicked.connect(self.merge_party)
+        self.show_inactive = QCheckBox("Show inactive")
+        self.show_inactive.toggled.connect(lambda _on: self.refresh())
+        self.table.itemSelectionChanged.connect(self._mark_active_button)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         buttons = QHBoxLayout()
-        for button in (self.new_button, self.edit_button, self.history_button):
+        for button in (self.new_button, self.edit_button, self.history_button, self.merge_button, self.active_button):
             buttons.addWidget(button)
         buttons.addStretch(1)
+        buttons.addWidget(self.show_inactive)
         layout = QVBoxLayout(self)
         layout.addLayout(buttons)
         layout.addWidget(self.table)
@@ -263,8 +271,8 @@ class PartiesPage(QWidget):
             self.table.setRowCount(0)
             self.notice.setText("No company is open. Open a company or load the demo company.")
             return
-        parties = services.list_parties(ws)
-        _fill(self.table, [(p["name"], _KIND_NAMES[p["kind"]], p["email"], p["phone"], p["default_terms"])
+        parties = services.list_parties(ws, active_only=not self.show_inactive.isChecked())
+        _fill(self.table, [(p["name"] + (" (inactive)" if p["inactive"] else ""), _KIND_NAMES[p["kind"]], p["email"], p["phone"], p["default_terms"])
                            for p in parties])
         self._party_ids = [p["id"] for p in parties]
         self.notice.setText("No customers or vendors yet." if not parties else "")
@@ -275,6 +283,47 @@ class PartiesPage(QWidget):
             self.notice.setText("Select a customer or vendor first.")
             return None
         return next(p for p in services.list_parties(self._workspace()) if p["id"] == self._party_ids[row])
+
+    def _mark_active_button(self):
+        row = self.table.currentRow()
+        item = self.table.item(row, 0) if row >= 0 else None
+        self.active_button.setText("Make active" if item is not None and item.text().endswith(" (inactive)")
+                                   else "Make inactive")
+
+    def toggle_active(self):
+        party = self._selected_party()
+        if party is None:
+            return
+        services.set_party_active(self._workspace(), party["id"], party["inactive"])
+        self.window.refresh_receivables()
+        self.notice.setText(f"{party['name']} is {'active again' if party['inactive'] else 'inactive'}." + (
+            "" if party["inactive"] else " It is no longer offered for new invoices, bills or payments."))
+
+    def merge_party(self):
+        from aera.ui.shell import MergeDialog
+        party = self._selected_party()
+        if party is None:
+            return
+        choices = [(p["id"], p["name"]) for p in services.list_parties(self._workspace(), active_only=True)
+                   if p["kind"] == party["kind"] and p["id"] != party["id"]]
+        if not choices:
+            self.notice.setText(f"There is no other active {party['kind']} to merge into.")
+            return
+        dialog = MergeDialog(party["name"], choices, "", self, title="Merge contacts",
+                             moves=f"Every document, payment and deposit of '{party['name']}' moves to the "
+                                   f"{party['kind']} you choose")
+        if dialog.exec() == QDialog.Accepted:
+            self.do_merge(party["id"], dialog.target.currentData())
+
+    def do_merge(self, source, target):
+        try:
+            services.merge_parties(self._workspace(), source, target)
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(f"Not merged: {error}")
+            return
+        self.window.refresh_receivables()
+        self.refresh()
+        self.notice.setText("Merged. Every document moved with it.")
 
     def new_party(self):
         dialog = PartyDialog(self._workspace(), self)
@@ -300,9 +349,50 @@ class PartiesPage(QWidget):
         self.window.tabs.setCurrentWidget(page)
 
 
+class PostingAccountsDialog(QDialog):
+    """The accounts invoices, bills, payments and fees post to."""
+
+    def __init__(self, workspace, parent=None):
+        super().__init__(parent)
+        self.workspace = workspace
+        self.setWindowTitle("Accounts for invoices and bills")
+        form = QFormLayout()
+        self.boxes = {}
+        for role, label, chosen, names in services.document_account_choices(workspace):
+            box = QComboBox()
+            box.addItem("Automatic (lowest code)", "")
+            for name in names:
+                box.addItem(name, name)
+            box.setCurrentIndex(max(box.findData(chosen), 0))
+            box.setAccessibleName(label)
+            self.boxes[role] = box
+            form.addRow(label, box)
+        self.notice = QLabel("Credits and refunds reverse the accounts the original used. Posted entries do not change.")
+        self.notice.setWordWrap(True)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.save)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self.notice)
+        layout.addWidget(buttons)
+
+    def save(self):
+        try:
+            services.save_document_accounts(self.workspace, {r: b.currentData() for r, b in self.boxes.items()})
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        self.accept()
+
+
 class DocumentsPage(QWidget):
     """Create invoices (customers) and bills (vendors); record payments on a document and deposits from a
     customer. Every entry is refused with a visible message when incomplete; nothing is posted."""
+
+    def choose_accounts(self):
+        if self.window.workspace is not None:
+            PostingAccountsDialog(self.window.workspace, self).exec()
 
     def __init__(self, window):
         super().__init__()
@@ -330,6 +420,9 @@ class DocumentsPage(QWidget):
         self.create_notice = QLabel()
         self.create_notice.setWordWrap(True)
         create_form.addRow(self.create_notice)
+        accounts_button = QPushButton("Accounts they post to...")
+        accounts_button.clicked.connect(lambda _c=False: self.choose_accounts())
+        create_form.addRow(accounts_button)
 
         self.table = _table(["Number", "Type", "Party", "Date", "Total", "Balance", "Status", "Ledger"])
         self._doc_ids = []
@@ -396,7 +489,7 @@ class DocumentsPage(QWidget):
 
     def _fill_party_choices(self):
         ws = self._workspace()
-        parties = services.list_parties(ws)
+        parties = services.list_parties(ws, active_only=True)
         wanted = "customer" if self.doc_kind.currentData() == "AR" else "vendor"
         self.doc_party.clear()
         for party in parties:

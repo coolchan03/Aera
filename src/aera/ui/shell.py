@@ -7,21 +7,27 @@ from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QColor, QFont, QPalette
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QToolBar, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
-                               QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
+                               QSplitter, QTableWidget, QTableWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from aera import security
 from aera.storage import CompanyStore
-from aera import account_view
+from aera import account_view, bank_review, list_status
+from aera.account_merge import FAMILIES
 from aera.account_changes import EDITABLE_TYPES
 from aera.engine import NativeEngineError, NativeRuntimeUnavailable
-from aera.ui import recovery, register, services, theme as ui_theme
+from aera.upgrade_copy import try_copy
+from aera.icons import TOOLBAR
+from aera.ui.icon_art import icon
+from aera.ui import entry_service, recovery, register, services, theme as ui_theme
 from aera.ui.banking import BankingPage
+from aera.ui.home_page import HomePage
+from aera.ui.work_area import WorkArea
 from aera.ui.backup_page import BackupPage
 from aera.ui.assets_page import AssetsLoansPage
 from aera.ui.attachments_page import AttachmentsPage
@@ -45,6 +51,7 @@ from aera.ui.settings import Settings, SettingsError, load_settings, save_settin
 
 # (navigation label, key, what is missing when not built)
 NAV = (
+    ("Home", "home", "bank lines to review, workflow and balances"),
     ("Dashboard", "dashboard", "balances, income and expenses from the report functions, recent transactions, tasks"),
     ("Chart of accounts", "accounts", "account create/edit and hierarchy; needs an account list read from the engine"),
     ("Transactions", "transactions", "register and journal entry screens over the posting boundary"),
@@ -76,6 +83,18 @@ NAV = (
     ("Assets and loans", "assets", "fixed-asset and loan register: needs record groups in the company file"),
     ("Backup and restore", "backup", "backup creation and listing over aera.backup; restore to a new file"),
 )
+# One navigation, in the destinations of design-system/aera/pages/desktop-workspace.md. Same groups as the web app.
+NAV_GROUPS = (
+    ("Overview", ("home", "dashboard")),
+    ("Transactions", ("transactions", "accounts", "checks", "attachments", "mileage")),
+    ("Import inbox", ("banking", "rules")),
+    ("Customers and vendors", ("parties", "documents", "orders")),
+    ("Payroll", ("employees", "payroll", "taxforms", "taxes")),
+    ("Reports", ("reports", "budgets", "forecasts")),
+    ("Accountant tools", ("assets", "loanrates", "inventory", "accruals", "jobs", "funds", "group", "close",
+                          "workpapers")),
+    ("Settings", ("company", "backup", "ai")),
+)
 MENUS = ("File", "Edit", "Lists", "Banking", "Reports", "Payroll", "Company", "Window", "Help")
 
 # Shown on the Company page and under Help. Mirrors docs/architecture/v1-scope.md ("Not in v1").
@@ -85,6 +104,17 @@ VERSION_SCOPE_NOTICE = (
     "file with its password. Multi-user access goes through one owning service: open one company "
     "file in one writer at a time, and use the web client for several users."
 )
+
+
+class Navigation(QListWidget):
+    """Enter opens the highlighted screen, so the navigation works without a mouse."""
+    enter_pressed = Signal(object)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self.enter_pressed.emit(self.currentItem())
+            return
+        super().keyPressEvent(event)
 
 
 class NotBuiltPage(QWidget):
@@ -244,6 +274,15 @@ class AccountDialog(QDialog):
                     self.parent.addItem(account["name"], account["account_id"])
             form.addRow("Parent", self.parent)
             form.addRow("", self.placeholder)
+            groups = {}
+            for account in chart.get("accounts", []):
+                if account["placeholder"]:
+                    groups.setdefault(ui_group(account["account_type"]), account["account_id"])
+
+            def follow_type(kind):
+                self.parent.setCurrentIndex(max(self.parent.findData(groups.get(ui_group(kind))), 0))
+            self.kind.currentTextChanged.connect(follow_type)
+            self.kind.setCurrentText("EXPENSE")
         else:
             target = current.get(account_id, {})
             self.name.setText(target.get("name", ""))
@@ -278,6 +317,53 @@ class AccountDialog(QDialog):
         return values
 
 
+def ui_group(kind):
+    """The statement section an account type belongs to, to suggest its group."""
+    return {"BANK": "ASSET", "CASH": "ASSET", "RECEIVABLE": "ASSET", "CREDIT": "LIABILITY",
+            "PAYABLE": "LIABILITY"}.get(kind, kind)
+
+
+def add_account(window, parent=None):
+    """New-account dialog used by the chart and by every account box. Returns the new account ID, or None."""
+    try:
+        account_view.check_account_change(window.workspace, "create")
+        dialog = AccountDialog("create", services.read_accounts(window.workspace), None, parent)
+        while dialog.exec() == QDialog.Accepted:
+            try:
+                return services.change_account(window.workspace, "create", command_id=dialog.command_id,
+                                               **dialog.values()).native_transaction_id
+            except ValueError as error:  # keep what was typed
+                QMessageBox.warning(dialog, "Account not saved", str(error))
+    except (account_view.AccountChangeRefused, PermissionError, EngineUnavailable, NativeRuntimeUnavailable,
+            NativeEngineError) as error:
+        QMessageBox.warning(parent, "Account not saved", str(error))
+    return None
+
+
+class MergeDialog(QDialog):
+    """Choose the account that stays. Says what will happen before anything does."""
+
+    def __init__(self, name, choices, note, parent=None, title="Merge accounts", moves=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        moves = moves or f"Every transaction, bank feed, rule and budget of '{name}' moves to the account you choose"
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(f"Merge '{name}' into:"))
+        self.target = QComboBox()
+        for identity, label in choices:
+            self.target.addItem(label, identity)
+        layout.addWidget(self.target)
+        text = QLabel(f"{moves}, and '{name}' is removed. {note}This cannot be undone; make a backup first if unsure.")
+        text.setWordWrap(True)
+        layout.addWidget(text)
+        buttons = QDialogButtonBox()
+        buttons.addButton(title, QDialogButtonBox.AcceptRole)
+        buttons.addButton("Keep both", QDialogButtonBox.RejectRole).setDefault(True)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+
 class AccountsPage(QWidget):
     """Chart of accounts grouped by type. Double-click opens history. New account and Edit account use the
     native engine for a real company; the demo and companies without an engine are refused."""
@@ -300,13 +386,24 @@ class AccountsPage(QWidget):
         self.edit_button.clicked.connect(lambda: self._change("edit"))
         self.delete_button.clicked.connect(self._delete)
         self.import_button.clicked.connect(self._import_chart)
+        self.merge_button = QPushButton("Merge into...")
+        self.merge_button.clicked.connect(self._merge)
+        self.active_button = QPushButton("Make inactive")
+        self.active_button.clicked.connect(self._toggle_active)
+        self.show_inactive = QCheckBox("Show inactive")
+        self.show_inactive.toggled.connect(lambda _on: self.refresh())
+        self.tree.currentItemChanged.connect(lambda _new, _old: self._mark_active_button())
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         row = QHBoxLayout()
         row.addWidget(self.create_button)
         row.addWidget(self.edit_button)
         row.addWidget(self.delete_button)
+        row.addWidget(self.merge_button)
+        row.addWidget(self.active_button)
         row.addWidget(self.import_button)
+        row.addStretch(1)
+        row.addWidget(self.show_inactive)
         for widget in (self.filter, self.tree, row, self.notice):
             layout.addLayout(row) if widget is row else layout.addWidget(widget)
         self.refresh()
@@ -320,7 +417,10 @@ class AccountsPage(QWidget):
             else:
                 self.notice.setText("No accounts to show. Open a company or load the demo company.")
             return
-        for group in account_view.group_accounts(data["types"], data["names"], self.filter.text()):
+        self._closed = list_status.inactive(CompanyStore(self.window.workspace.path), "accounts")
+        shown = {a: kind for a, kind in data["types"].items() if self.show_inactive.isChecked() or a not in self._closed}
+        names = {a: f"{name} (inactive)" if a in self._closed else name for a, name in data["names"].items()}
+        for group in account_view.group_accounts(shown, names, self.filter.text()):
             parent = QTreeWidgetItem([group["type"]])
             self.tree.addTopLevelItem(parent)
             for account in group["accounts"]:
@@ -328,6 +428,81 @@ class AccountsPage(QWidget):
                 child.setData(0, Qt.UserRole, account["id"])
                 parent.addChild(child)
             parent.setExpanded(True)
+
+    def _selected(self):
+        item = self.tree.currentItem()
+        return None if item is None else item.data(0, Qt.UserRole)
+
+    def _mark_active_button(self):
+        self.active_button.setText("Make active" if self._selected() in getattr(self, "_closed", ()) else
+                                   "Make inactive")
+
+    def _merge(self):
+        ws, source = self.window.workspace, self._selected()
+        try:
+            account_view.check_account_change(ws, "merge")
+            if source is None:
+                self.notice.setText("Select the account to merge away first.")
+                return
+            data = services.read_accounts(ws)
+            family = next((f for f in FAMILIES if data["types"][source] in f), ())
+            choices = [(a, n) for a, n, kind in entry_service.accounts(ws) if kind in family and a != source]
+            if not choices:
+                self.notice.setText("There is no other active account of this kind to merge into.")
+                return
+            book = bank_review.read_book(CompanyStore(ws.path))
+            fed = book is not None and book.bank_account_id == source
+            dialog = MergeDialog(data["names"][source], choices,
+                                 "Its bank feed keeps working in the account you choose. " if fed else "", self)
+            if dialog.exec() == QDialog.Accepted:
+                self.do_merge(source, dialog.target.currentData())
+        except account_view.AccountChangeRefused as error:
+            self.notice.setText(str(error))
+
+    def do_merge(self, source, target):
+        try:
+            services.merge_accounts(self.window.workspace, source, target)
+        except (ValueError, PermissionError, EngineUnavailable, NativeRuntimeUnavailable, NativeEngineError) as error:
+            self.notice.setText(f"Accounts not merged: {error}")
+            return
+        self.refresh()
+        self.notice.setText("Accounts merged. Every transaction and the bank feed moved with it.")
+
+    def _toggle_active(self):
+        ws, account_id = self.window.workspace, self._selected()
+        if account_id is None:
+            self.notice.setText("Select an account first.")
+            return
+        try:
+            if account_id in self._closed:
+                self.do_set_active(account_id, True)
+                return
+            found = services.account_closing(ws, account_id)
+            name = services.read_accounts(ws)["names"][account_id]
+            close_to = None
+            if found["needs_closing"]:
+                choices = [(a, n) for a, n, _k in entry_service.accounts(ws) if a != account_id]
+                labels = ["Leave the balance where it is"] + [n for _a, n in choices]
+                equity = next((i + 1 for i, (_a, n) in enumerate(choices) if "equity" in n.lower()), 0)
+                picked, ok = QInputDialog.getItem(
+                    self, "Make inactive",
+                    f"'{name}' still has a balance of {abs(found['balance']):,.2f}. Aera can move it to another account "
+                    f"on {found['last']}, the date of its last transaction. Move it to:", labels, equity, False)
+                if not ok:
+                    return
+                index = labels.index(picked)
+                close_to = choices[index - 1][0] if index else None
+            self.do_set_active(account_id, False, close_to)
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(f"Nothing was changed: {error}")
+
+    def do_set_active(self, account_id, active, close_to=None):
+        services.set_account_active(self.window.workspace, account_id, active, close_to=close_to)
+        closed = list_status.inactive(CompanyStore(self.window.workspace.path), "accounts").get(account_id)
+        self.refresh()
+        self.notice.setText("Account is active again." if active else
+                            "Account is inactive" + (f" as of {closed}, its last transaction" if closed else "") +
+                            ". It is no longer offered when you enter transactions.")
 
     def _open_history(self, item, _column):
         account_id = item.data(0, Qt.UserRole)
@@ -458,7 +633,12 @@ class MainWindow(QMainWindow):
                      ("Close company", self.close_company, ""),
                      ("Settings...", self.open_settings_page, "Ctrl+,"),
                      ("Quit", self.close, "Ctrl+Q")],
-            "Window": [("Toggle navigation", self.toggle_navigation),
+            "Window": [("Another window of this screen", self.open_another, "Ctrl+Shift+N"),
+                       ("Side by side", lambda: self.tabs.show_windows("tile"), "Ctrl+Shift+T"),
+                       ("Cascade", lambda: self.tabs.show_windows("cascade"), ""),
+                       ("Show as tabs", self.tabs_requested, ""),
+                       ("Move this screen to its own window", self.separate_current, "Ctrl+Shift+D"),
+                       ("Toggle navigation", self.toggle_navigation),
                        ("Save workspace...", self.save_workspace_requested),
                        ("Open workspace...", self.open_workspace_requested)],
             "Help": [("About Aera", self.show_about), ("What is not in this version", self.show_version_scope)],
@@ -472,21 +652,40 @@ class MainWindow(QMainWindow):
                 if rest and rest[0]:
                     action.setShortcut(rest[0])
 
+    def _build_toolbar(self):
+        """One-click access to everyday tasks, along the top."""
+        bar = QToolBar("Toolbar")
+        bar.setObjectName("toolbar")
+        bar.setMovable(False)
+        bar.setIconSize(QSize(24, 24))
+        bar.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        for label, key, art in TOOLBAR:
+            action = bar.addAction(icon(art, 24), label)
+            action.triggered.connect(lambda _checked=False, k=key: self.open_page(k))
+        self.addToolBar(bar)
+        self.toolbar = bar
+
     def _build_body(self):
-        self.nav = QListWidget()
+        self.nav = Navigation()
         self.nav.setObjectName("navigation")
         self.nav.setMinimumWidth(232)
         self.nav.setMaximumWidth(272)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        for label, key, _ in NAV:
-            item = QListWidgetItem(label)
-            item.setData(Qt.UserRole, key)
-            self.nav.addItem(item)
-        self.nav.itemClicked.connect(lambda item: self.open_page(item.data(Qt.UserRole)))
-        self.tabs = QTabWidget()
-        self.tabs.setTabsClosable(True)
-        self.tabs.tabCloseRequested.connect(self.tabs.removeTab)
+        labels = {key: label for label, key, _ in NAV}
+        for title, keys in NAV_GROUPS:
+            heading = QListWidgetItem(title)
+            heading.setFlags(Qt.NoItemFlags)  # a heading: arrow keys and clicks pass over it
+            self.nav.addItem(heading)
+            for key in keys:
+                item = QListWidgetItem(labels[key])
+                item.setData(Qt.UserRole, key)
+                self.nav.addItem(item)
+        self.nav.itemClicked.connect(self._open_nav_item)
+        self.nav.enter_pressed.connect(self._open_nav_item)
+        self.tabs = WorkArea()
         self.tabs.currentChanged.connect(lambda index: index >= 0 and name_controls(self.tabs.widget(index)))
+        self.tabs.currentChanged.connect(self._mark_nav)
+        self.tabs.currentChanged.connect(self._refresh_views)
         splitter = QSplitter()
         splitter.addWidget(self.nav)
         splitter.addWidget(self.tabs)
@@ -495,19 +694,79 @@ class MainWindow(QMainWindow):
         splitter.setCollapsible(0, False)
         splitter.setSizes([252, 900])
         self.setCentralWidget(splitter)
+        self._build_toolbar()
         self.splitter = splitter
         self.nav.setVisible(self.settings.nav_visible)
         self.open_page("company")
 
     # --- navigation and tabs ------------------------------------------
-    def open_page(self, key):
-        for index in range(self.tabs.count()):
-            if self.tabs.widget(index).objectName() == key:
-                self.tabs.setCurrentIndex(index)
+    def _open_nav_item(self, item):
+        if item is not None and item.data(Qt.UserRole):
+            self.open_page(item.data(Qt.UserRole))
+
+    def _mark_nav(self, index):
+        """Keep the navigation showing the screen in front, however it was opened."""
+        name = self.tabs.widget(index).objectName() if index >= 0 else ""
+        for row in range(self.nav.count()):
+            if name and self.nav.item(row).data(Qt.UserRole) == name:
+                self.nav.setCurrentRow(row)
+                return
+
+    def open_another(self):
+        """A second window of the current screen, for example two registers next to each other."""
+        page = self.tabs.currentWidget()
+        if page is None or page.objectName() not in {key for _l, key, _m in NAV}:
+            self.show_message("This screen opens in one window only.")
+            return
+        if page.objectName() == "transactions":
+            another = register.RegisterPage(self, None)
+            another.setObjectName("transactions")
+            self.tabs.addTab(another, "Register")
+            self.tabs.setCurrentWidget(another)
+        else:
+            self.open_page(page.objectName(), another=True)
+        self.tabs.show_windows("tile")
+
+    def tabs_requested(self):
+        self.tabs.show_tabs()
+
+    def separate_current(self):
+        if self.tabs.currentWidget() is not None:
+            self.tabs.move_to_own_window(self.tabs.currentWidget())
+
+    def _refresh_views(self, _index=0):
+        """Redraw open read-only views when the books changed since they were drawn. Entry forms are left alone,
+        so nothing half typed is lost."""
+        if self.workspace is None:
+            return
+        try:
+            store = CompanyStore(self.workspace.path)
+            stamp = (str(self.workspace.path), store.read().generation, store.records_hash())
+        except (OSError, ValueError):
+            return
+        if stamp == getattr(self, "_drawn", None):
+            return
+        self._drawn = stamp
+        for page in self.tabs.pages():
+            if page.objectName() in ("home", "dashboard", "accounts", "banking"):
+                page.refresh()
+
+    def closeEvent(self, event):
+        for window in list(self.tabs.separate):
+            window.close()
+        super().closeEvent(event)
+
+    def open_page(self, key, another=False):
+        for page in () if another else self.tabs.pages():
+            if page.objectName() == key:
+                self.tabs.bring_forward(page)
                 return
         label = next(l for l, k, _ in NAV if k == key)
         if key == "company":
             page = CompanyPage(self)
+            self.pages[key] = page
+        elif key == "home":
+            page = HomePage(self)
             self.pages[key] = page
         elif key == "accounts":
             page = AccountsPage(self)
@@ -577,7 +836,7 @@ class MainWindow(QMainWindow):
 
     def refresh_receivables(self):
         """Refresh the customer, vendor and invoice screens after any change or company switch."""
-        for key in ("parties", "documents", "budgets", "backup", "attachments", "taxforms",
+        for key in ("home", "accounts", "parties", "documents", "budgets", "backup", "attachments", "taxforms",
                     "inventory", "rules", "employees", "checks", "ai",
                     *worksheets.PAGES):
             if key in self.pages:
@@ -793,12 +1052,18 @@ class MainWindow(QMainWindow):
     def close_company(self):
         security.sign_out_all()
         self.workspace = None
-        self.pages.get("company") and self.pages["company"].refresh()
+        for key in ("company", "home"):
+            if key in self.pages:
+                self.pages[key].refresh()
         self.refresh_chrome()
 
     def _open(self, workspace):
         if not self._sign_in(workspace):
             return False
+        if not workspace.demo:  # before anything in this version can write to the file
+            told = try_copy(workspace.path, services.backup_root(self.config_folder))
+            if told:
+                self.statusBar().showMessage(told, 20000)
         self.workspace = workspace
         if not workspace.demo:
             self._save(with_recent_company(self.settings, workspace.path))
@@ -812,6 +1077,7 @@ class MainWindow(QMainWindow):
             self.pages["reports"].run()
         self.refresh_receivables()
         self.refresh_chrome()
+        self.open_page("home")
         recovery.offer_on_open(self, workspace)
         return True
 

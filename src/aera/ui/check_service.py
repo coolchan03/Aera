@@ -38,18 +38,83 @@ def _layout():
         box("memo", "25", "65", "90")))
 
 
-def check_pdf(voucher, offset_x=0, offset_y=0):
-    """A one-page letter PDF. Offsets are millimetres, right and down."""
-    def put(x, y, text):
+# Where each printed item starts, in millimetres from the page's top-left corner (letter, 216 x 279 mm).
+LAYOUT_FIELDS = (("date", "Date"), ("payee", "Payee"), ("amount", "Amount in figures"),
+                 ("words", "Amount in words"), ("memo", "Memo"), ("stub", "Voucher stub"))
+DEFAULT_LAYOUT = {"date": (160, 20), "payee": (25, 35), "amount": (170, 35), "words": (25, 47), "memo": (25, 65),
+                  "stub": (25, 110), "font_size": 11}
+PAGE_MM = (216, 279)
+
+
+def check_layout(workspace):
+    """The company's saved check layout, or the standard one."""
+    saved = (load_state(CompanyStore(workspace.path)).get("check_layout") or {}).get("layout")
+    layout = dict(DEFAULT_LAYOUT)
+    if saved:
+        layout.update({k: tuple(v) if isinstance(v, list) else v for k, v in saved.items()})
+    return layout
+
+
+def clean_layout(values):
+    """A layout from text values (date_x, date_y, ..., font_size), checked to stay on the page."""
+    layout = {}
+    for key, label in LAYOUT_FIELDS:
+        pair = []
+        for axis, limit in zip(("x", "y"), PAGE_MM):
+            text = str(values.get(f"{key}_{axis}", "")).strip()
+            try:
+                number = float(text) if text else float(DEFAULT_LAYOUT[key][axis == "y"])
+            except ValueError:
+                raise ValueError(f"{label}: enter millimetres as a number, not {text!r}") from None
+            if not 0 <= number <= limit - 5:
+                raise ValueError(f"{label}: {number:g} mm is off the page (0 to {limit - 5} mm)")
+            pair.append(number)
+        layout[key] = tuple(pair)
+    size = str(values.get("font_size", "")).strip() or str(DEFAULT_LAYOUT["font_size"])
+    if not size.isdigit() or not 8 <= int(size) <= 14:
+        raise ValueError("Font size must be a whole number from 8 to 14")
+    layout["font_size"] = int(size)
+    return layout
+
+
+def save_layout(workspace, layout):
+    data = {"layout": {k: list(v) if isinstance(v, tuple) else v for k, v in layout.items()}}
+    update_group(CompanyStore(workspace.path), "check_layout", dict, lambda _c: (data, data))
+
+
+def layout_values(layout):
+    """Text values for a form, the reverse of clean_layout."""
+    values = {"font_size": str(layout["font_size"])}
+    for key, _label in LAYOUT_FIELDS:
+        values[f"{key}_x"], values[f"{key}_y"] = (f"{n:g}" for n in layout[key])
+    return values
+
+
+def sample_pdf(layout, offset_x=0, offset_y=0):
+    """A test page with made-up text, to hold against the check stock. Nothing is recorded."""
+    from types import SimpleNamespace
+    voucher = SimpleNamespace(number="SAMPLE", date="2026-01-31", payee="Sample Payee Name", amount=Decimal("1234.56"),
+                              memo="Sample memo", voucher_lines=(("Expense account", "sample", Decimal("1234.56")),))
+    return check_pdf(voucher, offset_x, offset_y, layout)
+
+
+def check_pdf(voucher, offset_x=0, offset_y=0, layout=None):
+    """A one-page letter PDF. Offsets are millimetres, right and down, on top of the layout."""
+    layout = layout or DEFAULT_LAYOUT
+    size = int(layout.get("font_size", 11))
+
+    def put(at, text, down=0):
+        x, y = at
         safe = str(text).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
         left = (x + offset_x) * 72 / 25.4
-        bottom = 792 - (y + offset_y) * 72 / 25.4
-        return f"BT /F1 11 Tf {left:.2f} {bottom:.2f} Td ({safe}) Tj ET"
+        bottom = 792 - (y + down + offset_y) * 72 / 25.4
+        return f"BT /F1 {size} Tf {left:.2f} {bottom:.2f} Td ({safe}) Tj ET"
 
-    lines = [put(160, 20, voucher.date), put(25, 35, voucher.payee), put(170, 35, f"**{voucher.amount:,.2f}"),
-             put(25, 47, amount_in_words(voucher.amount) + " dollars"), put(25, 65, voucher.memo),
-             put(25, 110, f"Check {voucher.number}   {voucher.date}   {voucher.payee}")]
-    lines += [put(25, 118 + 7 * i, f"{account}: {text}   {value:,.2f}")
+    lines = [put(layout["date"], voucher.date), put(layout["payee"], voucher.payee),
+             put(layout["amount"], f"**{voucher.amount:,.2f}"),
+             put(layout["words"], amount_in_words(voucher.amount) + " dollars"), put(layout["memo"], voucher.memo),
+             put(layout["stub"], f"Check {voucher.number}   {voucher.date}   {voucher.payee}")]
+    lines += [put(layout["stub"], f"{account}: {text}   {value:,.2f}", 8 + 7 * i)
               for i, (account, text, value) in enumerate(voucher.voucher_lines)]
     content = "\n".join(lines).encode("cp1252", errors="replace")
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -96,7 +161,7 @@ def write(workspace, *, payee, amount, day, memo, account, first_number, offset_
     draft = CheckDraft(f"D{current.register.next_number}", str(payee).strip(), value, day, memo,
                        ((account or "Expense", "check", value),))
     current = current.print_check(draft)
-    return current, check_pdf(current.vouchers[-1], *offsets)
+    return current, check_pdf(current.vouchers[-1], *offsets, check_layout(workspace))
 
 
 def void(workspace, number, reason):

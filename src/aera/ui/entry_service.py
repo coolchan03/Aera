@@ -5,6 +5,7 @@ check, validate_posting, receipts). Without a native engine nothing is posted an
 """
 from uuid import uuid4
 
+from aera import list_status
 from aera.import_posting import reverse_batch
 from aera.models import PostingCommand, SplitInput
 from aera.postings import post_and_record, read_postings
@@ -49,16 +50,20 @@ def generation(workspace):
     return CompanyStore(workspace.path).read().generation
 
 
-def accounts(workspace):
-    """(id, name, type) for accounts that can be chosen. Empty for a real company: the UI has no account list
-    for it yet, and the screens say so rather than guessing."""
+def accounts(workspace, *, every=False):
+    """(id, name, type) for accounts that can be chosen for a new entry: active accounts that are not groups.
+    every=True adds the others, for names and for viewing history."""
     data = services.read_accounts(workspace)
+    if not every and workspace is not None:
+        hidden = set(list_status.inactive(CompanyStore(workspace.path), "accounts"))
+        hidden |= {a["account_id"] for a in (data.get("chart") or {}).get("accounts", ()) if a["placeholder"]}
+        data = dict(data, types={k: v for k, v in data["types"].items() if k not in hidden})
     return [(acct_id, data["names"].get(acct_id, acct_id), acct_type)
             for acct_id, acct_type in sorted(data["types"].items(), key=lambda kv: data["names"].get(kv[0], kv[0]))]
 
 
 def account_names(workspace):
-    return {acct_id: name for acct_id, name, _type in accounts(workspace)}
+    return {acct_id: name for acct_id, name, _type in accounts(workspace, every=True)}
 
 
 def saved_postings(workspace):
@@ -67,15 +72,26 @@ def saved_postings(workspace):
     return read_postings(CompanyStore(workspace.path))
 
 
+def refuse_inactive(workspace, identities):
+    closed = list_status.inactive(CompanyStore(workspace.path), "accounts")
+    for identity in identities:
+        if identity in closed:
+            name = account_names(workspace).get(identity, "That account")
+            raise PostingRefused(f"{name} is inactive. Choose another account or make it active. Nothing was posted.")
+
+
 def new_register_command(workspace, account_id, transfer_id, posted_on, description, deposit, withdrawal):
     company_id, currency = _company(workspace)
+    refuse_inactive(workspace, (account_id, transfer_id))
     return register_command(company_id, currency, account_id, transfer_id, posted_on, description,
                             deposit=deposit, withdrawal=withdrawal)
 
 
 def new_split_command(workspace, posted_on, description, lines):
     company_id, currency = _company(workspace)
-    return split_command(company_id, currency, posted_on, description, lines)
+    command = split_command(company_id, currency, posted_on, description, lines)
+    refuse_inactive(workspace, [split.account_id for split in command.splits])
+    return command
 
 
 def reversal_for(workspace, command_id, reversal_date, reason):

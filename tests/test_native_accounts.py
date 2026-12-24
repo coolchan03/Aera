@@ -176,6 +176,25 @@ class NativeAccountChangeTests(unittest.TestCase):
         self.assertEqual(CompanyStore(self.path).read().generation, before)
         self.assertFalse(self._account(account_id)["placeholder"])
 
+    def test_merge_moves_reconciled_and_open_splits_and_keeps_everything_else(self):
+        first = self._create(str(uuid4()), name="Merge source", code="1041").native_transaction_id
+        second = self._create(str(uuid4()), name="Merge target", code="1042",
+                              expected_generation=1).native_transaction_id
+        expense = self._create(str(uuid4()), name="Merge expense", code="5941", account_type="EXPENSE",
+                               parent_id=self.root, expected_generation=2).native_transaction_id
+        for number, (account, other) in enumerate(((first, expense), (second, expense), (first, second))):
+            command = PostingCommand(str(uuid4()), self.company_id, f"2026-03-0{number + 1}", "USD",
+                                     f"Merge synthetic {number}",
+                                     (SplitInput(account, "12.34"), SplitInput(other, "-12.34")))
+            self.service.post(self.path, command, expected_generation=3 + number, actor="t", approved=True)
+        _account, before = self._native_account(first)
+        self.service.merge_accounts(self.path, command_id=str(uuid4()), source_id=first, target_id=second,
+                                    expected_generation=6, actor="t", approved=True)
+        _account, after = self._native_account(second)
+        self.assertNotIn(first, {a["id"] for a in after["accounts"]})
+        self.assertEqual(after["balances"][second], {"num": 2468, "denom": 100})
+        self.assertEqual(len(after["transactions"]), len(before["transactions"]))
+
     def test_delete_account_removes_it_natively_and_refuses_postings_children_root(self):
         leaf = self._create(str(uuid5(NAMESPACE_URL, "delete-leaf")), name="Savings synthetic",
                             account_type="BANK", parent_id=self.bank_parent, code="1040")

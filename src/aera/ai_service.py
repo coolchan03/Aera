@@ -15,11 +15,21 @@ from aera.bookkeeper import BookkeeperAssistant
 from aera.ollama_client import make_categorizer_llm
 
 
-def _llm_from_environment():
+def model_server(server=None):
+    """(url, model) to use: the company's saved setting when there is one, else AERA_OLLAMA_URL and
+    AERA_OLLAMA_MODEL, else (None, None)."""
+    if server and server.get("url"):
+        return server["url"], server.get("model") or "llama3.2"
     base_url = os.environ.get("AERA_OLLAMA_URL", "").strip()
     if not base_url:
+        return None, None
+    return base_url, os.environ.get("AERA_OLLAMA_MODEL", "llama3.2").strip() or "llama3.2"
+
+
+def _llm_from_environment(server=None):
+    base_url, model = model_server(server)
+    if not base_url:
         return None
-    model = os.environ.get("AERA_OLLAMA_MODEL", "llama3.2").strip() or "llama3.2"
     return make_categorizer_llm(base_url=base_url, model=model)
 
 
@@ -38,7 +48,7 @@ def _proposal_dict(proposal):
     }
 
 
-def categorize_bank_lines(lines, accounts, *, llm=None, use_llm=True):
+def categorize_bank_lines(lines, accounts, *, llm=None, use_llm=True, server=None):
     """Suggest accounts for bank lines. `lines`: [{date, description, amount}]; `accounts`:
     [{account_id, name}]. Returns a reviewable proposal; nothing is posted."""
     if not isinstance(lines, list) or not lines:
@@ -56,23 +66,22 @@ def categorize_bank_lines(lines, accounts, *, llm=None, use_llm=True):
         if not amount.is_finite():
             raise ValueError("Bank line amount must be finite.")
         bank_lines.append(BankLine(str(item.get("date", "")), str(item.get("description", "")), amount))
-    selected_llm = _llm_from_environment() if use_llm else None
+    selected_llm = _llm_from_environment(server) if use_llm else None
     if llm is not None:
         selected_llm = llm
     proposal = Categorizer(llm=selected_llm).propose(bank_lines, accounts)
     return _proposal_dict(proposal)
 
 
-def ask_bookkeeper(question, context=None, *, llm=None, use_llm=True):
+def ask_bookkeeper(question, context=None, *, llm=None, use_llm=True, server=None):
     """Answer a bookkeeping question. Returns {answer, used_ai}. Never invents balances."""
     if not isinstance(question, str) or not question.strip():
         raise ValueError("A question is required.")
     selected_llm = None
     if llm is not None:
         selected_llm = llm
-    elif use_llm and os.environ.get("AERA_OLLAMA_URL", "").strip():
-        base_url = os.environ["AERA_OLLAMA_URL"].strip()
-        model = os.environ.get("AERA_OLLAMA_MODEL", "llama3.2").strip() or "llama3.2"
+    elif use_llm and model_server(server)[0]:
+        base_url, model = model_server(server)
 
         def selected_llm(system, messages):
             from aera.ollama_client import make_chat_llm

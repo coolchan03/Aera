@@ -21,7 +21,24 @@ REPORTS = (
     ("trial_balance", "Trial Balance"),
     ("cash_flow", "Cash Flow"),
     ("by_customer", "Sales by Customer"),
+    ("by_vendor", "Purchases by Vendor"),
+    ("unemployment", "State Unemployment by Quarter"),
+    ("by_job", "Profit and Loss by Job"),
+    ("by_project", "Profit and Loss by Project"),
+    ("by_class", "Profit and Loss by Class"),
+    ("by_fund", "Profit and Loss by Fund"),
 )
+TAG_REPORTS = {"by_job": "job", "by_project": "project", "by_class": "class", "by_fund": "fund"}
+_TAG = re.compile(r"\[(job|project|class|fund):\s*([^\]]+?)\s*\]", re.IGNORECASE)
+TAG_WORDS = ("job", "project", "class", "fund")
+
+
+def posting_tags(posting):
+    """The job, project, class and fund of one saved entry: tags set on the entry (the "tags" key that
+    services adds from the entry_tags records) win over [Job: x] style tags in its description."""
+    found = {m.group(1).lower(): m.group(2) for m in _TAG.finditer(posting.get("description") or "")}
+    found.update({word: value for word, value in (posting.get("tags") or {}).items() if value})
+    return found
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
 COLUMN_CHOICES = (("total", "Total only"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))
 MAX_PERIOD_COLUMNS = 60
@@ -90,6 +107,8 @@ def build_report(kind, postings, *, start, end, types, names, demo, account=None
             return _profit_and_loss(splits, types, start, end, names, title)
         if kind == "balance_sheet":
             return _balance_sheet(splits, types, end, names, title)
+        if kind in TAG_REPORTS:
+            return _by_tag(kind, postings, splits, types, start, end, names, title)
         return _cash_flow(splits, types, cash_accounts, start, end, names, title)
     except reports.ReportError as error:
         return _unavailable(kind, title, str(error))
@@ -125,7 +144,7 @@ def _compare(kind, postings, grain, fiscal_start_month, *, start, end, types, na
     heading = f"by {grain}"
     if kind not in _LABEL_COLUMNS:
         title = dict(REPORTS).get(kind, kind)
-        return _unavailable(kind, title, "The General Ledger has no comparison columns. Choose Total only.")
+        return _unavailable(kind, title, f"{title} has no comparison columns. Choose Total only.")
     title = f"{dict(REPORTS)[kind]} {heading} {start} to {end}" + (" [DEMO]" if demo else "")
     if start > end:
         return _unavailable(kind, title, "The start date is after the end date.")
@@ -191,6 +210,34 @@ def _profit_and_loss(splits, types, start, end, names, title):
     rows += [["Expense", _label(a, names), _money(f.amount)] for a, f in sorted(pnl.expenses.items())]
     rows.append(["Net income", "", _money(pnl.net_income)])
     return ReportResult("profit_and_loss", title, tuple(rows))
+
+
+def _by_tag(kind, postings, splits, types, start, end, names, title):
+    """One column per [Job: x], [Project: x], [Class: x] or [Fund: x] tag in entry descriptions. Entries
+    without the tag stay visible under Unassigned, so Total always equals the plain profit and loss."""
+    word = TAG_REPORTS[kind]
+    spelled, tags = {}, {}  # "Kitchen" and "kitchen" are one job; the first spelling is shown
+    for posting in postings:
+        found = posting_tags(posting)
+        if word in found:
+            tags[posting["command_id"]] = spelled.setdefault(found[word].casefold(), found[word])
+    splits = [replace(s, dimensions={word: tags[s.transaction_id]} if s.transaction_id in tags else {})
+              for s in splits if start <= s.date <= end]
+    if not any(s.dimensions for s in splits):
+        return ReportResult(kind, title, (), "no data", f"No entry in this period is tagged. Give an entry a "
+                            f"{word}, or put [{word.capitalize()}: name] in its description.")
+    whole = reports.profit_and_loss(splits, types, start, end, source_revision=0)
+    groups = reports.profit_and_loss_by_dimension(splits, types, word, start, end, source_revision=0).groups
+    values = sorted((v for v in groups if v != reports.UNASSIGNED), key=str.casefold)
+    values += [reports.UNASSIGNED] if reports.UNASSIGNED in groups else []
+    rows = [["Section", "Account", *values, "Total"]]
+    for section, side in (("Income", "income"), ("Expense", "expenses")):
+        for account, figure in sorted(getattr(whole, side).items()):
+            cells = [getattr(groups[v], side).get(account) for v in values]
+            rows.append([section, _label(account, names), *[_money(c.amount if c else 0) for c in cells],
+                         _money(figure.amount)])
+    rows.append(["Net income", "", *[_money(groups[v].net_income) for v in values], _money(whole.net_income)])
+    return ReportResult(kind, title, tuple(rows), amount_columns=len(values) + 1)
 
 
 def _balance_sheet(splits, types, end, names, title):

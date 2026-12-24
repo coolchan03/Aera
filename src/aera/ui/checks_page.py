@@ -3,6 +3,7 @@
 The page layout is a plain default for blank or pre-printed stock. Printer and bank alignment are not
 claimed: print on plain paper first and move the print with the offsets."""
 from datetime import date
+from pathlib import Path
 
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
                                QLineEdit, QPushButton, QVBoxLayout, QWidget)
@@ -25,7 +26,8 @@ class ChecksPage(QWidget):
                               ("Move down (mm)", self.offset_y)):
             form.addRow(label, widget)
         buttons = QHBoxLayout()
-        for text, action in (("Print check...", self.print_requested), ("Void selected...", self.void_requested),
+        for text, action in (("Print check...", self.print_requested), ("Layout...", self.layout_requested),
+                             ("Void selected...", self.void_requested),
                              ("Export positive pay...", self.export_requested)):
             button = QPushButton(text)
             button.clicked.connect(lambda _c=False, a=action: a())
@@ -47,6 +49,51 @@ class ChecksPage(QWidget):
         layout.addWidget(self.table)
         layout.addWidget(self.notice)
         self.refresh()
+
+    def layout_requested(self, values=None, sample_path=None):
+        """Edit where each item prints; values and sample_path are given by tests instead of the dialogs."""
+        workspace = self.window.workspace
+        if workspace is None:
+            return
+        if values is None:
+            from PySide6.QtWidgets import QDialog, QDialogButtonBox
+            current = check_service.layout_values(check_service.check_layout(workspace))
+            dialog = QDialog(self)
+            dialog.setWindowTitle("Check layout")
+            form = QFormLayout(dialog)
+            edits = {}
+            for key, label in check_service.LAYOUT_FIELDS:
+                for axis, word in (("x", "across"), ("y", "down")):
+                    edits[f"{key}_{axis}"] = QLineEdit(current[f"{key}_{axis}"])
+                    form.addRow(f"{label}: {word} (mm)", edits[f"{key}_{axis}"])
+            edits["font_size"] = QLineEdit(current["font_size"])
+            form.addRow("Font size (8 to 14)", edits["font_size"])
+            box = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+            sample = box.addButton("Print sample...", QDialogButtonBox.ActionRole)
+            box.accepted.connect(dialog.accept)
+            box.rejected.connect(dialog.reject)
+            form.addRow(box)
+
+            def print_sample():
+                path, _ = QFileDialog.getSaveFileName(dialog, "Save sample", "check-sample.pdf", "PDF (*.pdf)")
+                if path:
+                    self.layout_requested({k: e.text() for k, e in edits.items()}, sample_path=path)
+            sample.clicked.connect(lambda _c=False: print_sample())
+            if dialog.exec() != QDialog.Accepted:
+                return
+            values = {k: e.text() for k, e in edits.items()}
+        try:
+            layout = check_service.clean_layout(values)
+        except ValueError as error:
+            self.notice.setText(str(error))
+            return
+        if sample_path:
+            Path(sample_path).write_bytes(check_service.sample_pdf(layout))
+            self.notice.setText("Sample page saved; nothing was recorded. Print it on plain paper and hold it "
+                                "against your check stock.")
+            return
+        check_service.save_layout(workspace, layout)
+        self.notice.setText("Check layout saved.")
 
     def refresh(self):
         self.table.setRowCount(0)

@@ -166,7 +166,6 @@ class ExportTests(unittest.TestCase):
         page = self.win.tabs.currentWidget()
         page.kind.setCurrentIndex(2)  # General Ledger
         self.assertTrue(page.account.isEnabled())
-        self.assertFalse(page.class_filter.isEnabled())
         page.run()
         self.assertIn("Choose an account", page.notice.text())
 

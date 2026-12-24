@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QMessageBox, QInputDialog, QComboBox, QDateEdit, 
 from aera import export
 from aera.storage import CompanyStore
 from aera.ui import entry_service, report_templates, services
-from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, apply_formulas, export_report,
+from aera.ui.report_view import (COLUMN_CHOICES, EXPORT_FORMATS, REPORTS, TAG_REPORTS, apply_formulas, export_report,
                                  formula_names)
 
 _FILTERS = {"csv": "CSV (*.csv)", "html": "HTML (*.html)", "xlsx": "Excel workbook (*.xlsx)",
@@ -35,9 +35,6 @@ class ReportsPage(QWidget):
             self.columns.addItem(label, key)
         self.columns.setToolTip("Compare by fiscal year, fiscal quarter or month between the two dates")
         self.account = QComboBox()
-        self.class_filter = QComboBox()
-        self.class_filter.setEnabled(False)
-        self.class_filter.setToolTip("Classes are not saved on postings yet, so this filter is not available.")
         self.run_button = QPushButton("Run report")
         self.run_button.setProperty("primary", True)
         self.run_button.clicked.connect(self.run)
@@ -45,7 +42,7 @@ class ReportsPage(QWidget):
 
         controls = QHBoxLayout()
         for label, widget in (("Report", self.kind), ("From", self.start), ("To", self.end),
-                              ("Columns", self.columns), ("Account", self.account), ("Class", self.class_filter)):
+                              ("Columns", self.columns), ("Account", self.account)):
             caption = QLabel(label)
             caption.setBuddy(widget)
             controls.addWidget(caption)
@@ -82,7 +79,7 @@ class ReportsPage(QWidget):
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.table = QTableWidget(0, 0)
-        self.table.cellDoubleClicked.connect(lambda row, _column: self.drill(row))
+        self.table.cellDoubleClicked.connect(lambda row, column: self.drill(row, column))
         self.table.setToolTip("Double-click an account line to open its ledger")
         self.table.verticalHeader().setVisible(False)
         self.exports = {}
@@ -118,7 +115,8 @@ class ReportsPage(QWidget):
     def _sync_controls(self):
         ledger = self.kind.currentData() == "general_ledger"
         self.account.setEnabled(ledger)
-        self.columns.setEnabled(not ledger)
+        self.columns.setEnabled(not ledger and self.kind.currentData() not in ("by_customer", "by_vendor", "unemployment")
+                                and self.kind.currentData() not in TAG_REPORTS)
 
     def _fill_accounts(self):
         current = self.account.currentData()
@@ -243,8 +241,28 @@ class ReportsPage(QWidget):
         if path:
             self.save_package(path, who, note)
 
-    def drill(self, row):
-        """From a summary line open that account's ledger; from a ledger line show the whole entry."""
+    def drill(self, row, column=None):
+        """From a summary line open that account's ledger; from a ledger line show the whole entry; from a
+        customer or vendor line show its invoices or bills; from a job, project, class or fund amount show
+        the entries behind it."""
+        from aera.ui.report_view import TAG_REPORTS
+        if self.kind.currentData() in TAG_REPORTS and column is not None and column >= 2 \
+                and column < self.table.columnCount() - 1:
+            header, account = self.table.horizontalHeaderItem(column), self.table.item(row, 1)
+            if header and account:
+                start, end = (d.date().toString("yyyy-MM-dd") for d in (self.start, self.end))
+                text = services.tag_entries_text(self.window.workspace, start, end, self.kind.currentData(),
+                                                 header.text(), account.text())
+                QMessageBox.information(self, f"{header.text()}: {account.text()}", text or "No entries.")
+                return
+        if self.kind.currentData() in ("by_customer", "by_vendor"):
+            item = self.table.item(row, 0)
+            start, end = (d.date().toString("yyyy-MM-dd") for d in (self.start, self.end))
+            text = services.report_documents_text(self.window.workspace, start, end, self.kind.currentData(),
+                                                  item.text() if item else "")
+            if text:
+                QMessageBox.information(self, item.text(), text)
+            return
         if self.kind.currentData() == "general_ledger":
             text = self.entry_text(row)
             if text:

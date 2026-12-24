@@ -195,18 +195,11 @@ class CompanyStore:
         """Store the versioned records document in its own table; the envelope format is unchanged."""
         if not isinstance(text, str) or not text:
             raise ValueError("records must be a non-empty string")
-        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
-                key = self._connection_key(connection)
                 row = self._records_row(connection)
-                # Stored audit entries may be extended but never changed or removed.
-                audit_log.check_append_only(None if row is None else row["body"], text)
-                stored = encryption.encrypt_text(text, key) if key is not None else text
-                connection.execute("CREATE TABLE IF NOT EXISTS records (singleton INTEGER PRIMARY KEY "
-                                   "CHECK(singleton=1), body TEXT NOT NULL, body_hash TEXT NOT NULL)")
-                connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)", (stored, digest))
+                self._write_records(connection, text, None if row is None else row["body"])
                 connection.execute("COMMIT")
             except Exception:
                 connection.execute("ROLLBACK")
@@ -356,15 +349,16 @@ class CompanyStore:
             return result
 
     def publish_account_change(self, *, expected_generation, command_id, request_hash, native_payload,
-                               account_id, actor, action):
-        """Publish one account create, edit or delete. Same idempotency and generation rules as publish().
+                               account_id, actor, action, move_records=None):
+        """Publish one account create, edit, delete or merge. move_records(text) returns the records document
+        to save in the same transaction, so a merge can never leave records pointing at a removed account. Same idempotency and generation rules as publish().
         The receipt keeps the affected account identity in its native_transaction_id field."""
         _revision(expected_generation)
         command_id = _identity(command_id)
         if not isinstance(account_id, str) or not re.fullmatch("[0-9a-f]{32}", account_id) or account_id == "0" * 32:
             raise ValueError("A native account identity is required.")
         _actor(actor)
-        if action not in ("account.created", "account.updated", "account.deleted"):
+        if action not in ("account.created", "account.updated", "account.deleted", "account.merged"):
             raise ValueError("Unknown account change action.")
         if not isinstance(request_hash, str) or not re.fullmatch("[0-9a-f]{64}", request_hash):
             raise ValueError("A canonical SHA-256 command hash is required.")
@@ -387,7 +381,21 @@ class CompanyStore:
                                        "request_hash": request_hash})))
             connection.execute("INSERT INTO receipts VALUES(?,?,?)",
                                (command_id, request_hash, _json(result.__dict__)))
+            if move_records is not None:
+                row = self._records_row(connection)
+                if row is not None:
+                    self._write_records(connection, move_records(row["body"]), row["body"])
             return result
+
+    def _write_records(self, connection, text, previous):
+        """Write the records document inside an open transaction. Audit entries are never changed or removed."""
+        audit_log.check_append_only(previous, text)
+        key = self._connection_key(connection)
+        stored = encryption.encrypt_text(text, key) if key is not None else text
+        connection.execute("CREATE TABLE IF NOT EXISTS records (singleton INTEGER PRIMARY KEY "
+                           "CHECK(singleton=1), body TEXT NOT NULL, body_hash TEXT NOT NULL)")
+        connection.execute("INSERT OR REPLACE INTO records VALUES(1,?,?)",
+                           (stored, hashlib.sha256(text.encode("utf-8")).hexdigest()))
 
     def publish_chart_import(self, *, expected_generation, command_id, request_hash, native_payload,
                              account_ids, actor):

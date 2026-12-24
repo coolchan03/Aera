@@ -38,10 +38,18 @@ class IllinoisTests(unittest.TestCase):
 
     def test_other_states_stay_refused(self):
         with self.assertRaises(StateWithholdingError):
-            withholding("IN", D("800"), 52, {})
+            withholding("MA", D("800"), 52, {})
 
 
 class FlatRateStateTests(unittest.TestCase):
+    def test_delaware_annualized_method(self):
+        # Weekly 1,000 single, one exemption: 52,000 - 3,250 = 48,750; 1,001 + 5.55% x 23,750 = 2,319.125;
+        # less the 110 credit = 2,209.125; / 52 = 42.48.
+        self.assertEqual(withholding("DE", D("1000.00"), 52, {"exemptions": 1}), D("42.48"))
+        # Married jointly, two exemptions: 45,500 taxable; 2,138.75 - 220 = 1,918.75; / 52 = 36.90.
+        self.assertEqual(withholding("DE", D("1000.00"), 52, {"exemptions": 2}, "mfj"), D("36.90"))
+        self.assertEqual(withholding("DE", D("50.00"), 52, {"exemptions": 1}), D("0.00"))
+
     def test_kentucky_formula_examples(self):
         self.assertEqual(withholding("KY", D("3270"), 12, None), D("104.65"))
         # the publication prints "$47" for 1,247.40 / 26; the formula gives 47.98

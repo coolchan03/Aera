@@ -103,6 +103,10 @@ class ControlledLedgerEngine:
         state["accounts"] = [a for a in state["accounts"] if a["id"] != account_id]
         return NativeResult(self._dump(state), self._view(state), None, self._details(state), None)
 
+    def merge_accounts(self, payload, metadata, source_id, target_id):
+        self.operations.append("merge_accounts")
+        return self.delete_account(payload, metadata, source_id)
+
     def import_accounts(self, payload, metadata, specs):
         self.operations.append("import_accounts")
         state = self._load(payload)

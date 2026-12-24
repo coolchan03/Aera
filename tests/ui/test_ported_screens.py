@@ -62,10 +62,26 @@ class RulesScreenTests(Base):
         self.assertIn("Fuel", " ".join(column(page.suggestions, 1)))
         row = next(r for r in range(page.suggestions.rowCount()) if "Fuel" in page.suggestions.item(r, 1).text())
         self.assertNotEqual(page.suggestions.item(row, 3).text(), "")
+        self.assertRegex(page.suggestions.item(row, 5).text(), r"^(rule|\d+%)$")
         page.suggestions.selectRow(row)
         page.accept_selected()
         lines = services.banking_state(self.window.workspace)["book"]["lines"]
         self.assertTrue(next(l for l in lines if "Fuel" in l["description"])["category_account_id"])
+
+    def test_a_suggestion_from_past_lines_says_how_sure_it_is(self):
+        from aera.ui import rules_service
+        ws = self.window.workspace
+        types, _names, _cash = services.company_types(ws)
+        expense = sorted(a for a in types if types[a] == "EXPENSE")[0]
+        first = next(s for s in rules_service.review(ws)[0] if s[2] == "Monthly software subscription")
+        services.bank_categorise(ws, first[0], expense)
+        later = [s for s in rules_service.review(ws)[0] if s[2] == "Monthly software subscription"]
+        # Two lines left; each is suggested from the one categorised line with the same description.
+        self.assertEqual(len(later), 2)
+        for line in later:
+            self.assertEqual(line[4], expense)
+            self.assertRegex(line[6], r"^\d+%$")
+            self.assertGreater(int(line[6][:-1]), 0)
 
     def test_a_new_rule_is_saved_and_used(self):
         page = RulesPage(self.window)

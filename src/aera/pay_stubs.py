@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from aera.check_flow import CheckDraft
-from aera.payroll_v1 import PayRun
+from aera.payroll_v1 import RETIREMENT_PLANS, PayRun
 
 
 class PayStubError(ValueError):
@@ -49,6 +49,13 @@ def stub_lines(result, run, period, check_number):
         f"Pay period: {start.isoformat()} to {end.isoformat()}",
         f"Gross pay {_money(result.gross)}",
         f"Pre-tax deductions {_money(result.pretax)}",
+        *((f"{RETIREMENT_PLANS[result.retirement_plan][0]} contribution {_money(result.retirement)}",)
+          if result.retirement else ()),
+        *((f"HSA contribution {_money(result.hsa)}",) if result.hsa else ()),
+        *((f"Roth {RETIREMENT_PLANS[result.retirement_plan][0]} contribution {_money(result.roth)}",)
+          if result.roth else ()),
+        *((f"Employer HSA contribution {_money(result.employer_hsa)} (not deducted from pay)",)
+          if result.employer_hsa else ()),
         f"Post-tax deductions {_money(result.posttax)}",
         f"Federal income tax withholding {_money(result.income_tax)}",
         f"Social Security {_money(result.ss_employee)}",
@@ -59,6 +66,7 @@ def stub_lines(result, run, period, check_number):
         f"Employer Medicare {_money(result.medicare_employer)}",
         f"FUTA {_money(result.futa_employer)}",
         *((f"State unemployment {_money(result.suta_employer)}",) if result.suta_figured else ()),
+        *((f"Employer {RETIREMENT_PLANS[result.retirement_plan][0]} match {_money(result.employer_match)}",) if result.employer_match else ()),
         f"Net pay {_money(result.net_pay)}",
     )
 

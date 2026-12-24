@@ -141,6 +141,22 @@ class FifthBatchTests(unittest.TestCase):
     def test_hawaii_published_example(self):
         self.assertEqual(withholding("HI", D("500"), 52, {"allowances": 3}), D("9.58"))
 
+    def test_indiana_state_and_county(self):
+        # The notice's example: $800 weekly, exemptions of 96.15 + 115.39 + 115.38; 2026 state rate 2.95%.
+        # The notice rounds 86.54 and 28.85 separately; together four dependents are 115.38.
+        answers = {"exemptions": 5, "dependents": 4, "adopted": 2, "local_rate": "1"}
+        self.assertEqual(withholding("IN", D("800"), 52, answers), D("13.96") + D("4.73"))
+        for bad in (None, {"exemptions": 1}, {"local_rate": "4"}):
+            with self.assertRaises(StateWithholdingError):
+                withholding("IN", D("800"), 52, bad)
+
+    def test_north_carolina_rate_and_deductions(self):
+        # The NC-30 example's net wages of $108.65, at the 2026 rate of 4.09%, rounded to a whole dollar.
+        self.assertEqual(withholding("NC", D("450"), 52, {"allowances": 2}), D("4"))
+        self.assertEqual(withholding("NC", D("5000"), 12, None), D("161"))
+        self.assertEqual(withholding("NC", D("5000"), 12, None, "hoh"), D("139"))
+        self.assertEqual(withholding("NC", D("200"), 52, None), D("0"))
+
     def test_maryland_needs_the_county_rate(self):
         # $1,000 a week single at 3.20%: taxable 52,000 - 3,400 = 48,600 at 4.75% + 3.20%
         self.assertEqual(withholding("MD", D("1000"), 52, {"local_rate": "3.20"}), D("74.30"))

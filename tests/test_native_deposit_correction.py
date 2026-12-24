@@ -46,7 +46,9 @@ class NativeDepositCorrectionTests(unittest.TestCase):
 
     def _roles(self, service, path):
         snapshot, native = service.inspect(path)
-        return snapshot, ap.choose_roles(native.book.accounts, ap.ROLES)
+        chart = load_state(CompanyStore(path))["chart"]["accounts"]
+        details = {a["account_id"]: a for a in chart}
+        return snapshot, ap.choose_roles(native.book.accounts, ap.ROLES, details, fee=True)  # as a deposit posts
 
     def test_old_net_deposit_is_reversed_and_gross_deposit_matches_the_gross_basis(self):
         runtime = Path(__file__).resolve().parents[1] / ".runtime"

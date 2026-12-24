@@ -3,7 +3,11 @@
     python -m aera.mcp_server path/to/company.aera
 
 It can never approve or post: proposals wait in the app's AI assistant screen. A company with a password
-reads it from AERA_COMPANY_PASSWORD; one with users needs AERA_USERNAME and AERA_PASSWORD."""
+reads it from AERA_COMPANY_PASSWORD; one with users needs AERA_USERNAME and AERA_PASSWORD.
+
+The owner can narrow what the client may do. AERA_MCP_TOOLS lists the tools it may call (get_context,
+propose_actions, list_proposals) and AERA_MCP_ACTIONS the actions it may propose; both default to all.
+Anything outside them is neither listed nor run, and an unknown name stops the server from starting."""
 import json
 import os
 import sys
@@ -25,6 +29,25 @@ TOOLS = [
 ]
 
 
+class Scope:
+    """The tools and proposal actions one MCP connection may use."""
+
+    def __init__(self, tools=None, actions=None):
+        known_tools = {tool["name"] for tool in TOOLS}
+        self.tools = frozenset(known_tools if tools is None else tools)
+        self.actions = frozenset(ai_actions.ACTIONS if actions is None else actions)
+        unknown = sorted((self.tools - known_tools) | (self.actions - set(ai_actions.ACTIONS)))
+        if unknown:
+            raise ValueError(f"unknown MCP tool or action: {', '.join(unknown)}")
+
+    @classmethod
+    def from_environ(cls, environ=os.environ):
+        def names(key):
+            text = environ.get(key)
+            return None if text is None else [part.strip() for part in text.split(",") if part.strip()]
+        return cls(names("AERA_MCP_TOOLS"), names("AERA_MCP_ACTIONS"))
+
+
 def open_workspace(path, environ=os.environ):
     path = Path(path)
     workspace = services.open_company(path, password=environ.get("AERA_COMPANY_PASSWORD") or None)
@@ -36,8 +59,9 @@ def open_workspace(path, environ=os.environ):
     return workspace
 
 
-def handle(workspace, message):
+def handle(workspace, message, scope=None):
     """One JSON-RPC message in, the reply (or None for a notification) out."""
+    scope = scope or Scope()
     method, identity = message.get("method"), message.get("id")
     if identity is None:
         return None
@@ -51,16 +75,27 @@ def handle(workspace, message):
     if method == "ping":
         return reply({})
     if method == "tools/list":
-        return reply({"tools": TOOLS})
+        return reply({"tools": [tool for tool in TOOLS if tool["name"] in scope.tools]})
     if method != "tools/call":
         return {"jsonrpc": "2.0", "id": identity, "error": {"code": -32601, "message": "unknown method"}}
     params = message.get("params") or {}
     try:
         name, arguments = params.get("name"), params.get("arguments") or {}
+        if name in {tool["name"] for tool in TOOLS} and name not in scope.tools:
+            raise PermissionError(f"This connection may not use {name}.")
         if name == "get_context":
             out = ai_actions.context(workspace)
+            out["actions"] = {key: value for key, value in out["actions"].items() if key in scope.actions}
+            if "categorise_bank_line" not in scope.actions:
+                out.pop("uncategorised_bank_lines", None)
         elif name == "propose_actions":
-            made = ai_actions.submit(workspace, arguments.get("items"), "AI client")
+            items = arguments.get("items")
+            refused = sorted({item.get("action") for item in items if isinstance(item, dict)
+                              and item.get("action") not in scope.actions}) if isinstance(items, list) else []
+            if refused:
+                raise PermissionError(f"This connection may not propose {', '.join(map(str, refused))}. "
+                                      "Nothing was proposed.")
+            made = ai_actions.submit(workspace, items, "AI client")
             out = {"waiting_for_approval": [m["id"] for m in made]}
         elif name == "list_proposals":
             out = ai_actions.proposals(workspace)
@@ -76,11 +111,16 @@ def main(argv=None):
     if len(argv) != 1:
         print("usage: python -m aera.mcp_server COMPANY.aera", file=sys.stderr)
         return 2
+    try:
+        scope = Scope.from_environ()
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     workspace = open_workspace(argv[0])
     for line in sys.stdin:
         try:
             message = json.loads(line)
-            answer = handle(workspace, message) if isinstance(message, dict) else None
+            answer = handle(workspace, message, scope) if isinstance(message, dict) else None
         except ValueError:
             continue
         if answer is not None:

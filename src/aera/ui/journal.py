@@ -2,10 +2,11 @@
 and void by reversal of a saved entry (never a delete). Rules: aera.ui.entries; posting: aera.ui.entry_service."""
 from datetime import date
 
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.ui import entry_service, recovery
+from aera.ui.account_picker import AccountPicker
 from aera.ui.entries import EntryError, journal_lines, journal_totals, money, split_command
 
 LINE_COLUMNS = ("Account", "Debit", "Credit", "Memo")
@@ -84,11 +85,9 @@ class JournalPage(QWidget):
     def add_line(self, account_id=None):
         row = self.lines.rowCount()
         self.lines.insertRow(row)
-        combo = QComboBox()
-        for acct_id, name, _type in entry_service.accounts(self.window.workspace):
-            combo.addItem(name, acct_id)
-        if account_id is not None:
-            combo.setCurrentIndex(max(combo.findData(account_id), 0))
+        combo = AccountPicker(self.window)
+        combo.fill(account_id)
+        combo.setAccessibleName(f"Account for line {row + 1}")
         combo.currentIndexChanged.connect(lambda _i: self._changed())
         self.lines.setCellWidget(row, 0, combo)
         self.lines.blockSignals(True)
@@ -110,7 +109,7 @@ class JournalPage(QWidget):
         rows = []
         for row in range(self.lines.rowCount()):
             combo = self.lines.cellWidget(row, 0)
-            rows.append((combo.currentData() if combo is not None else None,
+            rows.append((combo.account_id() if combo is not None else None,
                          self._text(row, 1), self._text(row, 2), self._text(row, 3)))
         return rows
 

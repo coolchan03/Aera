@@ -207,6 +207,12 @@ QListWidget#navigation::item {
     border-radius: $control_radius;
     color: $text;
 }
+QListWidget#navigation::item:disabled {
+    color: $muted_text;
+    font-weight: 600;
+    margin-top: 8px;
+    padding: 6px 12px 4px 8px;
+}
 QListWidget#navigation::item:hover {
     background-color: $surface_alt;
 }
@@ -409,6 +415,11 @@ QComboBox::drop-down {
     width: 24px;
     background: transparent;
 }
+QComboBox::down-arrow {
+    image: url("$combo_icon");
+    width: 12px;
+    height: 12px;
+}
 QComboBox QAbstractItemView {
     background-color: $surface;
     color: $text;
@@ -500,6 +511,7 @@ def stylesheet(theme, accent=None):
     assets = asset_dir()
     return _STYLESHEET.substitute(
         colours,
+        combo_icon=(assets / "combo-arrow.png").as_posix(),
         close_icon=(assets / "tab-close.png").as_posix(),
         close_icon_hover=(assets / "tab-close-hover.png").as_posix(),
         font_family=font["body"][0],

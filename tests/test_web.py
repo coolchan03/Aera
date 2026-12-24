@@ -29,7 +29,10 @@ class WebApiTests(unittest.TestCase):
         self.service.create(self.path, name="Synthetic web company")
         security.create_user(CompanyStore(self.path), "admin", "synthetic-admin-pass", role="admin")
         security.create_user(CompanyStore(self.path), "viewer", "synthetic-user-pass", role="user")
-        self.server = make_server("127.0.0.1", 0, engine=WorkflowOnlyEngine())
+        self.start(WorkflowOnlyEngine())
+
+    def start(self, engine):
+        self.server = make_server("127.0.0.1", 0, engine=engine)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.addCleanup(self.server.server_close)
@@ -310,6 +313,15 @@ class WebApiTests(unittest.TestCase):
             "path": str(self.path), "access_url": "", "bank_account_id": "a" * 32}, token=token)
         self.assertEqual(status, 400, data)
 
+    def test_the_journal_can_ask_for_only_the_newest_entries(self):
+        from aera.company_records import update_group
+        entries = [{"command_id": f"c{i}", "posted_on": f"2026-01-{i:02d}", "description": f"Entry {i}",
+                    "splits": [["a", "1.00"], ["b", "-1.00"]]} for i in (3, 1, 2)]
+        update_group(CompanyStore(self.path), "postings", list, lambda _current: (entries, None))
+        _status, body = self.call("GET", f"/api/postings?path={self.path}&limit=2", token=self.login("admin", "synthetic-admin-pass"))
+        self.assertEqual([p["command_id"] for p in body["postings"]], ["c3", "c2"])
+        self.assertEqual(body["total"], 3)
+
     def test_write_without_engine_is_refused(self):
         server = make_server("127.0.0.1", 0, engine=None, engine_error="synthetic no engine")
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -342,7 +354,7 @@ if __name__ == "__main__":
 
 
 class WebAiApprovalTests(unittest.TestCase):
-    setUp, call, login = WebApiTests.setUp, WebApiTests.call, WebApiTests.login
+    setUp, start, call, login = WebApiTests.setUp, WebApiTests.start, WebApiTests.call, WebApiTests.login
 
     def test_ai_proposals_are_listed_and_need_an_explicit_approval(self):
         from aera.company_records import load_state

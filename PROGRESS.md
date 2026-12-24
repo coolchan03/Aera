@@ -659,3 +659,68 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   inventory_service. Checked in Chromium at phone width.
 - Android: opens the web interface in the app; native screens kept as "Classic screens". Needs the server.
 - Linux suite: 1685 passed, 80 skipped.
+
+## 2026-12-23 (later): QuickBooks-style home, bank review and lists
+
+- Home screen first on desktop, web and Android: bank lines to review, workflow steps, balances, reminders.
+- Several windows: desktop tabs, tiled, cascaded or separate windows; on the web, "Open in new window" keeps
+  the sign-in and other windows refresh or say the books changed.
+- Bank review in place: category and Add on each line, Match, Add all, To review / In the books / All.
+- Reversed signs: importing a credit card file whose charges are positive shows a warning with the reverse
+  box ticked; the choice is remembered per account. Lines still to review can be reversed later.
+- "+ Add new account" in account boxes. Merging moves entries, bank feed, rules and budgets, bank-linked
+  accounts included. Inactive accounts, contacts and employees are not offered, and inactive accounts are
+  refused for new entries. A closing entry is dated the account's last transaction.
+- Customers and vendors can be merged too; the web can move an account to another group.
+- 38 states: Indiana and North Carolina added. Refused: DC, DE, MA, NM.
+- Workflow ideas came from QuickBooks and the SlowBooks dashboard; no code, text or schema was copied.
+
+- Loans: eight payment frequencies, due dates, a payment schedule, and recording each payment once, split
+  between principal and interest, on desktop and web.
+
+- Upgrades: a file written by release v1.0.0-pre4 is a test fixture and opens with its records. Before a version
+  with a different file layout first opens a company, Aera makes a verified backup (desktop: its backups folder;
+  web: "Aera backups" beside the company). The older release refuses a newer file without changing it.
+
+- Payroll fix: 401(k) deferrals now stay in Social Security, Medicare, FUTA and state unemployment wages (IRS Pub. 15);
+  before, any pre-tax deduction lowered them. Cafeteria plan deductions still lower them. PA taxes 401(k) deferrals
+  and NJ taxes cafeteria plan deductions. Employer match, W-2 box 12 code D and box 13, W-3 box 12a.
+- Web: a New pay run screen (the web could approve and post runs but not start one).
+- Direct deposit: a NACHA (PPD credit) bank file from an approved pay run, desktop and web, refused a second time
+  unless asked for. Layout checked against East West Bank's published specification; no bank has checked a file yet.
+  Bank account numbers are stored in the company file, protected only if the file is encrypted.
+- Web fixes: Delete on a journal entry could never succeed (it reused the entry's spent command ID; Android's classic
+  screens too); editing a contact erased its address, phone and terms; an edit or delete made from an old copy of an
+  entry or contact is now refused instead of overwriting someone else's change.
+- Web and Android without a connection: while the page stays open, journal entries can still be written, wait on the
+  device, are announced on Home and post once when sent. The page itself cannot be opened without a connection.
+- Phase-b runs on a0c130e1, ab2448f2, e5c66a84 and b38826a0 failed. The run on b38826a0 failed two native bank-page
+  tests that looked for posted and matched lines under the new "To review" default; the tests now show all lines.
+  (Fixed test re-run here on GnuCash 5.5 only; Windows result pending.)
+
+- 2026-12-23: all three builds passed on 88e06e2e (phase-b run 51427496207). Work paused at the owner's request.
+
+- Worksheet screens read the books: fund amounts, owner entries, forecast history, group balances; accrual tie-out.
+- Fixed: invoices, bills and card fees posted to whichever account had the lowest internal ID (a fee could land in
+  payroll wages). Accounts are now chosen by code, can be set by the user, and reversals use the original's accounts.
+- Payroll: 403(b), SIMPLE IRA, HSA; employee change history; state unemployment by quarter. Purchases by vendor.
+- Linux suite passes. Not yet checked: these changes on a real screen or with the GnuCash engine (CI pending).
+
+- 2026-12-24 (Claude Duet, loans and assets): MACRS tax depreciation by jurisdiction from IRS Pub 946 (Tables
+  A-1 to A-7a, the 40% mid-quarter test, disposal-year fractions) with a tax-ready report that cites its sources;
+  ASC 842 operating and short-term lease schedules, journals posted once and a ledger tie-out; loan rate changes,
+  actual-day interest, lender statement tie-out and approved automatic import splits with fees and escrow; land and
+  building split, repairs-as-capital review and recorded market values. Fixed: saving a second asset failed. Tests use
+  Pub 946's worked examples and hand-worked figures. Linux suite: no new failures (the six that fail here need the
+  UI wheels, which this machine can't load). Not checked: screens for these, or the GnuCash engine run (CI).
+- 2026-12-24 later (Claude Duet, with the UI libraries installed): desktop and web screens for loans (statement
+  check, automatic splits), leases, tax depreciation, property purchase, market values, repair check, the bank import
+  log and loan payments from a bank line, entry job/project/class/fund, and a protected group company's sign-in.
+  Check designer (positions saved per company, sample page); HSA limit counts months of coverage and amounts paid
+  outside payroll; bank suggestions show how sure they are; desktop AI page checks the model server; the web page
+  opens offline from the device's copy for journal entries. Full suite with the UI libraries, offscreen: no
+  failures. Not checked: a real screen, a real printer, Windows, or the GnuCash engine run.
+
+### Next work
+
+See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).

@@ -42,6 +42,8 @@ class WorksheetPage(QWidget):
                          lambda n=name: self.add(n, [""] * self.grids[n].columnCount()))
         self._button(buttons, "Save", self.save)
         self._button(buttons, "Calculate", self.calculate)
+        if self.logic.load_label:
+            self._button(buttons, self.logic.load_label, self.load_requested)
         self.extra_buttons(buttons)
         buttons.addStretch(1)
         layout.addLayout(buttons)
@@ -89,6 +91,7 @@ class WorksheetPage(QWidget):
             services.require(workspace, "records")
             data = {name: self.rows(name) for name in self.grids}
             self.compute(data)  # refuse rows that cannot be worked out, so nothing bad is stored
+            self.logic(workspace).before_save(data)
         except (ValueError, PermissionError) as error:
             self.notice.setText(f"Not saved: {error}")
             return False
@@ -109,6 +112,32 @@ class WorksheetPage(QWidget):
 
     def compute(self, data):
         return self.logic(self.window.workspace).compute(data)
+
+    def load_requested(self):
+        if not self.logic.load_ask:
+            self.load_from_books()
+            return
+        answer, ok = QInputDialog.getText(self, self.logic.load_label, self.logic.load_ask + ":")
+        if ok:
+            self.load_from_books(answer)
+
+    def load_from_books(self, answer=""):
+        """Put the rows from the books on screen; Save keeps them."""
+        if self.window.workspace is None:
+            return
+        try:
+            data = {name: self.rows(name) for name in self.grids}
+            loaded = self.logic(self.window.workspace).from_books(data, answer)
+        except (ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        for name, rows in loaded.items():
+            self.grids[name].setRowCount(0)
+            for values in rows:
+                self.add(name, list(values))
+        self.calculate()
+        if not self.notice.text():
+            self.notice.setText("Loaded from your books. Press Save to keep the rows.")
 
 
 class OrdersPage(WorksheetPage):
@@ -196,27 +225,55 @@ class JobCostsPage(WorksheetPage):
     group, title, hint = logic.group, logic.title, logic.hint
     tables, result_headers = logic.tables, logic.result_headers
 
-    def extra_buttons(self, layout):
-        self._button(layout, "Load from books", self.load_from_books)
-
-    def load_from_books(self):
-        """Replace the rows with costs from entries tagged [Job: name] in their description."""
-        if self.window.workspace is None:
-            return
-        found = book_links.job_costs(self.window.workspace)
-        if not found:
-            self.notice.setText("No entries are tagged. Put [Job: name] in an expense entry's description.")
-            return
-        self.grids["costs"].setRowCount(0)
-        for job, account, total in found:
-            self.add("costs", [job, account, f"{total:.2f}"])
-        self.calculate()
-
 
 class GroupCompaniesPage(WorksheetPage):
     logic = wl.GroupCompaniesSheet
     group, title, hint = logic.group, logic.title, logic.hint
     tables, result_headers = logic.tables, logic.result_headers
+
+    def load_from_books(self, answer="", ask=None):
+        """Load balances; a company with its own password or users is asked for its sign-in, which is used for
+        this load only and never saved. ask(title, label, secret) answers the questions in tests."""
+        ask = ask or self._ask
+        credentials = {}
+        for _attempt in range(10):
+            sheet = self.logic(self.window.workspace)
+            sheet.credentials = credentials
+            try:
+                loaded = sheet.from_books({name: self.rows(name) for name in self.grids}, answer)
+            except (ValueError, PermissionError) as error:
+                text = str(error)
+                company = text.split(" has its own ")[0] if " has its own " in text else None
+                if company is None or company in credentials:
+                    self.notice.setText(text)
+                    return
+                if "own password" in text:
+                    secret = ask(company, f"{company}'s company password", True)
+                    if secret is None:
+                        self.notice.setText(text)
+                        return
+                    credentials[company] = {"password": secret}
+                else:
+                    user = ask(company, f"Username in {company}", False)
+                    secret = None if user is None else ask(company, f"Password for {user}", True)
+                    if secret is None:
+                        self.notice.setText(text)
+                        return
+                    credentials[company] = {"username": user, "user_password": secret}
+                continue
+            for name, rows in loaded.items():
+                self.grids[name].setRowCount(0)
+                for values in rows:
+                    self.add(name, list(values))
+            self.calculate()
+            if not self.notice.text():
+                self.notice.setText("Loaded from your books. Press Save to keep the rows.")
+            return
+
+    def _ask(self, title, label, secret):
+        from PySide6.QtWidgets import QLineEdit
+        text, ok = QInputDialog.getText(self, title, label + ":", QLineEdit.Password if secret else QLineEdit.Normal)
+        return text if ok and text else None
 
 
 class CloseChecklistPage(WorksheetPage):

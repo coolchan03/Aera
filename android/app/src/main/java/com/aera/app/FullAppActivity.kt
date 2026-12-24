@@ -21,6 +21,19 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.net.http.SslError
+import android.text.InputType
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
+import android.widget.ScrollView
 import java.io.File
 
 /**
@@ -38,42 +51,98 @@ class FullAppActivity : Activity() {
         showAddress()
     }
 
-    private fun showAddress() {
+    /** Colours from design-system/aera/aera-tokens.json, following the phone's light or dark setting. */
+    private class Look(dark: Boolean) {
+        val background = Color.parseColor(if (dark) "#0B1220" else "#F5F7FB")
+        val surface = Color.parseColor(if (dark) "#121C2E" else "#FFFFFF")
+        val text = Color.parseColor(if (dark) "#E8EEF7" else "#182235")
+        val muted = Color.parseColor(if (dark) "#AAB8CC" else "#526075")
+        val control = Color.parseColor(if (dark) "#607595" else "#7A879B")
+        val primary = Color.parseColor(if (dark) "#8CB4FF" else "#1D4ED8")
+        val onPrimary = Color.parseColor(if (dark) "#101828" else "#FFFFFF")
+        val danger = Color.parseColor(if (dark) "#FFAAA0" else "#B42318")
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun box(fill: Int, line: Int) = GradientDrawable().apply {
+        setColor(fill)
+        setStroke(dp(1), line)
+        cornerRadius = dp(4).toFloat()
+    }
+
+    private fun showAddress(problem: String = "") {
         web?.destroy()
         web = null
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val look = Look(night == Configuration.UI_MODE_NIGHT_YES)
         val prefs = getSharedPreferences("aera", MODE_PRIVATE)
-        val address = EditText(this).apply {
-            hint = "Server address, for example https://192.168.1.10:8000"
-            setText(prefs.getString("server", "http://10.0.2.2:8000"))
-            contentDescription = "Server address"
-        }
-        val layout = LinearLayout(this).apply {
+        val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 96, 48, 48)
+            setPadding(dp(24), dp(48), dp(24), dp(24))
         }
-        layout.addView(TextView(this).apply { text = "Aera"; textSize = 28f })
-        layout.addView(TextView(this).apply {
-            text = "Run the Aera web server on your computer, then enter its address. " +
-                "Use https for anything but your own device or emulator."
-        })
-        layout.addView(address)
-        layout.addView(Button(this).apply {
-            text = "Open"
-            setOnClickListener {
-                val url = address.text.toString().trim().trimEnd('/')
-                if (url.startsWith("http://") || url.startsWith("https://")) {
-                    prefs.edit().putString("server", url).apply()
-                    open(url)
-                } else {
-                    Toast.makeText(context, "The address starts with http:// or https://", Toast.LENGTH_LONG).show()
-                }
+        fun add(view: View, top: Int) = column.addView(view, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) })
+        fun words(value: String, size: Float, colour: Int) = TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(colour)
+        }
+        fun action(value: String, primary: Boolean, run: () -> Unit) = Button(this).apply {
+            text = value
+            isAllCaps = false
+            textSize = 16f
+            minHeight = dp(48)
+            stateListAnimator = null
+            setTextColor(if (primary) look.onPrimary else look.text)
+            val shape = if (primary) box(look.primary, look.primary) else box(look.surface, look.control)
+            background = RippleDrawable(ColorStateList.valueOf(look.control), shape, null)
+            setOnClickListener { run() }
+        }
+        val error = words(problem, 14f, look.danger).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = if (problem.isEmpty()) View.GONE else View.VISIBLE
+        }
+        val address = EditText(this).apply {
+            id = View.generateViewId()
+            setText(prefs.getString("server", ""))
+            hint = "https://192.168.1.10:8000"
+            textSize = 16f
+            minHeight = dp(48)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setTextColor(look.text)
+            setHintTextColor(look.muted)
+            background = box(look.surface, look.control)
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_GO
+        }
+        fun go() {
+            val url = address.text.toString().trim().trimEnd('/')
+            if ((url.startsWith("http://") || url.startsWith("https://")) && Uri.parse(url).host != null) {
+                prefs.edit().putString("server", url).apply()
+                open(url)
+            } else {
+                error.text = "Enter the full address, starting with https:// or http://"
+                error.visibility = View.VISIBLE
+                address.requestFocus()
             }
+        }
+        address.setOnEditorActionListener { _, _, _ -> go(); true }
+        add(words("Aera", 28f, look.text).apply { setTypeface(typeface, Typeface.BOLD) }, 0)
+        add(words("Start the Aera web server on your computer, then enter its address here. Use https unless the " +
+            "server is on this device.", 16f, look.muted), 8)
+        add(words("Server address", 14f, look.muted).apply { labelFor = address.id }, 24)
+        add(address, 4)
+        add(error, 8)
+        add(action("Open Aera", true) { go() }, 16)
+        add(action("Classic screens", false) { startActivity(Intent(this, MainActivity::class.java)) }, 12)
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(look.background)
+            isFillViewport = true
+            fitsSystemWindows = true
+            addView(column)
         })
-        layout.addView(Button(this).apply {
-            text = "Classic screens"
-            setOnClickListener { startActivity(Intent(context, MainActivity::class.java)) }
-        })
-        setContentView(layout)
     }
 
     private fun open(url: String) {
@@ -90,6 +159,17 @@ class FullAppActivity : Activity() {
                 if (to.scheme == server.scheme && to.authority == server.authority) return false
                 startActivity(Intent(Intent.ACTION_VIEW, to))
                 return true
+            }
+
+            override fun onReceivedError(v: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) {
+                    v.post { showAddress("Could not reach $url. Check that the server is running and the address is right.") }
+                }
+            }
+
+            override fun onReceivedSslError(v: WebView, handler: SslErrorHandler, error: SslError) {
+                handler.cancel()
+                v.post { showAddress("This device does not trust the certificate at $url, so nothing was sent.") }
             }
         }
         view.webChromeClient = object : WebChromeClient() {
@@ -142,6 +222,10 @@ class FullAppActivity : Activity() {
     override fun onBackPressed() {
         if (web == null) {
             super.onBackPressed()
+            return
+        }
+        if (web?.canGoBack() == true) {
+            web?.goBack()
             return
         }
         AlertDialog.Builder(this)

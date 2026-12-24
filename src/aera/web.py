@@ -26,6 +26,7 @@ import threading
 import time
 from urllib.parse import urlparse, parse_qs
 
+from aera import icons
 from aera import encryption, security, web_screens
 from aera.company import CompanyService, list_companies, company_path
 from aera.models import PostingCommand, SplitInput
@@ -44,6 +45,18 @@ class ApiError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+# The page itself is kept on the device so it opens without a connection. Only "/" is kept; nothing under /api/ is
+# ever stored, and with a connection the page always comes fresh from the server.
+SERVICE_WORKER_JS = """const PAGE='aera-page-v1';
+self.addEventListener('install',e=>{e.waitUntil(caches.open(PAGE).then(c=>c.add('/')).then(()=>self.skipWaiting()));});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==PAGE).map(n=>caches.delete(n)))).then(()=>self.clients.claim()));});
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
+ if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname!=='/'){return;}
+ e.respondWith(fetch(e.request).then(r=>{if(r.ok){const copy=r.clone();caches.open(PAGE).then(c=>c.put('/',copy));}return r;})
+  .catch(()=>caches.match('/')));});
+"""
 
 
 def _json(handler, status, payload):
@@ -95,45 +108,96 @@ INDEX_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aera Web</title>
 <style>
-:root{--bg:#F5F7FB;--surface:#FFFFFF;--alt:#EDF2F8;--text:#182235;--muted:#526075;--border:#D7DEEA;--primary:#1D4ED8;--on:#FFFFFF;--danger:#B42318}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1220;--surface:#121C2E;--alt:#18263D;--text:#E8EEF7;--muted:#AAB8CC;--border:#34445E;--primary:#8CB4FF;--on:#101828;--danger:#FFAAA0}}
-:root[data-theme="dark"]{--bg:#0B1220;--surface:#121C2E;--alt:#18263D;--text:#E8EEF7;--muted:#AAB8CC;--border:#34445E;--primary:#8CB4FF;--on:#101828;--danger:#FFAAA0}
-*{box-sizing:border-box}body{font-family:"Segoe UI",Arial,sans-serif;font-size:16px;margin:0;color:var(--text);background:var(--bg)}
-header{padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-h1{font-size:20px;margin:0}nav button{flex:0 0 auto}nav{display:flex;gap:4px;flex-wrap:wrap;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--border)}
-button{padding:8px 12px;min-height:44px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer}
-button.primary{background:var(--primary);color:var(--on);border-color:var(--primary)}nav button{border-color:transparent;background:transparent}nav button.active{border-bottom:2px solid var(--primary);font-weight:600}
-main{padding:16px;max-width:1200px;margin:0 auto}.panel{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:16px;margin-bottom:12px}
-input,select{padding:8px;min-height:44px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);width:100%}
-label{display:block;font-size:14px;color:var(--muted);margin-top:8px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>div{flex:1 1 160px}
-.scroll{overflow-x:auto}.scroll input{min-width:110px}table{border-collapse:collapse;width:100%;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums}th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left}
-.note{color:var(--muted);font-size:14px}.error{color:var(--danger)}pre{white-space:pre-wrap;overflow-wrap:anywhere}
-.hidden{display:none}
-@media (max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}header{gap:6px}main{padding:8px}}
+/* Tokens: design-system/aera/aera-tokens.json. tests/test_web_design.py keeps them equal. */
+:root{color-scheme:light;--background:#F5F7FB;--surface:#FFFFFF;--surface-alt:#EDF2F8;--text:#182235;--muted-text:#526075;--border:#D7DEEA;--control-border:#7A879B;--primary:#1D4ED8;--on-primary:#FFFFFF;--accent:#0F766E;--on-accent:#FFFFFF;--focus:#1D4ED8;--selected-bg:#E8F0FF;--selected-text:#123EAA;--success-bg:#ECFDF3;--success-text:#146C43;--warning-bg:#FFF6E8;--warning-text:#8A4B00;--danger-bg:#FFF0EE;--danger-text:#B42318;}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--background:#0B1220;--surface:#121C2E;--surface-alt:#18263D;--text:#E8EEF7;--muted-text:#AAB8CC;--border:#34445E;--control-border:#607595;--primary:#8CB4FF;--on-primary:#101828;--accent:#5DD6C0;--on-accent:#062721;--focus:#8CB4FF;--selected-bg:#213D66;--selected-text:#EDF4FF;--success-bg:#102F23;--success-text:#77D6A3;--warning-bg:#33260E;--warning-text:#F0C070;--danger-bg:#391B1B;--danger-text:#FFAAA0;}}
+:root[data-theme="dark"]{color-scheme:dark;--background:#0B1220;--surface:#121C2E;--surface-alt:#18263D;--text:#E8EEF7;--muted-text:#AAB8CC;--border:#34445E;--control-border:#607595;--primary:#8CB4FF;--on-primary:#101828;--accent:#5DD6C0;--on-accent:#062721;--focus:#8CB4FF;--selected-bg:#213D66;--selected-text:#EDF4FF;--success-bg:#102F23;--success-text:#77D6A3;--warning-bg:#33260E;--warning-text:#F0C070;--danger-bg:#391B1B;--danger-text:#FFAAA0;}
+*{box-sizing:border-box}
+body{font-family:"Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.5;margin:0;color:var(--text);background:var(--background)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.skip{position:absolute;left:-9999px}.skip:focus{left:8px;top:8px;z-index:30;background:var(--surface);color:var(--text);padding:12px}
+header{position:sticky;top:0;z-index:10;min-height:60px;padding:8px 16px;padding-top:max(8px,env(safe-area-inset-top));background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:center}
+h1{font-size:20px;margin:0}h2{font-size:20px;line-height:1.3;margin:0 0 8px}h3{font-size:16px;margin:0 0 8px}
+#who{flex:1;max-width:none;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button,summary,input,select,textarea{font:inherit}
+button{padding:8px 16px;min-height:44px;border:1px solid var(--control-border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;transition:background-color .12s}
+button:hover{background:var(--surface-alt)}button:active{background:var(--selected-bg)}
+button.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}button.primary:hover{opacity:.92}
+button.danger{color:var(--danger-text);border-color:var(--danger-text)}button.primary.danger{background:var(--surface);color:var(--danger-text);border-color:var(--danger-text)}
+button[aria-disabled="true"]{opacity:.55;cursor:progress}
+#shell{display:flex;align-items:flex-start}
+nav{width:256px;flex:0 0 256px;position:sticky;top:60px;height:calc(100vh - 60px);overflow-y:auto;padding:12px 8px;background:var(--surface);border-right:1px solid var(--border)}
+nav summary{padding:8px 12px;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;color:var(--muted-text);cursor:pointer;list-style:none;border-radius:4px}
+nav summary::-webkit-details-marker{display:none}nav summary svg{transition:transform .15s}nav details[open] summary svg{transform:rotate(90deg)}
+nav button{display:block;width:100%;text-align:left;border-color:transparent;background:transparent;padding:8px 12px 8px 16px}
+nav button[aria-current="page"]{background:var(--selected-bg);color:var(--selected-text);font-weight:600;border-left:3px solid var(--primary)}
+#scrim{position:fixed;inset:0;background:rgba(11,18,32,.6);z-index:11;border:0;border-radius:0}
+main{flex:1;min-width:0;padding:24px;max-width:1280px;margin:0 auto;scroll-margin-top:60px}main:focus{outline:none}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:16px;margin-bottom:16px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}td.actions-cell{white-space:nowrap}
+input,select,textarea{padding:8px 12px;min-height:44px;border:1px solid var(--control-border);border-radius:4px;background:var(--surface);color:var(--text);width:100%}
+input[type=radio],input[type=checkbox]{width:20px;height:20px;min-height:0;vertical-align:middle}
+label{display:block;font-size:14px;color:var(--muted-text);margin-top:8px;margin-bottom:4px}td label{margin:0;min-height:44px;display:flex;align-items:center;gap:8px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row>div{flex:1 1 180px;min-width:0}
+.scroll{overflow-x:auto;position:relative}.scroll input:not([type=radio]){min-width:120px}
+table{border-collapse:collapse;width:100%;margin-top:8px;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--border);padding:6px 12px;text-align:left}thead th,tr:first-child th{color:var(--muted-text);font-weight:600;white-space:nowrap}
+tbody tr:hover td{background:var(--surface-alt)}.num{text-align:right;white-space:nowrap}td button{padding:4px 12px}
+.note{color:var(--muted-text);font-size:14px;max-width:75ch}.error{color:var(--danger-text)}.error:empty{display:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.stat{border:1px solid var(--border);border-radius:6px;padding:12px 16px}.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.data{white-space:pre-wrap;overflow-wrap:anywhere}.data:empty{display:none}
+.lead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.lead h2,.lead p{margin:0}.lead h2+p{margin-top:4px}
+.home{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}@media (max-width:1100px){.home{grid-template-columns:minmax(0,1fr)}}
+.flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.flow button{flex:1 1 140px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px}.tile svg{width:32px;height:32px;color:var(--primary)}
+#toolbar{display:flex;gap:4px;overflow-x:auto;padding:4px 16px;background:var(--surface);border-bottom:1px solid var(--border)}#toolbar button{flex:0 0 auto;border-color:transparent;font-size:14px;min-height:56px}#toolbar svg{width:24px;height:24px}
+button[aria-pressed=true]{background:var(--selected-bg);color:var(--selected-text);border-color:var(--primary)}
+.warning{background:var(--warning-bg);color:var(--warning-text);padding:8px 12px;border-radius:4px}
+button.link{border:0;background:none;padding:4px 0;color:var(--primary);text-decoration:underline;text-align:left}
+#toast{position:fixed;left:16px;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:20;max-width:560px;margin:0 auto;padding:12px 16px;border-radius:6px;border:1px solid var(--danger-text);background:var(--danger-bg);color:var(--danger-text);display:flex;gap:12px;align-items:center;justify-content:space-between}
+dialog{border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);padding:24px;width:min(480px,calc(100vw - 32px))}dialog::backdrop{background:rgba(11,18,32,.6)}
+#login{width:min(440px,calc(100vw - 32px));margin:32px auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.hidden,[hidden]{display:none!important}
+#menu{display:none}
+@media (max-width:860px){#menu{display:inline-flex;align-items:center;gap:8px}main{padding:12px}
+nav{position:fixed;left:0;top:0;bottom:0;height:auto;width:min(300px,85vw);z-index:12;visibility:hidden;transform:translateX(-100%);transition:transform .2s,visibility .2s}nav.open{visibility:visible;transform:none}}
+@media (min-width:861px){#scrim{display:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<header><h1>Aera Web</h1><div id="who" class="note"></div><div class="note"><label style="display:inline">Theme <select id="theme" onchange="setTheme(this.value)" style="width:auto"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label> <label style="display:inline">Accent <input id="accent" type="color" onchange="setAccent(this.value)" style="width:44px;padding:2px"></label></div></header>
-<div id="login" class="panel" style="max-width:420px;margin:24px auto">
+<a class="skip" href="#main" onclick="$('main').focus();return false">Skip to content</a>
+<header><button id="menu" class="hidden" aria-controls="nav" aria-expanded="false" onclick="toggleNav()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</button><h1>Aera</h1><div id="who" class="note"></div><button id="newwin" class="hidden" onclick="newWindow()">Open in new window</button><button id="signout" class="hidden" onclick="signOut()">Sign out</button></header>
+<form id="login" class="panel" onsubmit="login();return false">
  <h2>Sign in</h2>
- <p class="note">Company folder: <input id="dir" value="."></p>
- <p><button onclick="loadCompanies()">Load companies</button></p>
- <label>Company</label><select id="company"></select>
- <label>Username</label><input id="username" autocomplete="username">
- <label>Password</label><input id="password" type="password" autocomplete="current-password">
- <p><button class="primary" onclick="login()">Sign in</button> <button onclick="setup()">Create first admin</button></p>
- <p id="loginmsg" class="error"></p>
- <hr><p class="note">New company (needs the server's native engine):</p>
- <label>Company name</label><input id="new-name">
- <label>Company password (optional)</label><input id="new-pass" type="password">
- <p><button onclick="createCompanyNew()">Create company</button> <button onclick="createDemo()">Load demo company</button></p>
- <p id="newmsg" class="note"></p>
-</div>
-<nav id="nav" class="hidden"></nav>
-<main id="main"></main>
+ <label for="dir">Company folder on the server</label><input id="dir" value=".">
+ <p><button type="button" onclick="loadCompanies()">Load companies</button></p>
+ <label for="company">Company</label><select id="company"></select>
+ <label for="username">Username</label><input id="username" autocomplete="username" autocapitalize="none">
+ <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+ <p id="loginmsg" class="error" role="alert"></p>
+ <p id="offline-start" hidden><button type="button" onclick="startOffline()">Write entries to send later</button></p>
+ <p class="actions"><button type="submit" class="primary">Sign in</button> <button type="button" onclick="setup()">Create first admin</button></p>
+ <details><summary>New company</summary><p class="note">Needs the accounting engine on the server.</p>
+ <label for="new-name">Company name</label><input id="new-name">
+ <label for="new-pass">Company password (optional)</label><input id="new-pass" type="password" autocomplete="new-password">
+ <p class="actions"><button type="button" onclick="createCompanyNew()">Create company</button> <button type="button" onclick="createDemo()">Create demo company</button></p>
+ <p id="newmsg" class="note" role="status"></p></details>
+</form>
+<div id="toolbar" class="hidden" role="navigation" aria-label="Everyday tasks"></div><div id="shell" class="hidden"><button id="scrim" hidden aria-label="Close menu" onclick="toggleNav(false)"></button><nav id="nav" aria-label="Main"></nav><main id="main" tabindex="-1"></main></div>
+<div id="toast" role="alert" hidden></div>
+<dialog id="ask" aria-labelledby="ask-title"></dialog>
 <script>
 let state={token:null,path:null,user:null,companies:[],panel:'dashboard'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(method,url,body){
+ const pressed=method==='POST'&&document.activeElement&&document.activeElement.tagName==='BUTTON'?document.activeElement:null;
+ if(method==='POST'){writing++;}
+ if(pressed){pressed.setAttribute('aria-disabled','true');}
+ try{const d=await send(method,url,body);if(method==='POST'&&state.token&&!/login|setup|logout|advice|preview|ask|companies/.test(url))tell('changed');return d;}
+ finally{if(method==='POST'){writing--;}if(pressed){pressed.removeAttribute('aria-disabled');}}
+}
+async function send(method,url,body){
  const headers={'Content-Type':'application/json'};
  if(state.token){headers['Authorization']='Bearer '+state.token;}
  const r=await fetch(url,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
@@ -154,16 +218,26 @@ async function loadCompanies(){
   for(const c of state.companies){const o=document.createElement('option');o.value=c.path;o.textContent=(c.metadata&&c.metadata.name)||c.path;sel.appendChild(o);}
   if(state.companies.length){sel.value=state.companies[0].path;}
   msg(state.companies.length?'':'No company files found in that folder.');
- }catch(e){msg(e.message);}
+ }catch(e){
+  const saved=savedOffline();
+  if(e instanceof TypeError&&saved){msg('There is no connection to the computer running Aera. You can still write journal entries for '+saved.company+' and send them when you are back.');$('offline-start').hidden=false;}
+  else{msg(e.message);}
+ }
 }
+/* Opening without a connection: the page comes from this device's copy, and journal entries wait here. */
+function keepOffline(choices){state.offlineAccounts={path:state.path,choices:choices};try{localStorage.setItem('aera-offline',JSON.stringify({path:state.path,company:state.company||'',choices:choices}));}catch(e){}}
+function savedOffline(){try{const s=JSON.parse(localStorage.getItem('aera-offline')||'null');return s&&s.path&&Array.isArray(s.choices)?s:null;}catch(e){return null;}}
+function startOffline(){const saved=savedOffline();if(!saved){return;}
+ state.offlineAccounts={path:saved.path,choices:saved.choices};state.path=saved.path;state.company=saved.company;
+ signedIn(true);$('who').textContent=saved.company+' \u00b7 not connected';show('journal');}
+if('serviceWorker' in navigator&&window.isSecureContext){navigator.serviceWorker.register('/sw.js').catch(()=>{});}
 async function login(){
  try{
   msg('');
   const d=await api('POST','/api/login',{path:$('company').value,username:$('username').value,password:$('password').value});
   state.token=d.token;state.path=d.path;state.user=d.user;
-  $('login').classList.add('hidden');$('nav').classList.remove('hidden');
-  $('who').textContent=state.user.username+' ('+state.user.role+')';
-  await loadScreens();renderNav();show('dashboard');
+  const company=$('company').selectedOptions[0];state.company=company?company.textContent:'';
+  $('password').value='';await openCompany();if(d.notice)toast(d.notice);
  }catch(e){msg(e.message);}
 }
 async function setup(){
@@ -173,12 +247,32 @@ async function setup(){
   msg('Admin created. Sign in now.');
  }catch(e){msg(e.message);}
 }
-function logout(){state.token=null;state.user=null;$('login').classList.remove('hidden');$('nav').classList.add('hidden');$('main').innerHTML='';$('who').textContent='';}
-const PANELS=[['dashboard','Dashboard'],['accounts','Accounts'],['register','Register'],['journal','Journal'],['banking','Banking'],['parties','Parties'],['documents','Documents'],['reports','Reports'],['payroll','Payroll'],['budgets','Budgets'],['taxes','Taxes'],['attachments','Attachments'],['assets','Assets'],['loans','Loans'],['backups','Backups'],['ai','AI'],['benchmarks','Benchmarks'],['taxora','Taxora'],['company','Company'],['users','Users']];
+function signedIn(yes){$('login').classList.toggle('hidden',yes);for(const id of ['shell','menu','signout','newwin']){$(id).classList.toggle('hidden',!yes||(id==='newwin'&&!!window.AeraAndroid));}}
+function logout(){try{if(!queued().length){localStorage.removeItem('aera-offline');}}catch(e){}const was=state.token;state.token=null;state.user=null;signedIn(false);toggleNav(false);$('toolbar').className='hidden';$('main').innerHTML='';$('who').textContent='';if(was){msg('Signed out. Sign in to continue.');$('username').focus();}}
+async function signOut(){try{await api('POST','/api/logout',{});}catch(e){}logout();tell('signout');}
+/* Several windows at once: a new window takes over this sign-in, and windows tell each other about changes. */
+const others=window.BroadcastChannel?new BroadcastChannel('aera'):null;
+function tell(what){if(others)others.postMessage({what,path:state.path});}
+if(others)others.onmessage=e=>{
+ if(!state.token)return; /* only pages of this server can post here */
+ if(e.data.what==='signout'){logout();return;}
+ if(e.data.path!==state.path)return;
+ if(['home','dashboard'].includes(state.panel))show(state.panel);else toast('The books changed in another window. Open this screen again to see it.');
+};
+window.aeraSession=()=>state.token?{token:state.token,path:state.path,user:state.user,company:state.company}:null;
+function newWindow(){const w=window.open(location.pathname+'#'+encodeURIComponent(state.panel),'_blank','popup,width=1100,height=800');if(!w)toast('The browser blocked the new window. Allow pop-ups for this address.');}
+async function openCompany(){
+ signedIn(true);$('who').textContent=state.company+' \u00b7 '+state.user.username+' ('+state.user.role+')';
+ await loadScreens();renderNav();renderToolbar();
+ const wanted=decodeURIComponent(location.hash.slice(1));show(PANELS.some(x=>x[0]===wanted)?wanted:'home');
+}
+const PANELS=[['home','Home'],['dashboard','Dashboard'],['accounts','Chart of accounts'],['register','Register'],['journal','Journal'],['banking','Banking'],['parties','Customers and vendors'],['documents','Invoices and bills'],['reports','Reports'],['payroll','Payroll'],['budgets','Budgets'],['taxes','Taxes'],['attachments','Attachments'],['assets','Assets'],['loans','Loans'],['backups','Backups'],['ai','AI assistant'],['benchmarks','Benchmarks'],['taxora','Taxora'],['company','Company'],['users','Users']];
+function resetAccent(){for(const k of ['--primary','--on-primary']){document.documentElement.style.removeProperty(k);}try{localStorage.removeItem('aera-accent');}catch(e){}show('company');}
 function hq(s){return esc(JSON.stringify(String(s??'')));}
 function setTheme(v){if(v==='system'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',v);}try{localStorage.setItem('aera-theme',v);}catch(e){}}
-function setAccent(v){document.documentElement.style.setProperty('--primary',v);try{localStorage.setItem('aera-accent',v);}catch(e){}}
-(function(){try{const t=localStorage.getItem('aera-theme')||'system';const s=$('theme');if(s){s.value=t;}setTheme(t);const ac=localStorage.getItem('aera-accent');if(ac){const a=$('accent');if(a){a.value=ac;}setAccent(ac);}}catch(e){}})();
+function setAccent(v){const c=[1,3,5].map(i=>parseInt(v.slice(i,i+2),16)/255).map(x=>x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4));
+ const lum=.2126*c[0]+.7152*c[1]+.0722*c[2];const root=document.documentElement.style;root.setProperty('--primary',v);root.setProperty('--on-primary',lum>.179?'#101828':'#FFFFFF');try{localStorage.setItem('aera-accent',v);}catch(e){}}
+(function(){try{setTheme(localStorage.getItem('aera-theme')||'system');const ac=localStorage.getItem('aera-accent');if(ac){setAccent(ac);}}catch(e){}})();
 const SCREEN_KEYS=new Set();
 let screenData=null;
 async function loadScreens(){
@@ -196,7 +290,7 @@ function screenTable(t,ti){
   h+='<tr>';
   row.forEach((v,ci)=>{h+=t.editable?'<td><input aria-label="'+esc(t.columns[ci])+'" data-t="'+ti+'" data-r="'+ri+'" data-c="'+ci+'" value="'+esc(v)+'"></td>':'<td>'+esc(v)+'</td>';});
   const picks=screenData.actions.filter(a=>a.pick===t.name);
-  h+='<td>'+(t.editable?'<button onclick="removeRow('+ti+','+ri+')">Remove</button>':picks.length?'<label><input type="radio" style="width:auto;min-height:0" name="pick-'+esc(t.name)+'" value="'+ri+'"> Select</label>':'')+'</td></tr>';
+  h+='<td>'+(t.editable?'<button onclick="removeRow('+ti+','+ri+')">Remove</button>':picks.length?'<label><input type="radio" name="pick-'+esc(t.name)+'" value="'+ri+'"> Select</label>':'')+'</td></tr>';
  });
  h+='</table></div>'+(t.editable?'<p><button onclick="addRow('+ti+')">Add row</button></p>':'')+'</div>';
  return h;
@@ -211,8 +305,8 @@ function drawScreen(){
   else{h+='<input id="'+id+'" value="'+esc(v)+'">';}
   h+='</div>';
  }
- h+='</div><p>';
- for(const a of d.actions){h+='<button onclick="screenAction('+hq(a.name)+')">'+esc(a.label)+'</button> ';}
+ h+='</div><p class="actions">';
+ for(const a of d.actions){h+='<button'+(a===d.actions[0]?' class="primary"':'')+' onclick="screenAction('+hq(a.name)+')">'+esc(a.label)+'</button> ';}
  h+='</p><p id="s-msg" class="note" role="status">'+esc(state.message||'')+'</p></div>';
  d.tables.forEach((t,i)=>{h+=screenTable(t,i);});
  if(state.results){h+=screenTable(Object.assign({},state.results,{editable:false,name:'results'}),-1);}
@@ -238,6 +332,7 @@ async function screenAction(name){
   if(!chosen){$('s-msg').textContent='Select a row first.';return;}
   values.row=screenData.tables.find(t=>t.name===spec.pick).rows[+chosen.value][0];
  }
+ if(spec.engine||spec.permission==='post'||spec.permission==='delete'){if(!await ask(spec.label+'?',state.company+': this changes the books.',[],spec.label,/void|reverse/i.test(spec.label))){return;}}
  const tables={};for(const t of screenData.tables){if(t.editable){tables[t.name]=t.rows;}}
  try{
   const out=await api('POST','/api/screen',{path:state.path,key:state.screenKey,action:name,values,tables});
@@ -253,16 +348,102 @@ function saveFile(name,b64){
  const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
  const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
-function renderNav(){
- const nav=$('nav');nav.innerHTML='';
- for(const [key,label] of PANELS){if(key.startsWith('s:')&&!(state.screens&&state.screens.has(key)))continue;const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(key);b.id='nav-'+key;nav.appendChild(b);}
+const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
+const TOOLBAR=/*TOOLBAR*/[];
+const ICONS=/*ICONS*/{};
+const CHEVRON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+function renderToolbar(){
+ const bar=$('toolbar');bar.innerHTML='';
+ for(const [label,key,art] of TOOLBAR){if(!$('nav-'+key))continue;const b=document.createElement('button');b.className='tile';b.innerHTML=art+'<span>'+label+'</span>';b.onclick=()=>show(key);bar.appendChild(b);}
+ bar.classList.remove('hidden');
 }
+function renderNav(){
+ const nav=$('nav');nav.innerHTML='';const labels=new Map(PANELS);const placed=new Set(NAV_GROUPS.flatMap(g=>g[1]));
+ const groups=NAV_GROUPS.concat([['More',PANELS.map(x=>x[0]).filter(k=>!placed.has(k))]]);
+ for(const [title,keys] of groups){
+  const usable=keys.filter(k=>labels.has(k)&&(!k.startsWith('s:')||(state.screens&&state.screens.has(k))));
+  if(!usable.length)continue;
+  const box=document.createElement('details');box.innerHTML='<summary><span>'+esc(title)+'</span>'+CHEVRON+'</summary>';
+  for(const key of usable){const b=document.createElement('button');b.textContent=labels.get(key);b.id='nav-'+key;b.onclick=()=>{toggleNav(false);show(key);};box.appendChild(b);}
+  nav.appendChild(box);
+ }
+}
+function toggleNav(open){
+ const nav=$('nav');const on=open===undefined?!nav.classList.contains('open'):open;const was=nav.classList.contains('open');
+ nav.classList.toggle('open',on);$('scrim').hidden=!on;$('menu').setAttribute('aria-expanded',String(on));
+ if(on){const first=nav.querySelector('[aria-current]')||nav.querySelector('summary');if(first)first.focus();}else if(was){$('menu').focus();}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('nav').classList.contains('open'))toggleNav(false);});
+window.addEventListener('hashchange',()=>{const key=decodeURIComponent(location.hash.slice(1))||'home';if(state.token&&key!==state.panel&&$('nav-'+key))show(key);});
+function toast(text){const el=$('toast');el.innerHTML='<span>'+esc(text)+'</span><button onclick="$(&quot;toast&quot;).hidden=true">Dismiss</button>';el.hidden=false;}
+/* Ask for a confirmation or a few values. Resolves to an object of values, or null when cancelled. */
+function ask(title,text,fields,label,danger){
+ const box=$('ask');
+ let h='<form method="dialog"><h2 id="ask-title">'+esc(title)+'</h2><p class="note">'+esc(text||'')+'</p>';
+ for(const f of fields||[]){
+  const id='ask-'+f.name;
+  if(f.type==='checkbox'){h+='<label for="'+id+'"><input type="checkbox" id="'+id+'"'+(f.value?' checked':'')+'> '+esc(f.label)+'</label>';continue;}
+  h+='<label for="'+id+'">'+esc(f.label)+'</label>';
+  h+=f.options?'<select id="'+id+'">'+f.options.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(v)+'"'+(v===f.value?' selected':'')+'>'+esc(l)+'</option>';}).join('')+'</select>':'<input id="'+id+'" type="'+(f.type||'text')+'" value="'+esc(f.value||'')+'"'+(f.optional?'':' required')+'>';
+ }
+ h+='<p class="actions"><button type="submit" value="ok" class="'+(danger?'danger':'primary')+'">'+esc(label||'Continue')+'</button><button type="button" id="ask-cancel">Cancel</button></p></form>';
+ box.innerHTML=h;const back=document.activeElement;
+ return new Promise(done=>{
+  box.returnValue='';$('ask-cancel').onclick=()=>box.close('');
+  box.onclose=()=>{let out=null;if(box.returnValue==='ok'){out={};for(const f of fields||[]){const el=$('ask-'+f.name);out[f.name]=f.type==='checkbox'?el.checked:el.value;}}if(back&&back.isConnected)back.focus();done(out);};
+  box.showModal();
+ });
+}
+/* Show returned data as labelled tables instead of raw JSON. */
+function words(key){const s=String(key).replace(/_/g,' ');return s.charAt(0).toUpperCase()+s.slice(1);}
+function pretty(v){
+ if(v===null||v===undefined||v==='')return '<span class="note">None</span>';
+ if(typeof v==='boolean')return v?'Yes':'No';
+ if(typeof v!=='object')return esc(v);
+ if(Array.isArray(v)){
+  if(!v.length)return '<span class="note">None</span>';
+  if(v.every(x=>x&&typeof x==='object'&&!Array.isArray(x))){
+   const cols=[...new Set(v.flatMap(x=>Object.keys(x)))];
+   return '<table><tr>'+cols.map(c=>'<th>'+esc(words(c))+'</th>').join('')+'</tr>'+v.map(x=>'<tr>'+cols.map(c=>'<td>'+pretty(x[c])+'</td>').join('')+'</tr>').join('')+'</table>';
+  }
+  if(v.every(Array.isArray))return '<table>'+v.map(x=>'<tr>'+x.map(c=>'<td>'+pretty(c)+'</td>').join('')+'</tr>').join('')+'</table>';
+  return '<ul>'+v.map(x=>'<li>'+pretty(x)+'</li>').join('')+'</ul>';
+ }
+ const keys=Object.keys(v);if(!keys.length)return '<span class="note">None</span>';
+ return '<table>'+keys.map(k=>'<tr><th scope="row">'+esc(words(k))+'</th><td>'+pretty(v[k])+'</td></tr>').join('')+'</table>';
+}
+/* Every screen passes through here: labels tied to inputs, tables that scroll inside their panel, right-aligned money. */
+let labelNo=0;
+function enhance(root){
+ for(const l of root.querySelectorAll('label:not([for])')){const el=l.nextElementSibling;if(el&&el.matches('input,select,textarea')){if(!el.id)el.id='in-'+(++labelNo);l.htmlFor=el.id;}}
+ for(const el of root.querySelectorAll('.error:not([role])'))el.setAttribute('role','alert');
+ for(const b of root.querySelectorAll('button'))if(/^(Delete|Remove|Void|Reverse(?! signs)|Deactivate|Discard)/.test(b.textContent))b.classList.add('danger');
+ for(const table of root.querySelectorAll('table:not([data-ready])')){
+  table.dataset.ready='1';
+  const rows=[...table.rows];const head=rows[0];const cols=head&&[...head.cells].every(c=>c.tagName==='TH');
+  for(const c of table.querySelectorAll('td'))if(/^\\d{4}-\\d\\d-\\d\\d$/.test(c.textContent))c.style.whiteSpace='nowrap';
+  if(cols){for(const c of head.cells){c.scope='col';if(!c.textContent.trim())c.innerHTML='<span class="sr">Actions</span>';}
+   if(rows.length===1){const r=table.insertRow();const c=r.insertCell();c.colSpan=head.cells.length;c.className='note';c.textContent='Nothing here yet.';}
+   for(let i=0;i<head.cells.length;i++){
+    const cells=rows.slice(1).map(r=>r.cells[i]).filter(c=>c&&c.textContent.trim()&&!c.querySelector('input,button,table'));
+    if(cells.length&&cells.every(c=>/^[(]?-?[$]?[0-9][0-9,]*([.][0-9]+)?%?[)]?$/.test(c.textContent.trim()))){head.cells[i].classList.add('num');for(const c of cells)c.classList.add('num');}
+   }}
+  if(!table.parentElement.closest('table')&&!table.parentElement.classList.contains('scroll')){const w=document.createElement('div');w.className='scroll';table.replaceWith(w);w.appendChild(table);}
+  const box=table.parentElement;if(box.classList.contains('scroll')){const h=table.closest('.panel');const title=h&&h.querySelector('h2,h3');box.tabIndex=0;box.setAttribute('role','region');box.setAttribute('aria-label',title?title.textContent:'Table');}
+ }
+}
+new MutationObserver(()=>enhance($('main'))).observe($('main'),{childList:true,subtree:true});
+/* One write at a time: a second press while the first is still running does nothing. */
+let writing=0;
+document.addEventListener('click',e=>{if(writing&&e.target.closest('main button')){e.preventDefault();e.stopImmediatePropagation();}},true);
 async function show(panel){
  state.panel=panel;
- for(const [key] of PANELS){const b=$('nav-'+key);if(b)b.className=key===panel?'active':'';}
+ for(const [key] of PANELS){const b=$('nav-'+key);if(!b)continue;if(key===panel){b.setAttribute('aria-current','page');b.parentElement.open=true;}else{b.removeAttribute('aria-current');}}
+ if(decodeURIComponent(location.hash.slice(1))!==panel){location.hash=encodeURIComponent(panel);}
+ document.title=(new Map(PANELS).get(panel)||'Aera')+' - Aera';$('toast').hidden=true;
  const p=encodeURIComponent(state.path);
  const main=$('main');
- main.innerHTML='<div class="panel">Loading...</div>';
+ main.innerHTML='<div class="panel" role="status">Loading...</div>';main.focus({preventScroll:true});window.scrollTo(0,0);
  try{
   if(panel.startsWith('s:')){
    await openScreen(panel.slice(2));
@@ -270,16 +451,25 @@ async function show(panel){
    const [d,t,r]=await Promise.all([api('GET','/api/dashboard?path='+p),api('GET','/api/tasks?path='+p),api('GET','/api/reconciliation?path='+p)]);
    const money=v=>v===null||v===undefined?'-':esc(v);
    let recent='';for(const x of (d.recent||[])){recent+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc(x.command_id)+'</td></tr>';}
-   main.innerHTML='<div class="panel"><h2>Dashboard</h2><p class="note">As of '+esc(d.as_of||'-')+'</p><table><tr><th>Income</th><th>Expenses</th><th>Net income</th></tr><tr><td>'+money(d.income)+'</td><td>'+money(d.expenses)+'</td><td>'+money(d.net_income)+'</td></tr></table></div>'+
+   main.innerHTML='<div class="panel"><h2>Dashboard</h2><p class="note">As of '+esc(d.as_of||'-')+'</p><div class="stats"><div class="stat">Income<b>'+money(d.income)+'</b></div><div class="stat">Expenses<b>'+money(d.expenses)+'</b></div><div class="stat">Net income<b>'+money(d.net_income)+'</b></div></div></div>'+
     '<div class="panel"><h2>Recent transactions</h2><table><tr><th>Date</th><th>Description</th><th>Id</th></tr>'+recent+'</table></div>'+
-    '<div class="panel"><h2>Tasks and reconciliation</h2><pre>'+esc(JSON.stringify({tasks:t,reconciliation:r},null,2))+'</pre></div>';
+    '<div class="panel"><h2>Tasks</h2>'+pretty(t)+'</div><div class="panel"><h2>Reconciliation</h2>'+pretty(r)+'</div>';
+  }else if(panel==='home'){
+   const h=await api('GET','/api/home?path='+p);const n=h.to_review;
+   const s=h.snapshot;let html='<div class="stats">'+[['Cash and bank',s.cash],['Owed to you',s.receivable],['Overdue over 30 days',s.overdue],['You owe',s.payable]].map(c=>'<div class="stat">'+c[0]+'<b>'+esc(c[1])+'</b></div>').join('')+'</div><div class="panel lead"><div><h2>Bank transactions</h2><p>'+(n===null?'No bank transactions have been imported yet.':n?n+(n===1?' transaction':' transactions')+' to review. Choose a category and add '+(n===1?'it':'them')+' to the books.':'Every bank transaction is in the books.')+'</p></div><button class="primary" onclick="show(&quot;banking&quot;)">'+(n===null?'Import transactions':'Review bank transactions')+'</button></div><div class="home"><div>';
+   for(const [title,steps] of WORKFLOW){const usable=steps.filter(s=>$('nav-'+s[1]));if(!usable.length)continue;html+='<section class="panel"><h2>'+esc(title)+'</h2><div class="flow">'+usable.map(s=>'<button class="tile" onclick="show('+hq(s[1])+')">'+(ICONS[s[0]]||'')+'<span>'+esc(s[0])+'</span></button>').join(title==='Company'?'':'<span aria-hidden="true">'+CHEVRON+'</span>')+'</div></section>';}
+   html+='</div><div><section class="panel"><h2>Account balances</h2><table><tr><th>Account</th><th>Balance</th></tr>'+h.balances.map(b=>'<tr><td><button class="link" onclick="openRegister('+hq(b.id)+')">'+esc(b.name)+'</button></td><td>'+esc(b.balance)+'</td></tr>').join('')+'</table></section><section class="panel"><h2>Reminders</h2>'+(h.reminders.length?'<ul>'+h.reminders.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'<p class="note">Nothing needs attention.</p>')+'</section></div></div>';
+   const waiting=queued().filter(x=>x.path===state.path).length;
+   if(waiting){html='<div class="panel lead"><div><h2>Entries waiting on this device</h2><p>'+waiting+(waiting===1?' entry was':' entries were')+' made without a connection and '+(waiting===1?'is':'are')+' not in the books yet.</p></div><button onclick="sendQueued()">Send waiting entries</button></div>'+html;}
+   main.innerHTML=html;
+   api('GET','/api/accounts?path='+p).then(a=>{keepOffline(a.choices);}).catch(()=>{});
   }else if(panel==='accounts'){
-   const [a,c]=await Promise.all([api('GET','/api/accounts?path='+p),api('GET','/api/company?path='+p)]);
-   let html='<div class="panel"><h2>Chart of accounts</h2><table><tr><th>Id</th><th>Name</th><th>Type</th><th></th></tr>';
-   for(const [id,name] of Object.entries(a.names||{})){html+='<tr><td>'+esc(id)+'</td><td>'+esc(name)+'</td><td>'+esc((a.types||{})[id]||'')+'</td><td><button onclick="editAccount('+hq(id)+','+hq(name)+','+hq((a.types||{})[id]||'')+')">Edit</button> <button onclick="deleteAccount('+hq(id)+')">Delete</button></td></tr>';}
-   html+='</table><p class="note">Revision '+esc(c.generation)+'</p></div>'+
-    '<div class="panel"><h2>Add or edit account</h2><div class="row"><div><label>Account id (edit only)</label><input id="ac-id"></div><div><label>Name</label><input id="ac-name"></div><div><label>Type</label><select id="ac-type"><option>BANK</option><option>CASH</option><option>ASSET</option><option>LIABILITY</option><option>EQUITY</option><option>INCOME</option><option>EXPENSE</option></select></div><div><label>Code</label><input id="ac-code"></div><div><label>Parent account id</label><input id="ac-parent"></div><div><label>Description</label><input id="ac-desc"></div></div><p><button class="primary" onclick="saveAccount()">Save account</button> <button onclick="clearAccountId()">Clear id</button></p><p id="acmsg" class="error"></p></div>'+
-    '<div class="panel"><h2>Import chart of accounts (CSV: name, type, code, parent code, placeholder)</h2><div class="row"><div><label>Chart CSV file</label><input id="ac-file" type="file"></div></div><p><button onclick="importChart()">Import chart</button></p><p id="acimsg" class="error"></p></div>';
+   const a=await api('GET','/api/accounts?path='+p);state.accounts=a;
+   const closed=a.inactive||{};const every=!!state.showInactive;const groups=new Set(a.groups.map(g=>g.id));
+   let html='<div class="panel"><div class="lead"><h2>Chart of accounts</h2><button class="primary" onclick="newAccount().then(id=>{if(id)show(&quot;accounts&quot;);})">New account</button></div><p><label><input type="checkbox" '+(every?'checked ':'')+'onchange="state.showInactive=this.checked;show(&quot;accounts&quot;)"> Show inactive accounts ('+Object.keys(closed).length+')</label></p><p id="acmsg" class="error"></p><table><tr><th>Name</th><th>Type</th><th>Status</th><th></th></tr>';
+   const rows=Object.entries(a.names||{}).filter(([id])=>every||!(id in closed)).sort((x,y)=>(a.types[x[0]]+x[1]).localeCompare(a.types[y[0]]+y[1]));
+   for(const [id,name] of rows){const off=id in closed;const group=groups.has(id);html+='<tr><td>'+(group?'<b>'+esc(name)+'</b>':'<button class="link" onclick="openRegister('+hq(id)+')">'+esc(name)+'</button>')+'</td><td>'+esc(a.types[id]||'')+'</td><td>'+(off?'Inactive'+(closed[id]?' as of '+esc(closed[id]):''):group?'Group':'Active')+'</td><td class="actions-cell"><button onclick="editAccount('+hq(id)+')">Edit</button> '+(group?'':'<button onclick="mergeAccount('+hq(id)+')">Merge</button> <button onclick="toggleAccount('+hq(id)+','+(off?'true':'false')+')">'+(off?'Make active':'Make inactive')+'</button> ')+'<button onclick="deleteAccount('+hq(id)+')">Delete</button></td></tr>';}
+   html+='</table></div><div class="panel"><h2>Import chart of accounts (CSV: name, type, code, parent code, placeholder)</h2><div class="row"><div><label>Chart CSV file</label><input id="ac-file" type="file"></div></div><p><button onclick="importChart()">Import chart</button></p><p id="acimsg" class="error"></p></div>';
    main.innerHTML=html;
   }else if(panel==='register'){
    const accts=await api('GET','/api/accounts?path='+p);
@@ -287,21 +477,23 @@ async function show(panel){
    if(!opts){opts='<option value="">(no accounts)</option>';}
    main.innerHTML='<div class="panel"><h2>Register</h2><div class="row"><div><label>Account</label><select id="rg-acct">'+opts+'</select></div><div><label>From</label><input id="rg-start" type="date"></div><div><label>To</label><input id="rg-end" type="date"></div><div><label>Search</label><input id="rg-text"></div></div><p><button class="primary" onclick="loadRegister()">Show register</button></p><div id="rg-out"></div></div>';
   }else if(panel==='journal'){
-   const accts=await api('GET','/api/accounts?path='+p);
-   const postings=await api('GET','/api/postings?path='+p);
-   let opts='';for(const [id,name] of Object.entries(accts.names||{})){opts+='<option value="'+esc(id)+'">'+esc(name)+'</option>';}
-   let rows='';for(const x of (postings.postings||[])){rows+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc((x.splits||[]).map(s=>Array.isArray(s)?s[0]+' '+s[1]:(s.account_id+' '+s.value)).join(', '))+'</td><td>'+esc(x.native_transaction_id||'')+'</td><td><button onclick="editPosting('+hq(x.command_id)+','+hq(x.description)+','+hq(x.posted_on)+')">Edit</button> <button onclick="deletePosting('+hq(x.command_id)+','+hq(x.native_transaction_id||'')+')">Delete</button></td></tr>';}
-   main.innerHTML='<div class="panel"><h2>New journal entry</h2>'+
+   const shown=state.journalRows||200;let accts,postings,offline='';
+   try{accts=await api('GET','/api/accounts?path='+p);keepOffline(accts.choices);postings=await api('GET','/api/postings?path='+p+'&limit='+shown);}
+   catch(e){if(!(e instanceof TypeError)||!state.offlineAccounts||state.offlineAccounts.path!==state.path)throw e;
+    accts=state.offlineAccounts;postings={postings:[],total:0};offline='<p class="note" role="status">No connection to your computer. New entries are kept on this device until you send them.</p>';}
+   let opts='';for(const c of accts.choices){opts+='<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}opts+=NEW_ACCOUNT;
+   let rows='';for(const x of (postings.postings||[])){rows+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc((x.splits||[]).map(s=>Array.isArray(s)?s[0]+' '+s[1]:(s.account_id+' '+s.value)).join(', '))+'</td><td>'+esc(x.native_transaction_id||'')+'</td><td><button onclick="editPosting('+hq(x.command_id)+','+hq(x.description)+','+hq(x.posted_on)+')">Edit</button> <button onclick="deletePosting('+hq(x.command_id)+','+hq(x.native_transaction_id||'')+','+hq(x.description)+','+hq(x.posted_on)+')">Delete</button></td></tr>';}
+   main.innerHTML='<div class="panel"><h2>New journal entry</h2>'+offline+
     '<div class="row"><div><label>Date</label><input id="j-date" type="date"></div><div><label>Description</label><input id="j-desc"></div></div>'+
-    '<div class="row"><div><label>Debit account</label><select id="j-debit">'+opts+'</select></div><div><label>Debit amount</label><input id="j-damount" inputmode="decimal" placeholder="125.25"></div>'+
-    '<div><label>Credit account</label><select id="j-credit">'+opts+'</select></div><div><label>Credit amount</label><input id="j-camount" inputmode="decimal" placeholder="125.25"></div></div>'+
+    '<div class="row"><div><label>Debit account</label><select id="j-debit" onchange="maybeNew(this)">'+opts+'</select></div><div><label>Debit amount</label><input id="j-damount" inputmode="decimal" placeholder="125.25"></div>'+
+    '<div><label>Credit account</label><select id="j-credit" onchange="maybeNew(this)">'+opts+'</select></div><div><label>Credit amount</label><input id="j-camount" inputmode="decimal" placeholder="125.25"></div></div>'+
     '<p><button class="primary" onclick="postJournal()">Post entry</button></p><p id="jmsg" class="error"></p>'+(queued().length?'<p class="note">'+queued().length+' entry(s) waiting on this device. <button onclick="sendQueued()">Send waiting entries</button> <button onclick="dropQueued()">Discard</button></p>':'')+'</div>'+
-    '<div class="panel"><h2>Saved postings</h2><table><tr><th>Date</th><th>Description</th><th>Splits</th><th>Native transaction</th><th></th></tr>'+rows+'</table></div>';
+    '<div class="panel"><h2>Saved postings</h2><table><tr><th>Date</th><th>Description</th><th>Splits</th><th>Native transaction</th><th></th></tr>'+rows+'</table>'+(postings.total>shown?'<p class="note">Showing the latest '+shown+' of '+postings.total+' entries.</p><p><button onclick="state.journalRows='+(shown+200)+';show(&quot;journal&quot;)">Show 200 more</button></p>':'')+'</div>';
   }else if(panel==='reports'){
    const glAccts=await api('GET','/api/reports/accounts?path='+p);
    let glopts='<option value="">(choose for general ledger)</option>';for(const a of glAccts){glopts+='<option value="'+esc(a.account_id)+'">'+esc(a.name)+'</option>';}
    let exp='';for(const fmt of ['csv','html','xlsx','pdf']){exp+=' <button onclick="exportReport('+hq(fmt)+')">Export '+esc(fmt.toUpperCase())+'</button>';}
-   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="cash_flow">Cash flow</option></select></div><div><label>Start</label><input id="r-start" type="date" value="2026-01-01"></div><div><label>End</label><input id="r-end" type="date" value="2026-12-31"></div><div><label>Account (general ledger)</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
+   main.innerHTML='<div class="panel"><h2>Reports</h2><div class="row"><div><label>Report</label><select id="r-kind"><option value="profit_and_loss">Profit and loss</option><option value="balance_sheet">Balance sheet</option><option value="trial_balance">Trial balance</option><option value="general_ledger">General ledger</option><option value="cash_flow">Cash flow</option><option value="by_customer">Sales by customer</option><option value="by_vendor">Purchases by vendor</option><option value="unemployment">State unemployment by quarter</option><option value="by_job">Profit and loss by job</option><option value="by_project">Profit and loss by project</option><option value="by_class">Profit and loss by class</option><option value="by_fund">Profit and loss by fund</option></select></div><div><label>Columns</label><select id="r-columns"><option value="total">Total only</option><option value="year">Years</option><option value="quarter">Quarters</option><option value="month">Months</option></select></div><div><label>Start</label><input id="r-start" type="date" value="2026-01-01"></div><div><label>End</label><input id="r-end" type="date" value="2026-12-31"></div><div><label>Account (general ledger)</label><select id="r-account">'+glopts+'</select></div></div><p><button class="primary" onclick="runReport()">Run report</button>'+exp+'</p><p id="r-msg" class="error"></p><div id="r-out"></div></div>';
   }else if(panel==='assets'){
    const d=await api('GET','/api/assets?path='+p);
    state.assets=d;
@@ -313,66 +505,74 @@ async function show(panel){
   }else if(panel==='loans'){
    const d=await api('GET','/api/loans?path='+p);
    state.loans=d;
-   let rows='';for(const l of d){rows+='<tr><td>'+esc(l.loan_id)+'</td><td>'+esc(l.name)+'</td><td>'+esc(l.principal)+'</td><td>'+esc(l.annual_rate)+'</td><td>'+esc(l.periods)+'</td><td><button onclick="editLoan('+hq(l.loan_id)+')">Edit</button> <button onclick="deleteLoan('+hq(l.loan_id)+')">Delete</button></td></tr>';}
-   main.innerHTML='<div class="panel"><h2>Loans</h2><table><tr><th>Id</th><th>Name</th><th>Principal</th><th>Annual rate</th><th>Periods</th><th></th></tr>'+rows+'</table></div>'+
-    '<div class="panel"><h2>Add or edit loan</h2><div class="row"><div><label>Loan id</label><input id="l-id"></div><div><label>Name</label><input id="l-name"></div><div><label>Principal</label><input id="l-principal" inputmode="decimal"></div><div><label>Annual rate (0.05 = 5%)</label><input id="l-rate" inputmode="decimal"></div><div><label>Periods</label><input id="l-periods" inputmode="numeric"></div></div>'+
+   let rows='';for(const l of d){rows+='<tr><td>'+esc(l.loan_id)+'</td><td>'+esc(l.name)+'</td><td>'+esc(l.principal)+'</td><td>'+esc(l.annual_rate)+'</td><td>'+esc(l.periods)+'</td><td>'+esc((LOAN_EVERY.find(x=>x[0]===l.payments_per_year)||[])[1])+'</td><td><button onclick="loanSchedule('+hq(l.loan_id)+')">Schedule</button> <button onclick="editLoan('+hq(l.loan_id)+')">Edit</button> <button onclick="deleteLoan('+hq(l.loan_id)+')">Delete</button></td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Loans</h2><table><tr><th>Id</th><th>Name</th><th>Principal</th><th>Annual rate</th><th>Payments</th><th>Paid</th><th></th></tr>'+rows+'</table></div><div id="l-out"></div>'+
+    '<div class="panel"><h2>Add or edit loan</h2><div class="row"><div><label>Loan id</label><input id="l-id"></div><div><label>Name</label><input id="l-name"></div><div><label>Principal</label><input id="l-principal" inputmode="decimal"></div><div><label>Annual rate (0.05 = 5%)</label><input id="l-rate" inputmode="decimal"></div><div><label>Number of payments</label><input id="l-periods" inputmode="numeric"></div><div><label>Paid</label><select id="l-every">'+LOAN_EVERY.map(x=>'<option value="'+x[0]+'">'+esc(x[1])+'</option>').join('')+'</select></div><div><label>First payment date</label><input id="l-first" type="date"></div></div>'+
     '<p><button class="primary" onclick="saveLoan()">Save loan</button></p><p id="lmsg" class="error"></p></div>';
   }else if(panel==='taxora'){
    const d=await api('GET','/api/taxora?path='+p);
-   main.innerHTML='<div class="panel"><h2>Taxora export</h2><p class="note">Trial balance, profit and loss, balance sheet, assets and depreciation schedule.</p><pre>'+esc(JSON.stringify(d,null,2))+'</pre></div>';
+   main.innerHTML='<div class="panel"><h2>Taxora export</h2><p class="note">Trial balance, profit and loss, balance sheet, assets and depreciation schedule.</p>'+pretty(d)+'</div>';
   }else if(panel==='banking'){
    const [st,accts]=await Promise.all([api('GET','/api/banking?path='+p),api('GET','/api/accounts?path='+p)]);
-   const book=st.book; let lines='';
-   if(book){for(const l of book.lines){lines+='<tr><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(l.amount)+'</td><td>'+esc(l.status)+'</td><td>'+esc(l.category_account_id||l.command_id||'')+'</td><td><button onclick="bankCategorise('+hq(l.provider_id)+')">Categorise</button> <button onclick="bankMatch('+hq(l.provider_id)+')">Match</button> <button onclick="bankPost('+hq(l.provider_id)+')">Post</button></td></tr>';}}
-   let opts='';for(const [id,name] of Object.entries(accts.names||{})){opts+='<option value="'+esc(id)+'">'+esc(name)+'</option>';}
-   main.innerHTML='<div class="panel"><h2>Banking</h2><p class="note">'+esc(st.watch?JSON.stringify(st.watch):'No reconciliation warning.')+'</p>'+
-    '<table><tr><th>Date</th><th>Description</th><th>Amount</th><th>Status</th><th>Account / entry</th><th></th></tr>'+lines+'</table></div>'+
-    '<div class="panel"><h2>Live bank feed (SimpleFIN)</h2><p class="note">The access URL is used for this sync only and is not saved. Set AERA_SIMPLEFIN_ACCESS_URL on the server or type it here.</p><div class="row"><div><label>SimpleFIN access URL</label><input id="bk-url" type="password"></div><div><label>Bank account id</label><input id="bk-sync-acct" value="'+esc(book&&book.bank_account_id?book.bank_account_id:'')+'"></div><div><label>Since date</label><input id="bk-since" type="date"></div></div><p><button onclick="bankSync()">Sync SimpleFIN</button></p><p id="bk-smsg" class="error"></p></div>'+
-    '<div class="panel"><h2>Import bank statement (OFX, QIF or CSV)</h2><div class="row"><div><label>Bank account id</label><input id="bk-acct" value="'+esc(book&&book.bank_account_id?book.bank_account_id:'')+'"></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">CSV needs a header row with date, description and amount columns. Refused rows write nothing.</p><p id="bk-imsg" class="error"></p></div>'+
-    '<div class="panel"><h2>Categorise or reconcile</h2><div class="row"><div><label>Category account</label><select id="bk-cat">'+opts+'</select></div><div><label>Match entry id</label><input id="bk-match"></div></div>'+
-    '<p class="note">Pick a line row first: use the row buttons to categorise with the selected account or post it.</p>'+
+   const book=st.book;const all=book?book.lines:[];const open=all.filter(l=>l.status==='unmatched'||l.status==='categorised');const view=state.bankView||'open';
+   const shownLines=view==='open'?open:view==='done'?all.filter(l=>!open.includes(l)):all;state.accounts=accts;
+   const bankId=book&&book.bank_account_id||'';const cats=chosen=>'<option value="">Choose a category</option>'+accts.choices.filter(c=>c.id!==bankId).map(c=>'<option value="'+esc(c.id)+'"'+(c.id===chosen?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
+   let lines='';
+   for(const l of shownLines){const waiting=open.includes(l);const out=String(l.amount).startsWith('-');
+    lines+='<tr><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(out?String(l.amount).slice(1):'')+'</td><td>'+esc(out?'':l.amount)+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button>':'')+'</td></tr>';}
+   const ready=open.filter(l=>l.status==='categorised').length;const banks=accts.choices.filter(c=>['BANK','CASH','CREDIT','ASSET'].includes(c.type));
+   const bankOpts=banks.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===bankId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
+   const watch=st.watch&&(st.watch.problem||st.watch.reconciled_changes)?'<p class="warning">'+esc(st.watch.problem||st.watch.reconciled_changes+' reconciled transaction(s) changed since the last reconciliation.')+'</p>':'';
+   main.innerHTML='<div class="panel"><div class="lead"><h2>Bank transactions'+(bankId?': '+esc(accts.names[bankId]||''):'')+'</h2><button onclick="$(&quot;bk-file&quot;).focus();$(&quot;bk-file&quot;).scrollIntoView({block:&quot;center&quot;})">Import a file</button></div>'+watch+
+    '<div class="actions" role="group" aria-label="Which lines to show">'+[['open','To review ('+open.length+')'],['done','In the books ('+(all.length-open.length)+')'],['all','All']].map(v=>'<button aria-pressed="'+(v[0]===view)+'" onclick="state.bankView='+hq(v[0])+';show(&quot;banking&quot;)">'+esc(v[1])+'</button>').join('')+'<button onclick="addAll()"'+(ready?'':' disabled')+'>Add all with a category ('+ready+')</button><button onclick="flipSigns()"'+(open.length?'':' disabled')+'>Reverse signs</button></div>'+
+    '<p id="bk-lmsg" class="error"></p><table><tr><th>Date</th><th>Description</th><th>Spent</th><th>Received</th><th>Category</th><th></th></tr>'+lines+'</table></div>'+
+    '<div class="panel"><h2>Live bank feed (SimpleFIN)</h2><p class="note">The access URL is used for this sync only and is not saved. Set AERA_SIMPLEFIN_ACCESS_URL on the server or type it here.</p><div class="row"><div><label>SimpleFIN access URL</label><input id="bk-url" type="password"></div><div><label>Bank or card account</label><select id="bk-sync-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>Since date</label><input id="bk-since" type="date"></div></div><p><button onclick="bankSync()">Sync SimpleFIN</button></p><p id="bk-smsg" class="error"></p></div>'+
+    '<div class="panel"><h2>Import bank statement (OFX, QIF, CSV or PDF)</h2><div class="row"><div><label>Bank or card account</label><select id="bk-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">CSV needs a header row with date, description and amount columns. Refused rows write nothing.</p><p id="bk-imsg" class="error"></p></div>'+
+    '<div class="panel"><h2>Reconcile</h2>'+
     '<div class="row"><div><label>Statement date</label><input id="bk-date" type="date"></div><div><label>Beginning balance</label><input id="bk-begin" inputmode="decimal"></div><div><label>Ending balance</label><input id="bk-end" inputmode="decimal"></div></div>'+
-    '<p><button onclick="bankPreview()">Preview reconciliation</button></p><pre id="bk-preview"></pre><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
+    '<p><button onclick="bankPreview()">Preview reconciliation</button></p><div id="bk-preview" class="data"></div><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
    state.bankToken=null;
   }else if(panel==='payroll'){
    const [runs,roles]=await Promise.all([api('GET','/api/payroll/runs?path='+p),api('GET','/api/payroll/roles?path='+p)]);
    let rows='';for(const r of runs){rows+='<tr><td>'+esc(r.run_id)+'</td><td>'+esc(r.pay_date)+'</td><td>'+esc(r.preparer)+'</td><td>'+esc(r.status)+'</td><td>'+esc(r.approver)+'</td><td>'+esc(r.journal_status)+'</td><td><button onclick="payrollApprove('+hq(r.run_id)+')">Approve</button> <button onclick="payrollPost('+hq(r.run_id)+')">Post</button></td></tr>';}
    let rrows='';for(const x of roles){rrows+='<tr><td>'+esc(x.key)+'</td><td>'+esc(x.label)+'</td><td>'+esc((x.types||[]).join(', '))+'</td><td>'+esc(x.account_name||'')+'</td><td>'+esc(x.status)+'</td></tr>';}
-   main.innerHTML='<div class="panel"><h2>Pay runs</h2><table><tr><th>Run</th><th>Pay date</th><th>Preparer</th><th>Status</th><th>Approver</th><th>Journal</th><th></th></tr>'+rows+'</table><p class="note">A preparer cannot approve their own run. Posting needs the native engine and the payroll account roles.</p><p id="pr-msg" class="error"></p></div>'+
+   main.innerHTML='<div class="panel"><div class="lead"><h2>Pay runs</h2><button class="primary" onclick="show(&quot;s:newpayrun&quot;)">New pay run</button></div><table><tr><th>Run</th><th>Pay date</th><th>Preparer</th><th>Status</th><th>Approver</th><th>Journal</th><th></th></tr>'+rows+'</table><p class="note">A preparer cannot approve their own run. Posting needs the native engine and the payroll account roles.</p><p id="pr-msg" class="error"></p></div>'+
     '<div class="panel"><h2>Payroll accounts</h2><table><tr><th>Role</th><th>Label</th><th>Allowed types</th><th>Account</th><th>Status</th></tr>'+rrows+'</table><p><button onclick="payrollCreate()">Create missing accounts</button></p></div>';
   }else if(panel==='taxes'){
-   main.innerHTML='<div class="panel"><h2>Employer payroll tax estimate</h2><p class="note">Estimate only, from the saved draft table for one year. Not for filing. Nothing is saved.</p><div class="row"><div><label>Year</label><input id="tx-year" value="2026" inputmode="numeric"></div><div><label>Wages per employee (comma separated)</label><input id="tx-wages" placeholder="60000, 45000"></div></div><p><button class="primary" onclick="taxEstimate()">Estimate</button></p><pre id="tx-out"></pre></div>';
+   main.innerHTML='<div class="panel"><h2>Employer payroll tax estimate</h2><p class="note">Estimate only, from the saved draft table for one year. Not for filing. Nothing is saved.</p><div class="row"><div><label>Year</label><input id="tx-year" value="2026" inputmode="numeric"></div><div><label>Wages per employee (comma separated)</label><input id="tx-wages" placeholder="60000, 45000"></div></div><p><button class="primary" onclick="taxEstimate()">Estimate</button></p><div id="tx-out" class="data"></div></div>';
   }else if(panel==='parties'){
-   const d=await api('GET','/api/parties?path='+p);
-   let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.email||'')+'</td><td><button onclick="editParty('+hq(x.id)+','+hq(x.kind)+','+hq(x.name)+','+hq(x.email||'')+')">Edit</button> <button onclick="partyHistory('+hq(x.id)+')">History</button></td></tr>';}
-   main.innerHTML='<div class="panel"><h2>Customers and vendors</h2><table><tr><th>Id</th><th>Name</th><th>Kind</th><th>Email</th><th></th></tr>'+rows+'</table></div>'+
-    '<div class="panel"><h2>Add or edit party</h2><div class="row"><div><label>Party id (edit only)</label><input id="p-id"></div><div><label>Kind</label><select id="p-kind"><option value="customer">customer</option><option value="vendor">vendor</option></select></div><div><label>Name</label><input id="p-name"></div><div><label>Email</label><input id="p-email"></div></div><p><button class="primary" onclick="saveParty()">Save party</button></p><p id="pmsg" class="error"></p></div>'+'<div class="panel"><h2>Party history</h2><pre id="p-hist"></pre></div>';
+   const d=(await api('GET','/api/parties?path='+p)).filter(x=>state.showInactiveParties||!x.inactive);
+   let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.name)+(x.inactive?' (inactive)':'')+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.email||'')+'</td><td><button onclick="editParty('+hq(x.id)+','+hq(x.kind)+','+hq(x.name)+','+hq(x.email||'')+')">Edit</button> <button onclick="partyHistory('+hq(x.id)+')">History</button> <button onclick="mergeParty('+hq(x.id)+')">Merge</button> <button onclick="toggleParty('+hq(x.id)+','+x.inactive+')">'+(x.inactive?'Make active':'Make inactive')+'</button></td></tr>';}
+   main.innerHTML='<div class="panel"><h2>Customers and vendors</h2><p><label><input type="checkbox" '+(state.showInactiveParties?'checked ':'')+'onchange="state.showInactiveParties=this.checked;show(&quot;parties&quot;)"> Show inactive</label></p><table><tr><th>Id</th><th>Name</th><th>Kind</th><th>Email</th><th></th></tr>'+rows+'</table></div>'+
+    '<div class="panel"><h2>Add or edit party</h2><div class="row"><div><label>Party id (edit only)</label><input id="p-id"></div><div><label>Kind</label><select id="p-kind"><option value="customer">customer</option><option value="vendor">vendor</option></select></div><div><label>Name</label><input id="p-name"></div><div><label>Email</label><input id="p-email"></div></div><p><button class="primary" onclick="saveParty()">Save party</button></p><p id="pmsg" class="error"></p></div>'+'<div class="panel"><h2>Party history</h2><div id="p-hist" class="data"></div></div>';
   }else if(panel==='documents'){
    const d=await api('GET','/api/documents?path='+p);
    let rows='';for(const x of d){rows+='<tr><td>'+esc(x.id)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.party_id)+'</td><td>'+esc(x.total)+'</td><td>'+esc(x.balance)+'</td><td>'+esc(x.posted_on)+'</td><td>'+esc(x.status)+'</td><td>'+esc(x.ledger)+'</td><td><button onclick="postDocument('+hq(x.id)+')">Post</button></td></tr>';}
-   const parties=await api('GET','/api/parties?path='+p);
+   const parties=await api('GET','/api/parties?active=1&path='+p);
    let popts='';for(const x of parties){popts+='<option value="'+esc(x.id)+'">'+esc(x.name)+' ('+esc(x.kind)+')</option>';}
    main.innerHTML='<div class="panel"><h2>Invoices and bills</h2><table><tr><th>Id</th><th>Kind</th><th>Party</th><th>Total</th><th>Balance</th><th>Date</th><th>Status</th><th>Ledger</th><th></th></tr>'+rows+'</table><p id="doc-msg" class="error"></p></div>'+
-    '<div class="panel"><h2>New document</h2><div class="row"><div><label>Kind</label><select id="doc-kind"><option value="AR">AR invoice</option><option value="AP">AP bill</option></select></div><div><label>Party</label><select id="doc-party">'+popts+'</select></div><div><label>Amount</label><input id="doc-amt" inputmode="decimal"></div><div><label>Date</label><input id="doc-date" type="date"></div></div><p><button class="primary" onclick="createDoc()">Save document</button></p></div>'+'<div class="panel"><h2>Payment, deposit and deposit correction</h2><div class="row"><div><label>Document id</label><input id="pm-doc"></div><div><label>Payment amount</label><input id="pm-amt" inputmode="decimal"></div><div><label>Payment id (to post)</label><input id="pm-id"></div><div><label>Date</label><input id="pm-date" type="date"></div></div><p><button onclick="recordPayment()">Record payment</button> <button onclick="postPayment()">Post payment</button></p><div class="row"><div><label>Party id (deposit)</label><input id="dp-party"></div><div><label>Gross</label><input id="dp-gross" inputmode="decimal"></div><div><label>Merchant fee</label><input id="dp-fee" inputmode="decimal" value="0"></div><div><label>Date</label><input id="dp-date" type="date"></div><div><label>Deposit id</label><input id="dp-id"></div></div><p><button onclick="recordDeposit()">Record deposit</button> <button onclick="postDeposit()">Post deposit</button> <button onclick="previewCorrection()">Preview deposit correction</button> <button onclick="correctDeposit()">Correct deposit to gross</button></p><p class="note">Deposit correction needs a reason and the native engine; it reverses a needs-review net deposit and records it again on the gross basis.</p><p id="pm-msg" class="error"></p><pre id="dp-plan"></pre></div>';
+    '<div class="panel"><h2>New document</h2><div class="row"><div><label>Kind</label><select id="doc-kind"><option value="AR">AR invoice</option><option value="AP">AP bill</option></select></div><div><label>Party</label><select id="doc-party">'+popts+'</select></div><div><label>Amount</label><input id="doc-amt" inputmode="decimal"></div><div><label>Date</label><input id="doc-date" type="date"></div></div><p><button class="primary" onclick="createDoc()">Save document</button></p></div>'+'<div class="panel"><h2>Payment, deposit and deposit correction</h2><div class="row"><div><label>Document id</label><input id="pm-doc"></div><div><label>Payment amount</label><input id="pm-amt" inputmode="decimal"></div><div><label>Payment id (to post)</label><input id="pm-id"></div><div><label>Date</label><input id="pm-date" type="date"></div></div><p><button onclick="recordPayment()">Record payment</button> <button onclick="postPayment()">Post payment</button></p><div class="row"><div><label>Party id (deposit)</label><input id="dp-party"></div><div><label>Gross</label><input id="dp-gross" inputmode="decimal"></div><div><label>Merchant fee</label><input id="dp-fee" inputmode="decimal" value="0"></div><div><label>Date</label><input id="dp-date" type="date"></div><div><label>Deposit id</label><input id="dp-id"></div></div><p><button onclick="recordDeposit()">Record deposit</button> <button onclick="postDeposit()">Post deposit</button> <button onclick="previewCorrection()">Preview deposit correction</button> <button onclick="correctDeposit()">Correct deposit to gross</button></p><p class="note">Deposit correction needs a reason and the native engine; it reverses a needs-review net deposit and records it again on the gross basis.</p><p id="pm-msg" class="error"></p><div id="dp-plan" class="data"></div></div>';
   }else if(panel==='budgets'){
    const d=await api('GET','/api/budgets?path='+p);
    let rows='';for(const b of d){rows+='<tr><td>'+esc(b.name)+'</td><td>'+esc(b.version)+'</td><td>'+esc(b.created_by)+'</td><td>'+esc(b.reason)+'</td><td>'+esc(b.lines)+'</td><td><button onclick="showVariance('+hq(b.name)+','+hq(b.version)+')">Variance</button></td></tr>';}
-   main.innerHTML='<div class="panel"><h2>Budgets</h2><table><tr><th>Name</th><th>Version</th><th>By</th><th>Reason</th><th>Lines</th><th></th></tr>'+rows+'</table></div><div class="panel"><h2>Save budget</h2><div class="row"><div><label>Name</label><input id="bg-name"></div><div><label>Reason</label><input id="bg-reason"></div></div><div><label>Rows: one per line as account_id, period (YYYY-MM), amount</label><textarea id="bg-rows" rows="3" style="width:100%"></textarea></div><p><button class="primary" onclick="saveBudget()">Save budget</button></p><p id="bg-msg" class="error"></p></div>'+'<div class="panel"><h2>Budget variance</h2><pre id="bv-out"></pre></div>';
+   main.innerHTML='<div class="panel"><h2>Budgets</h2><table><tr><th>Name</th><th>Version</th><th>By</th><th>Reason</th><th>Lines</th><th></th></tr>'+rows+'</table></div><div class="panel"><h2>Save budget</h2><div class="row"><div><label>Name</label><input id="bg-name"></div><div><label>Reason</label><input id="bg-reason"></div></div><div><label>Rows: one per line as account_id, period (YYYY-MM), amount</label><textarea id="bg-rows" rows="3" style="width:100%"></textarea></div><p><button class="primary" onclick="saveBudget()">Save budget</button></p><p id="bg-msg" class="error"></p></div>'+'<div class="panel"><h2>Budget variance</h2><div id="bv-out" class="data"></div></div>';
   }else if(panel==='attachments'){
    const posts=await api('GET','/api/postings?path='+p);
    const atts=await api('GET','/api/attachments?path='+p);
    let rows='';for(const a of atts){rows+='<tr><td>'+esc(a.transaction_id)+'</td><td>'+esc(a.file_name)+'</td><td>'+esc(a.size)+'</td><td>'+esc(a.sha256.slice(0,12))+'</td><td><button onclick="downloadAttachment('+hq(a.attachment_id)+')">Save</button> <button onclick="deleteAttachment('+hq(a.attachment_id)+')">Delete</button></td></tr>';}
    main.innerHTML='<div class="panel"><h2>Attachments</h2><table><tr><th>Transaction</th><th>File</th><th>Bytes</th><th>SHA-256</th><th></th></tr>'+rows+'</table></div>'+
+    '<div class="panel"><h2>Read a receipt</h2><p class="note">Text recognition proposes the vendor, date and total. Nothing is saved; check each field.</p><div class="row"><div><label for="rc-file">Picture or PDF</label><input id="rc-file" type="file" accept="image/*,.pdf"></div></div><p><button onclick="readReceipt()">Read</button></p><p id="rc-out" role="status"></p></div>'+
     '<div class="panel"><h2>Add attachment</h2><div class="row"><div><label>Transaction id</label><input id="at-tx"></div><div><label>File</label><input id="at-file" type="file"></div></div><p><button class="primary" onclick="addAttachment()">Upload</button></p><p id="atmsg" class="error"></p><p class="note">Saved postings: '+esc((posts.postings||[]).map(x=>x.command_id+' '+x.posted_on+' '+x.description).join(' | '))+'</p></div>';
   }else if(panel==='backups'){
    const sch=await api('GET','/api/backup/schedule?path='+p);
-   main.innerHTML='<div class="panel"><h2>Backup schedule</h2><div class="row"><div><label>External folder</label><input id="b-folder" value="'+esc(sch.external_folder||'')+'"></div><div><label>Keep</label><input id="b-keep" value="'+esc(sch.keep||30)+'"></div><div><label>Interval days</label><input id="b-days" value="'+esc(sch.interval_days||7)+'"></div></div><p><button class="primary" onclick="saveSchedule()">Save schedule</button> <button onclick="runBackup(true)">Back up now</button> <button onclick="runBackup(false)">Run if due</button></p><p class="note">Last backup: '+esc(sch.last_backup||'never')+'</p><p id="bmsg" class="error"></p></div>'+'<div class="panel"><h2>Backup folders and restore</h2><div class="row"><div><label>Backups root folder</label><input id="br-root" value="'+esc(sch.external_folder||'')+'"></div><div><label>Restore to new company file (.aera)</label><input id="br-dest"></div><div><label>Backup folder to restore</label><input id="br-folder"></div></div><p><button onclick="listBackupRoot()">List backups</button> <button onclick="restoreBackup()">Restore to new file</button></p><p id="br-msg" class="error"></p><pre id="br-out"></pre></div>';
+   main.innerHTML='<div class="panel"><h2>Backup schedule</h2><div class="row"><div><label>External folder</label><input id="b-folder" value="'+esc(sch.external_folder||'')+'"></div><div><label>Keep</label><input id="b-keep" value="'+esc(sch.keep||30)+'"></div><div><label>Interval days</label><input id="b-days" value="'+esc(sch.interval_days||7)+'"></div></div><p><button class="primary" onclick="saveSchedule()">Save schedule</button> <button onclick="runBackup(true)">Back up now</button> <button onclick="runBackup(false)">Run if due</button></p><p class="note">Last backup: '+esc(sch.last_backup||'never')+'</p><p id="bmsg" class="error"></p></div>'+'<div class="panel"><h2>Backup folders and restore</h2><div class="row"><div><label>Backups root folder</label><input id="br-root" value="'+esc(sch.external_folder||'')+'"></div><div><label>Restore to new company file (.aera)</label><input id="br-dest"></div><div><label>Backup folder to restore</label><input id="br-folder"></div></div><p><button onclick="listBackupRoot()">List backups</button> <button onclick="restoreBackup()">Restore to new file</button></p><p id="br-msg" class="error"></p><div id="br-out" class="data"></div></div>';
   }else if(panel==='ai'){
-   const props=await api('GET','/api/ai/proposals?path='+p);
-   let prows='';for(const x of props.slice().reverse()){prows+='<tr><td>'+esc(x.action)+'</td><td>'+esc(JSON.stringify(x.params))+'</td><td>'+esc(x.reason)+'</td><td>'+esc(x.status+(x.result?': '+x.result:''))+'</td><td>'+(x.status==='pending'?'<button onclick="decideAi('+hq(x.id)+',true)">Approve</button> <button onclick="decideAi('+hq(x.id)+',false)">Reject</button>':'')+'</td></tr>';}
+   const props=await api('GET','/api/ai/proposals?path='+p);const ais=await api('GET','/api/ai/settings?path='+p);
+   let prows='';for(const x of props.slice().reverse()){prows+='<tr><td>'+esc(x.action)+'</td><td>'+pretty(x.params)+'</td><td>'+esc(x.reason)+'</td><td>'+esc(x.status+(x.result?': '+x.result:''))+'</td><td>'+(x.status==='pending'?'<button onclick="decideAi('+hq(x.id)+',true)">Approve</button> <button onclick="decideAi('+hq(x.id)+',false)">Reject</button>':'')+'</td></tr>';}
    main.innerHTML='<div class="panel"><h2>Proposed actions</h2><p class="note">Nothing happens until you approve it.</p><table><tr><th>Action</th><th>Details</th><th>Why</th><th>Status</th><th></th></tr>'+prows+'</table></div>'+
-   '<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><pre id="ai-out"></pre></div>'+
-    '<div class="panel"><h2>Categorise bank lines</h2><div class="row"><div><label>Lines (JSON list of date, description, amount)</label><input id="ai-lines" value="[]"></div></div><p><button class="primary" onclick="categorizeAi()">Propose accounts</button></p><pre id="ai-proposal"></pre></div>';
+   '<div class="panel"><h2>Model server</h2><p class="note">Admins choose it. With a server on another computer, account and customer names are sent to it. Empty uses the server setting.</p><div class="row"><div><label for="ai-url">Server address</label><input id="ai-url" value="'+esc(ais.url||'')+'" placeholder="http://127.0.0.1:11434"></div><div><label for="ai-model">Model</label><input id="ai-model" value="'+esc(ais.model||'')+'" placeholder="llama3.2"></div></div><p><button onclick="saveAiServer()">Save</button> <button onclick="checkAiServer()">Check server</button></p><p id="ai-smsg" role="status"></p></div>'+
+   '<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><p><label><input type="checkbox" id="ai-use"> Use the model server</label></p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><div id="ai-out" class="data"></div></div>'+
+    '<div class="panel"><h2>Categorise bank lines</h2><div class="row"><div><label>One bank line per row: date, description, amount</label><textarea id="ai-lines" rows="4" placeholder="2026-03-04, Office Depot, -42.10"></textarea></div></div><p><button class="primary" onclick="categorizeAi()">Propose accounts</button></p><div id="ai-proposal" class="data"></div></div>';
   }else if(panel==='benchmarks'){
    const d=await api('GET','/api/benchmarks?path='+p);
    let rows='';for(const b of d){rows+='<tr><td>'+esc(b.metric)+'</td><td>'+esc(b.value)+'</td><td>'+esc(b.unit)+'</td><td>'+esc(b.source)+'</td><td>'+esc(b.as_of)+'</td><td>'+esc(b.limits)+'</td></tr>';}
@@ -381,8 +581,9 @@ async function show(panel){
   }else if(panel==='company'){
    const c=await api('GET','/api/company?path='+p);
    const me=await api('GET','/api/me?path='+p);
-   main.innerHTML='<div class="panel"><h2>Company</h2><table><tr><th>Name</th><td>'+esc((c.metadata||{}).name||'')+'</td></tr><tr><th>Company id</th><td>'+esc((c.metadata||{}).company_id||'')+'</td></tr><tr><th>Revision</th><td>'+esc(c.generation)+'</td></tr><tr><th>Closed through</th><td>'+esc(c.closed_through||'not closed')+'</td></tr><tr><th>Signed in as</th><td>'+esc(me.user.username+' ('+me.user.role+')')+'</td></tr></table><p class="note">Metadata</p><pre>'+esc(JSON.stringify(c.metadata,null,2))+'</pre></div>'+
+   main.innerHTML='<div class="panel"><h2>Company</h2><table><tr><th>Name</th><td>'+esc((c.metadata||{}).name||'')+'</td></tr><tr><th>Company id</th><td>'+esc((c.metadata||{}).company_id||'')+'</td></tr><tr><th>Revision</th><td>'+esc(c.generation)+'</td></tr><tr><th>Closed through</th><td>'+esc(c.closed_through||'not closed')+'</td></tr><tr><th>Signed in as</th><td>'+esc(me.user.username+' ('+me.user.role+')')+'</td></tr></table></div><div class="panel"><h2>Appearance</h2><div class="row"><div><label>Theme</label><select id="theme" onchange="setTheme(this.value)"><option value="system">Same as device</option><option value="light">Light</option><option value="dark">Dark</option></select></div><div><label>Accent colour</label><input id="accent" type="color" onchange="setAccent(this.value)"></div></div><p><button onclick="resetAccent()">Use the default accent</button></p></div><div class="panel"><h2>Company details</h2>'+pretty(c.metadata)+'</div>'+
     '<div class="panel"><h2>Change company password</h2><div class="row"><div><label>New company password (encrypted companies)</label><input id="cp-new" type="password"></div></div><p><button onclick="changeCompanyPassword()">Change password</button></p><p id="cpmsg" class="error"></p></div>';
+   try{$('theme').value=localStorage.getItem('aera-theme')||'system';$('accent').value=localStorage.getItem('aera-accent')||'#1d4ed8';}catch(e){}
   }else if(panel==='users'){
    const d=await api('GET','/api/users?path='+p);
    let rows='';for(const u of d){rows+='<tr><td>'+esc(u.username)+'</td><td>'+esc(u.role)+'</td><td>'+esc(u.active?'yes':'no')+'</td><td><button onclick="setUserRole('+hq(u.username)+')">Set role</button> <button onclick="setUserActive('+hq(u.username)+','+(u.active?'false':'true')+')">'+(u.active?'Deactivate':'Activate')+'</button></td></tr>';}
@@ -390,7 +591,7 @@ async function show(panel){
     '<div class="panel"><h2>Add user</h2><div class="row"><div><label>Username</label><input id="u-name"></div><div><label>Password (8+ characters)</label><input id="u-pass" type="password"></div><div><label>Role</label><select id="u-role"><option value="user">user</option><option value="manager">manager</option><option value="admin">admin</option></select></div></div><p><button class="primary" onclick="addUser()">Add user</button></p><p id="umsg" class="error"></p></div>'+
     '<div class="panel"><h2>Change company password</h2><div class="row"><div><label>New company password (encrypted companies)</label><input id="cp-new" type="password"></div></div><p><button onclick="changeCompanyPassword()">Change password</button></p><p id="cpmsg" class="error"></p></div>';
   }
- }catch(e){main.innerHTML='<div class="panel"><p class="error">'+esc(e.message)+'</p></div>';}
+ }catch(e){main.innerHTML='<div class="panel"><h2>This screen could not be opened</h2><p class="error">'+(e instanceof TypeError?'There is no connection to the computer running Aera.':esc(e.message))+'</p><p><button onclick="show(state.panel)">Try again</button>'+(e instanceof TypeError&&state.offlineAccounts?' <button onclick="show(&quot;journal&quot;)">Write an entry to send later</button>':'')+'</p></div>';}
 }
 function newId(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
 function queued(){try{return JSON.parse(localStorage.getItem('aera-queue')||'[]');}catch(e){return [];}}
@@ -401,7 +602,7 @@ async function postJournal(){
  const entry={command_id:newId(),path:state.path,posted_on:dateVal,description:desc,splits:[{account_id:debit,value:damt},{account_id:credit,value:'-'+camt}]};
  try{await api('POST','/api/postings',entry);show('journal');}
  catch(e){
-  if(e instanceof TypeError){saveQueue(queued().concat([entry]));$('jmsg').textContent='No connection. Saved on this device; use Send waiting entries when you are back.';}
+  if(e instanceof TypeError){saveQueue(queued().concat([entry]));await show('journal');$('jmsg').textContent='No connection. Saved on this device; use Send waiting entries when you are back.';}
   else{$('jmsg').textContent=e.message;}
  }
 }
@@ -413,30 +614,34 @@ async function sendQueued(){
   catch(e){left.push(entry);problem=entry.posted_on+' '+entry.description+': '+e.message;}
  }
  saveQueue(left);
- if(problem){alert('Not sent. '+problem);}
+ if(problem){toast('Not sent. '+problem);}
  show('journal');
 }
-function dropQueued(){if(confirm('Discard every entry waiting on this device?')){saveQueue([]);show('journal');}}
+async function dropQueued(){if(await ask('Discard waiting entries?','Every entry waiting on this device is removed. They were never posted.',[],'Discard',true)){saveQueue([]);show('journal');}}
 async function runReport(){
  try{
-  let url='/api/reports?path='+encodeURIComponent(state.path)+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value;
+  let url='/api/reports?path='+encodeURIComponent(state.path)+'&columns='+$('r-columns').value+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value;
   if($('r-account').value){url+='&account='+encodeURIComponent($('r-account').value);}
   const d=await api('GET',url);
   if(!d.rows||!d.rows.length){$('r-out').innerHTML='<p class="note">'+esc(d.reason||d.message||'No data.')+'</p>';return;}
   let html='<h3>'+esc(d.title)+'</h3><table>';for(let i=0;i<d.rows.length;i++){html+='<tr>';for(const cell of d.rows[i]){html+=(i===0?'<th>':'<td>')+esc(cell)+(i===0?'</th>':'</td>');}html+='</tr>';}
   $('r-out').innerHTML=html+'</table>';
+  for(const cell of $('r-out').querySelectorAll('td')){const entry=(d.entries||{})[cell.textContent.trim()];if(entry){const b=document.createElement('button');b.textContent=entry.description||'Entry';b.className='link';b.title='Show the whole entry';b.onclick=()=>ask(entry.posted_on+' '+entry.description,entry.lines.map(x=>x[0]+': '+x[1]).join('; '),[],'Close');cell.replaceChildren(b);}}
+  for(const cell of $('r-out').querySelectorAll('td')){const docs=(d.documents||{})[cell.textContent.trim()];if(docs){const b=document.createElement('button');b.textContent=cell.textContent;b.className='link';b.title=d.kind==='by_customer'?'Show the invoices':'Show the bills';b.onclick=()=>ask(cell.textContent.trim(),docs.map(x=>x.posted_on+' '+x.id+': total '+x.total+', credits '+x.credits+', paid '+x.paid+', open '+x.open).join('; '),[],'Close');cell.replaceChildren(b);}}
+  const ledgers=new Map([...$('r-account').options].filter(o=>o.value).map(o=>[o.textContent.trim(),o.value]));
+  for(const cell of $('r-out').querySelectorAll('td')){const id=ledgers.get(cell.textContent.trim());if(id){const b=document.createElement('button');b.textContent=cell.textContent;b.className='link';b.title='Open the ledger';b.onclick=()=>{$('r-kind').value='general_ledger';$('r-columns').value='total';$('r-account').value=id;runReport();};cell.replaceChildren(b);}}
+  if(['by_job','by_project','by_class','by_fund'].includes(d.kind)){const head=d.rows[0];
+   $('r-out').querySelectorAll('tr').forEach((tr,i)=>{if(i===0)return;const r=d.rows[i];
+    tr.querySelectorAll('td').forEach((td,c)=>{if(c<2||c>=head.length-1||!r[c]||Number(String(r[c]).replace(/,/g,''))===0)return;
+     const b=document.createElement('button');b.textContent=r[c];b.className='link';b.title='Show the entries';
+     b.onclick=async()=>{try{const t=await api('GET','/api/reports/tag-entries?path='+encodeURIComponent(state.path)+'&kind='+d.kind+'&start='+$('r-start').value+'&end='+$('r-end').value+'&value='+encodeURIComponent(head[c])+'&account='+encodeURIComponent(r[1]));ask(head[c]+': '+r[1],(t.text||'No entries.').split(String.fromCharCode(10)).join('; '),[],'Close');}catch(e){toast(e.message);}};
+     td.replaceChildren(b);});});}
  }catch(e){$('r-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
-async function deletePosting(commandId,nativeId){
- const reason=prompt('Reason for deleting this transaction:'); if(!reason){return;}
- const override=confirm('Override the reconciled check if this transaction is reconciled? Choose Cancel to refuse.');
- try{await api('POST','/api/postings/delete',{path:state.path,command_id:commandId,transaction_id:nativeId,reason:reason,override_reconciled:override});show('journal');}catch(e){alert(e.message);}
-}
-async function createAccount(){
- try{
-  await api('POST','/api/accounts',{path:state.path,action:'create',name:$('ac-name').value,account_type:$('ac-type').value,code:$('ac-code').value,parent_id:$('ac-parent').value,description:$('ac-desc').value});
-  show('accounts');
- }catch(e){$('acmsg').textContent=e.message;}
+async function deletePosting(commandId,nativeId,description,postedOn){
+ const got=await ask('Delete this transaction?','The deletion and its reason stay in the history.',[{name:'reason',label:'Reason'},{name:'override',label:'Delete even if it is reconciled',type:'checkbox'}],'Delete',true); if(!got){return;}
+ const reason=got.reason,override=got.override;
+ try{await api('POST','/api/postings/delete',{path:state.path,command_id:commandId,transaction_id:nativeId,reason:reason,override_reconciled:override,was:{description,posted_on:postedOn}});show('journal');}catch(e){toast(e.message);}
 }
 async function createDoc(){
  try{
@@ -450,28 +655,70 @@ async function postDocument(id){
 async function showVariance(name,version){
  try{
   const d=await api('GET','/api/budgets/variance?path='+encodeURIComponent(state.path)+'&name='+encodeURIComponent(name)+'&version='+encodeURIComponent(version));
-  $('bv-out').textContent=JSON.stringify(d,null,2);
+  $('bv-out').innerHTML=pretty(d);
  }catch(e){$('bv-out').textContent=e.message;}
+}
+async function readReceipt(){
+ try{
+  const f=$('rc-file').files[0];if(!f){throw new Error('Choose a receipt first.');}
+  const bytes=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<bytes.length;i++){bin+=String.fromCharCode(bytes[i]);}
+  const d=await api('POST','/api/ocr/receipt',{path:state.path,file_name:f.name,data_b64:btoa(bin)});
+  $('rc-out').textContent='Vendor: '+(d.vendor||'not found')+'. Date: '+(d.date||'not found')+'. Total: '+(d.total||'not found')+'. How sure: '+Math.round(d.confidence*100)+'%. '+d.notes.join(' ');
+ }catch(e){$('rc-out').textContent=e.message;}
 }
 async function downloadAttachment(id){
  try{
   const d=await api('GET','/api/attachments/content?path='+encodeURIComponent(state.path)+'&attachment_id='+encodeURIComponent(id));
   saveFile(d.record.file_name,d.data_b64);
- }catch(e){alert(e.message);}
+ }catch(e){toast(e.message);}
 }
 async function importBank(){
  try{
   const f=$('bk-file').files[0]; if(!f){throw new Error('Choose a statement file first.');}
   const buf=await f.arrayBuffer(); let bin=''; const bytes=new Uint8Array(buf); for(let i=0;i<bytes.length;i++){bin+=String.fromCharCode(bytes[i]);}
-  await api('POST','/api/banking/import',{path:state.path,bank_account_id:$('bk-acct').value,filename:f.name,data_b64:btoa(bin)});
-  show('banking');
+  const body={path:state.path,bank_account_id:$('bk-acct').value,filename:f.name,data_b64:btoa(bin)};
+  if(/[.]csv$/i.test(f.name)){
+   const head=(await f.text()).split(/[\\r\\n]/)[0].split(',').map(x=>x.trim().replace(/^"|"$/g,''));const guess=(...w)=>head.find(h=>w.some(x=>h.toLowerCase().includes(x)))||'';
+   const got=await ask('Match the columns','Which column holds each value?',[{name:'date',label:'Date',options:head,value:guess('date')},{name:'amount',label:'Amount',options:head,value:guess('amount')},{name:'payee',label:'Description',options:head,value:guess('payee','description','name')}],'Continue');if(!got)return;
+   body.mapping={name:'bank-file',fields:{date:got.date,amount:got.amount,payee:got.payee}};
+  }
+  if(/[.]pdf$/i.test(f.name)){const got=await ask('PDF statement','Aera reads each line that starts with a date and ends with an amount. Scanned pages are read with text recognition, so check every line.',[{name:'year',label:'Year of the statement',value:String(new Date().getFullYear())}],'Continue');if(!got)return;body.mapping={year:got.year};}
+  const advice=await api('POST','/api/banking/advice',body);const warn=advice.reversed&&!advice.remembered;
+  const got=await ask('Import '+f.name,warn?'Warning: this credit card file lists charges as positive amounts, so purchases would look like payments. Reversing the signs is recommended.':'Money in should be positive and money out negative.',[{name:'reverse',label:'Reverse all signs (positive becomes negative, negative becomes positive)',type:'checkbox',value:advice.remembered===null?advice.reversed:advice.remembered}],'Import');if(!got)return;
+  const d=await api('POST','/api/banking/import',{...body,reverse:got.reverse});
+  state.bankView='open';await show('banking');toast('Imported '+d.added+' new transaction(s); '+d.duplicates+' already known.');
  }catch(e){$('bk-imsg').textContent=e.message;}
 }
-async function bankCategorise(providerId){
- try{await api('POST','/api/banking/categorise',{path:state.path,provider_id:providerId,account_id:$('bk-cat').value});show('banking');}catch(e){alert(e.message);}
+async function keepCategory(box,id){
+ if(!id)return;
+ try{await api('POST','/api/banking/categorise',{path:state.path,provider_id:box.dataset.line,account_id:id});box.dataset.last=id;}catch(e){box.value=box.dataset.last||'';$('bk-lmsg').textContent=e.message;}
 }
-async function bankPost(providerId){
- try{await api('POST','/api/banking/post',{path:state.path,provider_id:providerId});show('banking');}catch(e){alert(e.message);}
+async function addLine(button){
+ const box=button.closest('tr').querySelector('select');
+ if(!box.value||box.value==='+new'){$('bk-lmsg').textContent='Choose a category for this transaction first.';box.focus();return;}
+ try{await api('POST','/api/banking/add',{path:state.path,provider_id:box.dataset.line,account_id:box.value});await show('banking');toast('Added to the books.');}catch(e){$('bk-lmsg').textContent=e.message;}
+}
+async function addAll(){
+ const rows=[...document.querySelectorAll('select[data-line]')].filter(b=>b.value&&b.value!=='+new').map(b=>[b.dataset.line,b.value]);
+ if(!rows.length){$('bk-lmsg').textContent='Choose categories under To review first.';return;}
+ if(!await ask('Add '+rows.length+' transaction(s) to the books?','Each one is added with the category shown.',[],'Add all'))return;
+ let added=0;
+ try{for(const [id,account] of rows){await api('POST','/api/banking/add',{path:state.path,provider_id:id,account_id:account});added++;}await show('banking');toast('Added '+added+' transaction(s).');}
+ catch(e){await show('banking');$('bk-lmsg').textContent='Added '+added+'. Stopped: '+e.message;}
+}
+async function flipSigns(){
+ if(!await ask('Reverse the signs?','Money in becomes money out, and the other way round, for every line still to review. Later imports into this account are reversed the same way.',[],'Reverse signs'))return;
+ try{const d=await api('POST','/api/banking/reverse',{path:state.path});await show('banking');toast('Reversed '+d.reversed+' transaction(s).');}catch(e){$('bk-lmsg').textContent=e.message;}
+}
+async function matchLine(id){
+ try{
+  const p=encodeURIComponent(state.path);const [st,all]=await Promise.all([api('GET','/api/banking?path='+p),api('GET','/api/postings?path='+p)]);
+  const line=st.book.lines.find(l=>l.provider_id===id);const used=new Set(st.book.lines.map(l=>l.command_id));
+  const found=all.postings.filter(x=>x.posted_on===line.date&&!used.has(x.command_id)&&x.splits.some(s=>s[0]===st.book.bank_account_id&&Number(s[1])===Number(line.amount)));
+  if(!found.length){$('bk-lmsg').textContent='Nothing in the books has the same date and amount for this account.';return;}
+  const got=await ask('Match to an entry','No new entry is made.',[{name:'entry',label:'Entry already in the books',options:found.map(x=>[x.command_id,x.posted_on+' '+x.description])}],'Match');if(!got)return;
+  await api('POST','/api/banking/match',{path:state.path,provider_id:id,command_id:got.entry});show('banking');
+ }catch(e){$('bk-lmsg').textContent=e.message;}
 }
 async function bankPreview(){
  try{
@@ -481,7 +728,7 @@ async function bankPreview(){
 }
 async function bankConfirm(){
  if(!state.bankToken){$('bk-msg').textContent='Preview the reconciliation first.';return;}
- if(!confirm('Save this reconciliation with the shown adjusted beginning balance?')){return;}
+ if(!await ask('Save this reconciliation?','It uses the adjusted beginning balance shown.',[],'Save reconciliation')){return;}
  try{await api('POST','/api/banking/reconcile',{path:state.path,token:state.bankToken});state.bankToken=null;show('banking');}catch(e){$('bk-msg').textContent=e.message;}
 }
 async function payrollApprove(runId){
@@ -496,11 +743,11 @@ async function payrollCreate(){
 async function taxEstimate(){
  try{
   const d=await api('GET','/api/taxes/estimate?path='+encodeURIComponent(state.path)+'&year='+encodeURIComponent($('tx-year').value)+'&wages='+encodeURIComponent($('tx-wages').value));
-  $('tx-out').textContent=JSON.stringify(d,null,2);
+  $('tx-out').innerHTML=pretty(d);
  }catch(e){$('tx-out').textContent=e.message;}
 }
 async function setUserRole(username){
- const role=prompt('New role for '+username+': user, manager or admin'); if(!role){return;}
+ const got=await ask('Change role','New role for '+username+'.',[{name:'role',label:'Role',options:['user','manager','admin']}],'Change role'); if(!got){return;}const role=got.role;
  try{await api('POST','/api/users/role',{path:state.path,username:username,role:role});show('users');}catch(e){$('umsg').textContent=e.message;}
 }
 async function setUserActive(username,active){
@@ -516,16 +763,34 @@ async function saveAsset(){
  }catch(e){$('amsg').textContent=e.message;}
 }
 async function deleteAsset(id){
- try{await api('POST','/api/assets/delete',{path:state.path,asset_id:id});show('assets');}catch(e){alert(e.message);}
+ if(!await ask('Delete this asset?','This cannot be undone.',[],'Delete',true)){return;}
+ try{await api('POST','/api/assets/delete',{path:state.path,asset_id:id});show('assets');}catch(e){toast(e.message);}
 }
 async function saveLoan(){
  try{
-  await api('POST','/api/loans',{path:state.path,loan_id:$('l-id').value,name:$('l-name').value,principal:$('l-principal').value,annual_rate:$('l-rate').value,periods:Number($('l-periods').value)});
+  await api('POST','/api/loans',{path:state.path,loan_id:$('l-id').value,name:$('l-name').value,principal:$('l-principal').value,annual_rate:$('l-rate').value,periods:Number($('l-periods').value),payments_per_year:Number($('l-every').value),first_payment:$('l-first').value});
   show('loans');
  }catch(e){$('lmsg').textContent=e.message;}
 }
+const LOAN_EVERY=[[12, "Monthly"], [24, "Twice a month"], [26, "Every two weeks"], [52, "Weekly"], [6, "Every two months"], [4, "Quarterly"], [2, "Twice a year"], [1, "Yearly"]];
+async function loanSchedule(id){
+ try{
+  const rows=await api('GET','/api/loans/schedule?path='+encodeURIComponent(state.path)+'&loan_id='+encodeURIComponent(id));const loan=state.loans.find(l=>l.loan_id===id);
+  $('l-out').innerHTML='<div class="panel"><h2>'+esc(loan.name)+': payments</h2><table><tr><th>No.</th><th>Due</th><th>Payment</th><th>Interest</th><th>Principal</th><th>Balance</th><th></th></tr>'+rows.map(r=>'<tr><td>'+r.number+'</td><td>'+esc(r.due||'-')+'</td><td>'+esc(r.payment)+'</td><td>'+esc(r.interest)+'</td><td>'+esc(r.principal)+'</td><td>'+esc(r.balance)+'</td><td>'+(r.posted?'In the books':'<button onclick="payLoan('+hq(id)+','+r.number+','+hq(r.due)+')">Record payment</button>')+'</td></tr>').join('')+'</table></div>';
+  $('l-out').scrollIntoView();
+ }catch(e){toast(e.message);}
+}
+async function payLoan(id,number,due){
+ try{
+  const a=await loadAccounts();const of=(...k)=>a.choices.filter(c=>k.includes(c.type)).map(c=>[c.id,c.name]);const like=(list,word)=>(list.find(x=>x[1].toLowerCase().includes(word))||[''])[0];const pick=list=>[['','Choose an account']].concat(list);
+  const owed=of('LIABILITY'),cost=of('EXPENSE'),from=of('BANK','CASH','CREDIT');
+  const got=await ask('Record payment '+number,'The payment is split between the loan and its interest as the schedule shows.',[{name:'on',label:'Date paid',type:'date',value:due||new Date().toLocaleDateString('en-CA')},{name:'loan',label:'Loan account',options:pick(owed),value:like(owed,'loan')},{name:'interest',label:'Interest account',options:pick(cost),value:like(cost,'interest')},{name:'paid',label:'Paid from',options:pick(from),value:(a.choices.find(c=>c.type==='BANK')||{id:''}).id}],'Record payment');if(!got)return;
+  await api('POST','/api/loans/payment',{path:state.path,loan_id:id,number:number,loan_account:got.loan,interest_account:got.interest,paid_from:got.paid,posted_on:got.on});await loanSchedule(id);toast('Payment recorded.');
+ }catch(e){toast(e.message);}
+}
 async function deleteLoan(id){
- try{await api('POST','/api/loans/delete',{path:state.path,loan_id:id});show('loans');}catch(e){alert(e.message);}
+ if(!await ask('Delete this loan?','This cannot be undone.',[],'Delete',true)){return;}
+ try{await api('POST','/api/loans/delete',{path:state.path,loan_id:id});show('loans');}catch(e){toast(e.message);}
 }
 async function addUser(){
  try{
@@ -535,15 +800,16 @@ async function addUser(){
 }
 async function saveParty(){
  try{
-  await api('POST','/api/parties',{path:state.path,party_id:$('p-id').value||undefined,kind:$('p-kind').value,name:$('p-name').value,email:$('p-email').value});
+  await api('POST','/api/parties',{path:state.path,party_id:$('p-id').value||undefined,was:state.partyWas&&state.partyWas.id===$('p-id').value?state.partyWas.was:undefined,kind:$('p-kind').value,name:$('p-name').value,email:$('p-email').value});
   show('parties');
  }catch(e){$('pmsg').textContent=e.message;}
 }
 async function editParty(id,kind,name,email){
+ state.partyWas={id,was:{name,email}};
  $('p-id').value=id; $('p-kind').value=kind; $('p-name').value=name; $('p-email').value=email;
 }
 async function partyHistory(id){
- try{const d=await api('GET','/api/parties/history?path='+encodeURIComponent(state.path)+'&party_id='+encodeURIComponent(id)); $('p-hist').textContent=JSON.stringify(d,null,2);}
+ try{const d=await api('GET','/api/parties/history?path='+encodeURIComponent(state.path)+'&party_id='+encodeURIComponent(id)); $('p-hist').innerHTML=pretty(d);}
  catch(e){$('p-hist').textContent=e.message;}
 }
 async function createCompanyNew(){
@@ -554,20 +820,67 @@ async function createDemo(){
  try{const d=await api('POST','/api/demo',{dir:$('dir').value||'.runtime/web-demo'}); $('newmsg').textContent='Demo company: '+d.path; await loadCompanies();}
  catch(e){$('newmsg').textContent=e.message;}
 }
-async function saveAccount(){
+const WORKFLOW=[['Vendors',[['Purchase orders','s:orders'],['Enter bills','documents'],['Pay bills','documents']]],['Customers',[['Estimates','s:orders'],['Create invoices','documents'],['Receive payments','documents']]],['Employees',[['Employees','s:employees'],['Pay employees','s:newpayrun'],['Payroll tax forms','s:taxforms']]],['Banking',[['Review bank lines','banking'],['Register','register'],['Write checks','s:checks']]],['Company',[['Chart of accounts','accounts'],['Reports','reports'],['Close checklist','s:close']]]];
+const ACCOUNT_TYPES=[['EXPENSE','Expense'],['INCOME','Income'],['BANK','Bank'],['CREDIT','Credit card'],['CASH','Cash'],['ASSET','Other asset'],['RECEIVABLE','Accounts receivable'],['LIABILITY','Other liability'],['PAYABLE','Accounts payable'],['EQUITY','Equity']];
+const NEW_ACCOUNT='<option value="+new">+ Add new account...</option>';
+const SECTION={BANK:'ASSET',CASH:'ASSET',RECEIVABLE:'ASSET',CREDIT:'LIABILITY',PAYABLE:'LIABILITY'};
+const FAMILIES=[['ASSET','BANK','CASH'],['LIABILITY','CREDIT'],['RECEIVABLE'],['PAYABLE'],['EQUITY'],['INCOME'],['EXPENSE']];
+async function loadAccounts(){state.accounts=await api('GET','/api/accounts?path='+encodeURIComponent(state.path));return state.accounts;}
+/* Name and type are enough; the group follows the type. Returns the new account id, or null. */
+async function newAccount(kind){
+ let values={name:'',type:kind||'EXPENSE',code:''},problem='';
+ for(;;){
+  const got=await ask('New account',problem||'It is placed in the matching group of your chart.',[{name:'name',label:'Name',value:values.name},{name:'type',label:'Type',options:ACCOUNT_TYPES,value:values.type},{name:'code',label:'Code (optional)',optional:true,value:values.code}],'Add account');
+  if(!got)return null;values=got;
+  try{
+   const a=await loadAccounts();const section=SECTION[got.type]||got.type;const group=a.groups.find(g=>(SECTION[g.type]||g.type)===section)||a.groups[0];
+   const d=await api('POST','/api/accounts',{path:state.path,action:'create',name:got.name,account_type:got.type,code:got.code,parent_id:group.id});
+   await loadAccounts();return d.account_id;
+  }catch(e){problem=e.message;}
+ }
+}
+/* An account box whose last entry adds a new account without leaving the form. */
+async function maybeNew(box,done){
+ if(box.value!=='+new'){if(done)done(box.value);return;}
+ box.value=box.dataset.last||'';const id=await newAccount();if(!id)return;
+ for(const other of document.querySelectorAll('select')){const last=[...other.options].find(o=>o.value==='+new');if(last)last.before(new Option(state.accounts.names[id],id));}
+ box.value=id;if(done)done(id);
+}
+async function openRegister(id){await show('register');$('rg-acct').value=id;loadRegister();}
+async function editAccount(id){
+ const a=state.accounts;const saved=((a.chart||{}).accounts||[]).find(x=>x.account_id===id)||{};
+ const got=await ask('Edit account','',[{name:'name',label:'Name',value:a.names[id]},{name:'code',label:'Code (optional)',optional:true,value:saved.code},{name:'parent',label:'Group',options:a.groups.filter(g=>g.id!==id).map(g=>[g.id,g.name]),value:saved.parent_id}],'Save');if(!got)return;
+ try{await api('POST','/api/accounts',{path:state.path,action:'edit',account_id:id,name:got.name,code:got.code,parent_id:got.parent});show('accounts');}catch(e){$('acmsg').textContent=e.message;}
+}
+async function mergeAccount(id){
+ const a=state.accounts;const family=FAMILIES.find(f=>f.includes(a.types[id]))||[];const into=a.choices.filter(c=>c.id!==id&&family.includes(c.type)).map(c=>[c.id,c.name]);
+ if(!into.length){$('acmsg').textContent='There is no other active account of this kind to merge into.';return;}
+ const got=await ask('Merge '+a.names[id],'Every transaction, bank feed, rule and budget moves to the account you choose, and '+a.names[id]+' is removed. This cannot be undone.',[{name:'target',label:'Merge into',options:into}],'Merge accounts',true);if(!got)return;
+ try{await api('POST','/api/accounts',{path:state.path,action:'merge',account_id:id,target_id:got.target});await show('accounts');toast('Accounts merged.');}catch(e){$('acmsg').textContent=e.message;}
+}
+async function toggleAccount(id,active){
  try{
-  const id=$('ac-id').value.trim();
-  const body={path:state.path,name:$('ac-name').value,code:$('ac-code').value,parent_id:$('ac-parent').value,description:$('ac-desc').value,account_type:$('ac-type').value};
-  if(id){body.action='edit'; body.account_id=id;}else{body.action='create';}
-  await api('POST','/api/accounts',body); show('accounts');
+  let close='';
+  if(!active){
+   const c=await api('GET','/api/accounts/closing?path='+encodeURIComponent(state.path)+'&account_id='+encodeURIComponent(id));
+   const equity=(state.accounts.choices.find(x=>/equity/i.test(x.name))||{}).id||'';
+   const got=await ask('Make '+state.accounts.names[id]+' inactive',c.needs_closing?'It still has a balance of '+c.balance+'. Aera can move it to another account on '+c.last+', the date of its last transaction.':'It stays in reports but is no longer offered when you enter transactions.',c.needs_closing?[{name:'close',label:'Move the balance to',options:[['','Leave the balance where it is']].concat(state.accounts.choices.filter(x=>x.id!==id).map(x=>[x.id,x.name])),value:equity}]:[],'Make inactive');
+   if(!got)return;close=got.close||'';
+  }
+  await api('POST','/api/accounts',{path:state.path,action:active?'activate':'deactivate',account_id:id,close_to:close});show('accounts');
  }catch(e){$('acmsg').textContent=e.message;}
 }
-function clearAccountId(){$('ac-id').value='';}
-function editAccount(id,name,kind){
- $('ac-id').value=id; $('ac-name').value=name; $('ac-type').value=kind; $('ac-code').value=''; $('ac-desc').value='';
+async function mergeParty(id){
+ try{
+  const all=await api('GET','/api/parties?path='+encodeURIComponent(state.path));const from=all.find(x=>x.id===id);const into=all.filter(x=>x.id!==id&&x.kind===from.kind&&!x.inactive).map(x=>[x.id,x.name]);
+  if(!into.length){toast('There is no other active '+from.kind+' to merge into.');return;}
+  const got=await ask('Merge '+from.name,'Every document, payment and deposit moves to the '+from.kind+' you choose, and '+from.name+' is removed. This cannot be undone.',[{name:'target',label:'Merge into',options:into}],'Merge',true);if(!got)return;
+  await api('POST','/api/parties/merge',{path:state.path,party_id:id,target_id:got.target});await show('parties');toast('Merged.');
+ }catch(e){toast(e.message);}
 }
+async function toggleParty(id,active){try{await api('POST','/api/parties/active',{path:state.path,party_id:id,active:active});show('parties');}catch(e){toast(e.message);}}
 async function deleteAccount(id){
- if(!confirm('Delete account '+id+'?')){return;}
+ if(!await ask('Delete this account?','Account '+id+'. An account with entries is refused.',[],'Delete',true)){return;}
  try{await api('POST','/api/accounts',{path:state.path,action:'delete',account_id:id}); show('accounts');}catch(e){$('acmsg').textContent=e.message;}
 }
 async function importChart(){
@@ -588,10 +901,9 @@ async function loadRegister(){
  }catch(e){$('rg-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
 async function editPosting(commandId,description,postedOn){
- const desc=prompt('New description:',description); if(desc===null){return;}
- const day=prompt('New date (YYYY-MM-DD):',postedOn); if(day===null){return;}
- const reason=prompt('Reason for this change:'); if(!reason){return;}
- try{await api('POST','/api/postings/edit',{path:state.path,command_id:commandId,description:desc,posted_on:day,reason:reason}); show('journal');}catch(e){alert(e.message);}
+ const got=await ask('Edit transaction','',[{name:'desc',label:'Description',value:description},{name:'day',label:'Date',type:'date',value:postedOn},{name:'reason',label:'Reason for this change'}],'Save change'); if(!got){return;}
+ const desc=got.desc,day=got.day,reason=got.reason;
+ try{await api('POST','/api/postings/edit',{path:state.path,command_id:commandId,description:desc,posted_on:day,reason:reason,was:{description,posted_on:postedOn}}); show('journal');}catch(e){toast(e.message);}
 }
 async function recordPayment(){
  try{await api('POST','/api/documents/payment',{path:state.path,doc_id:$('pm-doc').value,amount:$('pm-amt').value,posted_on:$('pm-date').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
@@ -606,12 +918,12 @@ async function postDeposit(){
  try{await api('POST','/api/documents/post',{path:state.path,action:'deposit',deposit_id:$('dp-id').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
 }
 async function previewCorrection(){
- try{const d=await api('POST','/api/documents/deposit-correction/preview',{path:state.path,deposit_id:$('dp-id').value}); $('dp-plan').textContent=JSON.stringify(d,null,2);}catch(e){$('dp-plan').textContent=e.message;}
+ try{const d=await api('POST','/api/documents/deposit-correction/preview',{path:state.path,deposit_id:$('dp-id').value}); $('dp-plan').innerHTML=pretty(d);}catch(e){$('dp-plan').textContent=e.message;}
 }
 async function correctDeposit(){
- const reason=prompt('Reason for correcting this deposit to the gross basis:'); if(!reason){return;}
- if(!confirm('Reverse this needs-review deposit and record it again on the gross basis?')){return;}
- try{const d=await api('POST','/api/documents/deposit-correction',{path:state.path,deposit_id:$('dp-id').value,reason:reason}); $('dp-plan').textContent=JSON.stringify(d,null,2);}catch(e){$('dp-plan').textContent=e.message;}
+ const got=await ask('Correct this deposit?','It is reversed and recorded again on the gross basis.',[{name:'reason',label:'Reason'}],'Correct deposit'); if(!got){return;}
+ const reason=got.reason;
+ try{const d=await api('POST','/api/documents/deposit-correction',{path:state.path,deposit_id:$('dp-id').value,reason:reason}); $('dp-plan').innerHTML=pretty(d);}catch(e){$('dp-plan').textContent=e.message;}
 }
 async function saveBudget(){
  try{
@@ -626,20 +938,17 @@ async function saveBudget(){
  }catch(e){$('bg-msg').textContent=e.message;}
 }
 async function listBackupRoot(){
- try{const d=await api('GET','/api/backups/list?path='+encodeURIComponent(state.path)+'&root='+encodeURIComponent($('br-root').value)); $('br-out').textContent=JSON.stringify(d,null,2);}catch(e){$('br-out').textContent=e.message;}
+ try{const d=await api('GET','/api/backups/list?path='+encodeURIComponent(state.path)+'&root='+encodeURIComponent($('br-root').value)); $('br-out').innerHTML=pretty(d);}catch(e){$('br-out').textContent=e.message;}
 }
 async function restoreBackup(){
- try{const d=await api('POST','/api/backup/restore',{path:state.path,folder:$('br-folder').value,destination:$('br-dest').value}); $('br-msg').textContent='Restored to '+JSON.stringify(d);}catch(e){$('br-msg').textContent=e.message;}
+ try{const d=await api('POST','/api/backup/restore',{path:state.path,folder:$('br-folder').value,destination:$('br-dest').value}); $('br-msg').textContent='Restored to '+(d.path||d.destination||'the new file');}catch(e){$('br-msg').textContent=e.message;}
 }
 async function bankSync(){
- try{const d=await api('POST','/api/banking/sync',{path:state.path,access_url:$('bk-url').value,bank_account_id:$('bk-sync-acct').value,since:$('bk-since').value}); $('bk-smsg').textContent=JSON.stringify(d); show('banking');}catch(e){$('bk-smsg').textContent=e.message;}
-}
-async function bankMatch(providerId){
- try{await api('POST','/api/banking/match',{path:state.path,provider_id:providerId,command_id:$('bk-match').value}); show('banking');}catch(e){$('bk-msg').textContent=e.message;}
+ try{const d=await api('POST','/api/banking/sync',{path:state.path,access_url:$('bk-url').value,bank_account_id:$('bk-sync-acct').value,since:$('bk-since').value}); $('bk-smsg').innerHTML=pretty(d); show('banking');}catch(e){$('bk-smsg').textContent=e.message;}
 }
 async function exportReport(fmt){
  try{
-  let url='/api/reports/export?path='+encodeURIComponent(state.path)+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value+'&format='+fmt;
+  let url='/api/reports/export?path='+encodeURIComponent(state.path)+'&columns='+$('r-columns').value+'&kind='+$('r-kind').value+'&start='+$('r-start').value+'&end='+$('r-end').value+'&format='+fmt;
   if($('r-account').value){url+='&account='+encodeURIComponent($('r-account').value);}
   const d=await api('GET',url);
   saveFile(d.filename,d.content_b64);
@@ -651,7 +960,7 @@ function editAsset(id){
 }
 function editLoan(id){
  const l=(state.loans||[]).find(x=>x.loan_id===id); if(!l){return;}
- $('l-id').value=l.loan_id; $('l-name').value=l.name||''; $('l-principal').value=l.principal||''; $('l-rate').value=l.annual_rate||''; $('l-periods').value=l.periods||'';
+ $('l-id').value=l.loan_id; $('l-name').value=l.name||''; $('l-principal').value=l.principal||''; $('l-rate').value=l.annual_rate||''; $('l-periods').value=l.periods||''; $('l-every').value=l.payments_per_year; $('l-first').value=l.first_payment||''; $('l-name').focus();
 }
 async function addAttachment(){
  try{
@@ -663,7 +972,8 @@ async function addAttachment(){
  }catch(e){$('atmsg').textContent=e.message;}
 }
 async function deleteAttachment(id){
- try{await api('POST','/api/attachments/delete',{path:state.path,attachment_id:id});show('attachments');}catch(e){alert(e.message);}
+ if(!await ask('Delete this attachment?','This cannot be undone.',[],'Delete',true)){return;}
+ try{await api('POST','/api/attachments/delete',{path:state.path,attachment_id:id});show('attachments');}catch(e){toast(e.message);}
 }
 async function saveSchedule(){
  try{
@@ -674,25 +984,27 @@ async function saveSchedule(){
 async function runBackup(force){
  try{
   const d=await api('POST','/api/backup/run',{path:state.path,force:force});
-  $('bmsg').textContent=JSON.stringify(d);
+  $('bmsg').innerHTML=pretty(d);
  }catch(e){$('bmsg').textContent=e.message;}
 }
+async function saveAiServer(){try{await api('POST','/api/ai/settings',{path:state.path,url:$('ai-url').value,model:$('ai-model').value});$('ai-smsg').textContent='Saved.';}catch(e){$('ai-smsg').textContent=e.message;}}
+async function checkAiServer(){try{const d=await api('POST','/api/ai/check',{path:state.path});$('ai-smsg').textContent=d.message;}catch(e){$('ai-smsg').textContent=e.message;}}
 async function askAi(){
  try{
-  const d=await api('POST','/api/ai/ask',{path:state.path,question:$('ai-q').value});
-  $('ai-out').textContent=JSON.stringify(d,null,2);
+  const d=await api('POST','/api/ai/ask',{path:state.path,question:$('ai-q').value,use_llm:$('ai-use').checked});
+  $('ai-out').innerHTML=pretty(d);
  }catch(e){$('ai-out').textContent=e.message;}
 }
 async function decideAi(id,approve){
- if(approve&&!confirm('Carry out this action?'))return;
- try{await api('POST','/api/ai/decide',{path:state.path,id:id,approve:approve});}catch(e){alert(e.message);}
+ if(approve&&!await ask('Carry out this action?','It is done in your books as soon as you approve.',[],'Approve'))return;
+ try{await api('POST','/api/ai/decide',{path:state.path,id:id,approve:approve});}catch(e){toast(e.message);}
  show('ai');
 }
 async function categorizeAi(){
  try{
-  const lines=JSON.parse($('ai-lines').value||'[]');
-  const d=await api('POST','/api/ai/categorize',{path:state.path,lines:lines});
-  $('ai-proposal').textContent=JSON.stringify(d,null,2);
+  const lines=$('ai-lines').value.split(String.fromCharCode(10)).filter(x=>x.trim()).map(x=>{const f=x.split(',').map(y=>y.trim());if(f.length<3){throw new Error('Each row needs a date, description and amount: '+x);}return {date:f[0],description:f.slice(1,-1).join(', '),amount:f[f.length-1]};});
+  const d=await api('POST','/api/ai/categorize',{path:state.path,lines:lines,use_llm:$('ai-use').checked});
+  $('ai-proposal').innerHTML=pretty(d);
  }catch(e){$('ai-proposal').textContent=e.message;}
 }
 async function saveBenchmark(){
@@ -701,8 +1013,18 @@ async function saveBenchmark(){
   show('benchmarks');
  }catch(e){$('bmmsg').textContent=e.message;}
 }
-loadCompanies();
+(function(){let s=null;try{s=window.opener&&window.opener.aeraSession&&window.opener.aeraSession();}catch(e){}if(s){Object.assign(state,s);openCompany();}else{loadCompanies();}})();
 </script></body></html>"""
+_STEP_ICONS = {"Purchase orders": "order", "Enter bills": "bill", "Pay bills": "pay", "Estimates": "order",
+               "Create invoices": "invoice", "Receive payments": "receive", "Employees": "person",
+               "Pay employees": "pay", "Payroll tax forms": "form", "Review bank lines": "bank",
+               "Register": "register", "Write checks": "check", "Chart of accounts": "accounts",
+               "Reports": "report", "Close checklist": "close"}
+_WEB_KEYS = {"checks": "s:checks", "transactions": "register"}
+INDEX_HTML = INDEX_HTML.replace("/*TOOLBAR*/[]", json.dumps(
+    [[label, _WEB_KEYS.get(key, key), icons.svg(art)] for label, key, art in icons.TOOLBAR])).replace(
+    "/*ICONS*/{}", json.dumps({label: icons.svg(art, size=32) for label, art in _STEP_ICONS.items()}))
+
 
 
 class AeraWebHandler(BaseHTTPRequestHandler):
@@ -794,6 +1116,15 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         except (OSError, ValueError) as error:
             raise ApiError(400, str(error)) from None
 
+    @staticmethod
+    def _still(was, now, what):
+        """Refuse a change made from an old copy. was: the values the person was looking at, or None if not sent."""
+        if now is None:
+            raise ApiError(409, f"Someone else removed this {what}. Nothing was changed.")
+        if was and any(str(value) != str(now.get(key) or "") for key, value in was.items()):
+            raise ApiError(409, f"This {what} was changed after you opened it. Nothing was saved; look at the "
+                                "current version and try again.")
+
     def _write_guard(self, workspace):
         if workspace.service is None:
             reason = self.server.engine_error or "no native GnuCash engine is configured (AERA_GNUCASH_PYTHON)"
@@ -807,6 +1138,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._check_host()
             if route == "/":
                 return self._html(INDEX_HTML)
+            if route == "/sw.js":
+                return self._script(SERVICE_WORKER_JS)
             if route == "/api/companies":
                 return _json(self, 200, list_companies(self._confine(params.get("dir", ["."])[0])))
             if route.startswith("/api/"):
@@ -833,10 +1166,33 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/dashboard":
             return _json(self, 200, read_dashboard(ws))
         if route == "/api/accounts":
-            return _json(self, 200, read_accounts(ws))
+            from aera import list_status
+            from aera.ui import entry_service
+            data = read_accounts(ws)
+            chart = data.get("chart") or {}
+            return _json(self, 200, dict(
+                data, inactive=list_status.inactive(CompanyStore(ws.path), "accounts"),
+                choices=[{"id": a, "name": n, "type": k} for a, n, k in entry_service.accounts(ws)],
+                groups=[{"id": chart.get("root_id", ""), "name": "(top level)", "type": ""}] + [
+                    {"id": a["account_id"], "name": a["name"], "type": a["account_type"]}
+                    for a in chart.get("accounts", ()) if a["placeholder"]]))
+        if route == "/api/home":
+            home = services.read_home(ws, date.today().isoformat())
+            return _json(self, 200, dict(home, balances=[dict(b, balance=f"{b['balance']:.2f}") for b in home["balances"]],
+                                               snapshot={k: f"{v:,.2f}" for k, v in home["snapshot"].items()}))
+        if route == "/api/accounts/closing":
+            found = services.account_closing(ws, params.get("account_id", [""])[0])
+            return _json(self, 200, dict(found, balance=f"{found['balance']:.2f}"))
         if route == "/api/postings":
             postings = read_postings(CompanyStore(ws.path))
-            return _json(self, 200, {"postings": postings})
+            total = len(postings)
+            if "limit" in params:  # the newest entries by date, newest first
+                limit = max(1, int(params["limit"][0]))
+                postings = sorted(postings, key=lambda entry: entry["posted_on"], reverse=True)[:limit]
+            return _json(self, 200, {"postings": postings, "total": total})
+        if route == "/api/ai/settings":
+            self._require(session, "ai")
+            return _json(self, 200, services.ai_settings(ws))
         if route == "/api/ai/proposals":
             self._require(session, "ai")
             from aera.ui import ai_actions
@@ -847,15 +1203,27 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, [_asset_payload(a) for a in list_assets(ws)])
         if route == "/api/loans":
             return _json(self, 200, [_loan_payload(l) for l in list_loans(ws)])
+        if route == "/api/loans/schedule":
+            rows = services.loan_schedule(ws, params.get("loan_id", [""])[0])
+            return _json(self, 200, [{k: str(v) if k in ("payment", "interest", "principal", "balance") else v
+                                      for k, v in row.items()} for row in rows])
         if route == "/api/reports":
             kind = params.get("kind", ["profit_and_loss"])[0]
             start = params.get("start", ["2026-01-01"])[0]
             end = params.get("end", ["2026-12-31"])[0]
             account = params.get("account", [None])[0]
-            result = run_report(ws, kind, start, end, account=account)
+            result = run_report(ws, kind, start, end, account=account, columns=params.get("columns", ["total"])[0])
             return _json(self, 200, {"kind": result.kind, "title": result.title, "state": result.state,
                                      "status": result.state, "reason": result.reason,
-                                     "message": result.reason, "rows": result.rows})
+                                     "message": result.reason, "rows": result.rows,
+                                     **({"entries": services.report_entries(ws, result.rows)}
+                                        if result.kind == "general_ledger" else {}),
+                                     **({"documents": services.report_documents(ws, start, end, result.kind)}
+                                        if result.kind in ("by_customer", "by_vendor") else {})})
+        if route == "/api/reports/tag-entries":
+            get = lambda key: params.get(key, [""])[0]
+            return _json(self, 200, {"text": services.tag_entries_text(ws, get("start"), get("end"), get("kind"),
+                                                                      get("value"), get("account"))})
         if route == "/api/taxora":
             year = int(params.get("year", ["2026"])[0])
             basis = params.get("basis", ["accrual"])[0]
@@ -871,7 +1239,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             record, data = services.read_attachment(ws, params.get("attachment_id", [""])[0])
             return _json(self, 200, {"record": record, "data_b64": base64.b64encode(data).decode("ascii")})
         if route == "/api/parties":
-            return _json(self, 200, services.list_parties(ws))
+            return _json(self, 200, services.list_parties(ws, active_only="active" in params))
         if route == "/api/documents":
             kind = params.get("kind", [None])[0]
             return _json(self, 200, services.list_documents(ws, kind))
@@ -937,7 +1305,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             fmt = params.get("format", ["csv"])[0]
             if fmt not in ("csv", "html", "xlsx", "pdf"):
                 raise ApiError(400, "format must be csv, html, xlsx or pdf")
-            return _json(self, 200, services.report_export(ws, kind, start, end, account=account, fmt=fmt))
+            return _json(self, 200, services.report_export(ws, kind, start, end, account=account, fmt=fmt,
+                                                          columns=params.get("columns", ["total"])[0]))
         if route == "/api/users":
             self._require(session, "users")
             return _json(self, 200, security.list_users(CompanyStore(ws.path)))
@@ -1016,7 +1385,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         token = secrets.token_urlsafe(32)
         with self.server.sessions_lock:
             self.server.sessions[token] = {"path": str(Path(path)), "username": user["username"], "role": user["role"]}
-        return _json(self, 200, {"token": token, "path": str(Path(path)), "user": user,
+        from aera.upgrade_copy import try_copy
+        with self.server.sessions_lock:
+            notice = try_copy(path, Path(path).parent / "Aera backups")
+        return _json(self, 200, {"token": token, "path": str(Path(path)), "user": user, "notice": notice,
                                  "permissions": sorted(security.permissions_for(user["role"]))})
 
     def _setup(self, body):
@@ -1081,6 +1453,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/postings":
             self._require(session, "post")
             self._write_guard(ws)
+            from aera.ui import entry_service
+            entry_service.refuse_inactive(ws, [item.get("account_id") for item in body.get("splits", [])])
             command = PostingCommand(
                 body.get("command_id") or str(__import__("uuid").uuid4()),
                 CompanyStore(ws.path).read().metadata["company_id"],
@@ -1091,6 +1465,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/postings/edit" and body.get("splits") is None:
             self._require(session, "edit")
             self._write_guard(ws)
+            if body.get("was"):
+                self._still(body["was"], next((p for p in read_postings(CompanyStore(ws.path))
+                                               if p["command_id"] == body.get("command_id")), None), "entry")
             services.edit_posting_fields(ws, body.get("command_id", ""), body.get("description", ""),
                                          body.get("posted_on", ""), body.get("reason", ""))
             return _json(self, 200, {"ok": True})
@@ -1110,10 +1487,17 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/postings/delete":
             self._require(session, "delete")
             self._write_guard(ws)
+            generation = CompanyStore(ws.path).read().generation
+            command_id = body.get("command_id") or str(__import__("uuid").uuid4())
+            entry = next((p for p in read_postings(CompanyStore(ws.path)) if p["command_id"] == command_id), None)
+            if body.get("was"):
+                self._still(body["was"], entry, "entry")
+            if entry is not None:  # the entry's own ID was used when it was posted; a deletion needs its own
+                command_id = str(__import__("uuid").uuid4())
             ws.service.delete_transaction(
-                ws.path, command_id=body.get("command_id") or str(__import__("uuid").uuid4()),
+                ws.path, command_id=command_id,
                 transaction_id=body.get("transaction_id", ""), reason=body.get("reason", ""),
-                expected_generation=CompanyStore(ws.path).read().generation, actor=session["username"],
+                expected_generation=generation, actor=session["username"],
                 approved=True, override_reconciled=bool(body.get("override_reconciled", False)),
                 override_linked_documents=bool(body.get("override_linked_documents", False)))
             return _json(self, 200, {"ok": True})
@@ -1137,8 +1521,14 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 result = services.change_account(ws, "edit", account_id=body.get("account_id", ""), **changes)
             elif action == "delete":
                 result = services.delete_account(ws, body.get("account_id", ""))
+            elif action == "merge":
+                result = services.merge_accounts(ws, body.get("account_id", ""), body.get("target_id", ""))
+            elif action in ("activate", "deactivate"):
+                services.set_account_active(ws, body.get("account_id", ""), action == "activate",
+                                            close_to=body.get("close_to") or None)
+                result = body.get("account_id", "")
             else:
-                raise ApiError(400, "action must be create, edit or delete")
+                raise ApiError(400, "action must be create, edit, delete, merge, activate or deactivate")
             return _json(self, 200, {"account_id": getattr(result, "native_transaction_id", None) or result})
         if route == "/api/assets":
             self._require(session, "records")
@@ -1149,11 +1539,29 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             services.delete_asset(ws, body.get("asset_id", ""))
             return _json(self, 200, {"ok": True})
+        if route == "/api/entries/tags":
+            self._require(session, "records")
+            from aera.ui.report_view import TAG_WORDS
+            tags = services.set_entry_tags(ws, str(body.get("command_id", "")),
+                                           **{word: body.get(word) for word in TAG_WORDS if word in body})
+            return _json(self, 200, {"tags": tags})
         if route == "/api/loans":
             self._require(session, "records")
-            loan = _loan_from_body(body)
+            old = next((l for l in list_loans(ws) if l.loan_id == str(body.get("loan_id", "")).strip()), None)
+            kept = {} if old is None else {k: v for k, v in old.to_dict().items()
+                                           if k in ("payments_per_year", "first_payment", "rate_changes",
+                                                    "day_basis", "start_date")}
+            loan = _loan_from_body({**kept, **body})
             services.save_loan(ws, loan)
             return _json(self, 201, _loan_payload(loan))
+        if route == "/api/loans/payment":
+            self._require(session, "post")
+            self._write_guard(ws)
+            services.post_loan_payment(ws, body.get("loan_id", ""), body.get("number"),
+                                       loan_account=body.get("loan_account", ""), paid_from=body.get("paid_from", ""),
+                                       interest_account=body.get("interest_account", ""),
+                                       posted_on=body.get("posted_on", ""))
+            return _json(self, 200, {"ok": True})
         if route == "/api/loans/delete":
             self._require(session, "records")
             services.delete_loan(ws, body.get("loan_id", ""))
@@ -1164,8 +1572,21 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, mapping)
         if route == "/api/parties":
             self._require(session, "records")
-            party = services.save_party(ws, body, body.get("party_id"))
+            fields = body
+            if body.get("party_id"):
+                now = next((p for p in services.list_parties(ws) if p["id"] == body["party_id"]), None)
+                self._still(body.get("was"), now, "contact")
+                fields = {**now, **body}  # the page sends only some fields; keep the others
+            party = services.save_party(ws, fields, body.get("party_id"))
             return _json(self, 201, party)
+        if route == "/api/parties/merge":
+            self._require(session, "records")
+            services.merge_parties(ws, body.get("party_id", ""), body.get("target_id", ""))
+            return _json(self, 200, {"ok": True})
+        if route == "/api/parties/active":
+            self._require(session, "records")
+            services.set_party_active(ws, body.get("party_id", ""), bool(body.get("active")))
+            return _json(self, 200, {"ok": True})
         if route == "/api/documents":
             self._require(session, "records")
             doc = services.create_document(ws, body.get("kind", "AR"), body.get("party_id", ""),
@@ -1263,6 +1684,20 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 self._require(session, "post")
                 self._write_guard(ws)
             return _json(self, 200, ai_actions.approve(ws, body.get("id", "")))
+        if route == "/api/ai/settings":
+            self._require(session, "users")  # admins choose where company data may be sent
+            return _json(self, 200, services.save_ai_settings(ws, body.get("url", ""), body.get("model", "")))
+        if route == "/api/ai/check":
+            self._require(session, "users")
+            from aera.ai_service import model_server
+            from aera.ollama_client import check_setup
+            url, model = model_server(services.ai_settings(ws))
+            if not url:
+                return _json(self, 200, {"message": "No model server is set."})
+            try:
+                return _json(self, 200, {"message": check_setup(url, model)})
+            except ValueError as error:
+                return _json(self, 200, {"message": str(error)})
         if route == "/api/ai/ask":
             self._require(session, "ai")
             answer = services.ai_ask(ws, body.get("question", ""), use_llm=bool(body.get("use_llm", False)))
@@ -1316,18 +1751,41 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             else:
                 raise ApiError(400, "action must be set, clear or create")
             return _json(self, 200, {"ok": True})
-        if route == "/api/banking/import":
+        if route == "/api/banking/reverse":
+            self._require(session, "records")
+            return _json(self, 200, {"reversed": services.reverse_bank_signs(ws)})
+        if route == "/api/banking/add":
+            self._require(session, "post")
+            self._write_guard(ws)
+            services.bank_categorise(ws, body.get("provider_id", ""), body.get("account_id", ""))
+            services.bank_post(ws, body.get("provider_id", ""), actor=session["username"])
+            return _json(self, 200, {"ok": True})
+        if route in ("/api/banking/import", "/api/banking/advice"):
             self._require(session, "records")
             import base64
             try:
                 data = base64.b64decode(str(body.get("data_b64", "")).encode("ascii"), validate=True)
             except ValueError:
                 raise ApiError(400, "data_b64 is not valid base64") from None
+            reverse = body.get("reverse")
+            if route.endswith("/advice"):
+                return _json(self, 200, services.import_sign_advice(
+                    ws, data, body.get("filename", ""), body.get("bank_account_id", ""),
+                    fmt=body.get("fmt") or None, mapping=body.get("mapping") or None))
             counts = services.import_bank_file(ws, data, body.get("filename", ""),
                                                bank_account_id=body.get("bank_account_id", ""),
                                                fmt=body.get("fmt") or None, granted_by=session["username"],
-                                               mapping=body.get("mapping") or None)
+                                               mapping=body.get("mapping") or None,
+                                               reverse=None if reverse is None else bool(reverse))
             return _json(self, 200, counts)
+        if route == "/api/ocr/receipt":
+            self._require(session, "records")
+            import base64
+            try:
+                data = base64.b64decode(str(body.get("data_b64", "")).encode("ascii"), validate=True)
+            except ValueError:
+                raise ApiError(400, "data_b64 is not valid base64") from None
+            return _json(self, 200, services.read_receipt(data, body.get("file_name", "")))
         if route == "/api/banking/categorise":
             self._require(session, "records")
             services.bank_categorise(ws, body.get("provider_id", ""), body.get("account_id", ""))
@@ -1396,6 +1854,15 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, {"username": user["username"], "active": user["active"]})
         _json(self, 404, {"error": "not found"})
 
+    def _script(self, text):
+        body = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _html(self, text):
         body = text.encode("utf-8")
         self.send_response(200)
@@ -1423,7 +1890,10 @@ def _loan_from_body(body):
     from aera.loans import LoanRecord
     return LoanRecord(str(body.get("loan_id", "")).strip(), str(body.get("name", "")).strip(),
                       Decimal(str(body.get("principal", ""))), Decimal(str(body.get("annual_rate", ""))),
-                      int(body.get("periods", 0)))
+                      int(body.get("periods", 0)), int(body.get("payments_per_year") or 12),
+                      str(body.get("first_payment") or "").strip(),
+                      tuple((int(n), Decimal(str(rate)), str(source)) for n, rate, source in body.get("rate_changes") or ()),
+                      int(body.get("day_basis") or 0), str(body.get("start_date") or "").strip())
 
 
 def check_transport(host, certfile, allow_plain_http):

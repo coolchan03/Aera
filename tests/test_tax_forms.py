@@ -147,6 +147,48 @@ class BlankAndCorrectedFormTests(unittest.TestCase):
             with self.assertRaises(tf.TaxFormError):
                 tf.pdf_w2c(form, EMPLOYER, EMPLOYEE, previous)
 
+    def test_w3c_totals_only_the_corrected_boxes(self):
+        runs = RUNS + [run(9, "2026-02-13", employee="E-2")]
+        now = tf.form_w2(runs, "E-1")
+        previous = {"E-1": {"1": "3000.00", "2": str(now["2"])}, "E-2": {"1": "2000.00"}}
+        form = tf.form_w3c(runs, previous)
+        self.assertEqual(form, {"count": 1, "1 reported": D("3000.00"), "1 corrected": now["1"]})
+        values = self.values(tf.pdf_w3c(form, EMPLOYER))
+        self.assertIn("3000.00", values)
+        with self.assertRaises(tf.TaxFormError):
+            tf.form_w3c(runs, {})
+
+    def filed(self, **changed):
+        now = tf.form_941(RUNS, 1)
+        return dict({line: str(now[line]) for line in ("2", "3", "5a", "5c", "5d", "7")}, **changed)
+
+    def test_941x_figures_tax_on_the_difference(self):
+        # $1,000 of wages left off the filed form: 12.4% and 2.9% are owed on it, and nothing on line 6.
+        form = tf.form_941x(RUNS, 1, self.filed(**{"2": "2900.00", "5a": "2,900.00", "5c": "2900.00"}))
+        self.assertEqual(form["8 difference"], D("1000.00"))
+        self.assertEqual((form["8 tax"], form["12 tax"]), (D("124.00"), D("29.00")))
+        self.assertNotIn("6 tax", form)
+        self.assertNotIn("7 corrected", form)
+        self.assertEqual((form["23"], form["27"]), (D("153.00"), D("153.00")))
+
+    def test_941x_overreported_amounts_are_negative(self):
+        form = tf.form_941x(RUNS, 1, self.filed(**{"5a": "3900.05", "5c": "4900.00"}))
+        self.assertEqual((form["8 difference"], form["8 tax"]), (D("-0.05"), D("-0.01")))
+        self.assertEqual(form["27"], D("-29.01"))
+        values = self.values(tf.pdf_941x(form, EMPLOYER, 1, discovered="2026-06-01", explanation="Entered twice."))
+        for wanted in ("-29", "-0", "Entered twice.", "2026"):
+            self.assertIn(wanted, values)
+
+    def test_941x_refuses_missing_figures_no_change_and_no_explanation(self):
+        with self.assertRaisesRegex(tf.TaxFormError, "line 5d"):
+            tf.form_941x(RUNS, 1, self.filed(**{"5d": ""}))
+        with self.assertRaisesRegex(tf.TaxFormError, "nothing to correct"):
+            tf.form_941x(RUNS, 1, self.filed())
+        form = tf.form_941x(RUNS, 1, self.filed(**{"3": "0"}))
+        for discovered, explanation in (("June", "x"), ("2026-06-01", " ")):
+            with self.assertRaises(tf.TaxFormError):
+                tf.pdf_941x(form, EMPLOYER, 1, discovered=discovered, explanation=explanation)
+
     def test_a_corrected_1099_is_marked(self):
         payee = {"name": "V", "tin": "11-1111111", "address": "a", "city": "c", "state": "TX", "zip": "73301"}
         self.assertIn("/2", self.values(tf.pdf_1099nec(D("2100"), EMPLOYER, payee, corrected=True)))

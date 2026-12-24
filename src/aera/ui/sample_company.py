@@ -93,6 +93,9 @@ def _customers_and_vendors(workspace):
         where, name="Aera Test Company", ein="00-0000000", contact="Test User", phone="512-555-0100"))
     tax_forms_service.save_details(workspace, "employees", "E-1", dict(
         where, ssn="000-00-0000", first="Test", last="Employee", reported_wages="1800.00"))
+    tax_forms_service.save_details(workspace, "filed_941", "4", {
+        "line_2": "1800.00", "line_3": "0", "line_5a": "1800.00", "line_5c": "1800.00", "line_5d": "0",
+        "line_7": "0", "date_errors_found": "2026-12-15", "explanation": "Sample: wages were entered wrongly."})
 
 
 def _records(workspace, accounts):
@@ -102,7 +105,7 @@ def _records(workspace, accounts):
     services.save_asset(workspace, Asset("A-1", "Workshop equipment", "2025-01-10", "2025-01-15",
                                          Decimal("9500.00"), True, "Used in the business over several years",
                                          Decimal("100")))
-    services.save_loan(workspace, LoanRecord("L-1", "Equipment loan", Decimal("12000.00"), Decimal("0.065"), 36))
+    services.save_loan(workspace, LoanRecord("L-1", "Equipment loan", Decimal("12000.00"), Decimal("0.065"), 36, 12, "2026-11-15"))
     services.save_budget_rows(workspace, "Budget 2026", [
         (accounts["4100"], f"2026-{month:02d}", "-2000.00") for month in range(1, 13)] + [
         (accounts["5200"], f"2026-{month:02d}", "1300.00") for month in range(1, 13)])

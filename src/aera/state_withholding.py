@@ -22,6 +22,11 @@ https://dor.georgia.gov/document/document/2026-employers-tax-guide-updated-septe
 UT: Publication 14 (revised April 2026), schedules effective June 1, 2026, whole dollars. Earlier pay
 dates are refused. https://files.tax.utah.gov/tax/forms/pubs/pub-14.pdf
 
+DE: Division of Revenue, Employer's page (Withholding, section 24), annualized-wage method and the tax
+computation table "effective January 1, 2025 (no changes from January 1, 2014)": standard deduction $3,250
+($6,500 married filing jointly), $110 credit per exemption. Delaware has published no change for 2026; read
+2026-12-24. https://revenue.delaware.gov/employers/
+
 Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) and employee-paid
 unemployment contributions are not figured.
 """
@@ -31,9 +36,9 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 YEAR = 2026
 from aera import state_withholding_tables as tables
 
-SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "HI", "IA", "ID", "IL", "KS", "KY", "LA", "ME", "MI",
-             "MD", "MN", "MO", "MS", "MT", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
-             "WI", "WV")
+SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "ME", "MI",
+             "MD", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
+             "WI", "WV", "DE")
 
 
 def _rows(text):
@@ -41,6 +46,7 @@ def _rows(text):
     return tuple(tuple(Decimal(v) for v in row.split()) for row in text.split(","))
 
 
+_DE_TABLE = _rows("2000 0 .022, 5000 66 .039, 10000 261 .048, 20000 741 .052, 25000 1001 .0555, 60000 2943.50 .066")
 # Annual tables: (over, tax on that amount, rate on the excess). (single or head of household, married)
 # KS: KW-100 (Rev. 10-24), table 7. NE: 2026 Circular EN, table 7. OK: 2026 OW-2, table 7.
 _TABLES = {
@@ -109,6 +115,14 @@ _MI_RATE, _MI_EXEMPTION = Decimal("0.0425"), Decimal("5900")
 _IL_RATE, _IL_LINE1, _IL_LINE2 = Decimal("0.0495"), Decimal("2925"), Decimal("1000")
 
 
+# IN: 2.95% for 2026 (DOR Rates, Fees & Penalties page). Exemption amounts and method from Departmental
+# Notice #1; only its January 2027 edition could be obtained, so no 2026 worked example was checked.
+_IN_RATE = Decimal("0.0295")
+# NC: 3.99% for 2026 (NCDOR Tax Rate Schedules) plus the 0.1% that NC-30 adds for withholding. Deductions,
+# allowance and method from NC-30, of which only the 2027 edition could be obtained (its rate is 3.59%).
+_NC_RATE = Decimal("0.0409")
+
+
 class StateWithholdingError(ValueError):
     pass
 
@@ -137,6 +151,7 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     GA and UT also use the filing status and need the pay date.
     AL {"exemption": "0", "S", "MS", "M" or "H", "dependents"} is required, and federal is the federal
     income tax withheld from the same payment. CO {"allowance"} (DR 0004 line 2) is optional.
+    IN {"exemptions", "dependents", "adopted", "local_rate"}; the county rate is required. NC {"allowances"}.
     MO {"status"} is needed when married. KS {"personal": 0, 1 or 2, "dependents"} is required.
     NE and OK {"allowances"}; VA {"exemptions", "age_blind"}; WI {"exemptions"}.
     AR, NY, OR (as "allowances"), RI {"exemptions"}; CA {"allowances", "estimated"}; MN, SC, VT {"allowances"};
@@ -177,6 +192,19 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
             raise StateWithholdingError("Montana has no withholding table for this pay frequency")
     elif state == "HI":
         tax = tables.hawaii(wages * periods, _whole(answers, "allowances"), married) / periods
+    elif state == "IN":
+        if not str(answers.get("local_rate", "")).strip():
+            raise StateWithholdingError("Indiana needs the employee's county income tax rate, for example 2.02")
+        rate = _number(answers, "local_rate", "0")
+        if rate > Decimal("3.75"):
+            raise StateWithholdingError("Indiana county rates are at most 3.75 percent")
+        base = taxable(sum(((_whole(answers, key) * amount / periods).quantize(cent, ROUND_HALF_UP)
+                            for key, amount in (("exemptions", 1000), ("dependents", 1500), ("adopted", 3000))),
+                           Decimal("0")))
+        tax = (base * _IN_RATE).quantize(cent, ROUND_HALF_UP) + (base * rate / 100).quantize(cent, ROUND_HALF_UP)
+    elif state == "NC":
+        exempt = Decimal("19125") if filing_status == "hoh" else Decimal("12750")
+        tax = whole(taxable((exempt + _whole(answers, "allowances") * 2500) / periods) * _NC_RATE)
     elif state == "MD":
         if not str((answers or {}).get("local_rate", "")).strip():
             raise StateWithholdingError("Maryland needs the employee's county income tax rate, for example 3.20")
@@ -392,6 +420,9 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
         tax = wages * _PA_RATE
     elif state == "KY":
         tax = max(Decimal("0"), wages * periods - _KY_DEDUCTION) * _KY_RATE / periods
+    elif state == "DE":
+        income = max(Decimal("0"), wages * periods - (6500 if filing_status == "mfj" else 3250))
+        tax = max(Decimal("0"), bracket(_DE_TABLE, income) - 110 * _whole(answers, "exemptions")) / periods
     else:  # AZ
         percent = _number(answers, "percent", "2.0")
         if percent not in _AZ_PERCENTS:

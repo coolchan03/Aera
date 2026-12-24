@@ -134,8 +134,20 @@ def payroll_accounts(workspace):
     return partial_accounts(CompanyStore(workspace.path))
 
 
-def create_pay_run(workspace, run_id, pay_date, preparer, rows):
-    """Figure and save a draft pay run from text rows. Refusals raise PayrollV1Error; nothing is saved."""
+def _hsa_months(row):
+    """Months with HSA coverage from a worksheet row: empty means 12; anything but a whole number is refused."""
+    from aera.payroll_v1 import PayrollV1Error
+    text = str(row.get("hsa_months", "")).strip()
+    if not text:
+        return 12
+    if not text.isdigit():
+        raise PayrollV1Error(f"months with HSA coverage must be a whole number from 1 to 12, not {text!r}")
+    return int(text)
+
+
+def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
+    """Figure and save a draft pay run from text rows; save=False only figures it. Refusals raise PayrollV1Error
+    and nothing is saved."""
     from datetime import date
     from decimal import Decimal, InvalidOperation
     from aera.payroll_run_store import load_pay_runs, save_pay_run
@@ -207,6 +219,10 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = counts(exemptions="state_exemptions") or {}
             if row.get("county_rate", "").strip():
                 allowances["local_rate"] = row["county_rate"].strip()
+        elif state == "IN":
+            allowances = counts(exemptions="state_exemptions", dependents="in_dependents", adopted="in_adopted")
+            if row.get("county_rate", "").strip():
+                allowances["local_rate"] = row["county_rate"].strip()
         elif state == "ME":
             allowances = counts(allowances="state_allow") or None
         elif state == "MS":
@@ -219,7 +235,7 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             allowances = counts(exemptions="state_exemptions", one_earner="one_earner") or None
         elif state in ("VA", "WI", "AR", "NY", "RI"):
             allowances = counts(exemptions="state_exemptions", age_blind="va_age_blind") or None
-        elif state in ("CA", "MN", "SC", "VT", "OR"):
+        elif state in ("CA", "MN", "NC", "SC", "VT", "OR"):
             allowances = counts(allowances="state_allow", estimated="ca_estimated") or None
         elif state == "ID" and row.get("id_child", "").strip():
             allowances = {"child_allowance": str(number(row, "id_child"))}
@@ -238,12 +254,21 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows):
             prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances,
             pretax=(("pre-tax", number(row, "pretax")),) if row.get("pretax", "").strip() else (),
             posttax=(("post-tax", number(row, "posttax")),) if row.get("posttax", "").strip() else (),
+            retirement=number(row, "retirement"), employer_match=number(row, "employer_match"),
+            retirement_plan=(row.get("retirement_plan", "").strip().lower().replace("(", "").replace(")", "")
+                             or "401k"), hsa=number(row, "hsa"), roth=number(row, "roth"),
+            employer_hsa=number(row, "employer_hsa"),
+            hsa_coverage={"self-only": "self", "self only": "self"}.get(
+                row.get("hsa_coverage", "").strip().lower(), row.get("hsa_coverage", "").strip().lower()),
+            hsa_catch_up=row.get("hsa_55_or_older", "").strip().lower() == "yes", prior_hsa=number(row, "prior_hsa"),
+            hsa_months=_hsa_months(row), hsa_outside=number(row, "hsa_outside"),
             suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
             suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())
-    save_pay_run(store, run)
+    if save:
+        save_pay_run(store, run)
     return run
 
 
@@ -283,6 +308,41 @@ def _read_or_none(read):
         return read(), ""
     except (ValueError, KeyError, TypeError) as error:
         return None, str(error)
+
+
+def read_home(workspace, as_of):
+    """Home screen figures: bank lines to review (None before any import), balances and reminders.
+    Balances are shown the way people read them: money owed on a card or loan is positive."""
+    from aera import bank_review, list_status
+    store = CompanyStore(workspace.path)
+    book = bank_review.read_book(store)
+    data = read_accounts(workspace)
+    totals = {}
+    for posting in data["postings"]:
+        for account, value in posting["splits"]:
+            totals[account] = totals.get(account, Decimal("0")) + Decimal(value)
+    order = ("BANK", "CASH", "CREDIT", "RECEIVABLE", "PAYABLE", "ASSET", "LIABILITY")
+    closed = list_status.inactive(store, "accounts")
+    owed = ("CREDIT", "PAYABLE", "LIABILITY")
+    balances = [{"id": a, "name": data["names"].get(a, a), "type": kind,
+                 "balance": -totals.get(a, Decimal("0")) if kind in owed else totals.get(a, Decimal("0"))}
+                for a, kind in data["types"].items()
+                if kind in order and a not in closed and (kind in order[:3] or totals.get(a))]
+    placeholders = {a["account_id"] for a in (data.get("chart") or {}).get("accounts", ()) if a["placeholder"]}
+    balances = sorted((b for b in balances if b["id"] not in placeholders),
+                      key=lambda b: (order.index(b["type"]), b["name"].lower()))
+    reminders = [f"{task['label']}: " + (f"{task['value']:,.2f}" if isinstance(task["value"], Decimal)
+                                         else str(task["value"])) for task in read_tasks(workspace, as_of)
+                 if task["value"] and task["label"] != "Unmatched bank lines"]
+    waiting = None if book is None else sum(line.status in ("unmatched", "categorised") for line in book.lines)
+    def total_of(*kinds):
+        return sum((b["balance"] for b in balances if b["type"] in kinds), Decimal("0"))
+
+    overdue = next((t["value"] for t in read_tasks(workspace, as_of)
+                    if t["label"].startswith("Receivables over")), None)
+    snapshot = {"cash": total_of("BANK", "CASH"), "receivable": total_of("RECEIVABLE"),
+                "overdue": overdue or Decimal("0"), "payable": total_of("PAYABLE")}
+    return {"to_review": waiting, "balances": balances, "reminders": reminders, "snapshot": snapshot}
 
 
 def read_tasks(workspace, as_of):
@@ -379,6 +439,86 @@ def delete_account(workspace, account_id, *, command_id=None):
         actor=ACCOUNT_ACTOR, approved=True)
 
 
+def merge_accounts(workspace, source_id, target_id):
+    """Merge one account into another. No renaming is needed, and a bank feed follows the account."""
+    from aera.account_view import check_account_change
+    check_account_change(workspace, "merge")
+    return workspace.service.merge_accounts(
+        workspace.path, command_id=str(uuid4()), source_id=source_id, target_id=target_id,
+        expected_generation=CompanyStore(workspace.path).read().generation, actor=ACCOUNT_ACTOR, approved=True)
+
+
+def account_closing(workspace, account_id):
+    """The last transaction date and balance of an account, and whether a balance would be left behind."""
+    data = read_accounts(workspace)
+    if account_id not in data["types"]:
+        raise ValueError("That account is not in this company.")
+    lines = [(p["posted_on"], Decimal(value)) for p in data["postings"] for account, value in p["splits"]
+             if account == account_id]
+    balance = sum((value for _day, value in lines), Decimal("0"))
+    return {"last": max((day for day, _value in lines), default=""), "balance": balance,
+            "needs_closing": balance != 0 and data["types"][account_id] not in ("INCOME", "EXPENSE")}
+
+
+def set_account_active(workspace, account_id, active, *, close_to=None):
+    """Make an account inactive as of its last transaction, or active again. With close_to, a remaining balance
+    moves there on that same last date; without it the balance stays on the balance sheet."""
+    from aera import list_status
+    from aera.ui import entry_service
+    require(workspace, "accounts")
+    found = account_closing(workspace, account_id)
+    store = _records_store(workspace)
+    if active:
+        return list_status.set_active(store, "accounts", account_id)
+    chart = read_accounts(workspace).get("chart") or {}
+    if any(a["parent_id"] == account_id for a in chart.get("accounts", ())):
+        raise ValueError("The account has accounts under it. Move or close those first.")
+    if close_to and found["needs_closing"]:
+        amount = abs(found["balance"])
+        into, out_of = (amount, None) if found["balance"] < 0 else (None, amount)
+        name = entry_service.account_names(workspace)[account_id]
+        entry_service.post_command(workspace, entry_service.new_register_command(
+            workspace, account_id, close_to, found["last"], f"Close account: {name}", into, out_of))
+    list_status.set_inactive(store, "accounts", account_id, found["last"])
+
+
+def set_party_active(workspace, party_id, active):
+    from aera import list_status
+    if party_id not in {p["id"] for p in list_parties(workspace)}:
+        raise ValueError("That customer or vendor is not in this company.")
+    store = _records_store(workspace)
+    if active:
+        list_status.set_active(store, "parties", party_id)
+    else:
+        list_status.set_inactive(store, "parties", party_id)
+
+
+def merge_parties(workspace, source, target):
+    from aera import party_book
+    require(workspace, "records")
+    party_book.merge_parties(_records_store(workspace), source, target)
+
+
+def import_sign_advice(workspace, data, filename, bank_account_id, *, fmt=None, mapping=None):
+    """Whether this file looks reversed for the account, and any choice remembered for it. No write."""
+    from aera import bank_file_import, list_status
+    from aera.imports import ColumnMapping
+    store = CompanyStore(workspace.path)
+    fmt = fmt or bank_file_import.resolve_format(data, filename)
+    if isinstance(mapping, dict) and fmt != "pdf":  # a PDF's mapping is {"year": ...}
+        mapping = ColumnMapping.from_dict(mapping)
+    if fmt == "csv" and mapping is None:
+        mapping = bank_file_import.saved_mapping(store, bank_account_id)
+    lines = bank_file_import.parse_file(data, fmt, mapping)
+    return {"reversed": bank_file_import.looks_reversed(lines, company_types(workspace)[0].get(bank_account_id)),
+            "remembered": list_status.reversed_import(store, bank_account_id)}
+
+
+def reverse_bank_signs(workspace):
+    from aera import bank_review
+    return bank_review.reverse_signs(_records_store(workspace))
+
+
 def import_chart(workspace, rows, *, command_id=None):
     """Import validated chart rows as new native accounts. Refused (nothing written) when no company is
     open, for the demo company, or when no native engine is configured."""
@@ -403,16 +543,83 @@ def report_accounts(workspace):
     return [(a, names.get(a) or a) for a in accounts]
 
 
+def tagged_postings(workspace):
+    """Saved postings, each with the job, project, class and fund set on it (a "tags" key) where there are any."""
+    from aera.company_records import load_state
+    from aera.postings import read_postings
+    store = CompanyStore(workspace.path)
+    tags = load_state(store).get("entry_tags") or {}
+    return [dict(p, tags=dict(tags[p["command_id"]])) if p["command_id"] in tags else p for p in read_postings(store)]
+
+
+def tag_entries_text(workspace, start, end, kind, value, account_label):
+    """For a Profit and Loss by job, project, class or fund cell: the entries dated start..end with that tag
+    (or none, for the unassigned column) that touch the row's account, one line each, or ""."""
+    from aera.reports import UNASSIGNED
+    from aera.ui.report_view import TAG_REPORTS, posting_tags
+    word = TAG_REPORTS.get(kind)
+    if word is None:
+        return ""
+    _types, names, _cash = company_types(workspace)
+    wanted = str(value).strip().casefold()
+    lines = []
+    for posting in tagged_postings(workspace):
+        if not start <= posting["posted_on"] <= end:
+            continue
+        tag = posting_tags(posting).get(word)
+        if (tag is None and wanted != str(UNASSIGNED).casefold()) or (tag is not None and tag.casefold() != wanted):
+            continue
+        for account, amount in posting["splits"]:
+            if (names.get(account) or account) == account_label:
+                lines.append(f"{posting['posted_on']}  {posting.get('description', '')}: {amount}")
+    return "\n".join(sorted(lines))
+
+
+def set_entry_tags(workspace, command_id, **tags):
+    """Set an entry's job, project, class or fund without touching the entry itself. An empty value removes that
+    tag. These win over [Job: x] style tags in the description."""
+    from aera.company_records import update_group
+    from aera.postings import read_postings
+    from aera.ui.report_view import TAG_WORDS
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    unknown = sorted(set(tags) - set(TAG_WORDS))
+    if unknown:
+        raise ValueError(f"An entry can be tagged with a job, project, class or fund, not {', '.join(unknown)}.")
+    clean = {}
+    for word, value in tags.items():
+        value = "" if value is None else str(value).strip()
+        if len(value) > 64 or any(ch in value for ch in "[]\n"):
+            raise ValueError(f"A {word} name is at most 64 characters, on one line, without square brackets.")
+        clean[word] = value
+    if not any(p["command_id"] == command_id for p in read_postings(CompanyStore(workspace.path))):
+        raise ValueError("That entry is not in the saved postings. Nothing was changed.")
+
+    def mutate(current):
+        current = dict(current) if isinstance(current, dict) else {}
+        merged = {**current.get(command_id, {}), **clean}
+        merged = {word: value for word, value in merged.items() if value}
+        if merged:
+            current[command_id] = merged
+        else:
+            current.pop(command_id, None)
+        return current, merged
+
+    return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
+
+
 def run_report(workspace, kind, start, end, account=None, columns="total"):
     """One report over the saved postings. Demo types come only from the labelled demo file."""
     from aera.postings import read_postings
     from aera.ui import report_view
     if workspace is None:
         return report_view.ReportResult(kind, kind, (), "unavailable", "No company is open.")
-    if kind == "by_customer":
-        return sales_by_customer(workspace, start, end)
+    if kind in ("by_customer", "by_vendor"):
+        return sales_by_customer(workspace, start, end, kind)
+    if kind == "unemployment":
+        return unemployment_by_quarter(workspace, start, end)
     store = CompanyStore(workspace.path)
-    postings = read_postings(store)
+    postings = tagged_postings(workspace)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
     types, names, cash = company_types(workspace)
     return report_view.build_report(kind, postings, start=start, end=end, types=types, names=names,
@@ -479,11 +686,14 @@ def _records_store(workspace):
     return CompanyStore(workspace.path)
 
 
-def list_parties(workspace):
-    from aera import party_book
+def list_parties(workspace, *, active_only=False):
+    from aera import list_status, party_book
     if workspace is None:
         return []
-    return party_book.list_parties(CompanyStore(workspace.path))
+    store = CompanyStore(workspace.path)
+    closed = list_status.inactive(store, "parties")
+    parties = [dict(p, inactive=p["id"] in closed) for p in party_book.list_parties(store)]
+    return [p for p in parties if not (active_only and p["inactive"])]
 
 
 def save_party(workspace, fields, party_id=None):
@@ -570,8 +780,82 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
     return identity
 
 
-def sales_by_customer(workspace, start, end):
-    """Invoice totals less credit notes per customer, for invoices dated start..end."""
+def document_account_choices(workspace):
+    """[(role, label, chosen account name, [account names])] for the accounts invoices and bills post to."""
+    from aera import arap_posting as ap
+    state = load_state_of(workspace)
+    saved = state.get(ap.ACCOUNTS_GROUP) or {}
+    accounts = sorted((state.get("chart") or {}).get("accounts", []), key=lambda a: (a["code"], a["name"]))
+    out = []
+    for role, label in ap.ACCOUNT_CHOICES:
+        usable = [a for a in accounts if a["account_type"] == ap.account_type_for(role) and not a["placeholder"]]
+        chosen = next((a["name"] for a in usable if a["account_id"] == saved.get(role)), "")
+        out.append((role, label, chosen, [a["name"] for a in usable]))
+    return out
+
+
+def load_state_of(workspace):
+    from aera.company_records import load_state
+    return load_state(CompanyStore(workspace.path))
+
+
+def save_document_accounts(workspace, names):
+    """names: role -> account name, empty for automatic. Affects new postings only."""
+    from aera import arap_posting as ap
+    from aera.company_records import update_group
+    _permit(workspace, "accounts")
+    accounts = (load_state_of(workspace).get("chart") or {}).get("accounts", [])
+    saved = {}
+    for role, label, _chosen, _names in document_account_choices(workspace):
+        name = str(names.get(role, "")).strip()
+        if not name:
+            continue
+        match = next((a["account_id"] for a in accounts if a["name"] == name and not a["placeholder"]
+                      and a["account_type"] == ap.account_type_for(role)), None)
+        if match is None:
+            raise ValueError(f"{label}: there is no suitable account called {name!r}.")
+        saved[role] = match
+    update_group(CompanyStore(workspace.path), ap.ACCOUNTS_GROUP, dict, lambda _c: (saved, None))
+
+
+def unemployment_by_quarter(workspace, start, end):
+    """Approved pay runs paid start..end: unemployment wages and employer contributions by state and quarter.
+    A summary to fill the state's own return from; wage-base limits are already in the contributions only."""
+    from decimal import Decimal
+    from aera.payroll_run_store import load_pay_runs
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    totals = {}
+    for run in load_pay_runs(CompanyStore(workspace.path)):
+        day = run.pay_date.isoformat()
+        if run.status != "approved" or not start <= day <= end:
+            continue
+        for r in run.results:
+            key = (r.state, f"{day[:4]} Q{(run.pay_date.month + 2) // 3}")
+            row = totals.setdefault(key, [set(), Decimal("0"), Decimal("0"), False])
+            row[0].add(r.employee_id)
+            row[1] += r.fica_wages + (r.hsa if r.state == "CA" else 0)
+            row[2] += r.suta_employer
+            row[3] |= not r.suta_figured
+    rows = [["State", "Quarter", "Employees", "Wages paid", "Contributions", "Note"]]
+    rows += [[state, quarter, str(len(people)), f"{wages:.2f}", f"{paid:.2f}",
+              "some pay has no rate entered" if missing else ""]
+             for (state, quarter), (people, wages, paid, missing) in sorted(totals.items())]
+    return report_view.ReportResult("unemployment", "State Unemployment by Quarter", tuple(rows))
+
+
+def report_entries(workspace, rows):
+    """command id -> date, description and named lines, for the entries a general ledger lists."""
+    from aera.postings import read_postings
+    wanted = {row[1] for row in rows[1:]}
+    _types, names, _cash = company_types(workspace)
+    return {p["command_id"]: {"posted_on": p["posted_on"], "description": p.get("description", ""),
+                              "lines": [[names.get(a, a), v] for a, v in p["splits"]]}
+            for p in read_postings(CompanyStore(workspace.path)) if p["command_id"] in wanted}
+
+
+def sales_by_customer(workspace, start, end, kind="by_customer"):
+    """Invoice (or bill) totals less credit notes per customer (or vendor), for those dated start..end."""
     from decimal import Decimal
     from aera.company_records import load_state
     from aera.ui import report_view
@@ -579,13 +863,48 @@ def sales_by_customer(workspace, start, end):
     book = load_state(CompanyStore(workspace.path)).get("receivables")
     totals = {}
     for doc in (book.to_dict()["documents"] if book else []):
-        if doc["kind"] == "AR" and start <= doc["posted_on"] <= end:
+        if doc["kind"] == ("AR" if kind == "by_customer" else "AP") and start <= doc["posted_on"] <= end:
             net = Decimal(doc["total"]) - sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0"))
             totals[doc["party"]] = totals.get(doc["party"], Decimal("0")) + net
-    rows = [["Customer", "Invoiced"]]
+    who, what, title = (("Customer", "Invoiced", "Sales by Customer") if kind == "by_customer"
+                        else ("Vendor", "Billed", "Purchases by Vendor"))
+    rows = [[who, what]]
     rows += [[names.get(k, k), f"{v:.2f}"] for k, v in sorted(totals.items(), key=lambda kv: names.get(kv[0], ""))]
     rows.append(["Total", f"{sum(totals.values(), Decimal('0')):.2f}"])
-    return report_view.ReportResult("by_customer", "Sales by Customer", tuple(rows))
+    return report_view.ReportResult(kind, title, tuple(rows))
+
+
+def report_documents(workspace, start, end, kind="by_customer"):
+    """For Sales by Customer and Purchases by Vendor: each name's invoices (or bills) dated start..end, with
+    the total, credit notes, payments less refunds and what is still open, so a report row can open them."""
+    from decimal import Decimal
+    from aera.company_records import load_state
+    names = {p["id"]: p["name"] for p in list_parties(workspace)}
+    book = load_state(CompanyStore(workspace.path)).get("receivables")
+    wanted = "AR" if kind == "by_customer" else "AP"
+    out = {}
+    for doc in (book.to_dict()["documents"] if book else []):
+        if doc["kind"] != wanted or not start <= doc["posted_on"] <= end:
+            continue
+        total = Decimal(doc["total"])
+        credits = sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0"))
+        paid = (sum((Decimal(p[1]) for p in doc["payments"]), Decimal("0"))
+                - sum((Decimal(r[2]) for r in doc["refunds"]), Decimal("0")))
+        out.setdefault(names.get(doc["party"], doc["party"]), []).append(
+            {"id": doc["id"], "posted_on": doc["posted_on"], "total": f"{total:.2f}", "credits": f"{credits:.2f}",
+             "paid": f"{paid:.2f}", "open": f"{total - credits - paid:.2f}"})
+    for docs in out.values():
+        docs.sort(key=lambda d: (d["posted_on"], d["id"]))
+    return out
+
+
+def report_documents_text(workspace, start, end, kind, name):
+    """One customer's invoices (or one vendor's bills) from report_documents as lines of text, or ""."""
+    docs = report_documents(workspace, start, end, kind).get(name.strip())
+    if not docs:
+        return ""
+    return "\n".join(f"{d['posted_on']}  {d['id']}: total {d['total']}, credits {d['credits']}, paid {d['paid']}, "
+                     f"open {d['open']}" for d in docs)
 
 
 def post_document(workspace, doc_id):
@@ -824,8 +1143,10 @@ def payroll_account_choices(workspace, key):
     from aera.payroll_accounts import role_by_key
     if workspace is None:
         return []
+    from aera import list_status
     allowed = role_by_key(key).allowed_types
-    return [(i, n) for i, n, t in _payroll_chart_accounts(workspace) if t in allowed]
+    closed = list_status.inactive(CompanyStore(workspace.path), "accounts")
+    return [(i, n) for i, n, t in _payroll_chart_accounts(workspace) if t in allowed and i not in closed]
 
 
 def create_payroll_accounts(workspace, actor=None):
@@ -948,6 +1269,249 @@ def delete_asset(workspace, asset_id):
     return _delete(CompanyStore(workspace.path), asset_id)
 
 
+def add_real_property(workspace, *, land_id, building_id, description, acquisition_date, placed_in_service,
+                      total_cost, land_value, building_value, allocation_basis, business_use_pct="100"):
+    """Save a property purchase as two assets: the building (depreciable) and the land (not depreciable),
+    with the price shared in proportion to the land and building values on the allocation document."""
+    from aera.assets import Asset, split_purchase_price
+    if not isinstance(allocation_basis, str) or not allocation_basis.strip():
+        raise ValueError("Say what the land and building values come from, such as the county assessment.")
+    saved = {a.asset_id for a in list_assets(workspace)}
+    if land_id == building_id or land_id in saved or building_id in saved:
+        raise ValueError("The land and the building each need a new asset ID.")
+    land_cost, building_cost = split_purchase_price(total_cost, land_value, building_value)
+    note = (f"price {Decimal(total_cost)} shared by {allocation_basis.strip()}: land {Decimal(land_value)}, "
+            f"building {Decimal(building_value)}")
+    building = Asset(building_id, f"{description} (building)", acquisition_date, placed_in_service, building_cost,
+                     True, f"Building wears out in use; {note}", Decimal(business_use_pct))
+    land = Asset(land_id, f"{description} (land)", acquisition_date, placed_in_service, land_cost, False,
+                 f"Land is not depreciable (IRS Publication 946); {note}", Decimal(business_use_pct))
+    save_asset(workspace, building)
+    save_asset(workspace, land)
+    return land, building
+
+
+def record_market_value(workspace, asset_id, *, as_of, value, source, provider):
+    """Keep one market value for an asset (information only: book and tax figures never change)."""
+    from aera.company_records import update_group
+    asset = next((a for a in list_assets(workspace) if a.asset_id == asset_id), None)
+    if asset is None:
+        raise ValueError("That asset is not in this company.")
+    if date.fromisoformat(as_of) < date.fromisoformat(asset.acquisition_date):
+        raise ValueError("A market value can't be dated before the asset was acquired.")
+    amount = Decimal(value)
+    if not amount.is_finite() or amount < 0:
+        raise ValueError("A market value must be zero or more.")
+    if not all(isinstance(v, str) and v.strip() for v in (source, provider)):
+        raise ValueError("Say where the market value came from.")
+    record = {"asset_id": asset_id, "as_of": as_of, "value": str(amount), "source": source.strip(),
+              "provider": provider.strip()}
+
+    def mutate(current):
+        rows = [r for r in (current if isinstance(current, list) else [])
+                if (r.get("asset_id"), r.get("as_of")) != (asset_id, as_of)]
+        return rows + [record], record
+
+    return update_group(CompanyStore(workspace.path), "asset_market_values", list, mutate)
+
+
+def refresh_market_values(workspace, provider, on):
+    """Ask a quote provider for each asset held on a date. provider has a name and quote(asset, on) that
+    returns {"value", "source"} or None. Aera ships no live quote service; connecting one is the owner's choice."""
+    name = getattr(provider, "name", None)
+    if not isinstance(name, str) or not callable(getattr(provider, "quote", None)):
+        raise ValueError("A quote provider needs a name and a quote method.")
+    recorded, missing = [], []
+    for asset in list_assets(workspace):
+        if asset.acquisition_date > on:
+            continue
+        quote = provider.quote(asset, on)
+        if quote is None:
+            missing.append(asset.asset_id)
+            continue
+        recorded.append(record_market_value(workspace, asset.asset_id, as_of=on, value=str(quote["value"]),
+                                            source=quote["source"], provider=name))
+    return {"recorded": recorded, "no_quote": missing}
+
+
+def market_value_report(workspace, on):
+    """Each asset held on a date: its cost basis and its latest market value on or before that date."""
+    from aera.company_records import load_state
+    values = load_state(CompanyStore(workspace.path)).get("asset_market_values") or []
+    rows = []
+    for asset in list_assets(workspace):
+        if asset.acquisition_date > on:
+            continue
+        latest = max((v for v in values if v["asset_id"] == asset.asset_id and v["as_of"] <= on),
+                     key=lambda v: v["as_of"], default=None)
+        rows.append({"asset_id": asset.asset_id, "description": asset.description, "cost_basis": asset.cost_basis,
+                     "market_value": Decimal(latest["value"]) if latest else None,
+                     "as_of": latest["as_of"] if latest else None, "source": latest["source"] if latest else None})
+    return rows
+
+
+def list_tax_attributes(workspace):
+    """How each saved asset is depreciated on each jurisdiction's return."""
+    from aera.tax_depreciation import list_tax_attributes as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path))
+
+
+def save_tax_attribute(workspace, attribute):
+    """Save one asset's tax depreciation choices for one jurisdiction (replaces the earlier one)."""
+    from aera.tax_depreciation import save_tax_attribute as _save
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    if not any(a.asset_id == attribute.asset_id for a in list_assets(workspace)):
+        raise ValueError("That asset is not in this company.")
+    return _save(CompanyStore(workspace.path), attribute)
+
+
+def delete_tax_attribute(workspace, asset_id, jurisdiction):
+    from aera.tax_depreciation import delete_tax_attribute as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), asset_id, jurisdiction)
+
+
+def tax_depreciation_report(workspace, tax_year, jurisdiction):
+    """The tax-ready depreciation report for one year and jurisdiction: each line with its amount
+    (or MISSING and why), its source, and the total. Nothing here posts to the books."""
+    from aera.tax_depreciation import tax_depreciation_lines, tax_ready_report
+    return tax_ready_report(tax_depreciation_lines(list_assets(workspace), list_tax_attributes(workspace),
+                                                   tax_year, jurisdiction))
+
+
+# --- leases (aera.lease_accounting): terms and history saved in the company file, journals posted once ---
+
+LEASE_ROLE_KINDS = {"right_of_use": ("ASSET",), "liability": ("LIABILITY",),
+                    "cash": ("BANK", "CASH", "CREDIT"), "expense": ("EXPENSE",),
+                    "gain": ("INCOME",), "loss": ("EXPENSE",)}
+
+
+def list_leases(workspace):
+    from aera.company_records import load_state
+    from aera.lease_accounting import LeaseAccounting
+    if workspace is None:
+        return []
+    return [LeaseAccounting.from_payload(row)
+            for row in (load_state(CompanyStore(workspace.path)).get("leases") or [])]
+
+
+def _lease(workspace, lease_id):
+    lease = next((l for l in list_leases(workspace) if l.lease_id == lease_id), None)
+    if lease is None:
+        raise ValueError("That lease is not in this company.")
+    return lease
+
+
+def _save_lease(workspace, lease, *, new=False):
+    from aera.company_records import update_group
+
+    def mutate(current):
+        rows = list(current) if isinstance(current, list) else []
+        index = next((i for i, row in enumerate(rows) if row.get("lease_id") == lease.lease_id), None)
+        if new and index is not None:
+            raise ValueError("A lease with that ID is already saved.")
+        if not new and index is None:
+            raise ValueError("That lease is not in this company.")
+        if index is None:
+            rows.append(lease.to_payload())
+        else:
+            rows[index] = lease.to_payload()
+        return rows, lease
+
+    return update_group(CompanyStore(workspace.path), "leases", list, mutate)
+
+
+def save_new_lease(workspace, lease):
+    """Save a lease's terms (an aera.lease_accounting.LeaseAccounting). The ID must be new."""
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    return _save_lease(workspace, lease, new=True)
+
+
+def _lease_posted(workspace, lease):
+    from aera.ui import book_links
+    candidates = ["commencement", "termination"] + [f"{kind}:{row['period']}" for row in lease.schedule()["periods"]
+                                                    for kind in ("payment", "cost")]
+    candidates += [f"remeasurement:{m['period']}" for m in lease.schedule()["measurements"][1:]]
+    return [j for j in candidates if book_links.already_posted(workspace, f"lease:{lease.lease_id}:{j}")]
+
+
+def lease_schedule(workspace, lease_id):
+    """Each month of a saved lease: due date, payment, interest, lease cost, closing balances, whether the
+    payment was recorded, and whether its payment and cost journals are in the books."""
+    lease = _lease(workspace, lease_id)
+    posted = set(_lease_posted(workspace, lease))
+    paid = {row["period"]: row for row in lease.reconcile_payments(date(9999, 12, 31))["payments"]}
+    return [{**dict(row), "paid_on": paid[row["period"]]["paid_on"] if row["period"] in paid else None,
+             "payment_posted": f"payment:{row['period']}" in posted, "cost_posted": f"cost:{row['period']}" in posted}
+            for row in lease.schedule()["periods"]]
+
+
+def record_lease_payment(workspace, lease_id, period, *, paid_on, amount, source_id):
+    """Record a month's rent as paid. It must match the terms (otherwise record a modification)."""
+    lease = _lease(workspace, lease_id)
+    result = lease.record_payment(period, paid_on=date.fromisoformat(paid_on), amount=amount, source_id=source_id)
+    _save_lease(workspace, lease)
+    return result
+
+
+def modify_lease(workspace, lease_id, *, effective_period, payments, annual_rate_percent, source_id, reason,
+                 approved_by):
+    """Change the remaining payments from a month on; the liability is remeasured. Refused when later
+    months already have journals in the books."""
+    lease = _lease(workspace, lease_id)
+    result = lease.modify(effective_period=effective_period, payments=payments,
+                          annual_rate_percent=annual_rate_percent, source_id=source_id, reason=reason,
+                          approved_by=approved_by, posted=_lease_posted(workspace, lease))
+    _save_lease(workspace, lease)
+    return result
+
+
+def terminate_lease(workspace, lease_id, *, after_period, penalty, source_id, reason):
+    lease = _lease(workspace, lease_id)
+    result = lease.terminate(after_period=after_period, penalty=penalty, source_id=source_id, reason=reason,
+                             posted=_lease_posted(workspace, lease))
+    _save_lease(workspace, lease)
+    return result
+
+
+def post_lease_entry(workspace, lease_id, journal_id, accounts):
+    """Post one lease journal once: commencement, remeasurement:N, payment:N, cost:N or termination.
+    accounts maps each role the journal uses (right_of_use, liability, cash, expense, gain, loss) to an
+    account of a suitable kind. Principal reduces the lease liability; only the lease cost is expense."""
+    from aera.ui import book_links
+    lease = _lease(workspace, lease_id)
+    posted_on, lines = lease.journal(journal_id)
+    types = read_accounts(workspace)["types"]
+    entry = []
+    for role, value in lines:
+        account = accounts.get(role)
+        kinds = LEASE_ROLE_KINDS[role]
+        if types.get(account) not in kinds:
+            raise ValueError(f"Choose the {role.replace('_', '-')} account "
+                             f"({' or '.join(k.lower() for k in kinds)}).")
+        entry.append((account, value, role.replace("_", "-")))
+    book_links.post_lines_once(workspace, f"lease:{lease.lease_id}:{journal_id}", posted_on.isoformat(),
+                               f"Lease {lease.lease_id}: {journal_id}", entry)
+
+
+def lease_tie_out(workspace, lease_id, through_period, *, liability_account, right_of_use_account):
+    """Schedule, posted journals and ledger balances after a month, side by side."""
+    lease = _lease(workspace, lease_id)
+    balances = {liability_account: Decimal(0), right_of_use_account: Decimal(0)}
+    for posting in read_accounts(workspace)["postings"]:
+        for account, value in posting["splits"]:
+            if account in balances:
+                balances[account] += Decimal(value)
+    return lease.reconcile_ledger(through_period, posted=_lease_posted(workspace, lease),
+                                  ledger_liability=-balances[liability_account],
+                                  ledger_right_of_use=balances[right_of_use_account])
+
+
 def list_loans(workspace):
     """Saved loan records of the open company, or [] when none are saved or no company is open."""
     from aera.loans import list_loans as _list
@@ -961,6 +1525,137 @@ def save_loan(workspace, loan):
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
     return _save(CompanyStore(workspace.path), loan)
+
+
+def _loan(workspace, loan_id):
+    loan = next((l for l in list_loans(workspace) if l.loan_id == loan_id), None)
+    if loan is None:
+        raise ValueError("That loan is not in this company.")
+    return loan
+
+
+def loan_schedule(workspace, loan_id):
+    """Each payment of a saved loan with its due date and whether it is already in the books."""
+    from aera.ui import book_links
+    loan = _loan(workspace, loan_id)
+    return [{"number": r.period, "due": loan.due(r.period), "payment": r.payment, "interest": r.interest,
+             "principal": r.principal, "balance": r.closing_balance,
+             "posted": book_links.already_posted(workspace, f"loan:{loan_id}:{r.period}")} for r in loan.schedule()]
+
+
+def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_account, paid_from, posted_on,
+                      fees="0", fee_account=None, escrow="0", escrow_account=None, _key_suffix=""):
+    """Record one scheduled payment, split between the loan and its interest, plus any fees (an expense)
+    and escrow (an asset) paid with it. Principal always reduces the loan. Each payment posts once."""
+    from aera.ui import book_links
+    loan = _loan(workspace, loan_id)
+    row = next((r for r in loan.schedule() if r.period == number), None)
+    if row is None:
+        raise ValueError("That payment is not in the loan's schedule.")
+    fees, escrow = Decimal(fees), Decimal(escrow)
+    if not fees.is_finite() or not escrow.is_finite() or fees < 0 or escrow < 0:
+        raise ValueError("Fees and escrow must be zero or more.")
+    types = read_accounts(workspace)["types"]
+    checks = [(loan_account, ("LIABILITY",), "loan account"), (interest_account, ("EXPENSE",), "interest account"),
+              (paid_from, ("BANK", "CASH", "CREDIT", "ASSET"), "account it was paid from")]
+    if fees:
+        checks.append((fee_account, ("EXPENSE",), "fee account"))
+    if escrow:
+        checks.append((escrow_account, ("ASSET",), "escrow account"))
+    for account, kinds, label in checks:
+        if types.get(account) not in kinds:
+            raise ValueError(f"Choose the {label} ({' or '.join(k.lower() for k in kinds)}).")
+    lines = [(loan_account, row.principal, "Principal"), (interest_account, row.interest, "Interest"),
+             (fee_account, fees, "Fees"), (escrow_account, escrow, "Escrow"),
+             (paid_from, -(row.payment + fees + escrow), "")]
+    book_links.post_lines_once(workspace, f"loan:{loan_id}:{number}", posted_on,
+                               f"{loan.name}: payment {number} of {loan.periods}{_key_suffix}",
+                               [l for l in lines if l[1]])
+
+
+def reconcile_loan_statement(workspace, loan_id, number, *, interest, principal, ending_balance=None,
+                             statement_date, source):
+    """Tie one lender statement line to the schedule and keep the result. Differences are statement minus
+    schedule; a difference usually means a rate change, a late payment or fees the loan record lacks."""
+    from aera.company_records import update_group
+    from aera.loans import reconcile_statement
+    loan = _loan(workspace, loan_id)
+    rows = loan.schedule()
+    result = reconcile_statement(rows, number, Decimal(interest), Decimal(principal))
+    differences = {key: str(value) for key, value in result.differences.items()}
+    if ending_balance is not None and Decimal(ending_balance) != rows[number - 1].closing_balance:
+        differences["ending_balance"] = str(Decimal(ending_balance) - rows[number - 1].closing_balance)
+    if not isinstance(source, str) or not source.strip():
+        raise ValueError("Say where the statement figures came from.")
+    date.fromisoformat(statement_date)
+    record = {"loan_id": loan_id, "number": number, "statement_date": statement_date, "source": source.strip(),
+              "interest": str(Decimal(interest)), "principal": str(Decimal(principal)),
+              "ending_balance": None if ending_balance is None else str(Decimal(ending_balance)),
+              "differences": differences, "matched": not differences}
+
+    def mutate(current):
+        return (list(current) if isinstance(current, list) else []) + [record], record
+
+    return update_group(CompanyStore(workspace.path), "loan_statements", list, mutate)
+
+
+def loan_statements(workspace, loan_id):
+    from aera.company_records import load_state
+    return [r for r in (load_state(CompanyStore(workspace.path)).get("loan_statements") or [])
+            if r.get("loan_id") == loan_id]
+
+
+def approve_loan_split_rule(workspace, loan_id, *, amount, fees="0", escrow="0", approved_by, source):
+    """Approve splitting bank payments of exactly this amount on this loan without review: the next payment
+    not yet in the books, plus these fees and escrow. Any other amount is suggested for review instead."""
+    from aera.company_records import update_group
+    loan = _loan(workspace, loan_id)
+    if not all(isinstance(v, str) and v.strip() for v in (approved_by, source)):
+        raise ValueError("An automatic split needs who approved it and its source.")
+    values = {"amount": Decimal(amount), "fees": Decimal(fees), "escrow": Decimal(escrow)}
+    if any(not v.is_finite() or v < 0 for v in values.values()) or values["amount"] <= values["fees"] + values["escrow"]:
+        raise ValueError("The amount must cover more than the fees and escrow.")
+    rule = {"loan_id": loan.loan_id, **{k: str(v) for k, v in values.items()}, "approved_by": approved_by.strip(),
+            "source": source.strip()}
+
+    def mutate(current):
+        rows = [r for r in (current if isinstance(current, list) else []) if r.get("loan_id") != loan.loan_id]
+        return rows + [rule], rule
+
+    return update_group(CompanyStore(workspace.path), "loan_split_rules", list, mutate)
+
+
+def split_imported_loan_payment(workspace, loan_id, *, amount, posted_on, loan_account, interest_account,
+                                paid_from, fee_account=None, escrow_account=None):
+    """Split a bank payment to a loan. With an approved rule for exactly this amount, the next payment not yet
+    in the books is posted (principal, interest, fees, escrow) and {"status": "posted"} is returned.
+    Otherwise nothing is posted and the suggested split comes back with {"status": "needs_review"}."""
+    from aera.company_records import load_state
+    from aera.loan_split_plan import plan_import_split
+    loan = _loan(workspace, loan_id)
+    schedule = loan_schedule(workspace, loan_id)
+    waiting = next((row for row in schedule if not row["posted"]), None)
+    if waiting is None:
+        return {"status": "needs_review", "reason": "Every scheduled payment is already in the books."}
+    rule = next((r for r in (load_state(CompanyStore(workspace.path)).get("loan_split_rules") or [])
+                 if r.get("loan_id") == loan_id), None)
+    paid = Decimal(amount)
+    fees, escrow = (Decimal(rule["fees"]), Decimal(rule["escrow"])) if rule else (Decimal(0), Decimal(0))
+    expected = waiting["payment"] + fees + escrow
+    if rule is None or paid != Decimal(rule["amount"]) or paid != expected:
+        suggestion = plan_import_split(loan.schedule(), waiting["number"], fees, escrow, "suggested")
+        reason = ("No automatic split is approved for this loan." if rule is None else
+                  f"The bank amount {paid} differs from the approved {rule['amount']}." if paid != Decimal(rule["amount"])
+                  else f"Payment {waiting['number']} with the approved fees and escrow is {expected}, not {paid}.")
+        return {"status": "needs_review", "reason": reason, "number": waiting["number"],
+                "suggestion": {"interest": suggestion.interest, "principal": suggestion.principal,
+                               "fees": suggestion.fees, "escrow": suggestion.escrow}}
+    post_loan_payment(workspace, loan_id, waiting["number"], loan_account=loan_account,
+                      interest_account=interest_account, paid_from=paid_from, posted_on=posted_on,
+                      fees=fees, fee_account=fee_account, escrow=escrow, escrow_account=escrow_account,
+                      _key_suffix=" (approved automatic split)")
+    return {"status": "posted", "number": waiting["number"], "interest": waiting["interest"],
+            "principal": waiting["principal"], "fees": fees, "escrow": escrow}
 
 
 def delete_loan(workspace, loan_id):
@@ -1047,6 +1742,28 @@ def run_backup_schedule(workspace, *, force=False, now=None):
 
 # --- optional local AI (proposals only; nothing is posted) -------------------------------------------
 
+def ai_settings(workspace):
+    """The company's model server {url, model}, or {} to use AERA_OLLAMA_URL."""
+    from aera.company_records import load_state
+    saved = load_state(CompanyStore(workspace.path)).get("ai_settings") or {}
+    return {"url": saved["url"], "model": saved.get("model", "")} if saved.get("url") else {}
+
+
+def save_ai_settings(workspace, url, model):
+    """Keep the company's model server. Any http or https address is allowed (an admin's choice); an empty
+    address goes back to AERA_OLLAMA_URL."""
+    from urllib.parse import urlparse
+    from aera.company_records import update_group
+    url, model = str(url or "").strip(), str(model or "").strip()
+    if url and (urlparse(url).scheme not in ("http", "https") or not urlparse(url).netloc):
+        raise ValueError("Enter an http or https server address.")
+    if url and not model:
+        raise ValueError("Enter the model name.")
+    data = {"url": url, "model": model} if url else {}
+    update_group(CompanyStore(workspace.path), "ai_settings", dict, lambda _c: (data, data))
+    return data
+
+
 def ai_categorize(workspace, lines, *, use_llm=True, llm=None):
     """Suggest accounts for bank lines. Returns a reviewable proposal; nothing is posted."""
     from aera.ai_service import categorize_bank_lines
@@ -1055,7 +1772,7 @@ def ai_categorize(workspace, lines, *, use_llm=True, llm=None):
     types, names, _cash = company_types(workspace)
     accounts = [{"account_id": aid, "name": names.get(aid, aid), "account_type": types[aid]}
                 for aid in sorted(types)]
-    return categorize_bank_lines(lines, accounts, use_llm=use_llm, llm=llm)
+    return categorize_bank_lines(lines, accounts, use_llm=use_llm, llm=llm, server=ai_settings(workspace))
 
 
 def ai_ask(workspace, question, *, use_llm=True, llm=None):
@@ -1067,7 +1784,7 @@ def ai_ask(workspace, question, *, use_llm=True, llm=None):
     postings = read_postings(CompanyStore(workspace.path))
     context = {"company": workspace.name, "postings_count": len(postings),
                "latest_posting_date": max((p["posted_on"] for p in postings), default=None)}
-    return ask_bookkeeper(question, context, use_llm=use_llm, llm=llm)
+    return ask_bookkeeper(question, context, use_llm=use_llm, llm=llm, server=ai_settings(workspace))
 
 
 # --- external benchmark records (records group "benchmarks") -----------------------------------------
@@ -1142,8 +1859,11 @@ def banking_state(workspace):
     return {"book": book.to_dict() if book is not None else None, "watch": watch}
 
 
-def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None, granted_by="", mapping=None):
-    """Import a bank statement file (OFX, QIF or CSV) as saved bank lines. Writes records only."""
+def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None, granted_by="", mapping=None,
+                     reverse=None):
+    """Import a bank statement file (OFX, QIF, CSV, or PDF with mapping {"year"}) as saved bank lines. Writes
+    records only; a PDF statement is kept as an attachment and each line remembers its page.
+    reverse: True or False flips or keeps the amounts and is remembered for the account; None uses that."""
     from aera import bank_file_import, bank_review
     if workspace is None:
         raise bank_file_import.BankFileError("No company is open. Nothing was imported.")
@@ -1157,10 +1877,14 @@ def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None,
         raise bank_file_import.BankFileError("The import needs an owner name for consent. Nothing was imported.")
     from aera.imports import ColumnMapping
     fmt = fmt or bank_file_import.resolve_format(data, filename)
-    if isinstance(mapping, dict):
+    if isinstance(mapping, dict) and fmt != "pdf":  # a PDF's mapping is {"year": ...}
         mapping = ColumnMapping.from_dict(mapping)
     if fmt == "csv" and mapping is None:
         mapping = bank_file_import.saved_mapping(store, bank_account_id)
+    if reverse is not None:
+        from aera import list_status
+        bank_file_import.parse_file(data, fmt, mapping)  # a refused file changes nothing, not even the choice
+        list_status.remember_reversed_import(store, bank_account_id, reverse)
     counts = bank_file_import.import_bank_file(store, data=data, fmt=fmt, bank_account_id=bank_account_id,
                                                granted_by=granted_by, mapping=mapping)
     if fmt == "csv" and mapping is not None:
@@ -1168,10 +1892,81 @@ def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None,
     return counts
 
 
+def read_receipt(data, file_name):
+    """Proposed vendor, date and total from a receipt picture or PDF, with how sure the reading is. Nothing is
+    saved or posted; check every field."""
+    from aera import ocr
+    if not data:
+        raise ocr.OcrError("The file is empty.")
+    if bytes(data[:5]) == b"%PDF-":
+        pages = ocr.pdf_pages(bytes(data))
+        text = "\n".join(p["text"] for p in pages)
+        confidence = min((p["confidence"] for p in pages), default=0.0)
+    else:
+        text, confidence = ocr.image_text(bytes(data))
+    return dict(ocr.receipt_fields(text, confidence), text=text)
+
+
+def bank_line_source(workspace, provider_id):
+    """The kept PDF statement and page behind a bank line, or None."""
+    from aera import bank_file_import
+    return bank_file_import.line_source(CompanyStore(workspace.path), provider_id)
+
+
+def list_bank_imports(workspace):
+    """Each imported bank file: when, by whom, its SHA-256, the lines it added and any reversal."""
+    from aera.company_records import load_state
+    if workspace is None:
+        return []
+    return list(load_state(CompanyStore(workspace.path)).get("bank_imports") or [])
+
+
+def reverse_bank_import(workspace, import_id, *, reversal_date, reason, actor):
+    """Reverse every entry posted from one imported file, dated reversal_date, with a reason."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was reversed.")
+    require(workspace, "post")
+    date.fromisoformat(reversal_date)
+    return bank_review.reverse_import(CompanyStore(workspace.path), workspace.service, import_id,
+                                      reversal_date=reversal_date, reason=reason, actor=actor)
+
+
+def bank_split_loan_payment(workspace, provider_id, loan_id, *, loan_account, interest_account, fee_account=None,
+                            escrow_account=None):
+    """From bank review: split an imported payment to a loan. With an approved split rule for exactly this amount,
+    the loan's next payment is posted from the feed's bank account on the line's date and the line is matched to it.
+    Otherwise nothing changes and the suggested split comes back for review."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was posted.")
+    book = bank_review.read_book(CompanyStore(workspace.path))
+    line = next((l for l in (book.lines if book else ()) if l.provider_id == provider_id), None)
+    if line is None:
+        raise bank_review.BankReviewError("That bank line is not saved. Nothing was posted.")
+    if line.status not in ("unmatched", "categorised"):
+        raise bank_review.BankReviewError(f"That line is already {line.status}. Nothing was posted.")
+    if line.amount >= 0:
+        raise bank_review.BankReviewError("A loan payment is money leaving the account; this line is money in.")
+    loan = _loan(workspace, loan_id)
+    result = split_imported_loan_payment(workspace, loan_id, amount=format(-line.amount, "f"), posted_on=line.date,
+                                         loan_account=loan_account, interest_account=interest_account,
+                                         paid_from=book.bank_account_id, fee_account=fee_account,
+                                         escrow_account=escrow_account)
+    if result["status"] == "posted":
+        description = f"{loan.name}: payment {result['number']} of {loan.periods} (approved automatic split)"
+        entry = next(p for p in reversed(read_accounts(workspace)["postings"])
+                     if p["description"] == description and p["posted_on"] == line.date)
+        bank_match(workspace, provider_id, entry["command_id"])
+    return result
+
+
 def bank_categorise(workspace, provider_id, account_id):
     from aera import bank_review
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was changed.")
+    from aera.ui import entry_service
+    entry_service.refuse_inactive(workspace, [account_id])
     types, _names, _cash = company_types(workspace)
     bank_review.categorise(CompanyStore(workspace.path), provider_id, account_id, set(types))
 
@@ -1187,6 +1982,11 @@ def bank_post(workspace, provider_id, *, actor):
     from aera import bank_review
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was posted.")
+    from aera.ui import entry_service
+    book = bank_review.read_book(CompanyStore(workspace.path))
+    if book is not None:
+        entry_service.refuse_inactive(workspace, [line.category_account_id for line in book.lines
+                                                  if line.provider_id == provider_id])
     return bank_review.post_line(CompanyStore(workspace.path), workspace.service, provider_id, actor=actor)
 
 
@@ -1273,11 +2073,11 @@ def bank_sync_simplefin(workspace, access_url, bank_account_id, since, *, grante
                                       bank_account_id=bank_account_id, since=since, granted_by=granted_by)
 
 
-def report_export(workspace, kind, start, end, account=None, fmt="csv"):
+def report_export(workspace, kind, start, end, account=None, fmt="csv", columns="total"):
     """Export bytes for a report as (filename, base64 content)."""
     import base64
     from aera.ui.report_view import export_report
-    result = run_report(workspace, kind, start, end, account=account)
+    result = run_report(workspace, kind, start, end, account=account, columns=columns)
     payload = export_report(result, fmt)
     data = payload.encode("utf-8") if isinstance(payload, str) else payload
     name = f"{kind}-{end}.{fmt}"
