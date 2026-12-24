@@ -1,6 +1,6 @@
 # What is left to do
 
-As of 2026-12-23. All three CI builds (Windows bundle, Android APK, Windows tests with the GnuCash engine) passed on
+As of 2026-12-24. All three CI builds (Windows bundle, Android APK, Windows tests with the GnuCash engine) passed on
 commit 88e06e2e. Per-milestone detail: [architecture/milestone-acceptance.md](architecture/milestone-acceptance.md).
 Only milestone M01 is formally accepted.
 
@@ -8,21 +8,34 @@ Only milestone M01 is formally accepted.
 - [ ] Publish pre-release v1.0.0-pre5 (the last release is v1.0.0-pre4).
 - [ ] Merge PR #26 (owner's decision).
 
-## Needs the owner
+## Needs the owner (what each item waits on, and how to unblock it)
 - [ ] Try the app on a real Windows desktop and a real Android phone, including a screen reader and keyboard only.
+      How: install the latest Windows build artifact and the APK, try a day's bookkeeping, and note what goes wrong.
 - [ ] Choose a distribution licence. Until then releases link build artifacts and attach no binaries.
-- [ ] Buy a code-signing certificate.
-- [ ] Choose a market value quote service for assets, if wanted (Aera records values from any named provider).
-- [ ] Provide a SimpleFIN token (live bank feed is untested) and sample company files for upgrade testing.
-- [ ] 2026 withholding guides for DC, DE, MA and NM. Payroll refuses these until then.
-- [ ] Have your bank check a first direct deposit (NACHA) file.
+      How: pick one (the bundled GnuCash is GPL, PySide6 is LGPL) and say which.
+- [ ] Buy a code-signing certificate. How: buy an OV or EV code-signing certificate and add it to the build secrets.
+- [ ] Market value quote service for assets, if wanted. How: name a service and give its API key; Aera records
+      values from any named provider and ships none.
+- [ ] Live bank feed. How: create a SimpleFIN Bridge access token and set AERA_SIMPLEFIN_ACCESS_URL.
+- [ ] Upgrade and rollback testing beyond pre4. How: send company files made with pre1, pre2 and pre3 (synthetic
+      or copies with client data removed).
+- [ ] 2026 withholding for DC, DE, MA and NM. How: share each jurisdiction's 2026 withholding guide, or say to read
+      the ones on their tax sites. Payroll refuses these until then.
+- [ ] Employer HSA contributions in CA, NJ and PA. How: say to read EDD DE 231TP, NJ-WT and PA REV-415 for them.
+- [ ] Local income taxes in payroll. How: list the cities or school districts you pay people in.
+- [ ] Direct deposit. How: send a first NACHA file to your bank's test channel and share their acceptance or
+      return record.
+- [ ] Bank positive pay. How: get your bank's positive pay file layout.
+- [ ] Check printing alignment. How: print the test check on your check stock and say how far it's off.
+- [ ] E-filing. How: get the IRS (or state) e-file specification and a transmitter or filer code.
+- [ ] Text recognition (OCR) for scanned receipts and statements. How: choose an OCR engine to bundle or connect.
+- [ ] Taxora round trip. How: run the real Taxora app against an Aera export and share the file it returns.
+- [ ] Encryption review. How: choose an outside reviewer; say whether encryption should be on by default.
 - [ ] Check payroll and tax form figures against official tables before relying on them.
 
 ## Features not built
-- [ ] Payroll: local income taxes; filling each state's own unemployment return (a quarterly summary by state exists);
-      employer HSA contributions in California, New Jersey and Pennsylvania (refused until their guides are read);
-      the HSA annual limit is not checked.
-- [ ] Tax: e-filing file formats (specifications or a filer code are needed).
+- [ ] Payroll: filling each state's own unemployment return (a quarterly summary by state exists); the HSA annual
+      limit is not checked.
 - [ ] Loans, assets and leases: desktop and web screens for loan rate changes, day basis, statement lines and
       split rules; tax depreciation attributes; leases; the land and building split; the repairs review; market
       values. The calculations and services exist (2026-12-24). Bank review does not call the loan split yet.
@@ -32,14 +45,12 @@ Only milestone M01 is formally accepted.
       Purchases by Vendor open each name's invoices or bills (2026-12-24); the desktop report doesn't yet.
 - [ ] Group companies with their own sign-in or password must still be typed in. Fund amounts and job costs need
       [Fund: id] and [Job: name] tags on entries.
-- [ ] Check designer and bank-specific positive pay layouts.
-- [ ] AI: in-app model setup, OCR. (MCP tools and actions can be narrowed with AERA_MCP_TOOLS and AERA_MCP_ACTIONS since 2026-12-24.)
+- [ ] Check designer (one fixed layout with offsets today).
+- [ ] AI: in-app model setup. (MCP tools and actions can be narrowed with AERA_MCP_TOOLS and AERA_MCP_ACTIONS since 2026-12-24.)
 - [ ] Web and Android: open the page without a connection; offline use beyond journal entries.
-- [ ] Round trip with the real Taxora application.
 
 ## Hardening
 - [ ] Encryption on by default; outside security review. (Temporary engine files stay unencrypted by owner choice.)
 - [ ] Power-loss tests on real hardware and restore on real hardware. (Killed writes that leave a torn file with a
       rollback journal, and 100,000-entry files and 5,000-line bank imports, are tested on Linux since 2026-12-24.)
-- [ ] Upgrade and rollback tests beyond the one pre4 file (needs older company files from the owner).
 - [ ] A locked, reproducible build and a recorded upstream GnuCash test run.
