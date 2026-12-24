@@ -186,3 +186,28 @@ def review_repair(amount, *, per_invoice_or_item=True, has_applicable_financial_
                         "expected to recur and keeps the property in its ordinary operating condition.")
     return {"amount": value, "de_minimis_limit": limit, "status": "expense" if covered else "review",
             "warnings": tuple(warnings), "sources": dict(REPAIR_SOURCES)}
+
+
+# Questions and labels shared by the desktop and web screens.
+
+PROPERTY_FIELDS = (("land_id", "Land asset ID", ""), ("building_id", "Building asset ID", ""),
+                   ("description", "Property", ""), ("acquisition_date", "Bought (YYYY-MM-DD)", ""),
+                   ("placed_in_service", "In service (YYYY-MM-DD)", ""), ("total_cost", "Price", ""),
+                   ("land_value", "Land value on the document", ""),
+                   ("building_value", "Building value on the document", ""),
+                   ("allocation_basis", "Values come from", "County assessment"),
+                   ("business_use_pct", "Business use %", "100"))
+
+
+REPAIR_QUESTIONS = (("betterment", "It makes the property better or bigger"),
+                    ("restoration", "It restores or replaces a major part"),
+                    ("adaptation", "It adapts the property to a new use"),
+                    ("routine_maintenance", "It is routine maintenance expected to recur"),
+                    ("has_applicable_financial_statement", "The business has audited or filed financial statements"))
+
+
+def repair_text(amount, answers):
+    result = review_repair(amount, **answers)
+    head = ("You can expense it under the de minimis safe harbor." if result["status"] == "expense"
+            else "Review it before expensing; it may have to be capitalized.")
+    return "\n".join([head, *result["warnings"], "", *(f"Source: {s}" for s in result["sources"].values())])

@@ -64,3 +64,59 @@ class WebScreenTests(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertTrue(base64.b64decode(body["file"]["content_b64"]).startswith(b"%PDF"))
         self.assertEqual(self.screen("checks")[1]["tables"][0]["rows"][0][0], "1001")
+
+
+class LoanAssetLeaseWebScreenTests(unittest.TestCase):
+    """The loan, lease, tax depreciation, asset, bank import and entry tag screens on the web."""
+    call, start = test_web.WebApiTests.call, test_web.WebApiTests.start
+    setUp, login, screen, act = (WebScreenTests.setUp, WebScreenTests.login, WebScreenTests.screen,
+                                 WebScreenTests.act)
+
+    def workspace(self):
+        from aera.ui import services
+        return services.open_company(self.path)
+
+    def test_the_new_screens_open(self):
+        for key in ("loantools", "leases", "taxdepreciation", "assettools", "bankimports", "entrytags"):
+            status, body = self.screen(key)
+            self.assertEqual(status, 200, (key, body))
+        names = [f["name"] for f in self.screen("group")[1]["fields"]]
+        self.assertIn("company_password", names)
+
+    def test_property_purchase_tax_report_and_repair_check(self):
+        values = {"land_id": "LAND", "building_id": "BLDG", "description": "Elm St", "acquisition_date": "2025-03-01",
+                  "placed_in_service": "2025-03-01", "total_cost": "125000.00", "land_value": "25000",
+                  "building_value": "100000", "allocation_basis": "Assessment", "business_use_pct": "100"}
+        status, body = self.act("assettools", "property", values)
+        self.assertEqual((status, body["message"]), (200, "Building 100000.00, land 25000.00. The land is not depreciated."))
+        status, body = self.act("taxdepreciation", "save", {"asset": "BLDG", "jurisdiction": "US-federal",
+                                                            "method": "MACRS", "years": "39", "source": "2025 return"})
+        self.assertEqual(status, 200, body)
+        # 100,000 nonresidential real property placed in service in March: Table A-7a 2.033% = 2,033.00.
+        status, body = self.act("taxdepreciation", "report", {"jurisdiction": "US-federal", "year": "2025"})
+        self.assertEqual(body["message"], "Total 2,033.00.")
+        status, body = self.act("assettools", "repair", {"repair_amount": "900", "betterment": "Yes"})
+        self.assertIn("Review it", body["message"])
+
+    def test_a_lease_is_saved_and_a_month_paid(self):
+        status, body = self.act("leases", "new", {"new_id": "office", "commencement": "2026-01-01", "months": "12",
+                                                  "payment": "1000.00", "rate": "6", "timing": "arrears",
+                                                  "source": "Lease", "approved_by": "Alex"})
+        self.assertEqual(status, 200, body)
+        rows = self.screen("leases")[1]["tables"][0]["rows"]
+        # PV 11,618.93; month 1 interest 58.09, liability 10,677.02.
+        self.assertEqual(rows[0][:6], ["office:1", "2026-01-31", "1000.00", "58.09", "1000.00", "10677.02"])
+        status, body = self.act("leases", "pay", {"row": "office:1", "source": "bank-1"})
+        self.assertEqual((status, body["message"]), (200, "Month 1's payment is recorded."))
+
+    def test_a_loan_statement_is_checked(self):
+        from decimal import Decimal as D
+        from aera.loans import LoanRecord
+        from aera.ui import services
+        services.save_loan(self.workspace(), LoanRecord("L-1", "Van", D("3000.00"), D("0.12"), 3, 12, "2027-02-01"))
+        status, body = self.act("loantools", "statement", {"row": "L-1:1", "interest": "30.00", "principal": "990.07",
+                                                           "statement_date": "2027-02-05", "source": "Statement"})
+        self.assertEqual((status, body["message"]), (200, "The statement matches the schedule."))
+        status, body = self.act("loantools", "split", {"loan": "L-1", "amount": "1020.07", "approved_by": "Alex",
+                                                       "source": "Loan agreement"})
+        self.assertEqual(status, 200, body)

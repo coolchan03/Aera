@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from aera.assets import review_repair
+from aera.assets import PROPERTY_FIELDS, REPAIR_QUESTIONS, repair_text  # noqa: F401 (used by the web too)
 from aera.ui import entry_service, services
 
 
@@ -64,33 +64,6 @@ def fill(table, rows):
 
 
 # --- property purchase, market value, repair check ----------------------------------------------------------
-
-PROPERTY_FIELDS = (("land_id", "Land asset ID", ""), ("building_id", "Building asset ID", ""),
-                   ("description", "Property", ""), ("acquisition_date", "Bought (YYYY-MM-DD)", ""),
-                   ("placed_in_service", "In service (YYYY-MM-DD)", ""), ("total_cost", "Price", ""),
-                   ("land_value", "Land value on the document", ""),
-                   ("building_value", "Building value on the document", ""),
-                   ("allocation_basis", "Values come from", "County assessment"),
-                   ("business_use_pct", "Business use %", "100"))
-
-
-def save_property(workspace, values):
-    return services.add_real_property(workspace, **values)
-
-
-REPAIR_QUESTIONS = (("betterment", "It makes the property better or bigger"),
-                    ("restoration", "It restores or replaces a major part"),
-                    ("adaptation", "It adapts the property to a new use"),
-                    ("routine_maintenance", "It is routine maintenance expected to recur"),
-                    ("has_applicable_financial_statement", "The business has audited or filed financial statements"))
-
-
-def repair_text(amount, answers):
-    result = review_repair(amount, **answers)
-    head = ("You can expense it under the de minimis safe harbor." if result["status"] == "expense"
-            else "Review it before expensing; it may have to be capitalized.")
-    return "\n".join([head, *result["warnings"], "", *(f"Source: {s}" for s in result["sources"].values())])
-
 
 class RepairCheckDialog(QDialog):
     def __init__(self, parent=None):

@@ -453,14 +453,16 @@ class AssetsLoansPage(QWidget):
         self.refresh()
 
     def property_purchase(self):
-        from aera.ui.asset_tools import PROPERTY_FIELDS, _form_dialog, save_property
+        from aera.assets import PROPERTY_FIELDS
+        from aera.ui.asset_tools import _form_dialog
         if not self._require_company():
             return
         dialog, edits = _form_dialog(self, "Property purchase", PROPERTY_FIELDS)
         if dialog.exec() != QDialog.Accepted:
             return
         try:
-            land, building = save_property(self.workspace, {k: e.text().strip() for k, e in edits.items()})
+            land, building = services.add_real_property(self.workspace,
+                                                        **{k: e.text().strip() for k, e in edits.items()})
         except (AssetError, ValueError, InvalidOperation) as error:
             QMessageBox.warning(self, "Property purchase", str(error))
             return
