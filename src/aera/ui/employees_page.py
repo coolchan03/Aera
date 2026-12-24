@@ -1,6 +1,6 @@
 """Saved employees, reused when a pay run is entered. No taxpayer numbers are kept here."""
 from aera.ui import services
-from aera.ui.worksheet_logic import FIELDS, EmployeesSheet, saved_pay_rows  # noqa: F401 (re-exported)
+from aera.ui.worksheet_logic import FIELDS, SAMPLE_ROWS, EmployeesSheet, saved_pay_rows  # noqa: F401 (re-exported)
 from aera.ui.worksheets import WorksheetPage
 
 
@@ -29,5 +29,3 @@ class EmployeesPage(WorksheetPage):
             return
         super().refresh()
 
-
-SAMPLE_ROWS = [["E-1", "Test Employee", "TX", "single", "26", "2000.00"] + [""] * 7 + ["2.7"] + [""] * 20]
