@@ -39,6 +39,7 @@ Only milestone M01 is formally accepted.
 
 ## Hardening
 - [ ] Encryption on by default; outside security review. (Temporary engine files stay unencrypted by owner choice.)
-- [ ] Crash and power-loss tests for drafts and posting; restore on real hardware.
-- [ ] Upgrade and rollback tests beyond the one pre4 file; large-file stress tests.
+- [ ] Power-loss tests on real hardware and restore on real hardware. (Killed writes that leave a torn file with a
+      rollback journal, and 100,000-entry files and 5,000-line bank imports, are tested on Linux since 2026-12-24.)
+- [ ] Upgrade and rollback tests beyond the one pre4 file (needs older company files from the owner).
 - [ ] A locked, reproducible build and a recorded upstream GnuCash test run.
