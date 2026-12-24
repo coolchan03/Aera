@@ -324,9 +324,21 @@ class AssumptionHistory:
         return applicable[-1].annual_rate
 
 
+DAY_BASES = (0, 360, 365)
+
+
 @dataclass(frozen=True)
 class LoanRecord:
-    """A saved loan's inputs. The schedule is computed from these when needed."""
+    """A saved loan's inputs. The schedule is computed from these when needed.
+
+    rate_changes are (payment number, new annual rate, source) for a variable rate: from
+    that payment on, the new rate applies and the level payment is worked out again
+    from the balance and the payments left. day_basis 0 charges each payment period
+    the annual rate divided by the payments per year; 360 or 365 charges the actual
+    days since the previous due date (or since start_date for the first payment)
+    divided by that basis, as the note says. Rates and the day basis come from the
+    loan documents; none is assumed.
+    """
     loan_id: str
     name: str
     principal: Decimal
@@ -334,6 +346,9 @@ class LoanRecord:
     periods: int
     payments_per_year: int = 12
     first_payment: str = ""  # ISO date of payment 1; empty when not known
+    rate_changes: tuple = ()
+    day_basis: int = 0
+    start_date: str = ""  # ISO date interest starts; needed for a day basis
 
     def __post_init__(self):
         if not self.loan_id or not self.name:
@@ -345,24 +360,87 @@ class LoanRecord:
         _per_year(self.payments_per_year)
         if self.first_payment:
             due_date(self.first_payment, self.payments_per_year, 1)
+        seen = set()
+        for change in self.rate_changes:
+            if not isinstance(change, tuple) or len(change) != 3:
+                raise LoanError("each rate change is (payment number, annual rate, source)")
+            number, rate, source = change
+            if not isinstance(number, int) or isinstance(number, bool) or not 2 <= number <= self.periods:
+                raise LoanError(f"a rate change starts at a payment from 2 to {self.periods}")
+            if number in seen:
+                raise LoanError("only one rate change can start at each payment")
+            seen.add(number)
+            if _exact(rate, "rate") < 0:
+                raise LoanError("rate cannot be negative")
+            if not isinstance(source, str) or not source.strip():
+                raise LoanError("each rate change needs its source, such as the lender's notice")
+        if self.day_basis not in DAY_BASES:
+            raise LoanError("day basis must be 0 (per payment period), 360 or 365")
+        if self.day_basis:
+            if not self.first_payment or not self.start_date:
+                raise LoanError("interest by days needs the loan's start date and first payment date")
+            try:
+                start = date.fromisoformat(self.start_date)
+            except ValueError:
+                raise LoanError("start date must be a date (YYYY-MM-DD)") from None
+            if start >= date.fromisoformat(self.first_payment):
+                raise LoanError("the start date must come before the first payment")
+
+    def rate_for(self, number):
+        rate = self.annual_rate
+        for start, new_rate, _source in sorted(self.rate_changes):
+            if start <= number:
+                rate = new_rate
+        return rate
 
     def schedule(self):
+        if self.day_basis:
+            return self._day_count_schedule()
+        if self.rate_changes:
+            return [ScheduleRow(r.period, r.payment, r.interest, r.principal, r.closing_balance)
+                    for r in variable_rate_schedule(self.principal, self.annual_rate, self.periods,
+                                                    {n: rate for n, rate, _s in self.rate_changes},
+                                                    self.payments_per_year)]
         return amortization_schedule(self.principal, self.annual_rate, self.periods, self.payments_per_year)
+
+    def _day_count_schedule(self):
+        """Level payment from the periodic formula; interest by actual days between due dates.
+        The level payment is worked out again at each rate change; the last payment clears the balance."""
+        balance, rows, level = Decimal(self.principal), [], None
+        previous = date.fromisoformat(self.start_date)
+        for number in range(1, self.periods + 1):
+            rate = self.rate_for(number)
+            if level is None or any(n == number for n, _r, _s in self.rate_changes):
+                level = _level_payment(balance, rate / self.payments_per_year, self.periods - number + 1)
+            due = date.fromisoformat(self.due(number))
+            interest = (balance * rate * (due - previous).days / self.day_basis).quantize(CENT, rounding=ROUND_HALF_UP)
+            principal_part = balance if number == self.periods else min(max(level - interest, Decimal("0")), balance)
+            balance -= principal_part
+            rows.append(ScheduleRow(number, interest + principal_part, interest, principal_part, balance))
+            previous = due
+        return rows
 
     def due(self, number):
         """Date of payment number, or "" when the first payment date is not known."""
         return due_date(self.first_payment, self.payments_per_year, number) if self.first_payment else ""
 
     def to_dict(self):
-        return {"loan_id": self.loan_id, "name": self.name, "principal": str(self.principal),
+        data = {"loan_id": self.loan_id, "name": self.name, "principal": str(self.principal),
                 "annual_rate": str(self.annual_rate), "periods": self.periods,
                 "payments_per_year": self.payments_per_year, "first_payment": self.first_payment}
+        if self.rate_changes:
+            data["rate_changes"] = [[n, str(rate), source] for n, rate, source in self.rate_changes]
+        if self.day_basis:
+            data["day_basis"], data["start_date"] = self.day_basis, self.start_date
+        return data
 
     @classmethod
     def from_dict(cls, data):
         return cls(data["loan_id"], data["name"], Decimal(data["principal"]),
                    Decimal(data["annual_rate"]), int(data["periods"]),
-                   int(data.get("payments_per_year", 12)), data.get("first_payment", ""))
+                   int(data.get("payments_per_year", 12)), data.get("first_payment", ""),
+                   tuple((int(n), Decimal(rate), source) for n, rate, source in data.get("rate_changes", [])),
+                   int(data.get("day_basis", 0)), data.get("start_date", ""))
 
 
 def list_loans(store):

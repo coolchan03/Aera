@@ -1341,23 +1341,119 @@ def loan_schedule(workspace, loan_id):
              "posted": book_links.already_posted(workspace, f"loan:{loan_id}:{r.period}")} for r in loan.schedule()]
 
 
-def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_account, paid_from, posted_on):
-    """Record one scheduled payment, split between the loan and its interest. Each payment posts once."""
+def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_account, paid_from, posted_on,
+                      fees="0", fee_account=None, escrow="0", escrow_account=None, _key_suffix=""):
+    """Record one scheduled payment, split between the loan and its interest, plus any fees (an expense)
+    and escrow (an asset) paid with it. Principal always reduces the loan. Each payment posts once."""
     from aera.ui import book_links
     loan = _loan(workspace, loan_id)
     row = next((r for r in loan.schedule() if r.period == number), None)
     if row is None:
         raise ValueError("That payment is not in the loan's schedule.")
+    fees, escrow = Decimal(fees), Decimal(escrow)
+    if not fees.is_finite() or not escrow.is_finite() or fees < 0 or escrow < 0:
+        raise ValueError("Fees and escrow must be zero or more.")
     types = read_accounts(workspace)["types"]
-    for account, kinds, label in ((loan_account, ("LIABILITY",), "loan account"),
-                                  (interest_account, ("EXPENSE",), "interest account"),
-                                  (paid_from, ("BANK", "CASH", "CREDIT", "ASSET"), "account it was paid from")):
+    checks = [(loan_account, ("LIABILITY",), "loan account"), (interest_account, ("EXPENSE",), "interest account"),
+              (paid_from, ("BANK", "CASH", "CREDIT", "ASSET"), "account it was paid from")]
+    if fees:
+        checks.append((fee_account, ("EXPENSE",), "fee account"))
+    if escrow:
+        checks.append((escrow_account, ("ASSET",), "escrow account"))
+    for account, kinds, label in checks:
         if types.get(account) not in kinds:
             raise ValueError(f"Choose the {label} ({' or '.join(k.lower() for k in kinds)}).")
     lines = [(loan_account, row.principal, "Principal"), (interest_account, row.interest, "Interest"),
-             (paid_from, -row.payment, "")]
+             (fee_account, fees, "Fees"), (escrow_account, escrow, "Escrow"),
+             (paid_from, -(row.payment + fees + escrow), "")]
     book_links.post_lines_once(workspace, f"loan:{loan_id}:{number}", posted_on,
-                               f"{loan.name}: payment {number} of {loan.periods}", [l for l in lines if l[1]])
+                               f"{loan.name}: payment {number} of {loan.periods}{_key_suffix}",
+                               [l for l in lines if l[1]])
+
+
+def reconcile_loan_statement(workspace, loan_id, number, *, interest, principal, ending_balance=None,
+                             statement_date, source):
+    """Tie one lender statement line to the schedule and keep the result. Differences are statement minus
+    schedule; a difference usually means a rate change, a late payment or fees the loan record lacks."""
+    from aera.company_records import update_group
+    from aera.loans import reconcile_statement
+    loan = _loan(workspace, loan_id)
+    rows = loan.schedule()
+    result = reconcile_statement(rows, number, Decimal(interest), Decimal(principal))
+    differences = {key: str(value) for key, value in result.differences.items()}
+    if ending_balance is not None and Decimal(ending_balance) != rows[number - 1].closing_balance:
+        differences["ending_balance"] = str(Decimal(ending_balance) - rows[number - 1].closing_balance)
+    if not isinstance(source, str) or not source.strip():
+        raise ValueError("Say where the statement figures came from.")
+    date.fromisoformat(statement_date)
+    record = {"loan_id": loan_id, "number": number, "statement_date": statement_date, "source": source.strip(),
+              "interest": str(Decimal(interest)), "principal": str(Decimal(principal)),
+              "ending_balance": None if ending_balance is None else str(Decimal(ending_balance)),
+              "differences": differences, "matched": not differences}
+
+    def mutate(current):
+        return (list(current) if isinstance(current, list) else []) + [record], record
+
+    return update_group(CompanyStore(workspace.path), "loan_statements", list, mutate)
+
+
+def loan_statements(workspace, loan_id):
+    from aera.company_records import load_state
+    return [r for r in (load_state(CompanyStore(workspace.path)).get("loan_statements") or [])
+            if r.get("loan_id") == loan_id]
+
+
+def approve_loan_split_rule(workspace, loan_id, *, amount, fees="0", escrow="0", approved_by, source):
+    """Approve splitting bank payments of exactly this amount on this loan without review: the next payment
+    not yet in the books, plus these fees and escrow. Any other amount is suggested for review instead."""
+    from aera.company_records import update_group
+    loan = _loan(workspace, loan_id)
+    if not all(isinstance(v, str) and v.strip() for v in (approved_by, source)):
+        raise ValueError("An automatic split needs who approved it and its source.")
+    values = {"amount": Decimal(amount), "fees": Decimal(fees), "escrow": Decimal(escrow)}
+    if any(not v.is_finite() or v < 0 for v in values.values()) or values["amount"] <= values["fees"] + values["escrow"]:
+        raise ValueError("The amount must cover more than the fees and escrow.")
+    rule = {"loan_id": loan.loan_id, **{k: str(v) for k, v in values.items()}, "approved_by": approved_by.strip(),
+            "source": source.strip()}
+
+    def mutate(current):
+        rows = [r for r in (current if isinstance(current, list) else []) if r.get("loan_id") != loan.loan_id]
+        return rows + [rule], rule
+
+    return update_group(CompanyStore(workspace.path), "loan_split_rules", list, mutate)
+
+
+def split_imported_loan_payment(workspace, loan_id, *, amount, posted_on, loan_account, interest_account,
+                                paid_from, fee_account=None, escrow_account=None):
+    """Split a bank payment to a loan. With an approved rule for exactly this amount, the next payment not yet
+    in the books is posted (principal, interest, fees, escrow) and {"status": "posted"} is returned.
+    Otherwise nothing is posted and the suggested split comes back with {"status": "needs_review"}."""
+    from aera.company_records import load_state
+    from aera.loan_split_plan import plan_import_split
+    loan = _loan(workspace, loan_id)
+    schedule = loan_schedule(workspace, loan_id)
+    waiting = next((row for row in schedule if not row["posted"]), None)
+    if waiting is None:
+        return {"status": "needs_review", "reason": "Every scheduled payment is already in the books."}
+    rule = next((r for r in (load_state(CompanyStore(workspace.path)).get("loan_split_rules") or [])
+                 if r.get("loan_id") == loan_id), None)
+    paid = Decimal(amount)
+    fees, escrow = (Decimal(rule["fees"]), Decimal(rule["escrow"])) if rule else (Decimal(0), Decimal(0))
+    expected = waiting["payment"] + fees + escrow
+    if rule is None or paid != Decimal(rule["amount"]) or paid != expected:
+        suggestion = plan_import_split(loan.schedule(), waiting["number"], fees, escrow, "suggested")
+        reason = ("No automatic split is approved for this loan." if rule is None else
+                  f"The bank amount {paid} differs from the approved {rule['amount']}." if paid != Decimal(rule["amount"])
+                  else f"Payment {waiting['number']} with the approved fees and escrow is {expected}, not {paid}.")
+        return {"status": "needs_review", "reason": reason, "number": waiting["number"],
+                "suggestion": {"interest": suggestion.interest, "principal": suggestion.principal,
+                               "fees": suggestion.fees, "escrow": suggestion.escrow}}
+    post_loan_payment(workspace, loan_id, waiting["number"], loan_account=loan_account,
+                      interest_account=interest_account, paid_from=paid_from, posted_on=posted_on,
+                      fees=fees, fee_account=fee_account, escrow=escrow, escrow_account=escrow_account,
+                      _key_suffix=" (approved automatic split)")
+    return {"status": "posted", "number": waiting["number"], "interest": waiting["interest"],
+            "principal": waiting["principal"], "fees": fees, "escrow": escrow}
 
 
 def delete_loan(workspace, loan_id):
