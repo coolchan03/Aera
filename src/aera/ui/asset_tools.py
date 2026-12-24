@@ -5,11 +5,10 @@ these dialogs collect the inputs, show the results and post lease journals once.
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from aera.assets import PROPERTY_FIELDS, REPAIR_QUESTIONS, repair_text  # noqa: F401 (used by the web too)
+from aera.assets import REPAIR_QUESTIONS, repair_text
 from aera.ui import entry_service, services
 
 

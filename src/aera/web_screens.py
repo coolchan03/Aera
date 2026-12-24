@@ -820,7 +820,8 @@ class GroupScreen(SheetScreen):
                 given["password"] = values["company_password"]
             if values.get("signin_username"):
                 given.update(username=values["signin_username"], user_password=values.get("signin_password", ""))
-            sheet.credentials = {str(values["signin_company"]).strip(): given}
+            company = str(values["signin_company"]).strip()
+            sheet.credentials = {company[:-5] if company.lower().endswith(".aera") else company: given}
             loaded = sheet.from_books(self._data(tables), str(values.get("load", "")))
             return Result(tables=loaded, message="Loaded from your books. Press Save to keep the rows.")
         return super().run(ws, action, values, tables, user)

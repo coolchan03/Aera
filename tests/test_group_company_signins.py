@@ -46,6 +46,13 @@ class GroupSignInTests(unittest.TestCase):
             mine = [row for row in rows if row[0] == company]
             self.assertEqual(sorted(row[2] for row in mine), [D("-100.00"), D("100.00")])
 
+    def test_the_web_screen_takes_the_file_name_with_or_without_its_ending(self):
+        from aera.web_screens import SCREENS
+        screen = SCREENS["group"]
+        result = screen.run(self.ws, "load", {"load": "Locked.aera", "signin_company": "Locked.aera",
+                                              "company_password": "synthetic-company-pass"}, {}, "admin")
+        self.assertIn("Loaded from your books", result["message"])
+
     def test_a_wrong_company_password_is_refused(self):
         from aera import encryption
         encryption.forget_key(self.locked.path)
