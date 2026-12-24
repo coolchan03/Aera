@@ -45,8 +45,9 @@ Only milestone M01 is formally accepted.
       reversing a whole import (each file's SHA-256, its lines and a batch reversal are kept and work since 2026-12-24).
 - [ ] Accounting: opening an entry from a report works from the general ledger only. On the web, Sales by Customer and
       Purchases by Vendor open each name's invoices or bills (2026-12-24); the desktop report doesn't yet.
-- [ ] Group companies with their own sign-in or password must still be typed in. Fund amounts and job costs need
-      [Fund: id] and [Job: name] tags on entries.
+- [ ] Group companies with their own sign-in or password must still be typed in. An entry's job, project, class
+      and fund can be set on it (services and the web API, 2026-12-24) as well as typed as [Job: name] in the
+      description; the desktop and web entry screens have no fields for them yet.
 - [ ] Check designer (one fixed layout with offsets today).
 - [ ] AI: in-app model setup. (MCP tools and actions can be narrowed with AERA_MCP_TOOLS and AERA_MCP_ACTIONS since 2026-12-24.)
 - [ ] Web and Android: open the page without a connection; offline use beyond journal entries.

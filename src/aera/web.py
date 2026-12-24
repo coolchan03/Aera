@@ -1466,6 +1466,12 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             services.delete_asset(ws, body.get("asset_id", ""))
             return _json(self, 200, {"ok": True})
+        if route == "/api/entries/tags":
+            self._require(session, "records")
+            from aera.ui.report_view import TAG_WORDS
+            tags = services.set_entry_tags(ws, str(body.get("command_id", "")),
+                                           **{word: body.get(word) for word in TAG_WORDS if word in body})
+            return _json(self, 200, {"tags": tags})
         if route == "/api/loans":
             self._require(session, "records")
             old = next((l for l in list_loans(ws) if l.loan_id == str(body.get("loan_id", "")).strip()), None)

@@ -1,14 +1,11 @@
 """Ties the worksheet screens to the books: reading account balances and job costs from posted entries,
 and posting accrual releases and mileage reimbursements. No Qt here."""
-import re
 from decimal import Decimal
 
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera.ui import entry_service, services
 
-_FUND = re.compile(r"\[fund:\s*([^\]]+?)\s*\]", re.IGNORECASE)
-_JOB = re.compile(r"\[job:\s*([^\]]+?)\s*\]", re.IGNORECASE)
 POSTED_GROUP = "worksheet_posted"
 
 
@@ -35,31 +32,34 @@ def balance(workspace, name):
 
 
 def job_costs(workspace):
-    """(job, expense account, amount) from entries whose description contains [Job: name]."""
+    """(job, expense account, amount) from entries with a job set on them or [Job: name] in the description."""
+    from aera.ui.report_view import posting_tags
     types, names = _chart(workspace)
     totals = {}
-    for posting in entry_service.saved_postings(workspace):
-        found = _JOB.search(posting["description"] or "")
-        if not found:
+    for posting in services.tagged_postings(workspace):
+        job = posting_tags(posting).get("job")
+        if not job:
             continue
         for account, value in posting["splits"]:
             if types.get(account) == "EXPENSE":
-                key = (found.group(1), names[account])
+                key = (job, names[account])
                 totals[key] = totals.get(key, Decimal("0")) + Decimal(value)
     return [(job, account, total) for (job, account), total in sorted(totals.items())]
 
 
 def fund_amounts(workspace):
-    """(fund id, amount) from entries tagged [Fund: id]: income adds to the fund, expense takes from it."""
+    """(fund id, amount) from entries with a fund set on them or [Fund: id] in the description: income adds to the
+    fund, expense takes from it."""
+    from aera.ui.report_view import posting_tags
     types, _names = _chart(workspace)
     totals = {}
-    for posting in entry_service.saved_postings(workspace):
-        found = _FUND.search(posting["description"] or "")
-        if not found:
+    for posting in services.tagged_postings(workspace):
+        fund = posting_tags(posting).get("fund")
+        if not fund:
             continue
         for account, value in posting["splits"]:
             if types.get(account) in ("INCOME", "EXPENSE"):
-                totals[found.group(1)] = totals.get(found.group(1), Decimal("0")) - Decimal(value)
+                totals[fund] = totals.get(fund, Decimal("0")) - Decimal(value)
     return sorted(totals.items())
 
 

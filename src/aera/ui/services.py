@@ -521,6 +521,48 @@ def report_accounts(workspace):
     return [(a, names.get(a) or a) for a in accounts]
 
 
+def tagged_postings(workspace):
+    """Saved postings, each with the job, project, class and fund set on it (a "tags" key) where there are any."""
+    from aera.company_records import load_state
+    from aera.postings import read_postings
+    store = CompanyStore(workspace.path)
+    tags = load_state(store).get("entry_tags") or {}
+    return [dict(p, tags=dict(tags[p["command_id"]])) if p["command_id"] in tags else p for p in read_postings(store)]
+
+
+def set_entry_tags(workspace, command_id, **tags):
+    """Set an entry's job, project, class or fund without touching the entry itself. An empty value removes that
+    tag. These win over [Job: x] style tags in the description."""
+    from aera.company_records import update_group
+    from aera.postings import read_postings
+    from aera.ui.report_view import TAG_WORDS
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    unknown = sorted(set(tags) - set(TAG_WORDS))
+    if unknown:
+        raise ValueError(f"An entry can be tagged with a job, project, class or fund, not {', '.join(unknown)}.")
+    clean = {}
+    for word, value in tags.items():
+        value = "" if value is None else str(value).strip()
+        if len(value) > 64 or any(ch in value for ch in "[]\n"):
+            raise ValueError(f"A {word} name is at most 64 characters, on one line, without square brackets.")
+        clean[word] = value
+    if not any(p["command_id"] == command_id for p in read_postings(CompanyStore(workspace.path))):
+        raise ValueError("That entry is not in the saved postings. Nothing was changed.")
+
+    def mutate(current):
+        current = dict(current) if isinstance(current, dict) else {}
+        merged = {**current.get(command_id, {}), **clean}
+        merged = {word: value for word, value in merged.items() if value}
+        if merged:
+            current[command_id] = merged
+        else:
+            current.pop(command_id, None)
+        return current, merged
+
+    return update_group(CompanyStore(workspace.path), "entry_tags", dict, mutate)
+
+
 def run_report(workspace, kind, start, end, account=None, columns="total"):
     """One report over the saved postings. Demo types come only from the labelled demo file."""
     from aera.postings import read_postings
@@ -532,7 +574,7 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
     store = CompanyStore(workspace.path)
-    postings = read_postings(store)
+    postings = tagged_postings(workspace)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
     types, names, cash = company_types(workspace)
     return report_view.build_report(kind, postings, start=start, end=end, types=types, names=names,

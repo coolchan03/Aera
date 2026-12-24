@@ -30,6 +30,15 @@ REPORTS = (
 )
 TAG_REPORTS = {"by_job": "job", "by_project": "project", "by_class": "class", "by_fund": "fund"}
 _TAG = re.compile(r"\[(job|project|class|fund):\s*([^\]]+?)\s*\]", re.IGNORECASE)
+TAG_WORDS = ("job", "project", "class", "fund")
+
+
+def posting_tags(posting):
+    """The job, project, class and fund of one saved entry: tags set on the entry (the "tags" key that
+    services adds from the entry_tags records) win over [Job: x] style tags in its description."""
+    found = {m.group(1).lower(): m.group(2) for m in _TAG.finditer(posting.get("description") or "")}
+    found.update({word: value for word, value in (posting.get("tags") or {}).items() if value})
+    return found
 EXPORT_FORMATS = ("csv", "html", "xlsx", "pdf")
 COLUMN_CHOICES = (("total", "Total only"), ("year", "Years"), ("quarter", "Quarters"), ("month", "Months"))
 MAX_PERIOD_COLUMNS = 60
@@ -209,14 +218,14 @@ def _by_tag(kind, postings, splits, types, start, end, names, title):
     word = TAG_REPORTS[kind]
     spelled, tags = {}, {}  # "Kitchen" and "kitchen" are one job; the first spelling is shown
     for posting in postings:
-        found = {m.group(1).lower(): m.group(2) for m in _TAG.finditer(posting.get("description") or "")}
+        found = posting_tags(posting)
         if word in found:
             tags[posting["command_id"]] = spelled.setdefault(found[word].casefold(), found[word])
     splits = [replace(s, dimensions={word: tags[s.transaction_id]} if s.transaction_id in tags else {})
               for s in splits if start <= s.date <= end]
     if not any(s.dimensions for s in splits):
-        return ReportResult(kind, title, (), "no data", f"No entry in this period is tagged. Put "
-                            f"[{word.capitalize()}: name] in an entry's description.")
+        return ReportResult(kind, title, (), "no data", f"No entry in this period is tagged. Give an entry a "
+                            f"{word}, or put [{word.capitalize()}: name] in its description.")
     whole = reports.profit_and_loss(splits, types, start, end, source_revision=0)
     groups = reports.profit_and_loss_by_dimension(splits, types, word, start, end, source_revision=0).groups
     values = sorted((v for v in groups if v != reports.UNASSIGNED), key=str.casefold)
