@@ -1148,6 +1148,39 @@ def delete_asset(workspace, asset_id):
     return _delete(CompanyStore(workspace.path), asset_id)
 
 
+def list_tax_attributes(workspace):
+    """How each saved asset is depreciated on each jurisdiction's return."""
+    from aera.tax_depreciation import list_tax_attributes as _list
+    if workspace is None:
+        return []
+    return _list(CompanyStore(workspace.path))
+
+
+def save_tax_attribute(workspace, attribute):
+    """Save one asset's tax depreciation choices for one jurisdiction (replaces the earlier one)."""
+    from aera.tax_depreciation import save_tax_attribute as _save
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    if not any(a.asset_id == attribute.asset_id for a in list_assets(workspace)):
+        raise ValueError("That asset is not in this company.")
+    return _save(CompanyStore(workspace.path), attribute)
+
+
+def delete_tax_attribute(workspace, asset_id, jurisdiction):
+    from aera.tax_depreciation import delete_tax_attribute as _delete
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    return _delete(CompanyStore(workspace.path), asset_id, jurisdiction)
+
+
+def tax_depreciation_report(workspace, tax_year, jurisdiction):
+    """The tax-ready depreciation report for one year and jurisdiction: each line with its amount
+    (or MISSING and why), its source, and the total. Nothing here posts to the books."""
+    from aera.tax_depreciation import tax_depreciation_lines, tax_ready_report
+    return tax_ready_report(tax_depreciation_lines(list_assets(workspace), list_tax_attributes(workspace),
+                                                   tax_year, jurisdiction))
+
+
 def list_loans(workspace):
     """Saved loan records of the open company, or [] when none are saved or no company is open."""
     from aera.loans import list_loans as _list
