@@ -94,12 +94,16 @@ def monthly_history(workspace):
     return [(name, month, total) for (name, month), total in sorted(totals.items())]
 
 
-def company_balances(workspace, names):
-    """(company, account, debit-positive balance) for company files beside the open one. A company with its
-    own sign-in or password is refused: being signed in here does not give access to it."""
+def company_balances(workspace, names, credentials=None):
+    """(company, account, debit-positive balance) for company files beside the open one. Being signed in here
+    gives no access to another company: one with its own password or users needs credentials[company], a dict
+    with "password" (the company password) and/or "username" and "user_password" for a user whose role may view.
+    Credentials are used for this call only and never saved."""
     from pathlib import Path
     from aera import encryption, security
+    from aera.storage import CompanyLocked
     here = Path(workspace.path)
+    credentials = credentials or {}
     rows = []
     for name in names:
         stem = name[:-5] if name.lower().endswith(".aera") else name
@@ -107,9 +111,28 @@ def company_balances(workspace, names):
         if Path(stem).name != stem or not path.is_file():
             raise ValueError(f"There is no company file called {name!r} beside this one.")
         own = path.resolve() == here.resolve()
-        if not own and (encryption.is_encrypted(path) or security.user_count(CompanyStore(path))):
-            raise ValueError(f"{stem} has its own sign-in or password; enter its balances by hand.")
-        other = workspace if own else services.open_company(path, workspace.service.engine if workspace.service else None)
+        given = credentials.get(stem) or {}
+        engine = workspace.service.engine if workspace.service else None
+        if own:
+            other = workspace
+        else:
+            if encryption.is_encrypted(path):
+                if not given.get("password"):
+                    raise ValueError(f"{stem} has its own password; enter it to read its balances.")
+                try:
+                    other = services.open_company(path, engine, password=given["password"])
+                except CompanyLocked:
+                    raise ValueError(f"The password for {stem} is not right.") from None
+            if security.user_count(CompanyStore(path)):
+                if not given.get("username"):
+                    raise ValueError(f"{stem} has its own users; sign in as one of them to read its balances.")
+                try:
+                    user = security.authenticate(CompanyStore(path), given["username"], given.get("user_password"))
+                    security.require_permission(user["role"], "view")
+                except security.SecurityError:
+                    raise ValueError(f"The sign-in for {stem} is not right.") from None
+            if not encryption.is_encrypted(path):
+                other = services.open_company(path, engine)
         _types, accounts = _chart(other)
         totals = {}
         for posting in entry_service.saved_postings(other):
