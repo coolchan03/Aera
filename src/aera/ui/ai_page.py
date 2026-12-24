@@ -39,6 +39,7 @@ class AIPage(QWidget):
             caption.setBuddy(widget)
             server.addWidget(caption)
             server.addWidget(widget)
+        self._button(server, "Check server", self.check_server)
         layout.addLayout(server)
         asking = QHBoxLayout()
         asking.addWidget(self.request)
@@ -74,6 +75,23 @@ class AIPage(QWidget):
             status = row["status"] + (f": {row['result']}" if row["result"] else "")
             add_row(self.table, (ai_actions.describe(row["action"], row["params"]), row["reason"],
                                  row["source"], status))
+
+    def check_server(self, opener=None):
+        """Say whether the model server answers and has the chosen model, and keep the settings."""
+        from aera.ollama_client import check_setup
+        url, model = self.url.text().strip(), self.model.text().strip()
+        if urlparse(url).scheme not in ("http", "https") or not model:
+            self.notice.setText("Enter an http or https server address and a model name.")
+            return
+        try:
+            self.notice.setText(check_setup(url, model, opener=opener))
+        except ValueError as error:
+            self.notice.setText(str(error))
+            return
+        workspace = self.window.workspace
+        if workspace is not None:
+            data = {"url": url, "model": model}
+            update_group(CompanyStore(workspace.path), "ai_settings", dict, lambda _c: (data, data))
 
     def ask(self, llm=None):
         workspace = self.window.workspace

@@ -44,7 +44,11 @@ Only milestone M01 is formally accepted.
       Vendor open each name's invoices or bills on the web and, by double-click, on the desktop (2026-12-24; the
       desktop part is not yet checked on a real screen).
 - [ ] Check designer (one fixed layout with offsets today).
-- [ ] AI: in-app model setup. (MCP tools and actions can be narrowed with AERA_MCP_TOOLS and AERA_MCP_ACTIONS since 2026-12-24.)
+- [ ] AI: the web still takes its model server from AERA_OLLAMA_URL and AERA_OLLAMA_MODEL, on purpose: a server address
+      typed on the web page would let a web user make the Aera server call any address. Owner decision whether to
+      allow it for admins only. (The desktop keeps the server
+      and model in the company and checks that the server answers and has that model, 2026-12-24; MCP tools and
+      actions can be narrowed with AERA_MCP_TOOLS and AERA_MCP_ACTIONS.)
 - [ ] Web and Android: open the page without a connection; offline use beyond journal entries.
 
 ## Hardening

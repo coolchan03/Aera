@@ -100,3 +100,29 @@ def ollama_available(base_url: str = "http://127.0.0.1:11434", timeout: float = 
             return response.status == 200
     except Exception:
         return False
+
+
+def installed_models(base_url: str = "http://127.0.0.1:11434", timeout: float = 5.0, opener=None) -> List[str]:
+    """Names of the models the Ollama server has (its /api/tags list). Raises ValueError when it can't be reached."""
+    import json
+    opener = opener or urllib.request.urlopen
+    try:
+        with opener(base_url.rstrip("/") + "/api/tags", timeout=timeout) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except Exception as error:
+        raise ValueError(f"The model server at {base_url} can't be reached ({error.__class__.__name__}).") from None
+    models = data.get("models") if isinstance(data, dict) else None
+    if not isinstance(models, list):
+        raise ValueError("The server answered, but not with a list of models; is it an Ollama server?")
+    return sorted(str(m.get("name", "")) for m in models if isinstance(m, dict) and m.get("name"))
+
+
+def check_setup(base_url: str, model: str, *, opener=None) -> str:
+    """One sentence on whether the server answers and has the chosen model."""
+    names = installed_models(base_url, opener=opener)
+    if not names:
+        return f"The server answers but has no models. Install one there, for example: ollama pull {model}"
+    if model in names or f"{model}:latest" in names:
+        return f"Ready: the server has {model}."
+    return (f"The server doesn't have {model}. It has: {', '.join(names)}. Choose one of those, or install it "
+            f"there with: ollama pull {model}")
