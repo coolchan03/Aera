@@ -123,7 +123,10 @@ class BankFileImportTests(unittest.TestCase):
 
     def test_unsupported_detected_format_is_refused(self):
         with self.assertRaises(BankFileError):
-            bank_file_import.resolve_format(b"%PDF-1.4 synthetic", "statement.pdf")
+            bank_file_import.resolve_format(b"PK\x03\x04 synthetic", "statement.xlsx")
+
+    def test_pdf_is_recognised_as_a_statement(self):
+        self.assertEqual(bank_file_import.resolve_format(b"%PDF-1.4 synthetic", "statement.pdf"), "pdf")
 
     def test_unknown_content_asks_for_format(self):
         self.assertIsNone(bank_file_import.resolve_format(b"plain words only", "notes.txt"))
