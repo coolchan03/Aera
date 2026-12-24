@@ -17,7 +17,7 @@ import io
 from pathlib import Path
 
 from aera.tax_rules import get_year
-from aera.payroll_v1 import RETIREMENT_PLANS
+from aera.payroll_v1 import RETIREMENT_PLANS, ROTH_CODES
 
 YEAR = 2026
 ZERO = Decimal("0")
@@ -153,8 +153,11 @@ def _w2(rows):
         if result.retirement:
             code = RETIREMENT_PLANS[result.retirement_plan][1]
             codes[code] = codes.get(code, ZERO) + result.retirement
-        if result.hsa:
-            codes["W"] = codes.get("W", ZERO) + result.hsa
+        if result.roth:
+            code = ROTH_CODES[result.retirement_plan]
+            codes[code] = codes.get(code, ZERO) + result.roth
+        if result.hsa or result.employer_hsa:
+            codes["W"] = codes.get("W", ZERO) + result.hsa + result.employer_hsa
     return {"1": _total(rows, "income_wages"), "12": dict(sorted(codes.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
             "4": _total(rows, "ss_employee"), "5": wages,
             "6": _total(rows, "medicare_employee") + _total(rows, "additional_medicare"),
@@ -302,9 +305,12 @@ def pdf_w2(form, employer, employee):
     if form["17"]:
         text.update({"f2_31": form["state"], "f2_32": employer.get("state_id", ""),
                      "f2_35": _money(form["16"]), "f2_37": _money(form["17"])})
+    if len(form["12"]) > 4:
+        raise TaxFormError("More than four box 12 codes need a second Form W-2, which Aera doesn't print yet.")
     for slot, (code, amount) in enumerate(form["12"].items()):  # boxes 12a to 12d
         text.update({f"f2_{20 + 2 * slot}": code, f"f2_{21 + 2 * slot}": _money(amount)})
-    return _fill("fw2", (3, 5, 7), text, checks=(("c2_3", "/1"),) if form["12D"] else ())
+    plan = form["12D"] or any(code in ("D", "E", "S", "AA", "BB") for code in form["12"])  # box 13
+    return _fill("fw2", (3, 5, 7), text, checks=(("c2_3", "/1"),) if plan else ())
 
 
 _W2C_BOXES = {"1": ("f2_11", "f2_12"), "2": ("f2_13", "f2_14"), "3": ("f2_15", "f2_16"),

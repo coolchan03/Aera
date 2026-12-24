@@ -20,7 +20,8 @@ Only milestone M01 is formally accepted.
 
 ## Features not built
 - [ ] Payroll: local income taxes; filling each state's own unemployment return (a quarterly summary by state exists);
-      employer HSA contributions; designated Roth plans on the W-2.
+      employer HSA contributions in California, New Jersey and Pennsylvania (refused until their guides are read);
+      the HSA annual limit is not checked.
 - [ ] Tax: e-filing file formats (specifications or a filer code are needed).
 - [ ] Loans, assets and leases: desktop and web screens for loan rate changes, day basis, statement lines and
       split rules; tax depreciation attributes; leases; the land and building split; the repairs review; market

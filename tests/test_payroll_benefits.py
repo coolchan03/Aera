@@ -119,3 +119,45 @@ class PlanAndHsaTests(unittest.TestCase):
     def test_an_unknown_plan_is_refused(self):
         with self.assertRaisesRegex(PayrollV1Error, "401k, 403b or simple"):
             result(retirement=D("1"), retirement_plan="ira")
+
+
+class RothAndEmployerHsaTests(unittest.TestCase):
+    """2026 General Instructions for Forms W-2 and W-3: designated Roth deferrals are in boxes 1, 3 and 5 and go
+    in box 12 as AA (401(k)), BB (403(b)) or S (SIMPLE IRA); all employer HSA contributions go in box 12 as W."""
+
+    def test_roth_lowers_only_net_pay(self):
+        plain, roth = result(), result(roth=D("300"))
+        self.assertEqual((roth.income_tax, roth.ss_employee, roth.income_wages, roth.fica_wages),
+                         (plain.income_tax, plain.ss_employee, plain.income_wages, plain.fica_wages))
+        self.assertEqual(roth.net_pay, plain.net_pay - D("300"))
+
+    def test_employer_hsa_costs_the_employer_and_shows_as_code_w(self):
+        plain, covered = result(), result(employer_hsa=D("50"), hsa=D("100"))
+        self.assertEqual(covered.net_pay, result(hsa=D("100")).net_pay)
+        self.assertEqual(covered.income_tax, result(hsa=D("100")).income_tax)
+        run = approve_run(run_payroll("R", date(2026, 6, 5), [person(retirement=D("400"), roth=D("300"),
+                                                                     hsa=D("100"), employer_hsa=D("50"))],
+                                      "Preparer", 2026, StateRules()), "Approver")
+        w2 = tax_forms.form_w2([run], "E1")
+        # Box 1: 4,000 - 100 HSA - 400 traditional = 3,500 (the 300 Roth stays in); box 12 D 400, AA 300,
+        # W 100 + 50 = 150.
+        self.assertEqual((w2["1"], w2["12"]), (D("3500"), {"AA": D("300"), "D": D("400"), "W": D("150")}))
+        names = {k: k for k in ("wages", "employer_tax", "withholding", "fica", "futa", "deductions", "net_pay",
+                                "benefits")}
+        lines = dict(journal_for_run(run, names).lines)
+        # Withheld or owed to the plans: 400 + 300 + 100 from pay, 50 from the employer.
+        self.assertEqual((lines["benefits"], lines["deductions"], sum(lines.values())), (D("50"), D("-850"), D(0)))
+        self.assertEqual(pay_run_from_dict(pay_run_to_dict(run)), run)
+        stub = stub_lines(run.results[0], run, (date(2026, 5, 20), date(2026, 6, 2)), "1")
+        self.assertIn("Roth 401(k) contribution 300.00", stub)
+        self.assertIn("Employer HSA contribution 50.00 (not deducted from pay)", stub)
+        roth_only = approve_run(run_payroll("R2", date(2026, 6, 5), [person(roth=D("200"), retirement_plan="403b")],
+                                            "Preparer", 2026, StateRules()), "Approver")
+        self.assertEqual(tax_forms.form_w2([roth_only], "E1")["12"], {"BB": D("200")})
+
+    def test_states_with_their_own_hsa_rules_refuse_employer_hsa(self):
+        for state in ("CA", "NJ", "PA"):
+            with self.subTest(state=state), self.assertRaisesRegex(PayrollV1Error, "employer HSA"):
+                employee_result(person(state=state, employer_hsa=D("10")), 2026, StateRules(), date(2026, 6, 5))
+        with self.assertRaisesRegex(PayrollV1Error, "negative"):
+            result(roth=D("-1"))

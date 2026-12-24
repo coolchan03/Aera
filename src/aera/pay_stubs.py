@@ -52,6 +52,10 @@ def stub_lines(result, run, period, check_number):
         *((f"{RETIREMENT_PLANS[result.retirement_plan][0]} contribution {_money(result.retirement)}",)
           if result.retirement else ()),
         *((f"HSA contribution {_money(result.hsa)}",) if result.hsa else ()),
+        *((f"Roth {RETIREMENT_PLANS[result.retirement_plan][0]} contribution {_money(result.roth)}",)
+          if result.roth else ()),
+        *((f"Employer HSA contribution {_money(result.employer_hsa)} (not deducted from pay)",)
+          if result.employer_hsa else ()),
         f"Post-tax deductions {_money(result.posttax)}",
         f"Federal income tax withholding {_money(result.income_tax)}",
         f"Social Security {_money(result.ss_employee)}",

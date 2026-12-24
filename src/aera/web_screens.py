@@ -324,7 +324,7 @@ class NewPayRun(Screen):
     COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("salary", "Salary this pay"),
                ("hourly_rate", "Hourly rate"), ("regular_hours", "Hours"), ("overtime_hours", "Extra overtime hours"),
                ("pretax", "Pre-tax health"), ("retirement", "Retirement"), ("retirement_plan", "Plan"), ("hsa", "HSA"), ("employer_match", "Employer match"),
-               ("posttax", "After-tax deductions"))
+               ("posttax", "After-tax deductions"), ("roth", "Roth deferral"), ("employer_hsa", "Employer HSA"))
 
     def fields(self, ws):
         return [_field("run_id", "Run ID", f"PAY-{_today()}"), _field("date", "Pay date (YYYY-MM-DD)", _today())]
@@ -357,7 +357,7 @@ class NewPayRun(Screen):
         run = services.create_pay_run(ws, str(values.get("run_id", "")), paid_on, user, rows, save=action == "create")
         figures = [(r.name, r.gross, r.income_tax, r.state_income_tax,
                     r.ss_employee + r.medicare_employee + r.additional_medicare,
-                    r.pretax + r.hsa + r.retirement + r.posttax, r.net_pay) for r in run.results]
+                    r.pretax + r.hsa + r.retirement + r.roth + r.posttax, r.net_pay) for r in run.results]
         return Result(results=_table("results", "Pay", ("Name", "Gross", "Federal tax", "State tax",
                                                         "Social Security and Medicare", "Deductions", "Net pay"), figures),
                       message="Saved as a draft. Someone else approves it under Payroll." if action == "create" else "")

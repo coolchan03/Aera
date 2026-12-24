@@ -333,7 +333,8 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("in_dependents", "IN dependents"), ("in_adopted", "IN adopted"), ("inactive", "Inactive (yes)"),
           ("retirement", "Retirement per pay"), ("employer_match", "Employer match"),
           ("bank_routing", "Bank routing no."), ("bank_account", "Bank account no."), ("bank_type", "checking / savings"),
-          ("retirement_plan", "Plan: 401k / 403b / simple"), ("hsa", "HSA per pay"))
+          ("retirement_plan", "Plan: 401k / 403b / simple"), ("hsa", "HSA per pay"),
+          ("roth", "Roth deferral per pay"), ("employer_hsa", "Employer HSA per pay"))
 
 
 class EmployeesSheet(Sheet):

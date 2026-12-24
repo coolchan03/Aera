@@ -245,7 +245,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             posttax=(("post-tax", number(row, "posttax")),) if row.get("posttax", "").strip() else (),
             retirement=number(row, "retirement"), employer_match=number(row, "employer_match"),
             retirement_plan=(row.get("retirement_plan", "").strip().lower().replace("(", "").replace(")", "")
-                             or "401k"), hsa=number(row, "hsa"),
+                             or "401k"), hsa=number(row, "hsa"), roth=number(row, "roth"),
+            employer_hsa=number(row, "employer_hsa"),
             suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
             suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
     if any(e.pay_periods <= 0 for e in employees):
