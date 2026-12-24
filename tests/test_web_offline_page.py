@@ -17,7 +17,7 @@ def run_node(script):
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "t.js"
         path.write_text(script, encoding="utf-8")
-        return subprocess.run([NODE, str(path)], capture_output=True, text=True)
+        return subprocess.run([NODE, str(path)], capture_output=True, text=True, encoding="utf-8")
 
 
 class ServiceWorkerTests(unittest.TestCase):
