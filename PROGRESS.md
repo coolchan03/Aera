@@ -713,6 +713,13 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
   building split, repairs-as-capital review and recorded market values. Fixed: saving a second asset failed. Tests use
   Pub 946's worked examples and hand-worked figures. Linux suite: no new failures (the six that fail here need the
   UI wheels, which this machine can't load). Not checked: screens for these, or the GnuCash engine run (CI).
+- 2026-12-24 later (Claude Duet, with the UI libraries installed): desktop and web screens for loans (statement
+  check, automatic splits), leases, tax depreciation, property purchase, market values, repair check, the bank import
+  log and loan payments from a bank line, entry job/project/class/fund, and a protected group company's sign-in.
+  Check designer (positions saved per company, sample page); HSA limit counts months of coverage and amounts paid
+  outside payroll; bank suggestions show how sure they are; desktop AI page checks the model server; the web page
+  opens offline from the device's copy for journal entries. Full suite with the UI libraries, offscreen: no
+  failures. Not checked: a real screen, a real printer, Windows, or the GnuCash engine run.
 
 ### Next work
 

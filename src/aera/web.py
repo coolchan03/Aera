@@ -46,6 +46,18 @@ class ApiError(Exception):
         self.message = message
 
 
+# The page itself is kept on the device so it opens without a connection. Only "/" is kept; nothing under /api/ is
+# ever stored, and with a connection the page always comes fresh from the server.
+SERVICE_WORKER_JS = """const PAGE='aera-page-v1';
+self.addEventListener('install',e=>{e.waitUntil(caches.open(PAGE).then(c=>c.add('/')).then(()=>self.skipWaiting()));});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==PAGE).map(n=>caches.delete(n)))).then(()=>self.clients.claim()));});
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
+ if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname!=='/'){return;}
+ e.respondWith(fetch(e.request).then(r=>{if(r.ok){const copy=r.clone();caches.open(PAGE).then(c=>c.put('/',copy));}return r;})
+  .catch(()=>caches.match('/')));});
+"""
+
+
 def _json(handler, status, payload):
     body = json.dumps(payload, default=str).encode("utf-8")
     handler.send_response(status)
@@ -160,6 +172,7 @@ nav{position:fixed;left:0;top:0;bottom:0;height:auto;width:min(300px,85vw);z-ind
  <label for="username">Username</label><input id="username" autocomplete="username" autocapitalize="none">
  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
  <p id="loginmsg" class="error" role="alert"></p>
+ <p id="offline-start" hidden><button type="button" onclick="startOffline()">Write entries to send later</button></p>
  <p class="actions"><button type="submit" class="primary">Sign in</button> <button type="button" onclick="setup()">Create first admin</button></p>
  <details><summary>New company</summary><p class="note">Needs the accounting engine on the server.</p>
  <label for="new-name">Company name</label><input id="new-name">
@@ -202,8 +215,19 @@ async function loadCompanies(){
   for(const c of state.companies){const o=document.createElement('option');o.value=c.path;o.textContent=(c.metadata&&c.metadata.name)||c.path;sel.appendChild(o);}
   if(state.companies.length){sel.value=state.companies[0].path;}
   msg(state.companies.length?'':'No company files found in that folder.');
- }catch(e){msg(e.message);}
+ }catch(e){
+  const saved=savedOffline();
+  if(e instanceof TypeError&&saved){msg('There is no connection to the computer running Aera. You can still write journal entries for '+saved.company+' and send them when you are back.');$('offline-start').hidden=false;}
+  else{msg(e.message);}
+ }
 }
+/* Opening without a connection: the page comes from this device's copy, and journal entries wait here. */
+function keepOffline(choices){state.offlineAccounts={path:state.path,choices:choices};try{localStorage.setItem('aera-offline',JSON.stringify({path:state.path,company:state.company||'',choices:choices}));}catch(e){}}
+function savedOffline(){try{const s=JSON.parse(localStorage.getItem('aera-offline')||'null');return s&&s.path&&Array.isArray(s.choices)?s:null;}catch(e){return null;}}
+function startOffline(){const saved=savedOffline();if(!saved){return;}
+ state.offlineAccounts={path:saved.path,choices:saved.choices};state.path=saved.path;state.company=saved.company;
+ signedIn(true);$('who').textContent=saved.company+' \u00b7 not connected';show('journal');}
+if('serviceWorker' in navigator&&window.isSecureContext){navigator.serviceWorker.register('/sw.js').catch(()=>{});}
 async function login(){
  try{
   msg('');
@@ -221,7 +245,7 @@ async function setup(){
  }catch(e){msg(e.message);}
 }
 function signedIn(yes){$('login').classList.toggle('hidden',yes);for(const id of ['shell','menu','signout','newwin']){$(id).classList.toggle('hidden',!yes||(id==='newwin'&&!!window.AeraAndroid));}}
-function logout(){const was=state.token;state.token=null;state.user=null;signedIn(false);toggleNav(false);$('main').innerHTML='';$('who').textContent='';if(was){msg('Signed out. Sign in to continue.');$('username').focus();}}
+function logout(){try{if(!queued().length){localStorage.removeItem('aera-offline');}}catch(e){}const was=state.token;state.token=null;state.user=null;signedIn(false);toggleNav(false);$('main').innerHTML='';$('who').textContent='';if(was){msg('Signed out. Sign in to continue.');$('username').focus();}}
 async function signOut(){try{await api('POST','/api/logout',{});}catch(e){}logout();tell('signout');}
 /* Several windows at once: a new window takes over this sign-in, and windows tell each other about changes. */
 const others=window.BroadcastChannel?new BroadcastChannel('aera'):null;
@@ -428,7 +452,7 @@ async function show(panel){
    const waiting=queued().filter(x=>x.path===state.path).length;
    if(waiting){html='<div class="panel lead"><div><h2>Entries waiting on this device</h2><p>'+waiting+(waiting===1?' entry was':' entries were')+' made without a connection and '+(waiting===1?'is':'are')+' not in the books yet.</p></div><button onclick="sendQueued()">Send waiting entries</button></div>'+html;}
    main.innerHTML=html;
-   api('GET','/api/accounts?path='+p).then(a=>{state.offlineAccounts={path:state.path,choices:a.choices};}).catch(()=>{});
+   api('GET','/api/accounts?path='+p).then(a=>{keepOffline(a.choices);}).catch(()=>{});
   }else if(panel==='accounts'){
    const a=await api('GET','/api/accounts?path='+p);state.accounts=a;
    const closed=a.inactive||{};const every=!!state.showInactive;const groups=new Set(a.groups.map(g=>g.id));
@@ -444,7 +468,7 @@ async function show(panel){
    main.innerHTML='<div class="panel"><h2>Register</h2><div class="row"><div><label>Account</label><select id="rg-acct">'+opts+'</select></div><div><label>From</label><input id="rg-start" type="date"></div><div><label>To</label><input id="rg-end" type="date"></div><div><label>Search</label><input id="rg-text"></div></div><p><button class="primary" onclick="loadRegister()">Show register</button></p><div id="rg-out"></div></div>';
   }else if(panel==='journal'){
    const shown=state.journalRows||200;let accts,postings,offline='';
-   try{accts=await api('GET','/api/accounts?path='+p);state.offlineAccounts={path:state.path,choices:accts.choices};postings=await api('GET','/api/postings?path='+p+'&limit='+shown);}
+   try{accts=await api('GET','/api/accounts?path='+p);keepOffline(accts.choices);postings=await api('GET','/api/postings?path='+p+'&limit='+shown);}
    catch(e){if(!(e instanceof TypeError)||!state.offlineAccounts||state.offlineAccounts.path!==state.path)throw e;
     accts=state.offlineAccounts;postings={postings:[],total:0};offline='<p class="note" role="status">No connection to your computer. New entries are kept on this device until you send them.</p>';}
    let opts='';for(const c of accts.choices){opts+='<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}opts+=NEW_ACCOUNT;
@@ -1075,6 +1099,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._check_host()
             if route == "/":
                 return self._html(INDEX_HTML)
+            if route == "/sw.js":
+                return self._script(SERVICE_WORKER_JS)
             if route == "/api/companies":
                 return _json(self, 200, list_companies(self._confine(params.get("dir", ["."])[0])))
             if route.startswith("/api/"):
@@ -1758,6 +1784,15 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 raise ApiError(400, str(error)) from None
             return _json(self, 200, {"username": user["username"], "active": user["active"]})
         _json(self, 404, {"error": "not found"})
+
+    def _script(self, text):
+        body = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def _html(self, text):
         body = text.encode("utf-8")

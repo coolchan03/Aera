@@ -48,7 +48,10 @@ Only milestone M01 is formally accepted.
       allow it for admins only. (The desktop keeps the server
       and model in the company and checks that the server answers and has that model, 2026-12-24; MCP tools and
       actions can be narrowed with AERA_MCP_TOOLS and AERA_MCP_ACTIONS.)
-- [ ] Web and Android: open the page without a connection; offline use beyond journal entries.
+- [ ] Web and Android: offline use beyond journal entries. (The web page opens without a connection from the
+      device's copy and writes journal entries for the last company to send later, 2026-12-24. Browsers keep that
+      copy only over https with a trusted certificate or on the same computer; over plain http on a home network,
+      and in the Android app, the page still needs the connection to open.)
 
 ## Hardening
 - [ ] Encryption on by default; outside security review. (Temporary engine files stay unencrypted by owner choice.)
