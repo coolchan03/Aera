@@ -33,7 +33,8 @@ class AttachmentsPage(QWidget):
         buttons = QHBoxLayout()
         for label, handler in (("Add attachment...", self.add_attachment),
                                ("Save attachment...", self.save_attachment),
-                               ("Delete attachment", self.delete_attachment)):
+                               ("Delete attachment", self.delete_attachment),
+                               ("Read receipt...", self.read_receipt_requested)):
             button = QPushButton(label)
             button.clicked.connect(handler)
             buttons.addWidget(button)
@@ -102,6 +103,25 @@ class AttachmentsPage(QWidget):
             QMessageBox.warning(self, "Attachments", str(error))
             return
         self.refresh()
+
+    def read_receipt_requested(self, path=None):
+        """Read a receipt picture or PDF and show the proposed vendor, date and total. Nothing is saved."""
+        from pathlib import Path
+        from aera.ocr import OcrError
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(self, "Read receipt", "",
+                                                  "Receipts (*.png *.jpg *.jpeg *.tif *.tiff *.pdf);;All files (*)")
+            if not path:
+                return None
+        try:
+            fields = services.read_receipt(Path(path).read_bytes(), Path(path).name)
+        except (OcrError, OSError) as error:
+            self.notice.setText(str(error))
+            return None
+        self.notice.setText(f"Vendor: {fields['vendor'] or 'not found'}. Date: {fields['date'] or 'not found'}. "
+                            f"Total: {fields['total'] or 'not found'}. How sure: {fields['confidence']:.0%}. "
+                            + " ".join(fields["notes"]) + " Check each field before you use it.")
+        return fields
 
     def save_attachment(self):
         if self.workspace is None:

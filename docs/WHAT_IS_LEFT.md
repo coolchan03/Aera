@@ -4,9 +4,26 @@ As of 2026-12-24. All three CI builds (Windows bundle, Android APK, Windows test
 commit 88e06e2e. Per-milestone detail: [architecture/milestone-acceptance.md](architecture/milestone-acceptance.md).
 Only milestone M01 is formally accepted.
 
-## Ready to do now
-- [ ] Publish pre-release v1.0.0-pre5 (the last release is v1.0.0-pre4).
-- [ ] Merge PR #26 (owner's decision).
+## Paused on 2026-12-24 at the owner's request (owner's answers of 16:23 UTC that day)
+- [ ] Merge PR #26 into main: the owner said yes. The Windows run with GnuCash passed on commit 03b210be (run
+      51624368917); the later commits (licence, web AI server, Delaware, OCR) passed the Linux tests only.
+- [ ] Publish pre-release v1.0.0-pre5 after the merge, with the Windows and Android builds attached (GPL 3 now
+      allows binaries) and the web version (the source or the Windows bundle, which serves the web page). Then
+      publish a new pre-release every so often so a recent build always exists.
+- [ ] Texas and Mississippi payroll for clients: Texas has no income tax; check the Texas Workforce Commission
+      wage base and quarterly report (Form C-3) and the Mississippi MDES quarterly report, and build each return.
+      Mississippi withholding is already in (2026 flowchart). Their sites are now allowed under Network access.
+- [ ] Withholding still refused: DC (no 2026 formula found on OTR's site yet), Massachusetts (mass.gov answered
+      403), New Mexico (FYI-104 for 2026 found only on a non-state mirror). Delaware was added 2026-12-24.
+- [ ] Employer HSA rules for CA, NJ and PA, and a check of California unemployment wages with HSA (EDD DE 231TP).
+- [ ] OCR: built 2026-12-24 on Tesseract (receipts on the desktop Documents page and the web Attachments page;
+      PDF bank statements import with each line's page kept and the PDF attached). Still to do: bundle Tesseract
+      and pypdfium2 in the Windows build, a desktop button to open a line's statement page, and a full suite run.
+- [ ] UI closer to QuickBooks Desktop/Online and Slowbooks (github.com/VonHoltenCodes/SlowBooks-Pro-2026, study
+      it and reimplement, reusing code only where its licence allows), using the UI UX Pro Max skill
+      (github.com/nextlevelbuilder/ui-ux-pro-max-skill). Already built: home screen, several windows, bank
+      review in front, sign flip on import with the credit card warning, account merge without renaming,
+      inactive items never offered, inactive accounts closed as of their last transaction. Left: a design pass.
 
 ## Needs the owner (what each item waits on, and how to unblock it)
 - [ ] Try the app on a real Windows desktop and a real Android phone, including a screen reader and keyboard only.

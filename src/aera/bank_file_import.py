@@ -9,6 +9,8 @@ Stable IDs (provider IDs) come from the file contents:
 - OFX/QFX: "ofx:" + the bank's FITID (the statement's own transaction ID).
 - QIF: "qif:" + the record's content hash + its occurrence number within the file.
 - CSV: "csv:" + the row's content hash + its occurrence number within the file.
+- PDF statement: "pdf:" + the page number + the line's content hash + its occurrence number, so each line keeps
+  the page it came from (scanned pages are read by aera.ocr). Its mapping is {"year": statement year}.
 Identical rows that legitimately repeat in one file keep distinct IDs through the occurrence number.
 """
 import csv
@@ -23,7 +25,7 @@ from aera.feeds import Consent, Credential, FeedTransaction
 from aera.imports import (ColumnMapping, ImportFormatError, apply_mapping, check_statement_completeness,
                           parse_csv, parse_ofx, parse_qif, recognize_format)
 
-FORMATS = ("ofx", "qif", "csv")
+FORMATS = ("ofx", "qif", "csv", "pdf")
 FILE_PROVIDER = "bank-file"
 REQUIRED_FIELDS = ("date", "amount")
 SAMPLE_ROWS = 5
@@ -131,9 +133,38 @@ def _qif_transactions(data):
     return out
 
 
-def parse_file(data, fmt, mapping=None):
+def _pdf_transactions(data, mapping, ocr=None):
+    import hashlib
+    from aera import ocr as reader
+    year = str((mapping or {}).get("year", "")).strip()
+    if not year.isdigit() or len(year) != 4:
+        raise BankFileError(f"Give the statement's year for dates without one. {REFUSED}")
+    try:
+        lines = reader.statement_lines(reader.pdf_pages(data, ocr=ocr), int(year))
+    except reader.OcrError as error:
+        raise BankFileError(f"{error} {REFUSED}") from None
+    if not lines:
+        raise BankFileError(f"No lines with a date and an amount were found in this PDF. {REFUSED}")
+    counts, out = {}, []
+    for line in lines:
+        content = hashlib.sha256(f"{line['date']}|{line['amount']}|{line['description']}".encode()).hexdigest()[:16]
+        counts[content] = counts.get(content, 0) + 1
+        out.append((f"pdf:{line['page']}:{content}:{counts[content]}", line["date"], line["amount"],
+                    line["description"]))
+    return out
+
+
+def pdf_page(provider_id):
+    """The statement page a PDF line came from, or None for other lines."""
+    parts = str(provider_id).split(":")
+    return int(parts[1]) if len(parts) == 4 and parts[0] == "pdf" and parts[1].isdigit() else None
+
+
+def parse_file(data, fmt, mapping=None, ocr=None):
     """Validated transactions from the file, as FeedTransaction objects. Raises BankFileError on any bad row."""
-    if fmt == "ofx":
+    if fmt == "pdf":
+        raw = _pdf_transactions(data, mapping, ocr)
+    elif fmt == "ofx":
         raw = _ofx_transactions(data)
     elif fmt == "qif":
         raw = _qif_transactions(data)
@@ -169,8 +200,9 @@ def csv_header(data):
         raise BankFileError("The CSV file is empty.") from None
 
 
-def inspect_file(data, filename, fmt):
-    """Detected format, its confidence, and the first rows, for the preview before import."""
+def inspect_file(data, filename, fmt, mapping=None):
+    """Detected format, its confidence, and the first rows, for the preview before import. A PDF needs its
+    mapping ({"year"}) here too, and its preview adds each line's page."""
     detected = recognize_format(data, filename)
     if fmt == "csv":
         header = csv_header(data)
@@ -180,7 +212,12 @@ def inspect_file(data, filename, fmt):
             raise BankFileError(f"{error}. {REFUSED}") from None
         sample = tuple(tuple(r.fields[h] for h in header) for r in rows[:SAMPLE_ROWS])
         return Preview("csv", detected.confidence, header, sample, len(rows))
-    transactions = parse_file(data, fmt)
+    transactions = parse_file(data, fmt, mapping)
+    if fmt == "pdf":
+        header = ("Date", "Amount", "Description", "Page")
+        sample = tuple((t.date, format(t.amount, "f"), t.description, str(pdf_page(t.provider_id)))
+                       for t in transactions[:SAMPLE_ROWS])
+        return Preview(fmt, detected.confidence, header, sample, len(transactions))
     header = ("Date", "Amount", "Description")
     sample = tuple((t.date, format(t.amount, "f"), t.description) for t in transactions[:SAMPLE_ROWS])
     return Preview(fmt, detected.confidence, header, sample, len(transactions))
@@ -237,8 +274,28 @@ def import_bank_file(store, *, data, fmt, bank_account_id, granted_by, mapping=N
         raise BankFileError(str(error)) from None
     added = [identity for identity in _line_ids(store) if identity not in before]
     if added:
-        _log_import(store, data, fmt, bank_account_id, granted_by, added)
+        record = _log_import(store, data, fmt, bank_account_id, granted_by, added)
+        if fmt == "pdf":  # keep the statement itself, so each line's page can be opened later
+            from aera.attachment_store import AttachmentError, add_attachment
+            try:
+                add_attachment(store, f"bank-import:{record['import_id']}", "statement.pdf", data, added_by=granted_by)
+            except AttachmentError as error:
+                counts = dict(counts, note=f"The statement was not kept: {error}.")
     return counts
+
+
+def line_source(store, provider_id):
+    """For a line from a PDF statement: {"page", "import_id", "attachment_id"} of the kept statement, else None."""
+    page = pdf_page(provider_id)
+    if page is None:
+        return None
+    from aera.attachment_store import list_attachments
+    for record in load_state(store).get("bank_imports") or []:
+        if provider_id in record.get("provider_ids", ()):
+            kept = list_attachments(store, f"bank-import:{record['import_id']}")
+            return {"page": page, "import_id": record["import_id"],
+                    "attachment_id": kept[0]["attachment_id"] if kept else ""}
+    return {"page": page, "import_id": "", "attachment_id": ""}
 
 
 def _line_ids(store):

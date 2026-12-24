@@ -517,7 +517,7 @@ async function show(panel){
     '<div class="actions" role="group" aria-label="Which lines to show">'+[['open','To review ('+open.length+')'],['done','In the books ('+(all.length-open.length)+')'],['all','All']].map(v=>'<button aria-pressed="'+(v[0]===view)+'" onclick="state.bankView='+hq(v[0])+';show(&quot;banking&quot;)">'+esc(v[1])+'</button>').join('')+'<button onclick="addAll()"'+(ready?'':' disabled')+'>Add all with a category ('+ready+')</button><button onclick="flipSigns()"'+(open.length?'':' disabled')+'>Reverse signs</button></div>'+
     '<p id="bk-lmsg" class="error"></p><table><tr><th>Date</th><th>Description</th><th>Spent</th><th>Received</th><th>Category</th><th></th></tr>'+lines+'</table></div>'+
     '<div class="panel"><h2>Live bank feed (SimpleFIN)</h2><p class="note">The access URL is used for this sync only and is not saved. Set AERA_SIMPLEFIN_ACCESS_URL on the server or type it here.</p><div class="row"><div><label>SimpleFIN access URL</label><input id="bk-url" type="password"></div><div><label>Bank or card account</label><select id="bk-sync-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>Since date</label><input id="bk-since" type="date"></div></div><p><button onclick="bankSync()">Sync SimpleFIN</button></p><p id="bk-smsg" class="error"></p></div>'+
-    '<div class="panel"><h2>Import bank statement (OFX, QIF or CSV)</h2><div class="row"><div><label>Bank or card account</label><select id="bk-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">CSV needs a header row with date, description and amount columns. Refused rows write nothing.</p><p id="bk-imsg" class="error"></p></div>'+
+    '<div class="panel"><h2>Import bank statement (OFX, QIF, CSV or PDF)</h2><div class="row"><div><label>Bank or card account</label><select id="bk-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">CSV needs a header row with date, description and amount columns. Refused rows write nothing.</p><p id="bk-imsg" class="error"></p></div>'+
     '<div class="panel"><h2>Reconcile</h2>'+
     '<div class="row"><div><label>Statement date</label><input id="bk-date" type="date"></div><div><label>Beginning balance</label><input id="bk-begin" inputmode="decimal"></div><div><label>Ending balance</label><input id="bk-end" inputmode="decimal"></div></div>'+
     '<p><button onclick="bankPreview()">Preview reconciliation</button></p><div id="bk-preview" class="data"></div><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
@@ -551,6 +551,7 @@ async function show(panel){
    const atts=await api('GET','/api/attachments?path='+p);
    let rows='';for(const a of atts){rows+='<tr><td>'+esc(a.transaction_id)+'</td><td>'+esc(a.file_name)+'</td><td>'+esc(a.size)+'</td><td>'+esc(a.sha256.slice(0,12))+'</td><td><button onclick="downloadAttachment('+hq(a.attachment_id)+')">Save</button> <button onclick="deleteAttachment('+hq(a.attachment_id)+')">Delete</button></td></tr>';}
    main.innerHTML='<div class="panel"><h2>Attachments</h2><table><tr><th>Transaction</th><th>File</th><th>Bytes</th><th>SHA-256</th><th></th></tr>'+rows+'</table></div>'+
+    '<div class="panel"><h2>Read a receipt</h2><p class="note">Text recognition proposes the vendor, date and total. Nothing is saved; check each field.</p><div class="row"><div><label for="rc-file">Picture or PDF</label><input id="rc-file" type="file" accept="image/*,.pdf"></div></div><p><button onclick="readReceipt()">Read</button></p><p id="rc-out" role="status"></p></div>'+
     '<div class="panel"><h2>Add attachment</h2><div class="row"><div><label>Transaction id</label><input id="at-tx"></div><div><label>File</label><input id="at-file" type="file"></div></div><p><button class="primary" onclick="addAttachment()">Upload</button></p><p id="atmsg" class="error"></p><p class="note">Saved postings: '+esc((posts.postings||[]).map(x=>x.command_id+' '+x.posted_on+' '+x.description).join(' | '))+'</p></div>';
   }else if(panel==='backups'){
    const sch=await api('GET','/api/backup/schedule?path='+p);
@@ -647,6 +648,14 @@ async function showVariance(name,version){
   $('bv-out').innerHTML=pretty(d);
  }catch(e){$('bv-out').textContent=e.message;}
 }
+async function readReceipt(){
+ try{
+  const f=$('rc-file').files[0];if(!f){throw new Error('Choose a receipt first.');}
+  const bytes=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<bytes.length;i++){bin+=String.fromCharCode(bytes[i]);}
+  const d=await api('POST','/api/ocr/receipt',{path:state.path,file_name:f.name,data_b64:btoa(bin)});
+  $('rc-out').textContent='Vendor: '+(d.vendor||'not found')+'. Date: '+(d.date||'not found')+'. Total: '+(d.total||'not found')+'. How sure: '+Math.round(d.confidence*100)+'%. '+d.notes.join(' ');
+ }catch(e){$('rc-out').textContent=e.message;}
+}
 async function downloadAttachment(id){
  try{
   const d=await api('GET','/api/attachments/content?path='+encodeURIComponent(state.path)+'&attachment_id='+encodeURIComponent(id));
@@ -663,6 +672,7 @@ async function importBank(){
    const got=await ask('Match the columns','Which column holds each value?',[{name:'date',label:'Date',options:head,value:guess('date')},{name:'amount',label:'Amount',options:head,value:guess('amount')},{name:'payee',label:'Description',options:head,value:guess('payee','description','name')}],'Continue');if(!got)return;
    body.mapping={name:'bank-file',fields:{date:got.date,amount:got.amount,payee:got.payee}};
   }
+  if(/[.]pdf$/i.test(f.name)){const got=await ask('PDF statement','Aera reads each line that starts with a date and ends with an amount. Scanned pages are read with text recognition, so check every line.',[{name:'year',label:'Year of the statement',value:String(new Date().getFullYear())}],'Continue');if(!got)return;body.mapping={year:got.year};}
   const advice=await api('POST','/api/banking/advice',body);const warn=advice.reversed&&!advice.remembered;
   const got=await ask('Import '+f.name,warn?'Warning: this credit card file lists charges as positive amounts, so purchases would look like payments. Reversing the signs is recommended.':'Money in should be positive and money out negative.',[{name:'reverse',label:'Reverse all signs (positive becomes negative, negative becomes positive)',type:'checkbox',value:advice.remembered===null?advice.reversed:advice.remembered}],'Import');if(!got)return;
   const d=await api('POST','/api/banking/import',{...body,reverse:got.reverse});
@@ -1747,6 +1757,14 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                                                mapping=body.get("mapping") or None,
                                                reverse=None if reverse is None else bool(reverse))
             return _json(self, 200, counts)
+        if route == "/api/ocr/receipt":
+            self._require(session, "records")
+            import base64
+            try:
+                data = base64.b64decode(str(body.get("data_b64", "")).encode("ascii"), validate=True)
+            except ValueError:
+                raise ApiError(400, "data_b64 is not valid base64") from None
+            return _json(self, 200, services.read_receipt(data, body.get("file_name", "")))
         if route == "/api/banking/categorise":
             self._require(session, "records")
             services.bank_categorise(ws, body.get("provider_id", ""), body.get("account_id", ""))

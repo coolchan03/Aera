@@ -24,7 +24,7 @@ from aera.ui.account_picker import AccountPicker
 ACTOR = "aera-desktop-banking"
 COLUMNS = ("Date", "Description", "Amount", "Status", "Category or entry", "Action")
 WAITING = ("unmatched", "categorised")
-FILE_FILTER = "Bank files (*.ofx *.qfx *.qif *.csv)"
+FILE_FILTER = "Bank files (*.ofx *.qfx *.qif *.csv *.pdf)"
 
 
 class ColumnMappingDialog(QDialog):
@@ -397,6 +397,12 @@ class BankingPage(QWidget):
                 fmt = picked
             account = bank_account_id or self._choose_bank_account()
             mapping = None
+            if fmt == "pdf":
+                year, ok = QInputDialog.getInt(self, "PDF statement", "Year of the statement (for dates without one):",
+                                               date.today().year, 1990, 2100)
+                if not ok:
+                    raise BankFileError("Import cancelled. Nothing was imported.")
+                mapping = {"year": str(year)}
             if fmt == "csv":
                 mapping = bank_file_import.saved_mapping(self._store(), account)
                 if mapping is None:
@@ -407,7 +413,7 @@ class BankingPage(QWidget):
                     mapping = dialog.mapping()
             lines = bank_file_import.parse_file(data, fmt, mapping)  # refuses bad rows before the preview
             advice = services.import_sign_advice(self.workspace, data, filename, account, fmt=fmt, mapping=mapping)
-            preview = bank_file_import.inspect_file(data, filename, fmt)
+            preview = bank_file_import.inspect_file(data, filename, fmt, mapping)
             label = _account_label(self._names(), account)
             preview_dialog = BankFilePreviewDialog(preview, label, self, advice=advice,
                                                    first_amount=lines[0].amount if lines else None)

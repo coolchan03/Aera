@@ -498,7 +498,7 @@ def import_sign_advice(workspace, data, filename, bank_account_id, *, fmt=None, 
     from aera.imports import ColumnMapping
     store = CompanyStore(workspace.path)
     fmt = fmt or bank_file_import.resolve_format(data, filename)
-    if isinstance(mapping, dict):
+    if isinstance(mapping, dict) and fmt != "pdf":  # a PDF's mapping is {"year": ...}
         mapping = ColumnMapping.from_dict(mapping)
     if fmt == "csv" and mapping is None:
         mapping = bank_file_import.saved_mapping(store, bank_account_id)
@@ -1854,7 +1854,8 @@ def banking_state(workspace):
 
 def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None, granted_by="", mapping=None,
                      reverse=None):
-    """Import a bank statement file (OFX, QIF or CSV) as saved bank lines. Writes records only.
+    """Import a bank statement file (OFX, QIF, CSV, or PDF with mapping {"year"}) as saved bank lines. Writes
+    records only; a PDF statement is kept as an attachment and each line remembers its page.
     reverse: True or False flips or keeps the amounts and is remembered for the account; None uses that."""
     from aera import bank_file_import, bank_review
     if workspace is None:
@@ -1869,7 +1870,7 @@ def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None,
         raise bank_file_import.BankFileError("The import needs an owner name for consent. Nothing was imported.")
     from aera.imports import ColumnMapping
     fmt = fmt or bank_file_import.resolve_format(data, filename)
-    if isinstance(mapping, dict):
+    if isinstance(mapping, dict) and fmt != "pdf":  # a PDF's mapping is {"year": ...}
         mapping = ColumnMapping.from_dict(mapping)
     if fmt == "csv" and mapping is None:
         mapping = bank_file_import.saved_mapping(store, bank_account_id)
@@ -1882,6 +1883,27 @@ def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None,
     if fmt == "csv" and mapping is not None:
         bank_file_import.save_mapping(store, bank_account_id, mapping)
     return counts
+
+
+def read_receipt(data, file_name):
+    """Proposed vendor, date and total from a receipt picture or PDF, with how sure the reading is. Nothing is
+    saved or posted; check every field."""
+    from aera import ocr
+    if not data:
+        raise ocr.OcrError("The file is empty.")
+    if bytes(data[:5]) == b"%PDF-":
+        pages = ocr.pdf_pages(bytes(data))
+        text = "\n".join(p["text"] for p in pages)
+        confidence = min((p["confidence"] for p in pages), default=0.0)
+    else:
+        text, confidence = ocr.image_text(bytes(data))
+    return dict(ocr.receipt_fields(text, confidence), text=text)
+
+
+def bank_line_source(workspace, provider_id):
+    """The kept PDF statement and page behind a bank line, or None."""
+    from aera import bank_file_import
+    return bank_file_import.line_source(CompanyStore(workspace.path), provider_id)
 
 
 def list_bank_imports(workspace):
