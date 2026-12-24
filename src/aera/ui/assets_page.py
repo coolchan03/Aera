@@ -83,6 +83,18 @@ class LoanDialog(QDialog):
             self.every.addItem(label, count)
         self.every.setCurrentIndex(self.every.findData(loan.payments_per_year if loan else 12))
         form.addRow("Paid", self.every)
+        self.day_basis = QComboBox()
+        for label, value in (("Per payment period", 0), ("Actual days / 360", 360), ("Actual days / 365", 365)):
+            self.day_basis.addItem(label, value)
+        self.day_basis.setCurrentIndex(self.day_basis.findData(loan.day_basis if loan else 0))
+        form.addRow("Interest", self.day_basis)
+        self.start_date = QLineEdit(loan.start_date if loan else "")
+        form.addRow("Interest starts (YYYY-MM-DD)", self.start_date)
+        self.rate_changes = QLineEdit("; ".join(f"{n} {rate} {source}" for n, rate, source in loan.rate_changes)
+                                      if loan else "")
+        self.rate_changes.setPlaceholderText("payment number, new rate, source; ...  e.g. 13 0.065 Lender notice")
+        self.rate_changes.setAccessibleName("Rate changes")
+        form.addRow("Rate changes", self.rate_changes)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -96,11 +108,16 @@ class LoanDialog(QDialog):
             periods = int(text["periods"])
         except (InvalidOperation, ValueError):
             raise LoanError("Principal, rate and periods must be numbers.") from None
-        kept = self.original  # rate changes and day-count terms aren't on this form; keep them on an edit
+        changes = []
+        for part in filter(None, (p.strip() for p in self.rate_changes.text().split(";"))):
+            pieces = part.split(maxsplit=2)
+            try:
+                changes.append((int(pieces[0]), Decimal(pieces[1]), pieces[2] if len(pieces) > 2 else ""))
+            except (IndexError, ValueError, InvalidOperation):
+                raise LoanError(f"Write each rate change as: payment number, new rate, source ({part!r}).") from None
         return LoanRecord(text["loan_id"], text["name"], principal, rate, periods,
-                          self.every.currentData(), text["first_payment"],
-                          kept.rate_changes if kept else (), kept.day_basis if kept else 0,
-                          kept.start_date if kept else "")
+                          self.every.currentData(), text["first_payment"], tuple(changes),
+                          self.day_basis.currentData(), self.start_date.text().strip())
 
 
 class LoanScheduleDialog(QDialog):
@@ -124,18 +141,30 @@ class LoanScheduleDialog(QDialog):
         self.paid_from = self._accounts(("BANK", "CASH", "CREDIT"), "")
         bank = next((a for a, _n, k in entry_service.accounts(workspace) if k == "BANK"), "")
         self.paid_from.setCurrentIndex(self.paid_from.findData(bank))
+        self.fees, self.escrow = QLineEdit("0"), QLineEdit("0")
+        self.fee_account = self._accounts(("EXPENSE",), "fee")
+        self.escrow_account = self._accounts(("ASSET",), "escrow")
         form = QFormLayout()
         for label, field in (("Date paid (YYYY-MM-DD)", self.paid_on), ("Loan account", self.loan_account),
-                             ("Interest account", self.interest_account), ("Paid from", self.paid_from)):
+                             ("Interest account", self.interest_account), ("Paid from", self.paid_from),
+                             ("Fees paid with it", self.fees), ("Fee account", self.fee_account),
+                             ("Escrow paid with it", self.escrow), ("Escrow account", self.escrow_account)):
             form.addRow(label, field)
         self.record_button = QPushButton("Record selected payment")
         self.record_button.clicked.connect(self.record)
+        self.statement_button = QPushButton("Check against the lender's statement")
+        self.statement_button.clicked.connect(self.check_statement)
+        self.rule_button = QPushButton("Approve automatic split for bank imports")
+        self.rule_button.clicked.connect(self.approve_rule)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         layout = QVBoxLayout(self)
         layout.addWidget(self.table, 1)
         layout.addLayout(form)
-        layout.addWidget(self.record_button)
+        actions = QHBoxLayout()
+        for button in (self.record_button, self.statement_button, self.rule_button):
+            actions.addWidget(button)
+        layout.addLayout(actions)
         layout.addWidget(self.notice)
         self.refresh()
 
@@ -181,12 +210,59 @@ class LoanScheduleDialog(QDialog):
             services.post_loan_payment(
                 self.workspace, self.loan.loan_id, number, loan_account=self.loan_account.currentData(),
                 interest_account=self.interest_account.currentData(), paid_from=self.paid_from.currentData(),
-                posted_on=self.paid_on.text().strip())
+                posted_on=self.paid_on.text().strip(), fees=self.fees.text().strip() or "0",
+                fee_account=self.fee_account.currentData(), escrow=self.escrow.text().strip() or "0",
+                escrow_account=self.escrow_account.currentData())
         except (ValueError, PermissionError) as error:
             self.notice.setText(f"Not recorded: {error}")
             return
         self.refresh()
         self.notice.setText(f"Payment {number} is in the books.")
+
+
+    def check_statement(self, values=None):
+        """Compare the selected payment with the lender's statement; values skips the form (tests)."""
+        from aera.ui.asset_tools import _form_dialog
+        at = self.table.currentRow()
+        if at < 0:
+            self.notice.setText("Select a payment first.")
+            return
+        if values is None:
+            dialog, edits = _form_dialog(self, "Lender statement", (
+                ("interest", "Interest on the statement", ""), ("principal", "Principal on the statement", ""),
+                ("ending_balance", "Balance after it (optional)", ""),
+                ("statement_date", "Statement date (YYYY-MM-DD)", date.today().isoformat()),
+                ("source", "Statement", "")))
+            if dialog.exec() != QDialog.Accepted:
+                return
+            values = {k: e.text().strip() for k, e in edits.items()}
+        try:
+            result = services.reconcile_loan_statement(
+                self.workspace, self.loan.loan_id, self.rows[at]["number"], interest=values["interest"],
+                principal=values["principal"], ending_balance=values.get("ending_balance") or None,
+                statement_date=values["statement_date"], source=values["source"])
+        except (ValueError, InvalidOperation) as error:
+            self.notice.setText(f"Not checked: {error}")
+            return
+        self.notice.setText("The statement matches the schedule." if result["matched"] else
+                            "The statement differs (statement less schedule): "
+                            + ", ".join(f"{k} {v}" for k, v in result["differences"].items()) + ".")
+
+    def approve_rule(self, values=None):
+        from aera.ui.asset_tools import _form_dialog
+        if values is None:
+            dialog, edits = _form_dialog(self, "Automatic split", (
+                ("amount", "Bank amount each time", ""), ("fees", "Fees in it", "0"), ("escrow", "Escrow in it", "0"),
+                ("approved_by", "Approved by", ""), ("source", "From (loan document)", "")))
+            if dialog.exec() != QDialog.Accepted:
+                return
+            values = {k: e.text().strip() for k, e in edits.items()}
+        try:
+            services.approve_loan_split_rule(self.workspace, self.loan.loan_id, **values)
+        except (ValueError, InvalidOperation) as error:
+            self.notice.setText(f"Not approved: {error}")
+            return
+        self.notice.setText(f"Bank payments of exactly {values['amount']} on this loan will be split automatically.")
 
 
 class AssetsLoansPage(QWidget):
@@ -213,6 +289,15 @@ class AssetsLoansPage(QWidget):
             asset_buttons.addWidget(button)
         layout.addLayout(asset_buttons)
 
+        tool_buttons = QHBoxLayout()
+        for label, handler in (("Property purchase", self.property_purchase), ("Tax depreciation", self.tax_depreciation),
+                               ("Market value", self.market_value), ("Repair check", self.repair_check),
+                               ("Leases", self.leases)):
+            button = QPushButton(label)
+            button.clicked.connect(handler)
+            tool_buttons.addWidget(button)
+        layout.addLayout(tool_buttons)
+
         loan_buttons = QHBoxLayout()
         for label, handler in (("New loan", self.new_loan), ("Loan payments", self.loan_payments), ("Edit loan", self.edit_loan),
                                ("Delete loan", self.delete_loan)):
@@ -236,7 +321,15 @@ class AssetsLoansPage(QWidget):
         if not assets:
             self.list_label.setText("No saved fixed assets.")
         else:
-            lines = [f"{a.asset_id}: {a.description} (cost basis {a.cost_basis})" for a in assets]
+            try:
+                values = {r["asset_id"]: r for r in services.market_value_report(self.workspace,
+                                                                                 date.today().isoformat())}
+            except Exception:
+                values = {}
+            lines = [f"{a.asset_id}: {a.description} (cost basis {a.cost_basis}"
+                     + (f", market value {values[a.asset_id]['market_value']} on {values[a.asset_id]['as_of']}"
+                        if values.get(a.asset_id, {}).get("market_value") is not None else "") + ")"
+                     for a in assets]
             self.list_label.setText("\n".join(lines))
         try:
             loans = services.list_loans(self.workspace)
@@ -358,3 +451,52 @@ class AssetsLoansPage(QWidget):
             return
         services.delete_loan(self.workspace, loan_id)
         self.refresh()
+
+    def property_purchase(self):
+        from aera.ui.asset_tools import PROPERTY_FIELDS, _form_dialog, save_property
+        if not self._require_company():
+            return
+        dialog, edits = _form_dialog(self, "Property purchase", PROPERTY_FIELDS)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            land, building = save_property(self.workspace, {k: e.text().strip() for k, e in edits.items()})
+        except (AssetError, ValueError, InvalidOperation) as error:
+            QMessageBox.warning(self, "Property purchase", str(error))
+            return
+        self.refresh()
+        QMessageBox.information(self, "Property purchase", f"Building {building.cost}, land {land.cost}. "
+                                "The land is not depreciated.")
+
+    def tax_depreciation(self):
+        from aera.ui.asset_tools import TaxDepreciationDialog
+        if self._require_company():
+            TaxDepreciationDialog(self.workspace, self).exec()
+
+    def market_value(self):
+        from aera.ui.asset_tools import _form_dialog
+        if not self._require_company():
+            return
+        asset_id = self._pick_asset("Market value")
+        if asset_id is None:
+            return
+        dialog, edits = _form_dialog(self, "Market value", (
+            ("value", "Value", ""), ("as_of", "As of (YYYY-MM-DD)", date.today().isoformat()),
+            ("provider", "From (appraiser, dealer, quote service)", ""), ("source", "Reference", "")))
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            services.record_market_value(self.workspace, asset_id, **{k: e.text().strip() for k, e in edits.items()})
+        except (ValueError, InvalidOperation) as error:
+            QMessageBox.warning(self, "Market value", str(error))
+            return
+        self.refresh()
+
+    def repair_check(self):
+        from aera.ui.asset_tools import RepairCheckDialog
+        RepairCheckDialog(self).exec()
+
+    def leases(self):
+        from aera.ui.asset_tools import LeasesDialog
+        if self._require_company():
+            LeasesDialog(self.workspace, self).exec()
