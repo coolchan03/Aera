@@ -4,6 +4,14 @@ As of 2026-12-24. All three CI builds (Windows bundle, Android APK, Windows test
 commit 88e06e2e. Per-milestone detail: [architecture/milestone-acceptance.md](architecture/milestone-acceptance.md).
 Only milestone M01 is formally accepted.
 
+## Owner answers later on 2026-12-24
+- Merge of PR #26 and pre-release v1.0.0-pre5: approved in chat.
+- There are no older company files, so upgrade testing from earlier pre-releases is dropped.
+- Payroll is in the Houston and Jackson (MS) metro areas: no local income tax to build.
+- No SimpleFIN token. Scanning is left to an AI for now (Tesseract is not bundled).
+- Design pass: first round done (toolbar, pictured home workflow, money snapshot).
+- Wanted: a GitHub Pages version that runs in the browser (new, example or uploaded company; download when done).
+
 ## Paused on 2026-12-24 at the owner's request (owner's answers of 16:23 UTC that day)
 - [ ] Merge PR #26 into main: the owner said yes. The Windows run with GnuCash passed on commit 03b210be (run
       51624368917); the later commits (licence, web AI server, Delaware, OCR) passed the Linux tests only.
