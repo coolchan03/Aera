@@ -22,6 +22,11 @@ https://dor.georgia.gov/document/document/2026-employers-tax-guide-updated-septe
 UT: Publication 14 (revised April 2026), schedules effective June 1, 2026, whole dollars. Earlier pay
 dates are refused. https://files.tax.utah.gov/tax/forms/pubs/pub-14.pdf
 
+DE: Division of Revenue, Employer's page (Withholding, section 24), annualized-wage method and the tax
+computation table "effective January 1, 2025 (no changes from January 1, 2014)": standard deduction $3,250
+($6,500 married filing jointly), $110 credit per exemption. Delaware has published no change for 2026; read
+2026-12-24. https://revenue.delaware.gov/employers/
+
 Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) and employee-paid
 unemployment contributions are not figured.
 """
@@ -33,7 +38,7 @@ from aera import state_withholding_tables as tables
 
 SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "ME", "MI",
              "MD", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
-             "WI", "WV")
+             "WI", "WV", "DE")
 
 
 def _rows(text):
@@ -41,6 +46,7 @@ def _rows(text):
     return tuple(tuple(Decimal(v) for v in row.split()) for row in text.split(","))
 
 
+_DE_TABLE = _rows("2000 0 .022, 5000 66 .039, 10000 261 .048, 20000 741 .052, 25000 1001 .0555, 60000 2943.50 .066")
 # Annual tables: (over, tax on that amount, rate on the excess). (single or head of household, married)
 # KS: KW-100 (Rev. 10-24), table 7. NE: 2026 Circular EN, table 7. OK: 2026 OW-2, table 7.
 _TABLES = {
@@ -414,6 +420,9 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
         tax = wages * _PA_RATE
     elif state == "KY":
         tax = max(Decimal("0"), wages * periods - _KY_DEDUCTION) * _KY_RATE / periods
+    elif state == "DE":
+        income = max(Decimal("0"), wages * periods - (6500 if filing_status == "mfj" else 3250))
+        tax = max(Decimal("0"), bracket(_DE_TABLE, income) - 110 * _whole(answers, "exemptions")) / periods
     else:  # AZ
         percent = _number(answers, "percent", "2.0")
         if percent not in _AZ_PERCENTS:
