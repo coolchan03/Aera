@@ -706,6 +706,14 @@ Chosen to stay clear of open PR #23 (encryption, roles, web, Android, asset and 
 - Payroll: 403(b), SIMPLE IRA, HSA; employee change history; state unemployment by quarter. Purchases by vendor.
 - Linux suite passes. Not yet checked: these changes on a real screen or with the GnuCash engine (CI pending).
 
+- 2026-12-24 (Claude Duet, loans and assets): MACRS tax depreciation by jurisdiction from IRS Pub 946 (Tables
+  A-1 to A-7a, the 40% mid-quarter test, disposal-year fractions) with a tax-ready report that cites its sources;
+  ASC 842 operating and short-term lease schedules, journals posted once and a ledger tie-out; loan rate changes,
+  actual-day interest, lender statement tie-out and approved automatic import splits with fees and escrow; land and
+  building split, repairs-as-capital review and recorded market values. Fixed: saving a second asset failed. Tests use
+  Pub 946's worked examples and hand-worked figures. Linux suite: no new failures (the six that fail here need the
+  UI wheels, which this machine can't load). Not checked: screens for these, or the GnuCash engine run (CI).
+
 ### Next work
 
 See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).

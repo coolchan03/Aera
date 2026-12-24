@@ -64,6 +64,7 @@ class LoanDialog(QDialog):
 
     def __init__(self, parent=None, loan=None):
         super().__init__(parent)
+        self.original = loan
         self.setWindowTitle("Edit loan" if loan else "New loan")
         self.fields = {}
         form = QFormLayout(self)
@@ -95,8 +96,11 @@ class LoanDialog(QDialog):
             periods = int(text["periods"])
         except (InvalidOperation, ValueError):
             raise LoanError("Principal, rate and periods must be numbers.") from None
+        kept = self.original  # rate changes and day-count terms aren't on this form; keep them on an edit
         return LoanRecord(text["loan_id"], text["name"], principal, rate, periods,
-                          self.every.currentData(), text["first_payment"])
+                          self.every.currentData(), text["first_payment"],
+                          kept.rate_changes if kept else (), kept.day_basis if kept else 0,
+                          kept.start_date if kept else "")
 
 
 class LoanScheduleDialog(QDialog):

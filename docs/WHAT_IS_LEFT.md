@@ -12,6 +12,7 @@ Only milestone M01 is formally accepted.
 - [ ] Try the app on a real Windows desktop and a real Android phone, including a screen reader and keyboard only.
 - [ ] Choose a distribution licence. Until then releases link build artifacts and attach no binaries.
 - [ ] Buy a code-signing certificate.
+- [ ] Choose a market value quote service for assets, if wanted (Aera records values from any named provider).
 - [ ] Provide a SimpleFIN token (live bank feed is untested) and sample company files for upgrade testing.
 - [ ] 2026 withholding guides for DC, DE, MA and NM. Payroll refuses these until then.
 - [ ] Have your bank check a first direct deposit (NACHA) file.
@@ -20,7 +21,10 @@ Only milestone M01 is formally accepted.
 ## Features not built
 - [ ] Payroll: local income taxes; filling each state's own unemployment return (a quarterly summary by state exists);
       employer HSA contributions; designated Roth plans on the W-2.
-- [ ] Tax: e-filing file formats (specifications or a filer code are needed); tax depreciation by jurisdiction.
+- [ ] Tax: e-filing file formats (specifications or a filer code are needed).
+- [ ] Loans, assets and leases: desktop and web screens for loan rate changes, day basis, statement lines and
+      split rules; tax depreciation attributes; leases; the land and building split; the repairs review; market
+      values. The calculations and services exist (2026-12-24). Bank review does not call the loan split yet.
 - [ ] Bank imports: confidence scores, page and hash retention, batch reversal from start to finish.
 - [ ] Accounting: opening an entry from a report works from the general ledger only; customer and vendor reports do not
       drill down to their invoices.

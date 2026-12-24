@@ -100,5 +100,16 @@ class BooksTests(unittest.TestCase):
                                        interest_account=self.expense, paid_from=self.accounts["paid_from"])
 
 
+
+class EditKeepsTermsTests(unittest.TestCase):
+    def test_web_edit_keeps_rate_changes_and_day_basis(self):
+        from aera.web import _loan_from_body
+        saved = LoanRecord("D", "Daily", D("10000.00"), D("0.073"), 2, 12, "2027-02-01",
+                           ((2, D("0.08"), "notice"),), 365, "2027-01-01")
+        edited = _loan_from_body({**saved.to_dict(), "name": "Daily renamed"})
+        self.assertEqual((edited.rate_changes, edited.day_basis, edited.start_date, edited.name),
+                         (saved.rate_changes, 365, "2027-01-01", "Daily renamed"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1466,7 +1466,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/loans":
             self._require(session, "records")
             old = next((l for l in list_loans(ws) if l.loan_id == str(body.get("loan_id", "")).strip()), None)
-            kept = {} if old is None else {"payments_per_year": old.payments_per_year, "first_payment": old.first_payment}
+            kept = {} if old is None else {k: v for k, v in old.to_dict().items()
+                                           if k in ("payments_per_year", "first_payment", "rate_changes",
+                                                    "day_basis", "start_date")}
             loan = _loan_from_body({**kept, **body})
             services.save_loan(ws, loan)
             return _json(self, 201, _loan_payload(loan))
@@ -1776,7 +1778,9 @@ def _loan_from_body(body):
     return LoanRecord(str(body.get("loan_id", "")).strip(), str(body.get("name", "")).strip(),
                       Decimal(str(body.get("principal", ""))), Decimal(str(body.get("annual_rate", ""))),
                       int(body.get("periods", 0)), int(body.get("payments_per_year") or 12),
-                      str(body.get("first_payment") or "").strip())
+                      str(body.get("first_payment") or "").strip(),
+                      tuple((int(n), Decimal(str(rate)), str(source)) for n, rate, source in body.get("rate_changes") or ()),
+                      int(body.get("day_basis") or 0), str(body.get("start_date") or "").strip())
 
 
 def check_transport(host, certfile, allow_plain_http):
