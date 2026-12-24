@@ -25,7 +25,8 @@ Only milestone M01 is formally accepted.
 - [ ] Loans, assets and leases: desktop and web screens for loan rate changes, day basis, statement lines and
       split rules; tax depreciation attributes; leases; the land and building split; the repairs review; market
       values. The calculations and services exist (2026-12-24). Bank review does not call the loan split yet.
-- [ ] Bank imports: confidence scores, page and hash retention, batch reversal from start to finish.
+- [ ] Bank imports: confidence scores and PDF page retention in the review screen; screens for the import log and
+      reversing a whole import (each file's SHA-256, its lines and a batch reversal are kept and work since 2026-12-24).
 - [ ] Accounting: opening an entry from a report works from the general ledger only; customer and vendor reports do not
       drill down to their invoices.
 - [ ] Group companies with their own sign-in or password must still be typed in. Fund amounts and job costs need

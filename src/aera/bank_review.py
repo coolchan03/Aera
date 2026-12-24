@@ -202,6 +202,64 @@ def post_line(store, service, provider_id, *, actor):
     return receipt
 
 
+def reverse_import(store, service, import_id, *, reversal_date, reason, actor):
+    """Reverse every posting made from the lines of one imported file, each with a reversing entry dated
+    reversal_date. Lines matched to entries made elsewhere are left alone and listed. Reversal IDs come from
+    the originals, so a run stopped part way can be run again with the same date and reason. The import log keeps the reason and the entries."""
+    from aera.company_records import update_group
+    from aera.import_posting import ImportPostingError, reverse_batch
+    from aera.models import PostingCommand, SplitInput
+    from aera.postings import post_and_record
+    imports = load_state(store).get("bank_imports") or []
+    record = next((r for r in imports if r.get("import_id") == import_id), None)
+    if record is None:
+        raise BankReviewError("That import is not in this company. Nothing was reversed.")
+    if record.get("reversal"):
+        raise BankReviewError(f"That import was already reversed on {record['reversal']['reversed_on']}. "
+                              "Nothing more was reversed.")
+    if service is None:
+        raise BankReviewError("Reversing needs the native GnuCash engine, which is not configured "
+                              "(AERA_GNUCASH_PYTHON). Nothing was reversed.")
+    book = _book(store)
+    lines = {line.provider_id: line for line in book.lines}
+    saved = {p["command_id"]: p for p in read_postings(CompanyStore(store.path))}
+    metadata = CompanyStore(store.path).read().metadata
+    originals, skipped = [], []
+    for provider_id in record["provider_ids"]:
+        line = lines.get(provider_id)
+        if line is None or line.status != "posted":
+            if line is not None and line.status == "matched":
+                skipped.append(provider_id)
+            continue
+        entry = saved.get(line.command_id)
+        if entry is None:
+            raise BankReviewError(f"The entry for line {provider_id} is not in the saved postings. Nothing more "
+                                  "was reversed.")
+        originals.append(PostingCommand(entry["command_id"], metadata["company_id"], entry["posted_on"],
+                                        metadata.get("currency", "USD"), entry["description"],
+                                        tuple(SplitInput(account, value) for account, value in entry["splits"])))
+    try:
+        reversals = reverse_batch(originals, reversal_date, reason)
+    except ImportPostingError as error:
+        raise BankReviewError(f"{error}. Nothing was reversed.") from None
+    for command in reversals:
+        try:
+            post_and_record(service, store.path, command, actor=actor)
+        except (ValueError, PermissionError) as error:
+            raise BankReviewError(f"Reversal refused: {error}. Entries before it were reversed; run it again "
+                                  "with the same date and reason to finish.") from None
+    result = {"reversed_on": reversal_date, "reason": reason.strip(), "actor": actor,
+              "command_ids": [c.command_id for c in reversals], "matched_lines_left": skipped}
+
+    def mutate(current):
+        rows = list(current)
+        index = next(i for i, r in enumerate(rows) if r.get("import_id") == import_id)
+        rows[index] = {**rows[index], "reversal": result}
+        return rows, result
+
+    return update_group(store, "bank_imports", list, mutate)
+
+
 def saved_audit_entries(store):
     """Saved audit entries (the "audit" records group). A new company saves an empty group. A file with no group
     counts as "no changes" only when its event history shows no edit or delete of a posted transaction; otherwise,

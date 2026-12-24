@@ -1748,6 +1748,25 @@ def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None,
     return counts
 
 
+def list_bank_imports(workspace):
+    """Each imported bank file: when, by whom, its SHA-256, the lines it added and any reversal."""
+    from aera.company_records import load_state
+    if workspace is None:
+        return []
+    return list(load_state(CompanyStore(workspace.path)).get("bank_imports") or [])
+
+
+def reverse_bank_import(workspace, import_id, *, reversal_date, reason, actor):
+    """Reverse every entry posted from one imported file, dated reversal_date, with a reason."""
+    from aera import bank_review
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open. Nothing was reversed.")
+    require(workspace, "post")
+    date.fromisoformat(reversal_date)
+    return bank_review.reverse_import(CompanyStore(workspace.path), workspace.service, import_id,
+                                      reversal_date=reversal_date, reason=reason, actor=actor)
+
+
 def bank_categorise(workspace, provider_id, account_id):
     from aera import bank_review
     if workspace is None:

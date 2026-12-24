@@ -229,8 +229,37 @@ def import_bank_file(store, *, data, fmt, bank_account_id, granted_by, mapping=N
     transactions = parse_file(data, fmt, mapping)
     consent = Consent(FILE_PROVIDER, granted_by, "read-transactions")
     credential = Credential(FILE_PROVIDER, "file-import")
+    before = _line_ids(store)
     try:
-        return sync_into_company(store, adapter=FileAdapter(transactions), credential=credential,
-                                 consent=consent, since="", bank_account_id=bank_account_id)
+        counts = sync_into_company(store, adapter=FileAdapter(transactions), credential=credential,
+                                   consent=consent, since="", bank_account_id=bank_account_id)
     except BankReviewError as error:
         raise BankFileError(str(error)) from None
+    added = [identity for identity in _line_ids(store) if identity not in before]
+    if added:
+        _log_import(store, data, fmt, bank_account_id, granted_by, added)
+    return counts
+
+
+def _line_ids(store):
+    from aera.company_records import load_state
+    book = load_state(store).get("bank_lines")
+    return [] if book is None else [line.provider_id for line in book.lines]
+
+
+def _log_import(store, data, fmt, bank_account_id, granted_by, provider_ids):
+    """Keep which lines one file brought in, with the file's SHA-256 and size, so the whole import can be
+    traced and reversed later. The file itself is not kept here (attach it as a document to keep it)."""
+    import hashlib
+    import uuid
+    from datetime import datetime, timezone
+    from aera.company_records import update_group
+    record = {"import_id": uuid.uuid4().hex, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
+              "format": fmt, "bank_account_id": bank_account_id, "granted_by": granted_by,
+              "imported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "provider_ids": list(provider_ids), "reversal": None}
+
+    def mutate(current):
+        return (list(current) if isinstance(current, list) else []) + [record], record
+
+    return update_group(store, "bank_imports", list, mutate)
