@@ -231,6 +231,50 @@ class GroupCompaniesPage(WorksheetPage):
     group, title, hint = logic.group, logic.title, logic.hint
     tables, result_headers = logic.tables, logic.result_headers
 
+    def load_from_books(self, answer="", ask=None):
+        """Load balances; a company with its own password or users is asked for its sign-in, which is used for
+        this load only and never saved. ask(title, label, secret) answers the questions in tests."""
+        ask = ask or self._ask
+        credentials = {}
+        for _attempt in range(10):
+            sheet = self.logic(self.window.workspace)
+            sheet.credentials = credentials
+            try:
+                loaded = sheet.from_books({name: self.rows(name) for name in self.grids}, answer)
+            except (ValueError, PermissionError) as error:
+                text = str(error)
+                company = text.split(" has its own ")[0] if " has its own " in text else None
+                if company is None or company in credentials:
+                    self.notice.setText(text)
+                    return
+                if "own password" in text:
+                    secret = ask(company, f"{company}'s company password", True)
+                    if secret is None:
+                        self.notice.setText(text)
+                        return
+                    credentials[company] = {"password": secret}
+                else:
+                    user = ask(company, f"Username in {company}", False)
+                    secret = None if user is None else ask(company, f"Password for {user}", True)
+                    if secret is None:
+                        self.notice.setText(text)
+                        return
+                    credentials[company] = {"username": user, "user_password": secret}
+                continue
+            for name, rows in loaded.items():
+                self.grids[name].setRowCount(0)
+                for values in rows:
+                    self.add(name, list(values))
+            self.calculate()
+            if not self.notice.text():
+                self.notice.setText("Loaded from your books. Press Save to keep the rows.")
+            return
+
+    def _ask(self, title, label, secret):
+        from PySide6.QtWidgets import QLineEdit
+        text, ok = QInputDialog.getText(self, title, label + ":", QLineEdit.Password if secret else QLineEdit.Normal)
+        return text if ok and text else None
+
 
 class CloseChecklistPage(WorksheetPage):
     logic = wl.CloseChecklistSheet

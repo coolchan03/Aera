@@ -201,11 +201,13 @@ class GroupCompaniesSheet(Sheet):
             out += [("Consolidated", account, total) for account, total in sorted(combined.balances.items())]
         return out
 
+    credentials = None  # company -> {"password"} or {"username", "user_password"}, set for one load only
+
     def from_books(self, data, answer=""):
         names = [n.strip() for n in answer.split(",") if n.strip()]
         if not names:
             raise ValueError("Name the company files to load, separated by commas.")
-        rows = book_links.company_balances(self.workspace, names)
+        rows = book_links.company_balances(self.workspace, names, self.credentials)
         if not rows:
             raise ValueError("Those companies have no entries yet.")
         return {"balances": [[company, account, f"{total:.2f}"] for company, account, total in rows]}

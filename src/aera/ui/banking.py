@@ -148,7 +148,8 @@ class BankingPage(QWidget):
         for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Import bank file...", self._on_import_file),
                                ("Categorise...", self._on_categorise),
                                ("Match to entry...", self._on_match), ("Post line", self._on_post),
-                               ("Reconcile...", self._on_reconcile)):
+                               ("Reconcile...", self._on_reconcile), ("Loan payment...", self._on_loan_payment),
+                               ("Imports...", self._on_imports)):
             button = QPushButton(label)
             button.clicked.connect(handler)
             self.buttons[label] = button
@@ -592,6 +593,91 @@ class BankingPage(QWidget):
         self._show(f"Reconciled natively in GnuCash: {result['cleared']} cleared line(s) marked reconciled on "
                    f"{result['statement_date']}; difference {result['difference']}. "
                    f"Company generation {result['generation']}.")
+
+    # --- imported files and loan payments ---------------------------------
+    def import_log_lines(self):
+        """One line per imported file: when, who agreed, how many lines, its SHA-256 and any reversal."""
+        out = []
+        for record in services.list_bank_imports(self.workspace):
+            reversal = record.get("reversal")
+            out.append(f"{record['imported_at']}  {record['format'].upper()}, {len(record['provider_ids'])} lines, "
+                       f"by {record['granted_by']}, SHA-256 {record['sha256'][:12]}..."
+                       + (f"  Reversed on {reversal['reversed_on']}: {reversal['reason']}" if reversal else ""))
+        return out
+
+    def _on_imports(self):
+        records = services.list_bank_imports(self.workspace)
+        if not records:
+            self._show("No bank files have been imported.")
+            return
+        lines = self.import_log_lines()
+        chosen, ok = QInputDialog.getItem(self, "Imported files", "Reverse every entry posted from:", lines, 0, False)
+        if not ok:
+            return
+        record = records[lines.index(chosen)]
+        on, ok = QInputDialog.getText(self, "Reverse an import", "Date of the reversing entries (YYYY-MM-DD):")
+        if not ok:
+            return
+        reason, ok = QInputDialog.getText(self, "Reverse an import", "Reason:")
+        if ok:
+            self.do_reverse_import(record["import_id"], on.strip(), reason.strip())
+
+    def do_reverse_import(self, import_id, reversal_date, reason):
+        try:
+            result = services.reverse_bank_import(self.workspace, import_id, reversal_date=reversal_date,
+                                                  reason=reason, actor=services.POST_ACTOR)
+        except (BankReviewError, ValueError, PermissionError) as error:
+            self._show(str(error))
+            return
+        self.refresh()
+        left = result["matched_lines_left"]
+        self._show(f"Reversed {len(result['command_ids'])} entr{'y' if len(result['command_ids']) == 1 else 'ies'}."
+                   + (f" {len(left)} matched line(s) were left alone." if left else ""))
+
+    def _on_loan_payment(self):
+        try:
+            provider_id = self.selected_provider_id()
+        except BankReviewError as error:
+            self._show(str(error))
+            return
+        loans = services.list_loans(self.workspace)
+        if not loans:
+            self._show("No loans are saved. Add one under Assets and loans.")
+            return
+        labels = [f"{l.loan_id}: {l.name}" for l in loans]
+        chosen, ok = QInputDialog.getItem(self, "Loan payment", "Loan:", labels, 0, False)
+        if not ok:
+            return
+        accounts = entry_service.accounts(self.workspace)
+        liabilities = [(i, n) for i, n, k in accounts if k == "LIABILITY"]
+        expenses = [(i, n) for i, n, k in accounts if k == "EXPENSE"]
+        loan_name, ok = QInputDialog.getItem(self, "Loan payment", "Loan account:", [n for _i, n in liabilities], 0,
+                                             False)
+        if not ok:
+            return
+        interest_name, ok = QInputDialog.getItem(self, "Loan payment", "Interest account:",
+                                                 [n for _i, n in expenses], 0, False)
+        if ok:
+            self.do_loan_payment(provider_id, loans[labels.index(chosen)].loan_id,
+                                 dict((n, i) for i, n in liabilities)[loan_name],
+                                 dict((n, i) for i, n in expenses)[interest_name])
+
+    def do_loan_payment(self, provider_id, loan_id, loan_account, interest_account):
+        try:
+            result = services.bank_split_loan_payment(self.workspace, provider_id, loan_id, loan_account=loan_account,
+                                                      interest_account=interest_account)
+        except (BankReviewError, ValueError, PermissionError) as error:
+            self._show(str(error))
+            return
+        self.refresh()
+        if result["status"] == "posted":
+            self._show(f"Payment {result['number']} is in the books: interest {result['interest']}, principal "
+                       f"{result['principal']}. The line is matched to it.")
+        else:
+            suggestion = result.get("suggestion")
+            self._show(result["reason"] + (f" Suggested split: interest {suggestion['interest']}, principal "
+                                           f"{suggestion['principal']}." if suggestion else "")
+                       + " Approve an automatic split under the loan's payments to post it from here.")
 
     def _attempt(self, action, *args, done=None):
         """Run one write. A refusal is shown and nothing is claimed; success refreshes the table."""
