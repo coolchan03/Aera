@@ -26,6 +26,7 @@ import threading
 import time
 from urllib.parse import urlparse, parse_qs
 
+from aera import icons
 from aera import encryption, security, web_screens
 from aera.company import CompanyService, list_companies, company_path
 from aera.models import PostingCommand, SplitInput
@@ -122,7 +123,7 @@ button,summary,input,select,textarea{font:inherit}
 button{padding:8px 16px;min-height:44px;border:1px solid var(--control-border);border-radius:4px;background:var(--surface);color:var(--text);cursor:pointer;transition:background-color .12s}
 button:hover{background:var(--surface-alt)}button:active{background:var(--selected-bg)}
 button.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}button.primary:hover{opacity:.92}
-button.danger{color:var(--danger-text);border-color:var(--danger-text)}
+button.danger{color:var(--danger-text);border-color:var(--danger-text)}button.primary.danger{background:var(--surface);color:var(--danger-text);border-color:var(--danger-text)}
 button[aria-disabled="true"]{opacity:.55;cursor:progress}
 #shell{display:flex;align-items:flex-start}
 nav{width:256px;flex:0 0 256px;position:sticky;top:60px;height:calc(100vh - 60px);overflow-y:auto;padding:12px 8px;background:var(--surface);border-right:1px solid var(--border)}
@@ -148,6 +149,8 @@ tbody tr:hover td{background:var(--surface-alt)}.num{text-align:right;white-spac
 .lead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.lead h2,.lead p{margin:0}.lead h2+p{margin-top:4px}
 .home{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}@media (max-width:1100px){.home{grid-template-columns:minmax(0,1fr)}}
 .flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.flow button{flex:1 1 140px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px}.tile svg{width:32px;height:32px;color:var(--primary)}
+#toolbar{display:flex;gap:4px;overflow-x:auto;padding:4px 16px;background:var(--surface);border-bottom:1px solid var(--border)}#toolbar button{flex:0 0 auto;border-color:transparent;font-size:14px;min-height:56px}#toolbar svg{width:24px;height:24px}
 button[aria-pressed=true]{background:var(--selected-bg);color:var(--selected-text);border-color:var(--primary)}
 .warning{background:var(--warning-bg);color:var(--warning-text);padding:8px 12px;border-radius:4px}
 button.link{border:0;background:none;padding:4px 0;color:var(--primary);text-decoration:underline;text-align:left}
@@ -180,7 +183,7 @@ nav{position:fixed;left:0;top:0;bottom:0;height:auto;width:min(300px,85vw);z-ind
  <p class="actions"><button type="button" onclick="createCompanyNew()">Create company</button> <button type="button" onclick="createDemo()">Create demo company</button></p>
  <p id="newmsg" class="note" role="status"></p></details>
 </form>
-<div id="shell" class="hidden"><button id="scrim" hidden aria-label="Close menu" onclick="toggleNav(false)"></button><nav id="nav" aria-label="Main"></nav><main id="main" tabindex="-1"></main></div>
+<div id="toolbar" class="hidden" role="navigation" aria-label="Everyday tasks"></div><div id="shell" class="hidden"><button id="scrim" hidden aria-label="Close menu" onclick="toggleNav(false)"></button><nav id="nav" aria-label="Main"></nav><main id="main" tabindex="-1"></main></div>
 <div id="toast" role="alert" hidden></div>
 <dialog id="ask" aria-labelledby="ask-title"></dialog>
 <script>
@@ -245,7 +248,7 @@ async function setup(){
  }catch(e){msg(e.message);}
 }
 function signedIn(yes){$('login').classList.toggle('hidden',yes);for(const id of ['shell','menu','signout','newwin']){$(id).classList.toggle('hidden',!yes||(id==='newwin'&&!!window.AeraAndroid));}}
-function logout(){try{if(!queued().length){localStorage.removeItem('aera-offline');}}catch(e){}const was=state.token;state.token=null;state.user=null;signedIn(false);toggleNav(false);$('main').innerHTML='';$('who').textContent='';if(was){msg('Signed out. Sign in to continue.');$('username').focus();}}
+function logout(){try{if(!queued().length){localStorage.removeItem('aera-offline');}}catch(e){}const was=state.token;state.token=null;state.user=null;signedIn(false);toggleNav(false);$('toolbar').className='hidden';$('main').innerHTML='';$('who').textContent='';if(was){msg('Signed out. Sign in to continue.');$('username').focus();}}
 async function signOut(){try{await api('POST','/api/logout',{});}catch(e){}logout();tell('signout');}
 /* Several windows at once: a new window takes over this sign-in, and windows tell each other about changes. */
 const others=window.BroadcastChannel?new BroadcastChannel('aera'):null;
@@ -260,7 +263,7 @@ window.aeraSession=()=>state.token?{token:state.token,path:state.path,user:state
 function newWindow(){const w=window.open(location.pathname+'#'+encodeURIComponent(state.panel),'_blank','popup,width=1100,height=800');if(!w)toast('The browser blocked the new window. Allow pop-ups for this address.');}
 async function openCompany(){
  signedIn(true);$('who').textContent=state.company+' \u00b7 '+state.user.username+' ('+state.user.role+')';
- await loadScreens();renderNav();
+ await loadScreens();renderNav();renderToolbar();
  const wanted=decodeURIComponent(location.hash.slice(1));show(PANELS.some(x=>x[0]===wanted)?wanted:'home');
 }
 const PANELS=[['home','Home'],['dashboard','Dashboard'],['accounts','Chart of accounts'],['register','Register'],['journal','Journal'],['banking','Banking'],['parties','Customers and vendors'],['documents','Invoices and bills'],['reports','Reports'],['payroll','Payroll'],['budgets','Budgets'],['taxes','Taxes'],['attachments','Attachments'],['assets','Assets'],['loans','Loans'],['backups','Backups'],['ai','AI assistant'],['benchmarks','Benchmarks'],['taxora','Taxora'],['company','Company'],['users','Users']];
@@ -346,7 +349,14 @@ function saveFile(name,b64){
  const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
 const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
+const TOOLBAR=/*TOOLBAR*/[];
+const ICONS=/*ICONS*/{};
 const CHEVRON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+function renderToolbar(){
+ const bar=$('toolbar');bar.innerHTML='';
+ for(const [label,key,art] of TOOLBAR){if(!$('nav-'+key))continue;const b=document.createElement('button');b.className='tile';b.innerHTML=art+'<span>'+label+'</span>';b.onclick=()=>show(key);bar.appendChild(b);}
+ bar.classList.remove('hidden');
+}
 function renderNav(){
  const nav=$('nav');nav.innerHTML='';const labels=new Map(PANELS);const placed=new Set(NAV_GROUPS.flatMap(g=>g[1]));
  const groups=NAV_GROUPS.concat([['More',PANELS.map(x=>x[0]).filter(k=>!placed.has(k))]]);
@@ -446,8 +456,8 @@ async function show(panel){
     '<div class="panel"><h2>Tasks</h2>'+pretty(t)+'</div><div class="panel"><h2>Reconciliation</h2>'+pretty(r)+'</div>';
   }else if(panel==='home'){
    const h=await api('GET','/api/home?path='+p);const n=h.to_review;
-   let html='<div class="panel lead"><div><h2>Bank transactions</h2><p>'+(n===null?'No bank transactions have been imported yet.':n?n+(n===1?' transaction':' transactions')+' to review. Choose a category and add '+(n===1?'it':'them')+' to the books.':'Every bank transaction is in the books.')+'</p></div><button class="primary" onclick="show(&quot;banking&quot;)">'+(n===null?'Import transactions':'Review bank transactions')+'</button></div><div class="home"><div>';
-   for(const [title,steps] of WORKFLOW){const usable=steps.filter(s=>$('nav-'+s[1]));if(!usable.length)continue;html+='<section class="panel"><h2>'+esc(title)+'</h2><div class="flow">'+usable.map(s=>'<button onclick="show('+hq(s[1])+')">'+esc(s[0])+'</button>').join(title==='Company'?'':'<span aria-hidden="true">'+CHEVRON+'</span>')+'</div></section>';}
+   const s=h.snapshot;let html='<div class="stats">'+[['Cash and bank',s.cash],['Owed to you',s.receivable],['Overdue over 30 days',s.overdue],['You owe',s.payable]].map(c=>'<div class="stat">'+c[0]+'<b>'+esc(c[1])+'</b></div>').join('')+'</div><div class="panel lead"><div><h2>Bank transactions</h2><p>'+(n===null?'No bank transactions have been imported yet.':n?n+(n===1?' transaction':' transactions')+' to review. Choose a category and add '+(n===1?'it':'them')+' to the books.':'Every bank transaction is in the books.')+'</p></div><button class="primary" onclick="show(&quot;banking&quot;)">'+(n===null?'Import transactions':'Review bank transactions')+'</button></div><div class="home"><div>';
+   for(const [title,steps] of WORKFLOW){const usable=steps.filter(s=>$('nav-'+s[1]));if(!usable.length)continue;html+='<section class="panel"><h2>'+esc(title)+'</h2><div class="flow">'+usable.map(s=>'<button class="tile" onclick="show('+hq(s[1])+')">'+(ICONS[s[0]]||'')+'<span>'+esc(s[0])+'</span></button>').join(title==='Company'?'':'<span aria-hidden="true">'+CHEVRON+'</span>')+'</div></section>';}
    html+='</div><div><section class="panel"><h2>Account balances</h2><table><tr><th>Account</th><th>Balance</th></tr>'+h.balances.map(b=>'<tr><td><button class="link" onclick="openRegister('+hq(b.id)+')">'+esc(b.name)+'</button></td><td>'+esc(b.balance)+'</td></tr>').join('')+'</table></section><section class="panel"><h2>Reminders</h2>'+(h.reminders.length?'<ul>'+h.reminders.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'<p class="note">Nothing needs attention.</p>')+'</section></div></div>';
    const waiting=queued().filter(x=>x.path===state.path).length;
    if(waiting){html='<div class="panel lead"><div><h2>Entries waiting on this device</h2><p>'+waiting+(waiting===1?' entry was':' entries were')+' made without a connection and '+(waiting===1?'is':'are')+' not in the books yet.</p></div><button onclick="sendQueued()">Send waiting entries</button></div>'+html;}
@@ -1005,6 +1015,16 @@ async function saveBenchmark(){
 }
 (function(){let s=null;try{s=window.opener&&window.opener.aeraSession&&window.opener.aeraSession();}catch(e){}if(s){Object.assign(state,s);openCompany();}else{loadCompanies();}})();
 </script></body></html>"""
+_STEP_ICONS = {"Purchase orders": "order", "Enter bills": "bill", "Pay bills": "pay", "Estimates": "order",
+               "Create invoices": "invoice", "Receive payments": "receive", "Employees": "person",
+               "Pay employees": "pay", "Payroll tax forms": "form", "Review bank lines": "bank",
+               "Register": "register", "Write checks": "check", "Chart of accounts": "accounts",
+               "Reports": "report", "Close checklist": "close"}
+_WEB_KEYS = {"checks": "s:checks", "transactions": "register"}
+INDEX_HTML = INDEX_HTML.replace("/*TOOLBAR*/[]", json.dumps(
+    [[label, _WEB_KEYS.get(key, key), icons.svg(art)] for label, key, art in icons.TOOLBAR])).replace(
+    "/*ICONS*/{}", json.dumps({label: icons.svg(art, size=32) for label, art in _STEP_ICONS.items()}))
+
 
 
 class AeraWebHandler(BaseHTTPRequestHandler):
@@ -1158,7 +1178,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                     for a in chart.get("accounts", ()) if a["placeholder"]]))
         if route == "/api/home":
             home = services.read_home(ws, date.today().isoformat())
-            return _json(self, 200, dict(home, balances=[dict(b, balance=f"{b['balance']:.2f}") for b in home["balances"]]))
+            return _json(self, 200, dict(home, balances=[dict(b, balance=f"{b['balance']:.2f}") for b in home["balances"]],
+                                               snapshot={k: f"{v:,.2f}" for k, v in home["snapshot"].items()}))
         if route == "/api/accounts/closing":
             found = services.account_closing(ws, params.get("account_id", [""])[0])
             return _json(self, 200, dict(found, balance=f"{found['balance']:.2f}"))

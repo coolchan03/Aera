@@ -7,9 +7,9 @@ from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QColor, QFont, QPalette
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QToolBar, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
                                QSplitter, QTableWidget, QTableWidgetItem, QTreeWidget,
@@ -22,6 +22,8 @@ from aera.account_merge import FAMILIES
 from aera.account_changes import EDITABLE_TYPES
 from aera.engine import NativeEngineError, NativeRuntimeUnavailable
 from aera.upgrade_copy import try_copy
+from aera.icons import TOOLBAR
+from aera.ui.icon_art import icon
 from aera.ui import entry_service, recovery, register, services, theme as ui_theme
 from aera.ui.banking import BankingPage
 from aera.ui.home_page import HomePage
@@ -650,6 +652,19 @@ class MainWindow(QMainWindow):
                 if rest and rest[0]:
                     action.setShortcut(rest[0])
 
+    def _build_toolbar(self):
+        """One-click access to everyday tasks, along the top."""
+        bar = QToolBar("Toolbar")
+        bar.setObjectName("toolbar")
+        bar.setMovable(False)
+        bar.setIconSize(QSize(24, 24))
+        bar.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        for label, key, art in TOOLBAR:
+            action = bar.addAction(icon(art, 24), label)
+            action.triggered.connect(lambda _checked=False, k=key: self.open_page(k))
+        self.addToolBar(bar)
+        self.toolbar = bar
+
     def _build_body(self):
         self.nav = Navigation()
         self.nav.setObjectName("navigation")
@@ -679,6 +694,7 @@ class MainWindow(QMainWindow):
         splitter.setCollapsible(0, False)
         splitter.setSizes([252, 900])
         self.setCentralWidget(splitter)
+        self._build_toolbar()
         self.splitter = splitter
         self.nav.setVisible(self.settings.nav_visible)
         self.open_page("company")

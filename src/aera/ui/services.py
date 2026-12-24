@@ -335,7 +335,14 @@ def read_home(workspace, as_of):
                                          else str(task["value"])) for task in read_tasks(workspace, as_of)
                  if task["value"] and task["label"] != "Unmatched bank lines"]
     waiting = None if book is None else sum(line.status in ("unmatched", "categorised") for line in book.lines)
-    return {"to_review": waiting, "balances": balances, "reminders": reminders}
+    def total_of(*kinds):
+        return sum((b["balance"] for b in balances if b["type"] in kinds), Decimal("0"))
+
+    overdue = next((t["value"] for t in read_tasks(workspace, as_of)
+                    if t["label"].startswith("Receivables over")), None)
+    snapshot = {"cash": total_of("BANK", "CASH"), "receivable": total_of("RECEIVABLE"),
+                "overdue": overdue or Decimal("0"), "payable": total_of("PAYABLE")}
+    return {"to_review": waiting, "balances": balances, "reminders": reminders, "snapshot": snapshot}
 
 
 def read_tasks(workspace, as_of):
