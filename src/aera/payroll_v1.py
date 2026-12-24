@@ -97,6 +97,8 @@ class EmployeeInput:
     hsa_coverage: str = ""  # "self" or "family"; needed when there are HSA amounts
     hsa_catch_up: bool = False  # 55 or older by the end of the year
     prior_hsa: Decimal = Decimal("0")  # employee and employer HSA amounts already paid through payroll this year
+    hsa_months: int = 12  # months this year with HSA-eligible coverage on the first day of the month
+    hsa_outside: Decimal = Decimal("0")  # HSA contributions made this year outside this payroll
 
 
 @dataclass(frozen=True)
@@ -162,13 +164,19 @@ def check_hsa_limit(e, year):
         raise PayrollV1Error(f"{e.employee_id}: HSA limits for {year} are not entered; run refused")
     if e.hsa_coverage not in HSA_LIMITS[year]:
         raise PayrollV1Error(f"{e.employee_id}: say whether the HSA coverage is self-only or family; run refused")
-    limit = HSA_LIMITS[year][e.hsa_coverage] + (HSA_CATCH_UP if e.hsa_catch_up else 0)
-    if e.prior_hsa < 0:
+    if not isinstance(e.hsa_months, int) or not 1 <= e.hsa_months <= 12:
+        raise PayrollV1Error(f"{e.employee_id}: months with HSA coverage must be 1 to 12; run refused")
+    # IRC 223(b)(2) and (3): one-twelfth of the yearly limit for each month eligible on its first day (Pub. 969).
+    limit = _q((HSA_LIMITS[year][e.hsa_coverage] + (HSA_CATCH_UP if e.hsa_catch_up else 0)) * e.hsa_months / 12)
+    if e.prior_hsa < 0 or e.hsa_outside < 0:
         raise PayrollV1Error(f"{e.employee_id}: HSA amounts already paid cannot be negative")
-    if e.prior_hsa + total > limit:
+    already = e.prior_hsa + e.hsa_outside
+    if already + total > limit:
+        partial = (f" for {e.hsa_months} month(s) of coverage; if they are covered on December 1, the last-month "
+                   "rule may allow the full year (enter 12 months to use it)") if e.hsa_months < 12 else ""
         raise PayrollV1Error(f"{e.employee_id}: this pay's HSA amounts would bring the year to "
-                             f"{_q(e.prior_hsa + total)}, over the {year} limit of {_q(limit)} "
-                             f"({_q(max(limit - e.prior_hsa, Decimal('0')))} is left); run refused")
+                             f"{_q(already + total)}, over the {year} limit of {_q(limit)}{partial} "
+                             f"({_q(max(limit - already, Decimal('0')))} is left); run refused")
 
 
 def state_wages(state, gross, pretax, retirement, hsa=Decimal("0"), plan="401k"):

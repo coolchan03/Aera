@@ -36,7 +36,8 @@ def add_rule(workspace, text, account):
 
 
 def review(workspace):
-    """(suggestions, recurring). A suggestion is (provider id, date, description, amount, account id, why)."""
+    """(suggestions, recurring). A suggestion is (provider id, date, description, amount, account id, why, how sure):
+    how sure is "rule" for a saved rule, a percentage from past examples, or "" with no suggestion."""
     book = services.banking_state(workspace)["book"]
     if not book:
         return None
@@ -48,16 +49,16 @@ def review(workspace):
     for line in lines:
         if line.category_account_id:
             continue
-        account, why = "", "no rule or past example matched"
+        account, why, sure = "", "no rule or past example matched", ""
         result = rules.apply_rules(saved, line)
         if result.proposal.get("category_account_id"):
-            account, why = result.proposal["category_account_id"], result.explanation
+            account, why, sure = result.proposal["category_account_id"], result.explanation, "rule"
         else:
             guess = history.suggest(line)
             if guess is not None:
-                account, why = guess.category_account_id, guess.reason
+                account, why, sure = guess.category_account_id, guess.reason, f"{guess.confidence:.0%}"
         suggestions.append((line.line_id, line.on.isoformat(), line.description, f"{float(line.amount):.2f}",
-                            account, why))
+                            account, why, sure))
     found = [(s.label, s.cadence, s.as_dict()["typical_amount"], s.next_expected.isoformat())
              for s in recurring.find_recurring(lines)]
     return suggestions, found

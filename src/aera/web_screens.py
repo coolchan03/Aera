@@ -204,9 +204,9 @@ class Rules(Screen):
         _types, names, _cash = services.company_types(ws)
         review = rules_service.review(ws)
         suggestions, recurring = review or ([], [])
-        return [_table("suggestions", "Suggestions (line, date, description, amount, account, why)",
-                       ("Line", "Date", "Description", "Amount", "Suggested account", "Why"),
-                       [(p, d, t, a, names.get(acct, ""), why) for p, d, t, a, acct, why in suggestions]),
+        return [_table("suggestions", "Suggestions (line, date, description, amount, account, why, how sure)",
+                       ("Line", "Date", "Description", "Amount", "Suggested account", "Why", "How sure"),
+                       [(p, d, t, a, names.get(acct, ""), why, sure) for p, d, t, a, acct, why, sure in suggestions]),
                 _table("rules", "Rules", ("Contains", "Account"),
                        [(r.conditions[0].value, names.get(r.actions.get("category_account_id"), ""))
                         for r in rules_service.saved_rules(ws)]),
@@ -266,6 +266,36 @@ class Checks(Screen):
         if action == "export":
             return Result(file=_file("positive-pay.csv", check_service.positive_pay(ws).encode("utf-8")),
                           message="Check your bank's required format before sending it.")
+        return super().run(ws, action, values, tables, user)
+
+
+class CheckLayout(Screen):
+    key, title, view = "checklayout", "Check layout", "view"
+    hint = ("Where each item prints, in millimetres from the top-left corner of a letter page. Print a sample on "
+            "plain paper and hold it against your check stock before printing real checks. A sample records nothing.")
+
+    def fields(self, ws):
+        current = check_service.layout_values(check_service.check_layout(ws))
+        out = []
+        for key, label in check_service.LAYOUT_FIELDS:
+            out += [_field(f"{key}_x", f"{label}: across (mm)", current[f"{key}_x"]),
+                    _field(f"{key}_y", f"{label}: down (mm)", current[f"{key}_y"])]
+        return out + [_field("font_size", "Font size (8 to 14)", current["font_size"])]
+
+    def actions(self, ws):
+        return [_action("save", "Save layout", "records"), _action("sample", "Print a sample page"),
+                _action("reset", "Back to the standard layout", "records")]
+
+    def run(self, ws, action, values, tables, user):
+        if action == "save":
+            check_service.save_layout(ws, check_service.clean_layout(values))
+            return Result(message="Saved. Checks print with this layout from now on.")
+        if action == "sample":
+            return Result(message="Sample page ready; nothing was recorded.",
+                          file=_file("check-sample.pdf", check_service.sample_pdf(check_service.clean_layout(values))))
+        if action == "reset":
+            check_service.save_layout(ws, dict(check_service.DEFAULT_LAYOUT))
+            return Result(message="Back to the standard layout.")
         return super().run(ws, action, values, tables, user)
 
 
@@ -815,7 +845,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
-    LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags())}
+    LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(), CheckLayout())}
 
 
 def listing(role):

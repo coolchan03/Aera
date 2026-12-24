@@ -13,7 +13,7 @@ class RulesPage(QWidget):
         super().__init__()
         self.window = window
         self._suggested = []  # (provider id, account id) per suggestion row
-        self.suggestions = editable_table(("Date", "Description", "Amount", "Suggested account", "Why"),
+        self.suggestions = editable_table(("Date", "Description", "Amount", "Suggested account", "Why", "How sure"),
                                           "Suggested categories for new bank lines")
         self.rules = editable_table(("Description contains", "Account"), "Saved rules")
         self.recurring = editable_table(("Payee", "How often", "Typical amount", "Next expected"),
@@ -77,9 +77,9 @@ class RulesPage(QWidget):
             self.notice.setText("Import a bank file on the Banking screen to get suggestions.")
             return
         suggestions, recurring = review
-        for provider_id, on, description, amount, account, why in suggestions:
+        for provider_id, on, description, amount, account, why, sure in suggestions:
             self._suggested.append((provider_id, account))
-            add_row(self.suggestions, (on, description, amount, names.get(account, ""), why))
+            add_row(self.suggestions, (on, description, amount, names.get(account, ""), why, sure))
         for row in recurring:
             add_row(self.recurring, row)
 

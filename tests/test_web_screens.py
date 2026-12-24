@@ -109,6 +109,16 @@ class LoanAssetLeaseWebScreenTests(unittest.TestCase):
         status, body = self.act("leases", "pay", {"row": "office:1", "source": "bank-1"})
         self.assertEqual((status, body["message"]), (200, "Month 1's payment is recorded."))
 
+    def test_the_check_layout_is_saved_and_a_sample_printed(self):
+        status, body = self.act("checklayout", "sample", {"payee_x": "30"})
+        self.assertEqual(status, 200, body)
+        self.assertTrue(base64.b64decode(body["file"]["content_b64"]).startswith(b"%PDF"))
+        status, body = self.act("checklayout", "save", {"payee_x": "30"})
+        self.assertEqual(status, 200, body)
+        fields = {f["name"]: f.get("value", f.get("default")) for f in self.screen("checklayout")[1]["fields"]}
+        self.assertEqual(fields["payee_x"], "30")
+        self.assertEqual(self.act("checklayout", "save", {"payee_x": "500"})[0], 400)
+
     def test_a_loan_statement_is_checked(self):
         from decimal import Decimal as D
         from aera.loans import LoanRecord

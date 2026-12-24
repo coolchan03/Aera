@@ -178,6 +178,17 @@ class HsaLimitTests(unittest.TestCase):
         with self.assertRaisesRegex(PayrollV1Error, "over the 2026 limit of 8750.00"):
             result(hsa=D("751"), prior_hsa=D("8000"), hsa_coverage="family")
 
+    def test_hsa_limit_counts_months_of_coverage_and_amounts_outside_payroll(self):
+        # Self-only 2026: 4,400 x 6/12 = 2,200.00 for six months of coverage.
+        with self.assertRaisesRegex(PayrollV1Error, r"2,?200\.00.*6 month\(s\).*last-month rule"):
+            result(hsa=D("100"), hsa_coverage="self", hsa_months=6, prior_hsa=D("2150"))
+        self.assertEqual(result(hsa=D("50"), hsa_coverage="self", hsa_months=6, prior_hsa=D("2150")).hsa, D("50.00"))
+        # Family 8,750 with 1,500 put in outside payroll and 7,200 through it: 50 left, so 60 is refused.
+        with self.assertRaisesRegex(PayrollV1Error, r"8,?760\.00.*8,?750\.00.*50\.00 is left"):
+            result(hsa=D("60"), hsa_coverage="family", prior_hsa=D("7200"), hsa_outside=D("1500"))
+        with self.assertRaisesRegex(PayrollV1Error, "1 to 12"):
+            result(hsa=D("10"), hsa_coverage="self", hsa_months=0)
+
     def test_coverage_is_needed_only_with_hsa_amounts(self):
         self.assertEqual(result(hsa_coverage="").hsa, D("0.00"))
         with self.assertRaisesRegex(PayrollV1Error, "self-only or family"):

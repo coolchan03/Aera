@@ -28,7 +28,8 @@ Only milestone M01 is formally accepted.
 - [ ] Direct deposit. How: send a first NACHA file to your bank's test channel and share their acceptance or
       return record.
 - [ ] Bank positive pay. How: get your bank's positive pay file layout.
-- [ ] Check printing alignment. How: print the test check on your check stock and say how far it's off.
+- [ ] Check printing alignment. How: in Checks > Layout, print a sample page on your check stock and move each item
+      until it lines up (or say how far it is off).
 - [ ] E-filing. How: get the IRS (or state) e-file specification and a transmitter or filer code.
 - [ ] Text recognition (OCR) for scanned receipts and statements. How: choose an OCR engine to bundle or connect.
 - [ ] Taxora round trip. How: run the real Taxora app against an Aera export and share the file it returns.
@@ -36,14 +37,12 @@ Only milestone M01 is formally accepted.
 - [ ] Check payroll and tax form figures against official tables before relying on them.
 
 ## Features not built
-- [ ] Payroll: HSA limits are checked for 2026 payroll amounts (2026-12-24); months without HSA coverage and
-      contributions made outside payroll are not.
-- [ ] Bank imports: confidence scores and PDF page retention in the review screen. (Desktop and web show each
-      imported file with its SHA-256 and reverse a whole import, 2026-12-24.)
+- [ ] Bank imports: keeping the PDF page behind each line waits on PDF and scanned statement import (see text
+      recognition above). (Suggestions show how sure they are, rule or a percentage from past lines; desktop and
+      web show each imported file with its SHA-256 and reverse a whole import, 2026-12-24.)
 - [ ] Accounting: opening an entry from a report works from the general ledger only. Sales by Customer and Purchases by
-      Vendor open each name's invoices or bills on the web and, by double-click, on the desktop (2026-12-24; the
-      desktop part is not yet checked on a real screen).
-- [ ] Check designer (one fixed layout with offsets today).
+      Vendor open each name's invoices or bills on the web and, by double-click, on the desktop (2026-12-24; tested
+      offscreen, not yet on a real screen).
 - [ ] AI: the web still takes its model server from AERA_OLLAMA_URL and AERA_OLLAMA_MODEL, on purpose: a server address
       typed on the web page would let a web user make the Aera server call any address. Owner decision whether to
       allow it for admins only. (The desktop keeps the server

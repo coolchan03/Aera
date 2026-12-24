@@ -338,7 +338,8 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("retirement_plan", "Plan: 401k / 403b / simple"), ("hsa", "HSA per pay"),
           ("roth", "Roth deferral per pay"), ("employer_hsa", "Employer HSA per pay"),
           ("hsa_coverage", "HSA coverage: self / family"), ("hsa_55_or_older", "55 or older (yes)"),
-          ("prior_hsa", "HSA paid so far this year"))
+          ("prior_hsa", "HSA paid so far this year"), ("hsa_months", "Months with HSA coverage (empty: 12)"),
+          ("hsa_outside", "HSA paid outside payroll this year"))
 
 
 class EmployeesSheet(Sheet):

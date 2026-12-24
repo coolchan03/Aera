@@ -134,6 +134,17 @@ def payroll_accounts(workspace):
     return partial_accounts(CompanyStore(workspace.path))
 
 
+def _hsa_months(row):
+    """Months with HSA coverage from a worksheet row: empty means 12; anything but a whole number is refused."""
+    from aera.payroll_v1 import PayrollV1Error
+    text = str(row.get("hsa_months", "")).strip()
+    if not text:
+        return 12
+    if not text.isdigit():
+        raise PayrollV1Error(f"months with HSA coverage must be a whole number from 1 to 12, not {text!r}")
+    return int(text)
+
+
 def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
     """Figure and save a draft pay run from text rows; save=False only figures it. Refusals raise PayrollV1Error
     and nothing is saved."""
@@ -250,6 +261,7 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             hsa_coverage={"self-only": "self", "self only": "self"}.get(
                 row.get("hsa_coverage", "").strip().lower(), row.get("hsa_coverage", "").strip().lower()),
             hsa_catch_up=row.get("hsa_55_or_older", "").strip().lower() == "yes", prior_hsa=number(row, "prior_hsa"),
+            hsa_months=_hsa_months(row), hsa_outside=number(row, "hsa_outside"),
             suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
             suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
     if any(e.pay_periods <= 0 for e in employees):
