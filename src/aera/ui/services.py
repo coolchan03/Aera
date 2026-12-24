@@ -1148,6 +1148,87 @@ def delete_asset(workspace, asset_id):
     return _delete(CompanyStore(workspace.path), asset_id)
 
 
+def add_real_property(workspace, *, land_id, building_id, description, acquisition_date, placed_in_service,
+                      total_cost, land_value, building_value, allocation_basis, business_use_pct="100"):
+    """Save a property purchase as two assets: the building (depreciable) and the land (not depreciable),
+    with the price shared in proportion to the land and building values on the allocation document."""
+    from aera.assets import Asset, split_purchase_price
+    if not isinstance(allocation_basis, str) or not allocation_basis.strip():
+        raise ValueError("Say what the land and building values come from, such as the county assessment.")
+    saved = {a.asset_id for a in list_assets(workspace)}
+    if land_id == building_id or land_id in saved or building_id in saved:
+        raise ValueError("The land and the building each need a new asset ID.")
+    land_cost, building_cost = split_purchase_price(total_cost, land_value, building_value)
+    note = (f"price {Decimal(total_cost)} shared by {allocation_basis.strip()}: land {Decimal(land_value)}, "
+            f"building {Decimal(building_value)}")
+    building = Asset(building_id, f"{description} (building)", acquisition_date, placed_in_service, building_cost,
+                     True, f"Building wears out in use; {note}", Decimal(business_use_pct))
+    land = Asset(land_id, f"{description} (land)", acquisition_date, placed_in_service, land_cost, False,
+                 f"Land is not depreciable (IRS Publication 946); {note}", Decimal(business_use_pct))
+    save_asset(workspace, building)
+    save_asset(workspace, land)
+    return land, building
+
+
+def record_market_value(workspace, asset_id, *, as_of, value, source, provider):
+    """Keep one market value for an asset (information only: book and tax figures never change)."""
+    from aera.company_records import update_group
+    asset = next((a for a in list_assets(workspace) if a.asset_id == asset_id), None)
+    if asset is None:
+        raise ValueError("That asset is not in this company.")
+    if date.fromisoformat(as_of) < date.fromisoformat(asset.acquisition_date):
+        raise ValueError("A market value can't be dated before the asset was acquired.")
+    amount = Decimal(value)
+    if not amount.is_finite() or amount < 0:
+        raise ValueError("A market value must be zero or more.")
+    if not all(isinstance(v, str) and v.strip() for v in (source, provider)):
+        raise ValueError("Say where the market value came from.")
+    record = {"asset_id": asset_id, "as_of": as_of, "value": str(amount), "source": source.strip(),
+              "provider": provider.strip()}
+
+    def mutate(current):
+        rows = [r for r in (current if isinstance(current, list) else [])
+                if (r.get("asset_id"), r.get("as_of")) != (asset_id, as_of)]
+        return rows + [record], record
+
+    return update_group(CompanyStore(workspace.path), "asset_market_values", list, mutate)
+
+
+def refresh_market_values(workspace, provider, on):
+    """Ask a quote provider for each asset held on a date. provider has a name and quote(asset, on) that
+    returns {"value", "source"} or None. Aera ships no live quote service; connecting one is the owner's choice."""
+    name = getattr(provider, "name", None)
+    if not isinstance(name, str) or not callable(getattr(provider, "quote", None)):
+        raise ValueError("A quote provider needs a name and a quote method.")
+    recorded, missing = [], []
+    for asset in list_assets(workspace):
+        if asset.acquisition_date > on:
+            continue
+        quote = provider.quote(asset, on)
+        if quote is None:
+            missing.append(asset.asset_id)
+            continue
+        recorded.append(record_market_value(workspace, asset.asset_id, as_of=on, value=str(quote["value"]),
+                                            source=quote["source"], provider=name))
+    return {"recorded": recorded, "no_quote": missing}
+
+
+def market_value_report(workspace, on):
+    """Each asset held on a date: its cost basis and its latest market value on or before that date."""
+    from aera.company_records import load_state
+    values = load_state(CompanyStore(workspace.path)).get("asset_market_values") or []
+    rows = []
+    for asset in list_assets(workspace):
+        if asset.acquisition_date > on:
+            continue
+        latest = max((v for v in values if v["asset_id"] == asset.asset_id and v["as_of"] <= on),
+                     key=lambda v: v["as_of"], default=None)
+        rows.append({"asset_id": asset.asset_id, "description": asset.description, "cost_basis": asset.cost_basis,
+                     "market_value": Decimal(latest["value"]) if latest else None,
+                     "as_of": latest["as_of"] if latest else None, "source": latest["source"] if latest else None})
+    return rows
+
+
 def list_tax_attributes(workspace):
     """How each saved asset is depreciated on each jurisdiction's return."""
     from aera.tax_depreciation import list_tax_attributes as _list

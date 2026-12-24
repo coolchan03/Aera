@@ -103,7 +103,8 @@ def save_asset(store, asset):
     from aera.records_store import encode_records
 
     def mutate(current):
-        current = [asset_to_dict(a) for a in (current if isinstance(current, list) else [])]
+        current = [asset_to_dict(a) if isinstance(a, Asset) else a
+                   for a in (current if isinstance(current, list) else [])]
         # Replace an existing asset with the same id, otherwise append.
         index = next((i for i, r in enumerate(current) if r["asset_id"] == asset.asset_id), None)
         record = asset_to_dict(asset)
@@ -124,3 +125,64 @@ def delete_asset(store, asset_id):
         return current, None
 
     return update_group(store, "assets", list, mutate)
+
+
+CENT = Decimal("0.01")
+
+
+def split_purchase_price(total, land_value, building_value):
+    """Share one purchase price between land and the building on it in proportion to the
+    values on the allocation document (an assessment or appraisal), as IRS Publication 551
+    (Allocating the basis) describes. The building takes its rounded share and the land the
+    rest, so the two add up to the price. Returns (land_cost, building_cost)."""
+    from decimal import ROUND_HALF_UP
+    price, land, building = (Decimal(str(v)) for v in (total, land_value, building_value))
+    if any(not v.is_finite() or v < 0 for v in (price, land, building)) or building <= 0:
+        raise AssetError("the price and both values must be zero or more, with a building value above zero")
+    building_cost = (price * building / (land + building)).quantize(CENT, rounding=ROUND_HALF_UP)
+    return price - building_cost, building_cost
+
+
+REPAIR_SOURCES = {
+    "de_minimis": "26 CFR 1.263(a)-1(f); IRS Notice 2015-82 ($2,500 an invoice or item without an "
+                  "applicable financial statement, $5,000 with one)",
+    "improvements": "26 CFR 1.263(a)-3 (betterment, restoration and adaptation)",
+    "routine_maintenance": "26 CFR 1.263(a)-3(i)",
+}
+
+
+def review_repair(amount, *, per_invoice_or_item=True, has_applicable_financial_statement=False,
+                  de_minimis_election=True, betterment=False, restoration=False, adaptation=False,
+                  routine_maintenance=False):
+    """Warn when a repair may have to be capitalized instead of expensed.
+
+    "expense" comes back only when the de minimis safe harbor plainly covers the amount and
+    the work is not marked as an improvement; anything else is "review", with each reason
+    and its source. The final call is the user's or their tax preparer's.
+    """
+    value = Decimal(str(amount))
+    if not value.is_finite() or value < 0:
+        raise AssetError("the repair amount must be zero or more")
+    flags = (per_invoice_or_item, has_applicable_financial_statement, de_minimis_election, betterment,
+             restoration, adaptation, routine_maintenance)
+    if not all(isinstance(flag, bool) for flag in flags):
+        raise AssetError("each repair question is answered true or false")
+    limit = Decimal("5000") if has_applicable_financial_statement else Decimal("2500")
+    improvement = betterment or restoration or adaptation
+    warnings = []
+    if not de_minimis_election:
+        warnings.append("No de minimis safe harbor election is recorded for the year.")
+    elif not per_invoice_or_item:
+        warnings.append("The de minimis limit applies per invoice or per item; this amount isn't stated that way.")
+    elif value > limit:
+        warnings.append(f"The amount is over the {limit} de minimis limit.")
+    for label, flag in (("betterment", betterment), ("restoration", restoration), ("adaptation", adaptation)):
+        if flag:
+            warnings.append(f"The work is marked as a {label}, an improvement that is capitalized unless a "
+                            "safe harbor covers it; review it before expensing.")
+    covered = de_minimis_election and per_invoice_or_item and value <= limit and not improvement
+    if not covered and routine_maintenance and not improvement:
+        warnings.append("Routine maintenance may still be deductible under its own safe harbor if it is "
+                        "expected to recur and keeps the property in its ordinary operating condition.")
+    return {"amount": value, "de_minimis_limit": limit, "status": "expense" if covered else "review",
+            "warnings": tuple(warnings), "sources": dict(REPAIR_SOURCES)}
