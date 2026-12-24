@@ -11,8 +11,6 @@ Only milestone M01 is formally accepted.
 ## Needs the owner (what each item waits on, and how to unblock it)
 - [ ] Try the app on a real Windows desktop and a real Android phone, including a screen reader and keyboard only.
       How: install the latest Windows build artifact and the APK, try a day's bookkeeping, and note what goes wrong.
-- [ ] Choose a distribution licence. Until then releases link build artifacts and attach no binaries.
-      How: pick one (the bundled GnuCash is GPL, PySide6 is LGPL) and say which.
 - [ ] Buy a code-signing certificate. How: buy an OV or EV code-signing certificate and add it to the build secrets.
 - [ ] Market value quote service for assets, if wanted. How: name a service and give its API key; Aera records
       values from any named provider and ships none.
@@ -33,7 +31,7 @@ Only milestone M01 is formally accepted.
 - [ ] E-filing. How: get the IRS (or state) e-file specification and a transmitter or filer code.
 - [ ] Text recognition (OCR) for scanned receipts and statements. How: choose an OCR engine to bundle or connect.
 - [ ] Taxora round trip. How: run the real Taxora app against an Aera export and share the file it returns.
-- [ ] Encryption review. How: choose an outside reviewer; say whether encryption should be on by default.
+- [ ] Encryption review. How: choose an outside reviewer. (Encryption stays off by default: owner decision 2026-12-24.)
 - [ ] Check payroll and tax form figures against official tables before relying on them.
 
 ## Features not built
@@ -43,18 +41,14 @@ Only milestone M01 is formally accepted.
 - [ ] Report drill-down on a real screen: summary to ledger to entry, customer or vendor to their invoices or bills,
       and a job, project, class or fund amount to its entries all work on the web and desktop (2026-12-24), tested
       offscreen only.
-- [ ] AI: the web still takes its model server from AERA_OLLAMA_URL and AERA_OLLAMA_MODEL, on purpose: a server address
-      typed on the web page would let a web user make the Aera server call any address. Owner decision whether to
-      allow it for admins only. (The desktop keeps the server
-      and model in the company and checks that the server answers and has that model, 2026-12-24; MCP tools and
-      actions can be narrowed with AERA_MCP_TOOLS and AERA_MCP_ACTIONS.)
 - [ ] Web and Android: offline use beyond journal entries. (The web page opens without a connection from the
       device's copy and writes journal entries for the last company to send later, 2026-12-24. Browsers keep that
       copy only over https with a trusted certificate or on the same computer; over plain http on a home network,
       and in the Android app, the page still needs the connection to open.)
 
 ## Hardening
-- [ ] Encryption on by default; outside security review. (Temporary engine files stay unencrypted by owner choice.)
+- [ ] Outside security review. (Encryption stays off by default and temporary engine files stay unencrypted, both by
+      owner choice.)
 - [ ] Power-loss tests on real hardware and restore on real hardware. (Killed writes that leave a torn file with a
       rollback journal, and 100,000-entry files and 5,000-line bank imports, are tested on Linux since 2026-12-24.)
 - [ ] A locked, reproducible build and a recorded upstream GnuCash test run.

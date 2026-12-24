@@ -556,10 +556,11 @@ async function show(panel){
    const sch=await api('GET','/api/backup/schedule?path='+p);
    main.innerHTML='<div class="panel"><h2>Backup schedule</h2><div class="row"><div><label>External folder</label><input id="b-folder" value="'+esc(sch.external_folder||'')+'"></div><div><label>Keep</label><input id="b-keep" value="'+esc(sch.keep||30)+'"></div><div><label>Interval days</label><input id="b-days" value="'+esc(sch.interval_days||7)+'"></div></div><p><button class="primary" onclick="saveSchedule()">Save schedule</button> <button onclick="runBackup(true)">Back up now</button> <button onclick="runBackup(false)">Run if due</button></p><p class="note">Last backup: '+esc(sch.last_backup||'never')+'</p><p id="bmsg" class="error"></p></div>'+'<div class="panel"><h2>Backup folders and restore</h2><div class="row"><div><label>Backups root folder</label><input id="br-root" value="'+esc(sch.external_folder||'')+'"></div><div><label>Restore to new company file (.aera)</label><input id="br-dest"></div><div><label>Backup folder to restore</label><input id="br-folder"></div></div><p><button onclick="listBackupRoot()">List backups</button> <button onclick="restoreBackup()">Restore to new file</button></p><p id="br-msg" class="error"></p><div id="br-out" class="data"></div></div>';
   }else if(panel==='ai'){
-   const props=await api('GET','/api/ai/proposals?path='+p);
+   const props=await api('GET','/api/ai/proposals?path='+p);const ais=await api('GET','/api/ai/settings?path='+p);
    let prows='';for(const x of props.slice().reverse()){prows+='<tr><td>'+esc(x.action)+'</td><td>'+pretty(x.params)+'</td><td>'+esc(x.reason)+'</td><td>'+esc(x.status+(x.result?': '+x.result:''))+'</td><td>'+(x.status==='pending'?'<button onclick="decideAi('+hq(x.id)+',true)">Approve</button> <button onclick="decideAi('+hq(x.id)+',false)">Reject</button>':'')+'</td></tr>';}
    main.innerHTML='<div class="panel"><h2>Proposed actions</h2><p class="note">Nothing happens until you approve it.</p><table><tr><th>Action</th><th>Details</th><th>Why</th><th>Status</th><th></th></tr>'+prows+'</table></div>'+
-   '<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><div id="ai-out" class="data"></div></div>'+
+   '<div class="panel"><h2>Model server</h2><p class="note">Admins choose it. With a server on another computer, account and customer names are sent to it. Empty uses the server setting.</p><div class="row"><div><label for="ai-url">Server address</label><input id="ai-url" value="'+esc(ais.url||'')+'" placeholder="http://127.0.0.1:11434"></div><div><label for="ai-model">Model</label><input id="ai-model" value="'+esc(ais.model||'')+'" placeholder="llama3.2"></div></div><p><button onclick="saveAiServer()">Save</button> <button onclick="checkAiServer()">Check server</button></p><p id="ai-smsg" role="status"></p></div>'+
+   '<div class="panel"><h2>Bookkeeper assistant</h2><p class="note">Optional local AI (Ollama). Proposals only; nothing is posted.</p><p><label><input type="checkbox" id="ai-use"> Use the model server</label></p><div class="row"><div><label>Question</label><input id="ai-q"></div></div><p><button class="primary" onclick="askAi()">Ask</button></p><div id="ai-out" class="data"></div></div>'+
     '<div class="panel"><h2>Categorise bank lines</h2><div class="row"><div><label>One bank line per row: date, description, amount</label><textarea id="ai-lines" rows="4" placeholder="2026-03-04, Office Depot, -42.10"></textarea></div></div><p><button class="primary" onclick="categorizeAi()">Propose accounts</button></p><div id="ai-proposal" class="data"></div></div>';
   }else if(panel==='benchmarks'){
    const d=await api('GET','/api/benchmarks?path='+p);
@@ -966,9 +967,11 @@ async function runBackup(force){
   $('bmsg').innerHTML=pretty(d);
  }catch(e){$('bmsg').textContent=e.message;}
 }
+async function saveAiServer(){try{await api('POST','/api/ai/settings',{path:state.path,url:$('ai-url').value,model:$('ai-model').value});$('ai-smsg').textContent='Saved.';}catch(e){$('ai-smsg').textContent=e.message;}}
+async function checkAiServer(){try{const d=await api('POST','/api/ai/check',{path:state.path});$('ai-smsg').textContent=d.message;}catch(e){$('ai-smsg').textContent=e.message;}}
 async function askAi(){
  try{
-  const d=await api('POST','/api/ai/ask',{path:state.path,question:$('ai-q').value});
+  const d=await api('POST','/api/ai/ask',{path:state.path,question:$('ai-q').value,use_llm:$('ai-use').checked});
   $('ai-out').innerHTML=pretty(d);
  }catch(e){$('ai-out').textContent=e.message;}
 }
@@ -980,7 +983,7 @@ async function decideAi(id,approve){
 async function categorizeAi(){
  try{
   const lines=$('ai-lines').value.split(String.fromCharCode(10)).filter(x=>x.trim()).map(x=>{const f=x.split(',').map(y=>y.trim());if(f.length<3){throw new Error('Each row needs a date, description and amount: '+x);}return {date:f[0],description:f.slice(1,-1).join(', '),amount:f[f.length-1]};});
-  const d=await api('POST','/api/ai/categorize',{path:state.path,lines:lines});
+  const d=await api('POST','/api/ai/categorize',{path:state.path,lines:lines,use_llm:$('ai-use').checked});
   $('ai-proposal').innerHTML=pretty(d);
  }catch(e){$('ai-proposal').textContent=e.message;}
 }
@@ -1156,6 +1159,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 limit = max(1, int(params["limit"][0]))
                 postings = sorted(postings, key=lambda entry: entry["posted_on"], reverse=True)[:limit]
             return _json(self, 200, {"postings": postings, "total": total})
+        if route == "/api/ai/settings":
+            self._require(session, "ai")
+            return _json(self, 200, services.ai_settings(ws))
         if route == "/api/ai/proposals":
             self._require(session, "ai")
             from aera.ui import ai_actions
@@ -1647,6 +1653,20 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 self._require(session, "post")
                 self._write_guard(ws)
             return _json(self, 200, ai_actions.approve(ws, body.get("id", "")))
+        if route == "/api/ai/settings":
+            self._require(session, "users")  # admins choose where company data may be sent
+            return _json(self, 200, services.save_ai_settings(ws, body.get("url", ""), body.get("model", "")))
+        if route == "/api/ai/check":
+            self._require(session, "users")
+            from aera.ai_service import model_server
+            from aera.ollama_client import check_setup
+            url, model = model_server(services.ai_settings(ws))
+            if not url:
+                return _json(self, 200, {"message": "No model server is set."})
+            try:
+                return _json(self, 200, {"message": check_setup(url, model)})
+            except ValueError as error:
+                return _json(self, 200, {"message": str(error)})
         if route == "/api/ai/ask":
             self._require(session, "ai")
             answer = services.ai_ask(ws, body.get("question", ""), use_llm=bool(body.get("use_llm", False)))

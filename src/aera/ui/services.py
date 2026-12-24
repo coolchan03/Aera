@@ -1735,6 +1735,28 @@ def run_backup_schedule(workspace, *, force=False, now=None):
 
 # --- optional local AI (proposals only; nothing is posted) -------------------------------------------
 
+def ai_settings(workspace):
+    """The company's model server {url, model}, or {} to use AERA_OLLAMA_URL."""
+    from aera.company_records import load_state
+    saved = load_state(CompanyStore(workspace.path)).get("ai_settings") or {}
+    return {"url": saved["url"], "model": saved.get("model", "")} if saved.get("url") else {}
+
+
+def save_ai_settings(workspace, url, model):
+    """Keep the company's model server. Any http or https address is allowed (an admin's choice); an empty
+    address goes back to AERA_OLLAMA_URL."""
+    from urllib.parse import urlparse
+    from aera.company_records import update_group
+    url, model = str(url or "").strip(), str(model or "").strip()
+    if url and (urlparse(url).scheme not in ("http", "https") or not urlparse(url).netloc):
+        raise ValueError("Enter an http or https server address.")
+    if url and not model:
+        raise ValueError("Enter the model name.")
+    data = {"url": url, "model": model} if url else {}
+    update_group(CompanyStore(workspace.path), "ai_settings", dict, lambda _c: (data, data))
+    return data
+
+
 def ai_categorize(workspace, lines, *, use_llm=True, llm=None):
     """Suggest accounts for bank lines. Returns a reviewable proposal; nothing is posted."""
     from aera.ai_service import categorize_bank_lines
@@ -1743,7 +1765,7 @@ def ai_categorize(workspace, lines, *, use_llm=True, llm=None):
     types, names, _cash = company_types(workspace)
     accounts = [{"account_id": aid, "name": names.get(aid, aid), "account_type": types[aid]}
                 for aid in sorted(types)]
-    return categorize_bank_lines(lines, accounts, use_llm=use_llm, llm=llm)
+    return categorize_bank_lines(lines, accounts, use_llm=use_llm, llm=llm, server=ai_settings(workspace))
 
 
 def ai_ask(workspace, question, *, use_llm=True, llm=None):
@@ -1755,7 +1777,7 @@ def ai_ask(workspace, question, *, use_llm=True, llm=None):
     postings = read_postings(CompanyStore(workspace.path))
     context = {"company": workspace.name, "postings_count": len(postings),
                "latest_posting_date": max((p["posted_on"] for p in postings), default=None)}
-    return ask_bookkeeper(question, context, use_llm=use_llm, llm=llm)
+    return ask_bookkeeper(question, context, use_llm=use_llm, llm=llm, server=ai_settings(workspace))
 
 
 # --- external benchmark records (records group "benchmarks") -----------------------------------------

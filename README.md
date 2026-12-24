@@ -51,6 +51,9 @@ The governing documents are:
 
 ## Licensing and packaging
 
-The whole-Aera distribution license and final packaging model are **undecided**. The exact GnuCash component/distribution compatibility and bundled dependencies still need a complete release decision. No combined application license is established by a copied development tool, an archive inventory or a repository label.
+Aera is distributed under the **GNU General Public License, version 3 or (at your option) any later version** (owner
+decision, 2026-12-24; full text in [LICENSE](LICENSE)). This fits the bundled GnuCash engine (GPL, version 2 or 3 at
+your option) and PySide6 (LGPL 3). Upstream notices stay with their components. Releases attach the Windows and
+Android builds and point to the source.
 
 [docs/UPSTREAM_REVIEW.md](docs/UPSTREAM_REVIEW.md) records pinned supplemental sources, retained notices, isolated-reference/reuse decisions and unresolved questions. Supplemental accounting projects remain isolated references; their acquisition does not authorize arbitrary code combination. Preserve upstream notices and resolve compatibility before distributing an Aera package.
