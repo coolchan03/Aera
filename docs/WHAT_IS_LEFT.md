@@ -44,8 +44,9 @@ Only milestone M01 is formally accepted.
       bank review has no button for it yet.
 - [ ] Bank imports: confidence scores and PDF page retention in the review screen; screens for the import log and
       reversing a whole import (each file's SHA-256, its lines and a batch reversal are kept and work since 2026-12-24).
-- [ ] Accounting: opening an entry from a report works from the general ledger only. On the web, Sales by Customer and
-      Purchases by Vendor open each name's invoices or bills (2026-12-24); the desktop report doesn't yet.
+- [ ] Accounting: opening an entry from a report works from the general ledger only. Sales by Customer and Purchases by
+      Vendor open each name's invoices or bills on the web and, by double-click, on the desktop (2026-12-24; the
+      desktop part is not yet checked on a real screen).
 - [ ] Group companies with their own sign-in or password can be read when their credentials are given for that
       read (2026-12-24); the group screen has no fields to give them yet. An entry's job, project, class
       and fund can be set on it (services and the web API, 2026-12-24) as well as typed as [Job: name] in the

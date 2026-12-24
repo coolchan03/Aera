@@ -856,6 +856,15 @@ def report_documents(workspace, start, end, kind="by_customer"):
     return out
 
 
+def report_documents_text(workspace, start, end, kind, name):
+    """One customer's invoices (or one vendor's bills) from report_documents as lines of text, or ""."""
+    docs = report_documents(workspace, start, end, kind).get(name.strip())
+    if not docs:
+        return ""
+    return "\n".join(f"{d['posted_on']}  {d['id']}: total {d['total']}, credits {d['credits']}, paid {d['paid']}, "
+                     f"open {d['open']}" for d in docs)
+
+
 def post_document(workspace, doc_id):
     """Post an invoice or bill to GnuCash. Refusals raise RecordError with nothing posted."""
     from aera import arap_posting

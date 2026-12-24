@@ -242,7 +242,16 @@ class ReportsPage(QWidget):
             self.save_package(path, who, note)
 
     def drill(self, row):
-        """From a summary line open that account's ledger; from a ledger line show the whole entry."""
+        """From a summary line open that account's ledger; from a ledger line show the whole entry; from a
+        customer or vendor line show its invoices or bills."""
+        if self.kind.currentData() in ("by_customer", "by_vendor"):
+            item = self.table.item(row, 0)
+            start, end = (d.date().toString("yyyy-MM-dd") for d in (self.start, self.end))
+            text = services.report_documents_text(self.window.workspace, start, end, self.kind.currentData(),
+                                                  item.text() if item else "")
+            if text:
+                QMessageBox.information(self, item.text(), text)
+            return
         if self.kind.currentData() == "general_ledger":
             text = self.entry_text(row)
             if text:

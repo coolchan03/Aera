@@ -35,5 +35,18 @@ class ReportDocumentTests(unittest.TestCase):
                          ["Vend Synthetic"])
 
 
+
+class DesktopTextTests(unittest.TestCase):
+    def test_the_desktop_drill_text_lists_one_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ws = services.create_company(Path(folder) / "D.aera", "D", ControlledLedgerEngine())
+            vend = services.save_party(ws, {"kind": "vendor", "name": "Vend Synthetic"})["id"]
+            bill = services.create_document(ws, "AP", vend, "80.00", "2026-03-10")
+            bill_id = bill["id"] if isinstance(bill, dict) else bill
+            text = services.report_documents_text(ws, "2026-01-01", "2026-12-31", "by_vendor", "Vend Synthetic ")
+            self.assertEqual(text, f"2026-03-10  {bill_id}: total 80.00, credits 0.00, paid 0.00, open 80.00")
+            self.assertEqual(services.report_documents_text(ws, "2026-01-01", "2026-12-31", "by_vendor", "Nobody"), "")
+
+
 if __name__ == "__main__":
     unittest.main()
