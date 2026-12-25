@@ -1,4 +1,5 @@
 """The browser engine: the same company operations as the desktop, and files GnuCash itself accepts."""
+import gzip
 import os
 import tempfile
 import unittest
@@ -55,6 +56,31 @@ class XmlEngineTests(unittest.TestCase):
             b'<split:account type="guid">', b'<split:account type="guid">ff', 1)
         with self.assertRaisesRegex(NativeEngineError, "not in the book"):
             self.engine.inspect(broken, snapshot.metadata)
+
+    def test_unsupported_business_subledger_is_refused(self):
+        self.post()
+        snapshot = CompanyStore(self.path).read()
+        xml = gzip.decompress(snapshot.native_payload).replace(
+            b"</gnc:book>",
+            b'<gnc:GncInvoice version="2.0.0"><invoice:guid>abc</invoice:guid></gnc:GncInvoice></gnc:book>')
+        with self.assertRaisesRegex(NativeEngineError, "does not support"):
+            self.engine.inspect(gzip.compress(xml, mtime=0), snapshot.metadata)
+
+    def test_unknown_transaction_feature_is_refused(self):
+        self.post()
+        snapshot = CompanyStore(self.path).read()
+        xml = gzip.decompress(snapshot.native_payload).replace(
+            b"<trn:splits>", b'<trn:assoc><trn:type>tax</trn:type></trn:assoc><trn:splits>', 1)
+        with self.assertRaisesRegex(NativeEngineError, "does not support"):
+            self.engine.inspect(gzip.compress(xml, mtime=0), snapshot.metadata)
+
+    def test_another_currency_declaration_is_refused(self):
+        self.post()
+        snapshot = CompanyStore(self.path).read()
+        xml = gzip.decompress(snapshot.native_payload).replace(
+            b"<cmdty:id>USD</cmdty:id>", b"<cmdty:id>EUR</cmdty:id>", 1)
+        with self.assertRaisesRegex(NativeEngineError, "does not support"):
+            self.engine.inspect(gzip.compress(xml, mtime=0), snapshot.metadata)
 
     def test_the_example_company_builds(self):
         workspace = sample_company.create(self.folder / "S.aera", self.engine)

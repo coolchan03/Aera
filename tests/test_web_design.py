@@ -34,6 +34,12 @@ class WebDesignTests(unittest.TestCase):
         self.assertNotRegex(INDEX_HTML, r"JSON\.stringify\([^)]*null,2")
         self.assertNotRegex(INDEX_HTML, r"(?<![A-Za-z.])(alert|prompt|confirm)\(")
 
+    def test_the_header_and_company_page_show_the_file_security_state(self):
+        self.assertIn("Encrypted file", INDEX_HTML)
+        self.assertIn("Plaintext file", INDEX_HTML)
+        self.assertIn("File encryption", INDEX_HTML)
+        self.assertIn("Off: plaintext on disk", INDEX_HTML)
+
 
 if __name__ == "__main__":
     unittest.main()

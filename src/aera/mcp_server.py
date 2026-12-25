@@ -59,6 +59,22 @@ def open_workspace(path, environ=os.environ):
     return workspace
 
 
+def _require_access(workspace):
+    """Refuse data access unless this connection is allowed to use the AI tools. A company with users
+    needs a signed-in active user whose current role allows "ai"; a company with no users is owner mode."""
+    store = CompanyStore(workspace.path)
+    users = security.list_users(store)
+    if not users:
+        return
+    session = security.current_user(workspace.path)
+    if session is None:
+        raise PermissionError("Sign in with a company user before using the AI connection. Nothing was read.")
+    current = next((user for user in users if user["username"] == session[0]), None)
+    if current is None or not current.get("active", True):
+        raise PermissionError("This account is no longer active; sign in again. Nothing was read.")
+    security.require_permission(current["role"], "ai")
+
+
 def handle(workspace, message, scope=None):
     """One JSON-RPC message in, the reply (or None for a notification) out."""
     scope = scope or Scope()
@@ -75,11 +91,16 @@ def handle(workspace, message, scope=None):
     if method == "ping":
         return reply({})
     if method == "tools/list":
+        try:
+            _require_access(workspace)
+        except (PermissionError, ValueError) as error:
+            return {"jsonrpc": "2.0", "id": identity, "error": {"code": -32001, "message": str(error)}}
         return reply({"tools": [tool for tool in TOOLS if tool["name"] in scope.tools]})
     if method != "tools/call":
         return {"jsonrpc": "2.0", "id": identity, "error": {"code": -32601, "message": "unknown method"}}
     params = message.get("params") or {}
     try:
+        _require_access(workspace)
         name, arguments = params.get("name"), params.get("arguments") or {}
         if name in {tool["name"] for tool in TOOLS} and name not in scope.tools:
             raise PermissionError(f"This connection may not use {name}.")

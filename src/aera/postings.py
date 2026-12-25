@@ -1,5 +1,6 @@
 """Saved posting history. Every accepted posting is recorded in the company file's postings group,
 so reports and the UI can read it back after a restart. Posting itself goes through CompanyService.post."""
+from aera import security
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 
@@ -21,6 +22,7 @@ def read_postings(store):
 
 def record_posting(store, command, native_transaction_id=None):
     """Record a posting once; returns True when this call added it."""
+    security.permit(store.path, "post")
     entry = _entry(command, native_transaction_id)
 
     def append(postings):
@@ -33,6 +35,7 @@ def record_posting(store, command, native_transaction_id=None):
 
 def post_and_record(service, path, command, *, actor):
     """Post through the engine boundary, then record the posting in the saved file."""
+    security.permit(path, "post")
     store = CompanyStore(path)
     receipt = service.post(path, command, expected_generation=store.read().generation,
                            actor=actor, approved=True)

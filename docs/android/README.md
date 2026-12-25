@@ -31,9 +31,11 @@ user's role and permission.
     (native engine required on the server) and load a demo company.
   - No server address, password or token is saved on the device.
 - Built by GitHub Actions: `.github/workflows/android-apk.yml` builds the debug APK on
-  `ubuntu-latest` with JDK 17, Gradle 8.7 and Android SDK platform 34, and uploads the artifact
-  `aera-android-debug-apk`. Open the workflow run and download the APK from Artifacts.
-  This environment has no Android SDK or Gradle, so the local build was not run here.
+  `ubuntu-latest` with JDK 17, Gradle 8.7 and Android SDK platform 34, runs the emulator smoke, and
+  uploads the artifacts `aera-android-debug-apk` and `android-smoke-screenshots`.
+- Built and smoke-run locally on Linux on 2026-12-25 for version 0.4.0 (debug APK, API 34 emulator):
+  see `evidence/android-0.4.0-2026-12-25.md`. Version 0.5.0 (`versionCode` 5) is the version for the
+  next GitHub Actions build.
 
 ## Build locally (on a machine with Android SDK 34 and JDK 17)
 

@@ -4,8 +4,9 @@ import tempfile
 import unittest
 from decimal import Decimal as D
 from pathlib import Path
+from unittest.mock import patch
 
-from aera import bank_review
+from aera import bank_review, security
 from aera.bank_lines import BankLineBook, BankLineError, empty_book
 from aera.bank_review import BankReviewError
 from aera.company import CompanyService
@@ -83,6 +84,64 @@ class BankLineBookTests(unittest.TestCase):
         with self.assertRaises(BankLineError):
             book.categorise("p1", INCOME)        # posted lines cannot be recategorised
 
+    def test_edit_line_updates_values_fingerprint_and_keeps_status_and_category(self):
+        book, _ = empty_book().with_bank_account(BANK).add_new(
+            [tx("p1", "-10.00", "Synthetic old", "2026-03-02"), tx("p2", "25.00", "Synthetic receipt", "2026-03-03")])
+        book = book.categorise("p2", INCOME)
+        edited = book.edit_line("p2", date="2026-03-05", amount="26.50", description="Corrected receipt")
+        line = edited.line("p2")
+        self.assertEqual((line.provider_id, line.date, line.amount, line.description, line.status,
+                          line.category_account_id), ("p2", "2026-03-05", D("26.50"), "Corrected receipt",
+                                                     "categorised", INCOME))
+        self.assertEqual(line.fingerprint, FeedTransaction("p2", "2026-03-05", D("26.50"), "Corrected receipt").fingerprint)
+        restored = decode_records(encode_records({"bank_lines": edited}))["bank_lines"]
+        self.assertEqual(restored, edited)
+        self.assertEqual(restored.digest(), edited.digest())
+
+        unchanged = edited.edit_line("p1", description="New payee")
+        self.assertEqual((unchanged.line("p1").date, unchanged.line("p1").amount, unchanged.line("p1").description),
+                         ("2026-03-02", D("-10.00"), "New payee"))
+        self.assertNotEqual(unchanged.line("p1").fingerprint, edited.line("p1").fingerprint)
+
+    def test_reverse_signs_after_edit_uses_corrected_amount_and_matches_its_hash(self):
+        book, _ = empty_book().with_bank_account(BANK).add_new([tx("p1", "-10.00")])
+        book = book.edit_line("p1", amount="-12.50", date="2026-03-06").reverse_signs()[0]
+        line = book.line("p1")
+        self.assertEqual((line.amount, line.date, line.status), (D("12.50"), "2026-03-06", "unmatched"))
+        self.assertEqual(line.fingerprint, line.transaction().fingerprint)
+        self.assertEqual(BankLineBook.from_dict(book.to_dict()).line("p1"), line)
+
+    def test_edit_line_validates_input_and_requires_a_change(self):
+        book, _ = empty_book().add_new([tx("p1", "-10.00", "Synthetic", "2026-03-02")])
+        before = book.digest()
+        with self.assertRaises(BankLineError):
+            book.edit_line("p1")
+        for kwargs in ({"date": "2026-02-30"}, {"date": "03/02/2026"}, {"date": 20260302},
+                       {"amount": "0.00"}, {"amount": "0"}, {"amount": "NaN"}, {"amount": "Infinity"},
+                       {"amount": "-10.005"}, {"amount": "ten"}, {"amount": True},
+                       {"description": "one\ntwo"}, {"description": "x" * 501}, {"description": 5},
+                       {"amount": "1" + "0" * 40}):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(BankLineError):
+                    book.edit_line("p1", **kwargs)
+        with self.assertRaises(BankLineError):
+            book.edit_line("missing", date="2026-03-02")
+        self.assertEqual(book.digest(), before)
+
+    def test_edit_line_refuses_matched_and_posted_lines(self):
+        book, _ = empty_book().add_new([tx("m1"), tx("s1"), tx("p1")])
+        book = book.match("m1", "cmd-1")
+        book = book.categorise("s1", INCOME).mark_posted("s1", "cmd-2")
+        book = book.categorise("p1", INCOME).mark_posted("p1", "cmd-3")
+        before = book.digest()
+        for provider_id, status in (("m1", "matched"), ("s1", "posted"), ("p1", "posted")):
+            with self.subTest(provider_id=provider_id):
+                with self.assertRaises(BankLineError) as ctx:
+                    book.edit_line(provider_id, amount="1.00")
+                self.assertIn(status, str(ctx.exception))
+                self.assertIn("cannot be edited", str(ctx.exception))
+        self.assertEqual(book.digest(), before)
+
 
 class SyncTests(unittest.TestCase):
     def setUp(self):
@@ -142,6 +201,59 @@ class ReviewActionTests(unittest.TestCase):
             bank_review.categorise(self.store, "p1", "not-an-account", {INCOME})
         bank_review.categorise(self.store, "p1", INCOME, {INCOME})
         self.assertEqual(load_state(self.store)["bank_lines"].line("p1").status, "categorised")
+
+    def test_edit_line_saves_and_the_posting_uses_the_corrected_values(self):
+        result = bank_review.edit_line(self.store, "p1", date="2026-03-05", amount="-11.25",
+                                       description="Corrected vendor")
+        self.assertEqual(result, {"provider_id": "p1", "date": "2026-03-05", "amount": "-11.25",
+                                  "description": "Corrected vendor", "status": "unmatched",
+                                  "category_account_id": None, "command_id": None,
+                                  "fingerprint": FeedTransaction("p1", "2026-03-05", D("-11.25"),
+                                                                 "Corrected vendor").fingerprint})
+        self.assertEqual(read_postings(self.store), [])  # editing never posts
+        line = load_state(self.store)["bank_lines"].line("p1")
+        self.assertEqual((line.date, line.amount, line.description), ("2026-03-05", D("-11.25"), "Corrected vendor"))
+        self.assertEqual(bank_review.read_book(self.store).line("p1"), line)
+        bank_review.categorise(self.store, "p1", INCOME, {INCOME})
+        bank_review.post_line(self.store, self.service, "p1", actor="test")
+        posting = read_postings(self.store)[0]
+        self.assertEqual((posting["posted_on"], posting["splits"]),
+                         ("2026-03-05", [[BANK, "-11.25"], [INCOME, "11.25"]]))
+
+    def test_edit_line_refusals_change_nothing(self):
+        before = load_state(self.store)["bank_lines"].digest()
+        with self.assertRaises(BankReviewError) as ctx:
+            bank_review.edit_line(self.store, "p1", date="not-a-date")
+        self.assertIn("Nothing was changed", str(ctx.exception))
+        with self.assertRaises(BankReviewError) as ctx:
+            bank_review.edit_line(self.store, "missing", amount="-5.00")
+        self.assertIn("Nothing was changed", str(ctx.exception))
+        self.assertEqual(load_state(self.store)["bank_lines"].digest(), before)
+        bank_review.categorise(self.store, "p1", INCOME, {INCOME})
+        bank_review.post_line(self.store, self.service, "p1", actor="test")
+        posted = load_state(self.store)["bank_lines"].digest()
+        with self.assertRaises(BankReviewError) as ctx:
+            bank_review.edit_line(self.store, "p1", amount="-99.00")
+        self.assertIn("already posted", str(ctx.exception))
+        self.assertIn("Nothing was changed", str(ctx.exception))
+        self.assertEqual(load_state(self.store)["bank_lines"].digest(), posted)
+        self.assertEqual(load_state(self.store)["bank_lines"].line("p1").amount, D("-10.00"))
+
+    def test_edit_line_checks_records_permission(self):
+        before = load_state(self.store)["bank_lines"].digest()
+        security.sign_in(self.path, {"username": "limited", "role": "user"})
+        self.addCleanup(security.sign_out_all)
+        with patch.object(bank_review.security, "permit",
+                          side_effect=security.AccessDenied("Role 'user' may not records.")) as permit:
+            with self.assertRaises(security.AccessDenied):
+                bank_review.edit_line(self.store, "p1", amount="-12.00")
+        permit.assert_called_once_with(self.path, "records")
+        self.assertEqual(load_state(self.store)["bank_lines"].digest(), before)
+        # The role matrix gives "user" the records permission; the same signed-in session is allowed.
+        security.sign_out_all()
+        security.sign_in(self.path, {"username": "staff", "role": "user"})
+        saved = bank_review.edit_line(self.store, "p1", amount="-12.00")
+        self.assertEqual(saved["amount"], "-12.00")
 
     def test_post_refuses_without_category_and_writes_nothing(self):
         before = load_state(self.store)["bank_lines"].digest()

@@ -247,11 +247,20 @@ class LeaseAccounting:
                              "amount": amount, "source_id": record["source_id"]})
         return MappingProxyType(dict(record))
 
+    def payments_made(self):
+        """Recorded payments in month order, with their bank source link."""
+        return tuple(MappingProxyType({"period": period, "paid_on": record["paid_on"].isoformat(),
+                                       "amount": record["amount"], "due_date": record["due_date"].isoformat(),
+                                       "source_id": record["source_id"]})
+                     for period, record in sorted(self._payments_made.items()))
+
     def modify(self, *, effective_period, payments, annual_rate_percent, source_id, reason, approved_by,
                posted=()):
-        """Change the remaining payments from the start of a month (ASC 842-10-25-8,
-        a modification that is not a separate contract): the liability is remeasured
-        at the revised rate and the right-of-use asset moves by the same amount."""
+        """Change the remaining payments after some completed months (ASC 842-10-25-8,
+        a modification that is not a separate contract): effective_period is the number of
+        months kept unchanged, so the new payments start at month effective_period + 1.
+        The liability is remeasured at the revised rate and the right-of-use asset moves
+        by the same amount. Payments may not run past the original lease term."""
         if self._termination is not None:
             raise LeaseError("A terminated lease can't be modified.")
         if type(effective_period) is not int or not 1 <= effective_period < self.term_months:
@@ -266,6 +275,9 @@ class LeaseAccounting:
         if not all(isinstance(value, str) and value.strip() for value in (reason, approved_by)):
             raise LeaseError("A modification needs its reason and who approved it.")
         amounts = self._payments(payments)
+        if effective_period + len(amounts) > self.term_months:
+            raise LeaseError("The modified payments run past the end of the lease term. A term extension "
+                             "is a separate reassessment and is not done here.")
         if self.policy == "short_term_straight_line" and effective_period + len(amounts) > 12:
             raise LeaseError("The modified term is longer than 12 months, so it isn't short-term "
                              "any more; that reassessment is done by hand.")
@@ -467,5 +479,28 @@ class LeaseAccounting:
         if lease.to_payload() != payload:
             raise LeaseError("Saved lease does not match its replayed history.")
         return lease
+
+
+def book_tax_worksheet(lease):
+    """Per-month book lease cost beside the cash rent paid, for tax preparation.
+
+    This is a worksheet from the same schedule the journals use. It does not decide
+    whether rent is deductible or how a tax return treats it, and it posts nothing.
+    Rows stop at a recorded termination.
+    """
+    periods = lease.schedule()["periods"]
+    ended = lease.termination
+    stop = ended["after_period"] if ended is not None else len(periods)
+    rows, cumulative = [], Decimal("0")
+    for row in periods[:stop]:
+        book = Decimal(row["lease_cost"])
+        rent = Decimal(row["payment"])
+        difference = book - rent
+        cumulative += difference
+        rows.append(MappingProxyType({
+            "period": row["period"], "due_date": row["due_date"],
+            "book_cost": format(book, "f"), "cash_rent": format(rent, "f"),
+            "difference": format(difference, "f"), "cumulative_difference": format(cumulative, "f")}))
+    return tuple(rows)
 
 

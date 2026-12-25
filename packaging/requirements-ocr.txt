@@ -1,0 +1,6 @@
+# OCR and PDF page rendering. Used by the Windows build; optional for tests and other systems.
+# Tesseract itself is a separate program (Apache-2.0), staged into build/tesseract by
+# packaging/stage-tesseract.ps1. pypdfium2 ships PDFium (BSD-3-Clause / Apache-2.0); Pillow is HPND.
+# Pinned versions (tested on Linux with Python 3.12; Windows wheels exist for Python 3.13):
+pypdfium2==5.15.2
+pillow==11.3.0

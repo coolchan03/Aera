@@ -1,7 +1,9 @@
 """Customers and vendors, invoices and bills, payments and deposits.
 
-Records only: every screen states that nothing is posted to the ledger. Widgets call
-aera.ui.services and show its refusals verbatim; no balance arithmetic happens here.
+Records stay unposted until their own post action succeeds; every screen says so. The itemized
+invoice and bill editors live in aera.ui.document_editor and save through aera.itemized_documents.
+Widgets call aera.ui.services (and itemized_documents) and show refusals verbatim; no balance
+arithmetic happens here.
 """
 from datetime import date
 from decimal import Decimal
@@ -12,8 +14,11 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
+from aera import itemized_documents
 from aera.party_book import LEDGER_NOTE, RecordError
+from aera.storage import CompanyStore
 from aera.ui import services
+from aera.ui.document_editor import DocumentPreviewDialog, ItemizedDocumentDialog
 
 NOT_POSTED = (f"Ledger: records are {LEDGER_NOTE} until posted with their button. "
               "A posted record shows its GnuCash transaction id.")
@@ -424,7 +429,8 @@ class DocumentsPage(QWidget):
         accounts_button.clicked.connect(lambda _c=False: self.choose_accounts())
         create_form.addRow(accounts_button)
 
-        self.table = _table(["Number", "Type", "Party", "Date", "Total", "Balance", "Status", "Ledger"])
+        self.table = _table(["Number", "Type", "Party", "Date", "Total", "Balance", "Status", "Ledger",
+                             "Due", "Lifecycle"])
         self._doc_ids = []
         self._doc_party = {}
         self._party_ids = []
@@ -473,6 +479,47 @@ class DocumentsPage(QWidget):
         post_button.clicked.connect(self.post_selected)
         self.post_notice = QLabel()
         self.post_notice.setWordWrap(True)
+
+        itemized_box = QGroupBox("Itemized invoices and bills")
+        itemized_layout = QVBoxLayout(itemized_box)
+        itemized_buttons = QHBoxLayout()
+        self.itemized_invoice_button = QPushButton("New itemized invoice...")
+        self.itemized_bill_button = QPushButton("New itemized bill...")
+        self.itemized_edit_button = QPushButton("Open / edit selected...")
+        self.itemized_preview_button = QPushButton("Preview / print selected...")
+        self.itemized_void_button = QPushButton("Void unposted selected...")
+        self.itemized_invoice_button.clicked.connect(lambda _c=False: self.new_itemized("AR"))
+        self.itemized_bill_button.clicked.connect(lambda _c=False: self.new_itemized("AP"))
+        self.itemized_edit_button.clicked.connect(lambda _c=False: self.open_selected_itemized())
+        self.itemized_preview_button.clicked.connect(lambda _c=False: self.preview_selected())
+        self.itemized_void_button.clicked.connect(lambda _c=False: self.void_selected())
+        for button in (self.itemized_invoice_button, self.itemized_bill_button, self.itemized_edit_button,
+                       self.itemized_preview_button, self.itemized_void_button):
+            itemized_buttons.addWidget(button)
+        itemized_buttons.addStretch(1)
+        itemized_layout.addLayout(itemized_buttons)
+        drafts_row = QHBoxLayout()
+        drafts_row.addWidget(QLabel("Saved drafts:"))
+        self.draft_choice = QComboBox()
+        self.draft_choice.setAccessibleName("Saved itemized drafts")
+        drafts_row.addWidget(self.draft_choice, 1)
+        self.open_draft_button = QPushButton("Open draft")
+        self.open_draft_button.clicked.connect(lambda _c=False: self.open_selected_draft())
+        self.discard_draft_button = QPushButton("Discard draft")
+        self.discard_draft_button.clicked.connect(lambda _c=False: self.discard_selected_draft())
+        drafts_row.addWidget(self.open_draft_button)
+        drafts_row.addWidget(self.discard_draft_button)
+        itemized_layout.addLayout(drafts_row)
+        itemized_hint = QLabel("Itemized documents use line accounts from the chart of accounts. A draft is not in "
+                               "balances, aging or the ledger. An approved document is pending native until "
+                               "posted; a posted one cannot be edited or voided here. Use a credit note or refund "
+                               "for posted documents.")
+        itemized_hint.setWordWrap(True)
+        itemized_layout.addWidget(itemized_hint)
+        self.itemized_notice = QLabel()
+        self.itemized_notice.setWordWrap(True)
+        itemized_layout.addWidget(self.itemized_notice)
+
         layout.addWidget(create_box)
         layout.addWidget(QLabel("Invoices and bills"))
         layout.addWidget(self.table)
@@ -481,6 +528,7 @@ class DocumentsPage(QWidget):
         layout.addWidget(self.post_notice)
         layout.addWidget(pay_box)
         layout.addWidget(dep_box)
+        layout.addWidget(itemized_box)
         layout.addStretch(1)
         self.refresh()
 
@@ -503,18 +551,43 @@ class DocumentsPage(QWidget):
     def refresh(self):
         ws = self._workspace()
         self._fill_party_choices()
+        self._refresh_drafts()
         if ws is None:
             self.table.setRowCount(0)
             return
         names = _party_names(ws)
         rows = services.list_documents(ws)
+        extras = itemized_documents.list_extras(CompanyStore(ws.path))
         previous = self.table.currentRow()
         _fill(self.table, [(r["id"], r["label"], names.get(r["party_id"], r["party_id"]), r["posted_on"],
-                            r["total"], r["balance"], r["status"], r["ledger"]) for r in rows])
+                            r["total"], r["balance"], r["status"], r["ledger"],
+                            extras.get(r["id"], {}).get("due_date", ""),
+                            extras.get(r["id"], {}).get("lifecycle_label", "")) for r in rows])
         self._doc_ids = [r["id"] for r in rows]
         self._doc_party = {r["id"]: r["party_id"] for r in rows}
         if 0 <= previous < len(rows):
             self.table.selectRow(previous)  # keep the chosen document across a refresh
+
+    def _refresh_drafts(self):
+        self.draft_choice.clear()
+        ws = self._workspace()
+        if ws is None:
+            self.open_draft_button.setEnabled(False)
+            self.discard_draft_button.setEnabled(False)
+            return
+        names = _party_names(ws)
+        try:
+            drafts = itemized_documents.list_drafts(CompanyStore(ws.path))
+        except (ValueError, PermissionError):
+            drafts = []
+        for draft in drafts:
+            number = draft.get("document_number") or "(auto number)"
+            self.draft_choice.addItem(
+                f"{itemized_documents.KIND_LABEL[draft['kind']]} {number} - "
+                f"{names.get(draft.get('party_id'), '')} - total {draft.get('total', '')}", draft["draft_id"])
+        has_drafts = bool(drafts)
+        self.open_draft_button.setEnabled(has_drafts)
+        self.discard_draft_button.setEnabled(has_drafts)
 
     def _selected_doc(self):
         row = self.table.currentRow()
@@ -609,6 +682,134 @@ class DocumentsPage(QWidget):
         self._show(self.post_notice, f"{doc_id} posted to the ledger as transaction {link.native_transaction_id}.")
         self.refresh()
         self.window.refresh_receivables()
+
+    # ---- itemized invoices and bills ------------------------------------------------------------
+
+    def _selected_itemized_doc(self):
+        row = self.table.currentRow()
+        if row < 0 or row >= len(self._doc_ids):
+            self.itemized_notice.setText("Select an invoice or bill in the table first.")
+            return None
+        return self._doc_ids[row]
+
+    def new_itemized(self, kind):
+        ws = self._workspace()
+        if ws is None:
+            self.itemized_notice.setText("No company is open. Nothing was saved.")
+            return None
+        try:
+            dialog = ItemizedDocumentDialog(ws, self, kind=kind, on_draft_saved=self._refresh_drafts)
+        except ValueError as error:
+            self.itemized_notice.setText(f"Itemized editor not available: {error}")
+            return None
+        dialog.exec()
+        return self._after_itemized_dialog(dialog)
+
+    def _after_itemized_dialog(self, dialog):
+        self._refresh_drafts()
+        if dialog.doc_id:
+            self.refresh()
+            self.window.refresh_receivables()
+            for row, doc_id in enumerate(self._doc_ids):
+                if doc_id == dialog.doc_id:
+                    self.table.selectRow(row)
+                    break
+        if dialog.notice.text():
+            self.itemized_notice.setText(dialog.notice.text())
+        return dialog.doc_id
+
+    def open_selected_itemized(self):
+        ws = self._workspace()
+        doc_id = self._selected_itemized_doc()
+        if doc_id is None:
+            return None
+        store = CompanyStore(ws.path)
+        if not itemized_documents.is_itemized(store, doc_id):
+            self.itemized_notice.setText(f"{doc_id} is not itemized; it was recorded as a single amount. "
+                                        "Use Preview / print selected to view it.")
+            return None
+        row = next(r for r in services.list_documents(ws) if r["id"] == doc_id)
+        try:
+            dialog = ItemizedDocumentDialog(ws, self, kind=row["kind"], doc_id=doc_id,
+                                            on_draft_saved=self._refresh_drafts)
+        except ValueError as error:
+            self.itemized_notice.setText(f"Itemized editor not available: {error}")
+            return None
+        dialog.exec()
+        return self._after_itemized_dialog(dialog)
+
+    def preview_selected(self):
+        ws = self._workspace()
+        doc_id = self._selected_itemized_doc()
+        if doc_id is None:
+            return None
+        dialog = DocumentPreviewDialog(ws, self, doc_id=doc_id)
+        dialog.exec()
+        if not dialog.to_text() and dialog.notice.text():
+            self.itemized_notice.setText(dialog.notice.text())
+        return dialog
+
+    def do_void(self, doc_id, reason):
+        """Void one unposted invoice or bill, after the caller has asked for a reason."""
+        ws = self._workspace()
+        if ws is None:
+            self.itemized_notice.setText("No company is open. Nothing was changed.")
+            return None
+        try:
+            services.require(ws, "delete")
+            record = itemized_documents.void_document(CompanyStore(ws.path), doc_id, reason,
+                                                      date.today().isoformat())
+        except (ValueError, PermissionError) as error:
+            self.itemized_notice.setText(f"Not voided: {error}")
+            return None
+        self.itemized_notice.setText(f"{record['id']} voided on {record['voided_on']}: {record['reason']}.")
+        self.refresh()
+        self.window.refresh_receivables()
+        return record
+
+    def void_selected(self):
+        doc_id = self._selected_itemized_doc()
+        if doc_id is None:
+            return None
+        reason, ok = QInputDialog.getText(self, "Void unposted document",
+                                          f"Void {doc_id} before it is posted.\nReason (required):")
+        if not ok:
+            self.itemized_notice.setText("Void cancelled. Nothing was changed.")
+            return None
+        return self.do_void(doc_id, reason)
+
+    def open_selected_draft(self):
+        ws = self._workspace()
+        draft_id = self.draft_choice.currentData()
+        if ws is None or not draft_id:
+            self.itemized_notice.setText("There are no saved drafts.")
+            return None
+        try:
+            draft = itemized_documents.get_draft(CompanyStore(ws.path), draft_id)
+            dialog = ItemizedDocumentDialog(ws, self, kind=draft["kind"], draft_id=draft_id,
+                                            on_draft_saved=self._refresh_drafts)
+        except ValueError as error:
+            self.itemized_notice.setText(f"Draft not available: {error}")
+            self._refresh_drafts()
+            return None
+        dialog.exec()
+        return self._after_itemized_dialog(dialog)
+
+    def discard_selected_draft(self):
+        ws = self._workspace()
+        draft_id = self.draft_choice.currentData()
+        if ws is None or not draft_id:
+            self.itemized_notice.setText("There are no saved drafts.")
+            return None
+        try:
+            services.require(ws, "records")
+            itemized_documents.drop_draft(CompanyStore(ws.path), draft_id)
+        except (ValueError, PermissionError) as error:
+            self.itemized_notice.setText(f"Not discarded: {error}")
+            return None
+        self.itemized_notice.setText("Draft discarded. Nothing was posted or changed in balances.")
+        self._refresh_drafts()
+        return draft_id
 
     def open_history(self):
         doc_id = self._selected_doc()

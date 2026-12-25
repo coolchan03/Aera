@@ -10,6 +10,7 @@ from dataclasses import replace
 from decimal import Decimal
 import uuid
 
+from aera import security
 from aera.engine import NativeRuntimeUnavailable
 from aera.models import PostingCommand, SplitInput
 from aera.payroll_accounts import refuse_demo_mapping
@@ -40,6 +41,8 @@ def pay_run_command(run, accounts, company_id, currency="USD"):
 def post_pay_run(service, path, run, accounts, *, company_id, expected_generation, actor, approved=False):
     """Return the run with its journal status updated. Raises if native posting fails for a reason
     other than the runtime being unavailable."""
+    security.permit(path, "payroll")
+    security.permit(path, "post")
     if run.status != "approved":
         raise PayrollV1Error(f"only an approved run can be posted; this run is {run.status}")
     command = pay_run_command(run, accounts, company_id)
@@ -68,6 +71,8 @@ def post_saved_pay_run(service, path, run_id, accounts, *, expected_generation, 
     was recorded natively returns that receipt (CompanyService.post is keyed by the run's command ID),
     so one run never yields two transactions. Refusals raise before anything is saved."""
     store = CompanyStore(path)
+    security.permit(store.path, "payroll")
+    security.permit(store.path, "post")
     refuse_demo_mapping(store)
     run = saved_run(store, run_id)
     if run.journal_status == POSTED and run.native_transaction_id:
@@ -84,6 +89,7 @@ def post_saved_pay_run(service, path, run_id, accounts, *, expected_generation, 
 
 
 def approve_saved_pay_run(store, run_id, approver):
+    security.permit(store.path, "payroll")
     run = saved_run(store, run_id)
     approved = approve_run(run, approver)
     save_pay_run(store, approved)

@@ -8,16 +8,18 @@ creates nothing. Nothing here keeps a second ledger.
 Reconciliation records the controlled-engine result in the existing ReconciliationHistory. It does not write
 GnuCash's native reconcile flags: that is not wired in the native worker.
 """
+import os
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import NAMESPACE_URL, uuid5
 
-from aera import list_status
+from aera import list_status, security
 from aera.bank_lines import BankLineBook, BankLineError, empty_book
 from aera.company_records import load_state, update_group
 from aera.feeds import Consent, Credential, FeedError, sync_feed
-from aera.simplefin import SimpleFinAdapter
+from aera.simplefin import SimpleFinAdapter, SimpleFinAuthError, redaction_values, sanitize_text
+from aera.simplefin_store import SimpleFinStoreError, for_company, resolve_access_url
 from aera.imports import ImportRow
 from aera.import_posting import ImportPostingError, ReviewedRow, build_commands
 from aera.postings import post_and_record, read_postings
@@ -54,22 +56,58 @@ class _Reversed:
 
 def reverse_signs(store):
     """Negate saved lines that are not in the books yet and remember the choice for later imports."""
+    security.permit(store.path, "records")
     state = load_state(store)
     book, changed = _book(store).reverse_signs()
     if not changed:
         raise BankReviewError("Every line is already in the books, so no sign was changed.")
-    known = dict(state.get("feeds", {}).get("known", {}))
+    feeds = dict(state.get("feeds") or {})
+    known = dict(feeds.get("known", {}))
     known.update({line.provider_id: line.fingerprint for line in book.lines if line.provider_id in changed})
-    state["bank_lines"], state["feeds"] = book, {"known": known}
+    feeds["known"] = known
+    state["bank_lines"], state["feeds"] = book, feeds
     store.save_records(encode_records(state))
     list_status.remember_reversed_import(store, book.bank_account_id,
                                          not list_status.reversed_import(store, book.bank_account_id))
     return len(changed)
 
 
+def _now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _sync_entry(previous, *, ok, now, error=None, counts=None, since=None, bank_account_id=None, secret=None):
+    """A feeds.last_sync record: last attempt, last successful counts and a sanitized error. No secrets."""
+    previous = previous if isinstance(previous, dict) else {}
+    clean_error = None
+    if not ok:
+        clean_error = sanitize_text(error, *redaction_values(secret), limit=400) or "SimpleFIN sync failed."
+    return {"provider": "simplefin", "ok": bool(ok), "last_attempt_at": now,
+            "last_success_at": now if ok else previous.get("last_success_at"),
+            "last_success": dict(counts) if ok and counts else previous.get("last_success"),
+            "error": clean_error, "since": since, "bank_account_id": bank_account_id}
+
+
+def _record_sync_failure(store, *, credential, error, since, bank_account_id):
+    """Remember a failed SimpleFIN attempt without touching bank lines or known fingerprints."""
+    secret = credential.reveal() if hasattr(credential, "reveal") else None
+
+    def mutate(current):
+        feeds = dict(current) if isinstance(current, dict) else {}
+        entry = _sync_entry(feeds.get("last_sync"), ok=False, now=_now_iso(), error=error, since=since,
+                            bank_account_id=bank_account_id, secret=secret)
+        feeds["last_sync"] = entry
+        return feeds, entry
+
+    return update_group(store, "feeds", dict, mutate)
+
+
 def sync_into_company(store, *, adapter, credential, consent, since, bank_account_id=None):
     """Fetch through the feed boundary and save new lines in one write. Re-running with the same lines adds
-    nothing. Lines whose content changed under a known ID are counted for review and not applied."""
+    nothing. Lines whose content changed under a known ID are counted for review and not applied. A failed
+    SimpleFIN fetch keeps the saved lines, known fingerprints and last successful counts; only the failure
+    summary is recorded (no secret)."""
+    security.permit(store.path, "records")
     state = load_state(store)
     if bank_account_id and bank_account_id in list_status.inactive(store, "accounts"):
         raise BankReviewError("That bank account is inactive. Make it active first. Nothing was imported.")
@@ -79,17 +117,30 @@ def sync_into_company(store, *, adapter, credential, consent, since, bank_accoun
     try:
         result = sync_feed(adapter, credential, consent, known, since)
     except FeedError as error:
+        if getattr(credential, "provider", None) == "simplefin":
+            try:
+                _record_sync_failure(store, credential=credential, error=str(error), since=since,
+                                     bank_account_id=bank_account_id)
+            except Exception:
+                pass  # the sync failure is the error to report; never mask it with a status write
         raise BankReviewError(f"Sync refused: {error}. Nothing was saved.") from error
     book = state.get("bank_lines") or empty_book()
     if bank_account_id:
         book = book.with_bank_account(bank_account_id)
     book, added = book.add_new(result.new)
+    counts = {"fetched": len(result.new) + len(result.duplicates) + len(result.changed),
+              "added": added, "duplicates": len(result.duplicates),
+              "changed_needs_review": len(result.changed), "unmatched": book.unmatched_count()}
+    feeds = dict(state.get("feeds") or {})
+    feeds["known"] = dict(result.known)
+    if getattr(credential, "provider", None) == "simplefin":
+        secret = credential.reveal() if hasattr(credential, "reveal") else None
+        feeds["last_sync"] = _sync_entry(feeds.get("last_sync"), ok=True, now=_now_iso(), counts=counts,
+                                         since=since, bank_account_id=bank_account_id, secret=secret)
     state["bank_lines"] = book
-    state["feeds"] = {"known": dict(result.known)}
+    state["feeds"] = feeds
     store.save_records(encode_records(state))
-    return {"fetched": len(result.new) + len(result.duplicates) + len(result.changed),
-            "added": added, "duplicates": len(result.duplicates),
-            "changed_needs_review": len(result.changed), "unmatched": book.unmatched_count()}
+    return counts
 
 
 SIMPLEFIN_ENV = "AERA_SIMPLEFIN_ACCESS_URL"
@@ -101,20 +152,60 @@ def access_url_from_environment(environ):
     return value.strip() or None
 
 
-def sync_simplefin(store, *, access_url, bank_account_id, since, granted_by, adapter=None):
-    """Live SimpleFIN sync. The access URL is used for this call only and is not saved. Failures are raised
-    as BankReviewError with the adapter's distinct message; nothing is saved on failure."""
-    if not access_url or not access_url.strip():
-        raise BankReviewError("No SimpleFIN access URL was given. Nothing was synced.")
+def simplefin_last_sync(store):
+    """The last SimpleFIN attempt and last successful counts saved in this company file, or None."""
+    feeds = load_state(store).get("feeds")
+    if not isinstance(feeds, dict):
+        return None
+    entry = feeds.get("last_sync")
+    return dict(entry) if isinstance(entry, dict) else None
+
+
+def simplefin_connection_status(store, *, credential_store=None, environ=None):
+    """Public status for a screen: machine-local credential state and last company sync. Never a secret."""
+    local = credential_store or for_company(store.path, environ=environ)
+    return {"credential": local.status(), "last_sync": simplefin_last_sync(store)}
+
+
+def sync_simplefin(store, *, access_url=None, bank_account_id, since, granted_by, adapter=None,
+                   credential_store=None):
+    """Live SimpleFIN sync. When access_url is None it is resolved from AERA_SIMPLEFIN_ACCESS_URL and then
+    from the machine-local credential store. An explicit URL is used for this call only and is never saved.
+    The access URL is never written to the company file. Failures are raised as BankReviewError with the
+    adapter's distinct message; the failure summary is saved without secrets and saved lines stay intact."""
     if not granted_by or not isinstance(granted_by, str):
         raise BankReviewError("The bank connection needs an owner name for consent. Nothing was synced.")
+    explicit = access_url is not None and (not isinstance(access_url, str) or bool(access_url.strip()))
+    security.permit(store.path, "reconcile" if explicit else "records")
+    local_store = credential_store or for_company(store.path)
+    source = "given"
+    if access_url is None:
+        try:
+            access_url, source = resolve_access_url(os.environ, local_store)
+        except SimpleFinStoreError as error:
+            raise BankReviewError(f"{error} Nothing was synced.") from None
+        if not access_url:
+            raise BankReviewError("No SimpleFIN access URL was given. Nothing was synced.")
+    elif not isinstance(access_url, str) or not access_url.strip():
+        raise BankReviewError("No SimpleFIN access URL was given. Nothing was synced.")
     consent = Consent("simplefin", granted_by, "read-transactions")
     credential = Credential("simplefin", access_url.strip())
     try:
-        return sync_into_company(store, adapter=adapter or SimpleFinAdapter(), credential=credential,
-                                 consent=consent, since=since, bank_account_id=bank_account_id)
-    except FeedError as error:
-        raise BankReviewError(str(error)) from None
+        counts = sync_into_company(store, adapter=adapter or SimpleFinAdapter(), credential=credential,
+                                   consent=consent, since=since, bank_account_id=bank_account_id)
+    except BankReviewError as error:
+        if source == "store" and isinstance(error.__cause__, SimpleFinAuthError):
+            try:
+                local_store.mark_needs_relink(str(error.__cause__))
+            except Exception:
+                pass
+        raise
+    if source == "store":
+        try:
+            local_store.mark_ok()
+        except Exception:
+            pass
+    return counts
 
 
 def _book(store):
@@ -129,6 +220,7 @@ def _save(store, book):
 
 
 def categorise(store, provider_id, account_id, known_accounts):
+    security.permit(store.path, "records")
     book = _book(store)
     if account_id in list_status.inactive(store, "accounts"):
         raise BankReviewError("That account is inactive. Choose another or make it active. Nothing was changed.")
@@ -141,8 +233,27 @@ def categorise(store, provider_id, account_id, known_accounts):
     _save(store, new)
 
 
+def edit_line(store, provider_id, *, date=None, amount=None, description=None):
+    """Correct the date, amount or description of one line still to review. Returns the saved line as a dict.
+
+    Only unmatched or categorised lines can be edited. Nothing is posted and no ledger entry changes.
+    """
+    security.permit(store.path, "records")
+    book = _book(store)
+    try:
+        new = book.edit_line(provider_id, date=date, amount=amount, description=description)
+    except BankLineError as error:
+        raise BankReviewError(f"{error}. Nothing was changed.") from None
+    _save(store, new)
+    line = new.line(provider_id)
+    return {"provider_id": line.provider_id, "date": line.date, "amount": format(line.amount, "f"),
+            "description": line.description, "fingerprint": line.fingerprint, "status": line.status,
+            "category_account_id": line.category_account_id, "command_id": line.command_id}
+
+
 def match(store, provider_id, command_id):
     """Link a line to an existing saved entry with the same bank-account split, date and amount."""
+    security.permit(store.path, "records")
     book = _book(store)
     try:
         item = book.line(provider_id)
@@ -169,6 +280,7 @@ def match(store, provider_id, command_id):
 
 def post_line(store, service, provider_id, *, actor):
     """Post one categorised line through the engine boundary and record it. Returns the receipt."""
+    security.permit(store.path, "post")
     book = _book(store)
     try:
         item = book.line(provider_id)
@@ -210,6 +322,7 @@ def reverse_import(store, service, import_id, *, reversal_date, reason, actor):
     from aera.import_posting import ImportPostingError, reverse_batch
     from aera.models import PostingCommand, SplitInput
     from aera.postings import post_and_record
+    security.permit(store.path, "post")
     imports = load_state(store).get("bank_imports") or []
     record = next((r for r in imports if r.get("import_id") == import_id), None)
     if record is None:
@@ -459,6 +572,7 @@ def reconcile_native(store, service, *, statement_date, beginning, ending, actor
     """Native reconciliation: the cleared lines' splits get GnuCash's reconcile flag and reconciled date.
     Cleared lines are posted or matched lines dated on or before the statement date and not cleared before.
     Refused (nothing written) unless the statement ties exactly. A retry of the same request is idempotent."""
+    security.permit(store.path, "reconcile")
     book = _book(store)
     if book.bank_account_id is None:
         raise BankReviewError("No bank account is chosen for this feed. Nothing was saved.")
@@ -564,6 +678,7 @@ def reconcile_account(store, statement_date, beginning, ending, *, audit_entries
     when the confirmation matches the current preview and the statement ties to the adjusted beginning balance.
     The confirmed changes and adjusted beginning are stored in the reconciliation record. A retry of a statement
     already saved with the same cleared lines returns that saved record and writes nothing."""
+    security.permit(store.path, "reconcile")
     earlier = earlier_reconciliation(store, statement_date, beginning, ending)
     if earlier is not None:
         return earlier

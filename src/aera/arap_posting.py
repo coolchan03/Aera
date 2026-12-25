@@ -21,6 +21,7 @@ from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
 import uuid
 
+from aera import security
 from aera.engine import NativeRuntimeUnavailable
 from aera.models import PostingCommand, SplitInput
 from aera.postings import read_postings, record_posting
@@ -140,6 +141,14 @@ def command_id_for(company_id, key):
     return str(uuid.uuid5(_NAMESPACE, f"{company_id}:{key}"))
 
 
+def _fmt(value):
+    """Plain exact decimal text with two places (never '-0.00')."""
+    value = Decimal(value)
+    if value == 0:
+        return "0.00"
+    return ("-" if value < 0 else "") + f"{abs(value):.2f}"
+
+
 def _journal(command_id, company_id, posted_on, description, debit_account, credit_account, amount):
     value = _money(amount)
     negative = "-" + value
@@ -148,9 +157,50 @@ def _journal(command_id, company_id, posted_on, description, debit_account, cred
                           kind="document")
 
 
-def document_command(doc, accounts, company_id):
-    """Invoice (AR kind) or bill (AP kind) as an ordinary two-split journal."""
+def _itemized_document_command(doc, accounts, company_id, plan=None):
+    """Multi-line invoice or bill: one split per account used, plus AR/AP and tax.
+
+    plan comes from inventory_posting.prepare_document when lines name inventory items. Its extra
+    splits (COGS and inventory for a sale) are added to the same command; item-linked bill lines debit
+    the inventory asset account instead of their expense account.
+    """
+    from aera import inventory_posting, itemized_documents
+    receivable = doc["kind"] == "AR"
+    if not receivable and doc["kind"] != "AP":
+        raise ArapPostingError("Unknown document kind. Nothing was posted.")
+    if inventory_posting.linked_lines(doc) and plan is None:
+        raise ArapPostingError("This document names inventory items. Post it through post_document so "
+                               "inventory and cost of goods sold are posted together. Nothing was posted.")
+    control_role = "receivable" if receivable else "payable"
+    try:
+        lines = itemized_documents.posting_lines(doc, accounts[control_role],
+                                                 inventory_account=(plan or {}).get("inventory_account", ""))
+    except ValueError as error:
+        message = str(error).rstrip(".")
+        if "Nothing was posted" not in message:
+            message += ". Nothing was posted."
+        raise ArapPostingError(message) from None
+    if plan:
+        for account, value, memo in plan.get("splits") or ():
+            amount = Decimal(str(value))
+            if amount != 0:
+                lines.append((account, amount, memo))
+        if sum((Decimal(value) for _a, value, _m in lines), Decimal("0")) != 0:
+            raise ArapPostingError("The document and inventory splits do not balance. Nothing was posted.")
+    splits = tuple(SplitInput(account, _fmt(value), memo) for account, value, memo in lines if value != 0)
+    if len(splits) < 2:
+        raise ArapPostingError("The invoice or bill has no nonzero posting lines. Nothing was posted.")
+    description = f"Invoice {doc['id']}" if receivable else f"Bill {doc['id']}"
+    return PostingCommand(command_id_for(company_id, doc["id"]), company_id, doc["posted_on"], "USD",
+                          description, splits, kind="document")
+
+
+def document_command(doc, accounts, company_id, plan=None):
+    """Invoice (AR kind) or bill (AP kind): itemized lines when saved, otherwise a two-split journal."""
     key = doc["id"]
+    details = doc.get("details") or {}
+    if details.get("itemized"):
+        return _itemized_document_command(doc, accounts, company_id, plan)
     if doc["kind"] == "AR":
         return _journal(command_id_for(company_id, key), company_id, doc["posted_on"],
                         f"Invoice {doc['id']}", accounts["receivable"], accounts["income"], doc["total"])
@@ -314,8 +364,10 @@ def _document(store, doc_id):
     raise ArapPostingError(f"No invoice or bill {doc_id!r} in this company. Nothing was posted.")
 
 
-def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, actor, roles=None):
+def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, actor, roles=None,
+          extra_check=None, publish_extra=None):
     """One native publish for one record. A saved link is returned without a native call."""
+    security.permit(path, "post")
     if service is None:
         raise ArapPostingError(
             f"The GnuCash engine is not configured, so {label} was not posted and stays {PENDING}.")
@@ -325,6 +377,14 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
         return existing
     try:
         snapshot, native = service.inspect(path)
+        if extra_check is not None:
+            try:
+                extra_check(native.book.accounts)
+            except ValueError as error:
+                message = str(error).rstrip(".")
+                if "Nothing was posted" not in message:
+                    message += ". Nothing was posted."
+                raise ArapPostingError(message) from None
         state = load_state(CompanyStore(path))
         details = {a["account_id"]: a for a in (state.get("chart") or {}).get("accounts", [])}
         accounts = choose_roles(native.book.accounts, ROLES if roles is None else roles, details,
@@ -334,6 +394,8 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
         command = make_command(accounts, snapshot.metadata["company_id"])
         receipt = service.post(path, command, expected_generation=snapshot.generation,
                                actor=actor, approved=True)
+    except ArapPostingError:
+        raise
     except NativeRuntimeUnavailable:
         raise ArapPostingError(
             f"The GnuCash engine is unavailable, so {label} was not posted and stays {PENDING}.") from None
@@ -341,6 +403,10 @@ def _post(service, path, *, key, kind, doc_id, payment_id, label, make_command, 
         raise ArapPostingError(f"Native post returned no transaction id; {label} is not marked posted.")
     # keep the app's own record, which reports and balances read
     record_posting(CompanyStore(path), command, receipt.native_transaction_id)
+    if publish_extra is not None:
+        # Inventory links are saved before the AR/AP link: a crash after the native post can then be
+        # repaired by the retry (same command id, same receipt), never leaving an AR/AP link without them.
+        publish_extra(command, receipt, accounts)
     link = Link(key, kind, doc_id, payment_id, command.command_id,
                 receipt.native_transaction_id, command.posted_on)
     _save_link(CompanyStore(path), link)
@@ -361,10 +427,29 @@ def _used_accounts(store, doc_id, payment_id, kind):
         return (debit[0], credit[0]) if len(debit) == 1 and len(credit) == 1 else None
 
     found = {}
-    original = sides(links.get(doc_id))
+    link = links.get(doc_id)
+    entry = postings.get(link.command_id) if link is not None else None
+    if entry:
+        totals = {}
+        for account, raw in entry["splits"]:
+            totals[account] = totals.get(account, Decimal("0")) + Decimal(str(raw))
+        if receivable:
+            debits = [a for a, v in totals.items() if v > 0]
+            if len(debits) == 1:
+                found["receivable"] = debits[0]
+        else:
+            credits = [a for a, v in totals.items() if v < 0]
+            if len(credits) == 1:
+                found["payable"] = credits[0]
+    original = sides(link)
     if original:
         debit, credit = original
-        found = {"receivable": debit, "income": credit} if receivable else {"expense": debit, "payable": credit}
+        if receivable:
+            found.setdefault("receivable", debit)
+            found.setdefault("income", credit)
+        else:
+            found.setdefault("expense", debit)
+            found.setdefault("payable", credit)
     refunded = next((r[1] for r in document.get("refunds", []) if r[0] == payment_id), None)
     paid = sides(links.get(f"{doc_id}/{refunded}")) if refunded else None
     if paid:
@@ -377,17 +462,107 @@ def post_document(service, path, doc_id, *, actor):
     store = CompanyStore(path)
     doc = _document(store, doc_id)
     label = f"{'invoice' if doc['kind'] == 'AR' else 'bill'} {doc_id}"
+    extra_check = None
+    publish_extra = None
+    plan = {}
+    if (doc.get("details") or {}).get("itemized"):
+        def extra_check(native_accounts):
+            from aera import inventory_posting, itemized_documents
+            itemized_documents.validate_posting_accounts(doc, native_accounts)
+            plan["value"] = inventory_posting.prepare_document(path, doc, native_accounts)
+
+        def publish_extra(command, receipt, accounts):
+            from aera import inventory_posting
+            inventory_posting.publish_document_links(
+                path, plan.get("value"), command_id=command.command_id,
+                native_transaction_id=receipt.native_transaction_id)
     return _post(service, path, key=doc_id, kind=doc["kind"], doc_id=doc_id, payment_id="",
-                 label=label, actor=actor,
-                 make_command=lambda accounts, company: document_command(doc, accounts, company))
+                 label=label, actor=actor, extra_check=extra_check, publish_extra=publish_extra,
+                 make_command=lambda accounts, company: document_command(doc, accounts, company, plan.get("value")))
+
+
+def _credit_reversal_splits(store, doc, accounts, amount, adjustment_id=None):
+    """Reversal lines for a credit note on an itemized document, taken from its posted entry.
+
+    The control account (AR or AP) moves by the credit amount; every other account the
+    document used is reversed in proportion to what it still holds after earlier credit notes.
+    That keeps repeated partial credits exact, so a fully credited document leaves zero in
+    each income, expense and tax account it posted to.
+    """
+    from aera import itemized_documents
+    links = read_links(store)
+    link = links.get(doc["id"])
+    postings = {p["command_id"]: p for p in read_postings(store)}
+    entry = postings.get(link.command_id) if link else None
+    if entry is None:
+        return None
+    value = _cents(amount, "Credit", allow_zero=False)
+    totals = {}
+    for account, raw in entry["splits"]:
+        totals[account] = totals.get(account, Decimal("0.00")) + Decimal(str(raw))
+    # Add earlier credit notes back to the original balances to get what is still un-reversed.
+    company_id = ""
+    try:
+        company_id = CompanyStore(store.path).read().metadata.get("company_id", "")
+    except Exception:
+        company_id = ""
+    remaining = dict(totals)
+    if company_id:
+        for credit_id, _credit_amount in doc.get("credits", []):
+            if credit_id == adjustment_id:
+                continue
+            command_id = command_id_for(company_id, f"credit:{doc['id']}/{credit_id}")
+            prior = postings.get(command_id)
+            if prior is None:
+                continue
+            for account, raw in prior["splits"]:
+                remaining[account] = remaining.get(account, Decimal("0.00")) + Decimal(str(raw))
+    receivable = doc["kind"] == "AR"
+    control = accounts.get("receivable" if receivable else "payable")
+    if control not in remaining or (remaining[control] > 0) != receivable:
+        candidates = [a for a, v in remaining.items() if (v > 0) == receivable]
+        if len(candidates) != 1:
+            return None
+        control = candidates[0]
+    others = [(a, v) for a, v in remaining.items() if a != control and v != 0]
+    if not others:
+        return None
+    weights = [abs(v) for _a, v in others]
+    if sum(weights, Decimal("0")) < value:
+        return None
+    shares = itemized_documents.largest_remainder(value, weights)
+    splits = [(control, -value if receivable else value, f"Credit note {doc['id']}")]
+    for (account, original_value), share in zip(others, shares):
+        reversal = -share if original_value > 0 else share
+        if reversal != 0:
+            splits.append((account, reversal, f"Credit note {doc['id']}"))
+    if sum((v for _a, v, _m in splits), Decimal("0.00")) != 0:
+        return None
+    return splits
 
 
 def post_adjustment(service, path, doc_id, adjustment_id, kind, amount, on, *, actor):
     """Post a credit note (reverses part of the invoice or bill) or a refund (reverses part of a payment)."""
-    doc = _document(CompanyStore(path), doc_id)
+    store = CompanyStore(path)
+    doc = _document(store, doc_id)
+    if kind == "credit" and (doc.get("details") or {}).get("itemized"):
+        from aera import inventory_posting
+        if inventory_posting.linked_lines(doc):
+            raise ArapPostingError(
+                f"{doc_id} includes inventory items and this credit note is refused: Aera has no stock-return "
+                "flow yet, so stock, cost of goods sold and the ledger cannot be kept in step automatically. "
+                "Reverse the ledger entries with a manual journal entry and adjust stock separately. "
+                "Nothing was posted.")
 
     def make(accounts, company):
         receivable = doc["kind"] == "AR"
+        if kind == "credit" and (doc.get("details") or {}).get("itemized"):
+            splits = _credit_reversal_splits(store, doc, accounts, amount, adjustment_id)
+            if splits:
+                return PostingCommand(command_id_for(company, f"credit:{doc_id}/{adjustment_id}"), company, on,
+                                      "USD", f"Credit {adjustment_id} on {doc_id}",
+                                      tuple(SplitInput(a, _fmt(v), memo) for a, v, memo in splits),
+                                      kind="document")
         if kind == "credit":
             debit, credit = (("income", "receivable") if receivable else ("payable", "expense"))
         else:

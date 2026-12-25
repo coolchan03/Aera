@@ -23,7 +23,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install cryptography==51.0.1
+      - run: pip install cryptography==51.0.1 pytest
+      - name: Check browser edition safety and page tests
+        env:
+          PYTHONPATH: src
+        run: >
+          python -m pytest -q tests/test_browser.py tests/test_xml_engine.py tests/test_web_design.py
+          tests/test_web_page_script.py tests/test_web_security.py tests/test_web_offline_page.py
       - run: python scripts/build_pages.py site
       - uses: actions/upload-pages-artifact@v3
         with:

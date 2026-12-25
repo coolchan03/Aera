@@ -15,6 +15,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 
 from aera import arap_posting as ap
+from aera import security
 from aera.ar_ap import ReceivablesBook
 from aera.company import _decimal_text
 from aera.company_records import load_state
@@ -122,6 +123,7 @@ def correct_legacy_deposit(path, deposit_id, command_id, reason, approved, *, se
     """
     if approved is not True:
         raise PermissionError("Correction requires explicit approval.")
+    security.permit(path, "post")
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
         raise CorrectionRefused("A reason of 1 to 500 characters is required. Nothing was changed.")
     command_id = _command_uuid(command_id)

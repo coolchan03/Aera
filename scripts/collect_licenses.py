@@ -14,10 +14,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLED = ("PySide6", "PySide6_Essentials", "PySide6_Addons", "shiboken6", "openpyxl", "et_xmlfile",
-           "pypdf", "reportlab", "pillow", "charset-normalizer",
+           "pypdf", "reportlab", "pillow", "pypdfium2", "charset-normalizer",
            "cryptography", "cffi", "pycparser")
-# Licence texts for wheels that declare a licence but carry no copy of it (the Qt for Python wheels).
-FALLBACK = {"LGPL-3.0-only": ("LGPL-3.0.txt", "GPL-3.0.txt")}
+# Licence texts for wheels that declare a licence but carry no copy of it (Qt for Python, pypdfium2).
+FALLBACK = {"LGPL-3.0-only": ("LGPL-3.0.txt", "GPL-3.0.txt"),
+            "BSD-3-Clause, Apache-2.0": ("pypdfium2-BSD-3-Clause.txt", "PDFium-Apache-2.0.txt")}
 _LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice)", re.IGNORECASE)
 
 
@@ -76,6 +77,12 @@ def collect(out, static=ROOT / "packaging" / "licenses", packages=BUNDLED):
                    "  Licence: GNU GPL version 2 or later. Texts: GPL-2.0.txt, GPL-3.0.txt\n"
                    "  Source: https://github.com/Gnucash/gnucash commit "
                    "0e302675fff4bf6dccf62ba876c7d306b7152d0e")
+    entries.append("Tesseract OCR 5.5.6 (the tesseract folder next to the program)\n"
+                   "  Licence: Apache License 2.0. Texts: Tesseract-Apache-2.0.txt\n"
+                   "  Source: https://github.com/tesseract-ocr/tesseract/releases/tag/5.5.6")
+    entries.append("PDFium (the PDF library inside pypdfium2)\n"
+                   "  Licence: BSD-3-Clause and Apache License 2.0. Texts: PDFium-Apache-2.0.txt, "
+                   "pypdfium2-BSD-3-Clause.txt\n  Source: https://pypdfium2.readthedocs.io/")
     head = ("Third-party software distributed with Aera\n\n"
             "PySide6 and Qt are used under the LGPL version 3 and are dynamically linked; you may replace\n"
             "those libraries with your own builds.\n\n"

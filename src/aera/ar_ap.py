@@ -3,6 +3,7 @@
 Works on exact Decimal amounts and never posts to a ledger. Deposits apply oldest-first, the
 merchant fee is recorded separately, and any excess is held as unapplied.
 """
+import copy
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
@@ -26,6 +27,7 @@ class _Doc:
     party: str
     posted_on: str
     invoice: Invoice
+    details: dict = field(default_factory=dict)
 
 
 class ReceivablesBook:
@@ -33,13 +35,15 @@ class ReceivablesBook:
         self._docs = {}
         self._fees = []
         self._pay_dates = {}  # (doc_id, payment_id) -> ISO date the payment was recorded
+        self._drafts = {}  # draft_id -> itemized draft fields (not yet approved; not in balances)
+        self._voided = []  # snapshots of approved documents voided before posting
 
     def _doc(self, doc_id):
         if doc_id not in self._docs:
             raise BookError(f"unknown document {doc_id!r}")
         return self._docs[doc_id]
 
-    def create(self, kind, doc_id, party, total, posted_on):
+    def create(self, kind, doc_id, party, total, posted_on, details=None):
         if kind not in _KINDS:
             raise BookError("kind must be AR or AP")
         if doc_id in self._docs:
@@ -47,7 +51,60 @@ class ReceivablesBook:
         if not isinstance(total, Decimal) or not total.is_finite() or total <= 0:
             raise BookError("total must be a positive finite Decimal")
         _date.fromisoformat(posted_on)
-        self._docs[doc_id] = _Doc(kind, party, posted_on, Invoice(doc_id, party, total))
+        saved = copy.deepcopy(details) if details else {}
+        self._docs[doc_id] = _Doc(kind, party, posted_on, Invoice(doc_id, party, total), saved)
+
+    def details(self, doc_id):
+        """Saved itemized details for one document, or an empty dict for a single-amount document."""
+        return copy.deepcopy(self._doc(doc_id).details)
+
+    def has_activity(self, doc_id):
+        """True when a document has any payment, credit or refund applied."""
+        inv = self._doc(doc_id).invoice
+        return bool(inv.payments or inv.credits or inv.refunds)
+
+    def edit_itemized(self, doc_id, party, total, posted_on, details):
+        """Replace an approved itemized document that has no activity yet. Kind and id stay fixed."""
+        doc = self._doc(doc_id)
+        if self.has_activity(doc_id):
+            raise BookError(f"{doc_id} has payments, credits or refunds; it cannot be edited")
+        if not isinstance(total, Decimal) or not total.is_finite() or total <= 0:
+            raise BookError("total must be a positive finite Decimal")
+        _date.fromisoformat(posted_on)
+        self._docs[doc_id] = _Doc(doc.kind, party, posted_on, Invoice(doc_id, party, total),
+                                  copy.deepcopy(details) if details else {})
+
+    def void_unposted(self, doc_id, reason, voided_on=""):
+        """Remove an approved document that has no activity and keep a void record. Returns the record."""
+        doc = self._doc(doc_id)
+        if self.has_activity(doc_id):
+            raise BookError(f"{doc_id} has payments, credits or refunds; record a credit note or refund instead")
+        if not str(reason or "").strip():
+            raise BookError("a reason is required to void a document")
+        self._docs.pop(doc_id)
+        record = {"id": doc_id, "kind": doc.kind, "party": doc.party, "posted_on": doc.posted_on,
+                  "total": str(doc.invoice.total), "payments": [], "credits": [], "refunds": [],
+                  "details": copy.deepcopy(doc.details), "reason": str(reason).strip(),
+                  "voided_on": str(voided_on or "")}
+        self._voided.append(record)
+        return copy.deepcopy(record)
+
+    def save_draft(self, draft_id, draft):
+        """Create or replace one itemized draft. Drafts are not in balances, aging or reports."""
+        if not draft_id:
+            raise BookError("a draft id is required")
+        self._drafts[draft_id] = copy.deepcopy(dict(draft, draft_id=draft_id))
+
+    def drop_draft(self, draft_id):
+        if draft_id not in self._drafts:
+            raise BookError(f"unknown draft {draft_id!r}")
+        self._drafts.pop(draft_id)
+
+    def drafts(self):
+        return [copy.deepcopy(self._drafts[k]) for k in sorted(self._drafts)]
+
+    def voided_rows(self):
+        return copy.deepcopy(self._voided)
 
     def _apply(self, doc_id, operation):
         doc = self._doc(doc_id)
@@ -109,20 +166,28 @@ class ReceivablesBook:
         for d_id in sorted(self._docs):
             d = self._docs[d_id]
             inv = d.invoice
-            docs.append({
+            row = {
                 "id": d_id, "kind": d.kind, "party": d.party, "posted_on": d.posted_on,
                 "total": str(inv.total),
                 "payments": [[p.payment_id, str(p.amount), self._pay_dates.get((d_id, p.payment_id), "")]
                              for p in inv.payments],
                 "credits": [[c.credit_id, str(c.amount)] for c in inv.credits],
-                "refunds": [[r.refund_id, r.payment_id, str(r.amount)] for r in inv.refunds]})
-        return {"documents": docs,
+                "refunds": [[r.refund_id, r.payment_id, str(r.amount)] for r in inv.refunds]}
+            if d.details:
+                row["details"] = copy.deepcopy(d.details)
+            docs.append(row)
+        data = {"documents": docs,
                 "fees": [{"deposit_id": f["deposit_id"], "party": f["party"], "fee": str(f["fee"]),
                           "on": f.get("on", ""),
                           **({"gross": str(f["gross"]), "unapplied": str(f["unapplied"])}
                              if "gross" in f else {}),
                           **({"basis": f["basis"]} if "basis" in f else {})}
                          for f in self._fees]}
+        if self._drafts:
+            data["drafts"] = [copy.deepcopy(self._drafts[k]) for k in sorted(self._drafts)]
+        if self._voided:
+            data["voided"] = copy.deepcopy(self._voided)
+        return data
 
     @classmethod
     def from_dict(cls, data):
@@ -132,7 +197,8 @@ class ReceivablesBook:
                           tuple(PaymentApplication(p[0], Decimal(p[1])) for p in item["payments"]),
                           tuple(CreditApplication(c, Decimal(a)) for c, a in item["credits"]),
                           tuple(RefundApplication(r, p, Decimal(a)) for r, p, a in item["refunds"]))
-            book._docs[item["id"]] = _Doc(item["kind"], item["party"], item["posted_on"], inv)
+            book._docs[item["id"]] = _Doc(item["kind"], item["party"], item["posted_on"], inv,
+                                         copy.deepcopy(item.get("details") or {}))
             for p in item["payments"]:
                 if len(p) > 2 and p[2]:
                     book._pay_dates[(item["id"], p[0])] = p[2]
@@ -142,4 +208,9 @@ class ReceivablesBook:
                           if "gross" in f else {}),
                       **({"basis": f["basis"]} if "basis" in f else {})}
                       for f in data["fees"]]
+        for draft in data.get("drafts", []):
+            if not isinstance(draft, dict) or not draft.get("draft_id"):
+                raise BookError("saved itemized draft is damaged")
+            book._drafts[draft["draft_id"]] = copy.deepcopy(draft)
+        book._voided = copy.deepcopy(list(data.get("voided", [])))
         return book

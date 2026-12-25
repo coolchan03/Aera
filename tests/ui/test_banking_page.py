@@ -7,15 +7,17 @@ from decimal import Decimal as D
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QLabel, QTableWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QTableWidget
 
-from aera import bank_review
+from aera import bank_review, security
+from aera.bank_review import read_book
 from aera.company import CompanyService
 from aera.company_records import load_state
 from aera.feeds import Consent, Credential, FeedTransaction
 from aera.storage import CompanyStore
 from aera.ui import services
-from aera.ui.banking import BankingPage
+from aera.ui.banking import BankingPage, EditLineDialog
 from aera.ui.demo import DemoEngine
 from aera.ui.shell import MainWindow
 from tests.test_fresh_company_reconciliation import make_history_unverifiable
@@ -85,6 +87,69 @@ class BankingPageTests(unittest.TestCase):
         self.assertEqual(table.rowCount(), 2)
         self.assertEqual(table.item(0, 3).text(), "unmatched")
         self.assertIn("Unmatched: 2", _texts(page))
+
+    def test_edit_line_button_changes_a_review_line_without_posting(self):
+        workspace, page = self._demo_with_feed([FeedTransaction("p1", "2026-03-02", D("-4.00"), "Synthetic old")])
+        self.assertIn("Edit line...", page.buttons)
+        self.assertTrue(page.buttons["Edit line..."].isEnabled())
+        before_postings = services.read_postings_for(workspace)
+        page.table.selectRow(0)
+        saved = page.do_edit_line("p1", date="2026-03-06", amount="-12.50", description="Corrected payee")
+        self.assertEqual((saved["date"], saved["amount"], saved["description"]),
+                         ("2026-03-06", "-12.50", "Corrected payee"))
+        self.assertEqual((page.table.item(0, 0).text(), page.table.item(0, 1).text(), page.table.item(0, 2).text(),
+                          page.table.item(0, 3).text()), ("2026-03-06", "Corrected payee", "-12.50", "unmatched"))
+        self.assertIn("Nothing was posted", page.notice.text())
+        line = read_book(CompanyStore(workspace.path)).line("p1")
+        self.assertEqual((line.date, line.amount, line.description), ("2026-03-06", D("-12.50"), "Corrected payee"))
+        self.assertEqual(line.fingerprint, line.transaction().fingerprint)
+        self.assertEqual(services.read_postings_for(workspace), before_postings)
+
+    def test_edit_line_dialog_uses_typed_values_and_refuses_posted_lines(self):
+        workspace, page = self._demo_with_feed([FeedTransaction("p1", "2026-03-02", D("-4.00"), "Synthetic old"),
+                                                FeedTransaction("p2", "2026-03-03", D("9.00"), "Synthetic other")])
+        dialog = EditLineDialog(read_book(CompanyStore(workspace.path)).line("p1"))
+        self.addCleanup(dialog.close)
+        self.assertEqual(dialog.values(), {"date": "2026-03-02", "description": "Synthetic old", "amount": "-4.00"})
+
+        def fill_and_accept(view):
+            view.date.setText("2026-03-07")
+            view.description.setText("Edited in dialog")
+            view.amount.setText("-8.25")
+            return QDialog.Accepted
+
+        page.table.selectRow(0)
+        with patch.object(EditLineDialog, "exec", fill_and_accept):
+            page._on_edit_line()
+        self.assertIsNotNone(page.last_edit_dialog)
+        row = next(r for r in range(page.table.rowCount()) if page.table.item(r, 0).data(Qt.UserRole) == "p1")
+        self.assertEqual((page.table.item(row, 0).text(), page.table.item(row, 1).text(), page.table.item(row, 2).text()),
+                         ("2026-03-07", "Edited in dialog", "-8.25"))
+        self.assertEqual(page.table.currentRow(), row)
+
+        page.do_categorise("p1", INCOME)
+        page.do_post("p1")
+        page.do_edit_line("p2", date="not-a-date")
+        self.assertIn("Nothing was changed", page.notice.text())
+        page.do_edit_line("p1", date="2026-03-09", amount="-1.00", description="Too late")
+        self.assertIn("already posted", page.notice.text())
+        self.assertIn("Nothing was changed", page.notice.text())
+        saved = read_book(CompanyStore(workspace.path)).line("p1")
+        self.assertEqual((saved.date, saved.amount, saved.description), ("2026-03-07", D("-8.25"), "Edited in dialog"))
+
+    def test_edit_line_requires_records_permission_and_shows_refusal(self):
+        workspace, page = self._demo_with_feed([FeedTransaction("p1", "2026-03-02", D("-4.00"), "Synthetic old")])
+        before = read_book(CompanyStore(workspace.path)).digest()
+        page.table.selectRow(0)
+        with patch.object(services, "require", side_effect=security.AccessDenied("Role 'limited' may not records.")) as require:
+            self.assertIsNone(page.do_edit_line("p1", amount="-5.00"))
+        require.assert_called_once_with(workspace, "records")
+        self.assertIn("may not records", page.notice.text())
+        self.assertEqual(read_book(CompanyStore(workspace.path)).digest(), before)
+        with patch.object(services, "require") as require:
+            page.do_edit_line("p1", amount="-5.00")
+        require.assert_called_once_with(workspace, "records")
+        self.assertEqual(read_book(CompanyStore(workspace.path)).line("p1").amount, D("-5.00"))
 
     def test_post_without_category_is_refused_with_visible_message(self):
         workspace, page = self._demo_with_feed([FeedTransaction("p1", "2026-03-02", D("-4.00"), "Synthetic a")])

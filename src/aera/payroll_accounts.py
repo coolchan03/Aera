@@ -4,15 +4,10 @@ Roles come from aera.payroll_roles. The mapping is saved in the records group "p
 """
 import uuid
 
+from aera import security
 from aera.chart_records import read_chart
 from aera.company_records import load_state, update_group
 from aera.payroll_roles import PAYROLL_ROLES, ROLE_KEYS, PayrollRole, role_by_key  # noqa: F401
-from aera.storage import CompanyStore
-
-import uuid
-
-from aera.chart_records import read_chart
-from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 
 GROUP = "payroll_accounts"
@@ -58,6 +53,7 @@ def set_role(store, key, account_id, *, actor, reason=""):
     """Map a payroll role to an existing account of the right type. Changing an existing mapping needs a
     reason and is recorded in the history. Future postings use the new mapping; past ones are unchanged."""
     store = _store(store)
+    security.permit(store.path, "payroll")
     role = role_by_key(key)
     if not isinstance(account_id, str) or not account_id:
         raise PayrollAccountError(f"{role.label}: choose an account.")
@@ -83,6 +79,7 @@ def set_role(store, key, account_id, *, actor, reason=""):
 
 def clear_role(store, key, *, actor, reason=""):
     store = _store(store)
+    security.permit(store.path, "payroll")
     role = role_by_key(key)
     current = read_mapping(store)["roles"].get(key)
     if current is None:
@@ -130,6 +127,7 @@ def create_missing_accounts(service, path, *, actor, demo=False):
     (role key, account id) pairs. Demo companies get labelled [DEMO] entries in the records only; they
     are not native accounts."""
     store = _store(path)
+    security.permit(store.path, "payroll")
     if demo:
         created = []
         for role in PAYROLL_ROLES:

@@ -88,6 +88,23 @@ class SettingsPageTests(unittest.TestCase):
         with self.assertRaises(SettingsError):
             Settings(default_folder=5)
 
+    def test_settings_are_grouped_filtered_and_show_the_security_state(self):
+        self.assertEqual(self.page.appearance_box.title(), "Appearance (this computer)")
+        self.assertEqual(self.page.files_box.title(), "Files and folders (this computer)")
+        self.assertEqual(self.page.security_box.title(), "Company, security and access (company file)")
+        self.assertIn("No company is open", self.page.security_state.text())
+        self.assertIn("1.0.0-pre8", self.page.about.text())
+        self.page.filter.setText("encryption")
+        self.assertTrue(self.page.appearance_box.isHidden())
+        self.assertFalse(self.page.security_box.isHidden())
+        self.page.filter.setText("theme")
+        self.assertFalse(self.page.appearance_box.isHidden())
+        self.assertTrue(self.page.files_box.isHidden())
+        self.page.filter.setText("")
+        self.win.load_demo_company()
+        self.page.refresh()
+        self.assertIn("Plaintext on disk", self.page.security_state.text())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,7 @@ explicit (CLI, web, or a caller's timer); nothing runs in the background by itse
 from datetime import datetime, timezone
 from pathlib import Path
 
+from aera import security
 from aera.backup import backup_company, rotate_backups
 from aera.company_records import load_state, update_group
 
@@ -25,6 +26,7 @@ def read_schedule(store):
 
 
 def save_schedule(store, external_folder, keep=30, interval_days=7):
+    security.permit(store.path, "backup")
     folder = Path(str(external_folder)).expanduser().absolute()
     if not str(external_folder).strip():
         raise ScheduleError("An external backup folder is required.")
@@ -60,6 +62,7 @@ def is_due(schedule, now=None):
 
 def run_due_backup(store, *, now=None, force=False):
     """If a backup is due (or force=True), take one and keep only the newest `keep` backups."""
+    security.permit(store.path, "backup")
     schedule = read_schedule(store)
     if not schedule.get("external_folder"):
         raise ScheduleError("No backup schedule is saved for this company.")

@@ -57,10 +57,10 @@ class SyncResult:
     known: dict      # provider_id -> fingerprint after this sync
 
 
-def sync_feed(adapter, credential, consent, known, since, required_scope="read-transactions"):
+def sync_feed(adapter, credential, consent, known, since, required_scope="read-transactions", *, until=None):
     if consent is None or consent.provider != credential.provider or consent.scope != required_scope:
         raise FeedError(f"no matching consent for provider {credential.provider!r} with scope {required_scope!r}")
-    fetched = adapter.fetch(credential, since)
+    fetched = adapter.fetch(credential, since) if until is None else adapter.fetch(credential, since, until)
     ids = [t.provider_id for t in fetched]
     if len(set(ids)) != len(ids):
         raise FeedError("provider returned duplicate transaction IDs in one response")

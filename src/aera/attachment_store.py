@@ -8,6 +8,7 @@ import hashlib
 from datetime import datetime, timezone
 import uuid
 
+from aera import security
 from aera.attachments import AttachmentError
 from aera.company_records import load_state, update_group
 
@@ -46,6 +47,7 @@ def list_attachments(store, transaction_id=None):
 
 
 def add_attachment(store, transaction_id, file_name, data, *, attachment_id=None, added_by=""):
+    security.permit(store.path, "records")
     if not isinstance(transaction_id, str) or not transaction_id.strip():
         raise AttachmentError("An attachment needs a transaction id.")
     _safe_file_name(file_name)
@@ -89,6 +91,8 @@ def read_attachment(store, attachment_id):
 
 
 def delete_attachment(store, attachment_id):
+    security.permit(store.path, "records")
+
     def mutate(current):
         rows = list(current) if isinstance(current, list) else []
         if not any(r.get("attachment_id") == attachment_id for r in rows):

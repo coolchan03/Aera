@@ -4,6 +4,7 @@ Written from the native book whenever a chart is created or an account changes, 
 UI and reports. Demo companies never use this group: their types come from the labelled demo file.
 A company file without this group has no saved types, and reports say so instead of guessing.
 """
+from aera import security
 from aera.company_records import load_state
 from aera.records_store import encode_records
 
@@ -29,6 +30,7 @@ def chart_document(native_accounts):
 
 
 def save_chart(store, native_accounts):
+    security.permit(store.path, "accounts")
     state = load_state(store)
     state[CHART_KEY] = chart_document(native_accounts)
     store.save_records(encode_records(state))

@@ -155,31 +155,32 @@ class CompanyService:
         return store
 
     def create_account(self, path, *, command_id, name, account_type, parent_id, code="",
-                       description="", placeholder=False, expected_generation, actor, approved=False):
-        actor = security.permit(path, "accounts") or actor
+                       description="", placeholder=False, expected_generation, actor, approved=False, role=None):
+        actor = security.resolve_actor(path, "accounts", actor, role=role)
         spec = create_spec(name, account_type=account_type, parent_id=parent_id, code=code,
                            description=description, placeholder=placeholder)
         return self._account_change(path, command_id, "create", spec, None,
                                     expected_generation, actor, approved)
 
     def update_account(self, path, *, command_id, account_id, changes, expected_generation, actor,
-                       approved=False):
-        actor = security.permit(path, "accounts") or actor
+                       approved=False, role=None):
+        actor = security.resolve_actor(path, "accounts", actor, role=role)
         account_id = account_identity(account_id)
         checked = update_changes(changes)
         return self._account_change(path, command_id, "update", checked, account_id,
                                     expected_generation, actor, approved)
 
-    def delete_account(self, path, *, command_id, account_id, expected_generation, actor, approved=False):
+    def delete_account(self, path, *, command_id, account_id, expected_generation, actor, approved=False, role=None):
         """Delete one account with no children and no postings. The root account is refused."""
-        actor = security.permit(path, "accounts") or actor
+        actor = security.resolve_actor(path, "accounts", actor, role=role)
         account_id = account_identity(account_id)
         return self._account_change(path, command_id, "delete", {}, account_id,
                                     expected_generation, actor, approved)
 
-    def merge_accounts(self, path, *, command_id, source_id, target_id, expected_generation, actor, approved=False):
+    def merge_accounts(self, path, *, command_id, source_id, target_id, expected_generation, actor, approved=False,
+                       role=None):
         """Merge source into target: postings move natively and every saved reference moves in the same write."""
-        actor = security.permit(path, "accounts") or actor
+        actor = security.resolve_actor(path, "accounts", actor, role=role)
         return self._account_change(path, command_id, "merge", {"target_id": account_identity(target_id)},
                                     account_identity(source_id), expected_generation, actor, approved)
 
@@ -281,11 +282,11 @@ class CompanyService:
         save_chart(store, result.details["accounts"])
         return published
 
-    def import_chart(self, path, *, command_id, rows, expected_generation, actor, approved=False):
+    def import_chart(self, path, *, command_id, rows, expected_generation, actor, approved=False, role=None):
         """Import a chart list as new native accounts. Validated in full before any native call; one
         native operation creates all accounts and one receipt records it. Existing accounts are never
         changed. Idempotent by command ID: a retry with the same rows returns the same receipt."""
-        actor = security.permit(path, "accounts") or actor
+        actor = security.resolve_actor(path, "accounts", actor, role=role)
         _post_authority(approved, actor, expected_generation)
         if not isinstance(command_id, str) or not command_id:
             raise ValueError("A command ID is required.")
@@ -371,11 +372,11 @@ class CompanyService:
         return published
 
     def reconcile_splits(self, path, *, command_id, account_id, split_ids, statement_date, beginning, ending,
-                         expected_generation, actor, approved=False):
+                         expected_generation, actor, approved=False, role=None):
         """Mark the named splits of one native account as reconciled on statement_date. Refused unless the
         statement ties exactly (aera.reconciliation.reconcile). Idempotent by command ID: a retry with the same
         content returns the existing receipt; the same ID with other content is a conflict."""
-        actor = security.permit(path, "reconcile") or actor
+        actor = security.resolve_actor(path, "reconcile", actor, role=role)
         _post_authority(approved, actor, expected_generation)
         if not isinstance(command_id, str) or not command_id:
             raise ValueError("A command ID is required.")
@@ -429,36 +430,37 @@ class CompanyService:
 
     def edit_transaction(self, path, *, command_id, transaction_id, description, posted_on, splits, reason,
                          expected_generation, actor, approved=False, override_reconciled=False,
-                         override_linked_documents=False):
+                         override_linked_documents=False, role=None):
         """Replace the description, date and splits of a posted transaction. Written natively and audited in
         one publication under command_id. A transaction with a reconciled split needs override_reconciled.
         A transaction posted for an invoice, bill or payment is refused unless override_linked_documents
-        is set; the override is recorded as broken links in the audit entry."""
-        actor = security.permit(path, "edit") or actor
+        is set; the override is recorded as broken links in the audit entry. role is the web/API role when
+        no desktop sign-in session exists; a desktop/MCP session always decides when present."""
+        actor = security.resolve_actor(path, "edit", actor, role=role)
         if override_reconciled or override_linked_documents:
-            security.permit(path, "override")
+            security.check_permission(path, "override", role=role)
         return self._change_transaction(
             path, action="edit", command_id=command_id, transaction_id=transaction_id, description=description,
             posted_on=posted_on, splits=splits, reason=reason, expected_generation=expected_generation,
             actor=actor, approved=approved, override_reconciled=override_reconciled,
-            override_linked_documents=override_linked_documents)
+            override_linked_documents=override_linked_documents, role=role)
 
     def delete_transaction(self, path, *, command_id, transaction_id, reason, expected_generation, actor,
-                           approved=False, override_reconciled=False, override_linked_documents=False):
+                           approved=False, override_reconciled=False, override_linked_documents=False, role=None):
         """Delete a posted transaction. Written natively and audited in one publication under command_id.
         Linked invoice, bill or payment postings need override_linked_documents (see edit_transaction)."""
-        actor = security.permit(path, "delete") or actor
+        actor = security.resolve_actor(path, "delete", actor, role=role)
         if override_reconciled or override_linked_documents:
-            security.permit(path, "override")
+            security.check_permission(path, "override", role=role)
         return self._change_transaction(
             path, action="delete", command_id=command_id, transaction_id=transaction_id, description=None,
             posted_on=None, splits=None, reason=reason, expected_generation=expected_generation, actor=actor,
             approved=approved, override_reconciled=override_reconciled,
-            override_linked_documents=override_linked_documents)
+            override_linked_documents=override_linked_documents, role=role)
 
     def _change_transaction(self, path, *, action, command_id, transaction_id, description, posted_on, splits,
                             reason, expected_generation, actor, approved, override_reconciled,
-                            override_linked_documents=False):
+                            override_linked_documents=False, role=None):
         _post_authority(approved, actor, expected_generation)
         if type(override_linked_documents) is not bool:
             raise ValueError("Linked-document override flag must be a boolean.")
@@ -535,6 +537,10 @@ class CompanyService:
                  "reason": reason, "reconciled_touched": touched, "linked_documents_broken": linked,
                  "linked_bank_lines": [{"provider_id": line["provider_id"], "command_id": line["command_id"]}
                                        for line in pointing]}
+        audit_role = security.effective_role(path, role)
+        if audit_role is not None or override_reconciled or override_linked_documents:
+            audit["authorization"] = {"role": audit_role or "", "override_reconciled": bool(override_reconciled),
+                                      "override_linked_documents": bool(override_linked_documents)}
         groups = {}
         if linked:
             # The override breaks each linked row: it is marked with this command, not deleted.
@@ -569,8 +575,8 @@ class CompanyService:
         return validate_posting(command, native.book, snapshot.closed_through)
 
     def post(self, path, command, *, expected_generation, actor, approved=False,
-             draft_id=None, draft_revision=None):
-        actor = security.permit(path, "post") or actor
+             draft_id=None, draft_revision=None, role=None):
+        actor = security.resolve_actor(path, "post", actor, role=role)
         _post_authority(approved, actor, expected_generation)
         store = CompanyStore(company_path(path))
         snapshot = store.read()
