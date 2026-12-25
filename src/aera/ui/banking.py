@@ -159,7 +159,8 @@ class BankingPage(QWidget):
                                ("Categorise...", self._on_categorise),
                                ("Match to entry...", self._on_match), ("Post line", self._on_post),
                                ("Reconcile...", self._on_reconcile), ("Loan payment...", self._on_loan_payment),
-                               ("Imports...", self._on_imports)):
+                               ("Imports...", self._on_imports),
+                               ("Void a check...", self._on_void_check)):
             button = QPushButton(label)
             button.clicked.connect(handler)
             self.buttons[label] = button
@@ -539,6 +540,32 @@ class BankingPage(QWidget):
         self._show(f"SimpleFIN sync complete. Fetched {counts['fetched']}, added {counts['added']}, "
                    f"already known {counts['duplicates']}, changed (needs review) {counts['changed_needs_review']}, "
                    f"unmatched now {counts['unmatched']}.")
+
+    def _on_void_check(self):
+        """Voiding belongs to reconciling: pick an issued check that will never clear."""
+        from aera.ui import check_service
+        ws = self.workspace
+        issued = [r for r in (check_service.rows(ws) if ws else []) if str(r[4]).lower() == "issued"]
+        if not issued:
+            self._show("There are no outstanding checks to void.")
+            return
+        labels = [f"{r[0]}  {r[1]}  {r[2]}  {r[3]}" for r in issued]
+        picked, ok = QInputDialog.getItem(self, "Void a check", "Check:", labels, 0, False)
+        if not ok:
+            return
+        reason, ok = QInputDialog.getText(self, "Void a check", "Reason:")
+        if ok:
+            self.do_void_check(issued[labels.index(picked)][0], reason)
+
+    def do_void_check(self, number, reason):
+        from aera.ui import check_service
+        try:
+            services.require(self.workspace, "delete")
+            check_service.void(self.workspace, number, reason)
+        except (ValueError, PermissionError) as error:
+            self._show(str(error))
+            return
+        self._show(f"Check {number} voided.")
 
     def _on_categorise(self):
         try:

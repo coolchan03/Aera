@@ -2033,6 +2033,14 @@ def budget_variance_payload(workspace, name, version=None):
 
 # --- remaining desktop features shared with the web and Android clients ------------------------------
 
+def void_posting(workspace, command_id, day, reason):
+    """Void a saved entry with a reversing entry; the original is kept."""
+    from aera.ui import entry_service
+    if workspace is None:
+        raise entry_service.PostingRefused("No company is open. Nothing was changed.")
+    entry_service.post_command(workspace, entry_service.reversal_for(workspace, command_id, day, reason))
+
+
 def register_rows(workspace, account_id, *, date_from="", date_to="", text=""):
     """Register rows with running balance for one account, from saved postings."""
     from aera.ui import entry_service

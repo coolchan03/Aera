@@ -240,15 +240,14 @@ class Checks(Screen):
         return [_field("payee", "Payee"), _field("amount", "Amount"), _field("date", "Date", _today()),
                 _field("memo", "Memo"), _field("account", "Expense account", "Operating expenses"),
                 _field("first_number", "First check number", "1001"), _field("offset_x", "Move right (mm)", "0"),
-                _field("offset_y", "Move down (mm)", "0"), _field("reason", "Reason for voiding")]
+                _field("offset_y", "Move down (mm)", "0")]
 
     def tables(self, ws):
         return [_table("register", "Check register", ("Number", "Date", "Payee", "Amount", "Status"),
                        check_service.rows(ws))]
 
     def actions(self, ws):
-        return [_action("print", "Print check", "post"), _action("void", "Void selected", "delete", pick="register"),
-                _action("export", "Export positive pay", "export")]
+        return [_action("print", "Print check", "post"), _action("export", "Export positive pay", "export")]
 
     def run(self, ws, action, values, tables, user):
         if action == "print":
@@ -260,9 +259,6 @@ class Checks(Screen):
             check_service.save(ws, book)
             number = book.vouchers[-1].number
             return Result(message=f"Check {number} recorded.", file=_file(f"check-{number}.pdf", pdf))
-        if action == "void":
-            check_service.void(ws, values.get("row", ""), values.get("reason", ""))
-            return Result(message="Voided.")
         if action == "export":
             return Result(file=_file("positive-pay.csv", check_service.positive_pay(ws).encode("utf-8")),
                           message="Check your bank's required format before sending it.")

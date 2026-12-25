@@ -483,7 +483,7 @@ async function show(panel){
    catch(e){if(!(e instanceof TypeError)||!state.offlineAccounts||state.offlineAccounts.path!==state.path)throw e;
     accts=state.offlineAccounts;postings={postings:[],total:0};offline='<p class="note" role="status">No connection to your computer. New entries are kept on this device until you send them.</p>';}
    let opts='';for(const c of accts.choices){opts+='<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}opts+=NEW_ACCOUNT;
-   let rows='';for(const x of (postings.postings||[])){rows+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc((x.splits||[]).map(s=>Array.isArray(s)?s[0]+' '+s[1]:(s.account_id+' '+s.value)).join(', '))+'</td><td>'+esc(x.native_transaction_id||'')+'</td><td><button onclick="editPosting('+hq(x.command_id)+','+hq(x.description)+','+hq(x.posted_on)+')">Edit</button> <button onclick="deletePosting('+hq(x.command_id)+','+hq(x.native_transaction_id||'')+','+hq(x.description)+','+hq(x.posted_on)+')">Delete</button></td></tr>';}
+   let rows='';for(const x of (postings.postings||[])){rows+='<tr><td>'+esc(x.posted_on)+'</td><td>'+esc(x.description)+'</td><td>'+esc((x.splits||[]).map(s=>Array.isArray(s)?s[0]+' '+s[1]:(s.account_id+' '+s.value)).join(', '))+'</td><td>'+esc(x.native_transaction_id||'')+'</td><td><button onclick="editPosting('+hq(x.command_id)+','+hq(x.description)+','+hq(x.posted_on)+')">Edit</button> <button onclick="deletePosting('+hq(x.command_id)+','+hq(x.native_transaction_id||'')+','+hq(x.description)+','+hq(x.posted_on)+')">Delete</button> <button onclick="voidEntry('+hq(x.command_id)+','+hq(x.description)+',()=>show(&quot;journal&quot;))">Void</button></td></tr>';}
    main.innerHTML='<div class="panel"><h2>New journal entry</h2>'+offline+
     '<div class="row"><div><label>Date</label><input id="j-date" type="date"></div><div><label>Description</label><input id="j-desc"></div></div>'+
     '<div class="row"><div><label>Debit account</label><select id="j-debit" onchange="maybeNew(this)">'+opts+'</select></div><div><label>Debit amount</label><input id="j-damount" inputmode="decimal" placeholder="125.25"></div>'+
@@ -532,7 +532,7 @@ async function show(panel){
     '<div class="panel"><h2>Import bank statement (Excel, CSV, OFX, QFX, QIF or PDF)</h2><div class="row"><div><label>Bank or card account</label><select id="bk-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">For Excel and CSV you choose the header row and columns and see a preview before anything is saved.</p><p id="bk-imsg" class="error"></p></div>'+
     '<div class="panel"><h2>Reconcile</h2>'+
     '<div class="row"><div><label>Statement date</label><input id="bk-date" type="date"></div><div><label>Beginning balance</label><input id="bk-begin" inputmode="decimal"></div><div><label>Ending balance</label><input id="bk-end" inputmode="decimal"></div></div>'+
-    '<p><button onclick="bankPreview()">Preview reconciliation</button></p><div id="bk-preview" class="data"></div><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
+    '<p><button onclick="bankPreview()">Preview reconciliation</button> <button onclick="voidCheck()">Void a check</button></p><div id="bk-preview" class="data"></div><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
    state.bankToken=null;
   }else if(panel==='payroll'){
    const [runs,roles]=await Promise.all([api('GET','/api/payroll/runs?path='+p),api('GET','/api/payroll/roles?path='+p)]);
@@ -922,12 +922,22 @@ async function importChart(){
   $('acimsg').textContent='Imported '+d.imported+' account(s).'; show('accounts');
  }catch(e){$('acimsg').textContent=e.message;}
 }
+async function voidEntry(commandId,description,again){
+ const got=await ask('Void '+description,'A reversing entry dated today is added. The original is kept.',[{name:'reason',label:'Reason'}],'Void',true);if(!got)return;
+ try{await api('POST','/api/postings/void',{path:state.path,command_id:commandId,reason:got.reason});await again();toast('Voided.');}catch(e){toast(e.message);}
+}
+async function voidCheck(){
+ try{const d=await api('GET','/api/checks?path='+encodeURIComponent(state.path));const open=d.checks.filter(c=>String(c[4]).toLowerCase()==='issued');
+  if(!open.length){$('bk-msg').textContent='There are no outstanding checks to void.';return;}
+  const got=await ask('Void a check','For a check that will never clear.',[{name:'number',label:'Check',options:open.map(c=>[String(c[0]),c[0]+'  '+c[1]+'  '+c[2]+'  '+c[3]])},{name:'reason',label:'Reason'}],'Void check',true);if(!got)return;
+  await api('POST','/api/checks/void',{path:state.path,number:got.number,reason:got.reason});toast('Check '+got.number+' voided.');}catch(e){$('bk-msg').textContent=e.message;}
+}
 async function loadRegister(){
  try{
   const q='path='+encodeURIComponent(state.path)+'&account_id='+encodeURIComponent($('rg-acct').value)+'&start='+encodeURIComponent($('rg-start').value)+'&end='+encodeURIComponent($('rg-end').value)+'&text='+encodeURIComponent($('rg-text').value);
   const d=await api('GET','/api/register?'+q);
-  let html='<p class="note">Brought forward: '+esc(d.brought_forward)+'</p><table><tr><th>Date</th><th>Description</th><th>Transfer</th><th>Deposit</th><th>Withdrawal</th><th>Balance</th></tr>';
-  for(const r of d.rows){html+='<tr><td>'+esc(r.posted_on)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.transfer)+'</td><td>'+esc(r.deposit||'')+'</td><td>'+esc(r.withdrawal||'')+'</td><td>'+esc(r.balance)+'</td></tr>';}
+  let html='<p class="note">Brought forward: '+esc(d.brought_forward)+'</p><table><tr><th>Date</th><th>Description</th><th>Transfer</th><th>Deposit</th><th>Withdrawal</th><th>Balance</th><th></th></tr>';
+  for(const r of d.rows){html+='<tr><td>'+esc(r.posted_on)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.transfer)+'</td><td>'+esc(r.deposit||'')+'</td><td>'+esc(r.withdrawal||'')+'</td><td>'+esc(r.balance)+'</td><td><button onclick="voidEntry('+hq(r.command_id)+','+hq(r.description)+',loadRegister)">Void</button></td></tr>';}
   $('rg-out').innerHTML=html+'</table>';
  }catch(e){$('rg-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
@@ -1316,6 +1326,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             if not root:
                 raise ApiError(400, "root folder is required")
             return _json(self, 200, services.list_backups(root))
+        if route == "/api/checks":
+            from aera.ui import check_service
+            return _json(self, 200, {"checks": [list(r) for r in check_service.rows(ws)]})
         if route == "/api/register":
             account_id = params.get("account_id", [""])[0]
             if not account_id:
@@ -1515,6 +1528,17 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 approved=True, override_reconciled=bool(body.get("override_reconciled", False)),
                 override_linked_documents=bool(body.get("override_linked_documents", False)))
             return _json(self, 200, {"ok": True, "receipt": receipt.__dict__})
+        if route == "/api/postings/void":
+            self._require(session, "delete")
+            self._write_guard(ws)
+            services.void_posting(ws, body.get("command_id", ""), date.today().isoformat(), body.get("reason", ""))
+            return _json(self, 200, {"ok": True})
+        if route == "/api/checks/void":
+            self._require(session, "delete")
+            self._write_guard(ws)
+            from aera.ui import check_service
+            check_service.void(ws, body.get("number", ""), body.get("reason", ""))
+            return _json(self, 200, {"ok": True})
         if route == "/api/postings/delete":
             self._require(session, "delete")
             self._write_guard(ws)
