@@ -28,17 +28,26 @@ def nodes():
         return []
 
 
+def dismiss_system_wait(found):
+    """Tap Wait on an emulator 'isn't responding' dialog before it can swallow our taps."""
+    for node in found:
+        if node.get("text") == "Wait":
+            tap(node)
+            time.sleep(1)
+            return True
+    return False
+
+
 def find(want, seconds=60):
     """want(node) -> bool. Waits for the element, dismissing 'not responding' dialogs of the emulator itself."""
     end = time.time() + seconds
     while time.time() < end:
         found = nodes()
+        if dismiss_system_wait(found):
+            continue
         for node in found:
             if want(node):
                 return node
-        for node in found:
-            if node.get("text") == "Wait":
-                tap(node)
         time.sleep(1)
     shot("failed")
     seen = [n.get("text") or n.get("content-desc") for n in nodes()]
@@ -57,7 +66,12 @@ def label(text):
 
 def fill(node, value):
     tap(node)
-    adb("shell", "input", "text", value)
+    time.sleep(0.5)
+    # A slow emulator can drop key events when a whole string is sent at once.
+    for start in range(0, len(value), 4):
+        adb("shell", "input", "text", value[start:start + 4])
+        time.sleep(0.4)
+    time.sleep(0.8)
     adb("shell", "input", "keyevent", "111")  # Escape closes the keyboard
     time.sleep(1)
 

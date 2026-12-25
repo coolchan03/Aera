@@ -16,6 +16,8 @@ Identical rows that legitimately repeat in one file keep distinct IDs through th
 import csv
 import io
 from dataclasses import dataclass
+
+from aera import security
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -250,6 +252,7 @@ def saved_mapping(store, bank_account_id):
 
 
 def save_mapping(store, bank_account_id, mapping):
+    security.permit(store.path, "records")
     missing = [name for name in REQUIRED_FIELDS if name not in mapping.fields]
     if missing:
         raise BankFileError(f"The mapping has no column for: {', '.join(missing)}. Nothing was saved.")
@@ -259,6 +262,7 @@ def save_mapping(store, bank_account_id, mapping):
 
 def import_bank_file(store, *, data, fmt, bank_account_id, granted_by, mapping=None):
     """Validate the whole file, then sync its lines into the company file. Returns the sync counts."""
+    security.permit(store.path, "records")
     if not bank_account_id:
         raise BankFileError("No bank account is chosen for this feed. Nothing was imported.")
     if not granted_by or not isinstance(granted_by, str):

@@ -1,11 +1,23 @@
 """Text recognition for receipts and PDF statements (owner decision 2026-12-24). Synthetic documents only."""
 import io
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from decimal import Decimal as D
 from pathlib import Path
+from unittest import mock
 
 from aera import bank_file_import, ocr
+
+try:
+    import pypdfium2  # noqa: F401
+    from PIL import Image  # noqa: F401
+    HAVE_PAGE_RENDER = True
+except ImportError:  # optional OCR extras: requirements-ocr.txt / packaging/requirements-ocr.txt
+    HAVE_PAGE_RENDER = False
+
 from aera.storage import CompanyStore
 from aera.ui import services
 from tests.test_chart_accounts_controlled import ControlledLedgerEngine
@@ -111,6 +123,132 @@ class StatementTests(unittest.TestCase):
         self.assertEqual([(l.date, l.amount, l.description) for l in lines], [("2026-02-03", D("-40.00"), "FUEL STOP")])
         with self.assertRaisesRegex(bank_file_import.BankFileError, "statement's year"):
             bank_file_import.parse_file(out.getvalue(), "pdf", {})
+
+
+class BundledOcrTests(unittest.TestCase):
+    """A packaged build uses its own Tesseract and language data; an explicit setting still wins."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.bundle = self.root / "tesseract"
+        self.bundle.mkdir()
+        (self.bundle / "tesseract.exe").write_bytes(b"MZ")
+        (self.bundle / "tessdata").mkdir()
+        (self.bundle / "tessdata" / "eng.traineddata").write_bytes(b"data")
+        self.program = str(self.bundle / "tesseract.exe")
+
+    def test_packaged_build_finds_its_own_tesseract_and_data(self):
+        with mock.patch.object(ocr, "_bundle_roots", return_value=[self.root]), \
+                mock.patch.dict(os.environ, {"AERA_TESSERACT": ""}):
+            self.assertEqual(ocr.bundled_tesseract(), (self.program, str(self.bundle / "tessdata")))
+            self.assertEqual(ocr.find_tesseract(), self.program)
+
+    def test_explicit_tesseract_variable_wins_over_the_bundle(self):
+        other = self.root / "other.exe"
+        other.write_bytes(b"MZ")
+        with mock.patch.object(ocr, "_bundle_roots", return_value=[self.root]), \
+                mock.patch.dict(os.environ, {"AERA_TESSERACT": str(other)}):
+            self.assertEqual(ocr.find_tesseract(), str(other))
+        with mock.patch.object(ocr, "_bundle_roots", return_value=[self.root]), \
+                mock.patch.dict(os.environ, {"AERA_TESSERACT": str(self.root / "missing.exe")}):
+            self.assertEqual(ocr.find_tesseract(), "")
+
+    def test_source_runs_have_no_bundle_folder(self):
+        with mock.patch.object(sys, "frozen", False, create=True):
+            self.assertEqual(ocr._bundle_roots(), [])
+
+    def test_bundled_program_gets_its_own_tessdata_folder(self):
+        with mock.patch.object(ocr, "_bundle_roots", return_value=[self.root]):
+            env = ocr._tesseract_env(self.program)
+            self.assertEqual(env["TESSDATA_PREFIX"], str(self.bundle / "tessdata"))
+            other = ocr._tesseract_env(str(self.root / "unrelated.exe"))
+            self.assertNotIn("TESSDATA_PREFIX", other)
+
+    def test_running_tesseract_passes_the_data_folder_and_reports_start_failures(self):
+        done = subprocess.CompletedProcess([], 0, stdout=TSV.encode(), stderr=b"")
+        with mock.patch.object(ocr, "find_tesseract", return_value=self.program), \
+                mock.patch.object(ocr, "_bundle_roots", return_value=[self.root]), \
+                mock.patch.object(ocr.subprocess, "run", return_value=done) as run:
+            text, _confidence = ocr.image_text(b"picture")
+        self.assertEqual(text.splitlines()[0], "Corner Bakery")
+        self.assertEqual(run.call_args.kwargs["env"]["TESSDATA_PREFIX"], str(self.bundle / "tessdata"))
+        self.assertEqual(run.call_args.kwargs["timeout"], 120)
+        with mock.patch.object(ocr, "find_tesseract", return_value=self.program), \
+                mock.patch.object(ocr.subprocess, "run", side_effect=subprocess.TimeoutExpired([], 120)):
+            with self.assertRaisesRegex(ocr.OcrError, "too long"):
+                ocr.image_text(b"picture")
+        with mock.patch.object(ocr, "find_tesseract", return_value=self.program), \
+                mock.patch.object(ocr.subprocess, "run", side_effect=OSError("missing")):
+            with self.assertRaisesRegex(ocr.OcrError, "could not start"):
+                ocr.image_text(b"picture")
+
+    def test_install_hint_names_the_bundled_build(self):
+        self.assertIn("Windows desktop build includes it", ocr.INSTALL_HINT)
+
+
+@unittest.skipUnless(HAVE_PAGE_RENDER, "pypdfium2 and Pillow are not installed")
+class StatementPageRenderingTests(unittest.TestCase):
+    """Drawing a saved statement page or picture for the review window. Nothing is posted."""
+
+    def test_a_text_pdf_page_is_drawn_as_png_with_its_page_count(self):
+        data = text_pdf([["Page one line"], ["Page two line"]])
+        png, page, pages = ocr.render_statement_page(data, "statement.pdf", 2)
+        self.assertEqual(png[:4], b"\x89PNG")
+        self.assertEqual((page, pages), (2, 2))
+        self.assertEqual(ocr.pdf_page_count(data), 2)
+
+    def test_a_rotated_pdf_page_still_renders(self):
+        from pypdf import PdfReader, PdfWriter
+        writer = PdfWriter(clone_from=PdfReader(io.BytesIO(text_pdf([["Turned page"]]))))
+        writer.pages[0].rotate(90)
+        out = io.BytesIO()
+        writer.write(out)
+        png, page, pages = ocr.render_statement_page(out.getvalue(), "turned.pdf", 1)
+        self.assertEqual(png[:4], b"\x89PNG")
+        self.assertEqual((page, pages), (1, 1))
+
+    def test_page_number_outside_the_pdf_is_refused(self):
+        data = text_pdf([["Only page"]])
+        with self.assertRaisesRegex(ocr.OcrError, "Page 2 is not in this PDF"):
+            ocr.render_statement_page(data, "statement.pdf", 2)
+        with self.assertRaisesRegex(ocr.OcrError, "Page 0 is not in this PDF"):
+            ocr.render_statement_page(data, "statement.pdf", 0)
+
+    def test_empty_malformed_and_password_protected_pdfs_are_refused(self):
+        with self.assertRaisesRegex(ocr.OcrError, "empty"):
+            ocr.render_statement_page(b"", "statement.pdf")
+        with self.assertRaisesRegex(ocr.OcrError, "can't be read"):
+            ocr.render_statement_page(b"%PDF-1.4 synthetic", "statement.pdf")
+        from pypdf import PdfReader, PdfWriter
+        writer = PdfWriter(clone_from=PdfReader(io.BytesIO(text_pdf([["Secret"]]))))
+        writer.encrypt("synthetic-password")
+        out = io.BytesIO()
+        writer.write(out)
+        locked = out.getvalue()
+        with self.assertRaisesRegex(ocr.OcrError, "password-protected"):
+            ocr.render_statement_page(locked, "locked.pdf", 1)
+        with self.assertRaisesRegex(ocr.OcrError, "password-protected"):
+            ocr.pdf_pages(locked)
+
+    def test_a_picture_is_turned_into_a_png_and_has_one_page(self):
+        png, page, pages = ocr.render_statement_page(picture(["Corner Bakery", "TOTAL 11.88"]), "receipt.png", 1)
+        self.assertEqual(png[:4], b"\x89PNG")
+        self.assertEqual((page, pages), (1, 1))
+        with self.assertRaisesRegex(ocr.OcrError, "only one page"):
+            ocr.render_statement_page(png, "receipt.png", 2)
+        with self.assertRaisesRegex(ocr.OcrError, "picture can't be read"):
+            ocr.render_statement_page(b"not a picture", "receipt.png", 1)
+
+    def test_a_blank_page_is_rendered_and_handed_to_ocr_with_its_confidence(self):
+        from reportlab.pdfgen import canvas
+        out = io.BytesIO()
+        blank = canvas.Canvas(out)
+        blank.showPage()
+        blank.save()
+        pages = ocr.pdf_pages(out.getvalue(), ocr=lambda png: ("02/03 FUEL STOP 40.00-", 0.81))
+        self.assertEqual(pages, [{"page": 1, "text": "02/03 FUEL STOP 40.00-", "confidence": 0.81, "method": "ocr"}])
 
 
 if __name__ == "__main__":

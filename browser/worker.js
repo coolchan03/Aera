@@ -15,7 +15,7 @@ onmessage = async ({ data }) => {
     if (call === 'start') { ready = start(args[0]); await ready; postMessage({ id, result: true }); return; }
     const browser = await ready;
     let result = browser[call](...args);
-    if (call === 'download') { const bytes = result.toJs(); result.destroy(); result = bytes; }
+    if (call === 'download' || call === 'snapshot') { const bytes = result.toJs(); result.destroy(); result = bytes; }
     postMessage({ id, result });
   } catch (error) {
     const lines = String(error && error.message || error).trim().split('\n');

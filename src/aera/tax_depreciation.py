@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from aera import security
 from aera.tax_rules import MISSING
 
 
@@ -168,6 +169,66 @@ def macrs_schedule_for(asset, attribute, attributes_by_asset, assets_by_id):
     return schedule, test
 
 
+def _tax_year_row(attribute, schedule, tax_year):
+    """One year of a MACRS schedule, with the same rules and wording as the tax report."""
+    from aera.macrs import deduction_for_year
+    disposal = date.fromisoformat(attribute.disposed_on) if attribute.disposed_on else None
+    amount, fraction = deduction_for_year(
+        schedule, tax_year, disposal_year=disposal.year if disposal else None,
+        disposal_month=disposal.month if disposal else None)
+    first_year = schedule["years"][0]["tax_year"] == tax_year
+    if amount is None:
+        return {"tax_year": tax_year, "amount": None,
+                "note": "A disposal in the year placed in service or in the last recovery year needs a review by hand."}
+    if first_year:
+        amount += Decimal(schedule["section_179"]) + Decimal(schedule["special_allowance"])
+    note = f"MACRS {schedule['convention'].replace('_', '-')}"
+    if fraction is not None:
+        note += f"; year of disposal, {format(fraction.normalize(), 'f')} of a year"
+    return {"tax_year": tax_year, "amount": amount,
+            "section_179": Decimal(schedule["section_179"]) if first_year else Decimal("0"),
+            "special_allowance": Decimal(schedule["special_allowance"]) if first_year else Decimal("0"),
+            "note": note}
+
+
+def _asset_schedule(asset, attribute, attributes, assets):
+    mine = {a.asset_id: a for a in attributes if a.jurisdiction == attribute.jurisdiction}
+    if attribute.asset_id not in mine:
+        mine[attribute.asset_id] = attribute
+    assets_by_id = {a.asset_id: a for a in assets}
+    if asset.asset_id not in assets_by_id:
+        assets_by_id[asset.asset_id] = asset
+    try:
+        schedule, _test = macrs_schedule_for(asset, attribute, mine, assets_by_id)
+    except ValueError as error:
+        return None, "", str(error)
+    return schedule, f"{schedule['source_id']}; {attribute.source}", ""
+
+
+def asset_tax_years(asset, attribute, attributes, assets, *, first_year=None, last_year=None):
+    """Year-by-year MACRS deductions for one asset from its saved tax attribute.
+
+    Returns {"years": tuple of rows, "missing": reason or "", "source": source text}.
+    A year whose deduction needs review by hand has amount None and the reason in note.
+    Another method, or a convention that disagrees with the 40% test, is returned as
+    missing rather than guessed. Without first_year or last_year, every year of the
+    recovery period is returned; with them, every whole year from first to last.
+    """
+    if attribute.method != "MACRS":
+        return {"years": (), "missing": "Aera computes MACRS only; enter this method's figure by hand.",
+                "source": attribute.source}
+    schedule, source, missing = _asset_schedule(asset, attribute, attributes, assets)
+    if schedule is None:
+        return {"years": (), "missing": missing, "source": attribute.source}
+    scheduled = [row["tax_year"] for row in schedule["years"]]
+    start = scheduled[0] if first_year is None else first_year
+    end = scheduled[-1] if last_year is None else last_year
+    if type(start) is not int or type(end) is not int or end < start:
+        raise TaxDepreciationError("first_year and last_year must be whole years in order")
+    rows = tuple(_tax_year_row(attribute, schedule, year) for year in range(start, end + 1))
+    return {"years": rows, "missing": "", "source": source}
+
+
 def tax_depreciation_lines(assets, attributes, tax_year, jurisdiction):
     """Report lines for one tax year and jurisdiction, ready for tax_ready_report.
 
@@ -176,50 +237,29 @@ def tax_depreciation_lines(assets, attributes, tax_year, jurisdiction):
     allowance in the first year), or MISSING with the reason when there is no
     attribute, the method isn't computed, or the case needs a review by hand.
     """
-    from aera.macrs import deduction_for_year
     if type(tax_year) is not int:
         raise TaxDepreciationError("tax_year must be a whole year")
-    assets_by_id = {asset.asset_id: asset for asset in assets}
-    mine = {a.asset_id: a for a in attributes if a.jurisdiction == jurisdiction}
     lines = []
     for asset in sorted(assets, key=lambda a: (a.placed_in_service, a.asset_id)):
         if not asset.depreciable or date.fromisoformat(asset.placed_in_service).year > tax_year:
             continue
         line = {"asset_id": asset.asset_id, "jurisdiction": jurisdiction, "year": tax_year}
-        attribute = mine.get(asset.asset_id)
+        attribute = next((a for a in attributes
+                          if a.asset_id == asset.asset_id and a.jurisdiction == jurisdiction), None)
         if attribute is None:
             lines.append({**line, "amount": MISSING, "source": "No tax attribute recorded",
                           "note": f"Record how this asset is depreciated for {jurisdiction}."})
             continue
-        if attribute.method != "MACRS":
-            lines.append({**line, "amount": MISSING, "source": attribute.source,
-                          "note": "Aera computes MACRS only; enter this method's figure by hand."})
+        result = asset_tax_years(asset, attribute, attributes, assets, first_year=tax_year, last_year=tax_year)
+        if result["missing"]:
+            lines.append({**line, "amount": MISSING, "source": attribute.source, "note": result["missing"]})
             continue
-        try:
-            schedule, _test = macrs_schedule_for(asset, attribute, mine, assets_by_id)
-        except ValueError as error:
-            lines.append({**line, "amount": MISSING, "source": attribute.source, "note": str(error)})
+        row = result["years"][0]
+        if row["amount"] is None:
+            lines.append({**line, "amount": MISSING, "source": attribute.source, "note": row["note"]})
             continue
-        disposal = date.fromisoformat(attribute.disposed_on) if attribute.disposed_on else None
-        amount, fraction = deduction_for_year(
-            schedule, tax_year, disposal_year=disposal.year if disposal else None,
-            disposal_month=disposal.month if disposal else None)
-        if amount is None:
-            lines.append({**line, "amount": MISSING, "source": attribute.source,
-                          "note": "A disposal in the year placed in service or in the last recovery "
-                                  "year needs a review by hand."})
-            continue
-        first_year = schedule["years"][0]["tax_year"] == tax_year
-        if first_year:
-            amount += Decimal(schedule["section_179"]) + Decimal(schedule["special_allowance"])
-        note = f"MACRS {schedule['convention'].replace('_', '-')}"
-        if fraction is not None:
-            note += f"; year of disposal, {format(fraction.normalize(), 'f')} of a year"
-        lines.append({**line, "amount": amount,
-                      "source": f"{schedule['source_id']}; {attribute.source}", "note": note,
-                      "section_179": Decimal(schedule["section_179"]) if first_year else Decimal("0"),
-                      "special_allowance": (Decimal(schedule["special_allowance"]) if first_year
-                                            else Decimal("0"))})
+        lines.append({**line, "amount": row["amount"], "source": result["source"], "note": row["note"],
+                      "section_179": row["section_179"], "special_allowance": row["special_allowance"]})
     return lines
 
 
@@ -229,6 +269,7 @@ def list_tax_attributes(store):
 
 
 def save_tax_attribute(store, attribute):
+    security.permit(store.path, "records")
     from aera.company_records import update_group
 
     def mutate(current):
@@ -241,6 +282,7 @@ def save_tax_attribute(store, attribute):
 
 
 def delete_tax_attribute(store, asset_id, jurisdiction):
+    security.permit(store.path, "records")
     from aera.company_records import update_group
 
     def mutate(current):

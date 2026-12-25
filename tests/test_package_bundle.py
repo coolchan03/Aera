@@ -1,6 +1,7 @@
 import csv
 import io
 import unittest
+from pathlib import Path
 
 import openpyxl
 from pypdf import PdfReader
@@ -79,3 +80,57 @@ class BundleRenderTests(unittest.TestCase):
     def test_xlsx_has_one_sheet_per_table_plus_cover(self):
         wb = openpyxl.load_workbook(io.BytesIO(bundle_to_xlsx(bundle())))
         self.assertEqual(len(wb.worksheets), 3)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class OcrPackagingTests(unittest.TestCase):
+    """The Windows build wiring for bundled OCR, checked as text because this runner is Linux."""
+
+    def test_ocr_requirements_pin_versions(self):
+        text = (ROOT / "packaging" / "requirements-ocr.txt").read_text(encoding="utf-8")
+        self.assertIn("pypdfium2==5.15.2", text)
+        self.assertIn("pillow==11.3.0", text)
+        self.assertNotIn("--pre", text)
+
+    def test_windows_spec_bundles_tesseract_and_pdfium_and_fails_closed(self):
+        spec = (ROOT / "packaging" / "aera-windows.spec").read_text(encoding="utf-8")
+        compile(spec, "aera-windows.spec", "exec")
+        for needle in ("AERA_REQUIRE_BUNDLED_OCR", "AERA_TESSERACT_BUNDLE_DIR", "tesseract.exe", "eng.traineddata",
+                       "OCR_DATAS.append((OCR_DIR, \"tesseract\"))", "collect_all(package", "pypdfium2_raw",
+                       "aera.ui.statement_viewer"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, spec)
+
+    def test_tesseract_staging_script_pins_version_and_checksum(self):
+        script = (ROOT / "packaging" / "stage-tesseract.ps1").read_text(encoding="utf-8")
+        for needle in ("5.5.6.20261219", "tesseract-ocr-w64-setup-$Version.exe",
+                       "094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8",
+                       "Get-FileHash", "\"/S\", \"/D=$Target\"", "eng.traineddata"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, script)
+
+    def test_windows_workflows_install_ocr_stage_tesseract_and_require_it(self):
+        for name in ("windows-build.yml", "windows-bundled-build.yml", "windows-exe-selfcheck.yml"):
+            text = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            with self.subTest(workflow=name):
+                self.assertIn("packaging/requirements-ocr.txt", text)
+                self.assertIn("stage-tesseract.ps1", text)
+                self.assertIn("AERA_REQUIRE_BUNDLED_OCR", text)
+                self.assertIn("eng.traineddata", text)
+        build = (ROOT / ".github" / "workflows" / "windows-build.yml").read_text(encoding="utf-8")
+        self.assertIn("AERA_TESSERACT: ${{ github.workspace }}/build/tesseract/tesseract.exe", build)
+
+    def test_windows_build_script_stages_ocr_for_packages(self):
+        text = (ROOT / "scripts" / "build-windows.ps1").read_text(encoding="utf-8")
+        self.assertIn("packaging\\requirements-ocr.txt", text)
+        self.assertIn("stage-tesseract.ps1", text)
+        self.assertIn("AERA_REQUIRE_BUNDLED_OCR", text)
+
+    def test_ocr_license_texts_are_kept_for_the_bundle(self):
+        for name in ("Tesseract-Apache-2.0.txt", "PDFium-Apache-2.0.txt", "pypdfium2-BSD-3-Clause.txt"):
+            path = ROOT / "packaging" / "licenses" / name
+            with self.subTest(name=name):
+                self.assertTrue(path.is_file(), name)
+                self.assertGreater(path.stat().st_size, 1000, name)

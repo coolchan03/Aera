@@ -287,6 +287,7 @@ def post_pay_run_to_ledger(workspace, run_id, actor, accounts=None):
     journal status: "posted native" with a transaction id, or "pending native" when no native runtime
     is available. Refusals and native failures raise and leave the saved run unchanged."""
     _permit(workspace, "payroll")
+    _permit(workspace, "post")
     from aera.payroll_posting import post_saved_pay_run
     from aera.payroll_v1 import PayrollV1Error
     if workspace is None:
@@ -409,6 +410,7 @@ def change_account(workspace, action, *, command_id=None, account_id=None, **fie
     """Create or edit one account through the native engine. Refused (nothing written) when no company is
     open, for the demo company, when no native engine is configured, or for any other action."""
     from aera.account_view import AccountChangeRefused, check_account_change
+    _permit(workspace, "accounts")
     check_account_change(workspace, action)
     if command_id is None:
         command_id = str(uuid4())
@@ -429,6 +431,7 @@ def delete_account(workspace, account_id, *, command_id=None):
     """Delete one account with no children and no postings through the native engine. Refused (nothing
     written) when no company is open, for the demo company, or when no native engine is configured."""
     from aera.account_view import check_account_change
+    _permit(workspace, "accounts")
     check_account_change(workspace, "delete")
     if command_id is None:
         command_id = str(uuid4())
@@ -442,6 +445,7 @@ def delete_account(workspace, account_id, *, command_id=None):
 def merge_accounts(workspace, source_id, target_id):
     """Merge one account into another. No renaming is needed, and a bank feed follows the account."""
     from aera.account_view import check_account_change
+    _permit(workspace, "accounts")
     check_account_change(workspace, "merge")
     return workspace.service.merge_accounts(
         workspace.path, command_id=str(uuid4()), source_id=source_id, target_id=target_id,
@@ -483,6 +487,7 @@ def set_account_active(workspace, account_id, active, *, close_to=None):
 
 
 def set_party_active(workspace, party_id, active):
+    _permit(workspace, "records")
     from aera import list_status
     if party_id not in {p["id"] for p in list_parties(workspace)}:
         raise ValueError("That customer or vendor is not in this company.")
@@ -516,6 +521,7 @@ def import_sign_advice(workspace, data, filename, bank_account_id, *, fmt=None, 
 
 def reverse_bank_signs(workspace):
     from aera import bank_review
+    _permit(workspace, "records")
     return bank_review.reverse_signs(_records_store(workspace))
 
 
@@ -523,6 +529,7 @@ def import_chart(workspace, rows, *, command_id=None):
     """Import validated chart rows as new native accounts. Refused (nothing written) when no company is
     open, for the demo company, or when no native engine is configured."""
     from aera.account_view import check_account_change
+    _permit(workspace, "accounts")
     check_account_change(workspace, "import")
     if command_id is None:
         command_id = str(uuid4())
@@ -578,6 +585,7 @@ def tag_entries_text(workspace, start, end, kind, value, account_label):
 def set_entry_tags(workspace, command_id, **tags):
     """Set an entry's job, project, class or fund without touching the entry itself. An empty value removes that
     tag. These win over [Job: x] style tags in the description."""
+    _permit(workspace, "records")
     from aera.company_records import update_group
     from aera.postings import read_postings
     from aera.ui.report_view import TAG_WORDS
@@ -697,6 +705,7 @@ def list_parties(workspace, *, active_only=False):
 
 
 def save_party(workspace, fields, party_id=None):
+    _permit(workspace, "records")
     from aera import party_book
     return party_book.save_party(_records_store(workspace), fields, party_id)
 
@@ -709,16 +718,19 @@ def list_documents(workspace, kind=None):
 
 
 def create_document(workspace, kind, party_id, amount, posted_on):
+    _permit(workspace, "records")
     from aera import party_book
     return party_book.create_document(_records_store(workspace), kind, party_id, amount, posted_on)
 
 
 def record_payment(workspace, doc_id, amount, posted_on):
+    _permit(workspace, "records")
     from aera import party_book
     return party_book.record_payment(_records_store(workspace), doc_id, amount, posted_on)
 
 
 def record_deposit(workspace, party_id, gross, merchant_fee, posted_on):
+    _permit(workspace, "records")
     from aera import party_book
     return party_book.record_deposit(_records_store(workspace), party_id, gross, merchant_fee, posted_on)
 
@@ -761,6 +773,8 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
     from aera import arap_posting, party_book
     from aera.company_records import load_state, update_group
     _post_refusal_guard(workspace)
+    _permit(workspace, "records")
+    _permit(workspace, "post")
     store = CompanyStore(workspace.path)
     links = arap_posting.read_links(store)
     if doc_id not in links:
@@ -907,36 +921,39 @@ def report_documents_text(workspace, start, end, kind, name):
                      f"open {d['open']}" for d in docs)
 
 
-def post_document(workspace, doc_id):
+def post_document(workspace, doc_id, *, actor=None):
     """Post an invoice or bill to GnuCash. Refusals raise RecordError with nothing posted."""
     from aera import arap_posting
     from aera.party_book import RecordError
     _post_refusal_guard(workspace)
+    _permit(workspace, "post")
     try:
-        return arap_posting.post_document(workspace.service, workspace.path, doc_id, actor=POST_ACTOR)
+        return arap_posting.post_document(workspace.service, workspace.path, doc_id, actor=actor or POST_ACTOR)
     except arap_posting.ArapPostingError as error:
         raise RecordError(str(error)) from None
 
 
-def post_payment(workspace, doc_id, payment_id):
+def post_payment(workspace, doc_id, payment_id, *, actor=None):
     """Post one payment on a posted invoice or bill to GnuCash."""
     from aera import arap_posting
     from aera.party_book import RecordError
     _post_refusal_guard(workspace)
+    _permit(workspace, "post")
     try:
         return arap_posting.post_payment(workspace.service, workspace.path, doc_id, payment_id,
-                                         actor=POST_ACTOR)
+                                         actor=actor or POST_ACTOR)
     except arap_posting.ArapPostingError as error:
         raise RecordError(str(error)) from None
 
 
-def post_deposit(workspace, deposit_id):
+def post_deposit(workspace, deposit_id, *, actor=None):
     """Post one customer deposit (bank, fee and receivable journal) to GnuCash. Refusals raise RecordError."""
     from aera import arap_posting
     from aera.party_book import RecordError
     _post_refusal_guard(workspace)
+    _permit(workspace, "post")
     try:
-        return arap_posting.post_deposit(workspace.service, workspace.path, deposit_id, actor=POST_ACTOR)
+        return arap_posting.post_deposit(workspace.service, workspace.path, deposit_id, actor=actor or POST_ACTOR)
     except arap_posting.ArapPostingError as error:
         raise RecordError(str(error)) from None
 
@@ -958,7 +975,7 @@ def preview_deposit_correction(workspace, deposit_id):
         raise RecordError(str(error)) from None
 
 
-def correct_deposit(workspace, deposit_id, command_id, reason):
+def correct_deposit(workspace, deposit_id, command_id, reason, *, actor=None):
     """Reverse a needs-review deposit and record it on the gross basis. Refusals raise RecordError."""
     from aera import arap_posting as ap
     from aera import deposit_correction
@@ -967,9 +984,11 @@ def correct_deposit(workspace, deposit_id, command_id, reason):
         raise RecordError("No company is open. Nothing was changed.")
     if workspace.demo:
         raise RecordError(DEMO_CORRECTION_REFUSAL)
+    _permit(workspace, "post")
     try:
         return deposit_correction.correct_legacy_deposit(
-            workspace.path, deposit_id, command_id, reason, True, service=workspace.service, actor=POST_ACTOR)
+            workspace.path, deposit_id, command_id, reason, True, service=workspace.service,
+            actor=actor or POST_ACTOR)
     except (deposit_correction.CorrectionRefused, ap.ArapPostingError) as error:
         raise RecordError(str(error)) from None
 
@@ -996,6 +1015,7 @@ def save_budget_rows(workspace, name, rows, reason=""):
     from aera.company_records import update_group
     if workspace is None:
         raise BudgetError("No company is open. Nothing was saved.")
+    _permit(workspace, "records")
     lines = {}
     for account, period, amount in rows:
         try:
@@ -1117,6 +1137,7 @@ def _payroll_chart_accounts(workspace):
 def payroll_role_rows(workspace):
     """One row per payroll role: key, label, allowed types, the mapped account and its status."""
     from aera.payroll_accounts import PAYROLL_ROLES, read_mapping
+    _permit(workspace, "payroll")
     if workspace is None:
         return []
     mapping = read_mapping(CompanyStore(workspace.path))["roles"]
@@ -1232,6 +1253,7 @@ def save_tax_mapping(workspace, mapping):
     from aera.company_records import update_group
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
+    _permit(workspace, "records")
     if not isinstance(mapping, dict):
         raise ValueError("Tax mapping must be an object of account id to tax category.")
     cleaned = {}
@@ -1259,6 +1281,7 @@ def save_asset(workspace, asset):
     from aera.assets import save_asset as _save
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
+    _permit(workspace, "records")
     return _save(CompanyStore(workspace.path), asset)
 
 
@@ -1266,6 +1289,7 @@ def delete_asset(workspace, asset_id):
     from aera.assets import delete_asset as _delete
     if workspace is None:
         raise ValueError("No company is open. Nothing was changed.")
+    _permit(workspace, "records")
     return _delete(CompanyStore(workspace.path), asset_id)
 
 
@@ -1276,6 +1300,7 @@ def add_real_property(workspace, *, land_id, building_id, description, acquisiti
     from aera.assets import Asset, split_purchase_price
     if not isinstance(allocation_basis, str) or not allocation_basis.strip():
         raise ValueError("Say what the land and building values come from, such as the county assessment.")
+    _permit(workspace, "records")
     saved = {a.asset_id for a in list_assets(workspace)}
     if land_id == building_id or land_id in saved or building_id in saved:
         raise ValueError("The land and the building each need a new asset ID.")
@@ -1304,6 +1329,7 @@ def record_market_value(workspace, asset_id, *, as_of, value, source, provider):
         raise ValueError("A market value must be zero or more.")
     if not all(isinstance(v, str) and v.strip() for v in (source, provider)):
         raise ValueError("Say where the market value came from.")
+    _permit(workspace, "records")
     record = {"asset_id": asset_id, "as_of": as_of, "value": str(amount), "source": source.strip(),
               "provider": provider.strip()}
 
@@ -1321,6 +1347,7 @@ def refresh_market_values(workspace, provider, on):
     name = getattr(provider, "name", None)
     if not isinstance(name, str) or not callable(getattr(provider, "quote", None)):
         raise ValueError("A quote provider needs a name and a quote method.")
+    _permit(workspace, "records")
     recorded, missing = [], []
     for asset in list_assets(workspace):
         if asset.acquisition_date > on:
@@ -1363,6 +1390,7 @@ def save_tax_attribute(workspace, attribute):
     from aera.tax_depreciation import save_tax_attribute as _save
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
+    _permit(workspace, "records")
     if not any(a.asset_id == attribute.asset_id for a in list_assets(workspace)):
         raise ValueError("That asset is not in this company.")
     return _save(CompanyStore(workspace.path), attribute)
@@ -1372,6 +1400,7 @@ def delete_tax_attribute(workspace, asset_id, jurisdiction):
     from aera.tax_depreciation import delete_tax_attribute as _delete
     if workspace is None:
         raise ValueError("No company is open. Nothing was changed.")
+    _permit(workspace, "records")
     return _delete(CompanyStore(workspace.path), asset_id, jurisdiction)
 
 
@@ -1407,6 +1436,7 @@ def _lease(workspace, lease_id):
 
 
 def _save_lease(workspace, lease, *, new=False):
+    _permit(workspace, "records")
     from aera.company_records import update_group
 
     def mutate(current):
@@ -1483,6 +1513,7 @@ def post_lease_entry(workspace, lease_id, journal_id, accounts):
     """Post one lease journal once: commencement, remeasurement:N, payment:N, cost:N or termination.
     accounts maps each role the journal uses (right_of_use, liability, cash, expense, gain, loss) to an
     account of a suitable kind. Principal reduces the lease liability; only the lease cost is expense."""
+    _permit(workspace, "post")
     from aera.ui import book_links
     lease = _lease(workspace, lease_id)
     posted_on, lines = lease.journal(journal_id)
@@ -1524,6 +1555,7 @@ def save_loan(workspace, loan):
     from aera.loans import save_loan as _save
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
+    _permit(workspace, "records")
     return _save(CompanyStore(workspace.path), loan)
 
 
@@ -1547,6 +1579,7 @@ def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_acco
                       fees="0", fee_account=None, escrow="0", escrow_account=None, _key_suffix=""):
     """Record one scheduled payment, split between the loan and its interest, plus any fees (an expense)
     and escrow (an asset) paid with it. Principal always reduces the loan. Each payment posts once."""
+    _permit(workspace, "post")
     from aera.ui import book_links
     loan = _loan(workspace, loan_id)
     row = next((r for r in loan.schedule() if r.period == number), None)
@@ -1579,6 +1612,7 @@ def reconcile_loan_statement(workspace, loan_id, number, *, interest, principal,
     schedule; a difference usually means a rate change, a late payment or fees the loan record lacks."""
     from aera.company_records import update_group
     from aera.loans import reconcile_statement
+    _permit(workspace, "records")
     loan = _loan(workspace, loan_id)
     rows = loan.schedule()
     result = reconcile_statement(rows, number, Decimal(interest), Decimal(principal))
@@ -1609,6 +1643,7 @@ def approve_loan_split_rule(workspace, loan_id, *, amount, fees="0", escrow="0",
     """Approve splitting bank payments of exactly this amount on this loan without review: the next payment
     not yet in the books, plus these fees and escrow. Any other amount is suggested for review instead."""
     from aera.company_records import update_group
+    _permit(workspace, "records")
     loan = _loan(workspace, loan_id)
     if not all(isinstance(v, str) and v.strip() for v in (approved_by, source)):
         raise ValueError("An automatic split needs who approved it and its source.")
@@ -1632,6 +1667,7 @@ def split_imported_loan_payment(workspace, loan_id, *, amount, posted_on, loan_a
     Otherwise nothing is posted and the suggested split comes back with {"status": "needs_review"}."""
     from aera.company_records import load_state
     from aera.loan_split_plan import plan_import_split
+    _permit(workspace, "post")
     loan = _loan(workspace, loan_id)
     schedule = loan_schedule(workspace, loan_id)
     waiting = next((row for row in schedule if not row["posted"]), None)
@@ -1662,6 +1698,7 @@ def delete_loan(workspace, loan_id):
     from aera.loans import delete_loan as _delete
     if workspace is None:
         raise ValueError("No company is open. Nothing was changed.")
+    _permit(workspace, "records")
     return _delete(CompanyStore(workspace.path), loan_id)
 
 
@@ -1678,6 +1715,7 @@ def add_attachment(workspace, transaction_id, file_name, data, added_by="aera-ui
     from aera.attachment_store import add_attachment as _add
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
+    _permit(workspace, "records")
     return _add(CompanyStore(workspace.path), transaction_id, file_name, data, added_by=added_by)
 
 
@@ -1692,6 +1730,7 @@ def delete_attachment(workspace, attachment_id):
     from aera.attachment_store import delete_attachment as _delete
     if workspace is None:
         raise ValueError("No company is open. Nothing was changed.")
+    _permit(workspace, "records")
     return _delete(CompanyStore(workspace.path), attachment_id)
 
 
@@ -1705,6 +1744,7 @@ def import_taxora_adjustments(workspace, proposals, *, actor, approved=False):
         raise TaxoraImportError("No company is open. Nothing was posted.")
     if workspace.demo:
         raise TaxoraImportError("[DEMO] Demo companies do not post adjustments. Nothing was posted.")
+    _permit(workspace, "post")
     if workspace.service is None:
         raise TaxoraImportError("Posting adjustments needs the native GnuCash engine (AERA_GNUCASH_PYTHON).")
     from aera.postings import read_postings
@@ -1752,6 +1792,7 @@ def ai_settings(workspace):
 def save_ai_settings(workspace, url, model):
     """Keep the company's model server. Any http or https address is allowed (an admin's choice); an empty
     address goes back to AERA_OLLAMA_URL."""
+    _permit(workspace, "users")
     from urllib.parse import urlparse
     from aera.company_records import update_group
     url, model = str(url or "").strip(), str(model or "").strip()
@@ -1800,6 +1841,7 @@ def save_benchmark(workspace, record):
     from aera.benchmark_store import save_benchmark as _save
     if workspace is None:
         raise ValueError("No company is open. Nothing was saved.")
+    _permit(workspace, "records")
     return _save(CompanyStore(workspace.path), record)
 
 
@@ -1807,6 +1849,7 @@ def delete_benchmark(workspace, metric, as_of):
     from aera.benchmark_store import delete_benchmark as _delete
     if workspace is None:
         raise ValueError("No company is open. Nothing was changed.")
+    _permit(workspace, "records")
     return _delete(CompanyStore(workspace.path), metric, as_of)
 
 
@@ -1830,6 +1873,7 @@ def change_company_password(workspace, new_password):
 
 def pay_runs_payload(workspace):
     """Saved pay runs as plain dictionaries for the web and Android clients."""
+    _permit(workspace, "payroll")
     rows = []
     for run in pay_runs(workspace):
         rows.append({
@@ -1865,6 +1909,7 @@ def import_bank_file(workspace, data, filename, *, bank_account_id="", fmt=None,
     records only; a PDF statement is kept as an attachment and each line remembers its page.
     reverse: True or False flips or keeps the amounts and is remembered for the account; None uses that."""
     from aera import bank_file_import, bank_review
+    _permit(workspace, "records")
     if workspace is None:
         raise bank_file_import.BankFileError("No company is open. Nothing was imported.")
     store = CompanyStore(workspace.path)
@@ -1938,6 +1983,7 @@ def bank_split_loan_payment(workspace, provider_id, loan_id, *, loan_account, in
     the loan's next payment is posted from the feed's bank account on the line's date and the line is matched to it.
     Otherwise nothing changes and the suggested split comes back for review."""
     from aera import bank_review
+    _permit(workspace, "post")
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was posted.")
     book = bank_review.read_book(CompanyStore(workspace.path))
@@ -1963,6 +2009,7 @@ def bank_split_loan_payment(workspace, provider_id, loan_id, *, loan_account, in
 
 def bank_categorise(workspace, provider_id, account_id):
     from aera import bank_review
+    _permit(workspace, "records")
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was changed.")
     from aera.ui import entry_service
@@ -1973,6 +2020,7 @@ def bank_categorise(workspace, provider_id, account_id):
 
 def bank_match(workspace, provider_id, command_id):
     from aera import bank_review
+    _permit(workspace, "records")
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was changed.")
     bank_review.match(CompanyStore(workspace.path), provider_id, command_id)
@@ -1980,6 +2028,7 @@ def bank_match(workspace, provider_id, command_id):
 
 def bank_post(workspace, provider_id, *, actor):
     from aera import bank_review
+    _permit(workspace, "post")
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was posted.")
     from aera.ui import entry_service
@@ -2016,6 +2065,7 @@ def bank_reconcile_preview(workspace, statement_date, beginning, ending):
 def bank_reconcile(workspace, statement_date, beginning, ending, *, confirmed, actor):
     """Save a reconciliation after an explicit matching preview. Real companies write GnuCash flags natively."""
     from aera import bank_review
+    _permit(workspace, "reconcile")
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was saved.")
     store = CompanyStore(workspace.path)
@@ -2064,17 +2114,67 @@ def import_chart_csv(workspace, text):
     return import_chart(workspace, rows)
 
 
-def bank_sync_simplefin(workspace, access_url, bank_account_id, since, *, granted_by):
-    """Live SimpleFIN sync. The access URL is used for this call only and is never saved."""
-    from aera import bank_review
+def bank_sync_simplefin(workspace, access_url, bank_account_id, since, *, granted_by, adapter=None,
+                        credential_store=None):
+    """Live SimpleFIN sync. An explicit access URL is used for this call only and is never saved.
+    When access_url is None or blank, AERA_SIMPLEFIN_ACCESS_URL then this company's saved credential
+    are used. An explicit URL needs 'reconcile'; a saved credential sync needs 'records'. The access
+    URL is never written to the company file."""
+    from aera import bank_review, simplefin_store
     if workspace is None:
         raise bank_review.BankReviewError("No company is open. Nothing was synced.")
-    return bank_review.sync_simplefin(CompanyStore(workspace.path), access_url=access_url,
-                                      bank_account_id=bank_account_id, since=since, granted_by=granted_by)
+    explicit = access_url.strip() if isinstance(access_url, str) else ""
+    _permit(workspace, "reconcile" if explicit else "records")
+    store = credential_store or simplefin_store.for_company(workspace.path)
+    return bank_review.sync_simplefin(CompanyStore(workspace.path), access_url=explicit or None,
+                                      bank_account_id=bank_account_id, since=since, granted_by=granted_by,
+                                      adapter=adapter, credential_store=store)
+
+
+def simplefin_status(workspace, *, credential_store=None, environ=None):
+    """Public SimpleFIN credential and last-sync state for a screen. Never includes a secret."""
+    from aera import bank_review, simplefin_store
+    _permit(workspace, "records")
+    if workspace is None:
+        raise bank_review.BankReviewError("No company is open.")
+    store = credential_store or simplefin_store.for_company(workspace.path, environ=environ)
+    return bank_review.simplefin_connection_status(CompanyStore(workspace.path),
+                                                   credential_store=store, environ=environ)
+
+
+def simplefin_connect(workspace, *, setup_token="", access_url="", adapter=None, credential_store=None):
+    """Claim a one-time SimpleFIN setup token (or save an access URL) in this company's
+    machine-local credential store. Needs 'reconcile' when a desktop user is signed in.
+    Nothing is written to the company file. Returns public status, never the secret."""
+    from aera import simplefin_store
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was saved.")
+    _permit(workspace, "reconcile")
+    store = credential_store or simplefin_store.for_company(workspace.path)
+    setup_token = setup_token.strip() if isinstance(setup_token, str) else ""
+    access_url = access_url.strip() if isinstance(access_url, str) else ""
+    if setup_token and access_url:
+        raise ValueError("Give a SimpleFIN setup token or an access URL, not both. Nothing was saved.")
+    if setup_token:
+        return simplefin_store.connect(store, setup_token, adapter=adapter)
+    if access_url:
+        return simplefin_store.link_access_url(store, access_url)
+    raise ValueError("A SimpleFIN setup token or access URL is required. Nothing was saved.")
+
+
+def simplefin_revoke(workspace, *, credential_store=None):
+    """Remove this company's saved SimpleFIN credential from this computer. Needs 'reconcile'
+    when a desktop user is signed in. The company file is not changed."""
+    from aera import simplefin_store
+    if workspace is None:
+        raise ValueError("No company is open. Nothing was changed.")
+    _permit(workspace, "reconcile")
+    return (credential_store or simplefin_store.for_company(workspace.path)).revoke()
 
 
 def report_export(workspace, kind, start, end, account=None, fmt="csv", columns="total"):
     """Export bytes for a report as (filename, base64 content)."""
+    _permit(workspace, "export")
     import base64
     from aera.ui.report_view import export_report
     result = run_report(workspace, kind, start, end, account=account, columns=columns)

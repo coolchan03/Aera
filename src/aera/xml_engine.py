@@ -1,8 +1,13 @@
 """A pure-Python engine over GnuCash's XML book format, for places GnuCash itself cannot run (the browser).
 
-It offers the same operations as aera.engine.GnuCashEngine and the same refusals. It edits the XML document
-in place, so anything it does not understand is written back untouched. It is NOT GnuCash: the desktop app
-keeps using the real engine, and tests check that GnuCash opens what this writes and reads the same figures.
+It offers the same operations as aera.engine.GnuCashEngine and the same refusals. It is NOT GnuCash: the
+desktop app keeps using the real engine, and tests check that GnuCash opens what this writes and reads the
+same figures.
+
+Supported subset (the browser edition fails closed on anything else): USD books with fraction 100, ordinary
+accounts and placeholder groups, balanced transactions with two or more splits, and reconciliation state and
+date. Business subledgers (invoices, customers, vendors, employees, jobs, orders, bill terms, tax tables),
+lots, scheduled transactions, split slots and prices in other currencies are refused when the file is read.
 """
 from __future__ import annotations
 
@@ -24,7 +29,22 @@ _NS = ("gnc act book cd cmdty price slot split sx trn ts fs bgt recurrence lot a
 _STAMP = "%Y-%m-%d %H:%M:%S +0000"
 _TYPES = ("ROOT", "BANK", "CASH", "ASSET", "LIABILITY", "CREDIT", "EQUITY", "INCOME", "EXPENSE", "RECEIVABLE",
           "PAYABLE", "STOCK", "MUTUAL", "TRADING")
-RUNTIME = {"name": "Aera browser engine", "version": "1", "revision": "", "build_id": ""}
+RUNTIME = {"name": "Aera browser engine", "version": "2", "revision": "", "build_id": ""}
+SUPPORTED_SUBSET = (
+    "USD company currency with fraction 100",
+    "ordinary accounts and placeholder groups",
+    "balanced transactions with two or more splits",
+    "reconciliation state and date",
+)
+_BOOK_TAGS = {"book:id", "gnc:count-data", "gnc:commodity", "gnc:account", "gnc:transaction", "gnc:pricedb",
+              "gnc:slots"}
+_ACCOUNT_TAGS = {"act:name", "act:id", "act:type", "act:commodity", "act:commodity-scu", "act:non-standard-scu",
+                 "act:code", "act:description", "act:slots", "act:parent", "act:lots"}
+_TRANSACTION_TAGS = {"trn:id", "trn:currency", "trn:num", "trn:date-posted", "trn:date-entered", "trn:description",
+                     "trn:slots", "trn:splits"}
+_SPLIT_TAGS = {"split:id", "split:memo", "split:action", "split:reconciled-state", "split:reconcile-date",
+               "split:value", "split:quantity", "split:account", "split:lot", "split:slots"}
+_RECONCILED = ("n", "y", "c")
 
 
 def _require(condition, message):
@@ -170,6 +190,34 @@ class _Book:
         for node in ordered:
             self.book.insertBefore(node, marker)
 
+    # --- unsupported-feature checks (fail closed before reading or changing anything)
+    def _supported_children(self, node, allowed, what):
+        for child in node.childNodes:
+            if child.nodeType != child.ELEMENT_NODE:
+                continue
+            _require(child.tagName in allowed,
+                     f"This book uses a GnuCash {what} feature that Aera's browser edition does not support "
+                     f"({child.tagName}).")
+
+    def _refuse_unsupported(self):
+        for child in self.book.childNodes:
+            if child.nodeType != child.ELEMENT_NODE or child.tagName in _BOOK_TAGS:
+                continue
+            if any(c.nodeType == c.ELEMENT_NODE for c in child.childNodes):
+                _require(False, "This book uses a GnuCash feature that Aera's browser edition does not support "
+                                f"({child.tagName}).")
+        for commodity in _kids(self.book, "gnc:commodity"):
+            space, identity = _text(commodity, "cmdty:space"), _text(commodity, "cmdty:id")
+            _require(space == "CURRENCY" and identity == self.metadata["currency"],
+                     "This book declares a currency that Aera's browser edition does not support "
+                     f"({space or '?'} {identity or '?'}).")
+        for pricedb in _kids(self.book, "gnc:pricedb"):
+            for price in _kids(pricedb, "price"):
+                commodity = _kid(price, "price:commodity")
+                _require(commodity is not None and _text(commodity, "cmdty:space") == "CURRENCY"
+                         and _text(commodity, "cmdty:id") == self.metadata["currency"],
+                         "This book holds a price in another currency, which Aera's browser edition does not support.")
+
     # --- reading
     def _money(self, text):
         try:
@@ -188,7 +236,12 @@ class _Book:
         metadata = self.metadata
         views, details, totals = [], [], {}
         roots = 0
+        self._refuse_unsupported()
         for node in self.accounts():
+            self._supported_children(node, _ACCOUNT_TAGS, "account")
+            lots = _kid(node, "act:lots")
+            _require(lots is None or not any(c.nodeType == c.ELEMENT_NODE for c in lots.childNodes),
+                     "Account lots are not supported in Aera's browser edition.")
             identity, kind = _text(node, "act:id"), _text(node, "act:type")
             _require(len(identity) == 32 and identity not in totals, "Invalid or duplicate account identity.")
             self._commodity(_kid(node, "act:commodity"))
@@ -211,15 +264,22 @@ class _Book:
         _require(roots == 1, "The book must have exactly one top-level account.")
         transactions, seen = [], set()
         for node in self.transactions():
+            self._supported_children(node, _TRANSACTION_TAGS, "transaction")
             identity = _text(node, "trn:id")
             _require(identity not in seen, "Duplicate transaction identity.")
             seen.add(identity)
             self._commodity(_kid(node, "trn:currency"))
             splits, total = [], Fraction(0)
             for split in self.splits(node):
+                self._supported_children(split, _SPLIT_TAGS, "split")
                 account = _text(split, "split:account")
                 _require(account in totals, "A split refers to an account that is not in the book.")
                 _require(_kid(split, "split:lot") is None, "Lot transactions are not supported.")
+                slots = _kid(split, "split:slots")
+                _require(slots is None or not any(c.nodeType == c.ELEMENT_NODE for c in slots.childNodes),
+                         "Split slots are not supported in Aera's browser edition.")
+                state = _text(split, "split:reconciled-state", "n")
+                _require(state in _RECONCILED, "An unsupported reconciliation state is in the book.")
                 value = self._money(_text(split, "split:value"))
                 amount = self._money(_text(split, "split:quantity"))
                 _require(value == amount, "Unsupported multicurrency split.")

@@ -12,6 +12,11 @@
 # the top-level aera modules it imports are copied as plain .py data into _internal/aera-worker/aera so
 # the bundled interpreter can run it without reading the PyInstaller archive.
 # PySide6 (LGPL v3) is collected by PyInstaller's own hooks and stays dynamically linked.
+# OCR: Tesseract (a separate Apache-2.0 program) and pypdfium2/Pillow are copied into the bundle so a
+# statement scan can be read without a separate install. Windows builds stage Tesseract with
+# packaging/stage-tesseract.ps1 into build/tesseract (or set AERA_TESSERACT_BUNDLE_DIR to a folder holding
+# tesseract.exe, tessdata/eng.traineddata and its DLLs). Set AERA_REQUIRE_BUNDLED_OCR=1, as the Windows
+# workflows do, to make the build fail when Tesseract or the OCR Python packages are missing.
 import os
 import shutil
 import sys
@@ -25,6 +30,28 @@ WORKER_DATAS = [
     if name.endswith(".py") and os.path.isfile(os.path.join(AERA, name))
 ]
 
+OCR_DIR = os.path.abspath(os.environ.get("AERA_TESSERACT_BUNDLE_DIR") or os.path.join(ROOT, "build", "tesseract"))
+REQUIRE_OCR = os.environ.get("AERA_REQUIRE_BUNDLED_OCR") == "1"
+OCR_DATAS, OCR_BINARIES, OCR_HIDDEN = [], [], []
+if REQUIRE_OCR or os.path.isfile(os.path.join(OCR_DIR, "tesseract.exe")):
+    if not os.path.isfile(os.path.join(OCR_DIR, "tesseract.exe")):
+        raise SystemExit(f"Bundled OCR is required but tesseract.exe is not in {OCR_DIR}. "
+                         "Run packaging/stage-tesseract.ps1 first.")
+    if not os.path.isfile(os.path.join(OCR_DIR, "tessdata", "eng.traineddata")):
+        raise SystemExit(f"The English OCR data is missing from {os.path.join(OCR_DIR, 'tessdata')}.")
+    OCR_DATAS.append((OCR_DIR, "tesseract"))
+    from PyInstaller.utils.hooks import collect_all
+    for package in ("pypdfium2", "pypdfium2_raw", "pypdfium2_cfg", "PIL"):
+        try:
+            found_datas, found_binaries, found_hidden = collect_all(package, include_py_files=True)
+        except Exception as error:  # PyInstaller raises different errors for a missing package
+            if REQUIRE_OCR:
+                raise SystemExit(f"OCR Python package {package} is missing or cannot be collected: {error}")
+            continue
+        OCR_DATAS += found_datas
+        OCR_BINARIES += found_binaries
+        OCR_HIDDEN += found_hidden
+
 # Third-party licence texts and notices (PySide6 is LGPL v3). Collection fails the build if one is missing.
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import collect_licenses
@@ -36,10 +63,10 @@ collect_licenses.collect(NOTICES)
 a = Analysis(
     [os.path.join(ROOT, "src", "aera", "ui", "__main__.py")],
     pathex=[SRC],
-    binaries=[],
+    binaries=OCR_BINARIES,
     datas=WORKER_DATAS + [(os.path.join(AERA, "ui", "assets"), "aera-ui-assets"), (NOTICES, "licenses"),
-                          (os.path.join(AERA, "tax_form_pdfs"), os.path.join("aera", "tax_form_pdfs"))],
-    hiddenimports=["aera.ui.selfcheck"],
+                          (os.path.join(AERA, "tax_form_pdfs"), os.path.join("aera", "tax_form_pdfs"))] + OCR_DATAS,
+    hiddenimports=["aera.ui.selfcheck", "aera.ui.statement_viewer"] + OCR_HIDDEN,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

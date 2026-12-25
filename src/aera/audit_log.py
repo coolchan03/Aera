@@ -9,6 +9,9 @@ Entry fields: sequence, timestamp (UTC ISO-8601), actor, command_id, action ("ed
 transaction_id (native GUID), before, after, reason, reconciled_touched, previous_hash, entry_hash.
 A snapshot is {"posted_on": "YYYY-MM-DD", "description": str,
 "splits": [{"account_id": GUID, "value": decimal string, "memo": str}]}. A delete has an empty after.
+Optional fields: linked_documents_broken, linked_bank_lines, and authorization. authorization records the role
+and override flags a service call was checked against: {"role": str, "override_reconciled": bool,
+"override_linked_documents": bool}; it is omitted on entries written before or without a role or override.
 """
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -25,8 +28,9 @@ ENTRY_FIELDS = ("sequence", "timestamp", "actor", "command_id", "action", "trans
 # Optional: entries written before linked-document overrides existed do not carry it. A change made with an
 # owner override lists each invoice, bill or payment link it broke: {"key", "kind", "doc_id", "payment_id",
 # "native_transaction_id"}.
-OPTIONAL_FIELDS = ("linked_documents_broken", "linked_bank_lines")
+OPTIONAL_FIELDS = ("linked_documents_broken", "linked_bank_lines", "authorization")
 _LINK_FIELDS = ("key", "kind", "doc_id", "payment_id", "native_transaction_id")
+_AUTH_FIELDS = ("role", "override_reconciled", "override_linked_documents")
 # A change lists each saved bank line whose posting it changed or removed: {"provider_id", "command_id"}. The line
 # itself is kept; reconciliation shows it as a change instead of refusing.
 _BANK_LINE_FIELDS = ("provider_id", "command_id")
@@ -101,6 +105,16 @@ def _check_bank_lines(lines):
             raise AuditError("A linked bank line record must contain text fields.")
 
 
+def _check_authorization(value):
+    if not isinstance(value, dict) or set(value) != set(_AUTH_FIELDS):
+        raise AuditError("Audit authorization has unexpected fields.")
+    if not isinstance(value["role"], str):
+        raise AuditError("Audit authorization role must be text.")
+    for key in ("override_reconciled", "override_linked_documents"):
+        if type(value[key]) is not bool:
+            raise AuditError("Audit authorization override flags must be booleans.")
+
+
 def _check_fields(fields):
     extra = set(fields) - _REQUIRED_FIELDS
     if not _REQUIRED_FIELDS <= set(fields) or not extra <= set(OPTIONAL_FIELDS):
@@ -109,6 +123,8 @@ def _check_fields(fields):
         _check_links(fields["linked_documents_broken"])
     if "linked_bank_lines" in fields:
         _check_bank_lines(fields["linked_bank_lines"])
+    if "authorization" in fields:
+        _check_authorization(fields["authorization"])
     if not isinstance(fields["actor"], str) or not fields["actor"].strip() or len(fields["actor"]) > 200:
         raise AuditError("An explicit actor is required.")
     try:
@@ -147,6 +163,8 @@ def make_entry(fields, *, sequence, previous_hash, timestamp):
     if "linked_bank_lines" in fields:
         entry["linked_bank_lines"] = [{key: line[key] for key in _BANK_LINE_FIELDS}
                                       for line in fields["linked_bank_lines"]]
+    if "authorization" in fields:
+        entry["authorization"] = {key: fields["authorization"][key] for key in _AUTH_FIELDS}
     entry["entry_hash"] = _hash_of(entry)
     return entry
 

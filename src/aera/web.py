@@ -26,11 +26,11 @@ import threading
 import time
 from urllib.parse import urlparse, parse_qs
 
-from aera import icons
+from aera import __version__, icons
 from aera import encryption, security, web_screens
 from aera.company import CompanyService, list_companies, company_path
 from aera.models import PostingCommand, SplitInput
-from aera.postings import post_and_record, read_postings
+from aera.postings import read_postings, record_posting
 from aera.storage import CompanyLocked, CompanyStore
 from aera.ui import services
 from aera.ui.services import Workspace, read_dashboard, read_accounts, run_report, list_assets, list_loans
@@ -49,7 +49,7 @@ class ApiError(Exception):
 
 # The page itself is kept on the device so it opens without a connection. Only "/" is kept; nothing under /api/ is
 # ever stored, and with a connection the page always comes fresh from the server.
-SERVICE_WORKER_JS = """const PAGE='aera-page-v1';
+SERVICE_WORKER_JS = """const PAGE='aera-page-v2';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(PAGE).then(c=>c.add('/')).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==PAGE).map(n=>caches.delete(n)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
@@ -235,7 +235,7 @@ async function login(){
  try{
   msg('');
   const d=await api('POST','/api/login',{path:$('company').value,username:$('username').value,password:$('password').value});
-  state.token=d.token;state.path=d.path;state.user=d.user;
+  state.token=d.token;state.path=d.path;state.user=d.user;state.encrypted=!!d.encrypted;
   const company=$('company').selectedOptions[0];state.company=company?company.textContent:'';
   $('password').value='';await openCompany();if(d.notice)toast(d.notice);
  }catch(e){msg(e.message);}
@@ -262,7 +262,7 @@ if(others)others.onmessage=e=>{
 window.aeraSession=()=>state.token?{token:state.token,path:state.path,user:state.user,company:state.company}:null;
 function newWindow(){const w=window.open(location.pathname+'#'+encodeURIComponent(state.panel),'_blank','popup,width=1100,height=800');if(!w)toast('The browser blocked the new window. Allow pop-ups for this address.');}
 async function openCompany(){
- signedIn(true);$('who').textContent=state.company+' \u00b7 '+state.user.username+' ('+state.user.role+')';
+ signedIn(true);$('who').textContent=state.company+' \u00b7 '+state.user.username+' ('+state.user.role+') \u00b7 '+(state.encrypted?'Encrypted file':'Plaintext file');
  await loadScreens();renderNav();renderToolbar();
  const wanted=decodeURIComponent(location.hash.slice(1));show(PANELS.some(x=>x[0]===wanted)?wanted:'home');
 }
@@ -337,6 +337,7 @@ async function screenAction(name){
  try{
   const out=await api('POST','/api/screen',{path:state.path,key:state.screenKey,action:name,values,tables});
   state.message=out.message||'';state.results=out.results||null;
+  if(out.values){Object.assign(state.values,out.values);}
   if(out.file){saveFile(out.file.filename,out.file.content_b64);}
   if(out.tables){for(const t of screenData.tables){if(out.tables[t.name]){t.rows=out.tables[t.name];}}drawScreen();return;}
   if(name==='calculate'||name==='preview'){drawScreen();return;}
@@ -348,7 +349,7 @@ function saveFile(name,b64){
  const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}
  const url=URL.createObjectURL(new Blob([bytes]));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 }
-const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
+const NAV_GROUPS=[['Overview',['home','dashboard']],['Transactions',['register','journal','accounts','s:entrytags','s:checks','s:checklayout','attachments','s:mileage']],['Import inbox',['banking','s:rules','s:bankimports']],['Customers and vendors',['parties','documents','s:itemized','s:orders','s:credits','s:postingaccounts']],['Payroll',['s:employees','s:newpayrun','payroll','s:directdeposit','s:payrollactions','s:taxforms','s:statereturns','taxes']],['Reports',['reports','budgets','s:forecasts','benchmarks']],['Accountant tools',['assets','loans','s:loantools','s:leases','s:taxdepreciation','s:assettools','s:loanrates','s:inventory','s:accruals','s:jobs','s:funds','s:group','s:close','s:workpapers','taxora']],['Settings',['company','users','backups','ai']]];
 const TOOLBAR=/*TOOLBAR*/[];
 const ICONS=/*ICONS*/{};
 const CHEVRON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
@@ -523,15 +524,21 @@ async function show(panel){
    const ready=open.filter(l=>l.status==='categorised').length;const banks=accts.choices.filter(c=>['BANK','CASH','CREDIT','ASSET'].includes(c.type));
    const bankOpts=banks.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===bankId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    const watch=st.watch&&(st.watch.problem||st.watch.reconciled_changes)?'<p class="warning">'+esc(st.watch.problem||st.watch.reconciled_changes+' reconciled transaction(s) changed since the last reconciliation.')+'</p>':'';
+   const editOpts=open.map(l=>'<option value="'+esc(l.provider_id)+'" data-date="'+esc(l.date)+'" data-desc="'+esc(l.description)+'" data-amount="'+esc(l.amount)+'">'+esc(l.date+' '+l.description+' ('+l.amount+')')+'</option>').join('');
    main.innerHTML='<div class="panel"><div class="lead"><h2>Bank transactions'+(bankId?': '+esc(accts.names[bankId]||''):'')+'</h2><button onclick="$(&quot;bk-file&quot;).focus();$(&quot;bk-file&quot;).scrollIntoView({block:&quot;center&quot;})">Import a file</button></div>'+watch+
     '<div class="actions" role="group" aria-label="Which lines to show">'+[['open','To review ('+open.length+')'],['done','In the books ('+(all.length-open.length)+')'],['all','All']].map(v=>'<button aria-pressed="'+(v[0]===view)+'" onclick="state.bankView='+hq(v[0])+';show(&quot;banking&quot;)">'+esc(v[1])+'</button>').join('')+'<button onclick="addAll()"'+(ready?'':' disabled')+'>Add all with a category ('+ready+')</button><button onclick="flipSigns()"'+(open.length?'':' disabled')+'>Reverse signs</button></div>'+
     '<p id="bk-lmsg" class="error"></p><table><tr><th>Date</th><th>Description</th><th>Spent</th><th>Received</th><th>Category</th><th></th></tr>'+lines+'</table></div>'+
-    '<div class="panel"><h2>Live bank feed (SimpleFIN)</h2><p class="note">The access URL is used for this sync only and is not saved. Set AERA_SIMPLEFIN_ACCESS_URL on the server or type it here.</p><div class="row"><div><label>SimpleFIN access URL</label><input id="bk-url" type="password"></div><div><label>Bank or card account</label><select id="bk-sync-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>Since date</label><input id="bk-since" type="date"></div></div><p><button onclick="bankSync()">Sync SimpleFIN</button></p><p id="bk-smsg" class="error"></p></div>'+
+    '<div class="panel"><h2>Edit a bank line</h2><p class="note">Correct the date, description or amount of a line that is not in the books yet. Spent money is negative; received money is positive. Matched and posted lines cannot be edited here.</p>'+
+    (open.length?'<div class="row"><div><label>Line to edit</label><select id="bk-edit-line" onchange="bankEditPick()">'+editOpts+'</select></div><div><label>Date (YYYY-MM-DD)</label><input id="bk-edit-date" type="date"></div><div><label>Description</label><input id="bk-edit-desc"></div><div><label>Amount</label><input id="bk-edit-amt" inputmode="decimal"></div></div><p><button onclick="bankEditSave()">Save line</button></p>':'<p class="note">There are no bank lines to edit.</p>')+
+    '<p id="bk-edit-msg" class="error"></p></div>'+
+    '<div class="panel"><h2>Live bank feed (SimpleFIN)</h2><p id="bk-sfin-status" class="note">Checking SimpleFIN connection...</p><p class="note">Link with a one-time setup token from SimpleFIN Bridge. The access URL is kept on this computer only, not in the company file. You can also set AERA_SIMPLEFIN_ACCESS_URL on the server. A typed access URL is used for one sync only and is not saved.</p><div class="row"><div><label>SimpleFIN setup token (one-time)</label><input id="bk-setup-token" type="password" autocomplete="off"></div><div><label>SimpleFIN access URL (optional, one sync)</label><input id="bk-url" type="password" autocomplete="off"></div><div><label>Bank or card account</label><select id="bk-sync-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>Since date</label><input id="bk-since" type="date"></div></div><p><button onclick="bankSimpleFinLink()">Link SimpleFIN</button> <button onclick="bankSync()">Sync SimpleFIN</button> <button onclick="bankSimpleFinRevoke()">Remove saved credential</button></p><p id="bk-smsg" class="error"></p></div>'+
     '<div class="panel"><h2>Import bank statement (OFX, QIF, CSV or PDF)</h2><div class="row"><div><label>Bank or card account</label><select id="bk-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">CSV needs a header row with date, description and amount columns. Refused rows write nothing.</p><p id="bk-imsg" class="error"></p></div>'+
     '<div class="panel"><h2>Reconcile</h2>'+
     '<div class="row"><div><label>Statement date</label><input id="bk-date" type="date"></div><div><label>Beginning balance</label><input id="bk-begin" inputmode="decimal"></div><div><label>Ending balance</label><input id="bk-end" inputmode="decimal"></div></div>'+
     '<p><button onclick="bankPreview()">Preview reconciliation</button></p><div id="bk-preview" class="data"></div><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
    state.bankToken=null;
+   if(open.length)bankEditPick();
+   bankSimpleFinStatus();
   }else if(panel==='payroll'){
    const [runs,roles]=await Promise.all([api('GET','/api/payroll/runs?path='+p),api('GET','/api/payroll/roles?path='+p)]);
    let rows='';for(const r of runs){rows+='<tr><td>'+esc(r.run_id)+'</td><td>'+esc(r.pay_date)+'</td><td>'+esc(r.preparer)+'</td><td>'+esc(r.status)+'</td><td>'+esc(r.approver)+'</td><td>'+esc(r.journal_status)+'</td><td><button onclick="payrollApprove('+hq(r.run_id)+')">Approve</button> <button onclick="payrollPost('+hq(r.run_id)+')">Post</button></td></tr>';}
@@ -581,7 +588,8 @@ async function show(panel){
   }else if(panel==='company'){
    const c=await api('GET','/api/company?path='+p);
    const me=await api('GET','/api/me?path='+p);
-   main.innerHTML='<div class="panel"><h2>Company</h2><table><tr><th>Name</th><td>'+esc((c.metadata||{}).name||'')+'</td></tr><tr><th>Company id</th><td>'+esc((c.metadata||{}).company_id||'')+'</td></tr><tr><th>Revision</th><td>'+esc(c.generation)+'</td></tr><tr><th>Closed through</th><td>'+esc(c.closed_through||'not closed')+'</td></tr><tr><th>Signed in as</th><td>'+esc(me.user.username+' ('+me.user.role+')')+'</td></tr></table></div><div class="panel"><h2>Appearance</h2><div class="row"><div><label>Theme</label><select id="theme" onchange="setTheme(this.value)"><option value="system">Same as device</option><option value="light">Light</option><option value="dark">Dark</option></select></div><div><label>Accent colour</label><input id="accent" type="color" onchange="setAccent(this.value)"></div></div><p><button onclick="resetAccent()">Use the default accent</button></p></div><div class="panel"><h2>Company details</h2>'+pretty(c.metadata)+'</div>'+
+   state.encrypted=!!c.encrypted;
+   main.innerHTML='<div class="panel"><h2>Company</h2><table><tr><th>Name</th><td>'+esc((c.metadata||{}).name||'')+'</td></tr><tr><th>Company id</th><td>'+esc((c.metadata||{}).company_id||'')+'</td></tr><tr><th>Revision</th><td>'+esc(c.generation)+'</td></tr><tr><th>Closed through</th><td>'+esc(c.closed_through||'not closed')+'</td></tr><tr><th>Signed in as</th><td>'+esc(me.user.username+' ('+me.user.role+')')+'</td></tr><tr><th>File encryption</th><td>'+(c.encrypted?'On (company password set)':'Off: plaintext on disk')+'</td></tr><tr><th>Aera version</th><td>'+esc(c.version||'')+'</td></tr></table></div><div class="panel"><h2>Appearance</h2><div class="row"><div><label>Theme</label><select id="theme" onchange="setTheme(this.value)"><option value="system">Same as device</option><option value="light">Light</option><option value="dark">Dark</option></select></div><div><label>Accent colour</label><input id="accent" type="color" onchange="setAccent(this.value)"></div></div><p><button onclick="resetAccent()">Use the default accent</button></p></div><div class="panel"><h2>Company details</h2>'+pretty(c.metadata)+'</div>'+
     '<div class="panel"><h2>Change company password</h2><div class="row"><div><label>New company password (encrypted companies)</label><input id="cp-new" type="password"></div></div><p><button onclick="changeCompanyPassword()">Change password</button></p><p id="cpmsg" class="error"></p></div>';
    try{$('theme').value=localStorage.getItem('aera-theme')||'system';$('accent').value=localStorage.getItem('aera-accent')||'#1d4ed8';}catch(e){}
   }else if(panel==='users'){
@@ -943,6 +951,30 @@ async function listBackupRoot(){
 async function restoreBackup(){
  try{const d=await api('POST','/api/backup/restore',{path:state.path,folder:$('br-folder').value,destination:$('br-dest').value}); $('br-msg').textContent='Restored to '+(d.path||d.destination||'the new file');}catch(e){$('br-msg').textContent=e.message;}
 }
+function renderSimpleFin(d){
+ const c=d.credential||{}; let t=c.connected?('Connected to '+(c.host||'SimpleFIN')+' using '+(c.source==='environment'?'the server environment variable':'the credential saved on this computer')+'.'):'No SimpleFIN credential is linked yet.';
+ if(c.needs_relink){t+=' Needs re-link: '+(c.error||'the saved credential was rejected')+'.';}else if(c.error){t+=' '+c.error;}
+ const l=d.last_sync; if(l){t+=' Last sync '+(l.ok?'succeeded':'failed')+' at '+(l.last_attempt_at||'unknown time')+(l.error?' ('+l.error+')':'')+'.';}
+ const el=$('bk-sfin-status'); if(el){el.textContent=t;}
+}
+async function bankSimpleFinStatus(){
+ try{const d=await api('GET','/api/banking/simplefin?path='+encodeURIComponent(state.path)); renderSimpleFin(d);}catch(e){const el=$('bk-sfin-status'); if(el){el.textContent=e.message;}}
+}
+async function bankSimpleFinLink(){
+ try{const tok=$('bk-setup-token').value.trim(); if(!tok){throw new Error('Paste a SimpleFIN setup token first.');} const d=await api('POST','/api/banking/simplefin/connect',{path:state.path,setup_token:tok}); $('bk-setup-token').value=''; renderSimpleFin(d); $('bk-smsg').textContent='Linked. The access URL is saved on this computer, not in the company file.';}catch(e){$('bk-smsg').textContent=e.message;}
+}
+async function bankSimpleFinRevoke(){
+ try{const d=await api('POST','/api/banking/simplefin/revoke',{path:state.path}); renderSimpleFin({credential:d.credential}); $('bk-smsg').textContent='Saved SimpleFIN credential removed.';}catch(e){$('bk-smsg').textContent=e.message;}
+}
+function bankEditPick(){
+ const sel=$('bk-edit-line'); if(!sel)return; const o=sel.selectedOptions[0]; if(!o)return;
+ $('bk-edit-date').value=o.dataset.date||''; $('bk-edit-desc').value=o.dataset.desc||''; $('bk-edit-amt').value=o.dataset.amount||'';
+}
+async function bankEditSave(){
+ const sel=$('bk-edit-line'); const id=sel?sel.value:''; if(!id){$('bk-edit-msg').textContent='Select a line first.';return;}
+ try{await api('POST','/api/banking/edit',{path:state.path,provider_id:id,date:$('bk-edit-date').value,description:$('bk-edit-desc').value,amount:$('bk-edit-amt').value});show('banking');}
+ catch(e){$('bk-edit-msg').textContent=e.message;}
+}
 async function bankSync(){
  try{const d=await api('POST','/api/banking/sync',{path:state.path,access_url:$('bk-url').value,bank_account_id:$('bk-sync-acct').value,since:$('bk-since').value}); $('bk-smsg').innerHTML=pretty(d); show('banking');}catch(e){$('bk-smsg').textContent=e.message;}
 }
@@ -1098,6 +1130,19 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         except security.AccessDenied as error:
             raise ApiError(403, str(error)) from None
 
+    def _write_flags(self, session, body):
+        """Validated override flags for a posting edit or delete. Any true override needs the override
+        permission (admin only); a caller-supplied flag never bypasses the role check."""
+        flags = {}
+        for key in ("override_reconciled", "override_linked_documents"):
+            value = body.get(key, False)
+            if type(value) is not bool:
+                raise ApiError(400, f"{key} must be true or false")
+            flags[key] = value
+        if flags["override_reconciled"] or flags["override_linked_documents"]:
+            self._require(session, "override")
+        return flags
+
     def _company_path(self, value):
         self._confine(str(value))
         try:
@@ -1147,12 +1192,18 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             _json(self, 404, {"error": "not found"})
         except ApiError as error:
             _json(self, error.status, {"error": error.message})
+        except security.AccessDenied as error:
+            _json(self, 403, {"error": str(error)})
         except Exception as error:
             _json(self, 400, {"error": str(error)})
 
     def _get_api(self, route, params):
         session = self._session(params)
         self._require(session, "view")
+        with security.request_scope(session["path"], session["role"], session["username"]):
+            return self._get_api_scoped(route, params, session)
+
+    def _get_api_scoped(self, route, params, session):
         path = params.get("path", [session["path"]])[0]
         ws = self._workspace_for(session, path)
         if route == "/api/me":
@@ -1162,7 +1213,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/company":
             snapshot = CompanyStore(ws.path).read()
             return _json(self, 200, {"metadata": snapshot.metadata, "generation": snapshot.generation,
-                                     "closed_through": snapshot.closed_through.isoformat() if snapshot.closed_through else None})
+                                     "closed_through": snapshot.closed_through.isoformat() if snapshot.closed_through else None,
+                                     "encrypted": encryption.is_encrypted(ws.path), "version": __version__})
         if route == "/api/dashboard":
             return _json(self, 200, read_dashboard(ws))
         if route == "/api/accounts":
@@ -1264,8 +1316,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/reconciliation":
             return _json(self, 200, services.read_reconciliation(ws))
         if route == "/api/payroll/runs":
+            self._require(session, "payroll")
             return _json(self, 200, services.pay_runs_payload(ws))
         if route == "/api/payroll/roles":
+            self._require(session, "payroll")
             return _json(self, 200, services.payroll_role_rows(ws))
         if route == "/api/taxes/estimate":
             year = int(params.get("year", ["2026"])[0])
@@ -1273,6 +1327,9 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return _json(self, 200, services.tax_estimate(year, wages))
         if route == "/api/banking":
             return _json(self, 200, services.banking_state(ws))
+        if route == "/api/banking/simplefin":
+            self._require(session, "records")
+            return _json(self, 200, services.simplefin_status(ws))
         if route == "/api/budgets/variance":
             name = params.get("name", [""])[0]
             version = params.get("version", [None])[0]
@@ -1298,6 +1355,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/reports/accounts":
             return _json(self, 200, [{"account_id": a, "name": n} for a, n in services.report_accounts(ws)])
         if route == "/api/reports/export":
+            self._require(session, "export")
             kind = params.get("kind", ["profit_and_loss"])[0]
             start = params.get("start", ["2026-01-01"])[0]
             end = params.get("end", ["2026-12-31"])[0]
@@ -1338,6 +1396,8 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             return self._post_api(route, session, body)
         except ApiError as error:
             _json(self, error.status, {"error": error.message})
+        except security.AccessDenied as error:
+            _json(self, 403, {"error": str(error)})
         except (ValueError, PermissionError, OSError) as error:
             _json(self, 400, {"error": str(error)})
         except Exception as error:
@@ -1387,9 +1447,26 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self.server.sessions[token] = {"path": str(Path(path)), "username": user["username"], "role": user["role"]}
         from aera.upgrade_copy import try_copy
         with self.server.sessions_lock:
-            notice = try_copy(path, Path(path).parent / "Aera backups")
+            notice = self._public_notice(try_copy(path, Path(path).parent / "Aera backups"), path)
         return _json(self, 200, {"token": token, "path": str(Path(path)), "user": user, "notice": notice,
+                                 "encrypted": encryption.is_encrypted(path),
                                  "permissions": sorted(security.permissions_for(user["role"]))})
+
+    @staticmethod
+    def _public_notice(text, path):
+        """A login notice safe for remote clients: never include an absolute server folder path."""
+        if not text:
+            return ""
+        if text.startswith("Backed up before first use in this version:"):
+            return "Backed up the company before first use in this version."
+        if text.startswith("Aera could not back up this company before opening it in this version:"):
+            return "Aera could not back up this company before opening it in this version."
+        parent = Path(path).resolve().parent
+        for value in sorted({str(parent / "Aera backups"), str(parent), str(Path(path).resolve()), str(Path(path)),
+                             str(Path(path).parent)}, key=len, reverse=True):
+            if value and value not in ("/", "."):
+                text = text.replace(value, "")
+        return text.strip()
 
     def _setup(self, body):
         path = self._company_path(body.get("path", ""))
@@ -1446,6 +1523,10 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             raise ApiError(403, str(error)) from None
 
     def _post_api(self, route, session, body):
+        with security.request_scope(session["path"], session["role"], session["username"]):
+            return self._post_api_scoped(route, session, body)
+
+    def _post_api_scoped(self, route, session, body):
         path = body.get("path", session["path"])
         ws = self._workspace_for(session, path)
         if route == "/api/screen":
@@ -1460,11 +1541,14 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 CompanyStore(ws.path).read().metadata["company_id"],
                 body.get("posted_on", ""), body.get("currency", "USD"), body.get("description", ""),
                 tuple(SplitInput(item["account_id"], item["value"], item.get("memo", "")) for item in body.get("splits", [])))
-            receipt = post_and_record(ws.service, ws.path, command, actor=session["username"])
+            receipt = ws.service.post(ws.path, command, expected_generation=CompanyStore(ws.path).read().generation,
+                                      actor=session["username"], approved=True, role=session["role"])
+            record_posting(CompanyStore(ws.path), command, native_transaction_id=receipt.native_transaction_id)
             return _json(self, 201, {"receipt": receipt.__dict__ if hasattr(receipt, "__dict__") else receipt})
         if route == "/api/postings/edit" and body.get("splits") is None:
             self._require(session, "edit")
             self._write_guard(ws)
+            self._write_flags(session, body)
             if body.get("was"):
                 self._still(body["was"], next((p for p in read_postings(CompanyStore(ws.path))
                                                if p["command_id"] == body.get("command_id")), None), "entry")
@@ -1474,6 +1558,7 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/postings/edit":
             self._require(session, "edit")
             self._write_guard(ws)
+            flags = self._write_flags(session, body)
             splits = tuple(SplitInput(item["account_id"], item["value"], item.get("memo", ""))
                            for item in body.get("splits", []))
             receipt = ws.service.edit_transaction(
@@ -1481,12 +1566,13 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 transaction_id=body.get("transaction_id", ""), description=body.get("description", ""),
                 posted_on=body.get("posted_on", ""), splits=splits, reason=body.get("reason", ""),
                 expected_generation=CompanyStore(ws.path).read().generation, actor=session["username"],
-                approved=True, override_reconciled=bool(body.get("override_reconciled", False)),
-                override_linked_documents=bool(body.get("override_linked_documents", False)))
+                approved=True, override_reconciled=flags["override_reconciled"],
+                override_linked_documents=flags["override_linked_documents"], role=session["role"])
             return _json(self, 200, {"ok": True, "receipt": receipt.__dict__})
         if route == "/api/postings/delete":
             self._require(session, "delete")
             self._write_guard(ws)
+            flags = self._write_flags(session, body)
             generation = CompanyStore(ws.path).read().generation
             command_id = body.get("command_id") or str(__import__("uuid").uuid4())
             entry = next((p for p in read_postings(CompanyStore(ws.path)) if p["command_id"] == command_id), None)
@@ -1494,12 +1580,13 @@ class AeraWebHandler(BaseHTTPRequestHandler):
                 self._still(body["was"], entry, "entry")
             if entry is not None:  # the entry's own ID was used when it was posted; a deletion needs its own
                 command_id = str(__import__("uuid").uuid4())
+
             ws.service.delete_transaction(
                 ws.path, command_id=command_id,
                 transaction_id=body.get("transaction_id", ""), reason=body.get("reason", ""),
                 expected_generation=generation, actor=session["username"],
-                approved=True, override_reconciled=bool(body.get("override_reconciled", False)),
-                override_linked_documents=bool(body.get("override_linked_documents", False)))
+                approved=True, override_reconciled=flags["override_reconciled"],
+                override_linked_documents=flags["override_linked_documents"], role=session["role"])
             return _json(self, 200, {"ok": True})
         if route == "/api/accounts/import":
             self._require(session, "accounts")
@@ -1607,11 +1694,12 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._write_guard(ws)
             action = body.get("action", "document")
             if action == "payment":
-                result = services.post_payment(ws, body.get("doc_id", ""), body.get("payment_id", ""))
+                result = services.post_payment(ws, body.get("doc_id", ""), body.get("payment_id", ""),
+                                               actor=session["username"])
             elif action == "deposit":
-                result = services.post_deposit(ws, body.get("deposit_id", ""))
+                result = services.post_deposit(ws, body.get("deposit_id", ""), actor=session["username"])
             else:
-                result = services.post_document(ws, body.get("doc_id", ""))
+                result = services.post_document(ws, body.get("doc_id", ""), actor=session["username"])
             return _json(self, 200, {"ok": True, "native_transaction_id": getattr(result, "native_transaction_id", None)})
         if route == "/api/documents/deposit-correction/preview":
             self._require(session, "records")
@@ -1622,16 +1710,34 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._write_guard(ws)
             saved = services.correct_deposit(ws, body.get("deposit_id", ""),
                                              body.get("command_id") or str(__import__("uuid").uuid4()),
-                                             body.get("reason", ""))
+                                             body.get("reason", ""), actor=session["username"])
             return _json(self, 200, saved)
         if route == "/api/banking/sync":
-            self._require(session, "records")
-            import os as _os
-            access_url = body.get("access_url") or _os.environ.get("AERA_SIMPLEFIN_ACCESS_URL", "")
+            # Blank uses this company's saved credential or the server environment variable (records);
+            # a typed access URL makes the server call an arbitrary host, so it needs reconcile.
+            raw_url = body.get("access_url") or ""
+            if not isinstance(raw_url, str):
+                raise ApiError(400, "access_url must be text")
+            explicit = raw_url.strip()
+            self._require(session, "reconcile" if explicit else "records")
             since = body.get("since") or (date.today().replace(month=1, day=1)).isoformat()
-            counts = services.bank_sync_simplefin(ws, access_url, body.get("bank_account_id", ""), since,
+            counts = services.bank_sync_simplefin(ws, explicit or None, body.get("bank_account_id", ""), since,
                                                   granted_by=session["username"])
             return _json(self, 200, counts)
+        if route == "/api/banking/simplefin/connect":
+            self._require(session, "reconcile")
+            setup_token = body.get("setup_token", "")
+            access_url = body.get("access_url", "")
+            if not isinstance(setup_token, str) or not isinstance(access_url, str):
+                raise ApiError(400, "setup_token and access_url must be text")
+            status = services.simplefin_connect(ws, setup_token=setup_token, access_url=access_url)
+            return _json(self, 200, {"credential": status,
+                                     "last_sync": services.simplefin_status(ws).get("last_sync")})
+        if route == "/api/banking/simplefin/revoke":
+            self._require(session, "reconcile")
+            removed = services.simplefin_revoke(ws)
+            return _json(self, 200, {"removed": removed,
+                                     "credential": services.simplefin_status(ws)["credential"]})
         if route == "/api/backup/restore":
             self._require(session, "backup")
             folder = body.get("folder", "")
@@ -1794,6 +1900,13 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             self._require(session, "records")
             services.bank_match(ws, body.get("provider_id", ""), body.get("command_id", ""))
             return _json(self, 200, {"ok": True})
+        if route == "/api/banking/edit":
+            self._require(session, "records")
+            from aera import bank_review
+            line = bank_review.edit_line(CompanyStore(ws.path), body.get("provider_id", ""),
+                                         date=body.get("date"), amount=body.get("amount"),
+                                         description=body.get("description"))
+            return _json(self, 200, line)
         if route == "/api/banking/post":
             self._require(session, "post")
             self._write_guard(ws)

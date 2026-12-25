@@ -730,3 +730,165 @@ See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).
 - PR #26 merged; pre-release not published (the session may not create releases).
 - Added aera.xml_engine, aera.browser, browser/, scripts/build_pages.py, pages workflow. See docs/BROWSER.md.
 - Verified locally: Linux suite; agreement with GnuCash 5.5; Chromium run of 48 screens, download and reopen.
+
+## 2026-12-25 audit remediation pass (Freebuff, version 1.0.0-pre6 / Android 0.3.0)
+
+- Source: `Aera_Comprehensive_Audit_2026-12-24.md`. Full mapping in `docs/audit/2026-12-25-remediation.md`.
+- Browser P0: `src/aera/browser.py` no longer deletes existing work files; unique non-colliding names; uploads
+  validate a temp file before a move and leave the open company intact on refusal; dirty flag tracked; `snapshot()`
+  for autosave; `_opened()` reports encryption. `browser/boot.js` adds Download / Discard / Cancel guard, IndexedDB
+  recovery copy with Resume, File System Access save when supported, visible save-state chip and beforeunload warning.
+  `scripts/build_pages.py` styles the new header/status controls.
+- Browser XML subset: `src/aera/xml_engine.py` fails closed on business subledgers, lots, split slots, unknown
+  book/transaction/split elements, non-USD commodity declarations and non-USD prices. `docs/BROWSER.md` documents
+  the supported subset and recovery-copy limits.
+- Web: login and `/api/company` report `encrypted`; company page shows file encryption and Aera version; header shows
+  "Encrypted file" or "Plaintext file"; service worker cache version bumped to v2; pages workflow runs browser/web tests.
+- Desktop UI: asset/loan text summaries replaced with sortable searchable tables and grouped tools; settings page
+  grouped and filterable with live company security state; inventory shows a danger-styled nonposting banner and
+  result notice; Company page shows file encryption and version. `src/aera/__init__.py` version `1.0.0-pre6`.
+- Android: WebView text zoom follows device font scale; WebView state and server URL restore after recreation;
+  lifecycle pause/resume/destroy; renderer-crash recovery; file/content access and mixed content disabled; offline
+  queue guidance. `versionCode` 3, `versionName` 0.3.0.
+- Verified locally (Linux VM, Qt offscreen with PySide6 6.12.1): 145 passed, 2 skipped (native GnuCash XML tests,
+  `AERA_RUN_NATIVE` unset), 50 subtests passed across browser, XML engine, web, settings, assets, inventory, shell,
+  asset tools, theme and web conflict tests; a further 26 passed in theme/workspace/posted-books/more-features/
+  web-AI-settings/package-bundle checks. `scripts/build_pages.py .runtime/site-check` built index, boot.js,
+  worker.js, app.zip and .nojekyll. `node --check` passed for boot.js and worker.js.
+- Real Chromium run of the built pages site (Pyodide 0.28.3): example opened, header showed `Plaintext file`,
+  autosave recovery copy written to IndexedDB, Unsaved changes dialog worked (Cancel kept the company), Discard made
+  the open-file panel available and Back returned safely, a fresh tab offered Resume and restored the company, and
+  Download a copy cleared the unsaved state. This run caught and fixed three boot.js/worker.js defects.
+- Not verified: native GnuCash round trip, Windows bundle/installer build, Android Gradle/APK build and emulator
+  smoke, real Windows/Android device visual review. No Windows installer or APK was produced in this session.
+
+## 2026-12-25 second audit remediation pass (Freebuff, version 1.0.0-pre7 / Android 0.4.0)
+
+- Full mapping and limits: `docs/audit/2026-12-25-remediation.md`; security review record:
+  `docs/security/2026-12-25-independent-review.md`.
+- Inventory posting: `src/aera/inventory_posting.py` and the desktop Inventory page post receipts, issues and
+  adjustments through the ledger, with item costing and a ledger reconciliation view. Desktop only; no
+  void/reversal; no invoice/COGS link.
+- Itemized documents: `src/aera/itemized_documents.py` and `src/aera/ui/document_editor.py` add desktop itemized
+  invoice and bill editors (line grid, tax, discount, terms, drafts, approval, edit, void, preview/print). The
+  item reference is now labeled `Item ref. (no inventory post)` and printed as not inventory; it does not post
+  inventory or COGS. Desktop only.
+- SimpleFIN: `simplefin.py` adds setup-token claim, retries, redirects and redacted errors; `simplefin_store.py`
+  stores credentials per company file (`for_company`) with `0600` permissions; desktop Banking has Link SimpleFIN
+  and saved-credential sync; web has `GET /api/banking/simplefin`, connect/revoke and sync rules. Linking,
+  revoking and typed-URL sync need `reconcile`; saved-credential or server-environment sync needs `records`.
+  Live provider acceptance was NOT run (no token); the test skips unless a token is set.
+- OCR: Windows packaging wiring for Tesseract + pypdfium2, licence files and notices, Bank review Statement page
+  button, and a review-only statement viewer. The Windows build and Tesseract were NOT run here; per-line
+  date/amount edit is not built.
+- Loan auto-split: `src/aera/loan_review.py` and the desktop banking review dialog approve, post (idempotent) and
+  undo loan split payments. Approver and actor are bound to the signed-in user; boundaries check `records` and
+  `post`. No dual-control second approver.
+- Lease/tax/property: desktop lease wizard, lease accounting views, book-vs-tax, property preview, repair review
+  and market values. Not in web/Android.
+- Texas Form C-3 and Mississippi UI quarterly payroll worksheets (`state_returns.py`, desktop Taxes page).
+  Worksheets only; no e-file; no SSN storage. Mississippi line labels partly rely on indexed instruction text
+  because the MDES PDF was offline.
+- Roles: permission matrix in `security.py` / `services.py` / `web.py` / `mcp_server.py`; payroll GET routes now
+  require `payroll` at route and service level; SimpleFIN permissions tightened; desktop AI settings now call
+  `services.save_ai_settings`.
+- Independent review: the `freebuff-auditor` AI agent in the same workspace (not an outside human or firm)
+  returned PASS WITH FINDINGS. The High finding (payroll GET routes readable by a viewer) and the Medium
+  credential-scope, explicit-URL, loan approver-binding, itemized item-link labeling and AI-settings findings
+  were fixed or mitigated. Residual risks: browser edition has no accounts; some pure domain helpers rely on
+  screen/route checks; credential file is plaintext with `0600`; no real outside review.
+- Version: `src/aera/__init__.py` `1.0.0-pre7`; Android `versionCode` 4, `versionName` 0.4.0 (no APK built here).
+- Verified on the final tree (Linux VM, Python 3.12.3, PySide6 6.12.1 offscreen, synthetic fixtures):
+  - Full non-UI suite (`pytest -q tests --ignore=tests/ui`): 1767 passed, 87 skipped, 773 subtests passed in
+    634.68 s. Skips include native GnuCash tests and live SimpleFIN acceptance.
+  - Full Qt UI suite (all 53 files under `tests/ui`, three parallel shards): 359 passed, 3 skipped (135 passed
+    in 511.55 s; 126 passed in 396.73 s; 98 passed, 3 skipped in 226.91 s). The 3 skips are native GnuCash UI
+    tests in `test_banking_page_native.py`.
+  - Focused post-review batch (role enforcement, web/desktop SimpleFIN, SimpleFIN acceptance, loan review,
+    loan payment dialog, banking sync button, document editor, itemized documents): 155 passed, 1 skipped
+    (live SimpleFIN), 184 subtests passed in 97.25 s.
+- Not verified: live SimpleFIN token run, Windows build with OCR, Android APK/emulator, real-device checks,
+  native GnuCash posting round trip, web/Android parity for the new desktop screens, itemized inventory/COGS
+  posting, outside human security review, signed release artifacts/SBOM/feature registry.
+
+## 2026-12-25 third-pass follow-up (Freebuff, version 1.0.0-pre7 / Android 0.4.0)
+
+- Full mapping: `docs/audit/2026-12-25-remediation.md` (third-pass section); review record:
+  `docs/security/2026-12-25-independent-review.md` (follow-up AI review); feature status: `docs/feature-registry.json`.
+- Itemized to inventory/COGS: an itemized invoice or bill line whose item matches a saved inventory item now
+  creates a stock movement and COGS/inventory splits (invoice) or stock-in at the line cost (bill) in the same
+  posting command on desktop and web. Blank item references stay free text. Credit notes on item-linked documents
+  are refused; posted item-linked documents have no automatic reversal yet (message says to reverse with a manual
+  journal entry and adjust stock separately). Posting needs a known costing method and earlier movements.
+- Inventory void: `inventory_posting.void_movement` / `inventory_service.void_movement`, desktop and web
+  Inventory pages void the latest posted manual movement for an item with a reversing entry dated `void_on`.
+  Document movements, earlier movements, unposted movements and repeated voids are refused.
+- Bank line edit: `BankLineBook.edit_line` / `bank_review.edit_line`, desktop `Edit line...` dialog and web
+  Banking panel `Edit a bank line` change date, amount or description of an unmatched or categorised line.
+  Matched/posted lines are refused; the ledger is unchanged and no separate edit history is kept.
+- Web screens (the Android WebView app opens them): inventory posting/void/reconcile, itemized documents,
+  loan tools (statement, rule, review, post, history), leases (new, pay, modify, terminate, classify, book vs
+  tax, post journal, tie out), tax depreciation (save, delete, report, book vs tax), asset/property tools
+  (preview, property split, repair, market), state returns and `/api/banking/edit`. Route tests in
+  `tests/test_web_screens.py` and `tests/test_web_flows.py` cover all listed actions with a controlled engine,
+  including loan review/post success, lease commencement/payment/cost/postjournal/tieout, tax delete and
+  market values.
+- Permissions: `security.request_scope` wraps authenticated web API dispatch; `bank_review` write helpers,
+  `inventory_posting.publish_document_links` and the main record-level domain helpers check `security.permit`.
+  `bank_review.sync_simplefin` checks `reconcile` for an explicit access URL and `records` for the stored or
+  environment URL. Loan approvers bind to the desktop session or web request user. The local SimpleFIN
+  credential helpers still rely on callers; owner-mode local scripts remain treated as the local owner.
+- Browser accounts: once users exist the local token stops working and sign-in is required; company list on
+  the sign-in screen fixed, password cleared, workspace path resolved absolute. Tested in Python request paths;
+  `boot.js` passed `node --check` and static tests, not a real Chromium/Pyodide click-through.
+- Android: debug APK `0.4.0` (versionCode 4) rebuilt from the final tree with Temurin 17.0.21.1+2, Gradle 8.7 and
+  Android SDK 34 (build 3m23s; 8,103,445 bytes; SHA-256
+  `1c4c2428070c501faed9276909d1e8fcc2cfa6cb43c7e51983418c6cfe4b02e1`), then smoke-run on a fresh API 34 x86_64
+  emulator: address, sign-in, home, menu, journal, Back passed. The rerun home screen was checked and shows no
+  server absolute path (`3-home.png` replaced). Evidence: `evidence/android-0.4.0-2026-12-25.md`. Debug-signed
+  only; toolchain deleted; emulator path only.
+- Release tooling: `scripts/make_sbom.py` (31-component CycloneDX 1.6 `docs/release/sbom.cdx.json`),
+  `scripts/feature_registry.py` and `docs/feature-registry.json` (22 features), `scripts/release_manifest.py`,
+  `scripts/verify_release.py`, `.github/workflows/release.yml`, `docs/release/SIGNING.md`,
+  `docs/release/RELEASE_CHECKLIST.md`, `docs/security/external-review-package.md`, `tests/test_release_metadata.py`.
+  SBOM and registry checks pass; the release workflow has not been run; no signed artifact exists.
+- Second same-workspace AI review (`freebuff-auditor`, not an outside human or firm): confirmed and fixed the
+  desktop typed-URL SimpleFIN permission bypass, loan approver binding under request scope, web lease
+  modification meaning/term extension, misleading credit-note/void message, unguarded `publish_document_links`,
+  and stale/overstated registry claims; release workflow fast tests now include the follow-up tests. After the
+  review, route tests were added in `tests/test_web_flows.py` for the remaining web actions and the Android
+  debug build and emulator smoke were rerun on the final tree with the path-redaction check.
+- Verified on the final tree (Linux VM, Python 3.12.3, PySide6 6.12.1 offscreen, synthetic fixtures and
+  controlled engine doubles; native GnuCash not installed):
+  - Full non-UI suite (`pytest -q tests --ignore=tests/ui`): **1848 passed, 87 skipped, 835 subtests passed** in
+    440.98 s after adding `tests/test_web_flows.py` (4 route tests). Skips include native GnuCash tests and the
+    live SimpleFIN acceptance test (no token).
+  - Full Qt UI suite (all 53 files under `tests/ui`, three parallel shards): **364 passed, 3 skipped**
+    (135 passed in 574.23 s; 131 passed in 439.21 s; 98 passed, 3 skipped in 292.77 s). The 3 skips are native
+    GnuCash UI tests in `test_banking_page_native.py`.
+  - Focused follow-up batch after the review fixes (`test_web_screens`, `test_lease_accounting`, `test_loan_review`,
+    `test_domain_permissions`, `test_itemized_inventory`, `test_bank_review`, `test_role_enforcement`,
+    `test_web_simplefin`, `test_simplefin_acceptance`): 189 passed, 1 skipped, 220 subtests passed in 108.41 s.
+  - `scripts/feature_registry.py --check` and `scripts/make_sbom.py --check` pass; `node --check` passes for
+    `browser/boot.js` and `browser/worker.js`; `scripts/build_pages.py .runtime/site-check` builds.
+- Not verified or blocked: live SimpleFIN provider acceptance (set `AERA_SIMPLEFIN_ACCESS_URL` or
+  `AERA_SIMPLEFIN_SETUP_TOKEN` and run the live test); Windows build with Tesseract + pypdfium2 and OCR on
+  Windows; native GnuCash 5.17 posting round trip; signed Windows installer and release-signed Android APK (no
+  certificate or release keystore); real Windows/Android devices; a real Chromium/Pyodide click-through of the
+  new browser sign-in; an outside human or firm security review; stock return / automatic reversal for posted
+  item-linked documents.
+
+## 2026-12-25 release version bump (Freebuff, 1.0.0-pre8 / Android 0.5.0)
+
+- Version labels for the release: `src/aera/__init__.py` `1.0.0-pre8`; Android `versionCode` 5, `versionName`
+  `0.5.0`; `docs/feature-registry.json` updated; CycloneDX SBOM regenerated (`docs/release/sbom.cdx.json`).
+- Docs and tests updated to match: `tests/ui/test_settings_page.py`, `tests/test_release_metadata.py`, `README.md`,
+  `docs/WHAT_IS_LEFT.md`, `docs/security/external-review-package.md`, `docs/release/SIGNING.md`,
+  `docs/release/SBOM.md`, `docs/android/README.md`.
+- Verified after the bump: `scripts/make_sbom.py --check` and `scripts/feature_registry.py --check` pass;
+  `pytest -q tests/test_release_metadata.py tests/ui/test_settings_page.py`: 30 passed.
+- Full suites on the `1.0.0-pre7` tree just before the version-only bump: non-UI 1848 passed, 87 skipped,
+  835 subtests passed; Qt UI 364 passed, 3 skipped. Only version labels, registry, SBOM and docs changed after
+  those runs.
+- The local Android `0.4.0` build and emulator evidence remains in `evidence/android-0.4.0-2026-12-25.md`.
+  Android `0.5.0` and the Windows/web builds are started through GitHub Actions for this release.

@@ -25,23 +25,42 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements-ui.txt -r packaging/requirements-test.txt -r packaging/requirements-build.txt
+          python -m pip install -r requirements-ui.txt -r packaging/requirements-test.txt -r packaging/requirements-build.txt -r packaging/requirements-ocr.txt
+
+      - name: Stage bundled Tesseract OCR
+        shell: pwsh
+        run: ./packaging/stage-tesseract.ps1 -Destination build/tesseract
 
       - name: Run default test suite on Windows
         shell: bash
         env:
           PYTHONPATH: src
           QT_QPA_PLATFORM: offscreen
+          # The OCR tests read a synthetic picture with the staged Tesseract; the build below
+          # runs without this variable so the frozen app uses its own bundled copy.
+          AERA_TESSERACT: ${{ github.workspace }}/build/tesseract/tesseract.exe
         run: python -m pytest -q
 
       - name: Build the exe with PyInstaller
         shell: bash
+        env:
+          AERA_REQUIRE_BUNDLED_OCR: "1"
         run: |
           python -m PyInstaller --noconfirm --distpath dist --workpath build packaging/aera-windows.spec
 
-      - name: Check the exe was produced
+      - name: Check the exe and bundled OCR were produced
         shell: bash
-        run: test -f dist/Aera/Aera.exe
+        run: |
+          set -euo pipefail
+          test -f dist/Aera/Aera.exe
+          found=""
+          for d in dist/Aera/_internal/tesseract dist/Aera/tesseract; do
+            if [ -f "$d/tesseract.exe" ] && [ -f "$d/tessdata/eng.traineddata" ]; then found="$d"; break; fi
+          done
+          if [ -z "$found" ]; then echo "Tesseract is missing from dist/Aera"; exit 1; fi
+          echo "bundled OCR at $found"
+          "$found/tesseract.exe" --version | head -1
+          test -n "$(find dist/Aera -iname '*pdfium*' -print -quit)"
 
       - uses: actions/upload-artifact@v4
         with:

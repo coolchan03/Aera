@@ -15,8 +15,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 WHEELS = ("pypdf==6.17.0", "openpyxl==3.1.5", "et_xmlfile==2.0.0", "reportlab==5.0.1")
 STYLE = """<style>#newwin,#signout{display:none!important}
+header{flex-wrap:wrap}
 #start{position:fixed;inset:0;z-index:40;background:var(--background);overflow:auto;display:grid;place-items:start center;padding:24px}
-#start .panel{width:min(520px,100%)}#start fieldset{border:0;padding:0;margin:0}#start .row>div{flex:1}</style>"""
+#start .panel{width:min(560px,100%)}#start fieldset{border:0;padding:0;margin:0}#start .row>div{flex:1}
+.boot-chip{padding:6px 10px;border:1px solid var(--border);border-radius:4px;font-size:14px;color:var(--muted-text);white-space:nowrap}
+.boot-chip[data-tone="warn"]{background:var(--warning-bg);color:var(--warning-text);border-color:var(--warning-text)}
+.boot-chip[data-tone="ok"]{background:var(--success-bg);color:var(--success-text);border-color:var(--success-text)}
+#boot-guard .actions{justify-content:flex-end}</style>"""
 
 
 def page(pyodide=None):

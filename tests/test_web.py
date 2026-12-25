@@ -130,6 +130,7 @@ class WebApiTests(unittest.TestCase):
                                                         "password": "synthetic-admin-pass",
                                                         "company_password": "synthetic-company-pass"})
         self.assertEqual(status, 200, data)
+        self.assertIs(data["encrypted"], True)
 
     def test_attachments_parties_documents_benchmarks_and_ai(self):
         import base64
@@ -321,6 +322,52 @@ class WebApiTests(unittest.TestCase):
         _status, body = self.call("GET", f"/api/postings?path={self.path}&limit=2", token=self.login("admin", "synthetic-admin-pass"))
         self.assertEqual([p["command_id"] for p in body["postings"]], ["c3", "c2"])
         self.assertEqual(body["total"], 3)
+
+    def test_login_and_company_report_encryption_state_and_version(self):
+        status, data = self.call("POST", "/api/login", {"path": str(self.path), "username": "admin",
+                                                        "password": "synthetic-admin-pass"})
+        self.assertEqual(status, 200, data)
+        self.assertIs(data["encrypted"], False)
+        status, company = self.call("GET", "/api/company?path=" + str(self.path), token=data["token"])
+        self.assertEqual(status, 200, company)
+        self.assertIs(company["encrypted"], False)
+        self.assertTrue(company["version"])
+
+    def test_login_notice_and_read_payloads_do_not_leak_server_paths(self):
+        status, data = self.call("POST", "/api/login", {"path": str(self.path), "username": "admin",
+                                                        "password": "synthetic-admin-pass"})
+        self.assertEqual(status, 200, data)
+        notice = data.get("notice", "")
+        self.assertNotIn(self.folder.name, notice)
+        self.assertNotIn("Aera backups", notice)
+        self.assertNotIn(".runtime", notice)
+        token = data["token"]
+        for route in ("/api/home", "/api/dashboard", "/api/tasks"):
+            with self.subTest(route=route):
+                status, payload = self.call("GET", f"{route}?path={self.path}", token=token)
+                self.assertEqual(status, 200, payload)
+                text = json.dumps(payload)
+                self.assertNotIn(self.folder.name, text)
+                self.assertNotIn(str(self.path), text)
+
+    def test_authenticated_dispatch_enforces_request_scope_for_domain_helpers(self):
+        from unittest import mock
+
+        seen = []
+
+        def guarded_dashboard(workspace, as_of=None):
+            seen.append(security.current_request(workspace.path))
+            security.permit(workspace.path, "users")
+            return {"as_of": "", "income": "0.00", "expenses": "0.00", "net_income": "0.00", "recent": []}
+
+        with mock.patch("aera.web.read_dashboard", side_effect=guarded_dashboard):
+            viewer = self.login("viewer", "synthetic-user-pass")
+            status, data = self.call("GET", f"/api/dashboard?path={self.path}", token=viewer)
+            self.assertEqual(status, 403, data)
+            admin = self.login("admin", "synthetic-admin-pass")
+            status, data = self.call("GET", f"/api/dashboard?path={self.path}", token=admin)
+            self.assertEqual(status, 200, data)
+        self.assertEqual([entry[1] for entry in seen], ["user", "admin"])
 
     def test_write_without_engine_is_refused(self):
         server = make_server("127.0.0.1", 0, engine=None, engine_error="synthetic no engine")

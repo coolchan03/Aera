@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QToolBar, QApplication, QCheckBox, QComboBox, QDi
                                QSplitter, QTableWidget, QTableWidgetItem, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from aera import security
+from aera import __version__, encryption, security
 from aera.storage import CompanyStore
 from aera import account_view, bank_review, list_status
 from aera.account_merge import FAMILIES
@@ -149,8 +149,14 @@ class CompanyPage(QWidget):
             return
         s = ws.summary()
         flag = "  (DEMO data)" if s["demo"] else ""
+        try:
+            secure = ("Encrypted (company password set)" if encryption.is_encrypted(s["path"])
+                      else "Plaintext on disk (not encrypted)")
+        except OSError as error:
+            secure = f"not available ({error})"
         self.body.setText(f"<b>{s['name']}</b>{flag}<br>File: {s['path']}<br>"
-                          f"Currency: {s['currency']}<br>Revision: {s['generation']}")
+                          f"Currency: {s['currency']}<br>Revision: {s['generation']}<br>"
+                          f"File encryption: {secure}<br>Aera version: {__version__}")
 
 
 class DashboardPage(QWidget):

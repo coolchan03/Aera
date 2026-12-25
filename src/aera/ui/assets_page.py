@@ -2,22 +2,25 @@
 
 Fixed assets and loan records saved in the company file (record groups "assets" and "loans")
 are listed, added, edited and deleted here. Schedules and amortization are computed by aera.assets
-and aera.loans; nothing is posted to the ledger from this screen.
+and aera.loans. Asset and loan records do not post to the ledger; the property, tax, lease and
+loan payment tools opened here post only when the user chooses an explicit posting action.
 """
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
-                               QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox,
+                               QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox,
+                               QPushButton, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 from aera.assets import Asset, AssetError
 from aera.loans import FREQUENCIES, LoanError, LoanRecord
 from aera.ui import entry_service, services
 
 
-STATUS = ("Assets and loans saved in the company file are listed below. Records are not posted to a ledger.")
+STATUS = ("Assets and loans saved in the company file are listed below. Asset and loan records are not posted "
+          "to a ledger; lease and loan payment tools post when you choose.")
 
 
 class AssetDialog(QDialog):
@@ -265,84 +268,239 @@ class LoanScheduleDialog(QDialog):
         self.notice.setText(f"Bank payments of exactly {values['amount']} on this loan will be split automatically.")
 
 
+ASSET_HEADERS = ("Asset ID", "Description", "Acquired", "In service", "Cost basis", "Business use %",
+                 "Depreciable", "Market value")
+LOAN_HEADERS = ("Loan ID", "Name", "Principal", "Annual rate", "Payments", "Paid", "First payment",
+                "Rate changes")
+
+
+class NumberItem(QTableWidgetItem):
+    """A right-aligned table cell that sorts by the number it shows, not by its text."""
+
+    def __init__(self, text, number):
+        super().__init__(text)
+        self.number = number
+        self.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+    def __lt__(self, other):
+        return self.number < getattr(other, "number", Decimal("0"))
+
+
 class AssetsLoansPage(QWidget):
     def __init__(self, window):
         super().__init__()
         self.window = window
+        self._assets, self._loans, self._market = [], [], {}
+        self._asset_error = self._loan_error = ""
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("<h2>Assets and loans</h2>"))
         self.status = QLabel(STATUS)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+
+        assets_box = QGroupBox("Fixed assets")
+        assets_layout = QVBoxLayout(assets_box)
+        self.asset_search = QLineEdit()
+        self.asset_search.setPlaceholderText("Search assets")
+        self.asset_search.setClearButtonEnabled(True)
+        self.asset_search.setAccessibleName("Search fixed assets")
+        self.asset_search.textChanged.connect(lambda _text: self._fill_assets())
+        assets_layout.addWidget(self.asset_search)
         self.list_label = QLabel("")
         self.list_label.setWordWrap(True)
-        layout.addWidget(self.list_label)
-        self.list_label_loans = QLabel("")
-        self.list_label_loans.setWordWrap(True)
-        layout.addWidget(self.list_label_loans)
-
+        assets_layout.addWidget(self.list_label)
+        self.assets_table = self._make_table(ASSET_HEADERS, "Fixed assets")
+        assets_layout.addWidget(self.assets_table)
         asset_buttons = QHBoxLayout()
         for label, handler in (("New asset", self.new_asset), ("Edit asset", self.edit_asset),
                                ("Delete asset", self.delete_asset)):
             button = QPushButton(label)
             button.clicked.connect(handler)
             asset_buttons.addWidget(button)
-        layout.addLayout(asset_buttons)
+        more = QToolButton()
+        more.setText("More tools")
+        more.setPopupMode(QToolButton.InstantPopup)
+        tools = QMenu(more)
+        self.tool_actions = {}
+        for label, handler in (("Property purchase", self.property_purchase),
+                               ("Tax depreciation", self.tax_depreciation), ("Market value", self.market_value),
+                               ("Repair check", self.repair_check), ("Leases", self.leases)):
+            action = QAction(label, self)
+            action.triggered.connect(lambda _checked=False, h=handler: h())
+            tools.addAction(action)
+            self.tool_actions[label] = action
+        more.setMenu(tools)
+        more.setAccessibleName("More asset tools")
+        self.more_tools = more
+        asset_buttons.addWidget(more)
+        asset_buttons.addStretch(1)
+        assets_layout.addLayout(asset_buttons)
+        layout.addWidget(assets_box)
 
-        tool_buttons = QHBoxLayout()
-        for label, handler in (("Property purchase", self.property_purchase), ("Tax depreciation", self.tax_depreciation),
-                               ("Market value", self.market_value), ("Repair check", self.repair_check),
-                               ("Leases", self.leases)):
-            button = QPushButton(label)
-            button.clicked.connect(handler)
-            tool_buttons.addWidget(button)
-        layout.addLayout(tool_buttons)
-
+        loans_box = QGroupBox("Loans")
+        loans_layout = QVBoxLayout(loans_box)
+        self.loan_search = QLineEdit()
+        self.loan_search.setPlaceholderText("Search loans")
+        self.loan_search.setClearButtonEnabled(True)
+        self.loan_search.setAccessibleName("Search loans")
+        self.loan_search.textChanged.connect(lambda _text: self._fill_loans())
+        loans_layout.addWidget(self.loan_search)
+        self.list_label_loans = QLabel("")
+        self.list_label_loans.setWordWrap(True)
+        loans_layout.addWidget(self.list_label_loans)
+        self.loans_table = self._make_table(LOAN_HEADERS, "Loans")
+        loans_layout.addWidget(self.loans_table)
         loan_buttons = QHBoxLayout()
-        for label, handler in (("New loan", self.new_loan), ("Loan payments", self.loan_payments), ("Edit loan", self.edit_loan),
-                               ("Delete loan", self.delete_loan)):
+        for label, handler in (("New loan", self.new_loan), ("Loan payments", self.loan_payments),
+                               ("Edit loan", self.edit_loan), ("Delete loan", self.delete_loan)):
             button = QPushButton(label)
             button.clicked.connect(handler)
             loan_buttons.addWidget(button)
-        layout.addLayout(loan_buttons)
+        loan_buttons.addStretch(1)
+        loans_layout.addLayout(loan_buttons)
+        layout.addWidget(loans_box)
         layout.addStretch(1)
         self.refresh()
+
+    @staticmethod
+    def _make_table(headers, name):
+        table = QTableWidget(0, len(headers))
+        table.setHorizontalHeaderLabels(list(headers))
+        table.setAccessibleName(name)
+        table.verticalHeader().setVisible(False)
+        table.setSelectionBehavior(QTableWidget.SelectRows)
+        table.setSelectionMode(QTableWidget.SingleSelection)
+        table.setEditTriggers(QTableWidget.NoEditTriggers)
+        table.setAlternatingRowColors(True)
+        table.setSortingEnabled(True)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        table.horizontalHeader().setStretchLastSection(True)
+        return table
 
     @property
     def workspace(self):
         return self.window.workspace
 
     def refresh(self):
+        ws = self.workspace
+        self._asset_error = self._loan_error = ""
+        self._market = {}
         try:
-            assets = services.list_assets(self.workspace)
+            self._assets = services.list_assets(ws) if ws is not None else []
         except Exception as error:
-            self.list_label.setText(f"Could not read assets: {error}")
-            assets = []
-        if not assets:
-            self.list_label.setText("No saved fixed assets.")
-        else:
+            self._assets = []
+            self._asset_error = f"Could not read assets: {error}"
+        if ws is not None and self._assets:
             try:
-                values = {r["asset_id"]: r for r in services.market_value_report(self.workspace,
-                                                                                 date.today().isoformat())}
+                self._market = {r["asset_id"]: r for r in services.market_value_report(
+                    ws, date.today().isoformat())}
             except Exception:
-                values = {}
-            lines = [f"{a.asset_id}: {a.description} (cost basis {a.cost_basis}"
-                     + (f", market value {values[a.asset_id]['market_value']} on {values[a.asset_id]['as_of']}"
-                        if values.get(a.asset_id, {}).get("market_value") is not None else "") + ")"
-                     for a in assets]
-            self.list_label.setText("\n".join(lines))
+                self._market = {}
         try:
-            loans = services.list_loans(self.workspace)
+            self._loans = services.list_loans(ws) if ws is not None else []
         except Exception as error:
-            self.list_label_loans.setText(f"Could not read loans: {error}")
-            return
-        if not loans:
-            self.list_label_loans.setText("No saved loans.")
-        else:
-            lines = [f"{l.loan_id}: {l.name} (principal {l.principal}, rate {l.annual_rate}, {l.periods} payments, "
-                     f"{dict(FREQUENCIES)[l.payments_per_year].lower()})"
-                     for l in loans]
-            self.list_label_loans.setText("\n".join(lines))
+            self._loans = []
+            self._loan_error = f"Could not read loans: {error}"
+        self._fill_assets()
+        self._fill_loans()
+
+    @staticmethod
+    def _summary(shown, total, word, empty):
+        if total == 0:
+            return empty
+        if shown == 0:
+            return f"No {word}s match the search."
+        if shown == total:
+            return f"{total} saved {word}{'' if total == 1 else 's'}."
+        return f"{shown} of {total} {word}s shown."
+
+    @staticmethod
+    def _filtered(records, needle, text_of):
+        if not needle:
+            return list(records)
+        return [record for record in records if needle in text_of(record).lower()]
+
+    def _fill_assets(self):
+        selected = self._selected_id(self.assets_table)
+        needle = self.asset_search.text().strip().lower()
+
+        def text_of(asset):
+            market = self._market.get(asset.asset_id, {})
+            return " ".join((asset.asset_id, asset.description, asset.acquisition_date, asset.placed_in_service,
+                             str(asset.cost_basis), str(asset.business_use_pct),
+                             "yes" if asset.depreciable else "no", str(market.get("market_value") or "")))
+
+        rows = self._filtered(self._assets, needle, text_of)
+        table = self.assets_table
+        table.setSortingEnabled(False)
+        table.setRowCount(0)
+        for asset in rows:
+            at = table.rowCount()
+            table.insertRow(at)
+            market = self._market.get(asset.asset_id, {})
+            value = market.get("market_value")
+            cells = [
+                (asset.asset_id, None), (asset.description, None), (asset.acquisition_date, None),
+                (asset.placed_in_service, None), (f"{asset.cost_basis:,.2f}", asset.cost_basis),
+                (f"{asset.business_use_pct}%", asset.business_use_pct),
+                ("Yes" if asset.depreciable else "No", None),
+                (f"{Decimal(str(value)):,.2f}", Decimal(str(value))) if value is not None else ("", None),
+            ]
+            for column, (text, number) in enumerate(cells):
+                item = NumberItem(text, number) if number is not None else QTableWidgetItem(text)
+                if column == 0:
+                    item.setData(Qt.UserRole, asset.asset_id)
+                table.setItem(at, column, item)
+        table.setSortingEnabled(True)
+        table.resizeColumnsToContents()
+        if selected is not None:
+            for at in range(table.rowCount()):
+                item = table.item(at, 0)
+                if item is not None and item.data(Qt.UserRole) == selected:
+                    table.selectRow(at)
+                    break
+        self.list_label.setText(self._asset_error or self._summary(len(rows), len(self._assets), "asset",
+                                                                    "No saved fixed assets."))
+
+    def _fill_loans(self):
+        selected = self._selected_id(self.loans_table)
+        needle = self.loan_search.text().strip().lower()
+        every = dict(FREQUENCIES)
+
+        def text_of(loan):
+            return " ".join((loan.loan_id, loan.name, str(loan.principal), str(loan.annual_rate),
+                             str(loan.periods), every.get(loan.payments_per_year, ""), loan.first_payment,
+                             " ".join(f"{n} {rate} {source}" for n, rate, source in loan.rate_changes)))
+
+        rows = self._filtered(self._loans, needle, text_of)
+        table = self.loans_table
+        table.setSortingEnabled(False)
+        table.setRowCount(0)
+        for loan in rows:
+            at = table.rowCount()
+            table.insertRow(at)
+            changes = "; ".join(f"#{number} {rate} {source}".strip() for number, rate, source in loan.rate_changes)
+            cells = [
+                (loan.loan_id, None), (loan.name, None), (f"{loan.principal:,.2f}", loan.principal),
+                (str(loan.annual_rate), loan.annual_rate), (str(loan.periods), loan.periods),
+                (every.get(loan.payments_per_year, str(loan.payments_per_year)).lower(), None),
+                (loan.first_payment, None), (changes, None),
+            ]
+            for column, (text, number) in enumerate(cells):
+                item = NumberItem(text, number) if number is not None else QTableWidgetItem(text)
+                if column == 0:
+                    item.setData(Qt.UserRole, loan.loan_id)
+                table.setItem(at, column, item)
+        table.setSortingEnabled(True)
+        table.resizeColumnsToContents()
+        if selected is not None:
+            for at in range(table.rowCount()):
+                item = table.item(at, 0)
+                if item is not None and item.data(Qt.UserRole) == selected:
+                    table.selectRow(at)
+                    break
+        self.list_label_loans.setText(self._loan_error or self._summary(len(rows), len(self._loans), "loan",
+                                                                        "No saved loans."))
 
     def _require_company(self):
         if self.workspace is None:
@@ -350,7 +508,18 @@ class AssetsLoansPage(QWidget):
             return False
         return True
 
+    @staticmethod
+    def _selected_id(table):
+        row = table.currentRow()
+        if row < 0:
+            return None
+        item = table.item(row, 0)
+        return item.data(Qt.UserRole) if item is not None else None
+
     def _pick_asset(self, title):
+        selected = self._selected_id(self.assets_table)
+        if selected:
+            return selected
         ids = [a.asset_id for a in services.list_assets(self.workspace)]
         if not ids:
             QMessageBox.information(self, title, "No saved fixed assets.")
@@ -359,6 +528,9 @@ class AssetsLoansPage(QWidget):
         return chosen if ok else None
 
     def _pick_loan(self, title):
+        selected = self._selected_id(self.loans_table)
+        if selected:
+            return selected
         ids = [l.loan_id for l in services.list_loans(self.workspace)]
         if not ids:
             QMessageBox.information(self, title, "No saved loans.")
@@ -453,50 +625,42 @@ class AssetsLoansPage(QWidget):
         self.refresh()
 
     def property_purchase(self):
-        from aera.assets import PROPERTY_FIELDS
-        from aera.ui.asset_tools import _form_dialog
+        from aera.ui.asset_tools import PropertyPurchaseDialog
         if not self._require_company():
             return
-        dialog, edits = _form_dialog(self, "Property purchase", PROPERTY_FIELDS)
+        dialog = PropertyPurchaseDialog(self)
         if dialog.exec() != QDialog.Accepted:
             return
         try:
-            land, building = services.add_real_property(self.workspace,
-                                                        **{k: e.text().strip() for k, e in edits.items()})
+            land, building = services.add_real_property(self.workspace, **dialog.values())
         except (AssetError, ValueError, InvalidOperation) as error:
             QMessageBox.warning(self, "Property purchase", str(error))
             return
         self.refresh()
-        QMessageBox.information(self, "Property purchase", f"Building {building.cost}, land {land.cost}. "
-                                "The land is not depreciated.")
+        QMessageBox.information(self, "Property purchase",
+                                f"Building {building.cost}, land {land.cost}. The land is not depreciated. "
+                                "Next, set how the building is depreciated under Tax depreciation.")
 
     def tax_depreciation(self):
         from aera.ui.asset_tools import TaxDepreciationDialog
         if self._require_company():
-            TaxDepreciationDialog(self.workspace, self).exec()
+            TaxDepreciationDialog(self.workspace, self,
+                                  asset_id=self._selected_id(self.assets_table)).exec()
+            self.refresh()
 
     def market_value(self):
-        from aera.ui.asset_tools import _form_dialog
+        from aera.ui.asset_tools import MarketValueDialog
         if not self._require_company():
             return
-        asset_id = self._pick_asset("Market value")
-        if asset_id is None:
-            return
-        dialog, edits = _form_dialog(self, "Market value", (
-            ("value", "Value", ""), ("as_of", "As of (YYYY-MM-DD)", date.today().isoformat()),
-            ("provider", "From (appraiser, dealer, quote service)", ""), ("source", "Reference", "")))
-        if dialog.exec() != QDialog.Accepted:
-            return
-        try:
-            services.record_market_value(self.workspace, asset_id, **{k: e.text().strip() for k, e in edits.items()})
-        except (ValueError, InvalidOperation) as error:
-            QMessageBox.warning(self, "Market value", str(error))
-            return
+        MarketValueDialog(self.workspace, self, asset_id=self._selected_id(self.assets_table)).exec()
         self.refresh()
 
     def repair_check(self):
         from aera.ui.asset_tools import RepairCheckDialog
-        RepairCheckDialog(self).exec()
+        if not self._require_company():
+            return
+        RepairCheckDialog(self.workspace, self, asset_id=self._selected_id(self.assets_table)).exec()
+        self.refresh()
 
     def leases(self):
         from aera.ui.asset_tools import LeasesDialog

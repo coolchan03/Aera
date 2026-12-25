@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
 from aera.company_records import load_state, update_group
 from aera.ollama_client import make_categorizer_llm
 from aera.storage import CompanyStore
-from aera.ui import ai_actions
+from aera.ui import ai_actions, services
 from aera.ui.inventory_page import add_row, editable_table
 
 
@@ -90,8 +90,10 @@ class AIPage(QWidget):
             return
         workspace = self.window.workspace
         if workspace is not None:
-            data = {"url": url, "model": model}
-            update_group(CompanyStore(workspace.path), "ai_settings", dict, lambda _c: (data, data))
+            try:
+                services.save_ai_settings(workspace, url, model)
+            except (ValueError, PermissionError) as error:
+                self.notice.setText(str(error))
 
     def ask(self, llm=None):
         workspace = self.window.workspace
@@ -101,9 +103,8 @@ class AIPage(QWidget):
         if urlparse(url).scheme not in ("http", "https") or not model:
             self.notice.setText("Enter an http or https server address and a model name.")
             return
-        data = {"url": url, "model": model}
-        update_group(CompanyStore(workspace.path), "ai_settings", dict, lambda _c: (data, data))
         try:
+            services.save_ai_settings(workspace, url, model)
             saved, dropped = ai_actions.ask(workspace, self.request.text(),
                                             llm or make_categorizer_llm(base_url=url, model=model, timeout=60))
         except (ValueError, PermissionError) as error:

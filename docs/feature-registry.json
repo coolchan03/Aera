@@ -1,0 +1,440 @@
+{
+  "schema_version": 1,
+  "app_version": "1.0.0-pre8",
+  "android_version": "0.5.0 (versionCode 5)",
+  "updated": "2026-12-25",
+  "status_legend": {
+    "implemented_tested": "Built and covered by passing automated tests in the Linux verification environment (test doubles or synthetic fixtures unless stated). Platform limits are listed in gaps.",
+    "partial": "Some functions are built and tested, but specific gaps or unverified parts remain; read gaps.",
+    "not_verified": "Code or build wiring exists, but the build or run was not verified in this environment.",
+    "blocked": "Needs an outside resource (credential, certificate, device, external reviewer) that was not available."
+  },
+  "features": [
+    {
+      "id": "ledger-and-journal",
+      "name": "Single ledger, storage and journal posting",
+      "summary": "GnuCash is the ledger engine, isolated in a worker process; company files use the .aera SQLite envelope. The browser edition uses the limited XML engine.",
+      "platforms": ["desktop", "web", "android", "browser"],
+      "status": "partial",
+      "evidence": [
+        "src/aera/validation.py",
+        "src/aera/storage.py",
+        "src/aera/engine.py",
+        "tests/test_validation.py",
+        "tests/test_storage.py",
+        "tests/test_xml_engine.py",
+        "docs/BROWSER.md",
+        "docs/GNUCASH_BASELINE.md"
+      ],
+      "gaps": [
+        "Native GnuCash posting round trip tests skip unless AERA_RUN_NATIVE=1 and the pinned 5.17 engine is installed; not run in the Linux verification environment.",
+        "The browser XML engine intentionally supports a limited subset and fails closed on unsupported features."
+      ]
+    },
+    {
+      "id": "accounts-and-register",
+      "name": "Accounts, register and journal editing",
+      "summary": "Chart of accounts, account status/merge, register with running balance, and journal edit/delete with reasons.",
+      "platforms": ["desktop", "web", "android", "browser"],
+      "status": "implemented_tested",
+      "evidence": [
+        "tests/test_company.py",
+        "tests/test_account_view.py",
+        "tests/ui/test_register.py",
+        "tests/test_web.py",
+        "tests/ui/test_accounts_page.py"
+      ],
+      "gaps": [
+        "Posting writes on the server or desktop need the native GnuCash engine; reads work without it.",
+        "Native GnuCash round trip is not verified on this Linux machine."
+      ]
+    },
+    {
+      "id": "banking-import-and-review",
+      "name": "Bank file import and Bank review",
+      "summary": "CSV, OFX, QIF and PDF statement import, sign advice, per-line correction of an imported date, amount or description, categorise, match, post, reconcile and reverse an import. Desktop Banking page and web Banking panel offer the line edit.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "implemented_tested",
+      "evidence": [
+        "src/aera/bank_lines.py",
+        "src/aera/bank_review.py",
+        "tests/test_bank_file_import.py",
+        "tests/test_bank_review.py",
+        "tests/test_bank_import_reversal.py",
+        "tests/test_web_banking_edit.py",
+        "tests/ui/test_banking_page.py"
+      ],
+      "gaps": [
+        "A per-line edit changes only the saved imported line (date, amount or description); it refuses matched or posted lines, does not change a ledger entry and keeps no separate edit history.",
+        "Native reconciliation and ledger posting need the GnuCash engine; native round trip is not verified.",
+        "Browser-edition bank line editing is not verified."
+      ]
+    },
+    {
+      "id": "simplefin",
+      "name": "SimpleFIN bank feed",
+      "summary": "Setup-token claim, sync with redirects, retries and error redaction, per-company credential file, desktop and web link/status/revoke/sync.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "partial",
+      "evidence": [
+        "docs/SIMPLEFIN.md",
+        "src/aera/simplefin_store.py",
+        "tests/test_simplefin_acceptance.py",
+        "tests/test_web_simplefin.py",
+        "tests/ui/test_simplefin_link_ui.py"
+      ],
+      "gaps": [
+        "Live provider acceptance was not run: no SimpleFIN setup token or access URL was available; the live test skips.",
+        "The credential file is plaintext JSON with POSIX 0600 permissions; Windows ACLs are not checked and it is not encrypted at rest.",
+        "No Plaid support was added."
+      ]
+    },
+    {
+      "id": "itemized-invoices-and-bills",
+      "name": "Itemized invoices and bills",
+      "summary": "Desktop and web itemized AR invoice and AP bill screens with line grid, item picker, tax, discount, terms, drafts, approval, void and print preview; posted through the single ledger. An item-linked invoice line creates a stock-out movement and COGS/inventory splits; an item-linked bill line creates stock-in at the line cost.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "partial",
+      "evidence": [
+        "src/aera/itemized_documents.py",
+        "src/aera/inventory_posting.py",
+        "src/aera/arap_posting.py",
+        "tests/test_itemized_documents.py",
+        "tests/test_itemized_inventory.py",
+        "tests/test_web_itemized.py",
+        "tests/ui/test_document_editor.py"
+      ],
+      "gaps": [
+        "Credit notes that have item-linked lines are refused; there is no stock-return flow yet. A posted item-linked document has no automatic reversal: reverse the ledger entries with a manual journal entry and adjust stock separately. A document's inventory movements cannot be voided separately.",
+        "An item reference must match a saved inventory item and needs enough earlier stock movements for the posted quantity; a blank item stays a free-text reference. A bill unit cost must divide evenly into cents.",
+        "Posting needs the native or controlled ledger engine; native GnuCash round trip and browser-edition itemized posting are not verified."
+      ]
+    },
+    {
+      "id": "inventory-posting",
+      "name": "Inventory posting and item ledger",
+      "summary": "Desktop and web Inventory pages post saved receipts, issues and adjustments through the ledger with item costing, void a posted manual movement with a reversing entry, and link itemized documents to stock and COGS movements.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "partial",
+      "evidence": [
+        "src/aera/inventory_posting.py",
+        "src/aera/inventory.py",
+        "tests/test_inventory_posting.py",
+        "tests/test_itemized_inventory.py",
+        "tests/test_web_inventory.py",
+        "tests/ui/test_inventory_page.py"
+      ],
+      "gaps": [
+        "A void is refused unless the movement is a posted manual movement and is the latest movement for its item. Repeating a void is refused. A stock movement that belongs to an itemized document is not voided separately (void the document instead).",
+        "There is no credit-note stock return and no partial void.",
+        "Posting needs the native or controlled ledger engine; native GnuCash round trip and browser-edition inventory posting are not verified."
+      ]
+    },
+    {
+      "id": "loans",
+      "name": "Loans, schedules and automatic split review",
+      "summary": "Loan setup, schedules, payment posting, statement reconciliation, and desktop and web/Android review and approval of automatic loan payment splits.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "implemented_tested",
+      "evidence": [
+        "src/aera/loan_review.py",
+        "tests/test_loan_schedule.py",
+        "tests/test_loan_review.py",
+        "tests/ui/test_loan_payment_dialog.py",
+        "tests/test_web_screens.py",
+        "tests/test_web_flows.py"
+      ],
+      "gaps": [
+        "Web/Android screen actions (statement check, review, approve rule, post, history) are covered by route tests in tests/test_web_screens.py and tests/test_web_flows.py (review and post success with a controlled engine); the desktop payment dialog has its own UI test.",
+        "No dual-control second approver for split approval; the signed-in approver is bound to the action.",
+        "Posting needs the native GnuCash engine; native round trip is not verified."
+      ]
+    },
+    {
+      "id": "leases-assets-tax-property",
+      "name": "Leases, assets, tax depreciation and property tools",
+      "summary": "Desktop and web/Android lease wizard and accounting views (new, pay, modify, terminate, classify, book vs tax, post journals, tie out), book-vs-tax depreciation, property preview/split, repair review, market values and asset tax years.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "implemented_tested",
+      "evidence": [
+        "src/aera/lease_accounting.py",
+        "src/aera/tax_depreciation.py",
+        "tests/test_lease_worksheet.py",
+        "tests/test_asset_tax_years.py",
+        "tests/test_web_screens.py",
+        "tests/test_web_flows.py",
+        "tests/ui/test_assets_page.py"
+      ],
+      "gaps": [
+        "Route tests cover lease new/modify/terminate/classify/booktax/pay/commencement/payment/cost/postjournal/tieout, tax save/delete/report/booktax, property preview/split/repair and market values (tests/test_web_screens.py, tests/test_web_flows.py) using a controlled engine. Desktop dialogs have separate UI tests.",
+        "Posting needs the native GnuCash engine; native round trip is not verified."
+      ]
+    },
+    {
+      "id": "payroll-core",
+      "name": "Payroll runs, taxes and postings",
+      "summary": "Pay runs, approval, ledger posting, payroll accounts, tax forms, W-2/941 worksheet data and direct-deposit file generation.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "partial",
+      "evidence": [
+        "tests/test_payroll_v1.py",
+        "tests/test_payroll_posting.py",
+        "tests/test_payroll_flow.py",
+        "tests/ui/test_payroll_page.py",
+        "tests/ui/test_new_pay_run.py"
+      ],
+      "gaps": [
+        "Not all states have 2026 withholding support; unsupported states are refused by design.",
+        "No e-filing and no bank acceptance of direct-deposit files.",
+        "Native GnuCash payroll posting round trip is not verified here."
+      ]
+    },
+    {
+      "id": "state-returns-tx-ms",
+      "name": "Texas and Mississippi quarterly payroll worksheets",
+      "summary": "Texas Form C-3 and Mississippi UI quarterly worksheet calculations on the desktop Taxes page and the web/Android State returns screen (preview and PDF).",
+      "platforms": ["desktop", "web", "android"],
+      "status": "partial",
+      "evidence": [
+        "src/aera/state_returns.py",
+        "tests/test_state_returns.py",
+        "tests/test_web_screens.py",
+        "tests/ui/test_taxes_page.py"
+      ],
+      "gaps": [
+        "Worksheets only: no e-file, no SSN storage, nothing filed.",
+        "Mississippi line labels partly rely on indexed instruction text because the MDES PDF was offline; see the source docstring and tests."
+      ]
+    },
+    {
+      "id": "ocr-and-statement-viewer",
+      "name": "OCR and statement page viewer",
+      "summary": "Receipt OCR, PDF statement text layer or Tesseract fallback, kept statement pages, and a review-only desktop statement viewer opened from Bank review.",
+      "platforms": ["desktop", "web"],
+      "status": "partial",
+      "evidence": [
+        "docs/OCR.md",
+        "tests/test_ocr.py",
+        "tests/ui/test_attachments_ocr.py",
+        "tests/ui/test_banking_statement_page.py",
+        "tests/test_web_banking_edit.py",
+        "packaging/stage-tesseract.ps1",
+        "packaging/requirements-ocr.txt"
+      ],
+      "gaps": [
+        "Windows bundle with Tesseract 5.5.6 and pypdfium2 was not built or run in this Linux environment; Tesseract is not installed here.",
+        "The statement viewer itself is review-only and does not change or post lines; per-line date/amount/description corrections are made in Bank review on desktop and web, not in the viewer."
+      ]
+    },
+    {
+      "id": "reports-and-exports",
+      "name": "Reports, drill-down and exports",
+      "summary": "Financial reports, cash/accrual/tax bases, budgets and variance, document reports, drill-down and CSV/HTML/XLSX/PDF export.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "implemented_tested",
+      "evidence": [
+        "tests/test_balance_sheet.py",
+        "tests/test_report_columns.py",
+        "tests/test_report_export.py",
+        "tests/ui/test_reports_page.py",
+        "tests/ui/test_report_drill_screen.py"
+      ],
+      "gaps": [
+        "Full cash-basis/tax-basis fixture coverage and report-to-split acceptance from the 2026-12-24 audit remain open."
+      ]
+    },
+    {
+      "id": "roles-and-permissions",
+      "name": "Users, roles and permission checks",
+      "summary": "Admin/manager/user roles with PBKDF2 password hashes; checks in web routes, services, MCP tools, desktop sessions, pure domain write helpers and browser-edition requests. Web API dispatch runs inside a request scope so both the session and the scope must allow an action.",
+      "platforms": ["desktop", "web", "android", "browser", "server"],
+      "status": "implemented_tested",
+      "evidence": [
+        "src/aera/security.py",
+        "tests/test_role_enforcement.py",
+        "tests/test_domain_permissions.py",
+        "tests/test_browser.py",
+        "src/aera/web.py",
+        "docs/security/2026-12-25-independent-review.md"
+      ],
+      "gaps": [
+        "Owner-mode local scripts without a session or web request are treated as the local owner; this is by design for a single-user desktop file.",
+        "Browser-edition roles control app actions only; anyone who controls the device and page data can read local in-page storage. Optional file encryption is the only at-rest protection.",
+        "The user role includes records and post by policy, so it can edit bank lines and save and post documents; it cannot change users, settings or backups.",
+        "The local SimpleFIN credential helpers in simplefin_store do not check a role by themselves; web, service and desktop entry points check it."
+      ]
+    },
+    {
+      "id": "browser-edition",
+      "name": "Browser edition (GitHub Pages)",
+      "summary": "Runs the web handler with Pyodide and the XML engine in the page: open/new/upload, Download/Discard/Cancel guard, IndexedDB recovery copy, File System Access save where supported, and sign-in with company lists for files that have users.",
+      "platforms": ["browser"],
+      "status": "partial",
+      "evidence": [
+        "src/aera/browser.py",
+        "browser/boot.js",
+        "browser/worker.js",
+        "tests/test_browser.py",
+        "tests/test_web_security.py",
+        "docs/BROWSER.md"
+      ],
+      "gaps": [
+        "Browser accounts and roles are tested in Python request paths; the boot.js sign-in screen changes passed node syntax checks and static tests, not a real Chromium/Pyodide click-through.",
+        "The local token stops working once users exist; the first non-admin user must still be created by the owner through /api/users while signed in as owner.",
+        "The XML engine supports only a limited USD subset; browser storage is a recovery copy, not a backup.",
+        "No outside human security review."
+      ]
+    },
+    {
+      "id": "web-edition",
+      "name": "Web server and web screens",
+      "summary": "HTTP server with session login, role checks, screen API and REST routes. Screens cover accounts, journal, banking (including per-line edit and SimpleFIN link/sync/revoke), inventory posting/void/reconcile, itemized AR/AP documents, loans, leases, assets and property tools, tax depreciation, TX/MS state returns, payroll, reports and backup. Android opens the same web interface.",
+      "platforms": ["web", "android", "server"],
+      "status": "partial",
+      "evidence": [
+        "src/aera/web.py",
+        "src/aera/web_screens.py",
+        "tests/test_web.py",
+        "tests/test_web_security.py",
+        "tests/test_web_screens.py",
+        "tests/test_web_flows.py",
+        "tests/test_web_inventory.py",
+        "tests/test_web_itemized.py",
+        "tests/test_web_banking_edit.py"
+      ],
+      "gaps": [
+        "Writes that need the native GnuCash engine (ledger posting, reconciliation, inventory/itemized/loan/lease posting) depend on the server's engine configuration; route tests use a controlled engine, and browser-edition posting and native round trip are not verified.",
+        "The backup schedule route returns the configured external folder path to roles that have backup permission.",
+        "New web screens are tested at route level, not clicked through on a real Android device."
+      ]
+    },
+    {
+      "id": "android-app",
+      "name": "Android app",
+      "summary": "Kotlin WebView client that signs in to the Aera web server and shows the web screens; Gradle debug APK workflow and emulator smoke script. A debug APK (0.4.0, versionCode 4) was built from the final tree and smoke-run on an API 34 emulator on 2026-12-25, after the server path-redaction fix. Version 0.5.0 (versionCode 5) is the next build version for this release.",
+      "platforms": ["android"],
+      "status": "partial",
+      "evidence": [
+        "evidence/android-0.4.0-2026-12-25.md",
+        "android/app/build.gradle.kts",
+        "android/app/src/main/java/com/aera/app/FullAppActivity.kt",
+        "scripts/android_smoke.py",
+        "docs/android/README.md",
+        ".github/workflows/android-apk.yml"
+      ],
+      "gaps": [
+        "Only a debug APK built and ran on an emulator (address, sign-in, home, menu, journal, Back). The debug signing key is not a release identity. The final-tree smoke verified that the home screen no longer shows the server absolute path.",
+        "No release-signed APK exists; the Android toolchain was deleted after the check and rebuilds must download it again.",
+        "Real Android device checks (screen sizes, keyboard, WebView version, every web screen) have not been done."
+      ]
+    },
+    {
+      "id": "backup-and-encryption",
+      "name": "Backup, recovery and optional file encryption",
+      "summary": "Backup copies and schedule, recovery checks, optional encrypted company files and visible encryption state indicators.",
+      "platforms": ["desktop", "web", "android", "browser"],
+      "status": "partial",
+      "evidence": [
+        "tests/test_backup.py",
+        "tests/test_encryption_security.py",
+        "tests/test_encryption_backend.py",
+        "tests/ui/test_backup_page.py"
+      ],
+      "gaps": [
+        "Encryption is optional by owner decision; files can be plaintext and temporary engine files are not covered.",
+        "Staging and backup encryption coverage from the 2026-12-24 audit remains open.",
+        "No independent review of the encryption design."
+      ]
+    },
+    {
+      "id": "ai-optional",
+      "name": "Optional local AI help",
+      "summary": "Optional local-first Ollama advice and categorisation proposals; model server settings are admin-only; outputs need human approval.",
+      "platforms": ["desktop", "web", "android"],
+      "status": "partial",
+      "evidence": [
+        "tests/ui/test_ai_actions.py",
+        "tests/test_web_ai_settings.py",
+        "tests/test_ollama_setup.py"
+      ],
+      "gaps": [
+        "No live model server run is recorded in this pass.",
+        "No third-party security review of the AI data path."
+      ]
+    },
+    {
+      "id": "windows-packaging",
+      "name": "Windows desktop bundle and installer",
+      "summary": "PyInstaller onedir spec, bundled Tesseract/PDFium OCR staging, Inno Setup installer, bundled GnuCash engine copy and Windows CI workflows.",
+      "platforms": ["desktop", "release", "ci"],
+      "status": "not_verified",
+      "evidence": [
+        "packaging/aera-windows.spec",
+        "packaging/stage-tesseract.ps1",
+        "packaging/aera.iss",
+        "scripts/windows-bundle-verify.py",
+        ".github/workflows/windows-bundled-build.yml",
+        "tests/test_package_bundle.py"
+      ],
+      "gaps": [
+        "Windows build with bundled Tesseract + pypdfium2 was not run in this Linux environment; the release workflow adds a Windows job but it has not been run from this revision.",
+        "A GnuCash 5.17 Windows engine artifact from a Windows CI run is required.",
+        "No Windows code-signing certificate is in the repository and no signed installer exists."
+      ]
+    },
+    {
+      "id": "sbom-and-release-manifest",
+      "name": "SBOM and release manifest tooling",
+      "summary": "Deterministic CycloneDX 1.6 SBOM generator, release manifest generator, release verifier, and release workflow wiring.",
+      "platforms": ["release", "ci"],
+      "status": "implemented_tested",
+      "evidence": [
+        "scripts/make_sbom.py",
+        "docs/release/sbom.cdx.json",
+        "docs/release/SBOM.md",
+        "scripts/release_manifest.py",
+        "scripts/verify_release.py",
+        "tests/test_release_metadata.py"
+      ],
+      "gaps": [
+        "The SBOM covers Python packages, declared OCR/engine components and direct Android Gradle declarations; it does not cover OS libraries, Windows runtime DLLs or the resolved transitive Maven graph.",
+        "No artifact manifest for a real release exists yet because no signed release artifact was built."
+      ]
+    },
+    {
+      "id": "signed-release-artifacts",
+      "name": "Signed Windows and Android release artifacts",
+      "summary": "Release workflow steps for optional Windows Authenticode signing and Android release signing plus hash manifest.",
+      "platforms": ["desktop", "android", "release", "ci"],
+      "status": "blocked",
+      "evidence": [
+        "docs/release/SIGNING.md",
+        "docs/release/RELEASE_CHECKLIST.md",
+        ".github/workflows/release.yml",
+        "packaging/aera.iss",
+        "android/app/build.gradle.kts"
+      ],
+      "gaps": [
+        "No Windows code-signing certificate or Android release keystore is available; no signed artifact has been produced.",
+        "The release workflow has not been run on GitHub Actions from this revision.",
+        "Real Windows and Android device checks have not been done."
+      ]
+    },
+    {
+      "id": "security-review",
+      "name": "Independent security review",
+      "summary": "Internal independent AI review completed with fixes, and an external-review engagement package prepared for a human or firm.",
+      "platforms": ["desktop", "web", "android", "browser", "release"],
+      "status": "partial",
+      "evidence": [
+        "docs/security/2026-12-25-independent-review.md",
+        "docs/security/external-review-package.md",
+        "docs/audit/2026-12-25-remediation.md"
+      ],
+      "gaps": [
+        "No real outside human or security firm review has been engaged or completed; the previous reviews were by AI agents in the same workspace.",
+        "The 2026-12-25 follow-up changes were reviewed by a second same-workspace AI auditor pass (not an outside human or firm); its confirmed defects were fixed where reachable, the Android smoke was rerun on the final tree, and route tests were added for the remaining web posting actions. The record is in docs/security/2026-12-25-independent-review.md."
+      ]
+    }
+  ]
+}

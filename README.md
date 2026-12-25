@@ -2,6 +2,45 @@
 
 Aera Desktop is a Windows-first accounting application under development, intended as a QuickBooks alternative. Aera Online (web) and Aera Mobile (Android, which opens the web version from your own server) use the same accounting service and company files. GnuCash is the ledger foundation; the application does not maintain a substitute ledger.
 
+## Current pass: 2026-12-25 third-pass follow-up (release version 1.0.0-pre8; Android 0.5.0)
+
+The first pass (pre6 / 0.3.0) fixed the December 24 audit's top browser data-loss risks and several UI/accessibility
+gaps: no work-file deletion, validated uploads, Download / Discard / Cancel guard, IndexedDB recovery copy with
+Resume, File System Access save where supported, a fail-closed XML subset, encryption/version indicators, sortable
+asset and loan tables, grouped settings and Android font scaling and state restore. It also added the first set of
+regression tests.
+
+Release version `1.0.0-pre8` (Android `0.5.0`, `versionCode` 5) is the version bump for this pass; it changes the version labels and build metadata from the verified `1.0.0-pre7` / Android `0.4.0` tree recorded below.
+
+The second pass added desktop inventory posting; itemized invoice and bill editors with preview and
+print; SimpleFIN setup-token claim, per-company credential storage and desktop/web hooks; Windows OCR packaging
+wiring (Tesseract and pypdfium2), licence files and a Bank review Statement page viewer; loan auto-split review;
+lease/tax/property screens; Texas Form C-3 and Mississippi UI quarterly payroll worksheets; and server and service
+role checks. An internal AI review found one High and several Medium issues, which were fixed.
+
+This follow-up pass adds: itemized invoice/bill lines linked to a saved inventory item post stock and COGS (invoice)
+or stock at cost (bill) in the same posting; the Inventory page voids the latest posted manual movement with a
+reversing entry on desktop and web; per-line edit of an imported bank line date, amount or description on desktop
+and web before matching; web screens for itemized documents, inventory, loan review, leases, tax depreciation,
+assets/property and TX/MS state returns (the Android WebView app opens the same web screens); request-scope checks
+and guards inside the main record-level domain helpers; browser-edition sign-in and roles for files that have
+users; a debug Android APK built and smoke-run on an API 34 emulator; and an SBOM, feature registry, release
+manifest tooling, signing checklist, external-review package and manual release workflow. A second same-workspace
+AI review pass led to fixes for a desktop SimpleFIN permission bypass, loan approver binding in request scope, the
+web lease-modification meaning and term limit, and overstated registry claims.
+
+Not verified or blocked here: live SimpleFIN acceptance (no token), Windows build with Tesseract and pypdfium2 and
+OCR on Windows, native GnuCash 5.17 posting round trip, signed release artifacts (no certificate or release
+keystore), real Windows/Android device checks, and a real outside human or firm security review. The Android APK is
+debug-signed. The emulator smoke was rerun on the final tree and the home screen no longer shows the server
+absolute path. See
+[docs/audit/2026-12-25-remediation.md](docs/audit/2026-12-25-remediation.md),
+[docs/security/2026-12-25-independent-review.md](docs/security/2026-12-25-independent-review.md),
+[docs/feature-registry.json](docs/feature-registry.json) and
+[evidence/android-0.4.0-2026-12-25.md](evidence/android-0.4.0-2026-12-25.md) for what changed, what is still open
+and the evidence. Both security reviews were done by `freebuff-auditor` AI agents in the same workspace, not an
+outside firm.
+
 **This repository is a development foundation, not an accepted professional accounting release.** Use synthetic data. The current .aera envelope is plaintext development storage; professional-data encryption, recovery/security acceptance and native accounting integration remain open.
 
 ## What is verified

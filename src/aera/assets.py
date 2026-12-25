@@ -2,6 +2,8 @@
 from dataclasses import dataclass, replace, field
 from decimal import Decimal
 
+from aera import security
+
 
 class AssetError(ValueError):
     pass
@@ -98,7 +100,16 @@ def list_assets(store):
     return [asset_from_dict(r) for r in rows]
 
 
+def list_market_values(store):
+    """Saved market values (information only), newest date first."""
+    from aera.company_records import load_state
+    rows = load_state(store).get("asset_market_values") or []
+    return sorted((dict(r) for r in rows if isinstance(r, dict)),
+                  key=lambda r: (r.get("as_of", ""), r.get("asset_id", "")), reverse=True)
+
+
 def save_asset(store, asset):
+    security.permit(store.path, "records")
     from aera.company_records import update_group
     from aera.records_store import encode_records
 
@@ -118,6 +129,7 @@ def save_asset(store, asset):
 
 
 def delete_asset(store, asset_id):
+    security.permit(store.path, "records")
     from aera.company_records import update_group
 
     def mutate(current):

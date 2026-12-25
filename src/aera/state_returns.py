@@ -1,0 +1,450 @@
+"""Quarterly unemployment return worksheets for Texas and Mississippi, built from approved pay runs.
+
+These are worksheets, not e-file formats and not official forms. They show only items verified from the
+sources below on 2026-12-25. The employer contribution rate is supplied by the user; nothing here guesses
+an employer's assigned rate, a training rate, or a late-filing penalty. Only approved pay runs are used.
+
+Texas (TWC):
+- TWC Form C-3 (Employer's Quarterly Report): Item 4 tax rate, Item 7 quarterly report period,
+  Item 13 total wages paid, Item 14 taxable wages paid, Item 15 tax due (Item 14 x Item 4).
+  TWC's computation worksheet names Items 4, 7, 14 and 15; TWC's Form C-83 instructions name Lines 13 and
+  14 of Form C-3. TWC's 2026 tax-rate page gives the $9,000 taxable wage base. TWC's due-date page gives
+  the last day of the month after each quarter (next business day for a weekend or legal holiday).
+- TWC requires electronic filing (Rules 815.107 and 815.109); paper C-3/C-4 forms only with a hardship
+  waiver. Aera does not produce the TWC upload file formats.
+
+Mississippi (MDES):
+- MDES Form UI-2 (Employer's Quarterly Contribution Report), Items 5-10: total gross wages, non-taxable
+  wages, taxable wages (Item 5 minus Item 6), UI contributions (Item 7 x UI contribution rate), training
+  contributions (Item 7 x training rate), and total contributions (Items 8 + 9). Form UI-3 (Employer's
+  Quarterly Wage Report) Items 1-3: employee SSN, employee name, total gross wages paid.
+- MDES's downloadable-forms page lists "UI-2/3 R and Instructions" for periods beginning 2011. On
+  2026-12-25 MDES returned a service notice instead of the PDF (its online services were offline after a
+  cyberattack), so items 5-10 were confirmed from MDES-hosted UI-2/3 instruction text indexed from the
+  earlier MDES PDF, and the $14,000 wage base and due dates from the MDES FAQ and due-date pages. Check
+  the current MDES form before filing. Aera does not store employee SSNs; the UI-3 worksheet leaves that
+  column blank.
+- MDES due dates: last day of the month after the quarter, next business day if it falls on a weekend.
+  Legal holidays are not checked here.
+
+Wages are the pay runs' state-unemployment wages (gross less pre-tax cafeteria and HSA amounts, with the
+same rules aera.payroll_v1 uses for SUTA). The taxable wage base is applied per employee for the calendar
+year using approved earlier quarters in the same state. The return's UI contribution is compared with
+the SUTA accrued in the approved pay runs; a difference or a pay run without a SUTA rate is reported, never
+hidden.
+
+The DOL report in aera.state_unemployment is effective July 2026. Its bases agree with the 2026 TWC rate
+table ($9,000) and the MDES FAQ ($14,000) checked 2026-12-25, so all four 2026 quarters use those bases.
+"""
+from calendar import monthrange
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from io import BytesIO
+from xml.sax.saxutils import escape
+
+from aera import state_unemployment
+
+RETRIEVED = "2026-12-25"
+SUPPORTED_YEAR = state_unemployment.YEAR
+CENT = Decimal("0.01")
+MAX_RATE = Decimal("20")
+MONTHS = {1: "January-March", 2: "April-June", 3: "July-September", 4: "October-December"}
+
+SOURCES = {
+    "TX": (
+        ("TWC, Tax Report & Payment Due Dates",
+         "https://www.twc.texas.gov/programs/unemployment-tax/tax-report-payment-due-dates"),
+        ("TWC, Reporting & Determining Taxable Wages",
+         "https://www.twc.texas.gov/programs/unemployment-tax/reporting-determining-taxable-wages"),
+        ("TWC UTS, Computation Worksheet for Unemployment Tax (Items 4, 7, 14, 15)",
+         "https://apps.twc.texas.gov/UITAXSERV/completedWorksheetTaxInterestPenalty.do"),
+        ("TWC, Form C-83 instructions (Form C-3 lines 13 and 14)",
+         "https://www.twc.texas.gov/instructions-completing-wage-distribution-request-joint-application-partial-transfer-compensation-experience-form-c-83"),
+        ("TWC, Unemployment Insurance Tax Rates (2026 taxable wage base)",
+         "https://www.twc.texas.gov/programs/unemployment-tax/tax-rates"),
+        ("TWC, Tax Forms & Instructions (electronic filing rule; Forms C-3 and C-4)",
+         "https://www.twc.texas.gov/programs/unemployment-tax/forms"),
+    ),
+    "MS": (
+        ("MDES, Quarterly Report and Tax Due Dates",
+         "https://mdes.ms.gov/employers/unemployment-tax/reporting-and-filing/quarterly-report-and-tax-due-dates"),
+        ("MDES, Employer FAQs (taxable wage base $14,000; Forms UI-2, UI-3 and UI-3B)",
+         "https://mdes.ms.gov/employer-faqs"),
+        ("MDES, Downloadable Forms (Form UI-2/3 R and Instructions)",
+         "https://mdes.ms.gov/employers/unemployment-tax/reporting-and-filing/downloadable-forms"),
+        ("MDES, Form UI-2/3 instructions item text (earlier MDES-hosted PDF; current PDF was offline on 2026-12-25)",
+         "https://mdes.ms.gov/media/20439/Form_UI_2_3.pdf"),
+        ("Mississippi Code 71-5-353 (Workforce Investment and Training contribution rate)",
+         "https://law.justia.com/codes/mississippi/title-71/chapter-5/article-7/section-71-5-353"),
+    ),
+}
+
+_FORMS = {
+    "TX": {
+        "name": "Texas",
+        "agency": "Texas Workforce Commission (TWC)",
+        "form": "TWC Form C-3, Employer's Quarterly Report",
+        "short": "TWC-C-3",
+        "basis": "gross wages paid",
+    },
+    "MS": {
+        "name": "Mississippi",
+        "agency": "Mississippi Department of Employment Security (MDES)",
+        "form": "MDES Form UI-2, Employer's Quarterly Contribution Report, and Form UI-3, "
+                "Employer's Quarterly Wage Report",
+        "short": "MDES-UI-2-UI-3",
+        "basis": "gross wages paid",
+    },
+}
+
+
+class StateReturnError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class EmployeeReturn:
+    employee_id: str
+    name: str
+    wages: Decimal
+    prior_wages: Decimal
+    taxable_wages: Decimal
+    excess_wages: Decimal
+
+
+@dataclass(frozen=True)
+class ReturnResult:
+    state: str
+    state_name: str
+    agency: str
+    form: str
+    form_short: str
+    year: int
+    quarter: int
+    period_start: date
+    period_end: date
+    due_date: date
+    wage_base: Decimal
+    rate_percent: Decimal
+    training_rate_percent: Decimal | None
+    employees: tuple
+    total_wages: Decimal
+    total_excess_wages: Decimal
+    total_taxable_wages: Decimal
+    ui_contribution: Decimal
+    training_contribution: Decimal | None
+    total_due: Decimal
+    payroll_suta: Decimal
+    payroll_difference: Decimal
+    unpriced_results: int
+    reconciled: bool
+    warnings: tuple
+    sources: tuple
+
+    @property
+    def period_label(self):
+        return f"{self.year} Q{self.quarter}"
+
+
+def _cents(value):
+    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def money(value):
+    return f"${value:,.2f}"
+
+
+def signed_money(value):
+    return f"-${abs(value):,.2f}" if value < 0 else f"${value:,.2f}"
+
+
+def rate_text(rate):
+    return f"{rate.quantize(CENT)}%"
+
+
+def _rate(value, label, *, required=True):
+    if value is None:
+        if required:
+            raise StateReturnError(f"Enter the {label}.")
+        return None
+    if isinstance(value, bool):
+        raise StateReturnError(f"The {label} must be a number such as 2.70.")
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            if required:
+                raise StateReturnError(f"Enter the {label}.")
+            return None
+    try:
+        rate = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        raise StateReturnError(f"The {label} must be a number such as 2.70.") from None
+    if not rate.is_finite():
+        raise StateReturnError(f"The {label} must be a finite number.")
+    if rate < 0:
+        raise StateReturnError(f"The {label} cannot be negative.")
+    if rate > MAX_RATE:
+        raise StateReturnError(f"The {label} must be {MAX_RATE} percent or less.")
+    return rate
+
+
+def _due_date(year, quarter):
+    """Last day of the month after the quarter; a Saturday or Sunday moves to Monday.
+    Agency holidays are not in the table and are not checked."""
+    month = 3 * quarter + 1
+    next_year = year
+    if month == 13:
+        month, next_year = 1, year + 1
+    last = date(next_year, month, monthrange(next_year, month)[1])
+    if last.weekday() == 5:
+        return last + timedelta(days=2)
+    if last.weekday() == 6:
+        return last + timedelta(days=1)
+    return last
+
+
+def date_text(day):
+    return f"{day.strftime('%B')} {day.day}, {day.year}"
+
+
+def item7_code(year, quarter):
+    """TWC Item 7 quarterly report period: quarter digit followed by the four-digit year (1st Quarter 2012 = 12012)."""
+    return f"{quarter}{year:04d}"
+
+
+def _period(year, quarter):
+    start = date(year, 3 * (quarter - 1) + 1, 1)
+    month = 3 * quarter
+    end = date(year, month, monthrange(year, month)[1])
+    return start, end
+
+
+def _configuration(state):
+    if not isinstance(state, str):
+        raise StateReturnError("Choose Texas (TX) or Mississippi (MS).")
+    code = state.strip().upper()
+    if code not in _FORMS:
+        raise StateReturnError("State unemployment return worksheets are built only for Texas (TX) and Mississippi (MS).")
+    return code, _FORMS[code]
+
+
+def build_return(runs, state, year, quarter, rate_percent, training_rate_percent=None):
+    """Build a TX or MS unemployment return worksheet from pay runs. Raises StateReturnError and builds nothing
+    when the state, period, rate or approved pay-run data is missing or unsupported."""
+    code, form = _configuration(state)
+    if isinstance(year, bool) or not isinstance(year, int):
+        raise StateReturnError("Tax year must be a whole number such as 2026.")
+    if year != SUPPORTED_YEAR:
+        raise StateReturnError(f"Only {SUPPORTED_YEAR} returns are supported. The state wage-base table is the "
+                               f"{SUPPORTED_YEAR} table and is not confirmed for other years.")
+    if isinstance(quarter, bool) or not isinstance(quarter, int) or not 1 <= quarter <= 4:
+        raise StateReturnError("Quarter must be 1, 2, 3 or 4.")
+    rate = _rate(rate_percent, "employer UI contribution rate")
+    training = None
+    if code == "MS":
+        training = _rate(training_rate_percent, "Mississippi training contribution rate")
+        if training is None:
+            raise StateReturnError("Mississippi needs the training contribution rate. Enter 0 if no training "
+                                   "contribution rate applies to this employer.")
+    elif training_rate_percent is not None:
+        raise StateReturnError("Texas Form C-3 has one employer tax rate; do not give a training contribution rate "
+                               "for Texas.")
+
+    start, end = _period(year, quarter)
+    base = state_unemployment.info(code)[0]
+    current, prior, names = {}, {}, {}
+    payroll_suta = Decimal("0.00")
+    unpriced = 0
+    selected = 0
+    for run in runs or ():
+        if getattr(run, "status", "") != "approved":
+            continue
+        paid_on = getattr(run, "pay_date", None)
+        if not isinstance(paid_on, date) or paid_on.year != year:
+            continue
+        for result in run.results:
+            if result.state != code:
+                continue
+            wages = Decimal(result.fica_wages)
+            if wages < 0:
+                raise StateReturnError(f"{result.employee_id}: negative unemployment wages in pay run {run.run_id}.")
+            if paid_on < start:
+                prior[result.employee_id] = prior.get(result.employee_id, Decimal("0")) + wages
+            elif paid_on <= end:
+                selected += 1
+                current[result.employee_id] = current.get(result.employee_id, Decimal("0")) + wages
+                names[result.employee_id] = result.name
+                payroll_suta += Decimal(result.suta_employer)
+                if not result.suta_figured:
+                    unpriced += 1
+    if not selected:
+        raise StateReturnError(f"No approved {form['name']} pay runs were paid in {MONTHS[quarter]} {year}. "
+                               "Approve the pay runs first; nothing is built.")
+
+    employees = []
+    for employee_id in sorted(current, key=lambda eid: (names.get(eid, "").lower(), eid)):
+        wages = current[employee_id]
+        before = prior.get(employee_id, Decimal("0"))
+        taxable, _ = state_unemployment.contribution(code, wages, before, rate)
+        employees.append(EmployeeReturn(employee_id, names[employee_id], wages, before, taxable, wages - taxable))
+    employees = tuple(employees)
+    total_wages = sum((e.wages for e in employees), Decimal("0"))
+    total_taxable = sum((e.taxable_wages for e in employees), Decimal("0"))
+    total_excess = sum((e.excess_wages for e in employees), Decimal("0"))
+    if total_taxable + total_excess != total_wages:
+        raise StateReturnError("Wage totals do not add up; nothing is built.")
+    ui_contribution = _cents(total_taxable * rate / Decimal("100"))
+    payroll_suta = _cents(payroll_suta)
+    difference = ui_contribution - payroll_suta
+    training_contribution = None
+    if code == "MS":
+        training_contribution = _cents(total_taxable * training / Decimal("100"))
+        total_due = ui_contribution + training_contribution
+    else:
+        total_due = ui_contribution
+    reconciled = difference == 0 and unpriced == 0
+    warnings = []
+    if rate == 0:
+        warnings.append("The employer UI rate is 0.00%. Confirm that rate with the agency before filing.")
+    if unpriced:
+        warnings.append(f"{unpriced} approved pay-run result(s) in this quarter had no SUTA rate, so payroll "
+                        "SUTA accrued is understated. Re-run or adjust those pay runs before reconciling.")
+    if difference != 0:
+        warnings.append(f"The return UI contribution ({money(ui_contribution)}) differs from payroll SUTA accrued "
+                        f"({money(payroll_suta)}) by {signed_money(difference)}. Reconcile before filing.")
+    return ReturnResult(
+        state=code, state_name=form["name"], agency=form["agency"], form=form["form"], form_short=form["short"],
+        year=year, quarter=quarter, period_start=start, period_end=end, due_date=_due_date(year, quarter),
+        wage_base=base, rate_percent=rate, training_rate_percent=training, employees=employees,
+        total_wages=total_wages, total_excess_wages=total_excess, total_taxable_wages=total_taxable,
+        ui_contribution=ui_contribution, training_contribution=training_contribution, total_due=total_due,
+        payroll_suta=payroll_suta, payroll_difference=difference, unpriced_results=unpriced,
+        reconciled=reconciled, warnings=tuple(warnings), sources=SOURCES[code])
+
+
+def worksheet_lines(result):
+    """(label, value) rows for the worksheet preview, in official item order where the item is verified."""
+    base = f"${result.wage_base:,.0f}"
+    rows = [
+        ("Agency and form", f"{result.agency} - {result.form}"),
+        ("Return period", f"{result.period_label} ({MONTHS[result.quarter]} {result.year})"),
+        ("Due date", f"{date_text(result.due_date)} (check agency holidays)"),
+    ]
+    if result.state == "TX":
+        rows += [
+            ("Item 4 - Tax rate (employer-supplied)", rate_text(result.rate_percent)),
+            ("Item 7 - Quarterly report period", item7_code(result.year, result.quarter)),
+            ("Item 13 - Total (gross) wages paid this quarter", money(result.total_wages)),
+            (f"Wages over the {base} annual base (not taxable)", money(result.total_excess_wages)),
+            ("Item 14 - Taxable wages paid this quarter", money(result.total_taxable_wages)),
+            ("Item 15 - Tax due (Item 14 x Item 4)", money(result.ui_contribution)),
+            ("Payroll SUTA accrued in approved pay runs", money(result.payroll_suta)),
+            ("Difference (Item 15 minus payroll SUTA)", signed_money(result.payroll_difference)),
+            ("Reconciled with payroll SUTA", "Yes" if result.reconciled else "No"),
+        ]
+    else:
+        rows += [
+            ("Item 5 - Total gross wages paid this quarter", money(result.total_wages)),
+            (f"Item 6 - Non-taxable wages paid this quarter (over the {base} annual base)",
+             money(result.total_excess_wages)),
+            ("Item 7 - Taxable wages paid this quarter (Item 5 minus Item 6)", money(result.total_taxable_wages)),
+            ("Employer UI contribution rate (employer-supplied)", rate_text(result.rate_percent)),
+            ("Item 8 - UI contributions due (Item 7 x UI rate)", money(result.ui_contribution)),
+            ("Training contribution rate (employer-supplied)", rate_text(result.training_rate_percent)),
+            ("Item 9 - Training contributions due (Item 7 x training rate)",
+             money(result.training_contribution)),
+            ("Item 10 - Total contributions due (Items 8 plus 9)", money(result.total_due)),
+            ("Payroll SUTA accrued in approved pay runs", money(result.payroll_suta)),
+            ("Difference (Item 8 minus payroll SUTA)", signed_money(result.payroll_difference)),
+            ("Reconciled with payroll UI contributions", "Yes" if result.reconciled else "No"),
+        ]
+    for warning in result.warnings:
+        rows.append(("Check before filing", warning))
+    return tuple(rows)
+
+
+def employee_headers(result):
+    base = f"${result.wage_base:,.0f}"
+    return ("Employee ID", "Employee name", "UI wages this quarter", "Wages in earlier quarters",
+            f"Taxable wages (up to {base})", "Wages over the base")
+
+
+def employee_row(employee):
+    return (employee.employee_id, employee.name, f"{employee.wages:,.2f}", f"{employee.prior_wages:,.2f}",
+            f"{employee.taxable_wages:,.2f}", f"{employee.excess_wages:,.2f}")
+
+
+def pdf_bytes(result, company_name=""):
+    """A printable worksheet PDF. Not an official agency form and not an e-file format."""
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import letter
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.units import inch
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    except ImportError as error:
+        raise StateReturnError("PDF output needs the reportlab package.") from error
+    styles = getSampleStyleSheet()
+    title = f"{result.agency}: {result.form}"
+    story = [
+        Paragraph(escape(title), styles["Title"]),
+        Paragraph("WORKSHEET - NOT AN OFFICIAL FORM OR E-FILE. Check every figure with the agency before filing.",
+                  styles["Heading3"]),
+        Spacer(1, 8),
+    ]
+    if company_name:
+        story.append(Paragraph("Employer: " + escape(str(company_name)), styles["Normal"]))
+    story += [
+        Paragraph("Employer account number: ____________________ (enter from the agency notice; not stored in Aera)",
+                  styles["Normal"]),
+        Paragraph(f"Return period: {result.period_label} ({MONTHS[result.quarter]} {result.year}). "
+                  f"Due date: {date_text(result.due_date)} (weekends moved to Monday; check agency holidays).",
+                  styles["Normal"]),
+        Spacer(1, 8),
+    ]
+    summary = [[Paragraph(escape(label), styles["Normal"]), escape(value)] for label, value in worksheet_lines(result)]
+    table = Table(summary, colWidths=[3.7 * inch, 3.0 * inch], hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("BACKGROUND", (0, 0), (0, -1), colors.whitesmoke),
+        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+    ]))
+    story += [table, Spacer(1, 10)]
+    story.append(Paragraph("Employee detail (Form UI-3 wage report / Form C-4 wages list)", styles["Heading3"]))
+    rows = [list(employee_headers(result))] + [list(employee_row(e)) for e in result.employees]
+    rows += [["", "Total", f"{result.total_wages:,.2f}", "", f"{result.total_taxable_wages:,.2f}",
+              f"{result.total_excess_wages:,.2f}"]]
+    detail = Table(rows, repeatRows=1, hAlign="LEFT")
+    detail.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+        ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+    ]))
+    story += [detail, Spacer(1, 10)]
+    notes = [
+        "Employee Social Security numbers are not stored in Aera. Enter them in the agency's filing system "
+        "on Form UI-3 or Form C-4.",
+        "Wages come from approved pay runs only. The taxable wage base is applied per employee for the calendar "
+        "year using approved earlier quarters in the same state.",
+        "The employer contribution rate is supplied by the user. The agency's assigned rate, late-filing interest "
+        "or penalties, and any agency holiday adjustment are not guessed here.",
+        "This worksheet is not an e-file format. Texas requires electronic filing. Check the agency's current form "
+        "and instructions before filing.",
+    ]
+    for note in notes:
+        story.append(Paragraph(escape(note), styles["Normal"]))
+    story.append(Spacer(1, 8))
+    story.append(Paragraph(f"Sources checked {RETRIEVED}:", styles["Heading4"]))
+    for label, url in result.sources:
+        story.append(Paragraph(escape(f"{label}: {url}"), styles["Normal"]))
+    buffer = BytesIO()
+    document = SimpleDocTemplate(buffer, pagesize=letter, leftMargin=0.6 * inch, rightMargin=0.6 * inch,
+                                 topMargin=0.6 * inch, bottomMargin=0.6 * inch,
+                                 title=f"{result.form_short} {result.period_label} worksheet")
+    document.build(story)
+    return buffer.getvalue()

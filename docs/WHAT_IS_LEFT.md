@@ -1,5 +1,112 @@
 # What is left to do
 
+## 2026-12-25 release version (1.0.0-pre8; Android 0.5.0, versionCode 5)
+
+- Release version bump from the verified third-pass tree: app `1.0.0-pre8`, Android `0.5.0` (`versionCode` 5),
+  updated registry, SBOM, tests and build metadata. The local Android debug build and emulator smoke evidence is
+  for Android `0.4.0` (`evidence/android-0.4.0-2026-12-25.md`); the new version is built by GitHub Actions.
+
+## 2026-12-25 third-pass follow-up (version 1.0.0-pre7; Android 0.4.0)
+
+Done in this follow-up (details: [audit/2026-12-25-remediation.md](audit/2026-12-25-remediation.md), review:
+[security/2026-12-25-independent-review.md](security/2026-12-25-independent-review.md),
+[feature-registry.json](feature-registry.json)):
+- Itemized invoice and bill lines with a saved inventory item post stock movements and COGS (invoice) or stock at
+  cost (bill) in the same posting on desktop and web. Blank item references stay free text. Credit notes on
+  item-linked documents are refused, and a posted item-linked document has no automatic reversal yet; reverse
+  the ledger entries with a manual journal entry and adjust stock separately.
+- Inventory void: desktop and web Inventory pages void the latest posted manual movement for an item with a
+  reversing entry. Document movements, earlier movements, repeated voids and unposted movements are refused.
+- Bank line edit: desktop and web Bank review edit the date, amount or description of an unmatched or
+  categorised imported line. Matched or posted lines are refused; no separate edit history is kept.
+- Web screens (also opened by the Android app): Itemized documents, Inventory, Loan tools, Leases,
+  Tax depreciation, Assets/property tools and State returns, plus the bank-line edit in the Banking panel.
+  Route tests (`tests/test_web_screens.py`, `tests/test_web_flows.py`) cover the loan review/post success,
+  lease commencement/payment/cost/postjournal/tieout, tax delete and market-value actions with a controlled engine.
+- Permissions: guards inside the main record-level domain write helpers, request scope around authenticated web
+  API dispatch, and the desktop SimpleFIN typed-URL sync now needs `reconcile` in the domain function itself.
+  Loan approvers are bound to the desktop session or web request user. The local SimpleFIN credential file
+  helpers still rely on their callers for role checks.
+- Browser edition: companies with users require sign-in; the local token stops working once users exist;
+  the first non-admin user must be created by the owner through `/api/users`. Tested in Python request paths;
+  the sign-in screen change passed node syntax checks and static tests, not a real Chromium/Pyodide click-through.
+- Android: debug APK (0.4.0, versionCode 4) built from the final tree and smoke-run on an API 34 emulator
+  (address, sign-in, home, menu, journal, Back). The rerun confirmed the home screen no longer shows the server
+  absolute path. Evidence: `evidence/android-0.4.0-2026-12-25.md`. The debug key is not a release identity, the
+  toolchain was deleted, and the smoke covers only that path on an emulator (no real device, no release-signed APK).
+- Release tooling: CycloneDX SBOM (`docs/release/sbom.cdx.json`), feature registry, release manifest and
+  verifier, signing guide, release checklist, external-review package and a manual GitHub Actions release
+  workflow (not run from this revision).
+- Second same-workspace AI review pass: fixed the desktop SimpleFIN permission bypass, loan approver binding in
+  request scope, web lease-modification meaning/term limit and incorrect registry claims. After the review,
+  route tests were added for the remaining web posting actions and the Android smoke was rerun on the final tree.
+  Not an outside review.
+
+Still open or blocked:
+- Live SimpleFIN acceptance with a real token; the credential file is plaintext JSON with `0600` permissions and
+  no Windows ACL check.
+- Windows build with bundled Tesseract/PDFium and a real Windows OCR run; Tesseract was not installed here and
+  the release workflow has not been run.
+- Native GnuCash 5.17 posting round trip for the new postings (native tests skipped here).
+- Signed Windows installer and release-signed Android APK (no certificate or release keystore); real Windows and
+  Android device checks; a real Chromium/Pyodide click-through of the new browser sign-in flow.
+- An outside human or firm security review (`docs/security/external-review-package.md` is preparation only).
+- Stock return / credit-note reversal for posted item-linked documents, and dual-control loan-split approval
+  (not built by design).
+
+## 2026-12-25 second pass (version 1.0.0-pre7; Android 0.4.0)
+
+Done in this pass (details and evidence: [audit/2026-12-25-remediation.md](audit/2026-12-25-remediation.md),
+review record: [security/2026-12-25-independent-review.md](security/2026-12-25-independent-review.md)):
+- Inventory posting (desktop): `inventory_posting.py` and Inventory page post receipts, issues and adjustments
+  through the ledger with item costing and a ledger reconciliation view. Not added to web or Android screens.
+- Itemized invoice and bill editors (desktop): line grid, tax, discount, terms, drafts, approval, void and
+  print preview, posted through the single ledger. An item reference is printed only; it does not post
+  inventory or COGS.
+- SimpleFIN: setup-token claim, redirects, retries, error redaction, per-company `0600` credential store;
+  desktop Link SimpleFIN and saved-credential sync; web status, connect, revoke, sync endpoints and panel;
+  linking, revoking and typed-URL sync need `reconcile`; saved-credential or server-environment sync needs
+  `records`. Live provider acceptance was not run (no token).
+- OCR: Windows packaging wiring for bundled Tesseract and pypdfium2, licence files, and a Bank review
+  Statement page button with a review-only statement viewer. Windows build and Tesseract were not run here.
+- Loan auto-split (desktop): review dialog with approve, post and undo; approver is bound to the signed-in
+  user and posting needs `post` + `records`. No dual-control second approver.
+- Lease/tax/property (desktop): lease wizard, lease accounting views, book-vs-tax, property preview,
+  repair review and market values.
+- Texas Form C-3 and Mississippi UI quarterly payroll worksheets (desktop Taxes page): worksheets only,
+  no e-file and no SSN storage.
+- Roles: server and service permission checks (admin/manager/accountant/user), payroll GET routes fixed,
+  SimpleFIN permissions tightened. At that pass browser edition had no accounts (added in the third pass).
+- Independent review: the `freebuff-auditor` AI agent in the same workspace (not an outside human or firm)
+  found one High and several Medium issues. The High payroll leak and the Medium permission, credential-scope
+  and approver-binding findings were fixed. Remaining risks are listed in the review record.
+
+Still open from this pass:
+- New desktop flows (inventory posting, itemized editors, loan review, new lease/tax/property dialogs, TX/MS
+  worksheets) are not in the web/browser or Android screens.
+- Itemized documents do not post inventory or COGS from an item reference.
+- Live SimpleFIN acceptance with a real token; the credential file is plaintext with `0600` permissions and
+  no Windows ACL check.
+- Windows build with bundled Tesseract/PDFium and a real Windows OCR run; Tesseract was not installed here.
+- Native GnuCash posting round trip for the new postings (native tests skipped here).
+- Complete role checks inside pure domain helpers (most rely on service/route checks), and dual-control
+  for loan-split approval (not built by design).
+- An outside human or firm security review.
+- Windows and Android release builds from this revision, and real-device checks.
+- Per-line editing of an OCR/PDF-imported bank line date or amount.
+
+## 2026-12-25 audit remediation pass, first pass (version 1.0.0-pre6; Android 0.3.0)
+
+Done in this pass (details and evidence: [audit/2026-12-25-remediation.md](audit/2026-12-25-remediation.md)):
+- Browser P0 fixes: no work-file deletion, non-colliding names, safe upload rollback, unsaved-change guard, IndexedDB
+  recovery copy with Resume, File System Access save where supported, beforeunload warning, xml_engine supported subset.
+- Security-state indicator on desktop Company page, web header/Company page and browser; version reported on web.
+- Desktop assets/loans tables with search and sorting; grouped filterable settings; conspicuous nonposting inventory
+  banner; web inventory hint; Android font scaling, state restore and renderer-crash handling; pages CI runs browser tests.
+
+Items listed as open after this first pass were taken up in the second pass above; the list below applies unless
+an item names a 2026-12-25 pass.
+
 As of 2026-12-24. All three CI builds (Windows bundle, Android APK, Windows tests with the GnuCash engine) passed on
 commit 88e06e2e. Per-milestone detail: [architecture/milestone-acceptance.md](architecture/milestone-acceptance.md).
 Only milestone M01 is formally accepted.
@@ -25,8 +132,9 @@ Only milestone M01 is formally accepted.
       403), New Mexico (FYI-104 for 2026 found only on a non-state mirror). Delaware was added 2026-12-24.
 - [ ] Employer HSA rules for CA, NJ and PA, and a check of California unemployment wages with HSA (EDD DE 231TP).
 - [ ] OCR: built 2026-12-24 on Tesseract (receipts on the desktop Documents page and the web Attachments page;
-      PDF bank statements import with each line's page kept and the PDF attached). Still to do: bundle Tesseract
-      and pypdfium2 in the Windows build, a desktop button to open a line's statement page, and a full suite run.
+      PDF bank statements import with each line's page kept and the PDF attached). Windows packaging wiring for
+      Tesseract and pypdfium2, and the Bank review Statement page button, were added 2026-12-25. Still to do:
+      build and try the Windows bundle, and a full OCR run on Windows.
 - [ ] UI closer to QuickBooks Desktop/Online and Slowbooks (github.com/VonHoltenCodes/SlowBooks-Pro-2026, study
       it and reimplement, reusing code only where its licence allows), using the UI UX Pro Max skill
       (github.com/nextlevelbuilder/ui-ux-pro-max-skill). Already built: home screen, several windows, bank

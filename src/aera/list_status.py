@@ -5,6 +5,7 @@ Record group "list_status":
 Inactive entries keep their history and names. They are left out of every list a person picks from, and new
 entries that name one are refused.
 """
+from aera import security
 from aera.company_records import load_state, update_group
 
 KINDS = ("accounts", "parties")
@@ -17,11 +18,15 @@ def inactive(store, kind):
 def set_inactive(store, kind, identity, on=""):
     if kind not in KINDS or not identity:
         raise ValueError("Choose the account or contact first.")
+    security.permit(store.path, "accounts" if kind == "accounts" else "records")
     update_group(store, "list_status", dict,
                  lambda saved: ({**saved, kind: {**saved.get(kind, {}), identity: on or ""}}, None))
 
 
 def set_active(store, kind, identity):
+    if kind not in KINDS:
+        raise ValueError("Choose the account or contact first.")
+    security.permit(store.path, "accounts" if kind == "accounts" else "records")
     update_group(store, "list_status", dict, lambda saved: (
         {**saved, kind: {k: v for k, v in saved.get(kind, {}).items() if k != identity}}, None))
 
@@ -32,5 +37,6 @@ def reversed_import(store, account_id):
 
 
 def remember_reversed_import(store, account_id, value):
+    security.permit(store.path, "records")
     update_group(store, "list_status", dict, lambda saved: (
         {**saved, "reverse_import": {**saved.get("reverse_import", {}), account_id: bool(value)}}, None))

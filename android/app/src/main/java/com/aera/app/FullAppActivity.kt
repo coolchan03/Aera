@@ -14,6 +14,8 @@ import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -45,11 +47,57 @@ import java.io.File
 class FullAppActivity : Activity() {
     private var web: WebView? = null
     private var chooser: ValueCallback<Array<Uri>>? = null
+    private var currentUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showAddress()
+        val url = savedInstanceState?.getString(KEY_URL)
+        if (savedInstanceState?.getBoolean(KEY_OPEN, false) == true && url != null) {
+            open(url, savedInstanceState)
+        } else {
+            showAddress()
+        }
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val view = web
+        val url = currentUrl
+        if (view != null && url != null) {
+            outState.putBoolean(KEY_OPEN, true)
+            outState.putString(KEY_URL, url)
+            view.saveState(outState)
+        }
+    }
+
+    override fun onPause() {
+        web?.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        web?.onResume()
+    }
+
+    override fun onDestroy() {
+        web?.destroy()
+        web = null
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val view = web
+        if (view != null) {
+            view.settings.textZoom = zoomFor(newConfig)
+        } else if (currentUrl == null) {
+            showAddress()
+        }
+    }
+
+    private fun zoomFor(config: Configuration): Int =
+        (config.fontScale * 100).toInt().coerceIn(50, 300)
 
     /** Colours from design-system/aera/aera-tokens.json, following the phone's light or dark setting. */
     private class Look(dark: Boolean) {
@@ -74,6 +122,7 @@ class FullAppActivity : Activity() {
     private fun showAddress(problem: String = "") {
         web?.destroy()
         web = null
+        currentUrl = null
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val look = Look(night == Configuration.UI_MODE_NIGHT_YES)
         val prefs = getSharedPreferences("aera", MODE_PRIVATE)
@@ -131,7 +180,8 @@ class FullAppActivity : Activity() {
         address.setOnEditorActionListener { _, _, _ -> go(); true }
         add(words("Aera", 28f, look.text).apply { setTypeface(typeface, Typeface.BOLD) }, 0)
         add(words("Start the Aera web server on your computer, then enter its address here. Use https unless the " +
-            "server is on this device.", 16f, look.muted), 8)
+            "server is on this device. If the connection drops, the page keeps journal entries on this device " +
+            "until you send them.", 16f, look.muted), 8)
         add(words("Server address", 14f, look.muted).apply { labelFor = address.id }, 24)
         add(address, 4)
         add(error, 8)
@@ -145,15 +195,25 @@ class FullAppActivity : Activity() {
         })
     }
 
-    private fun open(url: String) {
+    private fun open(url: String, restored: Bundle? = null) {
         val server = Uri.parse(url)
+        currentUrl = url
         val view = WebView(this)
         view.settings.javaScriptEnabled = true
         view.settings.domStorageEnabled = true // offline journal queue and theme
         view.settings.allowFileAccess = false
         view.settings.allowContentAccess = false
+        view.settings.allowFileAccessFromFileURLs = false
+        view.settings.allowUniversalAccessFromFileURLs = false
+        view.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        view.settings.textZoom = zoomFor(resources.configuration) // follow the device font size
         view.addJavascriptInterface(Saver(), "AeraAndroid")
         view.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                showAddress("The Aera page stopped unexpectedly. Open it again; entries already saved are on the server.")
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                 val to = request.url
                 if (to.scheme == server.scheme && to.authority == server.authority) return false
@@ -181,8 +241,10 @@ class FullAppActivity : Activity() {
                 return true
             }
         }
-        view.loadUrl(url)
         web = view
+        if (restored == null || view.restoreState(restored) == null) {
+            view.loadUrl(url)
+        }
         setContentView(view)
     }
 
@@ -237,5 +299,7 @@ class FullAppActivity : Activity() {
 
     private companion object {
         const val PICK = 1
+        const val KEY_URL = "aera-server-url"
+        const val KEY_OPEN = "aera-page-open"
     }
 }

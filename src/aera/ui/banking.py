@@ -11,8 +11,9 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from aera import bank_file_import, bank_review, list_status
+from aera import bank_file_import, bank_review, list_status, loan_review, simplefin_store
 from aera.bank_review import BankReviewError
+from aera.loan_review import LoanReviewError
 from aera.bank_file_import import BankFileError, FORMATS
 from aera.imports import ColumnMapping
 from aera.company_records import load_state
@@ -55,6 +56,38 @@ class ColumnMappingDialog(QDialog):
     def mapping(self):
         fields = {field: combo.currentData() for field, combo in self.combos.items()}
         return ColumnMapping("bank-file", {field: name for field, name in fields.items() if name})
+
+
+class EditLineDialog(QDialog):
+    """Correct the date, description or amount of one imported bank line still to review."""
+
+    def __init__(self, line, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Edit bank line")
+        self.date = QLineEdit(line.date)
+        self.date.setAccessibleName("Line date (YYYY-MM-DD)")
+        self.description = QLineEdit(line.description)
+        self.description.setAccessibleName("Line description")
+        self.amount = QLineEdit(format(line.amount, "f"))
+        self.amount.setAccessibleName("Line amount (minus for money out)")
+        self.hint = QLabel("Use a minus sign for money out. Changes apply to this line only and nothing is posted. "
+                           "Lines already matched or posted in the books cannot be edited.")
+        self.hint.setWordWrap(True)
+        form = QFormLayout()
+        form.addRow("Date (YYYY-MM-DD)", self.date)
+        form.addRow("Description", self.description)
+        form.addRow("Amount", self.amount)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.hint)
+        layout.addLayout(form)
+        layout.addWidget(buttons)
+
+    def values(self):
+        return {"date": self.date.text().strip(), "description": self.description.text().strip(),
+                "amount": self.amount.text().strip()}
 
 
 class BankFilePreviewDialog(QDialog):
@@ -110,6 +143,470 @@ def _account_label(names, account_id):
     return names.get(account_id, account_id)
 
 
+def _display_money(value):
+    return str(Decimal(value).quantize(Decimal("0.01")))
+
+
+class LoanPaymentDialog(QDialog):
+    """Review one bank line against a loan: lender schedule beside the proposed split, approval and post."""
+
+    def __init__(self, page, provider_id, parent=None):
+        super().__init__(parent if parent is not None else page)
+        self.page = page
+        self.workspace = page.workspace
+        self.provider_id = provider_id
+        self._updating = True
+        self._review = None
+        self._result = None
+        self.setWindowTitle("Loan payment from bank line")
+        self.setMinimumWidth(980)
+        self._loans = services.list_loans(self.workspace)
+        book = page._book()
+        if book is None:
+            raise LoanReviewError("No bank feed has been synced into this company file. Nothing was posted.")
+        try:
+            self._line = book.line(provider_id)
+        except ValueError as error:
+            raise LoanReviewError(str(error)) from None
+        self._bank_account_id = book.bank_account_id
+        self._candidates = loan_review.suggest_loans(self.workspace, provider_id)
+        self._accounts = entry_service.accounts(self.workspace)
+
+        self.bank_label = QLabel(
+            f"Bank line: {self._line.date}  {self._line.description}  {_display_money(self._line.amount)} "
+            f"({'money out' if self._line.amount < 0 else 'money in'}).")
+        self.bank_label.setWordWrap(True)
+        self.suggestion_label = QLabel()
+        self.suggestion_label.setWordWrap(True)
+        if self._candidates:
+            self.suggestion_label.setText("Suggested for this line: " + "; ".join(
+                f"{item.loan_id} {item.name}: {item.reason}." for item in self._candidates))
+        else:
+            self.suggestion_label.setText("No loan looks like this line. Choose a loan and the payment to review.")
+
+        self.loan_combo = QComboBox()
+        self.loan_combo.setAccessibleName("Loan")
+        ordered, seen = [], set()
+        by_id = {loan.loan_id: loan for loan in self._loans}
+        for candidate in self._candidates:
+            loan = by_id.get(candidate.loan_id)
+            if loan is not None and loan.loan_id not in seen:
+                ordered.append(loan)
+                seen.add(loan.loan_id)
+        for loan in self._loans:
+            if loan.loan_id not in seen:
+                ordered.append(loan)
+                seen.add(loan.loan_id)
+        suggested_ids = {candidate.loan_id for candidate in self._candidates}
+        for loan in ordered:
+            label = f"{loan.loan_id}: {loan.name}" + ("  (suggested)" if loan.loan_id in suggested_ids else "")
+            self.loan_combo.addItem(label, loan.loan_id)
+
+        self.period_combo = QComboBox()
+        self.period_combo.setAccessibleName("Loan payment")
+        self.mode_combo = QComboBox()
+        self.mode_combo.setAccessibleName("Split mode")
+        for mode in ("suggested", "manual", "automatic"):
+            self.mode_combo.addItem(loan_review.MODE_LABELS[mode], mode)
+
+        self.schedule_table = self._make_table(
+            ("Period", "Due", "Rate", "Payment", "Interest", "Principal", "Closing balance", "Status"),
+            "Lender schedule")
+        self.split_table = self._make_table(("Part", "Lender schedule", "This split", "Difference"),
+                                            "Proposed split")
+
+        self.interest_edit = QLineEdit()
+        self.principal_edit = QLineEdit()
+        self.fees_edit = QLineEdit("0")
+        self.escrow_edit = QLineEdit("0")
+        for edit, name in ((self.interest_edit, "Interest amount"), (self.principal_edit, "Principal amount"),
+                           (self.fees_edit, "Fees amount"), (self.escrow_edit, "Escrow amount")):
+            edit.setAccessibleName(name)
+
+        self.loan_account = QComboBox()
+        self.interest_account = QComboBox()
+        self.fee_account = QComboBox()
+        self.escrow_account = QComboBox()
+        for combo, name in ((self.loan_account, "Loan account"), (self.interest_account, "Interest account"),
+                            (self.fee_account, "Fee account"), (self.escrow_account, "Escrow account")):
+            combo.setAccessibleName(name)
+
+        def fill(combo, kinds, prefer=(), skip=()):
+            for identity, name, kind in self._accounts:
+                if kind in kinds and identity not in skip:
+                    combo.addItem(name, identity)
+            for wanted in prefer:
+                index = combo.findText(wanted)
+                if index >= 0:
+                    combo.setCurrentIndex(index)
+                    break
+
+        fill(self.loan_account, ("LIABILITY",), ("Loans payable",))
+        fill(self.interest_account, ("EXPENSE",))
+        fill(self.fee_account, ("EXPENSE",))
+        if self.fee_account.count() and self.interest_account.count():
+            self.fee_account.setCurrentIndex(self.interest_account.currentIndex())
+        skip = (self._bank_account_id,) if self._bank_account_id else ()
+        fill(self.escrow_account, ("ASSET",), ("Equipment",), skip=skip)
+        if self.escrow_account.count() == 0 and skip:
+            fill(self.escrow_account, ("ASSET",), ("Equipment",))
+
+        form = QFormLayout()
+        form.addRow("Loan", self.loan_combo)
+        form.addRow("Payment", self.period_combo)
+        form.addRow("Split mode", self.mode_combo)
+        left = QVBoxLayout()
+        left.addWidget(QLabel("Lender schedule"))
+        left.addWidget(self.schedule_table)
+        right = QVBoxLayout()
+        right.addWidget(QLabel("Lender schedule beside this split"))
+        right.addWidget(self.split_table)
+        fields = QFormLayout()
+        fields.addRow("Interest (expense)", self.interest_edit)
+        fields.addRow("Principal (loan)", self.principal_edit)
+        fields.addRow("Fees (expense)", self.fees_edit)
+        fields.addRow("Escrow (asset)", self.escrow_edit)
+        accounts = QFormLayout()
+        accounts.addRow("Loan account", self.loan_account)
+        accounts.addRow("Interest account", self.interest_account)
+        accounts.addRow("Fee account", self.fee_account)
+        accounts.addRow("Escrow account", self.escrow_account)
+        right.addLayout(fields)
+        right.addLayout(accounts)
+        columns = QHBoxLayout()
+        columns.addLayout(left, 3)
+        columns.addLayout(right, 2)
+
+        self.approved_by = QLineEdit()
+        self.approved_by.setAccessibleName("Approved by")
+        self.source = QLineEdit()
+        self.source.setAccessibleName("Source or reason")
+        approval = QFormLayout()
+        approval.addRow("Approved by", self.approved_by)
+        approval.addRow("Source or reason", self.source)
+        self.warning_label = QLabel()
+        self.warning_label.setWordWrap(True)
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        self.approve_button = QPushButton("Approve and post")
+        self.rule_button = QPushButton("Save automatic rule")
+        close_button = QPushButton("Close")
+        self.approve_button.clicked.connect(self._approve_and_post)
+        self.rule_button.clicked.connect(self._save_rule)
+        close_button.clicked.connect(self.reject)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.rule_button)
+        buttons.addStretch(1)
+        buttons.addWidget(close_button)
+        buttons.addWidget(self.approve_button)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.bank_label)
+        layout.addWidget(self.suggestion_label)
+        layout.addLayout(form)
+        layout.addLayout(columns)
+        layout.addLayout(approval)
+        layout.addWidget(self.warning_label)
+        layout.addWidget(self.notice)
+        layout.addLayout(buttons)
+
+        self._fill_periods()
+        self._set_fields_for_loan()
+        self._updating = False
+        self.loan_combo.currentIndexChanged.connect(self._on_loan_changed)
+        self.period_combo.currentIndexChanged.connect(lambda _i: self._refresh_review())
+        self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
+        for edit in (self.fees_edit, self.escrow_edit, self.interest_edit, self.principal_edit):
+            edit.textChanged.connect(lambda _text: self._refresh_review())
+        for edit in (self.approved_by, self.source):
+            edit.textChanged.connect(lambda _text: self._refresh_review())
+        for combo in (self.loan_account, self.interest_account, self.fee_account, self.escrow_account):
+            combo.currentIndexChanged.connect(lambda _index: self._refresh_review())
+        self._refresh_review()
+
+    @staticmethod
+    def _make_table(headers, name):
+        table = QTableWidget(0, len(headers))
+        table.setHorizontalHeaderLabels(list(headers))
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        table.setSelectionMode(QAbstractItemView.SingleSelection)
+        table.setAccessibleName(name)
+        table.horizontalHeader().setStretchLastSection(True)
+        return table
+
+    @property
+    def review(self):
+        return self._review
+
+    def _loan(self):
+        loan_id = self.loan_combo.currentData()
+        return next((loan for loan in self._loans if loan.loan_id == loan_id), None)
+
+    def _candidate_for(self, loan_id):
+        return next((item for item in self._candidates if item.loan_id == loan_id), None)
+
+    def _account_types(self):
+        return {identity: kind for identity, _name, kind in self._accounts}
+
+    def _fill_periods(self, preferred=None):
+        loan = self._loan()
+        self.period_combo.blockSignals(True)
+        self.period_combo.clear()
+        if loan is None:
+            self.period_combo.blockSignals(False)
+            return
+        rows = loan_review.schedule_rows(self.workspace, loan.loan_id)
+        candidate = self._candidate_for(loan.loan_id)
+        target = preferred if preferred is not None else (candidate.period if candidate is not None else None)
+        if target is None:
+            unpaid = [row["number"] for row in rows if not row["posted"]]
+            target = unpaid[0] if unpaid else (rows[0]["number"] if rows else None)
+        for row in rows:
+            label = (f"Payment {row['number']} - due {row['due'] or 'not set'} - total "
+                     f"{_display_money(row['payment'])} (interest {_display_money(row['interest'])}, principal "
+                     f"{_display_money(row['principal'])})" + (" - in the books" if row["posted"] else ""))
+            self.period_combo.addItem(label, row["number"])
+        index = self.period_combo.findData(target)
+        self.period_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.period_combo.blockSignals(False)
+
+    def _set_fields_for_loan(self):
+        loan = self._loan()
+        if loan is None:
+            return
+        rule = loan_review.active_rule(self.workspace, loan.loan_id)
+        values = loan_review.rule_values(rule) if rule is not None else None
+        fees, escrow = (str(values[1]), str(values[2])) if values is not None else ("0", "0")
+        self.fees_edit.setText(fees)
+        self.escrow_edit.setText(escrow)
+        period = self.period_combo.currentData()
+        mode = "suggested"
+        if rule is not None and values is not None:
+            try:
+                automatic = loan_review.review_payment(self.workspace, self.provider_id, loan.loan_id, period=period,
+                                                       mode="automatic", fees=fees, escrow=escrow)
+                if automatic.can_post:
+                    mode = "automatic"
+            except (LoanReviewError, ValueError):
+                pass
+        self.mode_combo.blockSignals(True)
+        self.mode_combo.setCurrentIndex(max(0, self.mode_combo.findData(mode)))
+        self.mode_combo.blockSignals(False)
+
+    def _on_loan_changed(self, _index=0):
+        if self._updating:
+            return
+        self._updating = True
+        try:
+            self._fill_periods()
+            self._set_fields_for_loan()
+        finally:
+            self._updating = False
+        self._refresh_review()
+
+    def _on_mode_changed(self, _index=0):
+        if self._updating:
+            return
+        if self.mode_combo.currentData() == "automatic":
+            loan = self._loan()
+            if loan is not None:
+                rule = loan_review.active_rule(self.workspace, loan.loan_id)
+                values = loan_review.rule_values(rule) if rule is not None else None
+                if values is not None:
+                    self._updating = True
+                    try:
+                        self.fees_edit.setText(str(values[1]))
+                        self.escrow_edit.setText(str(values[2]))
+                    finally:
+                        self._updating = False
+        self._refresh_review()
+
+    def _account_problem_for(self, review):
+        fee_account = self.fee_account.currentData() if self.fee_account.currentIndex() >= 0 else None
+        escrow_account = self.escrow_account.currentData() if self.escrow_account.currentIndex() >= 0 else None
+        return loan_review.account_problem(self._account_types(), review, self.loan_account.currentData(),
+                                           self.interest_account.currentData(), fee_account, escrow_account,
+                                           self._bank_account_id)
+
+    def _can_save_rule(self):
+        if self.mode_combo.currentData() != "automatic" or self._updating:
+            return False
+        if not (self.approved_by.text().strip() and self.source.text().strip()):
+            return False
+        loan = self._loan()
+        if loan is None:
+            return False
+        try:
+            fees = loan_review.parse_money(self.fees_edit.text(), "Fees")
+            escrow = loan_review.parse_money(self.escrow_edit.text(), "Escrow")
+        except LoanReviewError:
+            return False
+        if fees < 0 or escrow < 0:
+            return False
+        rows = loan_review.schedule_rows(self.workspace, loan.loan_id)
+        entry = next((row for row in rows if row["number"] == self.period_combo.currentData()), None)
+        return entry is not None and not entry["posted"] and self._line.status in WAITING
+
+    def _fill_schedule(self, loan, review, period):
+        self.schedule_table.setRowCount(0)
+        for entry in review.schedule:
+            row = self.schedule_table.rowCount()
+            self.schedule_table.insertRow(row)
+            values = (str(entry["number"]), entry["due"] or "not set", loan_review.rate_text(entry["rate"]),
+                      _display_money(entry["payment"]), _display_money(entry["interest"]),
+                      _display_money(entry["principal"]), _display_money(entry["balance"]),
+                      "in the books" if entry["posted"] else "open")
+            for column, text in enumerate(values):
+                item = QTableWidgetItem(text)
+                if column in (3, 4, 5, 6):
+                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.schedule_table.setItem(row, column, item)
+        index = next((i for i, entry in enumerate(review.schedule) if entry["number"] == period), None)
+        if index is not None:
+            self.schedule_table.selectRow(index)
+        self.schedule_table.resizeColumnsToContents()
+
+    def _fill_split_table(self, review):
+        self.split_table.setRowCount(0)
+        entry = next((item for item in review.schedule if item["number"] == review.period), None)
+        rows = []
+        if entry is not None:
+            rows = [("Interest", entry["interest"], review.interest),
+                    ("Principal", entry["principal"], review.principal),
+                    ("Fees", review.fees, review.fees), ("Escrow", review.escrow, review.escrow),
+                    ("Total payment", review.expected_total, review.total)]
+        for label, scheduled, actual in rows:
+            row = self.split_table.rowCount()
+            self.split_table.insertRow(row)
+            values = (label, _display_money(scheduled), _display_money(actual),
+                      _display_money(Decimal(actual) - Decimal(scheduled)))
+            for column, text in enumerate(values):
+                item = QTableWidgetItem(text)
+                if column:
+                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.split_table.setItem(row, column, item)
+        self.split_table.resizeColumnsToContents()
+
+    def _refresh_review(self):
+        if self._updating:
+            return
+        loan = self._loan()
+        if loan is None:
+            self._review = None
+            self.warning_label.setText("Choose a loan first.")
+            self._sync_actions()
+            return
+        self._updating = True
+        try:
+            period = self.period_combo.currentData()
+            mode = self.mode_combo.currentData()
+            manual_mode = mode == "manual"
+            self.interest_edit.setReadOnly(not manual_mode)
+            self.principal_edit.setReadOnly(not manual_mode)
+            fees_text, escrow_text = self.fees_edit.text(), self.escrow_edit.text()
+            try:
+                preview = loan_review.review_payment(self.workspace, self.provider_id, loan.loan_id, period=period,
+                                                     mode="suggested", fees=fees_text, escrow=escrow_text)
+            except (LoanReviewError, ValueError) as error:
+                self._review = None
+                self.split_table.setRowCount(0)
+                self.warning_label.setText(f"Cannot post: {error}")
+                self._updating = False
+                self._sync_actions()
+                return
+            if manual_mode:
+                manual = {"interest": self.interest_edit.text(), "principal": self.principal_edit.text(),
+                          "fees": fees_text, "escrow": escrow_text}
+                review = loan_review.review_payment(self.workspace, self.provider_id, loan.loan_id, period=period,
+                                                    mode="manual", manual=manual)
+                displayed = review
+            elif mode == "automatic":
+                review = loan_review.review_payment(self.workspace, self.provider_id, loan.loan_id, period=period,
+                                                    mode="automatic", fees=fees_text, escrow=escrow_text)
+                displayed = review if (review.rule is not None and loan_review.rule_values(review.rule) is not None) \
+                    else preview
+            else:
+                review = preview
+                displayed = preview
+            if not manual_mode:
+                self.interest_edit.setText(_display_money(displayed.interest))
+                self.principal_edit.setText(_display_money(displayed.principal))
+            self._review = review
+            self._fill_schedule(loan, review, period)
+            self._fill_split_table(review)
+        finally:
+            self._updating = False
+        lines = review.issue_lines()
+        problem = self._account_problem_for(review)
+        if problem:
+            lines.append("Cannot post: " + problem)
+        if not (self.approved_by.text().strip() and self.source.text().strip()):
+            lines.append("Approval needed: enter who approved this split and the source or reason.")
+        self.warning_label.setText("\n".join(lines) if lines else
+                                   "Ready to approve. Check the split, then click Approve and post.")
+        self._sync_actions()
+
+    def _sync_actions(self):
+        review = self._review
+        approval_ready = bool(self.approved_by.text().strip() and self.source.text().strip())
+        problem = self._account_problem_for(review) if review is not None else ""
+        can_post = review is not None and review.can_post and approval_ready and not problem
+        self.approve_button.setEnabled(can_post)
+        self.rule_button.setEnabled(self._can_save_rule())
+        if can_post:
+            self.approve_button.setToolTip("Post this approved split, match the bank line and record the approval.")
+        else:
+            self.approve_button.setToolTip(problem or (review.blockers[0] if review is not None and review.blockers
+                                         else "Enter who approved this split and the source or reason."))
+
+    def values(self):
+        mode = self.mode_combo.currentData()
+        manual = ({"interest": self.interest_edit.text(), "principal": self.principal_edit.text(),
+                   "fees": self.fees_edit.text(), "escrow": self.escrow_edit.text()} if mode == "manual" else None)
+        return {"loan_id": self.loan_combo.currentData(), "period": self.period_combo.currentData(), "mode": mode,
+                "fees": self.fees_edit.text(), "escrow": self.escrow_edit.text(), "manual": manual,
+                "loan_account": self.loan_account.currentData(),
+                "interest_account": self.interest_account.currentData(),
+                "fee_account": self.fee_account.currentData() if self.fee_account.currentIndex() >= 0 else None,
+                "escrow_account": self.escrow_account.currentData() if self.escrow_account.currentIndex() >= 0 else None,
+                "approved_by": self.approved_by.text(), "source": self.source.text()}
+
+    def _save_rule(self):
+        if self._updating:
+            return
+        loan = self._loan()
+        if loan is None:
+            return
+        self._refresh_review()
+        try:
+            rule = loan_review.approve_rule(self.workspace, loan.loan_id, period=self.period_combo.currentData(),
+                                            fees=self.fees_edit.text(), escrow=self.escrow_edit.text(),
+                                            approved_by=self.approved_by.text(), source=self.source.text(),
+                                            actor=ACTOR)
+        except (LoanReviewError, ValueError, PermissionError) as error:
+            self.notice.setText(str(error))
+            return
+        self.notice.setText(f"Automatic rule saved: payment {rule['amount']} with fees {rule['fees']} and escrow "
+                            f"{rule['escrow']}. Review it, then approve and post.")
+        self._refresh_review()
+
+    def _approve_and_post(self):
+        if self._updating:
+            return
+        self._refresh_review()
+        if self._review is None or not self._review.can_post:
+            return
+        result = self.page.do_post_loan_review(self.provider_id, self.values())
+        if result is None:
+            self.notice.setText(self.page.notice.text())
+            self._refresh_review()
+            return
+        self._result = result
+        self.notice.setText(self.page.notice.text())
+        self.accept()
+
+
 class BankingPage(QWidget):
     def __init__(self, window):
         super().__init__()
@@ -130,6 +627,8 @@ class BankingPage(QWidget):
         self.notice.setWordWrap(True)
         self.buttons = {}
         self.sync_adapter = None  # None means the live SimpleFIN adapter; tests inject a local fixture adapter
+        self.credential_store = None  # tests inject a machine-local store; None uses the real store
+        self.link_adapter = None  # None means the live SimpleFIN adapter for a setup-token claim
         self.show_lines = QComboBox()
         for label, statuses in (("To review", WAITING), ("In the books", ("matched", "posted")), ("All lines", None)):
             self.show_lines.addItem(label, statuses)
@@ -145,11 +644,13 @@ class BankingPage(QWidget):
         top.addStretch(1)
         top.addWidget(self.flip)
         row = QHBoxLayout()
-        for label, handler in (("Sync SimpleFIN...", self._on_sync), ("Import bank file...", self._on_import_file),
+        for label, handler in (("Link SimpleFIN...", self._on_link_simplefin), ("Sync SimpleFIN...", self._on_sync),
+                               ("Import bank file...", self._on_import_file),
+                               ("Edit line...", self._on_edit_line),
                                ("Categorise...", self._on_categorise),
                                ("Match to entry...", self._on_match), ("Post line", self._on_post),
                                ("Reconcile...", self._on_reconcile), ("Loan payment...", self._on_loan_payment),
-                               ("Imports...", self._on_imports)):
+                               ("Statement page...", self._on_statement_page), ("Imports...", self._on_imports)):
             button = QPushButton(label)
             button.clicked.connect(handler)
             self.buttons[label] = button
@@ -162,6 +663,7 @@ class BankingPage(QWidget):
         layout.addWidget(self.table)
         layout.addLayout(row)
         layout.addWidget(self.notice)
+        self.last_edit_dialog = None
         self.refresh()
 
     # --- state -------------------------------------------------------------
@@ -171,6 +673,10 @@ class BankingPage(QWidget):
 
     def _store(self):
         return CompanyStore(self.workspace.path)
+
+    def _credential_store(self):
+        """The SimpleFIN credential store for this company file (or a test-injected store)."""
+        return self.credential_store or simplefin_store.for_company(self.workspace.path)
 
     def _book(self):
         return bank_review.read_book(self._store())
@@ -204,12 +710,15 @@ class BankingPage(QWidget):
         if ws is None:
             self.warning.hide()
             self.header.setText("No company is open.")
+            self.buttons["Edit line..."].setEnabled(False)
             return
         book = self._book()
         self._update_warning(book)
         if book is None:
             self.header.setText("Bank feed: not available. No feed has been synced into this company file.")
+            self.buttons["Edit line..."].setEnabled(False)
             return
+        self.buttons["Edit line..."].setEnabled(any(line.status in WAITING for line in book.lines))
         names = self._names()
         bank = _account_label(names, book.bank_account_id) if book.bank_account_id else "not chosen"
         flag = "[DEMO] " if ws.demo else ""
@@ -240,6 +749,15 @@ class BankingPage(QWidget):
                 item.setData(Qt.UserRole, line.provider_id)
                 if column == 2:
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    if line.status in WAITING:
+                        try:
+                            suggestions = loan_review.suggest_loans(ws, line.provider_id)
+                        except ValueError:
+                            suggestions = ()
+                        if suggestions:
+                            top = suggestions[0]
+                            item.setToolTip(f"Looks like a loan payment: {top.loan_id} {top.name} - {top.reason}. "
+                                            f"Select the row and click Loan payment...")
                 self.table.setItem(row, column, item)
             if line.status in WAITING:
                 self._add_controls(row, line, [p for p, v in entries if v == line.amount
@@ -337,23 +855,56 @@ class BankingPage(QWidget):
 
     # --- actions (dialogs only choose values; the do_* methods do the work) ----
     def _on_sync(self):
-        """Ask for the SimpleFIN access URL (or read the environment variable), then sync. The URL is held
-        only in this call and is never saved to the company file."""
+        """Use the environment URL or this company's saved credential, or ask for a one-sync URL, then sync.
+        A typed access URL is held only in this call and is never saved to the company file."""
         try:
             if self.workspace is None:
                 raise BankReviewError("No company is open. Nothing was synced.")
-            access_url = bank_review.access_url_from_environment(os.environ)
-            if access_url is None:
-                access_url, ok = QInputDialog.getText(self, "Sync SimpleFIN",
-                                                      "SimpleFIN access URL (used for this sync only, not saved):",
-                                                      QLineEdit.Password)
-                if not ok:
-                    return
+            access_url = None
+            if bank_review.access_url_from_environment(os.environ) is None:
+                status = self._credential_store().status()
+                if status.get("error"):
+                    raise BankReviewError(status["error"] + " Nothing was synced.")
+                if not status.get("connected"):
+                    access_url, ok = QInputDialog.getText(self, "Sync SimpleFIN",
+                                                          "SimpleFIN access URL (used for this sync only, not saved):",
+                                                          QLineEdit.Password)
+                    if not ok:
+                        return
             bank_account_id = self._choose_bank_account()
             since = (date.today() - timedelta(days=90)).isoformat()
             self.do_sync(access_url, bank_account_id, since)
-        except BankReviewError as error:
+        except (BankReviewError, ValueError, OSError) as error:
             self._show(str(error))
+
+    def _on_link_simplefin(self):
+        """Claim a one-time setup token and save the access URL on this computer (not in the company file)."""
+        try:
+            if self.workspace is None:
+                raise BankReviewError("No company is open. Nothing was linked.")
+            token, ok = QInputDialog.getText(
+                self, "Link SimpleFIN",
+                "SimpleFIN setup token (one-time; kept only on this computer, not in the company file):",
+                QLineEdit.Password)
+            if not ok:
+                return
+            self.do_link_simplefin(token)
+        except (ValueError, OSError) as error:
+            self._show(str(error))
+
+    def do_link_simplefin(self, setup_token):
+        """Claim a setup token with the configured adapter and store. Returns public status (never the secret)."""
+        try:
+            status = services.simplefin_connect(self.workspace, setup_token=setup_token, adapter=self.link_adapter,
+                                                credential_store=self._credential_store())
+        except (ValueError, OSError) as error:
+            self._show(f"Not linked: {error}")
+            return None
+        self.refresh()
+        host = status.get("host") if isinstance(status, dict) else None
+        self._show(f"SimpleFIN linked to {host or 'the provider'}. The access URL is kept on this computer, "
+                   "not in the company file.")
+        return status
 
     def _choose_bank_account(self):
         book = self._book()
@@ -449,7 +1000,8 @@ class BankingPage(QWidget):
         try:
             counts = bank_review.sync_simplefin(self._store(), access_url=access_url,
                                                 bank_account_id=bank_account_id, since=since,
-                                                granted_by=ACTOR, adapter=self.sync_adapter)
+                                                granted_by=ACTOR, adapter=self.sync_adapter,
+                                                credential_store=self._credential_store())
         except BankReviewError as error:
             self._show(str(error))
             self.refresh()
@@ -458,6 +1010,86 @@ class BankingPage(QWidget):
         self._show(f"SimpleFIN sync complete. Fetched {counts['fetched']}, added {counts['added']}, "
                    f"already known {counts['duplicates']}, changed (needs review) {counts['changed_needs_review']}, "
                    f"unmatched now {counts['unmatched']}.")
+
+    def _on_statement_page(self):
+        try:
+            provider_id = self.selected_provider_id()
+        except BankReviewError as error:
+            self._show(str(error))
+            return
+        try:
+            self.open_statement_page(provider_id)
+        except (BankReviewError, ValueError, OSError) as error:
+            self._show(str(error))
+
+    def open_statement_page(self, provider_id, *, execute=True):
+        """Open the kept PDF statement page behind a bank line in the review-only viewer. Never posts."""
+        if self.workspace is None:
+            raise BankReviewError("No company is open. Nothing was opened.")
+        source = services.bank_line_source(self.workspace, provider_id)
+        if not source:
+            self._show("This line has no kept PDF statement page. Only lines imported from a PDF statement have one.")
+            return None
+        book = self._book()
+        found = next((line for line in (book.lines if book else ()) if line.provider_id == provider_id), None)
+        record, data = services.read_attachment(self.workspace, source["attachment_id"])
+        line = None if found is None else {"date": found.date, "description": found.description,
+                                          "amount": format(found.amount, "f")}
+        from aera.ui.statement_viewer import StatementViewerDialog
+        dialog = StatementViewerDialog(self, data=data, file_name=record["file_name"], page=source.get("page", 1),
+                                       provider_id=provider_id, line=line)
+        self.last_statement_dialog = dialog
+        self._show(f"Opened {record['file_name']}, page {source.get('page', 1)}. This window does not post.")
+        if execute:
+            dialog.exec()
+        return dialog
+
+    def _on_edit_line(self):
+        """Open the edit dialog for the selected line. Only lines still to review can be edited."""
+        try:
+            if self.workspace is None:
+                raise BankReviewError("No company is open. Nothing was changed.")
+            services.require(self.workspace, "records")
+            provider_id = self.selected_provider_id()
+            book = self._book()
+            if book is None:
+                raise BankReviewError("No bank feed has been synced into this company file. Nothing was changed.")
+            line = book.line(provider_id)
+            if line.status not in WAITING:
+                raise BankReviewError(f"That line is already {line.status} and cannot be edited. "
+                                      "Nothing was changed.")
+        except (BankReviewError, ValueError, PermissionError) as error:
+            self._show(str(error))
+            return
+        dialog = EditLineDialog(line, self)
+        self.last_edit_dialog = dialog
+        if dialog.exec() == QDialog.Accepted:
+            values = dialog.values()
+            self.do_edit_line(provider_id, date=values["date"], description=values["description"],
+                              amount=values["amount"])
+
+    def do_edit_line(self, provider_id, *, date=None, description=None, amount=None):
+        """Save corrected values for one line still to review. Nothing is posted."""
+        ws = self.workspace
+        if ws is None:
+            self._show("No company is open. Nothing was changed.")
+            return None
+        try:
+            services.require(ws, "records")
+            line = bank_review.edit_line(self._store(), provider_id, date=date, amount=amount,
+                                         description=description)
+        except (BankReviewError, ValueError, PermissionError) as error:
+            self._show(str(error))
+            self.refresh()
+            return None
+        self.refresh()
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            if item is not None and item.data(Qt.UserRole) == provider_id:
+                self.table.selectRow(row)
+                break
+        self._show(f"Line changed to {line['date']}  {line['amount']}  {line['description']}. Nothing was posted.")
+        return line
 
     def _on_categorise(self):
         try:
@@ -642,31 +1274,53 @@ class BankingPage(QWidget):
 
     def _on_loan_payment(self):
         try:
+            if self.workspace is None:
+                raise BankReviewError("No company is open. Nothing was posted.")
             provider_id = self.selected_provider_id()
-        except BankReviewError as error:
+            book = self._book()
+            if book is None:
+                raise BankReviewError("No bank feed has been synced into this company file. Nothing was posted.")
+            line = book.line(provider_id)
+            if line.amount >= 0:
+                raise BankReviewError("A loan payment is money leaving the account; this line is money in.")
+            if line.status not in WAITING:
+                raise BankReviewError(f"That line is already {line.status}. Nothing was posted.")
+            if not services.list_loans(self.workspace):
+                raise BankReviewError("No loans are saved. Add one under Assets and loans.")
+        except (BankReviewError, LoanReviewError, ValueError) as error:
             self._show(str(error))
             return
-        loans = services.list_loans(self.workspace)
-        if not loans:
-            self._show("No loans are saved. Add one under Assets and loans.")
+        try:
+            dialog = LoanPaymentDialog(self, provider_id, self)
+        except (LoanReviewError, ValueError) as error:
+            self._show(str(error))
             return
-        labels = [f"{l.loan_id}: {l.name}" for l in loans]
-        chosen, ok = QInputDialog.getItem(self, "Loan payment", "Loan:", labels, 0, False)
-        if not ok:
-            return
-        accounts = entry_service.accounts(self.workspace)
-        liabilities = [(i, n) for i, n, k in accounts if k == "LIABILITY"]
-        expenses = [(i, n) for i, n, k in accounts if k == "EXPENSE"]
-        loan_name, ok = QInputDialog.getItem(self, "Loan payment", "Loan account:", [n for _i, n in liabilities], 0,
-                                             False)
-        if not ok:
-            return
-        interest_name, ok = QInputDialog.getItem(self, "Loan payment", "Interest account:",
-                                                 [n for _i, n in expenses], 0, False)
-        if ok:
-            self.do_loan_payment(provider_id, loans[labels.index(chosen)].loan_id,
-                                 dict((n, i) for i, n in liabilities)[loan_name],
-                                 dict((n, i) for i, n in expenses)[interest_name])
+        dialog.exec()
+
+    def do_post_loan_review(self, provider_id, values):
+        """Post the split the review dialog showed. A retry returns already_posted and writes nothing."""
+        try:
+            result = loan_review.post_payment(
+                self.workspace, provider_id, values["loan_id"], period=values.get("period"),
+                mode=values.get("mode", "suggested"), fees=values.get("fees", "0"),
+                escrow=values.get("escrow", "0"), manual=values.get("manual"),
+                loan_account=values.get("loan_account"), interest_account=values.get("interest_account"),
+                fee_account=values.get("fee_account"), escrow_account=values.get("escrow_account"),
+                approved_by=values.get("approved_by", ""), source=values.get("source", ""), actor=ACTOR)
+        except (LoanReviewError, BankReviewError, ValueError, PermissionError) as error:
+            self._show(str(error))
+            return None
+        self.refresh()
+        if result["status"] == "already_posted":
+            self._show(f"Payment {result['number']} is already in the books. No new posting was made.")
+        else:
+            message = (f"Payment {result['number']} is in the books: interest {result['interest']}, principal "
+                       f"{result['principal']}, fees {result['fees']}, escrow {result['escrow']}. The line is "
+                       f"matched to it.")
+            if result.get("tie_out", {}).get("matches_approved_split"):
+                message += " Bank and loan sides tie out."
+            self._show(message)
+        return result
 
     def do_loan_payment(self, provider_id, loan_id, loan_account, interest_account):
         try:

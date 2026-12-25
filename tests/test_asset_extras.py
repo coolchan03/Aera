@@ -54,6 +54,20 @@ class SavedTests(unittest.TestCase):
                                        acquisition_date="2026-02-01", placed_in_service="2026-02-01",
                                        total_cost="1", land_value="1", building_value="1", allocation_basis="a")
 
+    def test_market_value_history_lists_the_newest_date_first(self):
+        from aera.assets import list_market_values
+        from aera.storage import CompanyStore
+        services.save_asset(self.ws, Asset("TRUCK", "Synthetic truck", "2026-01-05", "2026-01-05", D("2500.00"),
+                                           True, "Wears out", D("100")))
+        services.record_market_value(self.ws, "TRUCK", as_of="2026-03-31", value="2700.00", source="dealer",
+                                     provider="manual")
+        services.record_market_value(self.ws, "TRUCK", as_of="2026-06-30", value="3100.00", source="report",
+                                     provider="appraiser")
+        rows = list_market_values(CompanyStore(self.ws.path))
+        self.assertEqual([(r["asset_id"], r["as_of"], r["value"], r["provider"], r["source"]) for r in rows],
+                         [("TRUCK", "2026-06-30", "3100.00", "appraiser", "report"),
+                          ("TRUCK", "2026-03-31", "2700.00", "manual", "dealer")])
+
     def test_market_values_from_a_named_provider(self):
         for asset_id in ("TRUCK", "LATHE"):
             services.save_asset(self.ws, Asset(asset_id, asset_id, "2026-01-05", "2026-01-05", D("2500.00"), True,

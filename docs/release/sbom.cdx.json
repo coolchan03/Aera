@@ -1,0 +1,900 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:40dfc2e1-2cc0-5d0f-8f46-b6a297dd42f2",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "aera-make-sbom",
+          "version": "1.0.0-pre8"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "bom-ref": "pkg:generic/aera@1.0.0-pre8",
+      "name": "Aera",
+      "version": "1.0.0-pre8",
+      "purl": "pkg:generic/aera@1.0.0-pre8",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-3.0-only"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:license-file",
+          "value": "LICENSE"
+        },
+        {
+          "name": "aera:repository",
+          "value": "https://github.com/coolchan03/Aera"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "aera:android-compileSdk",
+        "value": "34"
+      },
+      {
+        "name": "aera:android-jvm-target",
+        "value": "17"
+      },
+      {
+        "name": "aera:android-minSdk",
+        "value": "26"
+      },
+      {
+        "name": "aera:android-targetSdk",
+        "value": "34"
+      },
+      {
+        "name": "aera:android-versionCode",
+        "value": "5"
+      },
+      {
+        "name": "aera:android-versionName",
+        "value": "0.5.0"
+      },
+      {
+        "name": "aera:generation-note",
+        "value": "built from repository requirement files and installed distribution metadata; no timestamp, host name or Python version is recorded"
+      },
+      {
+        "name": "aera:sbom-scope",
+        "value": "Python runtime/optional packages with installed transitive runtime dependencies, test/build packages marked excluded, bundled OCR/engine components, and declared Android Gradle dependencies/plugins. Excludes OS libraries, Windows runtime DLLs, developer tools, the resolved transitive Maven graph and files inside the GnuCash engine folder. See docs/release/SBOM.md."
+      },
+      {
+        "name": "aera:timestamp-omitted",
+        "value": "true (output is deterministic; the build record is in the release manifest and CI logs)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "application",
+      "bom-ref": "pkg:generic/gnucash@5.17",
+      "name": "GnuCash",
+      "version": "5.17",
+      "purl": "pkg:generic/gnucash@5.17",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-2.0-or-later"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "gnucash-engine"
+        },
+        {
+          "name": "aera:source",
+          "value": "docs/GNUCASH_BASELINE.md"
+        },
+        {
+          "name": "aera:note",
+          "value": "Bundled Windows engine (bin/python.exe, libraries and Python bindings) copied next to Aera.exe; not present in a source checkout or the Linux verification environment."
+        },
+        {
+          "name": "aera:upstream-commit",
+          "value": "0e302675fff4bf6dccf62ba876c7d306b7152d0e"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/leptonica@unknown",
+      "name": "Leptonica",
+      "version": "unknown",
+      "purl": "pkg:generic/leptonica@unknown",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "ocr-bundled-windows"
+        },
+        {
+          "name": "aera:source",
+          "value": "packaging/stage-tesseract.ps1"
+        },
+        {
+          "name": "aera:note",
+          "value": "Version is not pinned in the repository; bundled inside the Tesseract 5.5.6 Windows installer."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/pdfium@unknown",
+      "name": "PDFium",
+      "version": "unknown",
+      "purl": "pkg:generic/pdfium@unknown",
+      "scope": "optional",
+      "licenses": [
+        {
+          "expression": "BSD-3-Clause AND Apache-2.0"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "ocr-bundled-windows"
+        },
+        {
+          "name": "aera:source",
+          "value": "packaging/requirements-ocr.txt"
+        },
+        {
+          "name": "aera:note",
+          "value": "Bundled inside pypdfium2 5.15.2; the PDFium build revision is not recorded in the repository or pypdfium2 package metadata."
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "pkg:generic/tesseract-ocr@5.5.6",
+      "name": "Tesseract OCR",
+      "version": "5.5.6",
+      "purl": "pkg:generic/tesseract-ocr@5.5.6",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "ocr-bundled-windows"
+        },
+        {
+          "name": "aera:source",
+          "value": "packaging/stage-tesseract.ps1"
+        },
+        {
+          "name": "aera:note",
+          "value": "Windows installer staged by packaging/stage-tesseract.ps1; not bundled in the Linux environment."
+        },
+        {
+          "name": "aera:installer-version",
+          "value": "5.5.6.20261219"
+        },
+        {
+          "name": "aera:installer-sha256",
+          "value": "094084a2c183be3b2d834ae5e15a942ebb85695ea164b1364e50d650c931d7e8"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/androidx.activity/activity-compose@1.9.0",
+      "name": "androidx.activity:activity-compose",
+      "version": "1.9.0",
+      "purl": "pkg:maven/androidx.activity/activity-compose@1.9.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "android-gradle-dependency"
+        },
+        {
+          "name": "aera:source",
+          "value": "android/app/build.gradle.kts"
+        },
+        {
+          "name": "aera:note",
+          "value": "Direct Gradle declaration only; the resolved transitive Maven graph is produced by Gradle and is not listed here."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/androidx.compose.compiler/compiler@1.5.14",
+      "name": "androidx.compose.compiler:compiler",
+      "version": "1.5.14",
+      "purl": "pkg:maven/androidx.compose.compiler/compiler@1.5.14",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "android-gradle-dependency"
+        },
+        {
+          "name": "aera:source",
+          "value": "android/app/build.gradle.kts (composeOptions.kotlinCompilerExtensionVersion)"
+        },
+        {
+          "name": "aera:note",
+          "value": "Direct Gradle declaration only; the resolved transitive Maven graph is produced by Gradle and is not listed here."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/androidx.compose.material3/material3@1.2.1",
+      "name": "androidx.compose.material3:material3",
+      "version": "1.2.1",
+      "purl": "pkg:maven/androidx.compose.material3/material3@1.2.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "android-gradle-dependency"
+        },
+        {
+          "name": "aera:source",
+          "value": "android/app/build.gradle.kts"
+        },
+        {
+          "name": "aera:note",
+          "value": "Direct Gradle declaration only; the resolved transitive Maven graph is produced by Gradle and is not listed here."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/androidx.compose.ui/ui@1.6.8",
+      "name": "androidx.compose.ui:ui",
+      "version": "1.6.8",
+      "purl": "pkg:maven/androidx.compose.ui/ui@1.6.8",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "android-gradle-dependency"
+        },
+        {
+          "name": "aera:source",
+          "value": "android/app/build.gradle.kts"
+        },
+        {
+          "name": "aera:note",
+          "value": "Direct Gradle declaration only; the resolved transitive Maven graph is produced by Gradle and is not listed here."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/androidx.core/core-ktx@1.13.1",
+      "name": "androidx.core:core-ktx",
+      "version": "1.13.1",
+      "purl": "pkg:maven/androidx.core/core-ktx@1.13.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "android-gradle-dependency"
+        },
+        {
+          "name": "aera:source",
+          "value": "android/app/build.gradle.kts"
+        },
+        {
+          "name": "aera:note",
+          "value": "Direct Gradle declaration only; the resolved transitive Maven graph is produced by Gradle and is not listed here."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/com.android.application/com.android.application.gradle.plugin@8.5.2",
+      "name": "com.android.application:com.android.application.gradle.plugin",
+      "version": "8.5.2",
+      "purl": "pkg:maven/com.android.application/com.android.application.gradle.plugin@8.5.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "android-gradle-plugin"
+        },
+        {
+          "name": "aera:source",
+          "value": "android/build.gradle.kts"
+        },
+        {
+          "name": "aera:note",
+          "value": "Direct Gradle declaration only; the resolved transitive Maven graph is produced by Gradle and is not listed here."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlin.android/org.jetbrains.kotlin.android.gradle.plugin@1.9.24",
+      "name": "org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin",
+      "version": "1.9.24",
+      "purl": "pkg:maven/org.jetbrains.kotlin.android/org.jetbrains.kotlin.android.gradle.plugin@1.9.24",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "android-gradle-plugin"
+        },
+        {
+          "name": "aera:source",
+          "value": "android/build.gradle.kts"
+        },
+        {
+          "name": "aera:note",
+          "value": "Direct Gradle declaration only; the resolved transitive Maven graph is produced by Gradle and is not listed here."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-android@1.8.1",
+      "name": "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+      "version": "1.8.1",
+      "purl": "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-android@1.8.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "android-gradle-dependency"
+        },
+        {
+          "name": "aera:source",
+          "value": "android/app/build.gradle.kts"
+        },
+        {
+          "name": "aera:note",
+          "value": "Direct Gradle declaration only; the resolved transitive Maven graph is produced by Gradle and is not listed here."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/cffi@2.1.1",
+      "name": "cffi",
+      "version": "2.1.1",
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT-0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of cryptography"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/charset-normalizer@3.5.3",
+      "name": "charset-normalizer",
+      "version": "3.5.3",
+      "purl": "pkg:pypi/charset-normalizer@3.5.3",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of reportlab"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/cryptography@51.0.1",
+      "name": "cryptography",
+      "version": "51.0.1",
+      "purl": "pkg:pypi/cryptography@51.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR BSD-3-Clause"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "requirements-ui.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/et-xmlfile@2.0.0",
+      "name": "et_xmlfile",
+      "version": "2.0.0",
+      "purl": "pkg:pypi/et-xmlfile@2.0.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of openpyxl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/openpyxl@3.1.5",
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "purl": "pkg:pypi/openpyxl@3.1.5",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "requirements-ui.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pillow@11.3.0",
+      "name": "pillow",
+      "version": "11.3.0",
+      "purl": "pkg:pypi/pillow@11.3.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT-CMU"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of reportlab"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pycparser@3.12",
+      "name": "pycparser",
+      "version": "3.12",
+      "purl": "pkg:pypi/pycparser@3.12",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of cffi"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyinstaller@6.22.3",
+      "name": "pyinstaller",
+      "version": "6.22.3",
+      "purl": "pkg:pypi/pyinstaller@6.22.3",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "NOASSERTION"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-build-excluded"
+        },
+        {
+          "name": "aera:source",
+          "value": "packaging/requirements-build.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pypdf@6.17.0",
+      "name": "pypdf",
+      "version": "6.17.0",
+      "purl": "pkg:pypi/pypdf@6.17.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "requirements-ui.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pypdfium2@5.15.2",
+      "name": "pypdfium2",
+      "version": "5.15.2",
+      "purl": "pkg:pypi/pypdfium2@5.15.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "BSD-3-Clause, Apache-2.0, dependency licenses (see package metadata)"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-ocr-optional"
+        },
+        {
+          "name": "aera:source",
+          "value": "packaging/requirements-ocr.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyside6-addons@6.12.1",
+      "name": "PySide6_Addons",
+      "version": "6.12.1",
+      "purl": "pkg:pypi/pyside6-addons@6.12.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of PySide6"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyside6-essentials@6.12.1",
+      "name": "PySide6_Essentials",
+      "version": "6.12.1",
+      "purl": "pkg:pypi/pyside6-essentials@6.12.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of PySide6"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyside6-pdf@6.12.1.140",
+      "name": "PySide6_Pdf",
+      "version": "6.12.1.140",
+      "purl": "pkg:pypi/pyside6-pdf@6.12.1.140",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of PySide6"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyside6-webengine@6.12.1.140",
+      "name": "PySide6_WebEngine",
+      "version": "6.12.1.140",
+      "purl": "pkg:pypi/pyside6-webengine@6.12.1.140",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of PySide6"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pyside6@6.12.1",
+      "name": "PySide6",
+      "version": "6.12.1",
+      "purl": "pkg:pypi/pyside6@6.12.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "requirements-ui.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pytest-qt@unpinned",
+      "name": "pytest-qt",
+      "version": "unpinned",
+      "purl": "pkg:pypi/pytest-qt@unpinned",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-test-excluded"
+        },
+        {
+          "name": "aera:source",
+          "value": "requirements-ui.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pytest@9.1.1",
+      "name": "pytest",
+      "version": "9.1.1",
+      "purl": "pkg:pypi/pytest@9.1.1",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-test-excluded"
+        },
+        {
+          "name": "aera:source",
+          "value": "packaging/requirements-test.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/reportlab@5.0.1",
+      "name": "reportlab",
+      "version": "5.0.1",
+      "purl": "pkg:pypi/reportlab@5.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "requirements-ui.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/shiboken6@6.12.1",
+      "name": "shiboken6",
+      "version": "6.12.1",
+      "purl": "pkg:pypi/shiboken6@6.12.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aera:group",
+          "value": "python-runtime"
+        },
+        {
+          "name": "aera:source",
+          "value": "transitive of PySide6_Essentials"
+        }
+      ]
+    }
+  ]
+}

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP, getcontext
 
+from aera import security
+
 getcontext().prec = 50
 CENT = Decimal("0.01")
 
@@ -450,6 +452,7 @@ def list_loans(store):
 
 
 def save_loan(store, loan):
+    security.permit(store.path, "records")
     from aera.company_records import update_group
 
     def mutate(current):
@@ -466,6 +469,7 @@ def save_loan(store, loan):
 
 
 def delete_loan(store, loan_id):
+    security.permit(store.path, "records")
     from aera.company_records import update_group
 
     def mutate(current):

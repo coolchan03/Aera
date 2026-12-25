@@ -71,6 +71,9 @@ class ScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(LeaseError, "already have payments or journals"):
             office().modify(effective_period=3, payments=("1.00",) * 9, annual_rate_percent="6",
                             source_id="a", reason="r", approved_by="Alex", posted=("cost:5",))
+        with self.assertRaisesRegex(LeaseError, "run past the end of the lease term"):
+            office().modify(effective_period=6, payments=("1200.00",) * 7, annual_rate_percent="12",
+                            source_id="amendment-2", reason="Longer", approved_by="Alex")
 
     def test_termination_and_replay(self):
         lease = office()

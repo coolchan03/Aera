@@ -10,16 +10,65 @@ existing register entry that already exists in the ledger), posted (a posting wa
 import hashlib
 import json
 from dataclasses import dataclass, replace
+from datetime import date as calendar_date
 from decimal import Decimal, InvalidOperation
 
 from aera.feeds import FeedTransaction
 
 GROUP_VERSION = 1
 STATUSES = ("unmatched", "categorised", "matched", "posted")
+EDITABLE_STATUSES = ("unmatched", "categorised")
+MAX_DESCRIPTION = 500
+_CENTS = Decimal("0.01")
+MAX_AMOUNT = Decimal("999999999999.99")
 
 
 class BankLineError(ValueError):
     pass
+
+
+def _edit_date(value):
+    if not isinstance(value, str):
+        raise BankLineError("date must be text in YYYY-MM-DD form")
+    try:
+        return calendar_date.fromisoformat(value.strip()).isoformat()
+    except ValueError:
+        raise BankLineError("date must be a real date in YYYY-MM-DD form") from None
+
+
+def _edit_amount(value):
+    if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
+        raise BankLineError("amount must be a decimal number with at most 2 decimal places")
+    text = str(value).strip()
+    if not text:
+        raise BankLineError("amount must be a decimal number with at most 2 decimal places")
+    try:
+        number = Decimal(text)
+    except (InvalidOperation, ValueError):
+        raise BankLineError("amount must be a decimal number with at most 2 decimal places") from None
+    if not number.is_finite():
+        raise BankLineError("amount must be a finite decimal number")
+    if number == 0:
+        raise BankLineError("amount cannot be zero; use a minus sign for money out")
+    if abs(number) > MAX_AMOUNT:
+        raise BankLineError("amount is too large")
+    if number.as_tuple().exponent < -2:
+        raise BankLineError("amount must have at most 2 decimal places")
+    try:
+        return Decimal(format(number.quantize(_CENTS), "f"))
+    except InvalidOperation:
+        raise BankLineError("amount is too large") from None
+
+
+def _edit_description(value):
+    if not isinstance(value, str):
+        raise BankLineError("description must be text")
+    text = value.strip()
+    if "\n" in text or "\r" in text:
+        raise BankLineError("description must be on one line")
+    if len(text) > MAX_DESCRIPTION:
+        raise BankLineError(f"description must be at most {MAX_DESCRIPTION} characters")
+    return text
 
 
 @dataclass(frozen=True)
@@ -109,6 +158,27 @@ class BankLineBook:
         if item.status != "categorised":
             raise BankLineError(f"line {provider_id} is {item.status}; only categorised lines can be posted")
         return self._replace(provider_id, status="posted", command_id=command_id)
+
+    def edit_line(self, provider_id, *, date=None, amount=None, description=None):
+        """Correct the date, amount or description of a line still to review.
+
+        Only unmatched or categorised lines can be edited. The provider ID, status and chosen
+        category stay the same, and the fingerprint is recomputed from the corrected values so
+        the saved line still matches its hash. Lines already matched or posted never change.
+        """
+        item = self.line(provider_id)
+        if item.status not in EDITABLE_STATUSES:
+            raise BankLineError(
+                f"line {provider_id} is already {item.status} and cannot be edited; only unmatched or categorised "
+                "lines can be edited")
+        if date is None and amount is None and description is None:
+            raise BankLineError("give a date, amount or description to change")
+        new_date = item.date if date is None else _edit_date(date)
+        new_amount = item.amount if amount is None else _edit_amount(amount)
+        new_description = item.description if description is None else _edit_description(description)
+        transaction = FeedTransaction(item.provider_id, new_date, new_amount, new_description)
+        return self._replace(provider_id, date=new_date, amount=new_amount, description=new_description,
+                             fingerprint=transaction.fingerprint)
 
     # --- codec --------------------------------------------------------------
     def to_dict(self):

@@ -9,6 +9,7 @@ operations are records and do not post to the ledger yet.
 """
 from decimal import Decimal
 
+from aera import security
 from aera.ar_ap import ReceivablesBook
 from aera.company_records import load_state, update_group
 from aera.export import profit_and_loss_rows, to_csv, to_html
@@ -26,6 +27,8 @@ def _generation(path):
 
 def bank_feed_flow(service, path, *, adapter, credential, consent, since, bank_account_id,
                    category_account_id, batch_id, actor):
+    security.permit(path, "post")
+    security.permit(path, "records")
     store = CompanyStore(path)
     known = load_state(store).get("feeds", {}).get("known", {})
     result = sync_feed(adapter, credential, consent, known, since)
@@ -54,6 +57,7 @@ def bank_feed_flow(service, path, *, adapter, credential, consent, since, bank_a
 
 
 def create_invoice_flow(path, operations):
+    security.permit(path, "records")
     results = []
     for op in operations:
         kind = op[0]
@@ -120,6 +124,7 @@ def reports_flow(service, path, *, start, end, account_types, definition_id, sav
     csv_text = to_csv(rows)
     snapshot_hash = None
     if save_snapshot:
+        security.permit(path, "records")
         snapshot = make_snapshot(definition_id, 1, "0" * 64, generation,
                                  [[str(c) for c in r] for r in rows])
         update_group(CompanyStore(path), "snapshots", list, lambda lst: (lst + [snapshot], None))

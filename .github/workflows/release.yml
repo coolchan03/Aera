@@ -1,0 +1,361 @@
+# Release build workflow for Aera (manual run).
+#
+# Builds:
+#   - a fresh CycloneDX SBOM + focused Linux tests;
+#   - the Android debug APK, plus a signed release APK when require_signed is true;
+#   - the Windows bundle (GnuCash 5.17 engine + Tesseract 5.5.6 + pypdfium2/Pillow),
+#     the Inno Setup installer, and signed copies when require_signed is true;
+#   - a SHA-256 release manifest (release-manifest.json) and a verification run.
+#
+# When require_signed is true, missing signing secrets fail the job clearly. No certificate,
+# keystore or password is stored in this repository. See docs/release/SIGNING.md and
+# docs/release/RELEASE_CHECKLIST.md. This workflow has not been run from this revision yet.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      require_signed:
+        description: "Fail unless every Windows installer and Android release APK is signed with the configured secrets"
+        type: boolean
+        default: false
+      engine_run_id:
+        description: "GitHub Actions run id holding the gnucash-engine-5.17-windows artifact"
+        type: string
+        default: "50820961354"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-sbom:
+    name: Linux checks and SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ui.txt -r packaging/requirements-test.txt -r packaging/requirements-ocr.txt
+
+      - name: Install Qt runtime libraries for offscreen tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
+
+      - name: Check the feature registry and generate a fresh SBOM
+        run: |
+          mkdir -p release
+          python scripts/feature_registry.py --check
+          python scripts/make_sbom.py --output release/sbom.cdx.json
+
+      - name: Run release metadata, browser and authorization tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: src:tests:tests/ui
+        run: |
+          python -m pytest -q tests/test_release_metadata.py tests/test_browser.py tests/test_web_security.py tests/test_role_enforcement.py tests/test_domain_permissions.py tests/test_itemized_inventory.py tests/test_inventory_posting.py tests/test_itemized_documents.py tests/test_web_inventory.py tests/test_web_itemized.py tests/test_web_banking_edit.py tests/test_web_flows.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-sbom
+          path: release/sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+  android-apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check signing secrets when signatures are required
+        if: ${{ inputs.require_signed }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::require_signed=true but secret $name is not set"; missing=1; fi
+          done
+          exit "$missing"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build the debug APK
+        working-directory: android
+        run: gradle :app:assembleDebug --no-daemon --console=plain
+
+      - name: Collect the debug APK (debug-signed only)
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/debug/app-debug.apk release/aera-android-debug.apk
+
+      - name: Build and sign the release APK when require_signed is true
+        if: ${{ inputs.require_signed }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/aera-android.keystore"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          (cd android && gradle :app:assembleRelease --no-daemon --console=plain)
+          INPUT_APK=""
+          for candidate in android/app/build/outputs/apk/release/app-release-unsigned.apk android/app/build/outputs/apk/release/app-release.apk; do
+            if [ -f "$candidate" ]; then INPUT_APK="$candidate"; break; fi
+          done
+          if [ -z "$INPUT_APK" ]; then echo "::error::No release APK was produced by Gradle"; exit 1; fi
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          "$BUILD_TOOLS/zipalign" -f 4 "$INPUT_APK" "$RUNNER_TEMP/aera-aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out release/aera-android-release-signed.apk "$RUNNER_TEMP/aera-aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs release/aera-android-release-signed.apk
+          echo "Signed Android release APK: release/aera-android-release-signed.apk"
+
+      - name: Note unsigned Android build
+        if: ${{ !inputs.require_signed }}
+        run: echo "require_signed=false - only the debug-signed APK was built. No release-signed APK was produced."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-bundle:
+    name: Windows bundle and installer
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check signing secrets when signatures are required
+        if: ${{ inputs.require_signed }}
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $missing = @()
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64)) { $missing += 'WINDOWS_CERT_PFX_BASE64' }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PASSWORD)) { $missing += 'WINDOWS_CERT_PASSWORD' }
+          if ($missing.Count -gt 0) {
+            Write-Host "::error::require_signed=true but secret(s) missing: $($missing -join ', ')"
+            exit 1
+          }
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ui.txt -r packaging/requirements-test.txt -r packaging/requirements-build.txt -r packaging/requirements-ocr.txt
+
+      - name: Stage bundled Tesseract OCR
+        shell: pwsh
+        run: ./packaging/stage-tesseract.ps1 -Destination build/tesseract
+
+      - name: Download GnuCash engine artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gnucash-engine-5.17-windows
+          run-id: ${{ inputs.engine_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/gnucash-engine
+
+      - name: Check downloaded engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f build/gnucash-engine/bin/python.exe
+          ls build/gnucash-engine
+
+      - name: Build and verify the bundled exe (includes the full Windows test suite)
+        id: bundle
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: src
+          AERA_REQUIRE_BUNDLED_OCR: "1"
+        run: |
+          mkdir -p build/bundle-logs
+          set +e
+          python scripts/windows-bundle-verify.py --engine build/gnucash-engine --dist dist --workpath build --logs build/bundle-logs 2>&1 | tee build/bundle-logs/00-driver.log
+          code=${PIPESTATUS[0]}
+          echo "driver exit=$code"
+          exit "$code"
+
+      - name: Check bundled OCR files
+        shell: bash
+        run: |
+          set -euo pipefail
+          found=""
+          for d in dist/Aera/_internal/tesseract dist/Aera/tesseract; do
+            if [ -f "$d/tesseract.exe" ] && [ -f "$d/tessdata/eng.traineddata" ]; then found="$d"; break; fi
+          done
+          if [ -z "$found" ]; then echo "::error::Tesseract is missing from dist/Aera"; exit 1; fi
+          echo "bundled OCR at $found"
+          "$found/tesseract.exe" --version | head -1
+          test -n "$(find dist/Aera -iname '*pdfium*' -print -quit)"
+
+      - name: Sign Aera.exe when signatures are required
+        if: ${{ inputs.require_signed }}
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool.exe was not found in the Windows Kits folder' }
+          $pfx = Join-Path $env:RUNNER_TEMP 'aera-signing.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+            & $signtool.FullName sign /f $pfx /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 'dist\Aera\Aera.exe'
+            if ($LASTEXITCODE -ne 0) { throw "signtool sign Aera.exe failed with exit code $LASTEXITCODE" }
+            & $signtool.FullName verify /pa /v 'dist\Aera\Aera.exe'
+            if ($LASTEXITCODE -ne 0) { throw "signtool verify Aera.exe failed with exit code $LASTEXITCODE" }
+          } finally {
+            Remove-Item -Force -ErrorAction SilentlyContinue $pfx
+          }
+
+      - name: Build and verify the installer
+        id: installer
+        if: steps.bundle.outcome == 'success'
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./scripts/windows-installer-verify.ps1
+
+      - name: Collect release files and sign the installer when signatures are required
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          REQUIRE_SIGNED: ${{ inputs.require_signed }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force release | Out-Null
+          $version = [regex]::Match((Get-Content src\aera\__init__.py -Raw), '__version__ = "([^"]+)"').Groups[1].Value
+          $setup = Get-ChildItem build\installer -Filter 'Aera-setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Installer exe was not produced' }
+          $installerOut = Join-Path 'release' $setup.Name
+          Copy-Item $setup.FullName $installerOut -Force
+          if ($env:REQUIRE_SIGNED -eq 'true') {
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signtool) { throw 'signtool.exe was not found in the Windows Kits folder' }
+            $pfx = Join-Path $env:RUNNER_TEMP 'aera-signing.pfx'
+            try {
+              [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+              & $signtool.FullName sign /f $pfx /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 $installerOut
+              if ($LASTEXITCODE -ne 0) { throw "signtool sign installer failed with exit code $LASTEXITCODE" }
+              & $signtool.FullName verify /pa /v $installerOut
+              if ($LASTEXITCODE -ne 0) { throw "signtool verify installer failed with exit code $LASTEXITCODE" }
+            } finally {
+              Remove-Item -Force -ErrorAction SilentlyContinue $pfx
+            }
+          } else {
+            Write-Host 'require_signed=false: installer and Aera.exe are unsigned.'
+          }
+          Compress-Archive -Path dist\Aera -DestinationPath "release\aera-windows-bundled-$version.zip" -Force
+          Get-ChildItem release | Format-Table Name, Length
+
+      - name: Upload Windows release files
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Windows bundle logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-logs
+          path: build/bundle-logs
+          if-no-files-found: ignore
+          retention-days: 30
+
+  release-manifest:
+    name: Release manifest and verification
+    runs-on: ubuntu-latest
+    needs: [verify-and-sbom, android-apk, windows-bundle]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Write and verify the release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=()
+          for f in release-artifacts/*; do
+            [ -f "$f" ] || continue
+            base="$(basename "$f")"
+            case "$base" in
+              sbom.cdx.json|release-manifest.json) continue ;;
+            esac
+            files+=("$f")
+          done
+          if [ "${#files[@]}" -eq 0 ]; then echo "::error::No release artifacts were downloaded"; exit 1; fi
+          python scripts/release_manifest.py --output release-artifacts/release-manifest.json \
+            --sbom release-artifacts/sbom.cdx.json --commit "${GITHUB_SHA}" "${files[@]}"
+          python scripts/verify_release.py --manifest release-artifacts/release-manifest.json --directory release-artifacts
+          ls -l release-artifacts
+
+      - name: Upload release bundle with manifest and SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: aera-release-bundle
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 30

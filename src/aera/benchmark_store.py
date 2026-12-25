@@ -1,6 +1,7 @@
 """Saved external benchmarks (records group "benchmarks"). Values come only from the caller."""
 from decimal import Decimal, InvalidOperation
 
+from aera import security
 from aera.benchmarks import BenchmarkError, BenchmarkRecord, compare_to_benchmark
 from aera.company_records import load_state, update_group
 
@@ -26,6 +27,7 @@ def list_benchmarks(store):
 
 
 def save_benchmark(store, record):
+    security.permit(store.path, "records")
     if not isinstance(record, BenchmarkRecord):
         raise BenchmarkError("a BenchmarkRecord is required")
 
@@ -40,6 +42,8 @@ def save_benchmark(store, record):
 
 
 def delete_benchmark(store, metric, as_of):
+    security.permit(store.path, "records")
+
     def mutate(current):
         rows = list(current) if isinstance(current, list) else []
         kept = [r for r in rows if not (r.get("metric") == metric and r.get("as_of") == as_of)]

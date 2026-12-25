@@ -6,7 +6,7 @@ because a web request has no desktop sign-in."""
 import base64
 from datetime import date
 
-from aera import direct_deposit
+from aera import direct_deposit, inventory_posting
 from aera.company_records import load_state, update_group
 from aera.security import require_permission
 from aera.storage import CompanyStore
@@ -166,16 +166,143 @@ def _post_month(sheet, data, values):
     return Result(message=" ".join([f"Posted {posted} release(s)."] + messages))
 
 
+def _chart_accounts(ws):
+    """Saved chart accounts that are not groups (read-only view for the web screens)."""
+    state = load_state(CompanyStore(ws.path))
+    return [a for a in ((state.get("chart") or {}).get("accounts") or [])
+            if isinstance(a, dict) and a.get("account_id") and not a.get("placeholder")]
+
+
+def _account_labels(accounts):
+    """account_id -> display label; add the code or id prefix when two accounts share a name."""
+    counts = {}
+    for account in accounts:
+        name = str(account.get("name", ""))
+        counts[name] = counts.get(name, 0) + 1
+    labels = {}
+    for account in accounts:
+        name = str(account.get("name", ""))
+        account_id = account["account_id"]
+        labels[account_id] = name if counts.get(name, 0) == 1 else (
+            f"{name} [{account.get('code') or account_id[:6]}]")
+    return labels
+
+
+def _saved_inventory_items(ws):
+    raw = load_state(CompanyStore(ws.path)).get("inventory") or {}
+    rows = []
+    for item in raw.get("items") or []:
+        if isinstance(item, dict) and item.get("item_id"):
+            rows.append((str(item.get("item_id")), str(item.get("name", "")), str(item.get("unit", ""))))
+    return sorted(rows)
+
+
 class Inventory(Screen):
     key, title = "inventory", "Inventory"
-    hint = "Kind of movement is receipt, sale or adjustment. Nothing is posted to the ledger."
+    hint = ("Items, stock movements, costing estimate and ledger posting. The costing estimate is for review only "
+            "and is not in the general ledger; posted figures are shown in the ledger tables. Save items and "
+            "movements in the editable tables. Save the posting accounts and costing method, then select a "
+            "movement in the stock table to post it. A posted manual movement can be voided with a reversing "
+            "entry, but only when it is the latest movement for its item. Itemized invoice and bill lines with "
+            "an inventory item move stock when the document is posted. Kinds are purchase, sale, adjustment_in "
+            "and adjustment_out. Posting needs the native engine.")
+
+    @staticmethod
+    def _catalog(ws):
+        from aera.ui import inventory_service
+        choices = inventory_service.account_choices(ws) if ws.service is not None else []
+        if choices:
+            return choices
+        return [{"account_id": a["account_id"], "name": a.get("name", ""), "code": a.get("code", ""),
+                 "type": a.get("account_type", "")} for a in _chart_accounts(ws)
+                if a.get("account_type") not in ("ROOT", "GROUP")]
+
+    @staticmethod
+    def _labels(ws):
+        from aera.ui import inventory_service
+        catalog = Inventory._catalog(ws)
+        labels = _account_labels(catalog)
+        return catalog, inventory_service.saved_accounts(ws), labels
+
+    def fields(self, ws):
+        from aera import inventory
+        from aera.ui import inventory_service
+        catalog, saved, labels = self._labels(ws)
+        try:
+            suggested = inventory_service.account_suggestions(ws)
+        except ValueError:
+            suggested = dict(saved)
+        out = []
+        for role in inventory_posting.ROLE_ORDER:
+            choices = [a for a in catalog if a["type"] in inventory_posting.ROLE_TYPES[role]]
+            current = saved.get(role) if saved.get(role) in labels else suggested.get(role, "")
+            options = [""] + [labels[a["account_id"]] for a in choices]
+            current_label = labels.get(current, "")
+            if current_label and current_label not in options:
+                options.append(current_label)
+            out.append(_field(f"acct_{role}", "Posting account: " + inventory_posting.ROLE_LABELS[role],
+                              current_label, options))
+        try:
+            method = inventory_service.saved_method(ws)
+        except ValueError:
+            method = inventory_posting.DEFAULT_METHOD
+        out += [_field("method", "Costing method", method, list(inventory.METHODS)),
+                _field("unit_price", "Sale price (for a sale movement only)"),
+                _field("settlement", "Settlement (blank = credit/payable/receivable or adjustment)", "",
+                       ["", "credit", "bank", "adjustment", "payable", "receivable"]),
+                _field("void_on", "Void date (YYYY-MM-DD)", _today()), _field("void_reason", "Void reason")]
+        return out
+
+    def _account_mapping(self, ws, values):
+        catalog, _saved, labels = self._labels(ws)
+        by_label = {}
+        for account in catalog:
+            by_label.setdefault(labels[account["account_id"]], []).append(account["account_id"])
+        mapping = {}
+        for role in inventory_posting.ROLE_ORDER:
+            text = str(values.get(f"acct_{role}", "") or "").strip()
+            label = inventory_posting.ROLE_LABELS[role]
+            if not text:
+                mapping[role] = ""
+            elif text in by_label and len(by_label[text]) == 1:
+                mapping[role] = by_label[text][0]
+            else:
+                raise ValueError(f"Choose the {label} from the list.")
+        return mapping
 
     def tables(self, ws):
         from aera.ui import inventory_service
-        return inventory_service.tables(ws, _table)
+        out = inventory_service.tables(ws, _table)
+        try:
+            ledger = inventory_service.item_ledger(ws)
+        except (ValueError, PermissionError):
+            ledger = []
+        out.append(_table("ledger", "Stock movements (select one to post or void)",
+                          ("Movement", "Item", "Date", "Kind", "In", "Out", "On hand", "Posted", "Status",
+                           "Document"),
+                          [(r["movement_id"], r["item_id"], r["date"], r["kind"], r["quantity_in"],
+                            r["quantity_out"], r["on_hand"], "Yes" if r["posted"] else "",
+                            "Voided" if r.get("voided") else "", r.get("document_id", "")) for r in ledger]))
+        try:
+            posted = inventory_service.posting_rows(ws)
+        except (ValueError, PermissionError):
+            posted = []
+        out.append(_table("posted", "Posted inventory in the ledger",
+                          ("Movement", "Item", "Kind", "Status", "Ledger transaction", "Inventory change", "COGS",
+                           "Revenue", "Voided on", "Void transaction", "Void reason"),
+                          [(r["movement_id"], r["item_id"], r["kind"], r["status"], r["native_transaction_id"],
+                            r["inventory_change"], r["cogs"], r["revenue"], r.get("voided_on", ""),
+                            r.get("void_native_transaction_id", ""), r.get("void_reason", "")) for r in posted]))
+        return out
 
     def actions(self, ws):
-        return [_action("save", "Save", "records", tables=True), _action("calculate", "Calculate", tables=True)]
+        return [_action("save", "Save items and movements", "records", tables=True),
+                _action("calculate", "Calculate estimate", "view", tables=True),
+                _action("accounts", "Save posting accounts", "records", True),
+                _action("method", "Save costing method", "records"),
+                _action("reconcile", "Reconcile posted inventory", "view"),
+                _action("post", "Post selected movement", "post", True, pick="ledger"),
+                _action("void", "Void selected posted movement", "post", True, pick="ledger")]
 
     def run(self, ws, action, values, tables, user):
         from aera.ui import inventory_service
@@ -183,8 +310,43 @@ class Inventory(Screen):
             inventory_service.save(ws, tables)
             return Result(message="Saved in the company file.")
         if action == "calculate":
-            return Result(results=_table("results", "Results", inventory_service.RESULT_HEADERS,
-                                         inventory_service.calculate(tables)))
+            rows = inventory_service.calculate(tables)
+            return Result(results=_table("results", "Results", inventory_service.RESULT_HEADERS, rows),
+                          message=("Nonposting estimate: not in the general ledger." if rows else "Nothing to work out yet."))
+        if action == "accounts":
+            inventory_service.save_accounts(ws, self._account_mapping(ws, values))
+            return Result(message="Posting accounts saved.")
+        if action == "method":
+            inventory_service.save_method(ws, str(values.get("method", "")).strip())
+            return Result(message="Costing method saved.")
+        if action == "reconcile":
+            result = inventory_service.reconcile(ws)
+            if not result["posted_movements"]:
+                return Result(message="No inventory postings yet. Costing results are estimates only.")
+            rows = [("Inventory asset", result["inventory_ledger"], result["inventory_expected"],
+                     result["inventory_difference"]),
+                    ("Cost of goods sold", result["cogs_ledger"], result["cogs_expected"],
+                     result["cogs_difference"])]
+            verdict = "Ties out" if result["reconciled"] else "Does not tie out"
+            return Result(results=_table("results", "Inventory reconciliation",
+                                         ("Account", "Ledger", "Expected", "Difference"), rows),
+                          message=f"{verdict}. Method {result['method']}; "
+                                  f"{result['posted_movements']} posted movement(s).")
+        if action == "post":
+            movement_id = str(values.get("row", "")).strip()
+            price = str(values.get("unit_price", "") or "").strip() or None
+            settlement = str(values.get("settlement", "") or "").strip() or None
+            link = inventory_service.post_movement(ws, movement_id, unit_price=price, settlement=settlement,
+                                                   actor=user or inventory_posting.ACTOR)
+            return Result(message=f"Posted {movement_id} to the ledger: {link['native_transaction_id']}.")
+        if action == "void":
+            movement_id = str(values.get("row", "")).strip()
+            link = inventory_service.void_movement(ws, movement_id,
+                                                   void_on=str(values.get("void_on", "") or "").strip(),
+                                                   reason=str(values.get("void_reason", "") or "").strip(),
+                                                   actor=user or inventory_posting.ACTOR)
+            return Result(message=f"Voided {movement_id} with reversing entry "
+                                  f"{link['void_native_transaction_id']}.")
         return super().run(ws, action, values, tables, user)
 
 
@@ -525,32 +687,80 @@ def _account_id(ws, name, label):
 
 class LoanTools(Screen):
     key, title, view = "loantools", "Loan statements and automatic splits", "view"
-    hint = ("Check a payment against the lender's statement, or approve splitting bank payments of one exact amount "
-            "on a loan automatically. Rate changes and interest by days are set on the loan itself.")
+    hint = ("Check a payment against the lender's statement, approve splitting bank payments of one exact amount on "
+            "a loan automatically, and review or post a loan payment split for a money-out bank line. The signed-in "
+            "user is recorded as the approver; a source or reason is required. A payment split posts once. Rate "
+            "changes and interest by days are set on the loan itself. Select a bank line to review or post its split.")
 
     def fields(self, ws):
+        from aera import loan_review
         loans = [l.loan_id for l in services.list_loans(ws)]
         return [_field("loan", "Loan", loans[0] if loans else "", loans),
                 _field("interest", "Statement interest"), _field("principal", "Statement principal"),
                 _field("ending_balance", "Statement balance after it (optional)"),
-                _field("statement_date", "Statement date (YYYY-MM-DD)", _today()), _field("source", "Statement"),
-                _field("amount", "Bank amount each time (for a split)"), _field("fees", "Fees in it", "0"),
-                _field("escrow", "Escrow in it", "0"), _field("approved_by", "Approved by")]
+                _field("statement_date", "Statement date (YYYY-MM-DD)", _today()),
+                _field("source", "Statement or approval source", "Bank line review"),
+                _field("amount", "Bank amount each time (optional check for a rule)"),
+                _field("fees", "Fees in it", "0"), _field("escrow", "Escrow in it", "0"),
+                _field("period", "Payment number (blank = next unpaid)"),
+                _field("mode", "Split mode", "suggested", list(loan_review.SUPPORTED_MODES)),
+                _field("manual_interest", "Manual interest (manual mode)"),
+                _field("manual_principal", "Manual principal (manual mode)"),
+                _field("loan_account", "Loan account", "", ["", *_account_names(ws, ("LIABILITY",))]),
+                _field("interest_account", "Interest account", "", ["", *_account_names(ws, ("EXPENSE",))]),
+                _field("fee_account", "Fee account", "", ["", *_account_names(ws, ("EXPENSE",))]),
+                _field("escrow_account", "Escrow account", "", ["", *_account_names(ws, ("ASSET",))])]
 
     def tables(self, ws):
+        from aera import bank_review, loan_review
+        store = CompanyStore(ws.path)
         rows = []
         for loan in services.list_loans(ws):
             rows += [(f"{loan.loan_id}:{r['number']}", r["due"], f"{r['payment']:.2f}", f"{r['interest']:.2f}",
                       f"{r['principal']:.2f}", f"{r['balance']:.2f}", "Yes" if r["posted"] else "")
                      for r in services.loan_schedule(ws, loan.loan_id)]
+        book = bank_review.read_book(store)
+        lines = [(line.provider_id, line.date, line.description, format(line.amount, "f"), line.status)
+                 for line in (book.lines if book is not None else ())
+                 if line.status in ("unmatched", "categorised") and line.amount < 0]
+        saved = load_state(store).get("loan_split_rules") or []
+        rules = [(r.get("loan_id", ""), r.get("amount", ""), r.get("fees", ""), r.get("escrow", ""),
+                  r.get("approved_by", ""), r.get("source", ""), r.get("approved_at", ""))
+                 for r in saved if isinstance(r, dict) and r.get("loan_id")]
+        history = [(r.get("loan_id_target", ""), r.get("action", ""), r.get("period", ""), r.get("mode", ""),
+                    r.get("approved_by", ""), r.get("source", ""), r.get("actor", ""), r.get("approved_at", ""),
+                    r.get("command_id", ""))
+                   for r in saved if isinstance(r, dict) and r.get("kind") == loan_review.APPROVAL_KIND]
         return [_table("payments", "Loan payments", ("Payment", "Due", "Payment", "Interest", "Principal",
-                                                     "Balance", "In the books"), rows)]
+                                                     "Balance", "In the books"), rows),
+                _table("lines", "Money-out bank lines to review (select one)",
+                       ("Line", "Date", "Description", "Amount", "Status"), lines),
+                _table("rules", "Approved automatic split rules",
+                       ("Loan", "Amount", "Fees", "Escrow", "Approved by", "Source", "Approved at"), rules),
+                _table("history", "Approval history (newest last)",
+                       ("Loan", "Action", "Period", "Mode", "Approved by", "Source", "Actor", "At", "Command"),
+                       history)]
 
     def actions(self, ws):
         return [_action("statement", "Check selected payment against the statement", "records", pick="payments"),
-                _action("split", "Approve automatic split", "records")]
+                _action("split", "Approve automatic split rule", "records"),
+                _action("review", "Review selected bank line split", "view", pick="lines"),
+                _action("post", "Post selected bank line split", "post", True, pick="lines"),
+                _action("history", "Show approval history", "view")]
+
+    @staticmethod
+    def _period(values):
+        text = str(values.get("period", "") or "").strip()
+        if not text:
+            return None
+        try:
+            return int(text)
+        except ValueError:
+            raise ValueError("Payment number must be a whole number.") from None
 
     def run(self, ws, action, values, tables, user):
+        from decimal import Decimal, InvalidOperation
+        from aera import loan_review
         if action == "statement":
             loan_id, _, number = str(values.get("row", "")).rpartition(":")
             result = services.reconcile_loan_statement(
@@ -561,12 +771,430 @@ class LoanTools(Screen):
                           "The statement differs (statement less schedule): "
                           + ", ".join(f"{k} {v}" for k, v in result["differences"].items()) + ".")
         if action == "split":
-            services.approve_loan_split_rule(ws, values.get("loan", ""), amount=values.get("amount", ""),
-                                             fees=values.get("fees") or "0", escrow=values.get("escrow") or "0",
-                                             approved_by=values.get("approved_by", ""), source=values.get("source", ""))
-            return Result(message=f"Bank payments of exactly {values.get('amount')} on this loan will be split "
-                                  "automatically.")
+            loan_id = str(values.get("loan", "")).strip()
+            period = self._period(values)
+            fees_text = str(values.get("fees") or "0").strip()
+            escrow_text = str(values.get("escrow") or "0").strip()
+            if period is None:
+                waiting = next((r for r in loan_review.schedule_rows(ws, loan_id) if not r["posted"]), None)
+                if waiting is None:
+                    raise ValueError("Every scheduled payment is already in the books.")
+                period = waiting["number"]
+            amount_text = str(values.get("amount", "") or "").strip()
+            if amount_text:
+                try:
+                    row = next(r for r in loan_review.schedule_rows(ws, loan_id) if r["number"] == period)
+                    expected = row["payment"] + Decimal(fees_text) + Decimal(escrow_text)
+                except (StopIteration, InvalidOperation):
+                    raise ValueError("Payment number, fees or escrow is not valid.") from None
+                if Decimal(amount_text) != expected:
+                    raise ValueError(f"The bank amount {amount_text} does not match payment {period} plus fees and "
+                                     f"escrow ({expected}). Nothing was saved.")
+            rule = loan_review.approve_rule(ws, loan_id, period=period, fees=fees_text, escrow=escrow_text,
+                                            approved_by=user, source=values.get("source", ""), actor=user)
+            return Result(message=f"Automatic split approved for payment {period} by {user}. Bank payments of "
+                                  f"exactly {rule['amount']} on this loan will be split automatically.")
+        if action in ("review", "post"):
+            provider_id = str(values.get("row", "")).strip()
+            loan_id = str(values.get("loan", "")).strip()
+            mode = str(values.get("mode") or "suggested").strip()
+            period = self._period(values)
+            fees = str(values.get("fees") or "0").strip()
+            escrow = str(values.get("escrow") or "0").strip()
+            manual = None
+            if mode == "manual":
+                manual = (values.get("manual_interest", ""), values.get("manual_principal", ""), fees, escrow)
+            if action == "review":
+                review = loan_review.review_payment(ws, provider_id, loan_id, period=period, mode=mode,
+                                                    fees=fees, escrow=escrow, manual=manual)
+                pairs = [("Loan", review.loan_name), ("Bank line", f"{review.line_date} {review.line_description}"),
+                         ("Bank amount", review.bank_amount), ("Payment", f"{review.period} of {review.periods}"),
+                         ("Mode", review.mode), ("Interest", review.interest), ("Principal", review.principal),
+                         ("Fees", review.fees), ("Escrow", review.escrow), ("Total", review.total),
+                         ("Scheduled payment", review.scheduled_payment), ("Scheduled interest", review.scheduled_interest),
+                         ("Scheduled principal", review.scheduled_principal), ("Expected total", review.expected_total),
+                         ("Can post", "Yes" if review.can_post else "No"), ("Notes", " ".join(review.notes)),
+                         ("Warnings", " ".join(review.warnings)), ("Blockers", " ".join(review.blockers))]
+                return Result(results=_table("results", "Loan payment review", ("Item", "Value"),
+                                             [(k, str(v)) for k, v in pairs]),
+                              message="Ready to post. Review the split and press Post, or press Approve automatic split rule "
+                                      "to save a rule. Nothing is posted until Post." if review.can_post else
+                                      "Cannot post yet. Read the Blockers below.")
+            if not provider_id:
+                raise ValueError("Select a money-out bank line first.")
+            result = loan_review.post_payment(
+                ws, provider_id, loan_id, period=period, mode=mode, fees=fees, escrow=escrow, manual=manual,
+                loan_account=_account_id(ws, values.get("loan_account", ""), "loan account"),
+                interest_account=_account_id(ws, values.get("interest_account", ""), "interest account"),
+                fee_account=_account_id(ws, values.get("fee_account", ""), "fee account") or None,
+                escrow_account=_account_id(ws, values.get("escrow_account", ""), "escrow account") or None,
+                approved_by=user, source=values.get("source", ""), actor=user)
+            if result["status"] == "already_posted":
+                return Result(message=f"Payment {result['number']} is already in the books. No new posting was made.")
+            message = (f"Payment {result['number']} is in the books: interest {result['interest']}, principal "
+                       f"{result['principal']}, fees {result['fees']}, escrow {result['escrow']}. The line is "
+                       f"matched to it. Approved by {user}.")
+            if result.get("tie_out", {}).get("matches_approved_split"):
+                message += " Bank and loan sides tie out."
+            return Result(message=message)
+        if action == "history":
+            loan_id = str(values.get("loan", "")).strip()
+            rows = loan_review.approval_history(ws, loan_id) if loan_id else []
+            columns = ("Loan", "Action", "Period", "Mode", "Approved by", "Source", "Actor", "At", "Command")
+            table = [(r.get("loan_id_target", ""), r.get("action", ""), r.get("period", ""), r.get("mode", ""),
+                      r.get("approved_by", ""), r.get("source", ""), r.get("actor", ""), r.get("approved_at", ""),
+                      r.get("command_id", "")) for r in rows]
+            return Result(results=_table("results", "Approval history", columns, table),
+                          message="No approvals recorded for this loan." if not table else "")
         return super().run(ws, action, values, tables, user)
+
+
+def _itemized_kind(raw):
+    text = str(raw or "").strip()
+    low = text.lower()
+    if low in ("ar", "invoice") or low.startswith("invoice"):
+        return "AR"
+    if low in ("ap", "bill") or low.startswith("bill"):
+        return "AP"
+    return ""
+
+
+class ItemizedDocs(Screen):
+    key, title, view = "itemized", "Itemized invoices and bills", "view"
+    hint = ("Create itemized invoices and bills, save drafts, approve, preview, void unposted documents and post to the "
+            "ledger. A draft is not in balances. In the Account column type an account name from the Chart accounts "
+            "table (income for invoices, expense for bills). In the Inventory item column type a saved item ID from "
+            "Saved inventory items, or leave it blank; an item moves stock when the document is posted. Use Open draft "
+            "or Open document to edit a saved draft or unposted document. Posting needs the native engine. Credit notes "
+            "on documents with inventory items are refused; void works only before posting.")
+    LINE_HEADERS = ("Description", "Qty", "Unit price", "Account", "Taxable", "Inventory item")
+
+    def fields(self, ws):
+        from aera import itemized_documents
+        accounts = _chart_accounts(ws)
+        labels = _account_labels(accounts)
+        parties = sorted({p.get("name", "") for p in services.list_parties(ws) if p.get("name")})
+        tax = [a for a in accounts if a.get("account_type") in itemized_documents.TAX_ACCOUNT_TYPES]
+        return [_field("kind", "Type", "Invoice (AR)", ["Invoice (AR)", "Bill (AP)"]),
+                _field("party", "Customer or vendor", "", parties),
+                _field("document_number", "Document number (blank = automatic)"),
+                _field("date", "Document date (YYYY-MM-DD)", _today()),
+                _field("due_date", "Due date (YYYY-MM-DD)"), _field("terms", "Terms"),
+                _field("discount", "Discount", "0.00"), _field("tax_rate", "Tax rate %", "0"),
+                _field("tax_account", "Tax account (when tax is above zero)", "", ["", *[labels[a["account_id"]] for a in tax]]),
+                _field("memo", "Memo"),
+                _field("draft_id", "Draft ID (set by Open draft; blank = new draft)"),
+                _field("doc_id", "Approved document ID (set by Open document; blank = new)"),
+                _field("void_reason", "Reason to void selected document"),
+                _field("void_date", "Void date (YYYY-MM-DD)", _today())]
+
+    def _draft_rows(self, ws):
+        from aera import itemized_documents
+        store = CompanyStore(ws.path)
+        names = {p["id"]: p["name"] for p in services.list_parties(ws)}
+        rows = []
+        for draft in itemized_documents.list_drafts(store):
+            rows.append((draft.get("draft_id", ""), itemized_documents.KIND_LABEL.get(draft.get("kind"), draft.get("kind", "")),
+                         draft.get("party_name") or names.get(draft.get("party_id"), ""), draft.get("document_number", ""),
+                         draft.get("posted_on", ""), draft.get("total", "")))
+        return rows
+
+    def _doc_rows(self, ws):
+        from aera import itemized_documents
+        store = CompanyStore(ws.path)
+        extras = itemized_documents.list_extras(store)
+        names = {p["id"]: p["name"] for p in services.list_parties(ws)}
+        rows = []
+        for doc in services.list_documents(ws):
+            extra = extras.get(doc["id"]) or {}
+            if not extra.get("itemized"):
+                continue
+            rows.append((doc["id"], itemized_documents.KIND_LABEL.get(doc["kind"], doc["kind"]),
+                         names.get(doc["party_id"], ""), extra.get("document_number", ""), doc["posted_on"],
+                         doc["total"], extra.get("lifecycle_label") or doc["status"], extra.get("due_date", ""),
+                         doc["ledger"]))
+        return rows
+
+    def _voided_rows(self, ws):
+        from aera import itemized_documents
+        store = CompanyStore(ws.path)
+        names = {p["id"]: p["name"] for p in services.list_parties(ws)}
+        rows = []
+        for row in itemized_documents.voided_rows(store):
+            rows.append((row.get("id", ""), itemized_documents.KIND_LABEL.get(row.get("kind"), row.get("kind", "")),
+                         names.get(row.get("party"), ""), row.get("voided_on", ""), row.get("reason", ""),
+                         row.get("total", "")))
+        return rows
+
+    def tables(self, ws):
+        accounts = [a for a in _chart_accounts(ws) if a.get("account_type") not in ("ROOT", "GROUP")]
+        return [_table("lines", "Lines", self.LINE_HEADERS, [["", "", "", "", "", ""]], True),
+                _table("drafts", "Saved drafts (select one to open or drop)",
+                       ("Draft", "Kind", "Party", "Document no", "Date", "Total"), self._draft_rows(ws)),
+                _table("docs", "Itemized documents (select one to open, void or post)",
+                       ("Document", "Kind", "Party", "Document no", "Date", "Total", "Status", "Due", "Ledger"),
+                       self._doc_rows(ws)),
+                _table("voided", "Voided before posting", ("Document", "Kind", "Party", "Voided on", "Reason", "Total"),
+                       self._voided_rows(ws)),
+                _table("items", "Saved inventory items (type an ID in the Inventory item column, or leave blank)",
+                       ("Item", "Name", "Unit"), _saved_inventory_items(ws)),
+                _table("accounts", "Chart accounts (type a name in the Account column; income for invoices, expense for bills)",
+                       ("Name", "Type", "Code"), [(a.get("name", ""), a.get("account_type", ""), a.get("code", ""))
+                                                    for a in sorted(accounts, key=lambda a: (
+                                                        a.get("account_type", ""), a.get("code") or "~",
+                                                        (a.get("name") or "").lower()))])]
+
+    def actions(self, ws):
+        return [_action("preview", "Preview totals", "view", tables=True),
+                _action("open_draft", "Open selected draft", "view", pick="drafts"),
+                _action("open_doc", "Open selected document", "view", pick="docs"),
+                _action("save_draft", "Save draft", "records", tables=True),
+                _action("drop_draft", "Drop selected draft", "records", pick="drafts"),
+                _action("approve", "Approve or save changes", "records", tables=True),
+                _action("void", "Void selected unposted document", "records", pick="docs"),
+                _action("post", "Post selected document", "post", True, pick="docs")]
+
+    def _line_rows(self, raw):
+        rows = []
+        for row in raw or []:
+            if not isinstance(row, (list, tuple)):
+                continue
+            values = [str(v).strip() if v is not None else "" for v in list(row)[:6]]
+            values += [""] * (6 - len(values))
+            rows.append(values)
+        return rows
+
+    def _fields(self, ws, values, tables, *, need_party=True):
+        from aera import itemized_documents
+        kind = _itemized_kind(values.get("kind"))
+        if kind not in itemized_documents.KINDS:
+            raise ValueError("Choose Invoice (AR) or Bill (AP).")
+        accounts = _chart_accounts(ws)
+        labels = _account_labels(accounts)
+        line_ids = {a["account_id"] for a in accounts if a.get("account_type") in itemized_documents.LINE_ACCOUNT_TYPES[kind]}
+        party_name = str(values.get("party", "") or "").strip()
+        party_id = ""
+        if party_name:
+            wanted = itemized_documents.PARTY_KIND[kind]
+            matches = [p["id"] for p in services.list_parties(ws)
+                       if p.get("name") == party_name and p.get("kind") == wanted]
+            if len(matches) == 1:
+                party_id = matches[0]
+            elif len(matches) > 1:
+                raise ValueError("More than one contact has that name; rename one or choose another.")
+            elif need_party:
+                raise ValueError("Choose a customer for the invoice." if kind == "AR" else "Choose a vendor for the bill.")
+        elif need_party:
+            raise ValueError("Choose a customer for the invoice." if kind == "AR" else "Choose a vendor for the bill.")
+        tax_text = str(values.get("tax_account", "") or "").strip()
+        tax_id = ""
+        if tax_text:
+            matches = sorted({a["account_id"] for a in accounts
+                              if a.get("account_type") in itemized_documents.TAX_ACCOUNT_TYPES
+                              and (labels[a["account_id"]] == tax_text or a.get("name") == tax_text)})
+            if len(matches) != 1:
+                raise ValueError("Choose the tax account from the list.")
+            tax_id = matches[0]
+        lines = []
+        number = 0
+        for row in self._line_rows(tables.get("lines", [])):
+            if not any(row):
+                continue
+            number += 1
+            description, quantity, unit_price, account_text, taxable_text, item_id = row
+            if not description:
+                raise ValueError(f"Line {number}: enter a description.")
+            matches = sorted({a["account_id"] for a in accounts if a["account_id"] in line_ids
+                              and (labels[a["account_id"]] == account_text or a.get("name") == account_text)})
+            if len(matches) != 1:
+                want = "income" if kind == "AR" else "expense"
+                raise ValueError(f"Line {number}: type one {want} account name from the Chart accounts table in the "
+                                 "Account column.")
+            taxable_low = taxable_text.lower()
+            if taxable_low in ("yes", "true", "1", "y"):
+                taxable = True
+            elif taxable_low in ("", "no", "false", "0", "n"):
+                taxable = False
+            else:
+                raise ValueError(f"Line {number}: Taxable must be Yes or No.")
+            lines.append({"description": description, "quantity": quantity, "unit_price": unit_price,
+                          "account_id": matches[0], "account_name": labels.get(matches[0], ""),
+                          "item_id": item_id, "taxable": taxable})
+        return {"kind": kind, "party_id": party_id, "document_number": str(values.get("document_number", "") or "").strip(),
+                "posted_on": str(values.get("date", "") or "").strip(),
+                "due_date": str(values.get("due_date", "") or "").strip(),
+                "terms": str(values.get("terms", "") or "").strip(),
+                "discount": str(values.get("discount", "") or "0.00").strip(),
+                "tax_rate": str(values.get("tax_rate", "") or "0").strip(), "tax_account": tax_id,
+                "memo": str(values.get("memo", "") or "").strip(), "class_name": "", "project": "", "location": "",
+                "lines": lines}
+
+    def _saved_lines(self, ws, lines):
+        labels = _account_labels(_chart_accounts(ws))
+        out = []
+        for line in lines or []:
+            account_name = line.get("account_name") or labels.get(line.get("account_id", ""), line.get("account_id", ""))
+            out.append([str(line.get("description", "")), str(line.get("quantity", "")), str(line.get("unit_price", "")),
+                        str(account_name), "Yes" if line.get("taxable") else "No", str(line.get("item_id", ""))])
+        return out
+
+    @staticmethod
+    def _party_name(ws, party_id):
+        return next((p.get("name", "") for p in services.list_parties(ws) if p.get("id") == party_id), "")
+
+    def _values_from(self, ws, data, *, draft=False):
+        labels = _account_labels(_chart_accounts(ws))
+        tax_label = labels.get(data.get("tax_account", ""), "")
+        kind_label = "Invoice (AR)" if data.get("kind") == "AR" else "Bill (AP)"
+        values = {
+            "kind": kind_label, "party": self._party_name(ws, data.get("party_id") if draft else data.get("party")),
+            "document_number": data.get("document_number", ""), "date": data.get("posted_on", ""),
+            "due_date": data.get("due_date", ""), "terms": data.get("terms", ""),
+            "discount": data.get("discount", "0.00"), "tax_rate": data.get("tax_rate", "0"),
+            "tax_account": tax_label, "memo": data.get("memo", ""),
+            "draft_id": data.get("draft_id", "") if draft else "", "doc_id": "" if draft else data.get("id", ""),
+            "void_reason": "", "void_date": _today(),
+        }
+        lines = data.get("lines") if draft else (data.get("details") or {}).get("lines", [])
+        return values, self._saved_lines(ws, lines)
+
+    def _result_tables(self, ws, lines_rows):
+        return {"lines": self._line_rows(lines_rows), "drafts": self._draft_rows(ws), "docs": self._doc_rows(ws),
+                "voided": self._voided_rows(ws)}
+
+    def run(self, ws, action, values, tables, user):
+        from aera import itemized_documents
+        store = CompanyStore(ws.path)
+        incoming = tables.get("lines", [])
+        if action == "preview":
+            fields = self._fields(ws, values, tables, need_party=False)
+            numbers = itemized_documents.preview(fields)
+            results = _table("results", "Document preview",
+                             ("Line", "Description", "Qty", "Unit price", "Amount", "Discount share", "Net amount",
+                              "Taxable", "Inventory item"),
+                             [(i, line["description"], line["quantity"], line["unit_price"], line["amount"],
+                               line["discount_share"], line["net_amount"], "Yes" if line["taxable"] else "No",
+                               line["item_id"]) for i, line in enumerate(numbers["lines"], 1)])
+            return Result(results=results,
+                          message=f"Subtotal {numbers['subtotal']}, discount {numbers['discount']}, tax {numbers['tax']} "
+                                  f"({numbers['tax_rate']}%), total {numbers['total']}. Nothing was saved.")
+        if action == "open_draft":
+            draft_id = str(values.get("row", "")).strip()
+            if not draft_id:
+                raise ValueError("Select a draft first.")
+            values_out, lines = self._values_from(ws, itemized_documents.get_draft(store, draft_id), draft=True)
+            return Result(values=values_out, tables=self._result_tables(ws, lines),
+                          message=f"Draft {draft_id} loaded. Edit it, then press Save draft or Approve or save changes.")
+        if action == "open_doc":
+            doc_id = str(values.get("row", "")).strip()
+            if not doc_id:
+                raise ValueError("Select a document first.")
+            row = itemized_documents.get_itemized(store, doc_id)
+            if row is None:
+                raise ValueError("That document is not an itemized invoice or bill.")
+            data = dict(row.get("details") or {})
+            data.update({"id": row["id"], "kind": row["kind"], "party": row["party"], "posted_on": row["posted_on"]})
+            values_out, lines = self._values_from(ws, data, draft=False)
+            editable, reason = itemized_documents.editable_reason(store, doc_id)
+            message = f"Document {doc_id} loaded."
+            if not editable:
+                message += f" {reason} You can still view it, or post it from the documents table."
+            return Result(values=values_out, tables=self._result_tables(ws, lines), message=message)
+        if action == "save_draft":
+            fields = self._fields(ws, values, tables)
+            draft_id = str(values.get("draft_id", "") or "").strip() or None
+            new_id = itemized_documents.save_draft(store, fields, draft_id=draft_id)
+            return Result(values={"draft_id": new_id, "doc_id": ""}, tables=self._result_tables(ws, incoming),
+                          message=f"Draft {new_id} saved. It is not in balances or the ledger.")
+        if action == "drop_draft":
+            draft_id = str(values.get("row", "")).strip()
+            if not draft_id:
+                raise ValueError("Select a draft first.")
+            itemized_documents.drop_draft(store, draft_id)
+            clear = {"draft_id": ""} if str(values.get("draft_id", "")).strip() == draft_id else {}
+            return Result(values=clear, tables=self._result_tables(ws, incoming),
+                          message=f"Draft {draft_id} dropped. Nothing entered balances.")
+        if action == "approve":
+            fields = self._fields(ws, values, tables)
+            draft_id = str(values.get("draft_id", "") or "").strip() or None
+            doc_id = str(values.get("doc_id", "") or "").strip() or None
+            target = itemized_documents.approve_document(store, fields, draft_id=draft_id, doc_id=doc_id)
+            message = (f"Saved changes to {target}. It is ready to post." if doc_id else
+                       f"Approved {target}. It is ready to post; not yet in the ledger.")
+            return Result(values={"doc_id": target, "draft_id": ""}, tables=self._result_tables(ws, incoming),
+                          message=message)
+        if action == "void":
+            doc_id = str(values.get("row", "")).strip()
+            if not doc_id:
+                raise ValueError("Select a document first.")
+            reason = str(values.get("void_reason", "") or "").strip()
+            if not reason:
+                raise ValueError("Enter a reason to void the document. Nothing was changed.")
+            itemized_documents.void_document(store, doc_id, reason, on=str(values.get("void_date", "") or "").strip())
+            clear = {"doc_id": ""} if str(values.get("doc_id", "")).strip() == doc_id else {}
+            return Result(values=clear, tables=self._result_tables(ws, incoming),
+                          message=f"{doc_id} voided before posting. Nothing is in the ledger.")
+        if action == "post":
+            doc_id = str(values.get("row", "")).strip()
+            if not doc_id:
+                raise ValueError("Select an itemized document first.")
+            services.post_document(ws, doc_id, actor=user)
+            return Result(tables=self._result_tables(ws, incoming),
+                          message=f"{doc_id} is in the ledger. Posting the same document again does not post a second time.")
+        return super().run(ws, action, values, tables, user)
+
+
+class StateReturns(Screen):
+    key, title, view = "statereturns", "State unemployment returns (TX, MS)", "payroll"
+    hint = ("Quarterly unemployment return worksheets for Texas (TWC Form C-3) and Mississippi (MDES Form UI-2 and "
+            "UI-3), built from approved pay runs. Worksheets only: not an e-file and not an official form. Verify every "
+            "figure with the agency before filing. Employee Social Security numbers are not stored. Enter the "
+            "employer's assigned contribution rate.")
+
+    def fields(self, ws):
+        return [_field("state", "State and form", "Texas - TWC Form C-3",
+                       ["Texas - TWC Form C-3", "Mississippi - MDES Form UI-2/UI-3"]),
+                _field("quarter", "Quarter", "1", ["1", "2", "3", "4"]),
+                _field("year", "Tax year", _today()[:4]),
+                _field("rate", "Employer UI contribution rate %"),
+                _field("training", "Mississippi training rate % (enter 0 if none)")]
+
+    def tables(self, ws):
+        return [_table("employees", "Employee wages in this return",
+                       ("Employee ID", "Employee name", "UI wages this quarter", "Wages in earlier quarters",
+                        "Taxable wages", "Wages over the base"), [])]
+
+    def actions(self, ws):
+        return [_action("preview", "Build worksheet", "payroll"), _action("pdf", "Save worksheet PDF", "payroll")]
+
+    def run(self, ws, action, values, tables, user):
+        from aera import state_returns
+        from aera.payroll_run_store import load_pay_runs
+        if action not in ("preview", "pdf"):
+            return super().run(ws, action, values, tables, user)
+        state = "MS" if str(values.get("state", "")).strip().lower().startswith("miss") else "TX"
+        try:
+            year = int(str(values.get("year", "")).strip())
+            quarter = int(str(values.get("quarter", "")).strip())
+        except ValueError:
+            raise ValueError("Tax year and quarter must be whole numbers.") from None
+        training = str(values.get("training", "") or "").strip() if state == "MS" else None
+        result = state_returns.build_return(load_pay_runs(CompanyStore(ws.path)), state, year, quarter,
+                                            str(values.get("rate", "") or ""), training if state == "MS" else None)
+        lines = list(state_returns.worksheet_lines(result))
+        employees = [state_returns.employee_row(e) for e in result.employees]
+        check = ("Reconciles with payroll SUTA." if result.reconciled else
+                 f"Does not reconcile with payroll SUTA; difference {state_returns.signed_money(result.payroll_difference)}.")
+        message = (f"{result.form_short} {result.period_label} worksheet. Total due "
+                   f"{state_returns.money(result.total_due)}. {check} Not an e-file.")
+        if result.warnings:
+            message += " Read the Check before filing rows."
+        answer = Result(results=_table("results", "Worksheet lines", ("Line", "Value"), lines),
+                        tables={"employees": [list(row) for row in employees]}, message=message)
+        if action == "pdf":
+            answer["file"] = _file(f"state-return-{state}-{year}-Q{quarter}.pdf",
+                                   state_returns.pdf_bytes(result, company_name=ws.name if ws is not None else ""))
+        return answer
 
 
 LEASE_ACCOUNT_FIELDS = (("right_of_use", "Right-of-use asset account", ("ASSET",)),
@@ -589,30 +1217,133 @@ class Leases(Screen):
                 _field("new_id", "New lease ID"), _field("commencement", "New lease starts (YYYY-MM-DD)"),
                 _field("months", "Months", "12"), _field("payment", "Monthly payment"),
                 _field("rate", "Annual discount rate % (empty for short-term)"),
-                _field("timing", "Paid", "arrears", ["arrears", "advance"]), _field("approved_by", "Treatment approved by")]
+                _field("timing", "Paid", "arrears", ["arrears", "advance"]), _field("approved_by", "Treatment approved by"),
+                _field("effective_period", "Completed months before the change"),
+                _field("new_payments", "New monthly payments after those months (comma separated)"),
+                _field("new_rate", "Modified annual discount rate %"), _field("reason", "Reason for change"),
+                _field("after_period", "Terminate after month"), _field("penalty", "Termination penalty", "0"),
+                _field("journal", "Other lease journal to post (e.g. remeasurement:2 or termination)"),
+                _field("class_term", "Classify: term (months)"), _field("class_life", "Classify: economic life (months)"),
+                _field("class_pv", "Classify: present value of payments"), _field("class_fair", "Classify: fair value"),
+                _field("class_rule", "Classify: rule reference"),
+                _field("class_term_threshold", "Classify: term threshold (fraction)"),
+                _field("class_pv_threshold", "Classify: present-value threshold (fraction)"),
+                _field("class_transfer", "Classify: ownership transfers", "No", ["No", "Yes"]),
+                _field("class_purchase", "Classify: purchase option certain", "No", ["No", "Yes"])]
 
     def tables(self, ws):
         rows = []
+        changes = []
         for lease in services.list_leases(ws):
             rows += [(f"{lease.lease_id}:{r['period']}", r["due_date"].isoformat(), r["payment"], r["interest"],
                       r["lease_cost"], r["liability"], r["right_of_use"], r["paid_on"] or "",
                       ", ".join(k for k, done in (("payment", r["payment_posted"]), ("cost", r["cost_posted"])) if done))
                      for r in services.lease_schedule(ws, lease.lease_id)]
+            payload = lease.to_payload()
+            changes.append((lease.lease_id, "Original terms", payload["commencement"],
+                            f"{len(payload['payments'])} month(s), paid in {payload['timing']}",
+                            payload.get("source_id", "")))
+            for change in lease.modifications:
+                changes.append((lease.lease_id, "Modification", change["effective_on"].isoformat(),
+                                f"after month {change['from_period']}: " + " / ".join(change["payments"]),
+                                f"{change['reason']} (approved by {change['approved_by']})"))
+            for paid in lease.payments_made():
+                changes.append((lease.lease_id, "Payment", paid["paid_on"],
+                                f"month {paid['period']}: {paid['amount']}", paid.get("source_id", "")))
+            ended = lease.termination
+            if ended is not None:
+                changes.append((lease.lease_id, "Termination", ended["terminated_on"].isoformat(),
+                                f"after month {ended['after_period']}; penalty {ended['penalty']}; "
+                                f"gain or loss {ended['gain_or_loss']}", ended["reason"]))
         return [_table("months", "Lease months", ("Month", "Due", "Payment", "Interest", "Lease cost", "Liability",
-                                                  "Right of use", "Paid", "In the books"), rows)]
+                                                  "Right of use", "Paid", "In the books"), rows),
+                _table("changes", "Lease changes and payments", ("Lease", "Change", "When", "Details",
+                                                                 "Source or reason"), changes)]
 
     def actions(self, ws):
         return [_action("new", "Save new lease", "records"),
+                _action("modify", "Modify remaining payments", "records"),
+                _action("terminate", "Terminate lease", "records"),
+                _action("classify", "Classify a lease (no save)"),
                 _action("pay", "Record selected month's payment", "records", pick="months"),
                 _action("commencement", "Post commencement", "post", True),
                 _action("payment", "Post selected payment entry", "post", True, pick="months"),
                 _action("cost", "Post selected month's cost", "post", True, pick="months"),
+                _action("postjournal", "Post another lease journal (by field)", "post", True),
+                _action("booktax", "Show book vs tax worksheet"),
                 _action("tieout", "Tie out selected month", "view", pick="months")]
 
     def run(self, ws, action, values, tables, user):
         from aera.lease_accounting import LeaseAccounting
         lease_id, _, month = str(values.get("row", "")).rpartition(":")
         accounts = {key: _account_id(ws, values.get(key, ""), label.lower()) for key, label, _k in LEASE_ACCOUNT_FIELDS}
+        if action == "modify":
+            lease = str(values.get("lease", "")).strip() or lease_id
+            try:
+                period = int(str(values.get("effective_period", "")).strip())
+            except ValueError:
+                raise ValueError("Completed months before the change must be a whole number.") from None
+            payments = tuple(part.strip() for part in
+                             str(values.get("new_payments", "")).replace("/", ",").split(",") if part.strip())
+            if not payments:
+                raise ValueError("Enter the new monthly payment after those months.")
+            services.modify_lease(ws, lease, effective_period=period, payments=payments,
+                                  annual_rate_percent=str(values.get("new_rate", "") or "").strip() or None,
+                                  source_id=values.get("source", ""), reason=values.get("reason", ""),
+                                  approved_by=values.get("approved_by", ""))
+            return Result(message=f"Lease {lease} is modified from month {period + 1}. Post its remeasurement "
+                                  "journal to put the change in the books.")
+        if action == "terminate":
+            lease = str(values.get("lease", "")).strip() or lease_id
+            try:
+                after = int(str(values.get("after_period", "")).strip())
+            except ValueError:
+                raise ValueError("Termination month must be a whole number.") from None
+            services.terminate_lease(ws, lease, after_period=after, penalty=values.get("penalty") or "0",
+                                     source_id=values.get("source", ""), reason=values.get("reason", ""))
+            return Result(message=f"Lease {lease} is terminated after month {after}. Post its termination journal "
+                                  "to put it in the books.")
+        if action == "postjournal":
+            lease = str(values.get("lease", "")).strip() or lease_id
+            journal = str(values.get("journal", "")).strip()
+            if not journal:
+                raise ValueError("Enter the lease journal to post, such as termination or remeasurement:2.")
+            services.post_lease_entry(ws, lease, journal, accounts)
+            return Result(message=f"Lease journal {journal} is in the books.")
+        if action == "booktax":
+            from aera.lease_accounting import book_tax_worksheet
+            lease = next((l for l in services.list_leases(ws)
+                          if l.lease_id == (str(values.get("lease", "")).strip() or lease_id)), None)
+            if lease is None:
+                raise ValueError("Choose a lease first.")
+            rows = [(r["period"], r["due_date"].isoformat(), r["book_cost"], r["cash_rent"], r["difference"],
+                     r["cumulative_difference"]) for r in book_tax_worksheet(lease)]
+            return Result(results=_table("results", "Book vs tax lease worksheet",
+                                         ("Month", "Due", "Book lease cost", "Cash rent", "Difference",
+                                          "Cumulative difference"), rows),
+                          message="Worksheet only; nothing is posted and tax treatment is not decided.")
+        if action == "classify":
+            from decimal import Decimal as _Decimal, InvalidOperation
+            from aera.leases import LeaseInputs, LeaseRules, classify_lease
+            try:
+                inputs = LeaseInputs(str(values.get("new_id", "lease")).strip() or "lease",
+                                     int(str(values.get("class_term", "")).strip()),
+                                     int(str(values.get("class_life", "")).strip()),
+                                     _Decimal(str(values.get("class_pv", "")).strip()),
+                                     _Decimal(str(values.get("class_fair", "")).strip()),
+                                     values.get("class_transfer") == "Yes", values.get("class_purchase") == "Yes")
+                rules = LeaseRules(str(values.get("class_rule", "")).strip(),
+                                   _Decimal(str(values.get("class_term_threshold", "")).strip()),
+                                   _Decimal(str(values.get("class_pv_threshold", "")).strip()))
+                result = classify_lease(inputs, rules)
+            except (ValueError, InvalidOperation) as error:
+                raise ValueError(f"Not classified: {error}") from None
+            criteria = ", ".join(result.criteria_met) if result.criteria_met else "none"
+            text = (f"{result.classification.capitalize()} lease under {result.rule_reference}. "
+                    f"Criteria met: {criteria}.")
+            if result.classification == "finance":
+                text += " Aera does not compute finance lease accounting and will not save it as supported."
+            return Result(message=text)
         if action == "new":
             short = not str(values.get("rate", "")).strip()
             lease = LeaseAccounting(
@@ -658,23 +1389,93 @@ class TaxDepreciation(Screen):
                 _field("convention", "Convention", "", ["", "half_year", "mid_quarter", "mid_month"]),
                 _field("section_179", "Section 179", "0"), _field("bonus", "Special allowance %", "0"),
                 _field("disposed_on", "Disposed of (YYYY-MM-DD)"), _field("source", "Source of these choices"),
-                _field("year", "Report year", _today()[:4])]
+                _field("basis", "Tax basis (optional; empty = book cost basis)"),
+                _field("year", "Report year", _today()[:4]),
+                _field("book_life", "Book useful life (years) for book vs tax"),
+                _field("book_salvage", "Book salvage value", "0")]
 
     def actions(self, ws):
-        return [_action("save", "Save for this asset", "records"), _action("report", "Show the report")]
+        return [_action("save", "Save for this asset", "records"),
+                _action("delete", "Delete saved attribute", "records"),
+                _action("report", "Show the report"), _action("booktax", "Show book vs tax")]
 
     def run(self, ws, action, values, tables, user):
         from decimal import Decimal
         from aera.tax_depreciation import TaxAttribute
         if action == "save":
             years = values.get("years", "")
+            basis_text = str(values.get("basis", "") or "").strip()
             services.save_tax_attribute(ws, TaxAttribute(
                 values.get("asset", ""), str(values.get("jurisdiction", "")).strip(), values.get("method", ""),
                 str(values.get("source", "")).strip(),
                 (years if years == "27.5" else int(years)) if values.get("method") == "MACRS" else None,
                 values.get("convention", ""), Decimal(values.get("section_179") or "0"),
-                Decimal(values.get("bonus") or "0"), None, str(values.get("disposed_on", "")).strip()))
+                Decimal(values.get("bonus") or "0"), Decimal(basis_text) if basis_text else None,
+                str(values.get("disposed_on", "")).strip()))
             return Result(message="Saved.")
+        if action == "delete":
+            services.delete_tax_attribute(ws, values.get("asset", ""), str(values.get("jurisdiction", "")).strip())
+            return Result(message="Deleted.")
+        if action == "booktax":
+            from datetime import date as _date
+            from decimal import InvalidOperation
+            from aera.depreciation import straight_line_schedule
+            from aera.tax_depreciation import asset_tax_years
+            assets = services.list_assets(ws)
+            asset = next((a for a in assets if a.asset_id == values.get("asset", "")), None)
+            if asset is None:
+                return Result(message="Choose a depreciable asset first.")
+            jurisdiction = str(values.get("jurisdiction", "")).strip()
+            attributes = services.list_tax_attributes(ws)
+            attribute = next((a for a in attributes
+                              if a.asset_id == asset.asset_id and a.jurisdiction == jurisdiction), None)
+            if attribute is None:
+                return Result(message="Save the tax attribute for this asset and return first.")
+            placed_year = _date.fromisoformat(asset.placed_in_service).year
+            try:
+                life = int(str(values.get("book_life", "")).strip())
+            except ValueError:
+                return Result(message="No book schedule: enter the book useful life in whole years.")
+            try:
+                if asset.business_basis <= 0:
+                    raise ValueError("The asset has no positive business basis.")
+                if life <= 0:
+                    raise ValueError("The book useful life must be a whole number above zero.")
+                salvage = Decimal(str(values.get("book_salvage", "") or "0").strip())
+                disposed_in = None
+                if attribute.disposed_on:
+                    disposal_year = _date.fromisoformat(attribute.disposed_on).year
+                    if disposal_year < placed_year:
+                        raise ValueError("The disposal date is before the asset was placed in service.")
+                    disposed_in = disposal_year - placed_year + 1
+                book_rows = straight_line_schedule(asset.business_basis, salvage, life, disposed_in_year=disposed_in)
+            except (ValueError, InvalidOperation) as error:
+                return Result(message=f"No book schedule: {error}")
+            tax = asset_tax_years(asset, attribute, attributes, assets)
+            if tax["missing"]:
+                return Result(message=f"No tax schedule: {tax['missing']}")
+            book = {placed_year + index: row.amount for index, row in enumerate(book_rows)}
+            tax_by_year = {row["tax_year"]: row for row in tax["years"]}
+            if not tax_by_year:
+                return Result(message="No tax schedule: the attribute has no tax years.")
+            last_tax_year = max(tax_by_year)
+            rows = []
+            for year in sorted(set(book) | set(tax_by_year)):
+                book_amount = book.get(year, Decimal("0.00"))
+                tax_row = tax_by_year.get(year)
+                if tax_row is None:
+                    rows.append((year, f"{book_amount:,.2f}", "0.00", f"{-book_amount:,.2f}",
+                                 "After the tax recovery period."))
+                elif tax_row["amount"] is None:
+                    rows.append((year, f"{book_amount:,.2f}", "Missing", "", tax_row["note"]))
+                else:
+                    tax_amount = tax_row["amount"]
+                    rows.append((year, f"{book_amount:,.2f}", f"{tax_amount:,.2f}",
+                                 f"{tax_amount - book_amount:,.2f}", tax_row["note"]))
+            return Result(results=_table("results", "Book vs tax depreciation",
+                                         ("Year", "Book straight-line", "Tax MACRS", "Tax minus book", "Note"), rows),
+                          message=f"Book vs tax worksheet for {asset.asset_id} ({jurisdiction}) through "
+                                  f"{last_tax_year}. Nothing is posted.")
         if action == "report":
             result = services.tax_depreciation_report(ws, int(values.get("year") or 0),
                                                       str(values.get("jurisdiction", "")).strip())
@@ -708,11 +1509,21 @@ class AssetTools(Screen):
                         for r in rows])]
 
     def actions(self, ws):
-        return [_action("property", "Save property purchase", "records"),
+        return [_action("preview", "Preview property split"),
+                _action("property", "Save property purchase", "records"),
                 _action("market", "Record market value", "records"), _action("repair", "Check repair")]
 
     def run(self, ws, action, values, tables, user):
-        from aera.assets import PROPERTY_FIELDS, REPAIR_QUESTIONS, repair_text
+        from aera.assets import PROPERTY_FIELDS, REPAIR_QUESTIONS, repair_text, split_purchase_price
+        if action == "preview":
+            entered = {k: str(values.get(k, "")).strip() for k, _l, _d in PROPERTY_FIELDS}
+            if not entered.get("allocation_basis"):
+                raise ValueError("Say what the land and building values come from, such as the county assessment.")
+            land_cost, building_cost = split_purchase_price(entered["total_cost"], entered["land_value"],
+                                                            entered["building_value"])
+            return Result(message=(f"Building {entered['building_id']}: {building_cost:,.2f}, depreciable. "
+                                   f"Land {entered['land_id']}: {land_cost:,.2f}, not depreciated. "
+                                   f"Values come from: {entered['allocation_basis']}. Nothing is saved or posted."))
         if action == "property":
             land, building = services.add_real_property(ws, **{k: str(values.get(k, "")).strip()
                                                                 for k, _l, _d in PROPERTY_FIELDS})
@@ -846,7 +1657,8 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
-    LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(), CheckLayout())}
+    ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(),
+    CheckLayout())}
 
 
 def listing(role):

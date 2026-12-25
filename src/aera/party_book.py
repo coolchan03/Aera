@@ -13,7 +13,7 @@ import uuid
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from aera import list_status
+from aera import list_status, security
 from aera.account_merge import HISTORY, swap
 from aera.ar_ap import BookError, ReceivablesBook
 from aera.company_records import load_state, update_group
@@ -87,6 +87,7 @@ def _party(parties, party_id):
 
 def save_party(store, fields, party_id=None):
     """Create (party_id None) or edit a contact. A party's kind cannot change once saved."""
+    security.permit(store.path, "records")
     clean = validate_party(fields)
 
     def mutate(parties):
@@ -108,6 +109,7 @@ def save_party(store, fields, party_id=None):
 
 def merge_parties(store, source, target):
     """Move every document, payment, deposit and estimate from source to target, then remove source."""
+    security.permit(store.path, "records")
     parties = {p["id"]: p for p in list_parties(store)}
     if source == target or source not in parties or target not in parties:
         raise RecordError("choose two different contacts of this company to merge")
@@ -183,6 +185,7 @@ def _next_doc_id(book, kind):
 
 def create_document(store, kind, party_id, amount, posted_on):
     """Create an invoice (AR, for a customer) or a bill (AP, for a vendor). Not posted to any ledger."""
+    security.permit(store.path, "records")
     if kind not in _DOC_PREFIX:
         raise RecordError("document kind must be invoice or bill")
     parties = list_parties(store)
@@ -205,6 +208,7 @@ def create_document(store, kind, party_id, amount, posted_on):
 
 def record_payment(store, doc_id, amount, posted_on):
     """Apply a payment to one open invoice or bill. Refused when it exceeds the open balance."""
+    security.permit(store.path, "records")
     problems = _amount_problems(amount) + _date_problems(posted_on)
     if problems:
         raise RecordError("; ".join(problems))
@@ -222,6 +226,7 @@ def record_payment(store, doc_id, amount, posted_on):
 
 def record_adjustment(store, kind, doc_id, amount, posted_on, payment_id=""):
     """A credit note (kind "credit") or a refund of one payment (kind "refund"). Returns its id."""
+    security.permit(store.path, "records")
     problems = _amount_problems(amount) + _date_problems(posted_on)
     if problems:
         raise RecordError("; ".join(problems))
@@ -242,6 +247,7 @@ def record_adjustment(store, kind, doc_id, amount, posted_on, payment_id=""):
 
 def record_deposit(store, party_id, gross, merchant_fee, posted_on):
     """Take a customer's deposit and apply it oldest-first. Any excess is reported as unapplied."""
+    security.permit(store.path, "records")
     parties = list_parties(store)
     problems = []
     if not party_id or not any(p["id"] == party_id and p["kind"] == "customer" for p in parties):
