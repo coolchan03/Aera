@@ -144,13 +144,16 @@ table{border-collapse:collapse;width:100%;margin-top:8px;font-size:14px;line-hei
 th,td{border-bottom:1px solid var(--border);padding:6px 12px;text-align:left}thead th,tr:first-child th{color:var(--muted-text);font-weight:600;white-space:nowrap}
 tbody tr:hover td{background:var(--surface-alt)}.num{text-align:right;white-space:nowrap}td button{padding:4px 12px}
 .note{color:var(--muted-text);font-size:14px;max-width:75ch}.error{color:var(--danger-text)}.error:empty{display:none}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.stat{border:1px solid var(--border);border-radius:6px;padding:12px 16px}.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.stats{margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.stat{border:1px solid var(--border);border-radius:6px;padding:12px 16px}.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
 .data{white-space:pre-wrap;overflow-wrap:anywhere}.data:empty{display:none}
 .lead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.lead h2,.lead p{margin:0}.lead h2+p{margin-top:4px}
 .home{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}@media (max-width:1100px){.home{grid-template-columns:minmax(0,1fr)}}
 .flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bulk{margin:12px 0}.bulk>div{max-width:320px}.pick{width:20px;height:20px}.flow button{flex:1 1 140px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px}.tile svg{width:32px;height:32px;color:var(--primary)}
+#menubar{display:flex;flex-wrap:wrap;gap:2px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}#menubar details{position:relative}#menubar summary{list-style:none;cursor:pointer;padding:10px 12px;font-size:14px}#menubar summary::-webkit-details-marker{display:none}#menubar details[open] summary{background:var(--surface-alt)}#menubar details>div{position:absolute;left:0;top:100%;z-index:20;min-width:220px;background:var(--surface);border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:4px;display:flex;flex-direction:column}#menubar details>div button{border:0;text-align:left}
+#windows{display:flex;gap:4px;overflow-x:auto;padding:6px 16px 0;border-bottom:1px solid var(--border)}.win{display:flex;flex:0 0 auto;border:1px solid var(--border);border-bottom:0;border-radius:6px 6px 0 0;background:var(--surface)}.win.on{box-shadow:inset 0 3px 0 var(--primary)}.win button{border:0;background:transparent;font-size:14px;min-height:40px}.win.on button:first-child{font-weight:600}
+@media (max-width:600px){#menubar{display:none}header{gap:8px;flex-wrap:wrap}header button{font-size:14px;padding-left:8px;padding-right:8px}.stats{grid-template-columns:1fr 1fr!important}}
 #toolbar{display:flex;gap:4px;overflow-x:auto;padding:4px 16px;background:var(--surface);border-bottom:1px solid var(--border)}#toolbar button{flex:0 0 auto;border-color:transparent;font-size:14px;min-height:56px}#toolbar svg{width:24px;height:24px}
 button[aria-pressed=true]{background:var(--selected-bg);color:var(--selected-text);border-color:var(--primary)}
 .warning{background:var(--warning-bg);color:var(--warning-text);padding:8px 12px;border-radius:4px}
@@ -184,7 +187,7 @@ nav{position:fixed;left:0;top:0;bottom:0;height:auto;width:min(300px,85vw);z-ind
  <p class="actions"><button type="button" onclick="createCompanyNew()">Create company</button> <button type="button" onclick="createDemo()">Create demo company</button></p>
  <p id="newmsg" class="note" role="status"></p></details>
 </form>
-<div id="toolbar" class="hidden" role="navigation" aria-label="Everyday tasks"></div><div id="shell" class="hidden"><button id="scrim" hidden aria-label="Close menu" onclick="toggleNav(false)"></button><nav id="nav" aria-label="Main"></nav><main id="main" tabindex="-1"></main></div>
+<div id="menubar" class="hidden" role="navigation" aria-label="Menu bar"></div><div id="toolbar" class="hidden" role="navigation" aria-label="Everyday tasks"></div><div id="windows" class="hidden" role="navigation" aria-label="Open windows"></div><div id="shell" class="hidden"><button id="scrim" hidden aria-label="Close menu" onclick="toggleNav(false)"></button><nav id="nav" aria-label="Main"></nav><main id="main" tabindex="-1"></main></div>
 <div id="toast" role="alert" hidden></div>
 <dialog id="ask" aria-labelledby="ask-title"></dialog>
 <script>
@@ -249,7 +252,7 @@ async function setup(){
  }catch(e){msg(e.message);}
 }
 function signedIn(yes){$('login').classList.toggle('hidden',yes);for(const id of ['shell','menu','signout','newwin']){$(id).classList.toggle('hidden',!yes||(id==='newwin'&&!!window.AeraAndroid));}}
-function logout(){try{if(!queued().length){localStorage.removeItem('aera-offline');}}catch(e){}const was=state.token;state.token=null;state.user=null;signedIn(false);toggleNav(false);$('toolbar').className='hidden';$('main').innerHTML='';$('who').textContent='';if(was){msg('Signed out. Sign in to continue.');$('username').focus();}}
+function logout(){try{if(!queued().length){localStorage.removeItem('aera-offline');}}catch(e){}const was=state.token;state.token=null;state.user=null;signedIn(false);toggleNav(false);$('toolbar').className='hidden';$('menubar').className='hidden';$('windows').className='hidden';if(typeof OPEN!=='undefined'){OPEN.length=0;for(const k in DRAFTS)delete DRAFTS[k];}$('main').innerHTML='';$('who').textContent='';if(was){msg('Signed out. Sign in to continue.');$('username').focus();}}
 async function signOut(){try{await api('POST','/api/logout',{});}catch(e){}logout();tell('signout');}
 /* Several windows at once: a new window takes over this sign-in, and windows tell each other about changes. */
 const others=window.BroadcastChannel?new BroadcastChannel('aera'):null;
@@ -356,7 +359,7 @@ const CHEVRON='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" strok
 function renderToolbar(){
  const bar=$('toolbar');bar.innerHTML='';
  for(const [label,key,art] of TOOLBAR){if(!$('nav-'+key))continue;const b=document.createElement('button');b.className='tile';b.innerHTML=art+'<span>'+label+'</span>';b.onclick=()=>show(key);bar.appendChild(b);}
- bar.classList.remove('hidden');
+ bar.classList.remove('hidden');drawMenus();
 }
 function renderNav(){
  const nav=$('nav');nav.innerHTML='';const labels=new Map(PANELS);const placed=new Set(NAV_GROUPS.flatMap(g=>g[1]));
@@ -437,8 +440,34 @@ new MutationObserver(()=>enhance($('main'))).observe($('main'),{childList:true,s
 /* One write at a time: a second press while the first is still running does nothing. */
 let writing=0;
 document.addEventListener('click',e=>{if(writing&&e.target.closest('main button')){e.preventDefault();e.stopImmediatePropagation();}},true);
+/* Open windows, as in a desktop program: each stays listed until closed, and keeps what was typed in it. */
+const OPEN=[],DRAFTS={};
+const panelName=key=>new Map(PANELS).get(key)||key;
+function fields(){return [...$('main').querySelectorAll('input[id],select[id],textarea[id]')].filter(f=>f.type!=='file'&&f.type!=='password');}
+function keepTyped(key){const kept={};for(const f of fields()){const changed=f.type==='checkbox'?f.checked!==f.defaultChecked:f.tagName==='SELECT'?![...f.options].some(o=>o.defaultSelected&&o.selected)&&f.selectedIndex>0:f.value!==f.defaultValue;if(changed)kept[f.id]=f.type==='checkbox'?f.checked:f.value;}DRAFTS[key]=kept;}
+function putBack(key){const kept=DRAFTS[key]||{};delete DRAFTS[key];for(const f of fields()){if(!(f.id in kept))continue;if(f.type==='checkbox')f.checked=kept[f.id];else if(f.tagName!=='SELECT'||[...f.options].some(o=>o.value===kept[f.id]))f.value=kept[f.id];}}
+function drawWindows(){
+ const bar=$('windows');bar.textContent='';bar.className=OPEN.length?'':'hidden';
+ for(const key of OPEN){const tab=document.createElement('span');tab.className='win'+(key===state.panel?' on':'');
+  const go=document.createElement('button');go.textContent=panelName(key);if(key===state.panel)go.setAttribute('aria-current','true');go.onclick=()=>show(key);tab.appendChild(go);
+  if(OPEN.length>1){const x=document.createElement('button');x.textContent='\\u00d7';x.setAttribute('aria-label','Close '+panelName(key));x.onclick=()=>closeWindow(key);tab.appendChild(x);}
+  bar.appendChild(tab);}
+}
+function closeWindow(key){const i=OPEN.indexOf(key);if(i<0||OPEN.length<2)return;OPEN.splice(i,1);delete DRAFTS[key];if(key===state.panel){state.panel=null;show(OPEN[Math.max(0,i-1)]);}else{drawWindows();}}
+const MENUS=[['Company',['home','dashboard','accounts','journal','company','users','backups']],['Customers',['s:orders','documents','parties']],['Vendors',['s:orders','documents','parties','s:checks']],['Employees',['s:employees','s:newpayrun','payroll','s:taxforms']],['Banking',['banking','register','s:checks','s:rules','s:bankimports']],['Reports',['reports','budgets','s:forecasts']]];
+function drawMenus(){
+ const bar=$('menubar');bar.textContent='';bar.className='';
+ for(const [title,keys] of MENUS){const usable=keys.filter(k=>$('nav-'+k));if(!usable.length)continue;
+  const menu=document.createElement('details');menu.name='menubar';const head=document.createElement('summary');head.textContent=title;menu.appendChild(head);const list=document.createElement('div');
+  for(const key of usable){const b=document.createElement('button');b.textContent=panelName(key);b.onclick=()=>{menu.open=false;show(key);};list.appendChild(b);}
+  menu.appendChild(list);menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;head.focus();}});bar.appendChild(menu);}
+}
+document.addEventListener('click',e=>{for(const m of document.querySelectorAll('#menubar details[open]')){if(!m.contains(e.target))m.open=false;}});
+/* Thousands separators for a plain number held as text; anything else is shown unchanged. */
+const num=v=>/^-?\\d+(\\.\\d+)?$/.test(String(v??''))?String(v).replace(/^(-?)(\\d+)/,(m,s,d)=>s+d.replace(/\\B(?=(\\d{3})+$)/g,',')):String(v??'');
 async function show(panel){
- state.panel=panel;
+ const switching=state.panel!==panel;if(switching&&OPEN.includes(state.panel))keepTyped(state.panel);
+ state.panel=panel;if(!OPEN.includes(panel)){OPEN.push(panel);if(OPEN.length>8)delete DRAFTS[OPEN.shift()];}drawWindows();
  for(const [key] of PANELS){const b=$('nav-'+key);if(!b)continue;if(key===panel){b.setAttribute('aria-current','page');b.parentElement.open=true;}else{b.removeAttribute('aria-current');}}
  if(decodeURIComponent(location.hash.slice(1))!==panel){location.hash=encodeURIComponent(panel);}
  document.title=(new Map(PANELS).get(panel)||'Aera')+' - Aera';$('toast').hidden=true;
@@ -459,7 +488,7 @@ async function show(panel){
    const h=await api('GET','/api/home?path='+p);const n=h.to_review;
    const s=h.snapshot;let html='<div class="stats">'+[['Cash and bank',s.cash],['Owed to you',s.receivable],['Overdue over 30 days',s.overdue],['You owe',s.payable]].map(c=>'<div class="stat">'+c[0]+'<b>'+esc(c[1])+'</b></div>').join('')+'</div><div class="panel lead"><div><h2>Bank transactions</h2><p>'+(n===null?'No bank transactions have been imported yet.':n?n+(n===1?' transaction':' transactions')+' to review. Choose a category and add '+(n===1?'it':'them')+' to the books.':'Every bank transaction is in the books.')+'</p></div><button class="primary" onclick="show(&quot;banking&quot;)">'+(n===null?'Import transactions':'Review bank transactions')+'</button></div><div class="home"><div>';
    for(const [title,steps] of WORKFLOW){const usable=steps.filter(s=>$('nav-'+s[1]));if(!usable.length)continue;html+='<section class="panel"><h2>'+esc(title)+'</h2><div class="flow">'+usable.map(s=>'<button class="tile" onclick="show('+hq(s[1])+')">'+(ICONS[s[0]]||'')+'<span>'+esc(s[0])+'</span></button>').join(title==='Company'?'':'<span aria-hidden="true">'+CHEVRON+'</span>')+'</div></section>';}
-   html+='</div><div><section class="panel"><h2>Account balances</h2><table><tr><th>Account</th><th>Balance</th></tr>'+h.balances.map(b=>'<tr><td><button class="link" onclick="openRegister('+hq(b.id)+')">'+esc(b.name)+'</button></td><td>'+esc(b.balance)+'</td></tr>').join('')+'</table></section><section class="panel"><h2>Reminders</h2>'+(h.reminders.length?'<ul>'+h.reminders.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'<p class="note">Nothing needs attention.</p>')+'</section></div></div>';
+   html+='</div><div><section class="panel"><h2>Account balances</h2><table><tr><th>Account</th><th>Balance</th></tr>'+h.balances.map(b=>'<tr><td><button class="link" onclick="openRegister('+hq(b.id)+')">'+esc(b.name)+'</button></td><td>'+esc(num(b.balance))+'</td></tr>').join('')+'</table></section><section class="panel"><h2>Reminders</h2>'+(h.reminders.length?'<ul>'+h.reminders.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>':'<p class="note">Nothing needs attention.</p>')+'</section></div></div>';
    const waiting=queued().filter(x=>x.path===state.path).length;
    if(waiting){html='<div class="panel lead"><div><h2>Entries waiting on this device</h2><p>'+waiting+(waiting===1?' entry was':' entries were')+' made without a connection and '+(waiting===1?'is':'are')+' not in the books yet.</p></div><button onclick="sendQueued()">Send waiting entries</button></div>'+html;}
    main.innerHTML=html;
@@ -521,7 +550,7 @@ async function show(panel){
    let lines='';
    for(const l of shownLines){const waiting=open.includes(l);const out=String(l.amount).startsWith('-');
     const pick=(waiting||l.status==='excluded')?'<input type="checkbox" class="pick" value="'+esc(l.provider_id)+'" data-status="'+l.status+'" aria-label="Select '+esc(l.description)+' '+esc(l.date)+'">':'';
-    lines+='<tr><td>'+pick+'</td><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(out?String(l.amount).slice(1):'')+'</td><td>'+esc(out?'':l.amount)+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='excluded'?'Excluded':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button> <button onclick="exclude(['+hq(l.provider_id)+'],true)">Exclude</button>':l.status==='excluded'?'<button onclick="exclude(['+hq(l.provider_id)+'],false)">Restore</button>':'')+'</td></tr>';}
+    lines+='<tr><td>'+pick+'</td><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(num(out?String(l.amount).slice(1):''))+'</td><td>'+esc(num(out?'':l.amount))+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='excluded'?'Excluded':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button> <button onclick="exclude(['+hq(l.provider_id)+'],true)">Exclude</button>':l.status==='excluded'?'<button onclick="exclude(['+hq(l.provider_id)+'],false)">Restore</button>':'')+'</td></tr>';}
    const ready=open.filter(l=>l.status==='categorised').length;const banks=accts.choices.filter(c=>['BANK','CASH','CREDIT','ASSET'].includes(c.type));
    const bankOpts=banks.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===bankId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    const watch=st.watch&&(st.watch.problem||st.watch.reconciled_changes)?'<p class="warning">'+esc(st.watch.problem||st.watch.reconciled_changes+' reconciled transaction(s) changed since the last reconciliation.')+'</p>':'';
@@ -593,6 +622,7 @@ async function show(panel){
     '<div class="panel"><h2>Add user</h2><div class="row"><div><label>Username</label><input id="u-name"></div><div><label>Password (8+ characters)</label><input id="u-pass" type="password"></div><div><label>Role</label><select id="u-role"><option value="user">user</option><option value="manager">manager</option><option value="admin">admin</option></select></div></div><p><button class="primary" onclick="addUser()">Add user</button></p><p id="umsg" class="error"></p></div>'+
     '<div class="panel"><h2>Change company password</h2><div class="row"><div><label>New company password (encrypted companies)</label><input id="cp-new" type="password"></div></div><p><button onclick="changeCompanyPassword()">Change password</button></p><p id="cpmsg" class="error"></p></div>';
   }
+  if(switching&&state.panel===panel)putBack(panel);
  }catch(e){main.innerHTML='<div class="panel"><h2>This screen could not be opened</h2><p class="error">'+(e instanceof TypeError?'There is no connection to the computer running Aera.':esc(e.message))+'</p><p><button onclick="show(state.panel)">Try again</button>'+(e instanceof TypeError&&state.offlineAccounts?' <button onclick="show(&quot;journal&quot;)">Write an entry to send later</button>':'')+'</p></div>';}
 }
 function newId(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
@@ -937,7 +967,7 @@ async function loadRegister(){
   const q='path='+encodeURIComponent(state.path)+'&account_id='+encodeURIComponent($('rg-acct').value)+'&start='+encodeURIComponent($('rg-start').value)+'&end='+encodeURIComponent($('rg-end').value)+'&text='+encodeURIComponent($('rg-text').value);
   const d=await api('GET','/api/register?'+q);
   let html='<p class="note">Brought forward: '+esc(d.brought_forward)+'</p><table><tr><th>Date</th><th>Description</th><th>Transfer</th><th>Deposit</th><th>Withdrawal</th><th>Balance</th><th></th></tr>';
-  for(const r of d.rows){html+='<tr><td>'+esc(r.posted_on)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.transfer)+'</td><td>'+esc(r.deposit||'')+'</td><td>'+esc(r.withdrawal||'')+'</td><td>'+esc(r.balance)+'</td><td><button onclick="voidEntry('+hq(r.command_id)+','+hq(r.description)+',loadRegister)">Void</button></td></tr>';}
+  for(const r of d.rows){html+='<tr><td>'+esc(r.posted_on)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.transfer)+'</td><td>'+esc(num(r.deposit||''))+'</td><td>'+esc(num(r.withdrawal||''))+'</td><td>'+esc(num(r.balance))+'</td><td><button onclick="voidEntry('+hq(r.command_id)+','+hq(r.description)+',loadRegister)">Void</button></td></tr>';}
   $('rg-out').innerHTML=html+'</table>';
  }catch(e){$('rg-out').innerHTML='<p class="error">'+esc(e.message)+'</p>';}
 }
