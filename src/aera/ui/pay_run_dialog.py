@@ -44,6 +44,7 @@ class PayRunDialog(QDialog):
         form.addRow("Run ID", self.run_id)
         form.addRow("Pay date (YYYY-MM-DD)", self.pay_date)
         form.addRow("Prepared by", self.preparer)
+        self._saved = {}
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setAccessibleName("Employees in this pay run")
         self.table.setHorizontalHeaderLabels([title for _key, title in COLUMNS])
@@ -80,6 +81,7 @@ class PayRunDialog(QDialog):
     def fill(self, rows):
         """Put rows in the table, replacing blank ones."""
         keep = self.rows()
+        self._saved.update({r["employee_id"]: r for r in rows if r.get("employee_id")})
         self.table.setRowCount(0)
         have = {r["employee_id"] for r in keep}
         for values in keep + [r for r in rows if r.get("employee_id") not in have]:
@@ -95,3 +97,17 @@ class PayRunDialog(QDialog):
             if any(values.values()):
                 out.append(values)
         return out
+
+    def apply_states(self):
+        """When a saved employee's state was changed for this pay, use that state's answers. Raises ValueError."""
+        from aera.ui.worksheet_logic import for_state
+        for row in range(self.table.rowCount()):
+            values = {key: self.table.item(row, i).text().strip() for i, (key, _t) in enumerate(COLUMNS)}
+            saved = self._saved.get(values["employee_id"])
+            if not saved or values["state"].upper() == saved.get("state", "").strip().upper():
+                continue
+            person = for_state(saved, values["state"], self.pay_date.text().strip())
+            from aera.ui.worksheet_logic import STATE_KEYS
+            for key, _title in COLUMNS:
+                if key in STATE_KEYS and values[key] == saved.get(key, ""):
+                    self.set_cell(row, key, person.get(key, ""))

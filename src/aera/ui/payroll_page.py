@@ -198,6 +198,7 @@ class PayrollPage(QWidget):
         dialog = PayRunDialog(self, lambda day: saved_pay_rows(self.window.workspace, day))
         while dialog.exec() == PayRunDialog.Accepted:  # reopen on a refusal so nothing typed is lost
             try:
+                dialog.apply_states()
                 run = services.create_pay_run(self.window.workspace, dialog.run_id.text(), dialog.pay_date.text(),
                                               dialog.preparer.text(), dialog.rows())
             except (ValueError, PermissionError) as error:
