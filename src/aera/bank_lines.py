@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation
 from aera.feeds import FeedTransaction
 
 GROUP_VERSION = 1
-STATUSES = ("unmatched", "categorised", "matched", "posted")
+STATUSES = ("unmatched", "categorised", "matched", "posted", "excluded")
 
 
 class BankLineError(ValueError):
@@ -109,6 +109,19 @@ class BankLineBook:
         if item.status != "categorised":
             raise BankLineError(f"line {provider_id} is {item.status}; only categorised lines can be posted")
         return self._replace(provider_id, status="posted", command_id=command_id)
+
+    def exclude(self, provider_id):
+        """Set a line aside: it stays on file (so it is not imported again) but is not to be entered."""
+        item = self.line(provider_id)
+        if item.status not in ("unmatched", "categorised"):
+            raise BankLineError(f"line {provider_id} is {item.status}; only lines still to review can be excluded")
+        return self._replace(provider_id, status="excluded", category_account_id=None)
+
+    def restore(self, provider_id):
+        item = self.line(provider_id)
+        if item.status != "excluded":
+            raise BankLineError(f"line {provider_id} is not excluded")
+        return self._replace(provider_id, status="unmatched")
 
     # --- codec --------------------------------------------------------------
     def to_dict(self):

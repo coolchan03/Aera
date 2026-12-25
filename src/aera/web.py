@@ -148,14 +148,15 @@ tbody tr:hover td{background:var(--surface-alt)}.num{text-align:right;white-spac
 .data{white-space:pre-wrap;overflow-wrap:anywhere}.data:empty{display:none}
 .lead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.lead h2,.lead p{margin:0}.lead h2+p{margin-top:4px}
 .home{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}@media (max-width:1100px){.home{grid-template-columns:minmax(0,1fr)}}
-.flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.flow button{flex:1 1 140px}
+.flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bulk{margin:12px 0}.bulk>div{max-width:320px}.pick{width:20px;height:20px}.flow button{flex:1 1 140px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px}.tile svg{width:32px;height:32px;color:var(--primary)}
 #toolbar{display:flex;gap:4px;overflow-x:auto;padding:4px 16px;background:var(--surface);border-bottom:1px solid var(--border)}#toolbar button{flex:0 0 auto;border-color:transparent;font-size:14px;min-height:56px}#toolbar svg{width:24px;height:24px}
 button[aria-pressed=true]{background:var(--selected-bg);color:var(--selected-text);border-color:var(--primary)}
 .warning{background:var(--warning-bg);color:var(--warning-text);padding:8px 12px;border-radius:4px}
 button.link{border:0;background:none;padding:4px 0;color:var(--primary);text-decoration:underline;text-align:left}
 #toast{position:fixed;left:16px;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:20;max-width:560px;margin:0 auto;padding:12px 16px;border-radius:6px;border:1px solid var(--danger-text);background:var(--danger-bg);color:var(--danger-text);display:flex;gap:12px;align-items:center;justify-content:space-between}
-dialog{border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);padding:24px;width:min(480px,calc(100vw - 32px))}dialog::backdrop{background:rgba(11,18,32,.6)}
+dialog{border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);padding:24px;width:min(480px,calc(100vw - 32px))}dialog::backdrop{background:rgba(11,18,32,.6)}dialog .note{white-space:pre-line}
 #login{width:min(440px,calc(100vw - 32px));margin:32px auto}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .hidden,[hidden]{display:none!important}
@@ -515,19 +516,20 @@ async function show(panel){
   }else if(panel==='banking'){
    const [st,accts]=await Promise.all([api('GET','/api/banking?path='+p),api('GET','/api/accounts?path='+p)]);
    const book=st.book;const all=book?book.lines:[];const open=all.filter(l=>l.status==='unmatched'||l.status==='categorised');const view=state.bankView||'open';
-   const shownLines=view==='open'?open:view==='done'?all.filter(l=>!open.includes(l)):all;state.accounts=accts;
+   const excluded=all.filter(l=>l.status==='excluded');const done=all.filter(l=>l.status==='matched'||l.status==='posted');const shownLines=view==='open'?open:view==='done'?done:view==='excluded'?excluded:all;state.accounts=accts;
    const bankId=book&&book.bank_account_id||'';const cats=chosen=>'<option value="">Choose a category</option>'+accts.choices.filter(c=>c.id!==bankId).map(c=>'<option value="'+esc(c.id)+'"'+(c.id===chosen?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    let lines='';
    for(const l of shownLines){const waiting=open.includes(l);const out=String(l.amount).startsWith('-');
-    lines+='<tr><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(out?String(l.amount).slice(1):'')+'</td><td>'+esc(out?'':l.amount)+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button>':'')+'</td></tr>';}
+    const pick=(waiting||l.status==='excluded')?'<input type="checkbox" class="pick" value="'+esc(l.provider_id)+'" data-status="'+l.status+'" aria-label="Select '+esc(l.description)+' '+esc(l.date)+'">':'';
+    lines+='<tr><td>'+pick+'</td><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(out?String(l.amount).slice(1):'')+'</td><td>'+esc(out?'':l.amount)+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='excluded'?'Excluded':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button> <button onclick="exclude(['+hq(l.provider_id)+'],true)">Exclude</button>':l.status==='excluded'?'<button onclick="exclude(['+hq(l.provider_id)+'],false)">Restore</button>':'')+'</td></tr>';}
    const ready=open.filter(l=>l.status==='categorised').length;const banks=accts.choices.filter(c=>['BANK','CASH','CREDIT','ASSET'].includes(c.type));
    const bankOpts=banks.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===bankId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    const watch=st.watch&&(st.watch.problem||st.watch.reconciled_changes)?'<p class="warning">'+esc(st.watch.problem||st.watch.reconciled_changes+' reconciled transaction(s) changed since the last reconciliation.')+'</p>':'';
    main.innerHTML='<div class="panel"><div class="lead"><h2>Bank transactions'+(bankId?': '+esc(accts.names[bankId]||''):'')+'</h2><button onclick="$(&quot;bk-file&quot;).focus();$(&quot;bk-file&quot;).scrollIntoView({block:&quot;center&quot;})">Import a file</button></div>'+watch+
-    '<div class="actions" role="group" aria-label="Which lines to show">'+[['open','To review ('+open.length+')'],['done','In the books ('+(all.length-open.length)+')'],['all','All']].map(v=>'<button aria-pressed="'+(v[0]===view)+'" onclick="state.bankView='+hq(v[0])+';show(&quot;banking&quot;)">'+esc(v[1])+'</button>').join('')+'<button onclick="addAll()"'+(ready?'':' disabled')+'>Add all with a category ('+ready+')</button><button onclick="flipSigns()"'+(open.length?'':' disabled')+'>Reverse signs</button></div>'+
-    '<p id="bk-lmsg" class="error"></p><table><tr><th>Date</th><th>Description</th><th>Spent</th><th>Received</th><th>Category</th><th></th></tr>'+lines+'</table></div>'+
+    '<div class="actions" role="group" aria-label="Which lines to show">'+[['open','To review ('+open.length+')'],['done','In the books ('+done.length+')'],['excluded','Excluded ('+excluded.length+')'],['all','All']].map(v=>'<button aria-pressed="'+(v[0]===view)+'" onclick="state.bankView='+hq(v[0])+';show(&quot;banking&quot;)">'+esc(v[1])+'</button>').join('')+'<button onclick="addAll()"'+(ready?'':' disabled')+'>Add all with a category ('+ready+')</button><button onclick="flipSigns()"'+(open.length?'':' disabled')+'>Reverse signs</button></div>'+
+    '<div class="row bulk"><div><label for="bk-bulk">Category for selected</label><select id="bk-bulk" onchange="maybeNew(this)">'+cats('')+'</select></div><button onclick="bulkCategory()">Set category</button><button onclick="exclude(picked(),true)">Exclude selected</button><button onclick="exclude(picked(),false)">Restore selected</button></div><p id="bk-lmsg" class="error"></p><table><tr><th><input type="checkbox" aria-label="Select all" onchange="document.querySelectorAll(&quot;.pick&quot;).forEach(b=>b.checked=this.checked)"></th><th>Date</th><th>Description</th><th>Spent</th><th>Received</th><th>Category</th><th></th></tr>'+lines+'</table></div>'+
     '<div class="panel"><h2>Live bank feed (SimpleFIN)</h2><p class="note">The access URL is used for this sync only and is not saved. Set AERA_SIMPLEFIN_ACCESS_URL on the server or type it here.</p><div class="row"><div><label>SimpleFIN access URL</label><input id="bk-url" type="password"></div><div><label>Bank or card account</label><select id="bk-sync-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>Since date</label><input id="bk-since" type="date"></div></div><p><button onclick="bankSync()">Sync SimpleFIN</button></p><p id="bk-smsg" class="error"></p></div>'+
-    '<div class="panel"><h2>Import bank statement (OFX, QIF, CSV or PDF)</h2><div class="row"><div><label>Bank or card account</label><select id="bk-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">CSV needs a header row with date, description and amount columns. Refused rows write nothing.</p><p id="bk-imsg" class="error"></p></div>'+
+    '<div class="panel"><h2>Import bank statement (Excel, CSV, OFX, QFX, QIF or PDF)</h2><div class="row"><div><label>Bank or card account</label><select id="bk-acct" onchange="maybeNew(this)">'+bankOpts+'</select></div><div><label>File</label><input id="bk-file" type="file"></div></div><p><button class="primary" onclick="importBank()">Import</button></p><p class="note">For Excel and CSV you choose the header row and columns and see a preview before anything is saved.</p><p id="bk-imsg" class="error"></p></div>'+
     '<div class="panel"><h2>Reconcile</h2>'+
     '<div class="row"><div><label>Statement date</label><input id="bk-date" type="date"></div><div><label>Beginning balance</label><input id="bk-begin" inputmode="decimal"></div><div><label>Ending balance</label><input id="bk-end" inputmode="decimal"></div></div>'+
     '<p><button onclick="bankPreview()">Preview reconciliation</button></p><div id="bk-preview" class="data"></div><p><button class="primary" onclick="bankConfirm()">Confirm reconciliation</button></p><p id="bk-msg" class="error"></p></div>';
@@ -672,18 +674,47 @@ async function downloadAttachment(id){
   saveFile(d.record.file_name,d.data_b64);
  }catch(e){toast(e.message);}
 }
+function picked(){return [...document.querySelectorAll('.pick:checked')].map(b=>b.value);}
+async function exclude(ids,out){
+ const want=ids.filter(id=>{const b=[...document.querySelectorAll('.pick')].find(x=>x.value===id);return !b||(b.dataset.status==='excluded')!==out;});
+ if(!want.length){$('bk-lmsg').textContent=out?'Tick the transactions to exclude first.':'Tick excluded transactions first (open the Excluded list).';return;}
+ try{await api('POST','/api/banking/exclude',{path:state.path,provider_ids:want,excluded:out});await show('banking');toast((out?'Excluded ':'Restored ')+want.length+'.');}catch(e){$('bk-lmsg').textContent=e.message;}
+}
+async function bulkCategory(){
+ const ids=picked(),account=$('bk-bulk').value;
+ if(!ids.length||!account||account==='+new'){$('bk-lmsg').textContent='Tick transactions and choose a category first.';return;}
+ try{for(const id of ids){const box=document.querySelector('select[data-line="'+CSS.escape(id)+'"]');if(box){await api('POST','/api/banking/categorise',{path:state.path,provider_id:id,account_id:account});}}await show('banking');toast('Category set. Use Add all with a category to enter them.');}catch(e){$('bk-lmsg').textContent=e.message;}
+}
+/* Any CSV or Excel layout: pick the header row and columns, look at the result, then import. */
+async function chooseColumns(body,name){
+ const file={path:state.path,filename:name,data_b64:body.data_b64};
+ let look=await api('POST','/api/banking/table',file),headerRow=look.header_row,cols=look.columns,dayFirst=false;
+ for(;;){
+  const rowNames=look.rows.map((r,i)=>[String(i),'Row '+(i+1)+': '+r.filter(x=>x).slice(0,5).join(' | ').slice(0,60)]);
+  const options=[['','(none)'],...look.rows[headerRow].map((h,i)=>[String(i),h||'Column '+(i+1)])];
+  const value=k=>cols[k]===null||cols[k]===undefined?'':String(cols[k]);
+  const got=await ask('Choose what to import','Pick the row with the column names, then the columns.',[{name:'header',label:'Header row',options:rowNames,value:String(headerRow)},{name:'date',label:'Date',options,value:value('date')},{name:'description',label:'Description',options,value:value('description')},{name:'amount',label:'Amount (one column)',options,value:value('amount')},{name:'spent',label:'Money out (if separate)',options,value:value('spent')},{name:'received',label:'Money in (if separate)',options,value:value('received')},{name:'day_first',label:'Dates are day/month/year',type:'checkbox',value:dayFirst}],'Preview');
+  if(!got)return false;
+  if(Number(got.header)!==headerRow){headerRow=Number(got.header);const h=look.rows[headerRow].map(x=>x.toLowerCase());const find=(...w)=>{const i=h.findIndex(x=>w.some(y=>x.includes(y)));return i<0?null:i;};cols={date:find('date','posted'),description:find('description','payee','memo','detail','name'),amount:find('amount'),spent:find('debit','withdrawal','spent'),received:find('credit','deposit','received')};continue;}
+  cols={};for(const k of ['date','description','amount','spent','received']){cols[k]=got[k]===''?null:Number(got[k]);}dayFirst=!!got.day_first;
+  let result;try{result=await api('POST','/api/banking/table',{...file,header_row:headerRow,columns:cols,day_first:dayFirst});}catch(e){await ask('That did not work',e.message,[],'Change the columns');continue;}
+  const shown=result.lines.map(l=>l[0]+'   '+l[1]+'   '+l[2]).join('\\n');
+  const skipped=result.skipped_count?'\\n\\n'+result.skipped_count+' row(s) will be skipped: '+result.skipped.map(x=>'row '+x[0]+' '+x[1]).slice(0,5).join('; '):'';
+  if(!result.count){await ask('Nothing to import','No row had a date and an amount.'+skipped,[],'Change the columns');continue;}
+  if(await ask(result.count+' transaction(s) ready',shown+(result.count>result.lines.length?'\\n...':'')+skipped,[],'Looks right')){
+   body.data_b64=result.data_b64;body.filename=name.replace(/[.][^.]+$/,'')+'.csv';body.fmt='csv';body.mapping={name:'bank-file',fields:{date:'date',amount:'amount',payee:'payee'}};return true;}
+  return false;
+ }
+}
 async function importBank(){
  try{
   const f=$('bk-file').files[0]; if(!f){throw new Error('Choose a statement file first.');}
   const buf=await f.arrayBuffer(); let bin=''; const bytes=new Uint8Array(buf); for(let i=0;i<bytes.length;i++){bin+=String.fromCharCode(bytes[i]);}
   const body={path:state.path,bank_account_id:$('bk-acct').value,filename:f.name,data_b64:btoa(bin)};
-  if(/[.]csv$/i.test(f.name)){
-   const head=(await f.text()).split(/[\\r\\n]/)[0].split(',').map(x=>x.trim().replace(/^"|"$/g,''));const guess=(...w)=>head.find(h=>w.some(x=>h.toLowerCase().includes(x)))||'';
-   const got=await ask('Match the columns','Which column holds each value?',[{name:'date',label:'Date',options:head,value:guess('date')},{name:'amount',label:'Amount',options:head,value:guess('amount')},{name:'payee',label:'Description',options:head,value:guess('payee','description','name')}],'Continue');if(!got)return;
-   body.mapping={name:'bank-file',fields:{date:got.date,amount:got.amount,payee:got.payee}};
+  if(/[.](csv|txt|tsv|xlsx|xlsm)$/i.test(f.name)){
+   if(!await chooseColumns(body,f.name))return;
   }
-  if(/[.]pdf$/i.test(f.name)){const got=await ask('PDF statement','Aera reads each line that starts with a date and ends with an amount. Scanned pages are read with text recognition, so check every line.',[{name:'year',label:'Year of the statement',value:String(new Date().getFullYear())}],'Continue');if(!got)return;body.mapping={year:got.year};}
-  const advice=await api('POST','/api/banking/advice',body);const warn=advice.reversed&&!advice.remembered;
+ const advice=await api('POST','/api/banking/advice',body);const warn=advice.reversed&&!advice.remembered;
   const got=await ask('Import '+f.name,warn?'Warning: this credit card file lists charges as positive amounts, so purchases would look like payments. Reversing the signs is recommended.':'Money in should be positive and money out negative.',[{name:'reverse',label:'Reverse all signs (positive becomes negative, negative becomes positive)',type:'checkbox',value:advice.remembered===null?advice.reversed:advice.remembered}],'Import');if(!got)return;
   const d=await api('POST','/api/banking/import',{...body,reverse:got.reverse});
   state.bankView='open';await show('banking');toast('Imported '+d.added+' new transaction(s); '+d.duplicates+' already known.');
@@ -1786,6 +1817,29 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             except ValueError:
                 raise ApiError(400, "data_b64 is not valid base64") from None
             return _json(self, 200, services.read_receipt(data, body.get("file_name", "")))
+        if route == "/api/banking/exclude":
+            self._require(session, "records")
+            from aera import bank_review
+            ids = [str(i) for i in body.get("provider_ids") or []]
+            if not ids:
+                raise ApiError(400, "Select at least one transaction.")
+            return _json(self, 200, {"changed": bank_review.set_excluded(
+                CompanyStore(ws.path), ids, bool(body.get("excluded", True)))})
+        if route == "/api/banking/table":
+            self._require(session, "records")
+            import base64
+            from aera import import_table as table
+            rows = table.read_grid(base64.b64decode(str(body.get("data_b64", ""))), body.get("filename", ""))
+            if body.get("header_row") is None:
+                header_row = table.guess_header_row(rows)
+                return _json(self, 200, {"header_row": header_row, "rows": rows[:30], "total": len(rows),
+                                         "columns": table.guess_columns(rows[header_row])})
+            columns = {k: (None if v in ("", None) else int(v)) for k, v in (body.get("columns") or {}).items()}
+            lines, skipped = table.convert(rows, int(body["header_row"]), columns, bool(body.get("day_first")))
+            return _json(self, 200, {
+                "count": len(lines), "skipped": skipped[:20], "skipped_count": len(skipped),
+                "lines": [[d, format(a, "f"), text] for _n, d, a, text in lines[:25]],
+                "data_b64": base64.b64encode(table.to_csv(lines)).decode("ascii")})
         if route == "/api/banking/categorise":
             self._require(session, "records")
             services.bank_categorise(ws, body.get("provider_id", ""), body.get("account_id", ""))
