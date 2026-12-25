@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from aera import import_table
 from aera import bank_file_import, bank_review, list_status
 from aera.bank_review import BankReviewError
 from aera.bank_file_import import BankFileError, FORMATS
@@ -24,7 +25,7 @@ from aera.ui.account_picker import AccountPicker
 ACTOR = "aera-desktop-banking"
 COLUMNS = ("Date", "Description", "Amount", "Status", "Category or entry", "Action")
 WAITING = ("unmatched", "categorised")
-FILE_FILTER = "Bank files (*.ofx *.qfx *.qif *.csv *.pdf)"
+FILE_FILTER = "Bank files (*.xlsx *.xlsm *.csv *.tsv *.txt *.ofx *.qfx *.qif *.pdf)"
 
 
 class ColumnMappingDialog(QDialog):
@@ -125,13 +126,14 @@ class BankingPage(QWidget):
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.notice = QLabel()
         self.notice.setWordWrap(True)
         self.buttons = {}
         self.sync_adapter = None  # None means the live SimpleFIN adapter; tests inject a local fixture adapter
         self.show_lines = QComboBox()
-        for label, statuses in (("To review", WAITING), ("In the books", ("matched", "posted")), ("All lines", None)):
+        for label, statuses in (("To review", WAITING), ("In the books", ("matched", "posted")),
+                                ("Excluded", ("excluded",)), ("All lines", None)):
             self.show_lines.addItem(label, statuses)
         self.show_lines.setAccessibleName("Which bank lines to show")
         self.show_lines.currentIndexChanged.connect(lambda _i: self.refresh())
@@ -142,6 +144,14 @@ class BankingPage(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.show_lines)
         top.addWidget(self.add_all)
+        self.exclude = QPushButton("Exclude selected")
+        self.exclude.clicked.connect(lambda: self.do_exclude(True))
+        self.restore = QPushButton("Restore selected")
+        self.restore.clicked.connect(lambda: self.do_exclude(False))
+        self.set_category = QPushButton("Set category for selected...")
+        self.set_category.clicked.connect(self._on_bulk_category)
+        for button in (self.set_category, self.exclude, self.restore):
+            top.addWidget(button)
         top.addStretch(1)
         top.addWidget(self.flip)
         row = QHBoxLayout()
@@ -149,7 +159,8 @@ class BankingPage(QWidget):
                                ("Categorise...", self._on_categorise),
                                ("Match to entry...", self._on_match), ("Post line", self._on_post),
                                ("Reconcile...", self._on_reconcile), ("Loan payment...", self._on_loan_payment),
-                               ("Imports...", self._on_imports)):
+                               ("Imports...", self._on_imports),
+                               ("Void a check...", self._on_void_check)):
             button = QPushButton(label)
             button.clicked.connect(handler)
             self.buttons[label] = button
@@ -335,6 +346,49 @@ class BankingPage(QWidget):
     def _show(self, text):
         self.notice.setText(text)
 
+    def selected_ids(self, statuses):
+        """Provider IDs of the selected rows whose line is in one of these statuses."""
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        wanted = {line.provider_id for line in self._book().lines if line.status in statuses} if rows else set()
+        return [i for i in (self.table.item(r, 0).data(Qt.UserRole) for r in rows) if i in wanted]
+
+    def do_exclude(self, excluded):
+        ids = self.selected_ids(WAITING if excluded else ("excluded",))
+        if not ids:
+            self._show("Select the transactions first (hold Ctrl or Shift for several)." if excluded else
+                       "Open the Excluded list and select the transactions to restore.")
+            return
+        try:
+            bank_review.set_excluded(self._store(), ids, excluded)
+        except BankReviewError as error:
+            self._show(str(error))
+            return
+        self.refresh()
+        self._show(f"{'Excluded' if excluded else 'Restored'} {len(ids)} transaction(s).")
+
+    def _on_bulk_category(self):
+        ids = self.selected_ids(WAITING) if self.workspace else []
+        if not ids:
+            self._show("Select the transactions first (hold Ctrl or Shift for several).")
+            return
+        choices = entry_service.accounts(self.workspace)
+        labels = [f"{name} ({acct_id})" for acct_id, name, _t in choices]
+        picked, ok = QInputDialog.getItem(self, "Set category", f"Category for {len(ids)} transaction(s):",
+                                          labels, 0, False)
+        if ok:
+            self.do_bulk_category(ids, choices[labels.index(picked)][0])
+
+    def do_bulk_category(self, ids, account_id):
+        try:
+            for provider_id in ids:
+                services.bank_categorise(self.workspace, provider_id, account_id)
+        except (BankReviewError, ValueError) as error:
+            self.refresh()
+            self._show(str(error))
+            return
+        self.refresh()
+        self._show(f"Category set on {len(ids)} transaction(s). Use Add all with a category to enter them.")
+
     # --- actions (dialogs only choose values; the do_* methods do the work) ----
     def _on_sync(self):
         """Ask for the SimpleFIN access URL (or read the environment variable), then sync. The URL is held
@@ -387,6 +441,10 @@ class BankingPage(QWidget):
     def import_bytes(self, data, filename, *, fmt=None, bank_account_id=None):
         """Format, account and mapping choices, then the preview. Nothing is written until the user confirms."""
         try:
+            if fmt is None and filename.lower().endswith((".xlsx", ".xlsm", ".tsv", ".csv")):
+                data, filename, fmt, proceed = self._from_table(data, filename)
+                if not proceed:
+                    raise BankFileError("Import cancelled. Nothing was imported.")
             fmt = fmt or bank_file_import.resolve_format(data, filename)
             if fmt is None:
                 picked, ok = QInputDialog.getItem(self, "Import bank file",
@@ -405,6 +463,11 @@ class BankingPage(QWidget):
                 mapping = {"year": str(year)}
             if fmt == "csv":
                 mapping = bank_file_import.saved_mapping(self._store(), account)
+                if mapping is not None and not set(mapping.fields.values()) <= set(bank_file_import.csv_header(data)):
+                    mapping = None  # this file is laid out differently from the last one
+                if mapping is None and tuple(bank_file_import.csv_header(data)) == ("date", "amount", "payee"):
+                    from aera.imports import ColumnMapping
+                    mapping = ColumnMapping("bank-file", {"date": "date", "amount": "amount", "payee": "payee"})
                 if mapping is None:
                     header = bank_file_import.csv_header(data)
                     dialog = ColumnMappingDialog(header, bank_file_import.guess_mapping(header), self)
@@ -426,6 +489,25 @@ class BankingPage(QWidget):
             self._show(str(error))
             return
         self.do_import_file(data, fmt, account, mapping, reverse=preview_dialog.reverse.isChecked())
+
+    def _from_table(self, data, filename):
+        """A sheet in any layout becomes a plain CSV after the person picks its header and columns. A CSV that
+        already imports with the usual mapping keeps the usual path."""
+        if filename.lower().endswith(".csv"):
+            try:
+                header = bank_file_import.csv_header(data)
+                if all(bank_file_import.guess_mapping(header).values()):
+                    return data, filename, None, True
+            except BankFileError:
+                pass
+        from aera.ui.table_import import TableImportDialog
+        try:
+            dialog = TableImportDialog(data, filename, self)
+        except import_table.TableError as error:
+            raise BankFileError(f"{error} Nothing was imported.") from None
+        if dialog.exec() != QDialog.Accepted:
+            return data, filename, None, False
+        return dialog.csv_bytes(), filename.rsplit(".", 1)[0] + ".csv", "csv", True
 
     def do_import_file(self, data, fmt, bank_account_id, mapping=None, reverse=None):
         store = self._store()
@@ -458,6 +540,32 @@ class BankingPage(QWidget):
         self._show(f"SimpleFIN sync complete. Fetched {counts['fetched']}, added {counts['added']}, "
                    f"already known {counts['duplicates']}, changed (needs review) {counts['changed_needs_review']}, "
                    f"unmatched now {counts['unmatched']}.")
+
+    def _on_void_check(self):
+        """Voiding belongs to reconciling: pick an issued check that will never clear."""
+        from aera.ui import check_service
+        ws = self.workspace
+        issued = [r for r in (check_service.rows(ws) if ws else []) if str(r[4]).lower() == "issued"]
+        if not issued:
+            self._show("There are no outstanding checks to void.")
+            return
+        labels = [f"{r[0]}  {r[1]}  {r[2]}  {r[3]}" for r in issued]
+        picked, ok = QInputDialog.getItem(self, "Void a check", "Check:", labels, 0, False)
+        if not ok:
+            return
+        reason, ok = QInputDialog.getText(self, "Void a check", "Reason:")
+        if ok:
+            self.do_void_check(issued[labels.index(picked)][0], reason)
+
+    def do_void_check(self, number, reason):
+        from aera.ui import check_service
+        try:
+            services.require(self.workspace, "delete")
+            check_service.void(self.workspace, number, reason)
+        except (ValueError, PermissionError) as error:
+            self._show(str(error))
+            return
+        self._show(f"Check {number} voided.")
 
     def _on_categorise(self):
         try:

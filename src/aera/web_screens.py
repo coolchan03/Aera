@@ -240,15 +240,14 @@ class Checks(Screen):
         return [_field("payee", "Payee"), _field("amount", "Amount"), _field("date", "Date", _today()),
                 _field("memo", "Memo"), _field("account", "Expense account", "Operating expenses"),
                 _field("first_number", "First check number", "1001"), _field("offset_x", "Move right (mm)", "0"),
-                _field("offset_y", "Move down (mm)", "0"), _field("reason", "Reason for voiding")]
+                _field("offset_y", "Move down (mm)", "0")]
 
     def tables(self, ws):
         return [_table("register", "Check register", ("Number", "Date", "Payee", "Amount", "Status"),
                        check_service.rows(ws))]
 
     def actions(self, ws):
-        return [_action("print", "Print check", "post"), _action("void", "Void selected", "delete", pick="register"),
-                _action("export", "Export positive pay", "export")]
+        return [_action("print", "Print check", "post"), _action("export", "Export positive pay", "export")]
 
     def run(self, ws, action, values, tables, user):
         if action == "print":
@@ -260,9 +259,6 @@ class Checks(Screen):
             check_service.save(ws, book)
             number = book.vouchers[-1].number
             return Result(message=f"Check {number} recorded.", file=_file(f"check-{number}.pdf", pdf))
-        if action == "void":
-            check_service.void(ws, values.get("row", ""), values.get("reason", ""))
-            return Result(message="Voided.")
         if action == "export":
             return Result(file=_file("positive-pay.csv", check_service.positive_pay(ws).encode("utf-8")),
                           message="Check your bank's required format before sending it.")
@@ -351,7 +347,7 @@ class NewPayRun(Screen):
     hint = ("Your saved employees are filled in. Enter hours for hourly staff, change this pay's amounts if needed, "
             "and delete the row of anyone not paid. Preview shows the figures; Save makes a draft for someone else "
             "to approve. Add people and their tax details under Employees.")
-    COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("salary", "Salary this pay"),
+    COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), ("salary", "Salary this pay"),
                ("hourly_rate", "Hourly rate"), ("regular_hours", "Hours"), ("overtime_hours", "Extra overtime hours"),
                ("pretax", "Pre-tax health"), ("retirement", "Retirement"), ("retirement_plan", "Plan"), ("hsa", "HSA"), ("employer_match", "Employer match"),
                ("posttax", "After-tax deductions"), ("roth", "Roth deferral"), ("employer_hsa", "Employer HSA"))
@@ -380,7 +376,8 @@ class NewPayRun(Screen):
             if entered.get("employee_id") not in saved:
                 raise ValueError(f"{entered.get('employee_id') or 'A row'} is not an active saved employee. "
                                  "Add them under Employees first.")
-            rows.append({**saved[entered["employee_id"]], **entered})
+            person = wl.for_state(saved[entered["employee_id"]], entered.get("state"), paid_on)
+            rows.append({**person, **entered, "state": person["state"]})
         ids = [row["employee_id"] for row in rows]
         if len(ids) != len(set(ids)):
             raise ValueError("An employee is listed twice.")

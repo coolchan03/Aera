@@ -141,6 +141,18 @@ def categorise(store, provider_id, account_id, known_accounts):
     _save(store, new)
 
 
+def set_excluded(store, provider_ids, excluded):
+    """Exclude several lines, or bring them back, in one write."""
+    book = _book(store)
+    for provider_id in provider_ids:
+        try:
+            book = book.exclude(provider_id) if excluded else book.restore(provider_id)
+        except BankLineError as error:
+            raise BankReviewError(f"{error}. Nothing was changed.") from None
+    _save(store, book)
+    return len(provider_ids)
+
+
 def match(store, provider_id, command_id):
     """Link a line to an existing saved entry with the same bank-account split, date and amount."""
     book = _book(store)

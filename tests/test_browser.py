@@ -20,6 +20,21 @@ class BrowserTests(unittest.TestCase):
         self.assertLess(reply["status"], 300, reply["body"])
         return json.loads(reply["body"])
 
+    def test_voiding_from_review_and_excluding_bank_lines(self):
+        opened = json.loads(self.browser.example())
+        path = opened["path"]
+        rows = self.call(opened, "GET", f"/api/postings?path={path}")["postings"]
+        self.call(opened, "POST", "/api/postings/void",
+                  {"path": path, "command_id": rows[0]["command_id"], "reason": "entered twice"})
+        self.assertEqual(len(self.call(opened, "GET", f"/api/postings?path={path}")["postings"]), len(rows) + 1)
+        lines = self.call(opened, "GET", f"/api/banking?path={path}")["book"]["lines"]
+        waiting = [l["provider_id"] for l in lines if l["status"] in ("unmatched", "categorised")][:2]
+        self.assertEqual(self.call(opened, "POST", "/api/banking/exclude",
+                                   {"path": path, "provider_ids": waiting, "excluded": True})["changed"], len(waiting))
+        after = self.call(opened, "GET", f"/api/banking?path={path}")["book"]["lines"]
+        self.assertEqual([l["status"] for l in after if l["provider_id"] in waiting], ["excluded"] * len(waiting))
+        self.call(opened, "GET", f"/api/checks?path={path}")
+
     def test_new_post_download_and_upload_again(self):
         opened = json.loads(self.browser.new("My Company"))
         self.assertFalse(opened["sign_in"])

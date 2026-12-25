@@ -1,4 +1,13 @@
 # Progress
+## 2026-12-25 owner requests after trying the browser edition
+
+- Bank review: tick several lines; set a category, exclude or restore them; Excluded list.
+- Import: any CSV or Excel layout, choosing header row and columns with a preview.
+- Voiding moved to the register, journal (web) and reconcile screens.
+- Employees: additional states or employers, picked per pay run. One pay line is one state; splitting one
+  paycheck between states and per-state W-2 boxes are not built.
+- Checked on Linux: full suite passed; web bank screen driven in a browser on the Pages build.
+
 ## 2026-11-30 foundation session
 Verified local initial commit 82980c38d3e649585eca023ec0c318d5137c46ae and reachable empty remote. Read all six required files. Three isolated worktrees created under P:\AI Projects\Aera-workspaces.
 Implemented immutable posting commands, exact decimal validation, canonical command IDs, native date/text limits, account ownership/status/commodity checks, inclusive period locks, nonposting rejection and deterministic request hashing.

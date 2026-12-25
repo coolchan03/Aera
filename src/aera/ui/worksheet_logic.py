@@ -347,7 +347,9 @@ class EmployeesSheet(Sheet):
     hint = ("Saved here once, then added to a new pay run with 'Add saved employees'. Filing status is single, "
             "mfj, mfs or hoh. Type yes under Inactive to keep an employee's record but leave them out of new pay "
             "runs.")
-    tables = (("employees", "Employee", tuple(label for _key, label in FIELDS)),)
+    tables = (("employees", "Employee", tuple(label for _key, label in FIELDS)),
+              ("other_states", "Additional state or employer",
+               ("Employee ID", "State", "Employer or entity", "Start date", "Unemployment rate %", "Exemptions / allowances")))
     result_headers = ("Employee ID", "Name or change", "State or date")
 
     def before_save(self, data):
@@ -379,6 +381,18 @@ class EmployeesSheet(Sheet):
             if row[0] in seen:
                 raise ValueError(f"Two employees have the ID {row[0]!r}.")
             seen.add(row[0])
+        home = {row[0]: row[2].strip().upper() for row in data["employees"]}
+        places = set()
+        for row in data.get("other_states", []):
+            row = list(row) + [""] * (6 - len(row))
+            identity, state = row[0], row[1].strip().upper()
+            if identity not in home:
+                raise ValueError(f"Add employee {identity!r} above before giving them another state.")
+            if len(state) != 2 or not state.isalpha():
+                raise ValueError(f"{identity}: give the state as two letters.")
+            if state == home[identity] or (identity, state) in places:
+                raise ValueError(f"{identity} already has {state}.")
+            places.add((identity, state))
         history = load_state(CompanyStore(self.workspace.path)).get("employee_history") or []
         return [(row[0], row[1], row[2]) for row in data["employees"]] + [tuple(r) for r in reversed(history)]
 
@@ -398,7 +412,33 @@ def saved_pay_rows(workspace, pay_date):
                 paid[result.employee_id] = paid.get(result.employee_id, Decimal("0")) + result.fica_wages
     keys = [key for key, _label in FIELDS]
     rows = [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
+    extras = (load_state(store).get("employees_pay") or {}).get("other_states", [])
+    for row in rows:
+        row["other_states"] = [list(e) + [""] * (6 - len(e)) for e in extras if e and e[0] == row.get("employee_id")]
     return [row for row in rows if str(row.get("inactive", "")).strip().lower() not in ("yes", "y", "1", "true")]
+
+
+# Answers that belong to one state's withholding form, so they do not carry over to another state.
+STATE_KEYS = ("il_line1", "il_line2", "state_exemptions", "la_block", "az_percent", "al_exemption", "co_allowance",
+              "mo_status", "ks_personal", "state_allow", "ca_estimated", "id_child", "state_code", "state_amount",
+              "second_income", "one_earner", "county_rate", "va_age_blind", "state_extra", "suta_rate",
+              "suta_wage_base", "in_dependents", "in_adopted")
+
+
+def for_state(saved, state, paid_on=""):
+    """A saved employee's pay row for one of their states. Raises for a state they were not given."""
+    state = str(state or "").strip().upper()
+    if not state or state == str(saved.get("state", "")).strip().upper():
+        return saved
+    for extra in saved.get("other_states", []):
+        if extra[1].strip().upper() == state:
+            if extra[3] and paid_on and str(paid_on) < extra[3]:
+                raise ValueError(f"{saved.get('name')}: {state} starts on {extra[3]}.")
+            row = {**saved, **{key: "" for key in STATE_KEYS}, "state": state, "suta_rate": extra[4]}
+            row["state_exemptions"] = row["state_allow"] = extra[5]
+            return row
+    raise ValueError(f"{saved.get('name') or saved.get('employee_id')} is not set up for {state}. "
+                     "Add it under Employees, Additional state or employer.")
 
 
 SAMPLE = {
