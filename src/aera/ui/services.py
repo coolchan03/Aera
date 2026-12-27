@@ -220,9 +220,12 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             if row.get("county_rate", "").strip():
                 allowances["local_rate"] = row["county_rate"].strip()
         elif state == "IN":
-            allowances = counts(exemptions="state_exemptions", dependents="in_dependents", adopted="in_adopted")
+            allowances = counts(exemptions="state_exemptions", dependents="in_dependents",
+                                first_time_dependents="in_first_time", adopted="in_adopted")
             if row.get("county_rate", "").strip():
                 allowances["local_rate"] = row["county_rate"].strip()
+        elif state == "MA":
+            allowances = counts(exemptions="state_exemptions", blind="va_age_blind") or None
         elif state == "ME":
             allowances = counts(allowances="state_allow") or None
         elif state == "MS":
@@ -263,7 +266,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             hsa_catch_up=row.get("hsa_55_or_older", "").strip().lower() == "yes", prior_hsa=number(row, "prior_hsa"),
             hsa_months=_hsa_months(row), hsa_outside=number(row, "hsa_outside"),
             suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
-            suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None))
+            suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None,
+            training_rate=number(row, "training_rate") if row.get("training_rate", "").strip() else None))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())
@@ -849,7 +853,7 @@ def unemployment_by_quarter(workspace, start, end):
             row = totals.setdefault(key, [set(), Decimal("0"), Decimal("0"), False])
             row[0].add(r.employee_id)
             row[1] += r.fica_wages + (r.hsa if r.state == "CA" else 0)
-            row[2] += r.suta_employer
+            row[2] += r.suta_employer + r.training_employer
             row[3] |= not r.suta_figured
     rows = [["State", "Quarter", "Employees", "Wages paid", "Contributions", "Note"]]
     rows += [[state, quarter, str(len(people)), f"{wages:.2f}", f"{paid:.2f}",

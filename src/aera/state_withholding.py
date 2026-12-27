@@ -27,6 +27,12 @@ computation table "effective January 1, 2025 (no changes from January 1, 2014)":
 ($6,500 married filing jointly), $110 credit per exemption. Delaware has published no change for 2026; read
 2026-12-24. https://revenue.delaware.gov/employers/
 
+MA: Circular M effective January 1, 2026, pages 12-13, regular pay only (no supplemental wages).
+https://www.mass.gov/doc/massachusetts-circular-m-income-tax-withholding-tables-at-50-effective-january-1-2026/download
+NM: FYI-104 (2026) percentage tables for weekly, biweekly, semimonthly and monthly pay.
+The MA and NM figures, and the Indiana WH-4 line 6 and 7 grouping, were taken from the implementation manual in
+docs/reference; their publications were not re-read here. Check them before live use.
+
 Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) and employee-paid
 unemployment contributions are not figured.
 """
@@ -38,7 +44,7 @@ from aera import state_withholding_tables as tables
 
 SUPPORTED = ("AL", "AR", "AZ", "CA", "CO", "CT", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "ME", "MI",
              "MD", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NJ", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "UT", "VA", "VT",
-             "WI", "WV", "DE")
+             "WI", "WV", "DE", "MA", "NM")
 
 
 def _rows(text):
@@ -145,7 +151,8 @@ def _number(answers, key, default):
 
 
 def withholding(state, wages, pay_periods, answers, filing_status="single", pay_date=None, federal=None):
-    """Tax for one payment. answers is the employee's state certificate, as a dictionary:
+    """Tax for one payment. filing_status may be single, married or mfj, mfs, head_of_household or hoh.
+    MA {"exemptions", "blind", "fica_now", "fica_used"}; NM needs nothing. answers is the employee's state certificate, as a dictionary:
     IL {"line1", "line2"} allowances; AZ {"percent"}; MI {"exemptions"}; any state may add
     {"additional": extra amount}. LA {"block_a": 0, 1 or 2}; GA {"dependents"}. IL and LA require one;
     GA and UT also use the filing status and need the pay date.
@@ -163,6 +170,7 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     if state == "LA" and (answers or {}).get("block_a") is None:
         raise StateWithholdingError("the block A entry of the LA Form L-4 (0, 1 or 2) is required")
     answers = answers or {}
+    filing_status = {"married": "mfj", "head_of_household": "hoh"}.get(filing_status, filing_status)
     if pay_periods <= 0:
         raise StateWithholdingError("pay periods must be more than zero")
     extra, wages, periods = _number(answers, "additional", "0"), Decimal(wages), Decimal(pay_periods)
@@ -199,7 +207,8 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
         if rate > Decimal("3.75"):
             raise StateWithholdingError("Indiana county rates are at most 3.75 percent")
         base = taxable(sum(((_whole(answers, key) * amount / periods).quantize(cent, ROUND_HALF_UP)
-                            for key, amount in (("exemptions", 1000), ("dependents", 1500), ("adopted", 3000))),
+                            for key, amount in (("exemptions", 1000), ("dependents", 1500),
+                                               ("first_time_dependents", 1500), ("adopted", 3000))),
                            Decimal("0")))
         tax = (base * _IN_RATE).quantize(cent, ROUND_HALF_UP) + (base * rate / 100).quantize(cent, ROUND_HALF_UP)
     elif state == "NC":
@@ -423,9 +432,28 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     elif state == "DE":
         income = max(Decimal("0"), wages * periods - (6500 if filing_status == "mfj" else 3250))
         tax = max(Decimal("0"), bracket(_DE_TABLE, income) - 110 * _whole(answers, "exemptions")) / periods
-    else:  # AZ
+    elif state == "NM":
+        frequency = {52: 1, 26: 2, 24: 3, 12: 4}.get(pay_periods)
+        if frequency is None:
+            raise StateWithholdingError("New Mexico is only figured for weekly, biweekly, semimonthly or monthly pay")
+        tax = tables.new_mexico(wages, frequency, filing_status)
+    elif state == "MA":
+        if pay_periods not in tables.MA_PERIODS:
+            raise StateWithholdingError("Massachusetts has no formula here for that pay frequency")
+        if "fica_now" not in answers or "fica_used" not in answers:
+            raise StateWithholdingError("Massachusetts needs this pay's FICA and the deduction already used this year")
+        blind = _whole(answers, "blind")
+        if blind > 1:
+            raise StateWithholdingError("the Massachusetts blindness credit is 0 or 1")
+        deduction = min(_number(answers, "fica_now", "0"),
+                        max(Decimal("0"), 2000 - _number(answers, "fica_used", "0")))
+        tax = tables.massachusetts(wages, pay_periods, _whole(answers, "exemptions"), deduction,
+                                   filing_status == "hoh", bool(blind))
+    elif state == "AZ":
         percent = _number(answers, "percent", "2.0")
         if percent not in _AZ_PERCENTS:
             raise StateWithholdingError("the Arizona percentage must be 0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0 or 3.5")
         tax = wages * percent / 100
+    else:
+        raise StateWithholdingError(f"no withholding rule is written for {state}")
     return (tax + extra).quantize(cent, ROUND_HALF_UP)

@@ -66,6 +66,7 @@ def stub_lines(result, run, period, check_number):
         f"Employer Medicare {_money(result.medicare_employer)}",
         f"FUTA {_money(result.futa_employer)}",
         *((f"State unemployment {_money(result.suta_employer)}",) if result.suta_figured else ()),
+        *((f"Training contribution {_money(result.training_employer)}",) if result.training_employer else ()),
         *((f"Employer {RETIREMENT_PLANS[result.retirement_plan][0]} match {_money(result.employer_match)}",) if result.employer_match else ()),
         f"Net pay {_money(result.net_pay)}",
     )

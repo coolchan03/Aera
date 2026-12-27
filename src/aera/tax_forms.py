@@ -35,9 +35,11 @@ def _cents(value):
     return Decimal(value).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
-def _lines(runs, year=YEAR):
+def _lines(runs, year=YEAR, *, openings=False):
     """One row per employee payment in approved runs, in pay-date order, with the taxable wages
-    under each wage base. Refused when the withholding disagrees with the wages paid in this file."""
+    under each wage base. Refused when the withholding disagrees with the wages paid in this file.
+    openings=True also counts the wages recorded as paid before this file. Only the quarterly Form 941 does:
+    an annual form would still be missing those wages and their tax, so it keeps refusing."""
     table = get_year(year)
     paid = defaultdict(lambda: ZERO)
     rows = []
@@ -45,12 +47,15 @@ def _lines(runs, year=YEAR):
         if run.status != "approved" or run.pay_date.year != year:
             continue
         for r in run.results:
-            prior = paid[r.employee_id]
+            seen = paid[r.employee_id]
             wages = r.fica_wages
-            ss = max(ZERO, min(wages, table.ss_wage_base - prior))
-            futa = max(ZERO, min(wages, table.futa_wage_base - prior))
-            extra = (max(ZERO, prior + wages - table.additional_medicare_threshold)
-                     - max(ZERO, prior - table.additional_medicare_threshold))
+            prior_ss, prior_medicare, prior_futa = (
+                max(seen, (recorded or ZERO) if openings else ZERO)
+                for recorded in (r.prior_ss, r.prior_medicare, r.prior_futa))
+            ss = max(ZERO, min(wages, table.ss_wage_base - prior_ss))
+            futa = max(ZERO, min(wages, table.futa_wage_base - prior_futa))
+            extra = (max(ZERO, prior_medicare + wages - table.additional_medicare_threshold)
+                     - max(ZERO, prior_medicare - table.additional_medicare_threshold))
             for label, taxable, rate, withheld in (("social security", ss, SS_RATE, r.ss_employee),
                                                    ("FUTA", futa, FUTA_RATE, r.futa_employer)):
                 if abs(_cents(taxable * rate) - withheld) > Decimal("0.01"):
@@ -58,7 +63,7 @@ def _lines(runs, year=YEAR):
                         f"{r.name}, pay date {run.pay_date}: the {label} tax does not match the wages "
                         "recorded in this company file. Wages paid before the first pay run here are not "
                         "included, so this form cannot be worked out.")
-            paid[r.employee_id] = prior + wages
+            paid[r.employee_id] = max(seen, prior_medicare) + wages
             rows.append({"date": run.pay_date, "r": r, "ss": ss, "futa": futa, "extra": extra})
     return rows
 
@@ -105,7 +110,7 @@ def form_941(runs, quarter, *, deposits=ZERO, employees_on_12th=None):
     correct it when the pay period including the 12th says otherwise."""
     if quarter not in (1, 2, 3, 4):
         raise TaxFormError("The quarter must be 1 to 4.")
-    rows = _require([r for r in _lines(runs) if (r["date"].month - 1) // 3 + 1 == quarter],
+    rows = _require([r for r in _lines(runs, openings=True) if (r["date"].month - 1) // 3 + 1 == quarter],
                     f"quarter {quarter} of {YEAR}")
     f = _federal(rows)
     count = employees_on_12th
@@ -130,7 +135,7 @@ def form_944(runs, *, deposits=ZERO):
 def form_940(runs, *, deposits=ZERO, credit_reduction_wages=None):
     """Assumes state unemployment tax was paid in full and on time (lines 9 and 10 left blank)."""
     rows = _require(_lines(runs), str(YEAR))
-    payments, exempt = _total(rows, "gross"), _total(rows, "pretax")
+    payments, exempt = _total(rows, "gross"), _total(rows, "pretax") + _total(rows, "hsa")
     taxable = _column(rows, "futa")
     excess = payments - exempt - taxable
     if credit_reduction_wages is None:
@@ -147,6 +152,11 @@ def form_940(runs, *, deposits=ZERO, credit_reduction_wages=None):
 
 def _w2(rows):
     wages = _total(rows, "fica_wages")
+    states = {}
+    for row in rows:
+        result = row["r"]
+        state_wages, tax = states.get(result.state, (ZERO, ZERO))
+        states[result.state] = (state_wages + result.state_wages, tax + result.state_income_tax)
     codes = {}
     for row in rows:
         result = row["r"]
@@ -161,7 +171,9 @@ def _w2(rows):
     return {"1": _total(rows, "income_wages"), "12": dict(sorted(codes.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
             "4": _total(rows, "ss_employee"), "5": wages,
             "6": _total(rows, "medicare_employee") + _total(rows, "additional_medicare"),
-            "17": _total(rows, "state_income_tax")}
+            "17": _total(rows, "state_income_tax"),
+            # Boxes 15-17, one row per state, so wages earned in one state are never reported under another.
+            "state_rows": tuple((state, w, t) for state, (w, t) in states.items() if t)}
 
 
 def form_w2(runs, employee_id):
@@ -302,9 +314,15 @@ def pdf_w2(form, employer, employee):
             "f2_08": f"{employee['address']}\n{_cityline(employee)}",
             "f2_09": _money(form["1"]), "f2_10": _money(form["2"]), "f2_11": _money(form["3"]),
             "f2_12": _money(form["4"]), "f2_13": _money(form["5"]), "f2_14": _money(form["6"])}
-    if form["17"]:
-        text.update({"f2_31": form["state"], "f2_32": employer.get("state_id", ""),
-                     "f2_35": _money(form["16"]), "f2_37": _money(form["17"])})
+    state_rows = form["state_rows"]
+    if len(state_rows) > 2:
+        raise TaxFormError("Tax was withheld for more than two states, which needs a second Form W-2. "
+                           "Aera doesn't print that yet.")
+    # The one employer state ID saved belongs to a single state, so it is left blank when there are two.
+    for (state, wages, tax), (name, number, box16, box17) in zip(
+            state_rows, (("f2_31", "f2_32", "f2_35", "f2_37"), ("f2_33", "f2_34", "f2_36", "f2_38"))):
+        text.update({name: state, box16: _money(wages), box17: _money(tax),
+                     number: employer.get("state_id", "") if len(state_rows) == 1 else ""})
     if len(form["12"]) > 4:
         raise TaxFormError("More than four box 12 codes need a second Form W-2, which Aera doesn't print yet.")
     for slot, (code, amount) in enumerate(form["12"].items()):  # boxes 12a to 12d

@@ -8,7 +8,7 @@ come from aera.state_returns and are worksheets only, not e-file formats.
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QCheckBox, QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import state_returns
@@ -68,13 +68,14 @@ class TaxesPage(QWidget):
             inputs.addWidget(widget)
         inputs.addWidget(self.estimate_button)
 
-        # State unemployment return worksheets (Texas and Mississippi).
-        self.returns_heading = QLabel("<h2>State unemployment return worksheets: Texas and Mississippi</h2>")
+        # State unemployment return worksheets (Texas, Mississippi and Delaware).
+        self.returns_heading = QLabel("<h2>State unemployment return worksheets: Texas, Mississippi and Delaware</h2>")
         self.returns_banner = QLabel(f"<b>{RETURNS_BANNER}</b>")
         self.returns_banner.setWordWrap(True)
         self.returns_state = QComboBox()
         self.returns_state.addItem("Texas - TWC Form C-3", "TX")
         self.returns_state.addItem("Mississippi - MDES Form UI-2/UI-3", "MS")
+        self.returns_state.addItem("Delaware - Form UC-8/UC-8A", "DE")
         self.returns_state.setAccessibleName("Unemployment return state")
         self.returns_state.currentIndexChanged.connect(lambda _i: self._return_state_changed())
         self.returns_quarter = QComboBox()
@@ -90,6 +91,12 @@ class TaxesPage(QWidget):
         self.returns_training = QLineEdit()
         self.returns_training.setPlaceholderText("MS training rate % (enter 0 if none)")
         self.returns_training.setAccessibleName("Mississippi training contribution rate percent")
+        self.returns_credit, self.returns_interest, self.returns_penalty = QLineEdit(), QLineEdit(), QLineEdit()
+        for box, name in ((self.returns_credit, "Delaware approved credit"), (self.returns_interest, "Delaware interest"),
+                          (self.returns_penalty, "Delaware penalty")):
+            box.setAccessibleName(name)
+            box.setMaximumWidth(100)
+        self.returns_zero = QCheckBox("Report with no covered wages")
         self.build_return_button = QPushButton("Build return")
         self.build_return_button.clicked.connect(lambda _c=False: self.build_return())
         self.save_return_button = QPushButton("Save return PDF...")
@@ -120,6 +127,15 @@ class TaxesPage(QWidget):
         return_rates.addWidget(self.build_return_button)
         return_rates.addWidget(self.save_return_button)
         return_rates.addStretch(1)
+        return_delaware = QHBoxLayout()
+        for caption, widget in (("DE credit", self.returns_credit), ("DE interest", self.returns_interest),
+                                ("DE penalty", self.returns_penalty)):
+            label = QLabel(caption)
+            label.setBuddy(widget)
+            return_delaware.addWidget(label)
+            return_delaware.addWidget(widget)
+        return_delaware.addWidget(self.returns_zero)
+        return_delaware.addStretch(1)
 
         estimate_panel = QWidget()
         estimate_layout = QVBoxLayout(estimate_panel)
@@ -137,6 +153,7 @@ class TaxesPage(QWidget):
         returns_layout.addWidget(self.returns_banner)
         returns_layout.addLayout(return_top)
         returns_layout.addLayout(return_rates)
+        returns_layout.addLayout(return_delaware)
         returns_layout.addWidget(self.returns_table, 3)
         returns_layout.addWidget(self.returns_employees, 2)
         returns_layout.addWidget(self.returns_notice)
@@ -155,7 +172,10 @@ class TaxesPage(QWidget):
     def _return_state_changed(self):
         is_ms = self.returns_state.currentData() == "MS"
         self.returns_training.setEnabled(is_ms)
-        self.returns_training.setToolTip("" if is_ms else "Texas Form C-3 has one employer tax rate.")
+        self.returns_training.setToolTip("" if is_ms else "Only Mississippi has a separate training rate.")
+        is_de = self.returns_state.currentData() == "DE"
+        for box in (self.returns_credit, self.returns_interest, self.returns_penalty):
+            box.setEnabled(is_de)
 
     def estimate(self):
         self.table.setRowCount(0)
@@ -186,7 +206,7 @@ class TaxesPage(QWidget):
             self.missing.setText("")
 
     def build_return(self):
-        """Build and show the TX or MS unemployment return worksheet. Returns the result, or None with the
+        """Build and show the TX, MS or DE unemployment return worksheet. Returns the result, or None with the
         reason in returns_notice."""
         self.returns_table.setRowCount(0)
         self.returns_employees.setRowCount(0)
@@ -210,7 +230,9 @@ class TaxesPage(QWidget):
             runs = load_pay_runs(CompanyStore(workspace.path))
             result = state_returns.build_return(
                 runs, state, year, self.returns_quarter.currentData(), self.returns_rate.text(),
-                self.returns_training.text() if state == "MS" else None)
+                self.returns_training.text() if state == "MS" else None, zero_wages=self.returns_zero.isChecked(),
+                **({"credit": self.returns_credit.text(), "interest": self.returns_interest.text(),
+                    "penalty": self.returns_penalty.text()} if state == "DE" else {}))
         except (state_returns.StateReturnError, ValueError) as error:
             self.returns_notice.setText(f"No return: {error}")
             return None

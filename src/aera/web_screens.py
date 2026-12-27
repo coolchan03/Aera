@@ -1153,11 +1153,16 @@ class StateReturns(Screen):
 
     def fields(self, ws):
         return [_field("state", "State and form", "Texas - TWC Form C-3",
-                       ["Texas - TWC Form C-3", "Mississippi - MDES Form UI-2/UI-3"]),
+                       ["Texas - TWC Form C-3", "Mississippi - MDES Form UI-2/UI-3",
+                        "Delaware - Form UC-8/UC-8A"]),
                 _field("quarter", "Quarter", "1", ["1", "2", "3", "4"]),
                 _field("year", "Tax year", _today()[:4]),
                 _field("rate", "Employer UI contribution rate %"),
-                _field("training", "Mississippi training rate % (enter 0 if none)")]
+                _field("training", "Mississippi training rate % (enter 0 if none)"),
+                _field("credit", "Delaware approved credit (line 6)"),
+                _field("interest", "Delaware interest (line 8)"),
+                _field("penalty", "Delaware penalty (line 9)"),
+                _field("zero", "Report with no covered wages", "No", ["No", "Yes"])]
 
     def tables(self, ws):
         return [_table("employees", "Employee wages in this return",
@@ -1172,7 +1177,8 @@ class StateReturns(Screen):
         from aera.payroll_run_store import load_pay_runs
         if action not in ("preview", "pdf"):
             return super().run(ws, action, values, tables, user)
-        state = "MS" if str(values.get("state", "")).strip().lower().startswith("miss") else "TX"
+        chosen = str(values.get("state", "")).strip().lower()
+        state = {"mis": "MS", "del": "DE"}.get(chosen[:3], "TX")
         try:
             year = int(str(values.get("year", "")).strip())
             quarter = int(str(values.get("quarter", "")).strip())
@@ -1180,7 +1186,10 @@ class StateReturns(Screen):
             raise ValueError("Tax year and quarter must be whole numbers.") from None
         training = str(values.get("training", "") or "").strip() if state == "MS" else None
         result = state_returns.build_return(load_pay_runs(CompanyStore(ws.path)), state, year, quarter,
-                                            str(values.get("rate", "") or ""), training if state == "MS" else None)
+                                            str(values.get("rate", "") or ""), training,
+                                            zero_wages=values.get("zero") == "Yes",
+                                            **{k: values.get(k) if state == "DE" else None
+                                               for k in ("credit", "interest", "penalty")})
         lines = list(state_returns.worksheet_lines(result))
         employees = [state_returns.employee_row(e) for e in result.employees]
         check = ("Reconciles with payroll SUTA." if result.reconciled else

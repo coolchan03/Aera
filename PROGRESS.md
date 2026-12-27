@@ -892,3 +892,20 @@ See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).
   those runs.
 - The local Android `0.4.0` build and emulator evidence remains in `evidence/android-0.4.0-2026-12-25.md`.
   Android `0.5.0` and the Windows/web builds are started through GitHub Actions for this release.
+
+## 2026-12-27 implementation manual, first slice
+
+Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standalone reference code).
+
+- Fixed: pay runs refused the `mfj`/`mfs`/`hoh` filing statuses the screens ask for, and `married` employees
+  were withheld on single state tables.
+- Nevada 2026 wage base $43,700 (was the 2027 $45,400). Runs figured with the old base are not restated.
+- Pay runs record prior wages and unemployment wages. Returns and Form 941 use them, so opening balances survive.
+  Annual forms still refuse when pre-conversion wages change the tax.
+- Mississippi training contribution accrues on pay runs. Delaware UC-8/UC-8A worksheet and confirmed zero reports.
+- Massachusetts and New Mexico withholding; Indiana WH-4 lines 6 and 7 entered separately; W-2 prints up to two
+  state rows; an unhandled state now raises instead of computing Arizona; Form 940 line 4 includes HSA.
+- MA, NM, DE UC-8 and Indiana grouping follow the manual; the official publications were not re-read.
+- Open: Delaware minimum UI rate (sheet says 0.3%, repo and secondary sources say 0.4%).
+- Native GnuCash tests were not run in this session (no engine on Linux). Six licence/SBOM tests fail both with
+  and without this change in this container.

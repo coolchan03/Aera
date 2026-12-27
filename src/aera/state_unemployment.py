@@ -6,6 +6,9 @@ The DOL calls the report a summary, not an official interpretation of state law.
 rate is assigned by the state, so a contribution is only worked out from a rate the user supplies.
 Rates exclude surtaxes and non-UI charges. Some wage bases change on January 1: figures are those in
 effect July 2026 and are not confirmed for 2027.
+
+Correction: the report's Nevada base of $45,400 is the 2027 amount. DETR (https://detr.nv.gov/Page/UI_Tax) gives
+$43,700 for 2026.
 """
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -44,7 +47,7 @@ MS 14000 0.00 5.40 1.00
 MO 9000 0.00 6.00 2.376
 MT 47300 0.00 6.12 -
 NE 9000 0.00 5.40 1.25
-NV 45400 0.25 5.40 2.95
+NV 43700 0.25 5.40 2.95
 NH 14000 0.10 7.00 2.7
 NJ 44800 0.5 5.8 2.8
 NM 34800 0.33 5.40 -

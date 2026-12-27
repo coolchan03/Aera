@@ -339,7 +339,8 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("roth", "Roth deferral per pay"), ("employer_hsa", "Employer HSA per pay"),
           ("hsa_coverage", "HSA coverage: self / family"), ("hsa_55_or_older", "55 or older (yes)"),
           ("prior_hsa", "HSA paid so far this year"), ("hsa_months", "Months with HSA coverage (empty: 12)"),
-          ("hsa_outside", "HSA paid outside payroll this year"))
+          ("hsa_outside", "HSA paid outside payroll this year"),
+          ("in_first_time", "IN first-time dependents"), ("training_rate", "MS training rate %"))
 
 
 class EmployeesSheet(Sheet):
@@ -395,7 +396,9 @@ def saved_pay_rows(workspace, pay_date):
         day = run.pay_date.isoformat()
         if run.status == "approved" and day.startswith(year) and day < str(pay_date):
             for result in run.results:
-                paid[result.employee_id] = paid.get(result.employee_id, Decimal("0")) + result.fica_wages
+                # The recorded prior wages carry any opening balance typed on the first run.
+                before = max(paid.get(result.employee_id, Decimal("0")), result.prior_medicare or Decimal("0"))
+                paid[result.employee_id] = before + result.fica_wages
     keys = [key for key, _label in FIELDS]
     rows = [dict(zip(keys, row), prior_wages=str(paid.get(row[0], Decimal("0")))) for row in saved]
     return [row for row in rows if str(row.get("inactive", "")).strip().lower() not in ("yes", "y", "1", "true")]

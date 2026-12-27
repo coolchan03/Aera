@@ -150,8 +150,9 @@ Only milestone M01 is formally accepted.
 - [ ] Live bank feed. How: create a SimpleFIN Bridge access token and set AERA_SIMPLEFIN_ACCESS_URL.
 - [ ] Upgrade and rollback testing beyond pre4. How: send company files made with pre1, pre2 and pre3 (synthetic
       or copies with client data removed).
-- [ ] 2026 withholding for DC, DE, MA and NM. How: share each jurisdiction's 2026 withholding guide, or say to read
-      the ones on their tax sites. Payroll refuses these until then.
+- [ ] 2026 withholding for DC. How: share the District's 2026 withholding guide, or say to read it. (Delaware was
+      added 2026-12-24; Massachusetts and New Mexico on 2026-12-27 from the implementation manual in
+      docs/reference. Their publications still need to be read against the code.)
 - [ ] Employer HSA contributions in CA, NJ and PA. How: say to read EDD DE 231TP, NJ-WT and PA REV-415 for them.
 - [ ] Local income taxes in payroll. How: list the cities or school districts you pay people in.
 - [ ] State unemployment returns. How: say which states you file unemployment returns in; each state's own

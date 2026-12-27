@@ -44,6 +44,8 @@ CENT = Decimal("0.01")
 # are confirmed from a primary source; the rest refuse the run.
 NO_WAGE_INCOME_TAX_STATES = ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY")
 FILING_STATUSES = ("single", "married", "head_of_household")  # married means Married Filing Jointly
+# The entry screens ask for single, mfj, mfs or hoh. Married filing separately uses the single schedules (Pub. 15-T).
+FILING_ALIASES = {"mfj": "married", "mfs": "single", "hoh": "head_of_household"}
 JOURNAL_KEYS = ("wages", "employer_tax", "withholding", "fica", "futa", "suta", "deductions", "benefits", "net_pay")
 OPTIONAL_KEYS = ("suta", "benefits")  # needed only by a run that uses them
 
@@ -99,6 +101,7 @@ class EmployeeInput:
     prior_hsa: Decimal = Decimal("0")  # employee and employer HSA amounts already paid through payroll this year
     hsa_months: int = 12  # months this year with HSA-eligible coverage on the first day of the month
     hsa_outside: Decimal = Decimal("0")  # HSA contributions made this year outside this payroll
+    training_rate: Decimal | None = None  # Mississippi workforce training contribution rate, percent
 
 
 @dataclass(frozen=True)
@@ -137,6 +140,14 @@ class EmployeeResult:
     hsa: Decimal = Decimal("0.00")
     roth: Decimal = Decimal("0.00")
     employer_hsa: Decimal = Decimal("0.00")
+    training_employer: Decimal = Decimal("0.00")
+    # What the wage bases were worked from. None on runs saved before these were recorded.
+    prior_ss: Decimal | None = None
+    prior_medicare: Decimal | None = None
+    prior_futa: Decimal | None = None
+    prior_suta: Decimal | None = None
+    suta_wages: Decimal | None = None
+    suta_wage_base: Decimal | None = None
 
     @property
     def income_wages(self):
@@ -203,24 +214,31 @@ def _gross(e):
 def _income_tax(e, wages, year):
     if e.w4 is None:
         raise PayrollV1Error(f"{e.employee_id}: Form W-4 Step 2-4 inputs are required before income tax can be figured")
-    if e.filing_status not in FILING_STATUSES:
+    status = FILING_ALIASES.get(e.filing_status, e.filing_status)
+    if status not in FILING_STATUSES:
         raise PayrollV1Error(f"{e.employee_id}: filing status {e.filing_status!r} is not supported in v1")
     get_year(year)
-    standard = Decimal("0") if e.w4.step2_box else STANDARD_WITHHOLDING_2026[e.filing_status]
+    standard = Decimal("0") if e.w4.step2_box else STANDARD_WITHHOLDING_2026[status]
     periods = Decimal(e.pay_periods)
     annual = wages * periods
     adjusted = max(Decimal("0"), annual + e.w4.step4a - (e.w4.step4b + standard))
     schedule = "checkbox" if e.w4.step2_box else "standard"
-    tentative_per_period = annual_percentage_tax(adjusted, e.filing_status, schedule) / periods
+    tentative_per_period = annual_percentage_tax(adjusted, status, schedule) / periods
     credit = e.w4.step3 / periods
     per_period = max(Decimal("0"), tentative_per_period - credit)
     return _q(per_period + e.w4.step4c)
 
 
-def _state_tax(e, rules, wages, year, pay_date, federal):
+def _state_tax(e, rules, wages, year, pay_date, federal, fica):
     if e.state in state_withholding.SUPPORTED and year == state_withholding.YEAR:
         try:
-            return state_withholding.withholding(e.state, wages, e.pay_periods, e.state_allowances,
+            answers = e.state_allowances
+            if e.state == "MA":
+                # Circular M: this pay's FICA is deductible until $2,000 has been used this year.
+                used = (min(e.prior_ss, get_year(year).ss_wage_base) * Decimal("0.062")
+                        + e.prior_medicare * Decimal("0.0145"))
+                answers = dict(answers or {}, fica_now=str(fica), fica_used=str(_q(min(used, Decimal("2000")))))
+            return state_withholding.withholding(e.state, wages, e.pay_periods, answers,
                                                  e.filing_status, pay_date, federal)
         except state_withholding.StateWithholdingError as error:
             raise PayrollV1Error(f"{e.employee_id}: {error}; run refused") from None
@@ -252,28 +270,37 @@ def employee_result(e, year, rules, pay_date=None):
     if fica_wages - e.retirement < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
     income = _income_tax(e, fica_wages - e.retirement, year)
-    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan), year, pay_date, income)
     try:
         view = payroll_cost_view(fica_wages, year, e.prior_ss, e.prior_medicare, e.prior_futa, income,
                                  Decimal("0"))
     except PayrollError as error:
         raise PayrollV1Error(str(error)) from error
+    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan), year,
+                       pay_date, income, view["ss_employee"] + view["medicare_employee"])
     employee_taxes = income + view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
     net = gross - pretax - e.hsa - e.retirement - e.roth - posttax - employee_taxes - state
     if net < 0:
         raise PayrollV1Error(f"{e.employee_id}: net pay would be negative")
     suta, figured = Decimal("0.00"), e.suta_rate is not None
-    if figured:
-        try:
-            suta = state_unemployment.contribution(e.state, fica_wages + (e.hsa if e.state == "CA" else 0), e.prior_suta, e.suta_rate,
+    training = Decimal("0.00")
+    suta_wages = fica_wages + (e.hsa if e.state == "CA" else 0)
+    if e.training_rate is not None and e.state != "MS":
+        raise PayrollV1Error(f"{e.employee_id}: a training contribution rate is only figured for Mississippi")
+    try:
+        if figured:
+            suta = state_unemployment.contribution(e.state, suta_wages, e.prior_suta, e.suta_rate,
                                                    wage_base=e.suta_wage_base)[1]
-        except state_unemployment.UnemploymentError as error:
-            raise PayrollV1Error(f"{e.employee_id}: {error}") from None
+        if e.training_rate is not None:
+            training = state_unemployment.contribution(e.state, suta_wages, e.prior_suta, e.training_rate,
+                                                       wage_base=e.suta_wage_base)[1]
+    except state_unemployment.UnemploymentError as error:
+        raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     return EmployeeResult(e.employee_id, e.name, e.state, gross, pretax, posttax, fica_wages, income, state,
                           view["ss_employee"], view["medicare_employee"], view["additional_medicare_employee"],
                           view["ss_employer"], view["medicare_employer"], view["futa_employer"], net, suta, figured,
                           _q(e.retirement), _q(e.employer_match), e.retirement_plan, _q(e.hsa), _q(e.roth),
-                          _q(e.employer_hsa))
+                          _q(e.employer_hsa), training, e.prior_ss, e.prior_medicare, e.prior_futa, e.prior_suta,
+                          suta_wages, e.suta_wage_base)
 
 
 @dataclass(frozen=True)
@@ -311,7 +338,7 @@ def approve_run(run, approver):
 def journal_for_run(run, accounts):
     if run.status != "approved":
         raise PayrollV1Error(f"the journal needs an approved run; this run is {run.status}")
-    suta = sum((x.suta_employer for x in run.results), Decimal("0"))
+    suta = sum((x.suta_employer + x.training_employer for x in run.results), Decimal("0"))
     match = sum((x.employer_match for x in run.results), Decimal("0"))
     retirement = sum((x.retirement for x in run.results), Decimal("0"))
     hsa = sum((x.hsa for x in run.results), Decimal("0"))
@@ -349,6 +376,7 @@ def journal_for_run(run, accounts):
 _RESULT_MONEY = ("gross", "pretax", "posttax", "fica_wages", "income_tax", "state_income_tax", "ss_employee",
                  "medicare_employee", "additional_medicare", "ss_employer", "medicare_employer",
                  "futa_employer", "net_pay")
+_RECORDED = ("prior_ss", "prior_medicare", "prior_futa", "prior_suta", "suta_wages", "suta_wage_base")
 
 
 def result_to_dict(result):
@@ -365,6 +393,11 @@ def result_to_dict(result):
         out["roth"] = str(result.roth)
     if result.employer_hsa:
         out["employer_hsa"] = str(result.employer_hsa)
+    if result.training_employer:
+        out["training_employer"] = str(result.training_employer)
+    for key in _RECORDED:
+        if getattr(result, key) is not None:
+            out[key] = str(getattr(result, key))
     return out
 
 
@@ -376,7 +409,9 @@ def result_from_dict(data):
                           retirement=Decimal(data.get("retirement", "0.00")),
                           employer_match=Decimal(data.get("employer_match", "0.00")),
                           retirement_plan=data.get("retirement_plan", "401k"), hsa=Decimal(data.get("hsa", "0.00")),
-                          roth=Decimal(data.get("roth", "0.00")), employer_hsa=Decimal(data.get("employer_hsa", "0.00")))
+                          roth=Decimal(data.get("roth", "0.00")), employer_hsa=Decimal(data.get("employer_hsa", "0.00")),
+                          training_employer=Decimal(data.get("training_employer", "0.00")),
+                          **{key: Decimal(data[key]) for key in _RECORDED if key in data})
 
 
 def pay_run_to_dict(run):

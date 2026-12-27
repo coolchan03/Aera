@@ -16,14 +16,15 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("ks_personal", "KS K-4 personal (0-2)"), ("state_allow", "Allowances (CA HI ME MN NC NE OK OR SC VT)"),
            ("ca_estimated", "CA estimated deductions"), ("id_child", "ID child credit allowance ($/year)"),
            ("state_code", "CT code or NJ rate letter"), ("state_amount", "IA allowances or MS exemption ($/year)"),
-           ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "IN or MD county rate %"), ("in_dependents", "IN WH-4 lines 6 and 7"), ("in_adopted", "IN WH-4 line 8"), ("va_age_blind", "VA age/blind"),
+           ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "IN or MD county rate %"), ("in_dependents", "IN WH-4 line 6"), ("in_first_time", "IN WH-4 line 7"), ("in_adopted", "IN WH-4 line 8"), ("va_age_blind", "VA age/blind, MA blind"),
            ("state_extra", "Extra state tax per pay"), ("prior_wages", "Wages already paid this year"),
            ("pretax", "Pre-tax health and cafeteria plan"), ("retirement", "Retirement contribution"), ("retirement_plan", "Plan (401k, 403b, simple)"),
            ("hsa", "HSA through cafeteria plan"),
            ("employer_match", "Employer match"), ("posttax", "After-tax deductions"),
-           ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"))
+           ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"),
+           ("training_rate", "MS training rate %"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
-        "and hours. DC, DE, MA and NM income tax cannot be figured and is refused; states without a "
+        "and hours. DC income tax cannot be figured and is refused; states without a "
         "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
         "Enter your assigned state unemployment rate to have that tax figured. Employee-paid state unemployment "
         "or disability contributions (for example AK, NJ, PA) are not figured. "
