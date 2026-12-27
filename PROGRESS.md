@@ -923,3 +923,5 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Fourth pass: W-3 against the 941s, 1099-NEC box 2, New York and Hawaii disability. Full Linux run with the OCR
   package installed: 2270 passed, 85 skipped, none failed. Browser edition: 50 screens opened and reports run in
   Chromium. Status of every planned item is in docs/WORK_PLAN.md.
+- Fifth pass: void a pay run; dated employer rates; Form 940 line 9; statement balance check; sales tax source
+  figures; Delaware UC-8 lines checked against the 2026 form. Full Linux run: 2277 passed, 85 skipped, none failed.

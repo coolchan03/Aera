@@ -38,7 +38,7 @@ with at the end). Work proceeds top to bottom.
 ## D. State unemployment returns (§2, §3)
 - [x] D1 Texas, Mississippi, Delaware worksheets; zero reports
 - [x] D2 Quarterly wage detail report for every state (a source list, not the state's form)
-- [ ] D3 Verify Delaware UC-8 lines against the 2026 form
+- [x] D3 Delaware UC-8 lines 1-10 and the $14,500 base match the 2026 form (read 2026-12-27)
 - [ ] D4 Delaware and Mississippi worker counts on the 12th of each month
 - [ ] D5 Official form layouts and upload files for each jurisdiction
 
@@ -50,7 +50,7 @@ with at the end). Work proceeds top to bottom.
 - [x] E5 Utah before June 1, 2026
 - [ ] E6 Employer HSA rules in CA, NJ, PA
 - [ ] E7 Supplemental wage (bonus) methods
-- [ ] E8 Delaware remittance frequency from lookback (§2)
+- [ ] E8 Delaware remittance frequency: state page gives 2026 limits (up to $6,020 quarterly, to $33,460 monthly, above that eighth-monthly); not built
 - [ ] E9 Local income taxes beyond Indiana and Maryland county rates
 
 ## F. Federal forms and filing (§7)
