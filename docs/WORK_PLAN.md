@@ -20,12 +20,12 @@ with at the end). Work proceeds top to bottom.
 - [x] B2 Nevada 2026 base
 - [x] B3 Explicit Arizona rule; unhandled state raises
 - [x] B4 Recorded wage bases used by returns and Form 941
-- [ ] B5 Unemployment status per employee: taxable, explicit zero, exempt, reimbursing, missing; approval needs evidence
-- [ ] B6 Separately addressable state withholding and Medicare liability accounts (optional roles)
+- [x] B5 Unemployment status per employee: taxable, explicit zero, exempt, reimbursing, missing; approval needs evidence
+- [x] B6 Separately addressable state withholding and Medicare liability accounts (optional roles)
 - [ ] B7 Dated employer rate records; overlapping records stop approval
 - [ ] B8 Opening balances by tax (wages and tax already withheld), so annual forms can include them
 - [ ] B9 Void or backdated pay run: reverse and recompute later checks, flag filed periods
-- [ ] B10 401(k)/403(b) elective deferral and catch-up limits (2026)
+- [x] B10 401(k)/403(b)/SIMPLE deferral and catch-up limits (2026, IRS release read)
 
 ## C. State programs (§3, §4)
 - [x] C1 Worker-paid disability, leave and unemployment deductions, with report

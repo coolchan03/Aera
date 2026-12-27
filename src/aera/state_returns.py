@@ -362,6 +362,12 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
         total_due = ui_contribution - credit + interest + penalty
     reconciled = difference == 0 and unpriced == 0
     warnings = []
+    excluded = sum(1 for run in runs if run.status == "approved" and run.pay_date.year == year
+                   and (run.pay_date.month - 1) // 3 + 1 == quarter
+                   for r in run.results if r.state == code and r.suta_status)
+    if excluded:
+        warnings.append(f"{excluded} result(s) are marked exempt or reimbursing for unemployment. Remove those "
+                        "wages from this worksheet by hand before filing.")
     if rate == 0:
         warnings.append("The employer UI rate is 0.00%. Confirm that rate with the agency before filing.")
     if unpriced:

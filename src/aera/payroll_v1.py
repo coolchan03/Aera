@@ -46,8 +46,8 @@ NO_WAGE_INCOME_TAX_STATES = ("AK", "FL", "NV", "NH", "SD", "TN", "TX", "WA", "WY
 FILING_STATUSES = ("single", "married", "head_of_household")  # married means Married Filing Jointly
 # The entry screens ask for single, mfj, mfs or hoh. Married filing separately uses the single schedules (Pub. 15-T).
 FILING_ALIASES = {"mfj": "married", "mfs": "single", "hoh": "head_of_household"}
-JOURNAL_KEYS = ("wages", "employer_tax", "withholding", "fica", "futa", "suta", "deductions", "benefits", "net_pay")
-OPTIONAL_KEYS = ("suta", "benefits")  # needed only by a run that uses them
+JOURNAL_KEYS = ("wages", "employer_tax", "withholding", "state_withholding", "medicare", "fica", "futa", "suta", "deductions", "benefits", "net_pay")
+OPTIONAL_KEYS = ("suta", "benefits", "state_withholding", "medicare")  # needed only by a run that uses them
 
 
 class PayrollV1Error(ValueError):
@@ -105,6 +105,9 @@ class EmployeeInput:
     employer_size: int | None = None  # headcount as the state's paid leave program counts it
     program_exempt: tuple = ()  # state program codes that do not apply, see aera.state_programs
     mn_small_rate: bool = False  # Minnesota approved small-employer premium rate
+    prior_deferrals: Decimal = Decimal("0")  # 401(k)/403(b)/SIMPLE and Roth deferrals already made this year
+    deferral_catch_up: str = ""  # "50" for age 50 or older, "60" for ages 60 to 63
+    suta_status: str = ""  # "exempt: reason" or "reimbursing: reason"; empty means contributory
 
 
 @dataclass(frozen=True)
@@ -152,6 +155,8 @@ class EmployeeResult:
     suta_wages: Decimal | None = None
     suta_wage_base: Decimal | None = None
     programs: tuple = ()  # (code, employee amount, employer amount or None when unresolved)
+    prior_deferrals: Decimal | None = None
+    suta_status: str | None = None
 
     @property
     def programs_employee(self):
@@ -200,6 +205,26 @@ def check_hsa_limit(e, year):
         raise PayrollV1Error(f"{e.employee_id}: this pay's HSA amounts would bring the year to "
                              f"{_q(already + total)}, over the {year} limit of {_q(limit)}{partial} "
                              f"({_q(max(limit - already, Decimal('0')))} is left); run refused")
+
+
+# 2026 elective deferral limits, IRS news release "401(k) limit increases to $24,500 for 2026" (read 2026-12-27):
+# (limit, age 50 catch-up, ages 60-63 catch-up). The higher figures some SIMPLE plans may use are not applied.
+DEFERRAL_LIMITS_2026 = {"401k": (Decimal("24500"), Decimal("8000"), Decimal("11250")),
+                        "403b": (Decimal("24500"), Decimal("8000"), Decimal("11250")),
+                        "simple": (Decimal("17000"), Decimal("4000"), Decimal("5250"))}
+
+
+def check_deferral_limit(e, year):
+    this_pay = e.retirement + e.roth
+    if year != 2026 or not this_pay:
+        return
+    if e.deferral_catch_up not in ("", "50", "60"):
+        raise PayrollV1Error(f"{e.employee_id}: the catch-up entry must be 50, 60 (ages 60 to 63) or blank")
+    base, at_50, at_60 = DEFERRAL_LIMITS_2026[e.retirement_plan]
+    limit = base + {"": 0, "50": at_50, "60": at_60}[e.deferral_catch_up]
+    if e.prior_deferrals + this_pay > limit:
+        raise PayrollV1Error(f"{e.employee_id}: this pay would bring {year} retirement deferrals to "
+                             f"{_q(e.prior_deferrals + this_pay)}, over the limit of {_q(limit)}; run refused")
 
 
 def state_wages(state, gross, pretax, retirement, hsa=Decimal("0"), plan="401k"):
@@ -279,6 +304,7 @@ def employee_result(e, year, rules, pay_date=None):
         raise PayrollV1Error(f"{e.employee_id}: {e.state} treats employer HSA contributions its own way, which Aera "
                              "has not read yet; run refused")
     check_hsa_limit(e, year)
+    check_deferral_limit(e, year)
     if fica_wages - e.retirement < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
     income = _income_tax(e, fica_wages - e.retirement, year)
@@ -303,12 +329,22 @@ def employee_result(e, year, rules, pay_date=None):
     if net < 0:
         raise PayrollV1Error(f"{e.employee_id}: net pay would be negative")
     suta, figured = Decimal("0.00"), e.suta_rate is not None
+    suta_status = e.suta_status.strip()
+    if suta_status:
+        kind, _, reason = suta_status.partition(":")
+        if kind.strip().lower() not in ("exempt", "reimbursing") or not reason.strip():
+            raise PayrollV1Error(f"{e.employee_id}: unemployment status must be 'exempt: reason' or "
+                                 "'reimbursing: reason'")
+        if e.suta_rate is not None or e.training_rate is not None:
+            raise PayrollV1Error(f"{e.employee_id}: leave the unemployment rates blank for an exempt or "
+                                 "reimbursing employee")
+        figured = True
     training = Decimal("0.00")
     suta_wages = fica_wages + (e.hsa if e.state == "CA" else 0)
     if e.training_rate is not None and e.state not in ("MS", "CA"):
         raise PayrollV1Error(f"{e.employee_id}: a training rate is only figured for Mississippi and California")
     try:
-        if figured:
+        if e.suta_rate is not None:
             suta = state_unemployment.contribution(e.state, suta_wages, e.prior_suta, e.suta_rate,
                                                    wage_base=e.suta_wage_base)[1]
         if e.training_rate is not None:
@@ -321,7 +357,8 @@ def employee_result(e, year, rules, pay_date=None):
                           view["ss_employer"], view["medicare_employer"], view["futa_employer"], net, suta, figured,
                           _q(e.retirement), _q(e.employer_match), e.retirement_plan, _q(e.hsa), _q(e.roth),
                           _q(e.employer_hsa), training, e.prior_ss, e.prior_medicare, e.prior_futa, e.prior_suta,
-                          suta_wages, e.suta_wage_base, programs)
+                          suta_wages, e.suta_wage_base, programs,
+                          _q(e.prior_deferrals) if e.retirement or e.roth else None, suta_status or None)
 
 
 @dataclass(frozen=True)
@@ -368,7 +405,8 @@ def journal_for_run(run, accounts):
     programs_ee = sum((x.programs_employee for x in run.results), Decimal("0"))
     programs_er = sum((x.programs_employer for x in run.results), Decimal("0"))
     used = {"suta": suta, "benefits": match + employer_hsa}
-    missing = [role.label for role in PAYROLL_ROLES if role.key not in accounts and used.get(role.key, True)]
+    missing = [role.label for role in PAYROLL_ROLES
+               if role.required and role.key not in accounts and used.get(role.key, True)]
     if missing:
         raise PayrollV1Error(f"missing journal accounts: {', '.join(missing)}")
     r = run.results
@@ -379,12 +417,18 @@ def journal_for_run(run, accounts):
     ee_fica = sum((x.ss_employee + x.medicare_employee + x.additional_medicare for x in r), Decimal("0"))
     er_fica = sum((x.ss_employer + x.medicare_employer for x in r), Decimal("0"))
     futa = sum((x.futa_employer for x in r), Decimal("0"))
+    # State withholding and Medicare get their own liability accounts when those roles are mapped.
+    state_income = sum((x.state_income_tax for x in r), Decimal("0")) if "state_withholding" in accounts else 0
+    medicare = (sum((x.medicare_employee + x.additional_medicare + x.medicare_employer for x in r), Decimal("0"))
+                if "medicare" in accounts else 0)
     net = sum((x.net_pay for x in r), Decimal("0"))
     raw = (
         (accounts["wages"], gross),
         (accounts["employer_tax"], er_fica + futa + suta + programs_er),
-        (accounts["withholding"], -income),
-        (accounts["fica"], -(ee_fica + er_fica)),
+        (accounts["withholding"], -(income - state_income)),
+        (accounts.get("state_withholding"), -state_income),
+        (accounts["fica"], -(ee_fica + er_fica - medicare)),
+        (accounts.get("medicare"), -medicare),
         (accounts["futa"], -futa),
         (accounts.get("suta"), -suta),
         (accounts.get("benefits"), match + employer_hsa),
@@ -399,7 +443,8 @@ def journal_for_run(run, accounts):
 _RESULT_MONEY = ("gross", "pretax", "posttax", "fica_wages", "income_tax", "state_income_tax", "ss_employee",
                  "medicare_employee", "additional_medicare", "ss_employer", "medicare_employer",
                  "futa_employer", "net_pay")
-_RECORDED = ("prior_ss", "prior_medicare", "prior_futa", "prior_suta", "suta_wages", "suta_wage_base")
+_RECORDED = ("prior_ss", "prior_medicare", "prior_futa", "prior_suta", "suta_wages", "suta_wage_base",
+             "prior_deferrals")
 
 
 def result_to_dict(result):
@@ -420,6 +465,8 @@ def result_to_dict(result):
         out["training_employer"] = str(result.training_employer)
     if result.programs:
         out["programs"] = [[code, str(ee), None if er is None else str(er)] for code, ee, er in result.programs]
+    if result.suta_status:
+        out["suta_status"] = result.suta_status
     for key in _RECORDED:
         if getattr(result, key) is not None:
             out[key] = str(getattr(result, key))
@@ -437,6 +484,7 @@ def result_from_dict(data):
                           roth=Decimal(data.get("roth", "0.00")), employer_hsa=Decimal(data.get("employer_hsa", "0.00")),
                           training_employer=Decimal(data.get("training_employer", "0.00")),
                           **{key: Decimal(data[key]) for key in _RECORDED if key in data},
+                          suta_status=data.get("suta_status"),
                           programs=tuple((code, Decimal(ee), None if er is None else Decimal(er))
                                          for code, ee, er in data.get("programs", ())))
 

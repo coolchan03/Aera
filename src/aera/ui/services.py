@@ -175,6 +175,12 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             raise p.PayrollV1Error(f"{row.get('name') or 'employee'}: {key} cannot be negative")
         return value
 
+    deferred = {}
+    for old in load_pay_runs(store):
+        if old.status == "approved" and old.year == paid_on.year and old.pay_date < paid_on:
+            for result in old.results:
+                before = max(deferred.get(result.employee_id, Decimal("0")), result.prior_deferrals or Decimal("0"))
+                deferred[result.employee_id] = before + result.retirement + result.roth
     employees = []
     for row in rows:
         if not row.get("employee_id", "").strip() or not row.get("name", "").strip():
@@ -270,7 +276,10 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             training_rate=number(row, "training_rate") if row.get("training_rate", "").strip() else None,
             employer_size=int(number(row, "employer_size")) if row.get("employer_size", "").strip() else None,
             program_exempt=tuple(c for c in row.get("program_exempt", "").upper().replace(",", " ").split()),
-            mn_small_rate=row.get("mn_small_rate", "").strip().lower() == "yes"))
+            mn_small_rate=row.get("mn_small_rate", "").strip().lower() == "yes",
+            prior_deferrals=max(number(row, "prior_deferrals"),
+                                deferred.get(row["employee_id"].strip(), Decimal("0"))),
+            deferral_catch_up=row.get("catch_up", "").strip(), suta_status=row.get("suta_status", "").strip()))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())

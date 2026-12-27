@@ -9,6 +9,7 @@ class PayrollRole:
     allowed_types: tuple
     create_type: str
     default_name: str
+    required: bool = True  # an optional role falls back to the account named in journal_for_run
 
 
 PAYROLL_ROLES = (
@@ -17,6 +18,10 @@ PAYROLL_ROLES = (
                 "Payroll Employer Taxes Expense"),
     PayrollRole("withholding", "Federal income tax withholding payable", ("LIABILITY", "PAYABLE"),
                 "LIABILITY", "Payroll Federal Income Tax Withheld"),
+    PayrollRole("state_withholding", "State income tax withholding payable (optional)", ("LIABILITY", "PAYABLE"),
+                "LIABILITY", "Payroll State Income Tax Withheld", required=False),
+    PayrollRole("medicare", "Medicare payable (optional, apart from Social Security)", ("LIABILITY", "PAYABLE"),
+                "LIABILITY", "Payroll Medicare Payable", required=False),
     PayrollRole("fica", "Social Security and Medicare payable", ("LIABILITY", "PAYABLE"), "LIABILITY",
                 "Payroll Social Security and Medicare Payable"),
     PayrollRole("futa", "FUTA payable", ("LIABILITY", "PAYABLE"), "LIABILITY", "Payroll FUTA Payable"),

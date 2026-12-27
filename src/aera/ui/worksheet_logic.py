@@ -342,7 +342,9 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("hsa_outside", "HSA paid outside payroll this year"),
           ("in_first_time", "IN first-time dependents"), ("training_rate", "MS training / CA ETT rate %"),
           ("employer_size", "Headcount for paid leave"), ("program_exempt", "Exempt state program codes"),
-          ("mn_small_rate", "MN small-employer rate (yes)"))
+          ("mn_small_rate", "MN small-employer rate (yes)"),
+          ("catch_up", "Retirement catch-up: 50 or 60"), ("prior_deferrals", "Retirement deferred before Aera"),
+          ("suta_status", "Unemployment exempt / reimbursing: reason"))
 
 
 class EmployeesSheet(Sheet):
