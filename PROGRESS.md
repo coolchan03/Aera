@@ -909,3 +909,8 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
 - Open: Delaware minimum UI rate (sheet says 0.3%, repo and secondary sources say 0.4%).
 - Native GnuCash tests were not run in this session (no engine on Linux). Six licence/SBOM tests fail both with
   and without this change in this container.
+- Second pass: state disability, paid leave and employee unemployment deductions (`state_programs.py`); Colorado
+  FAMLI from secondary reports of SB 25-144; Hawaii TDI and New York DBL not figured. Federal deposit date and
+  state program reports. Rates follow the manual and were not re-read on every agency site.
+- Not started: linked stock returns, 1099-NEC new boxes and backup withholding, Form 941 line 1 service periods,
+  DC withholding, earlier 2026 Georgia and Utah schedules, e-filing writers.
