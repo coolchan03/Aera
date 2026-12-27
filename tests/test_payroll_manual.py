@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
 
-from aera import state_programs, state_returns, state_unemployment, state_withholding, tax_forms
+from aera import payroll_deposits, state_programs, state_returns, state_unemployment, state_withholding, tax_forms
 from aera.payroll_v1 import (EmployeeInput, PayrollV1Error, StateRules, W4Inputs, approve_run, employee_result,
                              journal_for_run, pay_run_from_dict, pay_run_to_dict, run_payroll)
 from aera.payroll_roles import PAYROLL_ROLES
@@ -189,6 +189,28 @@ class StateProgramTests(unittest.TestCase):
         journal = journal_for_run(run, accounts)
         self.assertEqual(sum(v for _a, v in journal.lines), 0)
         self.assertEqual(dict(journal.lines)["deductions"], D("-17.10"))
+
+
+class DepositTests(unittest.TestCase):
+    def test_due_dates(self):
+        day = date.fromisoformat
+        # Wednesday to Friday paydays: the next Wednesday. Saturday to Tuesday: the next Friday.
+        self.assertEqual(payroll_deposits.semiweekly_due(day("2026-03-11")), day("2026-03-18"))
+        self.assertEqual(payroll_deposits.semiweekly_due(day("2026-03-14")), day("2026-03-20"))
+        self.assertEqual(payroll_deposits.semiweekly_due(day("2026-05-22")), day("2026-05-28"))  # Memorial Day
+        self.assertEqual(payroll_deposits.monthly_due(day("2026-07-31")), day("2026-08-17"))  # 15th is Saturday
+
+    def test_futa_carries_until_over_500(self):
+        def run(number, day, count):
+            people = [employee(wages="7000", employee_id=f"{number}-{n}") for n in range(count)]
+            return approved(f"R{number}", day, *people)
+
+        rows = payroll_deposits.futa_deposits([run(1, "2026-01-09", 10), run(2, "2026-04-10", 3)])
+        self.assertEqual(rows, ((1, D("0"), None, D("420.00")), (2, D("546.00"), date(2026, 7, 31), D("0"))))
+
+    def test_next_day_rule(self):
+        run = approved("R1", "2026-01-09", employee(wages="500000"))
+        self.assertEqual(payroll_deposits.form941_deposits([run])[0][4], date(2026, 1, 12))
 
 
 class W2StateRowTests(unittest.TestCase):

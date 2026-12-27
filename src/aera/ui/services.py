@@ -633,6 +633,10 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return sales_by_customer(workspace, start, end, kind)
     if kind == "unemployment":
         return unemployment_by_quarter(workspace, start, end)
+    if kind == "federal_deposits":
+        return federal_deposits_report(workspace, start, end)
+    if kind == "state_programs":
+        return state_programs_report(workspace, start, end)
     store = CompanyStore(workspace.path)
     postings = tagged_postings(workspace)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
@@ -863,6 +867,51 @@ def unemployment_by_quarter(workspace, start, end):
               "some pay has no rate entered" if missing else ""]
              for (state, quarter), (people, wages, paid, missing) in sorted(totals.items())]
     return report_view.ReportResult("unemployment", "State Unemployment by Quarter", tuple(rows))
+
+
+def federal_deposits_report(workspace, start, end):
+    """Form 941 and FUTA deposit dates for approved pay runs; 941 rows are those paid start..end."""
+    from aera import payroll_deposits
+    from aera.payroll_run_store import load_pay_runs
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    runs = load_pay_runs(CompanyStore(workspace.path))
+    rows = [["Tax", "Paid or quarter", "Amount", "Monthly depositor due", "Semiweekly depositor due", "Note"]]
+    for day, amount, monthly, semiweekly, urgent in payroll_deposits.form941_deposits(runs):
+        if start <= day.isoformat() <= end:
+            rows.append(["Form 941", day.isoformat(), f"{amount:.2f}", monthly.isoformat(), semiweekly.isoformat(),
+                         f"$100,000 rule: due {urgent.isoformat()}" if urgent else ""])
+    for quarter, amount, due, carried in payroll_deposits.futa_deposits(runs):
+        text = due.isoformat() if due else ""
+        rows.append(["FUTA", f"2026 Q{quarter}", f"{amount:.2f}", text, text,
+                     "" if due else f"{carried:.2f} carried forward ($500 or less)"])
+    return report_view.ReportResult("federal_deposits", "Federal Payroll Deposits", tuple(rows))
+
+
+def state_programs_report(workspace, start, end):
+    """State disability, paid leave and employee unemployment amounts from approved pay runs, by quarter."""
+    from decimal import Decimal
+    from aera.payroll_run_store import load_pay_runs
+    from aera.state_programs import LABELS
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    totals = {}
+    for run in load_pay_runs(CompanyStore(workspace.path)):
+        day = run.pay_date.isoformat()
+        if run.status != "approved" or not start <= day <= end:
+            continue
+        for result in run.results:
+            for code, worker, employer in result.programs:
+                row = totals.setdefault((f"{day[:4]} Q{(run.pay_date.month + 2) // 3}", code),
+                                        [Decimal("0"), Decimal("0"), False])
+                row[0] += worker
+                row[1] += employer or Decimal("0")
+                row[2] |= employer is None
+    rows = [["Quarter", "Program", "Withheld from employees", "Employer share", "Note"]]
+    rows += [[quarter, LABELS[code], f"{worker:.2f}", f"{employer:.2f}",
+              "employer share not figured: enter the headcount" if unresolved else ""]
+             for (quarter, code), (worker, employer, unresolved) in sorted(totals.items())]
+    return report_view.ReportResult("state_programs", "State Payroll Programs by Quarter", tuple(rows))
 
 
 def report_entries(workspace, rows):
