@@ -24,7 +24,7 @@ with at the end). Work proceeds top to bottom.
 - [x] B6 Separately addressable state withholding and Medicare liability accounts (optional roles)
 - [ ] B7 Dated employer rate records; overlapping records stop approval
 - [ ] B8 Opening balances by tax (wages and tax already withheld), so annual forms can include them
-- [ ] B9 Void or backdated pay run: reverse and recompute later checks, flag filed periods
+- [x] B9 Void a pay run (desktop): latest first, reversing entry, filed returns left to the user
 - [x] B10 401(k)/403(b)/SIMPLE deferral and catch-up limits (2026, IRS release read)
 
 ## C. State programs (§3, §4)

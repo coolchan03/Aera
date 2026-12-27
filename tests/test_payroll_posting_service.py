@@ -78,6 +78,20 @@ class SavedPayrollPostingTests(unittest.TestCase):
         self.assertEqual(self.saved().status, "approved")
         self.assertEqual(self.saved().approver, "Approver B")
 
+    def test_voiding_a_posted_run_posts_one_exact_reversal(self):
+        from aera.payroll_posting import void_saved_pay_run
+        from aera.postings import read_postings
+        self.approve()
+        engine = ControlledEngine(self.accounts)
+        self.post(engine)
+        void_saved_pay_run(CompanyService(engine), self.path, "RUN-S1", reason="Wrong", void_on="2026-06-16",
+                           actor="payroll-test")
+        self.assertEqual(self.saved().status, "void")
+        first, second = read_postings(CompanyStore(self.path))
+        self.assertEqual({a: Decimal(v) for a, v in first["splits"]},
+                         {a: -Decimal(v) for a, v in second["splits"]})
+        self.assertEqual(len(engine.posts), 2)
+
     def test_draft_run_cannot_be_posted(self):
         engine = ControlledEngine(self.accounts, "a" * 32)
         with self.assertRaisesRegex(PayrollV1Error, "only an approved run"):

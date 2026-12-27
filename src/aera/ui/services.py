@@ -298,6 +298,17 @@ def approve_pay_run(workspace, run_id, approver):
     return approve_saved_pay_run(CompanyStore(workspace.path), run_id, approver)
 
 
+def void_pay_run(workspace, run_id, reason, void_on, actor):
+    """Void a saved pay run; a posted one gets a reversing entry. Raises PayrollV1Error for a refusal."""
+    _permit(workspace, "payroll")
+    from aera.payroll_posting import void_saved_pay_run
+    from aera.payroll_v1 import PayrollV1Error
+    if workspace is None:
+        raise PayrollV1Error("no company is open")
+    return void_saved_pay_run(workspace.service, workspace.path, run_id, reason=reason, void_on=void_on,
+                              actor=actor)
+
+
 def post_pay_run_to_ledger(workspace, run_id, actor, accounts=None):
     """Post an approved saved pay run through the company's posting boundary. Returns the run with its
     journal status: "posted native" with a transaction id, or "pending native" when no native runtime

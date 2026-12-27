@@ -7,6 +7,7 @@ nothing is posted and the run keeps journal_status "pending native". Any other f
 native read-back) is raised and the run is not changed.
 """
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 import uuid
 
@@ -16,7 +17,7 @@ from aera.models import PostingCommand, SplitInput
 from aera.payroll_accounts import refuse_demo_mapping
 from aera.payroll_run_store import load_pay_runs, save_pay_run
 from aera.payroll_v1 import PayrollV1Error, approve_run, journal_for_run
-from aera.postings import record_posting
+from aera.postings import read_postings, record_posting
 from aera.storage import CompanyStore
 
 PENDING = "pending native"
@@ -86,6 +87,55 @@ def post_saved_pay_run(service, path, run_id, accounts, *, expected_generation, 
             record_posting(store, pay_run_command(run, accounts, company_id), updated.native_transaction_id)
         save_pay_run(store, updated)
     return updated
+
+
+def void_saved_pay_run(service, path, run_id, *, reason, void_on, actor):
+    """Void a saved pay run, reversing its ledger entry if posted. Later approved runs that pay the same
+    people must be voided first: their wage bases were figured with this run's wages included."""
+    store = CompanyStore(path)
+    security.permit(store.path, "payroll")
+    run = saved_run(store, run_id)
+    if run.status == "void":
+        raise PayrollV1Error(f"pay run {run_id} is already void")
+    reason = str(reason or "").strip()
+    if not reason or len(reason) > 500:
+        raise PayrollV1Error("give a reason of up to 500 characters")
+    try:
+        on = date.fromisoformat(str(void_on).strip())
+    except ValueError:
+        raise PayrollV1Error("the void date must be YYYY-MM-DD") from None
+    if on < run.pay_date:
+        raise PayrollV1Error("the void date cannot be before the pay date")
+    people = {r.employee_id for r in run.results}
+    later = [other.run_id for other in load_pay_runs(store)
+             if other.status == "approved" and other.year == run.year and other.pay_date > run.pay_date
+             and people & {r.employee_id for r in other.results}]
+    if run.status == "approved" and later:
+        raise PayrollV1Error(f"void the later pay run(s) first: {', '.join(sorted(later))}")
+    if run.journal_status == POSTED:
+        security.permit(store.path, "post")
+        if service is None:
+            raise PayrollV1Error("the run is posted and no native engine is configured to reverse it")
+        snapshot = store.read()
+        company_id = snapshot.metadata["company_id"]
+        original_id = str(uuid.uuid5(_NAMESPACE, f"{company_id}:{run.run_id}"))
+        original = next((p for p in read_postings(store) if p["command_id"] == original_id), None)
+        if original is None:
+            raise PayrollV1Error("the saved ledger entry for this run is missing, so it cannot be reversed")
+        command = PostingCommand(str(uuid.uuid5(_NAMESPACE, f"{company_id}:{run.run_id}:void")), company_id,
+                                 on.isoformat(), "USD", f"Void payroll run {run.run_id}: {reason}",
+                                 tuple(SplitInput(a, format(-Decimal(v), "f")) for a, v in original["splits"]))
+        try:
+            receipt = service.post(path, command, expected_generation=snapshot.generation, actor=actor,
+                                   approved=True)
+        except NativeRuntimeUnavailable:
+            raise PayrollV1Error("the native runtime is unavailable; nothing was voided") from None
+        if not receipt.native_transaction_id:
+            raise PayrollV1Error("native post returned no transaction id; the run is not marked void")
+        record_posting(store, command, receipt.native_transaction_id)
+    voided = replace(run, status="void")
+    save_pay_run(store, voided)
+    return voided
 
 
 def approve_saved_pay_run(store, run_id, approver):
