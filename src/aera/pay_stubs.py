@@ -7,6 +7,7 @@ The PDF is a single page with Helvetica text and is built directly from the stub
 from dataclasses import dataclass
 from decimal import Decimal
 
+from aera.state_programs import LABELS
 from aera.check_flow import CheckDraft
 from aera.payroll_v1 import RETIREMENT_PLANS, PayRun
 
@@ -62,6 +63,8 @@ def stub_lines(result, run, period, check_number):
         f"Medicare {_money(result.medicare_employee)}",
         f"Additional Medicare {_money(result.additional_medicare)}",
         f"State income tax {_money(result.state_income_tax)}",
+        *(f"{LABELS[code]} {_money(ee)}" for code, ee, _er in result.programs if ee),
+        *(f"Employer {LABELS[code]} {_money(er)}" for code, _ee, er in result.programs if er),
         f"Employer Social Security {_money(result.ss_employer)}",
         f"Employer Medicare {_money(result.medicare_employer)}",
         f"FUTA {_money(result.futa_employer)}",

@@ -7,9 +7,10 @@ from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
 
-from aera import state_returns, state_unemployment, state_withholding, tax_forms
+from aera import state_programs, state_returns, state_unemployment, state_withholding, tax_forms
 from aera.payroll_v1 import (EmployeeInput, PayrollV1Error, StateRules, W4Inputs, approve_run, employee_result,
-                             pay_run_from_dict, pay_run_to_dict, run_payroll)
+                             journal_for_run, pay_run_from_dict, pay_run_to_dict, run_payroll)
+from aera.payroll_roles import PAYROLL_ROLES
 from aera.state_withholding import StateWithholdingError, withholding
 
 REFERENCE = Path(__file__).resolve().parents[1] / "docs" / "reference"
@@ -147,6 +148,47 @@ class WithholdingTests(unittest.TestCase):
             withholding(state, D("1000"), 26, answers, "single", date(2026, 7, 1), D("50"))
         with self.assertRaises(StateWithholdingError):
             withholding("DC", D("1000"), 26, {})
+
+
+class StateProgramTests(unittest.TestCase):
+    def amounts(self, state, wages="1000", prior="0", **kw):
+        return {c: (e, r) for c, e, r in state_programs.contributions(state, D(wages), D(prior), **kw)}
+
+    def test_manual_examples(self):
+        self.assertEqual(self.amounts("AK")["AK-UI"][0], D("5.00"))
+        self.assertEqual(self.amounts("PA", prior="12000")["PA-UC"][0], D("0.70"))
+        self.assertEqual([v[0] for v in self.amounts("NJ", "2000").values()],
+                         [D("7.65"), D("0.85"), D("3.80"), D("4.60")])
+        self.assertEqual(self.amounts("CA", prior="6800")["CA-SDI"][0], D("13.00"))
+        self.assertEqual(self.amounts("RI")["RI-TDI"][0], D("11.00"))
+        self.assertEqual(self.amounts("CT")["CT-PL"][0], D("5.00"))
+        self.assertEqual(self.amounts("DC")["DC-PFL"], (D("0"), D("7.50")))
+        self.assertEqual(self.amounts("MA", size=25)["MA-PFML"], (D("4.60"), D("4.20")))
+        self.assertEqual(self.amounts("OR", size=25)["OR-PFML"], (D("6.00"), D("4.00")))
+        self.assertEqual(self.amounts("WA", size=50)["WA-PFML"], (D("8.07"), D("3.23")))
+        self.assertEqual(self.amounts("WA")["WA-CARES"][0], D("5.80"))
+        self.assertEqual(self.amounts("MN")["MN-PL"], (D("4.40"), D("4.40")))
+        self.assertEqual(self.amounts("DE", size=10)["DE-PL"], (D("1.60"), D("1.60")))
+        self.assertEqual(self.amounts("DE", size=25)["DE-PL"], (D("4.00"), D("4.00")))
+        self.assertEqual(self.amounts("NY", prior=str(D("410") / D("0.00432")))["NY-PFL"][0], D("1.91"))
+
+    def test_headcount_and_exemptions(self):
+        self.assertEqual(self.amounts("ME")["ME-PFML"], (D("5.00"), None))
+        self.assertEqual(self.amounts("ME", size=14)["ME-PFML"], (D("5.00"), D("0")))
+        self.assertEqual(self.amounts("DE", size=9), {})
+        self.assertNotIn("WA-CARES", self.amounts("WA", exempt=("WA-CARES",)))
+        with self.assertRaises(state_programs.StateProgramError):
+            self.amounts("WA", exempt=("TYPO",))
+
+    def test_pay_run_deducts_and_the_journal_balances(self):
+        run = approved("R1", "2026-02-13", employee("WA", "1000", employer_size=60, suta_rate=D(1)))
+        r = run.results[0]
+        self.assertEqual(r.programs_employee, D("13.87"))
+        self.assertEqual(r.net_pay, D("1000") - r.income_tax - r.ss_employee - r.medicare_employee - D("13.87"))
+        accounts = {role.key: role.key for role in PAYROLL_ROLES}
+        journal = journal_for_run(run, accounts)
+        self.assertEqual(sum(v for _a, v in journal.lines), 0)
+        self.assertEqual(dict(journal.lines)["deductions"], D("-17.10"))
 
 
 class W2StateRowTests(unittest.TestCase):

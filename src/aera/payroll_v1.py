@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
-from aera import state_unemployment, state_withholding
+from aera import state_programs, state_unemployment, state_withholding
 from aera.payroll import PayrollError, payroll_cost_view
 from aera.payroll_roles import PAYROLL_ROLES
 from aera.payroll_flow import FlowJournal
@@ -101,7 +101,10 @@ class EmployeeInput:
     prior_hsa: Decimal = Decimal("0")  # employee and employer HSA amounts already paid through payroll this year
     hsa_months: int = 12  # months this year with HSA-eligible coverage on the first day of the month
     hsa_outside: Decimal = Decimal("0")  # HSA contributions made this year outside this payroll
-    training_rate: Decimal | None = None  # Mississippi workforce training contribution rate, percent
+    training_rate: Decimal | None = None  # MS workforce training or CA Employment Training Tax rate, percent
+    employer_size: int | None = None  # headcount as the state's paid leave program counts it
+    program_exempt: tuple = ()  # state program codes that do not apply, see aera.state_programs
+    mn_small_rate: bool = False  # Minnesota approved small-employer premium rate
 
 
 @dataclass(frozen=True)
@@ -148,6 +151,15 @@ class EmployeeResult:
     prior_suta: Decimal | None = None
     suta_wages: Decimal | None = None
     suta_wage_base: Decimal | None = None
+    programs: tuple = ()  # (code, employee amount, employer amount or None when unresolved)
+
+    @property
+    def programs_employee(self):
+        return sum((row[1] for row in self.programs), Decimal("0.00"))
+
+    @property
+    def programs_employer(self):
+        return sum((row[2] for row in self.programs if row[2] is not None), Decimal("0.00"))
 
     @property
     def income_wages(self):
@@ -278,14 +290,23 @@ def employee_result(e, year, rules, pay_date=None):
     state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan), year,
                        pay_date, income, view["ss_employee"] + view["medicare_employee"])
     employee_taxes = income + view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
+    programs = ()
+    if year == state_programs.YEAR:
+        covered = gross if e.state == "PA" else fica_wages + (e.hsa if e.state == "CA" else 0)
+        try:
+            programs = state_programs.contributions(e.state, covered, e.prior_medicare, size=e.employer_size,
+                                                    exempt=e.program_exempt, reduced_small_rate=e.mn_small_rate)
+        except state_programs.StateProgramError as error:
+            raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     net = gross - pretax - e.hsa - e.retirement - e.roth - posttax - employee_taxes - state
+    net -= sum((row[1] for row in programs), Decimal("0"))
     if net < 0:
         raise PayrollV1Error(f"{e.employee_id}: net pay would be negative")
     suta, figured = Decimal("0.00"), e.suta_rate is not None
     training = Decimal("0.00")
     suta_wages = fica_wages + (e.hsa if e.state == "CA" else 0)
-    if e.training_rate is not None and e.state != "MS":
-        raise PayrollV1Error(f"{e.employee_id}: a training contribution rate is only figured for Mississippi")
+    if e.training_rate is not None and e.state not in ("MS", "CA"):
+        raise PayrollV1Error(f"{e.employee_id}: a training rate is only figured for Mississippi and California")
     try:
         if figured:
             suta = state_unemployment.contribution(e.state, suta_wages, e.prior_suta, e.suta_rate,
@@ -300,7 +321,7 @@ def employee_result(e, year, rules, pay_date=None):
                           view["ss_employer"], view["medicare_employer"], view["futa_employer"], net, suta, figured,
                           _q(e.retirement), _q(e.employer_match), e.retirement_plan, _q(e.hsa), _q(e.roth),
                           _q(e.employer_hsa), training, e.prior_ss, e.prior_medicare, e.prior_futa, e.prior_suta,
-                          suta_wages, e.suta_wage_base)
+                          suta_wages, e.suta_wage_base, programs)
 
 
 @dataclass(frozen=True)
@@ -344,6 +365,8 @@ def journal_for_run(run, accounts):
     hsa = sum((x.hsa for x in run.results), Decimal("0"))
     roth = sum((x.roth for x in run.results), Decimal("0"))
     employer_hsa = sum((x.employer_hsa for x in run.results), Decimal("0"))
+    programs_ee = sum((x.programs_employee for x in run.results), Decimal("0"))
+    programs_er = sum((x.programs_employer for x in run.results), Decimal("0"))
     used = {"suta": suta, "benefits": match + employer_hsa}
     missing = [role.label for role in PAYROLL_ROLES if role.key not in accounts and used.get(role.key, True)]
     if missing:
@@ -359,13 +382,13 @@ def journal_for_run(run, accounts):
     net = sum((x.net_pay for x in r), Decimal("0"))
     raw = (
         (accounts["wages"], gross),
-        (accounts["employer_tax"], er_fica + futa + suta),
+        (accounts["employer_tax"], er_fica + futa + suta + programs_er),
         (accounts["withholding"], -income),
         (accounts["fica"], -(ee_fica + er_fica)),
         (accounts["futa"], -futa),
         (accounts.get("suta"), -suta),
         (accounts.get("benefits"), match + employer_hsa),
-        (accounts["deductions"], -(pretax + retirement + roth + posttax + match + employer_hsa + hsa)),
+        (accounts["deductions"], -(pretax + retirement + roth + posttax + match + employer_hsa + hsa + programs_ee + programs_er)),
         (accounts["net_pay"], -net),
     )
     lines = tuple((a, v) for a, v in raw if v != 0)
@@ -395,6 +418,8 @@ def result_to_dict(result):
         out["employer_hsa"] = str(result.employer_hsa)
     if result.training_employer:
         out["training_employer"] = str(result.training_employer)
+    if result.programs:
+        out["programs"] = [[code, str(ee), None if er is None else str(er)] for code, ee, er in result.programs]
     for key in _RECORDED:
         if getattr(result, key) is not None:
             out[key] = str(getattr(result, key))
@@ -411,7 +436,9 @@ def result_from_dict(data):
                           retirement_plan=data.get("retirement_plan", "401k"), hsa=Decimal(data.get("hsa", "0.00")),
                           roth=Decimal(data.get("roth", "0.00")), employer_hsa=Decimal(data.get("employer_hsa", "0.00")),
                           training_employer=Decimal(data.get("training_employer", "0.00")),
-                          **{key: Decimal(data[key]) for key in _RECORDED if key in data})
+                          **{key: Decimal(data[key]) for key in _RECORDED if key in data},
+                          programs=tuple((code, Decimal(ee), None if er is None else Decimal(er))
+                                         for code, ee, er in data.get("programs", ())))
 
 
 def pay_run_to_dict(run):

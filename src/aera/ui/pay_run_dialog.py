@@ -22,12 +22,14 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("hsa", "HSA through cafeteria plan"),
            ("employer_match", "Employer match"), ("posttax", "After-tax deductions"),
            ("suta_rate", "Unemployment rate %"), ("suta_wage_base", "Unemployment wage base (if different)"),
-           ("training_rate", "MS training rate %"))
+           ("training_rate", "MS training / CA ETT rate %"), ("employer_size", "Headcount for paid leave"),
+           ("program_exempt", "Exempt state program codes"), ("mn_small_rate", "MN small-employer rate (yes)"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
         "and hours. DC income tax cannot be figured and is refused; states without a "
         "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
-        "Enter your assigned state unemployment rate to have that tax figured. Employee-paid state unemployment "
-        "or disability contributions (for example AK, NJ, PA) are not figured. "
+        "Enter your assigned state unemployment rate to have that tax figured. State disability, paid leave and "
+        "employee unemployment contributions are deducted; give your headcount so the employer share can be "
+        "figured. Hawaii and New York disability are not figured. "
         "A 401(k), 403(b) or SIMPLE contribution lowers income tax but not Social Security or Medicare; Roth "
         "contributions go under "
         "after-tax deductions.")

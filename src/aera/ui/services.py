@@ -267,7 +267,10 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             hsa_months=_hsa_months(row), hsa_outside=number(row, "hsa_outside"),
             suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
             suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None,
-            training_rate=number(row, "training_rate") if row.get("training_rate", "").strip() else None))
+            training_rate=number(row, "training_rate") if row.get("training_rate", "").strip() else None,
+            employer_size=int(number(row, "employer_size")) if row.get("employer_size", "").strip() else None,
+            program_exempt=tuple(c for c in row.get("program_exempt", "").upper().replace(",", " ").split()),
+            mn_small_rate=row.get("mn_small_rate", "").strip().lower() == "yes"))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())

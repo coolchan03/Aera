@@ -340,7 +340,9 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("hsa_coverage", "HSA coverage: self / family"), ("hsa_55_or_older", "55 or older (yes)"),
           ("prior_hsa", "HSA paid so far this year"), ("hsa_months", "Months with HSA coverage (empty: 12)"),
           ("hsa_outside", "HSA paid outside payroll this year"),
-          ("in_first_time", "IN first-time dependents"), ("training_rate", "MS training rate %"))
+          ("in_first_time", "IN first-time dependents"), ("training_rate", "MS training / CA ETT rate %"),
+          ("employer_size", "Headcount for paid leave"), ("program_exempt", "Exempt state program codes"),
+          ("mn_small_rate", "MN small-employer rate (yes)"))
 
 
 class EmployeesSheet(Sheet):
