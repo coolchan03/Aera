@@ -920,3 +920,6 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
   Schedule B figures, 941 line 1 entry, more 1099-NEC boxes; customer stock returns. Full Linux run: 2239 passed,
   106 skipped, 7 failed (6 need the OCR package, 1 a test fixed afterwards and rerun alone). Native GnuCash
   tests did not run.
+- Fourth pass: W-3 against the 941s, 1099-NEC box 2, New York and Hawaii disability. Full Linux run with the OCR
+  package installed: 2270 passed, 85 skipped, none failed. Browser edition: 50 screens opened and reports run in
+  Chromium. Status of every planned item is in docs/WORK_PLAN.md.
