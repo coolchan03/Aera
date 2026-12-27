@@ -119,7 +119,8 @@ class BankingFileImportUiTests(unittest.TestCase):
 
     def test_unreadable_pdf_imports_nothing(self):
         with mock.patch.object(BankingPage, "_choose_bank_account", return_value=BANK), \
-                mock.patch.object(QInputDialog, "getInt", return_value=(2026, True)):
+                mock.patch.object(QInputDialog, "getInt", return_value=(2026, True)), \
+                mock.patch.object(QInputDialog, "getText", return_value=("", True)):
             self.page.import_bytes(b"%PDF-1.4 synthetic", "statement.pdf")
         self.assertIn("Nothing was imported", self.page.notice.text())
         self.assertEqual(self._lines(), [])

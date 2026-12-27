@@ -95,3 +95,12 @@ class BusinessFixtures(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StatementBalances(unittest.TestCase):
+    def test_a_misread_amount_stops_the_import(self):
+        from aera import bank_file_import
+        mapping = {"opening": "1000", "closing": "1225"}
+        bank_file_import.check_balances(mapping, ["400", "-175"])
+        with self.assertRaisesRegex(bank_file_import.BankFileError, "difference 600.00"):
+            bank_file_import.check_balances(mapping, ["-200", "-175"])

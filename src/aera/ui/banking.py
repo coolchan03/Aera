@@ -954,6 +954,13 @@ class BankingPage(QWidget):
                 if not ok:
                     raise BankFileError("Import cancelled. Nothing was imported.")
                 mapping = {"year": str(year)}
+                balances, ok = QInputDialog.getText(
+                    self, "PDF statement", "Opening and closing balance, such as 1000.00 1225.00 "
+                    "(leave blank to skip the check):")
+                if not ok:
+                    raise BankFileError("Import cancelled. Nothing was imported.")
+                if balances.split():
+                    mapping.update(zip(("opening", "closing"), [*balances.split(), ""][:2]))
             if fmt == "csv":
                 mapping = bank_file_import.saved_mapping(self._store(), account)
                 if mapping is None:

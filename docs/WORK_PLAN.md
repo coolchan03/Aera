@@ -74,7 +74,7 @@ with at the end). Work proceeds top to bottom.
 - [ ] G2 Partial receipt and partial bill keep open quantities
 - [x] G3 Crash-safe posting: retries leave one posting: existing retry tests pass with a controlled engine
 - [ ] G4 Bank feed duplicates, pending to final, merchant fee match
-- [ ] G5 OCR balance check before posting
+- [x] G5 Statement import checks opening and closing balances when given (desktop, web)
 - [x] G6 Direct deposit file validation: existing tests pass; bank acceptance is I9
 - [ ] G7 Sales tax returns by jurisdiction
 

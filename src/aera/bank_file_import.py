@@ -179,7 +179,25 @@ def parse_file(data, fmt, mapping=None, ocr=None):
         if provider_id in seen:
             raise BankFileError(f"Repeated transaction ID {provider_id} in the file. {REFUSED}")
         seen.add(provider_id)
+    check_balances(mapping, [amount for _id, _day, amount, _text in raw])
     return [FeedTransaction(provider_id, day, amount, text) for provider_id, day, amount, text in raw]
+
+
+def check_balances(mapping, amounts):
+    """When the statement's opening and closing balances are given, the lines must take one to the other.
+    A difference usually means a misread sign or digit, or a missing page."""
+    given = mapping if isinstance(mapping, dict) else {}
+    opening, closing = (str(given.get(key, "")).strip() for key in ("opening", "closing"))
+    if not opening and not closing:
+        return
+    try:
+        start, end = (Decimal(value.replace(",", "").replace("$", "")) for value in (opening, closing))
+    except ArithmeticError:
+        raise BankFileError(f"Give both the opening and closing balance, or neither. {REFUSED}") from None
+    total = start + sum((Decimal(str(amount)) for amount in amounts), Decimal("0"))
+    if total != end:
+        raise BankFileError(f"The lines take {start:.2f} to {total:.2f}, but the statement closes at {end:.2f} "
+                            f"(difference {end - total:.2f}). Check signs, digits and missing pages. {REFUSED}")
 
 
 def looks_reversed(transactions, account_type):
