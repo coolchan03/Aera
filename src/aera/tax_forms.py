@@ -136,6 +136,21 @@ def schedule_b(runs, quarter):
     return dict(sorted(days.items()))
 
 
+def w3_941_differences(runs):
+    """W-3 totals against the four quarterly Forms 941 worked from the same pay runs: {name: difference}."""
+    quarters = []
+    for quarter in (1, 2, 3, 4):
+        try:
+            quarters.append(form_941(runs, quarter))
+        except TaxFormError as error:
+            if "no approved pay runs" not in str(error):
+                raise
+    w3 = form_w3(runs)
+    pairs = {"federal income tax withheld": (w3["2"], "3"), "social security wages": (w3["3"], "5a"),
+             "Medicare wages": (w3["5"], "5c")}
+    return {name: annual - sum((q[line] for q in quarters), ZERO) for name, (annual, line) in pairs.items()}
+
+
 def form_944(runs, *, deposits=ZERO):
     f = _federal(_require(_lines(runs), str(YEAR)))
     deposits, due, over = _settle(f["total"], deposits)
@@ -449,7 +464,10 @@ def pdf_1099nec(amount, employer, payee, *, corrected=False):
     for key, field in (("ttoc", "f2_22"), ("state_number", "f2_29")):
         if str(payee.get(key, "")).strip():
             text[field] = str(payee[key]).strip()
-    return _fill("f1099nec", (3,), text, checks=(("c2_1", "/2"),) if corrected else ())
+    checks = (("c2_1", "/2"),) if corrected else ()
+    if str(payee.get("direct_sales", "")).strip().lower() in ("yes", "y", "true"):
+        checks += (("c1_3", "/1"),)  # box 2: direct sales of $5,000 or more
+    return _fill("f1099nec", (3,), text, checks=checks)
 
 
 def pdf_1096(summary, employer):

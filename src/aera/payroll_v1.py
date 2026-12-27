@@ -321,7 +321,8 @@ def employee_result(e, year, rules, pay_date=None):
         covered = gross if e.state == "PA" else fica_wages + (e.hsa if e.state == "CA" else 0)
         try:
             programs = state_programs.contributions(e.state, covered, e.prior_medicare, size=e.employer_size,
-                                                    exempt=e.program_exempt, reduced_small_rate=e.mn_small_rate)
+                                                    exempt=e.program_exempt, reduced_small_rate=e.mn_small_rate,
+                                                  periods=e.pay_periods)
         except state_programs.StateProgramError as error:
             raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     net = gross - pretax - e.hsa - e.retirement - e.roth - posttax - employee_taxes - state

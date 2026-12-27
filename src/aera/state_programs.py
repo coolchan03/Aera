@@ -9,7 +9,10 @@ reports of SB 25-144, https://famli.colorado.gov. Rates are percentage points.
 Assumed: the employer deducts the largest share the program allows, and an employee is covered unless the
 program is named as exempt (approved private plan or an exemption certificate). The employer share that
 depends on headcount is left unresolved (None) until a headcount is given; it is never taken as zero.
-Not figured: Hawaii TDI, New York disability (DBL), New Jersey and Rhode Island employer-only charges.
+New York disability (DBL) is 0.5 percent up to $0.60 a week (https://www.wcb.ny.gov, employer disability
+benefits); Hawaii TDI is half a percent up to $7.50 a week for 2026 (Department of Labor and Industrial
+Relations notice of 2025-12-10). Both are figured only when the pay frequency is given.
+Not figured: the employer's own premium for those two, and New Jersey and Rhode Island employer-only charges.
 """
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -21,12 +24,15 @@ NY_PFL_MAX = D("411.91")
 LABELS = {
     "AK-UI": "Alaska employee unemployment", "CA-SDI": "California disability (SDI)",
     "CO-FAMLI": "Colorado paid leave", "CT-PL": "Connecticut paid leave", "DC-PFL": "DC paid leave",
-    "DE-PL": "Delaware paid leave", "MA-PFML": "Massachusetts paid leave", "ME-PFML": "Maine paid leave",
+    "DE-PL": "Delaware paid leave", "HI-TDI": "Hawaii TDI", "NY-DBL": "New York disability (DBL)", "MA-PFML": "Massachusetts paid leave", "ME-PFML": "Maine paid leave",
     "MN-PL": "Minnesota paid leave", "NJ-UI": "New Jersey employee unemployment",
     "NJ-WF": "New Jersey workforce", "NJ-DI": "New Jersey disability", "NJ-FLI": "New Jersey family leave",
     "NY-PFL": "New York paid family leave", "OR-PFML": "Paid Leave Oregon", "PA-UC": "Pennsylvania employee UC",
     "RI-TDI": "Rhode Island TDI", "WA-PFML": "Washington paid leave", "WA-CARES": "WA Cares",
 }
+
+# Worker's share of a disability premium: state -> (code, percent of wages, most a week)
+_WEEKLY = {"HI": ("HI-TDI", "0.5", "7.50"), "NY": ("NY-DBL", "0.5", "0.60")}
 
 # Programs paid by the worker alone: code -> (rate, annual wage limit or None)
 _WORKER_ONLY = {
@@ -52,7 +58,7 @@ def _room(wages, prior, limit):
     return wages if limit is None else max(D("0"), min(wages, D(limit) - prior))
 
 
-def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_rate=False):
+def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_rate=False, periods=None):
     """((code, employee amount, employer amount or None), ...) for one payment. prior is the wages already
     paid this year, size the employer's headcount as the program counts it, exempt the program codes that
     do not apply. reduced_small_rate applies Minnesota's approved small-employer rate."""
@@ -105,4 +111,8 @@ def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_ra
         employer = None if size is None else total - worker if size >= 50 else zero
         out.append(("WA-PFML", worker, employer))
         out.append(("WA-CARES", _part(wages, "0.58"), zero))
+    if state in _WEEKLY and periods:
+        code, rate, weekly = _WEEKLY[state]
+        most = (D(weekly) * 52 / periods).quantize(D("0.01"), ROUND_HALF_UP)
+        out.append((code, min(_part(wages, rate), most), zero))
     return tuple(row for row in out if row[0] not in exempt)

@@ -32,7 +32,7 @@ HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a 
         "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
         "Enter your assigned state unemployment rate to have that tax figured. State disability, paid leave and "
         "employee unemployment contributions are deducted; give your headcount so the employer share can be "
-        "figured. Hawaii and New York disability are not figured. "
+        "figured. Hawaii and New York disability take the most the employer may deduct; enter the program code HI-TDI or NY-DBL as exempt if the employer pays it all. "
         "A 401(k), 403(b) or SIMPLE contribution lowers income tax but not Social Security or Medicare; Roth "
         "contributions go under "
         "after-tax deductions.")

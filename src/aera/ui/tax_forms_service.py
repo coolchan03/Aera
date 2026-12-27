@@ -24,7 +24,8 @@ FIELDS = {
     "filed_941": ("line_2", "line_3", "line_5a", "line_5c", "line_5d", "line_7", "date_errors_found",
                   "explanation", "employees_on_12th"),
     "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected", "cash_tips", "ttoc",
-               "overtime", "golden_parachute", "federal_withheld", "state_withheld", "state_number", "state_income"),
+               "overtime", "golden_parachute", "federal_withheld", "state_withheld", "state_number", "state_income",
+               "direct_sales"),
 }
 _REPORTED = dict(zip("123456", FIELDS["employees"][-6:]))
 
@@ -195,6 +196,9 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
         raise tax_forms.TaxFormError(f"Unknown form {form!r}.")
     lines = [(name, ", ".join(value) if isinstance(value, tuple) else str(value))
              for name, value in values.items()]
+    if form == "w3":
+        lines += [(f"difference from the 941s: {name}", str(amount))
+                  for name, amount in tax_forms.w3_941_differences(runs).items()]
     if form == "941":
         lines += [(f"Schedule B {day.isoformat()}", str(amount))
                   for day, amount in tax_forms.schedule_b(runs, quarter).items()]

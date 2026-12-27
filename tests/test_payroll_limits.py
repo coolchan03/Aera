@@ -89,3 +89,26 @@ class FormsAndWageDetail(unittest.TestCase):
         employer = {"ein": "123456789", "name": "Test", "address": "A", "city": "C", "state": "TX", "zip": "1"}
         data = tax_forms.pdf_1099nec(D("100"), employer, dict(payee, federal_withheld="24"))
         self.assertTrue(data.startswith(b"%PDF"))
+
+    def test_w3_agrees_with_the_quarterly_941s(self):
+        from aera import tax_forms
+        run = approve_run(PayRun("R", date(2026, 4, 3), 2026, "P", "draft", "", (figure(),)), "A")
+        self.assertEqual(set(tax_forms.w3_941_differences([run]).values()), {D("0")})
+
+    def test_1099_box_2_can_be_checked(self):
+        from aera import tax_forms
+        payee = {key: "1" for key in ("name", "tin", "address", "city", "state", "zip")}
+        employer = {"ein": "123456789", "name": "Test", "address": "A", "city": "C", "state": "TX", "zip": "1"}
+        self.assertTrue(tax_forms.pdf_1099nec(D("1"), employer, dict(payee, direct_sales="yes")).startswith(b"%PDF"))
+
+
+class DisabilityCaps(unittest.TestCase):
+    def test_new_york_and_hawaii_weekly_maximums(self):
+        from aera import state_programs
+        def worker(state, wages, periods):
+            rows = state_programs.contributions(state, D(wages), D(0), periods=periods)
+            return {code: amount for code, amount, _er in rows}
+        self.assertEqual(worker("NY", "2000", 26)["NY-DBL"], D("1.20"))
+        self.assertEqual(worker("NY", "100", 52)["NY-DBL"], D("0.50"))
+        self.assertEqual(worker("HI", "4000", 26)["HI-TDI"], D("15.00"))
+        self.assertEqual(worker("HI", "1000", 52)["HI-TDI"], D("5.00"))

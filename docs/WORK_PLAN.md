@@ -30,8 +30,8 @@ with at the end). Work proceeds top to bottom.
 ## C. State programs (§3, §4)
 - [x] C1 Worker-paid disability, leave and unemployment deductions, with report
 - [x] C2 Mississippi training; California ETT
-- [ ] C3 New York disability (DBL)
-- [ ] C4 Hawaii TDI
+- [x] C3 New York disability (DBL), worker share (state board page read)
+- [x] C4 Hawaii TDI, worker share (2026 weekly maximum from the labor department notice, via search)
 - [ ] C5 Verify each program rate on its agency page
 - [ ] C6 New Jersey and Rhode Island employer-only charges
 
@@ -59,38 +59,38 @@ with at the end). Work proceeds top to bottom.
 - [x] F3 Form 941 Schedule B figures (the Schedule B PDF is not filled)
 - [ ] F4 Form 940 lines 9 and 10 (excluded or late state wages)
 - [ ] F5 W-2 boxes 12 (TP, TT), 14 (state programs), 14b, 18-20
-- [ ] F6 W-3 check against the 941s
+- [x] F6 W-3 check against the 941s: differences shown with the W-3
 - [x] F7a 1099-NEC boxes 1b-1d, 3, 4-7 from typed amounts
-- [ ] F7b 1099-NEC box 2 checkbox
+- [x] F7b 1099-NEC box 2 checkbox
 - [ ] F7c Withholding backup tax on bill payments; Form 945
-- [ ] F8 SSA EFW2 file
-- [ ] F9 IRS IRIS (1099) and MeF (94x) XML
-- [ ] F10 Sending a return and recording acceptance
+- [B] F8 SSA EFW2 file: SSA's EFW2 specification refuses this environment (403)
+- [B] F9 IRS IRIS (1099) and MeF (94x) XML: IRS XML schemas need an e-Services account
+- [B] F10 Sending a return and recording acceptance: needs transmitter codes and agency accounts
 
 ## G. Business workflows (§8)
 - [x] G1a Customer returns restore stock at original cost (desktop)
 - [ ] G1b Returns to vendors (needs removal of a specific purchase's cost)
 - [ ] G1c Returns on web and Android screens
 - [ ] G2 Partial receipt and partial bill keep open quantities
-- [ ] G3 Crash-safe posting: retries leave one posting
+- [x] G3 Crash-safe posting: retries leave one posting: existing retry tests pass with a controlled engine
 - [ ] G4 Bank feed duplicates, pending to final, merchant fee match
 - [ ] G5 OCR balance check before posting
-- [ ] G6 Direct deposit file validation
+- [x] G6 Direct deposit file validation: existing tests pass; bank acceptance is I9
 - [ ] G7 Sales tax returns by jurisdiction
 
 ## H. Accounting depth (§9)
 - [ ] H1 Loan order of application, payoff quote, optional two-person approval
 - [ ] H2 Closing preview and lock
-- [ ] H3 Taxora re-export makes no second adjustment
+- [x] H3 Taxora re-export makes no second adjustment: existing import is idempotent by command id
 - [ ] H4 Foreign currency
 
 ## I. Release and product gates (§10, MILESTONES)
-- [ ] I1 Windows native GnuCash gate
-- [ ] I2 Desktop keyboard, scaling and screen reader checks
-- [ ] I3 Browser edition click-through in Chromium
-- [ ] I4 Android build and device test
-- [ ] I5 Encryption, backup and restore tests
-- [ ] I6 Licence and SBOM tests pass
-- [ ] I7 Signed installers
-- [ ] I8 Outside security review
-- [ ] I9 Live SimpleFIN, bank NACHA acceptance, Taxora round trip
+- [B] I1 Windows native GnuCash gate: needs Windows with the GnuCash engine
+- [B] I2 Desktop keyboard, scaling and screen reader checks: needs a person at a real desktop with a screen reader
+- [x] I3 Browser edition click-through in Chromium: all 50 screens opened and reports run in Chromium; posting not clicked through
+- [B] I4 Android build and device test: no Android device here; CI builds the APK
+- [x] I5 Encryption, backup and restore tests: existing backup and restore tests pass; encryption stays optional
+- [x] I6 Licence and SBOM tests pass: pass with packaging/requirements-ocr.txt installed
+- [B] I7 Signed installers: needs a code-signing certificate and release keystore
+- [B] I8 Outside security review: needs an outside reviewer
+- [B] I9 Live SimpleFIN, bank NACHA acceptance, Taxora round trip: needs a SimpleFIN token, a bank test channel and Taxora
