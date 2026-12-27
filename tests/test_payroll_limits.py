@@ -64,3 +64,28 @@ class OptionalAccounts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FormsAndWageDetail(unittest.TestCase):
+    def test_schedule_b_adds_to_line_12(self):
+        from aera import tax_forms
+        runs = []
+        for number, day in enumerate((date(2026, 4, 3), date(2026, 4, 17))):
+            result = figure()
+            if number:
+                result = employee_result(person(prior_ss=D(2000), prior_medicare=D(2000), prior_futa=D(2000)), 2026,
+                                         StateRules(), day)
+            runs.append(approve_run(PayRun(f"R{number}", day, 2026, "P", "draft", "", (result,)), "A"))
+        days = tax_forms.schedule_b(runs, 2)
+        self.assertEqual(len(days), 2)
+        self.assertEqual(sum(days.values()), tax_forms.form_941(runs, 2)["12"])
+
+    def test_1099_with_tax_withheld_is_kept_below_the_threshold(self):
+        from aera import tax_forms
+        payments = [("V", "2026-02-01", "100")]
+        self.assertEqual(tax_forms.nec_totals(payments, {"V"}), {})
+        self.assertEqual(tax_forms.nec_totals(payments, {"V"}, withheld={"V"}), {"V": D("100")})
+        payee = {key: "1" for key in ("name", "tin", "address", "city", "state", "zip")}
+        employer = {"ein": "123456789", "name": "Test", "address": "A", "city": "C", "state": "TX", "zip": "1"}
+        data = tax_forms.pdf_1099nec(D("100"), employer, dict(payee, federal_withheld="24"))
+        self.assertTrue(data.startswith(b"%PDF"))

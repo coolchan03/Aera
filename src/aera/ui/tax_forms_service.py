@@ -22,8 +22,9 @@ FIELDS = {
                   "reported_federal_tax", "reported_ss_wages", "reported_ss_tax", "reported_medicare_wages",
                   "reported_medicare_tax"),
     "filed_941": ("line_2", "line_3", "line_5a", "line_5c", "line_5d", "line_7", "date_errors_found",
-                  "explanation"),
-    "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected"),
+                  "explanation", "employees_on_12th"),
+    "payees": ("reports_1099", "tin", "name", "address", "city", "state", "zip", "corrected", "cash_tips", "ttoc",
+               "overtime", "golden_parachute", "federal_withheld", "state_withheld", "state_number", "state_income"),
 }
 _REPORTED = dict(zip("123456", FIELDS["employees"][-6:]))
 
@@ -91,7 +92,8 @@ def subjects(workspace):
 def _payees(workspace):
     saved = profile(workspace)["payees"]
     flagged = {k for k, v in saved.items() if v.get("reports_1099", "").lower() in ("yes", "y", "true")}
-    return saved, tax_forms.nec_totals(vendor_payments(workspace), flagged)
+    withheld = {k for k in flagged if saved[k].get("federal_withheld", "").strip() not in ("", "0", "0.00")}
+    return saved, tax_forms.nec_totals(vendor_payments(workspace), flagged, withheld=withheld)
 
 
 def default_subject(workspace, form, current):
@@ -120,7 +122,11 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
     if form in ("941", "944", "940", "w2", "w3"):
         runs = _runs(workspace)
         if form == "941":
-            values = tax_forms.form_941(runs, quarter, deposits=paid_in)
+            typed = info["filed_941"].get(str(quarter), {}).get("employees_on_12th", "")
+            if typed and not typed.isdigit():
+                raise tax_forms.TaxFormError("Employees on the 12th must be a whole number.")
+            values = tax_forms.form_941(runs, quarter, deposits=paid_in,
+                                        employees_on_12th=int(typed) if typed else None)
             make = lambda: tax_forms.pdf_941(values, employer, quarter)
         elif form == "944":
             values = tax_forms.form_944(runs, deposits=paid_in)
@@ -181,10 +187,15 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
                 raise tax_forms.TaxFormError(
                     "Under Details choose a vendor marked for 1099 and paid $2,000 or more in 2026.")
             values = {"1a": totals[key]}
+            values.update({k.replace("_", " "): payees[key][k]
+                           for k in (*tax_forms.NEC_MONEY_BOXES, "ttoc", "state_number") if payees[key].get(k)})
             corrected = payees[key].get("corrected", "").lower() in ("yes", "y", "true")
             make = lambda: tax_forms.pdf_1099nec(totals[key], employer, payees[key], corrected=corrected)
     else:
         raise tax_forms.TaxFormError(f"Unknown form {form!r}.")
     lines = [(name, ", ".join(value) if isinstance(value, tuple) else str(value))
              for name, value in values.items()]
+    if form == "941":
+        lines += [(f"Schedule B {day.isoformat()}", str(amount))
+                  for day, amount in tax_forms.schedule_b(runs, quarter).items()]
     return lines, make

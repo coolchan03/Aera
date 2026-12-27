@@ -123,6 +123,19 @@ def form_941(runs, quarter, *, deposits=ZERO, employees_on_12th=None):
             "7": f["fractions"], "10": f["total"], "12": f["total"], "13": deposits, "14": due, "15a": over}
 
 
+def schedule_b(runs, quarter):
+    """Form 941 Schedule B: tax liability by pay date, adding up to line 12. Semiweekly depositors attach it."""
+    rows = _require([r for r in _lines(runs, openings=True) if (r["date"].month - 1) // 3 + 1 == quarter],
+                    f"quarter {quarter} of {YEAR}")
+    days = {}
+    for row in rows:
+        r = row["r"]
+        days[row["date"]] = days.get(row["date"], ZERO) + sum(
+            (r.income_tax, r.ss_employee, r.ss_employer, r.medicare_employee, r.medicare_employer,
+             r.additional_medicare), ZERO)
+    return dict(sorted(days.items()))
+
+
 def form_944(runs, *, deposits=ZERO):
     f = _federal(_require(_lines(runs), str(YEAR)))
     deposits, due, over = _settle(f["total"], deposits)
@@ -194,14 +207,15 @@ def form_w3(runs):
                 states=tuple(sorted({r["r"].state for r in rows})))
 
 
-def nec_totals(payments, flagged, year=YEAR):
+def nec_totals(payments, flagged, year=YEAR, withheld=()):
     """payments: (vendor id, "YYYY-MM-DD", amount). Vendors marked for 1099 whose payments in the
     year reach the threshold. Card and third-party network payments must not be included."""
     totals = defaultdict(lambda: ZERO)
     for vendor, day, amount in payments:
         if vendor in flagged and str(day).startswith(f"{year}-"):
             totals[vendor] += Decimal(amount)
-    return {vendor: total for vendor, total in totals.items() if total >= NEC_THRESHOLD}
+    # A vendor tax was withheld from gets a 1099 whatever the total.
+    return {vendor: total for vendor, total in totals.items() if total >= NEC_THRESHOLD or vendor in withheld}
 
 
 # --- filling the official PDFs ------------------------------------------------------------------
@@ -406,6 +420,10 @@ def pdf_w3(form, employer):
     return _fill("fw3", (1,), text, checks=(("c1_1", "/1"), ("c1_2", "/1")))
 
 
+NEC_MONEY_BOXES = {"cash_tips": "f2_21", "overtime": "f2_24", "golden_parachute": "f2_25",
+                   "federal_withheld": "f2_26", "state_withheld": "f2_27", "state_income": "f2_31"}
+
+
 def pdf_1099nec(amount, employer, payee, *, corrected=False):
     """Copy B for the recipient, optionally marked CORRECTED."""
     _ein(employer)
@@ -417,6 +435,20 @@ def pdf_1099nec(amount, employer, payee, *, corrected=False):
             "f2_10": employer["ein"], "f2_11": payee["tin"], "f2_12": payee["name"],
             "f2_13": payee["address"], "f2_15": payee["city"], "f2_16": payee["state"], "f2_18": payee["zip"],
             "f2_20": _money(amount)}
+    # Other boxes come from what was typed for the vendor: 1b-1d, 3 and 4-7.
+    for key, field in NEC_MONEY_BOXES.items():
+        value = str(payee.get(key, "")).strip()
+        if value:
+            try:
+                number = Decimal(value)
+            except ArithmeticError:
+                raise TaxFormError(f"{payee['name']}: {key.replace('_', ' ')} is not an amount.") from None
+            if not number.is_finite() or number < 0:
+                raise TaxFormError(f"{payee['name']}: {key.replace('_', ' ')} cannot be negative.")
+            text[field] = _money(number)
+    for key, field in (("ttoc", "f2_22"), ("state_number", "f2_29")):
+        if str(payee.get(key, "")).strip():
+            text[field] = str(payee[key]).strip()
     return _fill("f1099nec", (3,), text, checks=(("c2_1", "/2"),) if corrected else ())
 
 

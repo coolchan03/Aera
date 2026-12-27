@@ -646,6 +646,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return federal_deposits_report(workspace, start, end)
     if kind == "state_programs":
         return state_programs_report(workspace, start, end)
+    if kind == "state_wage_detail":
+        return state_wage_detail_report(workspace, start, end)
     store = CompanyStore(workspace.path)
     postings = tagged_postings(workspace)
     fiscal = store.read().metadata.get("fiscal_year_start_month", 1)
@@ -921,6 +923,43 @@ def state_programs_report(workspace, start, end):
               "employer share not figured: enter the headcount" if unresolved else ""]
              for (quarter, code), (worker, employer, unresolved) in sorted(totals.items())]
     return report_view.ReportResult("state_programs", "State Payroll Programs by Quarter", tuple(rows))
+
+
+def state_wage_detail_report(workspace, start, end):
+    """Per employee, state and quarter: wages, unemployment taxable wages and tax withheld, from approved pay
+    runs. A source list for filling any state's quarterly return; it is not a state's own form or upload file."""
+    from decimal import Decimal
+    from aera import state_unemployment
+    from aera.payroll_run_store import load_pay_runs
+    from aera.ui import report_view
+    _permit(workspace, "payroll")
+    totals = {}
+    for run in sorted(load_pay_runs(CompanyStore(workspace.path)), key=lambda r: (r.pay_date, r.run_id)):
+        day = run.pay_date.isoformat()
+        if run.status != "approved" or not start <= day <= end:
+            continue
+        for r in run.results:
+            wages = r.fica_wages if r.suta_wages is None else r.suta_wages
+            try:
+                taxable = state_unemployment.contribution(r.state, wages, r.prior_suta or Decimal("0"),
+                                                          Decimal("0"), wage_base=r.suta_wage_base)[0]
+            except state_unemployment.UnemploymentError:
+                taxable = None
+            key = (f"{day[:4]} Q{(run.pay_date.month + 2) // 3}", r.state, r.employee_id)
+            row = totals.setdefault(key, [r.name, Decimal("0"), Decimal("0"), Decimal("0"), set()])
+            row[1] += r.gross
+            row[3] += r.state_income_tax
+            if r.suta_status:
+                row[4].add(r.suta_status)
+            elif taxable is None:
+                row[4].add("unemployment wage base not known")
+            else:
+                row[2] += taxable
+    rows = [["Quarter", "State", "Employee ID", "Name", "Gross wages", "Unemployment taxable wages",
+             "State income tax withheld", "Note"]]
+    rows += [[quarter, state, identity, name, f"{gross:.2f}", f"{taxable:.2f}", f"{tax:.2f}", "; ".join(sorted(notes))]
+             for (quarter, state, identity), (name, gross, taxable, tax, notes) in sorted(totals.items())]
+    return report_view.ReportResult("state_wage_detail", "State Wage Detail by Quarter", tuple(rows))
 
 
 def report_entries(workspace, rows):

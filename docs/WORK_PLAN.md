@@ -37,7 +37,7 @@ with at the end). Work proceeds top to bottom.
 
 ## D. State unemployment returns (§2, §3)
 - [x] D1 Texas, Mississippi, Delaware worksheets; zero reports
-- [ ] D2 Generic quarterly wage detail worksheet for every other jurisdiction
+- [x] D2 Quarterly wage detail report for every state (a source list, not the state's form)
 - [ ] D3 Verify Delaware UC-8 lines against the 2026 form
 - [ ] D4 Delaware and Mississippi worker counts on the 12th of each month
 - [ ] D5 Official form layouts and upload files for each jurisdiction
@@ -45,7 +45,7 @@ with at the end). Work proceeds top to bottom.
 ## E. State income withholding (§5)
 - [x] E1 Massachusetts, New Mexico, Indiana line 7
 - [ ] E2 Verify New Mexico, Massachusetts and Indiana against the publications
-- [ ] E3 District of Columbia
+- [B] E3 District of Columbia: OTR has published no current formula (newest FR-230 is 2018)
 - [x] E4 Georgia before May 11, 2026
 - [x] E5 Utah before June 1, 2026
 - [ ] E6 Employer HSA rules in CA, NJ, PA
@@ -55,12 +55,14 @@ with at the end). Work proceeds top to bottom.
 
 ## F. Federal forms and filing (§7)
 - [x] F1 Federal deposit due dates
-- [ ] F2 Form 941 line 1 from the pay period including the 12th
-- [ ] F3 Form 941 Schedule B
+- [x] F2 Form 941 line 1: enter the count on the 12th under filed-941 details (pay periods are not recorded)
+- [x] F3 Form 941 Schedule B figures (the Schedule B PDF is not filled)
 - [ ] F4 Form 940 lines 9 and 10 (excluded or late state wages)
 - [ ] F5 W-2 boxes 12 (TP, TT), 14 (state programs), 14b, 18-20
 - [ ] F6 W-3 check against the 941s
-- [ ] F7 1099-NEC boxes 1a-1d, 2, 3, 4, state; backup withholding; Form 945 total
+- [x] F7a 1099-NEC boxes 1b-1d, 3, 4-7 from typed amounts
+- [ ] F7b 1099-NEC box 2 checkbox
+- [ ] F7c Withholding backup tax on bill payments; Form 945
 - [ ] F8 SSA EFW2 file
 - [ ] F9 IRS IRIS (1099) and MeF (94x) XML
 - [ ] F10 Sending a return and recording acceptance
