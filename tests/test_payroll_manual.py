@@ -216,8 +216,6 @@ class DepositTests(unittest.TestCase):
 class W2StateRowTests(unittest.TestCase):
     def test_two_states_are_reported_separately(self):
         first = approved("R1", "2026-02-13", employee("DE", "10000", pay_periods=12, suta_rate=D(1)))
-        with self.assertRaises(PayrollV1Error):
-            approved("R0", "2026-03-13", employee("GA"))  # Georgia before May 11 is still refused
         second = approved("R2", "2026-06-13", employee("GA", "5000", "10000", pay_periods=12))
         rows = tax_forms.form_w2([first, second], "E1")["state_rows"]
         self.assertEqual([(s, w) for s, w, _t in rows], [("DE", D("10000")), ("GA", D("5000"))])

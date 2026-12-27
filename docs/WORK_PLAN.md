@@ -46,8 +46,8 @@ with at the end). Work proceeds top to bottom.
 - [x] E1 Massachusetts, New Mexico, Indiana line 7
 - [ ] E2 Verify New Mexico, Massachusetts and Indiana against the publications
 - [ ] E3 District of Columbia
-- [ ] E4 Georgia before May 11, 2026
-- [ ] E5 Utah before June 1, 2026
+- [x] E4 Georgia before May 11, 2026
+- [x] E5 Utah before June 1, 2026
 - [ ] E6 Employer HSA rules in CA, NJ, PA
 - [ ] E7 Supplemental wage (bonus) methods
 - [ ] E8 Delaware remittance frequency from lookback (§2)
