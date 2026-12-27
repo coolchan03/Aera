@@ -5,15 +5,15 @@ Status: `[x]` done with a test or check, `[ ]` not done yet, `[B]` blocked or un
 with at the end). Work proceeds top to bottom.
 
 ## A. Check what already exists against the manual's worked examples
-- [ ] A1 §6 journal fixture ($1,000 gross, $1,092.50 each side, 941 bucket $233)
-- [ ] A2 §9 loan: $60 interest, $480 principal; actual/365 $59.18
-- [ ] A3 §9 lease: opening 1,909.09, interest 190.91, closing 1,000.00
-- [ ] A4 §9 depreciation: 8,000 carrying value, 1,000 gain
-- [ ] A5 §9 cash and accrual sales across year end
-- [ ] A6 §8 sales tax: $14.85 split, half returns sum to $14.85
-- [ ] A7 §8 bank reconciliation: 1,280 cleared, -30 difference
-- [ ] A8 §8 overpayment leaves $25 unapplied; earlier as-of date ignores later payments
-- [ ] A9 §6 401(k)/Roth/cafeteria example: income wages 1,750, FICA wages 1,900, net 1,700
+- [x] A1 §6 journal fixture ($1,000 gross, $1,092.50 each side, 941 bucket $233)
+- [x] A2 §9 loan: $60 interest, $480 principal; actual/365 $59.18
+- [x] A3 §9 lease: opening 1,909.09, interest 190.91, closing 1,000.00
+- [x] A4 §9 depreciation: 8,000 carrying value, 1,000 gain
+- [x] A5 §9 cash and accrual sales across year end
+- [x] A6 §8 sales tax: $14.85 split, half returns sum to $14.85
+- [x] A7 §8 bank reconciliation: 1,280 cleared, -30 difference
+- [x] A8 §8 overpayment leaves $25 unapplied; aging ignores later payments (fixed; credit notes have no date)
+- [x] A9 §6 401(k)/Roth/cafeteria example: income wages 1,750, FICA wages 1,900, net 1,700
 
 ## B. Payroll core (§1)
 - [x] B1 Filing statuses accepted and reach state tables
