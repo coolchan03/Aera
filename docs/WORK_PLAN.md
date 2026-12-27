@@ -76,7 +76,7 @@ with at the end). Work proceeds top to bottom.
 - [ ] G4 Bank feed duplicates, pending to final, merchant fee match
 - [x] G5 Statement import checks opening and closing balances when given (desktop, web)
 - [x] G6 Direct deposit file validation: existing tests pass; bank acceptance is I9
-- [ ] G7 Sales tax returns by jurisdiction
+- [x] G7 Sales tax source figures by quarter, account and rate (not a jurisdiction form)
 
 ## H. Accounting depth (§9)
 - [ ] H1 Loan order of application, payoff quote, optional two-person approval

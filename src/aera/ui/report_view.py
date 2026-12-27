@@ -26,6 +26,7 @@ REPORTS = (
     ("federal_deposits", "Federal Payroll Deposits"),
     ("state_programs", "State Payroll Programs by Quarter"),
     ("state_wage_detail", "State Wage Detail by Quarter"),
+    ("sales_tax_figures", "Sales Tax Source Figures"),
     ("by_job", "Profit and Loss by Job"),
     ("by_project", "Profit and Loss by Project"),
     ("by_class", "Profit and Loss by Class"),

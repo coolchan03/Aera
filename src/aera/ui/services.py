@@ -669,6 +669,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return federal_deposits_report(workspace, start, end)
     if kind == "state_programs":
         return state_programs_report(workspace, start, end)
+    if kind == "sales_tax_figures":
+        return sales_tax_report(workspace, start, end)
     if kind == "state_wage_detail":
         return state_wage_detail_report(workspace, start, end)
     store = CompanyStore(workspace.path)
@@ -1008,6 +1010,41 @@ def state_wage_detail_report(workspace, start, end):
     rows += [[quarter, state, identity, name, f"{gross:.2f}", f"{taxable:.2f}", f"{tax:.2f}", "; ".join(sorted(notes))]
              for (quarter, state, identity), (name, gross, taxable, tax, notes) in sorted(totals.items())]
     return report_view.ReportResult("state_wage_detail", "State Wage Detail by Quarter", tuple(rows))
+
+
+def sales_tax_report(workspace, start, end):
+    """Sales, taxable and untaxed amounts and tax charged by quarter, tax account and rate, from itemized invoices
+    dated start..end. Credit notes and returns are shown beside them, not netted: check them before filing.
+    Jurisdictions are whatever each tax account stands for; this is not a jurisdiction's own return."""
+    from decimal import Decimal
+    from aera import itemized_documents
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    state = load_state(CompanyStore(workspace.path))
+    names = {a["account_id"]: a["name"] for a in (state.get("chart") or {}).get("accounts", [])}
+    book = state.get("receivables")
+    totals = {}
+    for doc in (book.to_dict()["documents"] if book else []):
+        details = doc.get("details") or {}
+        if doc["kind"] != "AR" or not details.get("itemized") or not start <= doc["posted_on"] <= end:
+            continue
+        n = itemized_documents._compute({"kind": "AR", "lines": details["lines"],
+                                         "discount": details.get("discount", "0"),
+                                         "tax_rate": details.get("tax_rate", "0")})
+        month = int(doc["posted_on"][5:7])
+        account = details.get("tax_account", "") if n["tax"] else ""
+        key = (f"{doc['posted_on'][:4]} Q{(month + 2) // 3}", names.get(account, account),
+               str(n["tax_rate"]) if n["tax"] else "0")
+        row = totals.setdefault(key, [Decimal("0")] * 5)
+        taxed = n["taxable"] if n["tax"] else Decimal("0")
+        sales = sum((line["net_amount"] for line in n["lines"]), Decimal("0"))
+        for index, value in enumerate((sales, taxed, sales - taxed, n["tax"],
+                                       sum((Decimal(a) for _i, a in doc["credits"]), Decimal("0")))):
+            row[index] += value
+    rows = [["Quarter", "Tax account", "Rate %", "Sales", "Taxable", "Not taxed", "Tax charged",
+             "Credits on these invoices"]]
+    rows += [[*key, *(f"{v:.2f}" for v in values)] for key, values in sorted(totals.items())]
+    return report_view.ReportResult("sales_tax_figures", "Sales Tax Source Figures", tuple(rows))
 
 
 def report_entries(workspace, rows):

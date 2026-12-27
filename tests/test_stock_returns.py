@@ -57,3 +57,15 @@ class CustomerReturnTests(base.ItemizedInventoryBase):
         with self.assertRaisesRegex(RecordError, "Refund the payment first"):
             services.return_items(self.ws, doc_id, "1=1", "2026-03-10")
         self.assertEqual(len(self.postings()), count)
+
+
+class SalesTaxReportTests(base.ItemizedInventoryBase):
+    def test_figures_split_taxed_and_untaxed_sales(self):
+        doc_id = docs.approve_document(self.store, dict(self.invoice_fields(lines=[
+            {"description": "Goods", "quantity": "1", "unit_price": "200.00", "account_id": self.sales,
+             "taxable": True},
+            {"description": "Service", "quantity": "1", "unit_price": "50.00", "account_id": self.sales}]),
+            tax_rate="8.25", tax_account=self.office))
+        self.assertTrue(doc_id)
+        rows = services.sales_tax_report(self.ws, "2026-01-01", "2026-12-31").rows
+        self.assertEqual(rows[1][2:], ["8.25", "250.00", "200.00", "50.00", "16.50", "0.00"])
