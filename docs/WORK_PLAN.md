@@ -68,7 +68,9 @@ with at the end). Work proceeds top to bottom.
 - [ ] F10 Sending a return and recording acceptance
 
 ## G. Business workflows (§8)
-- [ ] G1 Customer and vendor returns that restore or remove stock at original cost
+- [x] G1a Customer returns restore stock at original cost (desktop)
+- [ ] G1b Returns to vendors (needs removal of a specific purchase's cost)
+- [ ] G1c Returns on web and Android screens
 - [ ] G2 Partial receipt and partial bill keep open quantities
 - [ ] G3 Crash-safe posting: retries leave one posting
 - [ ] G4 Bank feed duplicates, pending to final, merchant fee match

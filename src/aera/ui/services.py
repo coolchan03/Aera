@@ -816,6 +816,31 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
     return identity
 
 
+def return_items(workspace, doc_id, lines, posted_on):
+    """Customer return against a posted invoice. lines: "line=quantity, ..." such as "2=1"."""
+    from aera import arap_posting, party_book, stock_returns
+    _post_refusal_guard(workspace)
+    _permit(workspace, "records")
+    _permit(workspace, "post")
+    quantities = {}
+    try:
+        for part in str(lines).replace(";", ",").split(","):
+            if part.strip():
+                number, quantity = part.split("=")
+                quantities[int(number)] = Decimal(quantity.strip())
+    except (ValueError, ArithmeticError):
+        raise party_book.RecordError("Enter the returned lines as line=quantity, such as 2=1. "
+                                     "Nothing was posted.") from None
+    store = CompanyStore(workspace.path)
+    try:
+        return_id = stock_returns.next_return_id(store, doc_id)
+        stock_returns.post_return(workspace.service, workspace.path, doc_id, return_id, quantities, posted_on,
+                                  actor=POST_ACTOR)
+    except (ValueError, PermissionError) as error:
+        raise party_book.RecordError(str(error)) from None
+    return return_id
+
+
 def document_account_choices(workspace):
     """[(role, label, chosen account name, [account names])] for the accounts invoices and bills post to."""
     from aera import arap_posting as ap

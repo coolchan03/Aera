@@ -914,3 +914,9 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
   state program reports. Rates follow the manual and were not re-read on every agency site.
 - Not started: linked stock returns, 1099-NEC new boxes and backup withholding, Form 941 line 1 service periods,
   DC withholding, earlier 2026 Georgia and Utah schedules, e-filing writers.
+- Third pass (docs/WORK_PLAN.md): manual worked examples tested; aging as of a date leaves out later payments;
+  401(k)/403(b)/SIMPLE limits; exempt and reimbursing unemployment status; optional state withholding and
+  Medicare liability accounts; Georgia and Utah schedules for earlier 2026 pay dates; state wage detail report;
+  Schedule B figures, 941 line 1 entry, more 1099-NEC boxes; customer stock returns. Full Linux run: 2239 passed,
+  106 skipped, 7 failed (6 need the OCR package, 1 a test fixed afterwards and rerun alone). Native GnuCash
+  tests did not run.

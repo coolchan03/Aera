@@ -451,6 +451,12 @@ class DocumentsPage(QWidget):
             button = QPushButton(text)
             button.clicked.connect(lambda _c=False, a=action: a())
             pay_form.addRow(button)
+        self.return_lines = QLineEdit()
+        self.return_lines.setPlaceholderText("line=quantity, such as 2=1")
+        return_button = QPushButton("Return items on this invoice")
+        return_button.clicked.connect(self.record_return)
+        pay_form.addRow("Returned", self.return_lines)
+        pay_form.addRow(return_button)
         self.pay_notice = QLabel()
         self.pay_notice.setWordWrap(True)
         pay_form.addRow(self.pay_notice)
@@ -632,6 +638,13 @@ class DocumentsPage(QWidget):
         if doc_id is not None:
             self._adjust(lambda: services.credit_document(self._workspace(), doc_id, self.pay_amount.text(),
                                                           self.pay_date.text()))
+
+    def record_return(self):
+        """Customer return on the selected invoice, dated by the payment date box."""
+        doc_id = self._selected_doc()
+        if doc_id is not None:
+            self._adjust(lambda: services.return_items(self._workspace(), doc_id, self.return_lines.text(),
+                                                       self.pay_date.text()))
 
     def record_refund(self):
         doc_id = self._selected_doc()

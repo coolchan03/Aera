@@ -12,7 +12,7 @@ from aera.payroll_roles import PAYROLL_ROLES
 from aera.payroll_v1 import (EmployeeInput, EmployeeResult, PayRun, StateRules, W4Inputs, employee_result,
                              journal_for_run)
 
-ROLES = {role.key: role.key for role in PAYROLL_ROLES}
+ROLES = {role.key: role.key for role in PAYROLL_ROLES if role.required}
 
 
 class JournalFixtures(unittest.TestCase):
