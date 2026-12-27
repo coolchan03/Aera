@@ -1,0 +1,92 @@
+# Work plan: everything needed to finish
+
+Sources: `docs/reference/Aera_Implementation_Manual.md` (§ numbers below), `docs/WHAT_IS_LEFT.md`, `MILESTONES.md`.
+Status: `[x]` done with a test or check, `[ ]` not done yet, `[B]` blocked or unavailable (reason given, dealt
+with at the end). Work proceeds top to bottom.
+
+## A. Check what already exists against the manual's worked examples
+- [ ] A1 §6 journal fixture ($1,000 gross, $1,092.50 each side, 941 bucket $233)
+- [ ] A2 §9 loan: $60 interest, $480 principal; actual/365 $59.18
+- [ ] A3 §9 lease: opening 1,909.09, interest 190.91, closing 1,000.00
+- [ ] A4 §9 depreciation: 8,000 carrying value, 1,000 gain
+- [ ] A5 §9 cash and accrual sales across year end
+- [ ] A6 §8 sales tax: $14.85 split, half returns sum to $14.85
+- [ ] A7 §8 bank reconciliation: 1,280 cleared, -30 difference
+- [ ] A8 §8 overpayment leaves $25 unapplied; earlier as-of date ignores later payments
+- [ ] A9 §6 401(k)/Roth/cafeteria example: income wages 1,750, FICA wages 1,900, net 1,700
+
+## B. Payroll core (§1)
+- [x] B1 Filing statuses accepted and reach state tables
+- [x] B2 Nevada 2026 base
+- [x] B3 Explicit Arizona rule; unhandled state raises
+- [x] B4 Recorded wage bases used by returns and Form 941
+- [ ] B5 Unemployment status per employee: taxable, explicit zero, exempt, reimbursing, missing; approval needs evidence
+- [ ] B6 Separately addressable state withholding and Medicare liability accounts (optional roles)
+- [ ] B7 Dated employer rate records; overlapping records stop approval
+- [ ] B8 Opening balances by tax (wages and tax already withheld), so annual forms can include them
+- [ ] B9 Void or backdated pay run: reverse and recompute later checks, flag filed periods
+- [ ] B10 401(k)/403(b) elective deferral and catch-up limits (2026)
+
+## C. State programs (§3, §4)
+- [x] C1 Worker-paid disability, leave and unemployment deductions, with report
+- [x] C2 Mississippi training; California ETT
+- [ ] C3 New York disability (DBL)
+- [ ] C4 Hawaii TDI
+- [ ] C5 Verify each program rate on its agency page
+- [ ] C6 New Jersey and Rhode Island employer-only charges
+
+## D. State unemployment returns (§2, §3)
+- [x] D1 Texas, Mississippi, Delaware worksheets; zero reports
+- [ ] D2 Generic quarterly wage detail worksheet for every other jurisdiction
+- [ ] D3 Verify Delaware UC-8 lines against the 2026 form
+- [ ] D4 Delaware and Mississippi worker counts on the 12th of each month
+- [ ] D5 Official form layouts and upload files for each jurisdiction
+
+## E. State income withholding (§5)
+- [x] E1 Massachusetts, New Mexico, Indiana line 7
+- [ ] E2 Verify New Mexico, Massachusetts and Indiana against the publications
+- [ ] E3 District of Columbia
+- [ ] E4 Georgia before May 11, 2026
+- [ ] E5 Utah before June 1, 2026
+- [ ] E6 Employer HSA rules in CA, NJ, PA
+- [ ] E7 Supplemental wage (bonus) methods
+- [ ] E8 Delaware remittance frequency from lookback (§2)
+- [ ] E9 Local income taxes beyond Indiana and Maryland county rates
+
+## F. Federal forms and filing (§7)
+- [x] F1 Federal deposit due dates
+- [ ] F2 Form 941 line 1 from the pay period including the 12th
+- [ ] F3 Form 941 Schedule B
+- [ ] F4 Form 940 lines 9 and 10 (excluded or late state wages)
+- [ ] F5 W-2 boxes 12 (TP, TT), 14 (state programs), 14b, 18-20
+- [ ] F6 W-3 check against the 941s
+- [ ] F7 1099-NEC boxes 1a-1d, 2, 3, 4, state; backup withholding; Form 945 total
+- [ ] F8 SSA EFW2 file
+- [ ] F9 IRS IRIS (1099) and MeF (94x) XML
+- [ ] F10 Sending a return and recording acceptance
+
+## G. Business workflows (§8)
+- [ ] G1 Customer and vendor returns that restore or remove stock at original cost
+- [ ] G2 Partial receipt and partial bill keep open quantities
+- [ ] G3 Crash-safe posting: retries leave one posting
+- [ ] G4 Bank feed duplicates, pending to final, merchant fee match
+- [ ] G5 OCR balance check before posting
+- [ ] G6 Direct deposit file validation
+- [ ] G7 Sales tax returns by jurisdiction
+
+## H. Accounting depth (§9)
+- [ ] H1 Loan order of application, payoff quote, optional two-person approval
+- [ ] H2 Closing preview and lock
+- [ ] H3 Taxora re-export makes no second adjustment
+- [ ] H4 Foreign currency
+
+## I. Release and product gates (§10, MILESTONES)
+- [ ] I1 Windows native GnuCash gate
+- [ ] I2 Desktop keyboard, scaling and screen reader checks
+- [ ] I3 Browser edition click-through in Chromium
+- [ ] I4 Android build and device test
+- [ ] I5 Encryption, backup and restore tests
+- [ ] I6 Licence and SBOM tests pass
+- [ ] I7 Signed installers
+- [ ] I8 Outside security review
+- [ ] I9 Live SimpleFIN, bank NACHA acceptance, Taxora round trip
