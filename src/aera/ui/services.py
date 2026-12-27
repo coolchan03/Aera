@@ -181,6 +181,18 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             for result in old.results:
                 before = max(deferred.get(result.employee_id, Decimal("0")), result.prior_deferrals or Decimal("0"))
                 deferred[result.employee_id] = before + result.retirement + result.roth
+    from aera.ui.worksheet_logic import rate_on
+
+    def assigned(row, column, state, tax):
+        if row.get(column, "").strip():
+            return number(row, column)
+        if row.get("suta_status", "").strip():
+            return None
+        try:
+            return rate_on(workspace, state, tax, paid_on)
+        except ValueError as error:
+            raise p.PayrollV1Error(f"saved employer rates: {error}") from None
+
     employees = []
     for row in rows:
         if not row.get("employee_id", "").strip() or not row.get("name", "").strip():
@@ -271,9 +283,9 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
                 row.get("hsa_coverage", "").strip().lower(), row.get("hsa_coverage", "").strip().lower()),
             hsa_catch_up=row.get("hsa_55_or_older", "").strip().lower() == "yes", prior_hsa=number(row, "prior_hsa"),
             hsa_months=_hsa_months(row), hsa_outside=number(row, "hsa_outside"),
-            suta_rate=number(row, "suta_rate") if row.get("suta_rate", "").strip() else None, prior_suta=prior,
+            suta_rate=assigned(row, "suta_rate", state, "unemployment"), prior_suta=prior,
             suta_wage_base=number(row, "suta_wage_base") if row.get("suta_wage_base", "").strip() else None,
-            training_rate=number(row, "training_rate") if row.get("training_rate", "").strip() else None,
+            training_rate=assigned(row, "training_rate", state, "training"),
             employer_size=int(number(row, "employer_size")) if row.get("employer_size", "").strip() else None,
             program_exempt=tuple(c for c in row.get("program_exempt", "").upper().replace(",", " ").split()),
             mn_small_rate=row.get("mn_small_rate", "").strip().lower() == "yes",

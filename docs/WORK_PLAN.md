@@ -22,7 +22,7 @@ with at the end). Work proceeds top to bottom.
 - [x] B4 Recorded wage bases used by returns and Form 941
 - [x] B5 Unemployment status per employee: taxable, explicit zero, exempt, reimbursing, missing; approval needs evidence
 - [x] B6 Separately addressable state withholding and Medicare liability accounts (optional roles)
-- [ ] B7 Dated employer rate records; overlapping records stop approval
+- [x] B7 Dated employer rate records; overlapping records stop approval: rates screen; overlapping records are refused
 - [ ] B8 Opening balances by tax (wages and tax already withheld), so annual forms can include them
 - [x] B9 Void a pay run (desktop): latest first, reversing entry, filed returns left to the user
 - [x] B10 401(k)/403(b)/SIMPLE deferral and catch-up limits (2026, IRS release read)
@@ -57,7 +57,7 @@ with at the end). Work proceeds top to bottom.
 - [x] F1 Federal deposit due dates
 - [x] F2 Form 941 line 1: enter the count on the 12th under filed-941 details (pay periods are not recorded)
 - [x] F3 Form 941 Schedule B figures (the Schedule B PDF is not filled)
-- [ ] F4 Form 940 lines 9 and 10 (excluded or late state wages)
+- [x] F4 Form 940 lines 9 and 10 (excluded or late state wages): line 9 figured; a partial exclusion (line 10) stops the form
 - [ ] F5 W-2 boxes 12 (TP, TT), 14 (state programs), 14b, 18-20
 - [x] F6 W-3 check against the 941s: differences shown with the W-3
 - [x] F7a 1099-NEC boxes 1b-1d, 3, 4-7 from typed amounts

@@ -33,7 +33,7 @@ class WebScreenTests(unittest.TestCase):
         self.assertEqual(status, 200, body)
         keys = [s["key"] for s in body]
         for key in ("orders", "mileage", "funds", "jobs", "group", "close", "accruals", "forecasts", "workpapers",
-                    "loanrates", "employees", "inventory", "rules", "checks", "taxforms", "payrollactions",
+                    "loanrates", "employees", "employerrates", "inventory", "rules", "checks", "taxforms", "payrollactions",
                     "credits", "itemized", "statereturns"):
             self.assertIn(key, keys)
             status, screen = self.screen(key)

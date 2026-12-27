@@ -112,3 +112,21 @@ class DisabilityCaps(unittest.TestCase):
         self.assertEqual(worker("NY", "100", 52)["NY-DBL"], D("0.50"))
         self.assertEqual(worker("HI", "4000", 26)["HI-TDI"], D("15.00"))
         self.assertEqual(worker("HI", "1000", 52)["HI-TDI"], D("5.00"))
+
+
+class EmployerRatesAndForm940(unittest.TestCase):
+    def test_rates_apply_by_date_and_may_not_overlap(self):
+        from aera.ui.worksheet_logic import employer_rates
+        rows = [["tx", "unemployment", "2.7", "2026-01-01", "2026-06-30"],
+                ["TX", "unemployment", "2.5", "2026-07-01", ""]]
+        self.assertEqual([str(r[2]) for r in employer_rates(rows)], ["2.7", "2.5"])
+        with self.assertRaisesRegex(ValueError, "same days"):
+            employer_rates(rows + [["TX", "unemployment", "3", "2026-06-30", ""]])
+
+    def test_940_line_9_when_all_wages_are_exempt_from_state_unemployment(self):
+        from aera import tax_forms
+        def run(run_id, **extra):
+            return approve_run(PayRun(run_id, date(2026, 6, 5), 2026, "P", "draft", "", (figure(**extra),)), "A")
+        exempt = tax_forms.form_940([run("R1", suta_status="exempt: state law")])
+        self.assertEqual((exempt["9"], exempt["12"]), (D("108.00"), D("120.00")))
+        self.assertEqual(tax_forms.form_940([run("R2")])["9"], D("0"))

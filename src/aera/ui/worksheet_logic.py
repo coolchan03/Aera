@@ -347,6 +347,52 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("suta_status", "Unemployment exempt / reimbursing: reason"))
 
 
+def employer_rates(rows):
+    """Checked (state, "unemployment" or "training", rate, first day, last day) records. Two records for the same
+    state and tax may not cover the same day."""
+    out = []
+    for row in rows:
+        state, tax, rate, start, end = (list(row) + [""] * 5)[:5]
+        state, tax = state.strip().upper(), tax.strip().lower() or "unemployment"
+        if len(state) != 2 or tax not in ("unemployment", "training"):
+            raise ValueError("Give a two-letter state, and unemployment or training.")
+        try:
+            number = Decimal(rate.strip())
+            first = date.fromisoformat(start.strip())
+            last = date.fromisoformat(end.strip()) if end.strip() else date.max
+        except (ValueError, ArithmeticError):
+            raise ValueError(f"{state}: give a rate, a first day as YYYY-MM-DD and, if ended, a last day.") from None
+        if not number.is_finite() or not 0 <= number <= 20 or last < first:
+            raise ValueError(f"{state}: the rate must be 0 to 20 percent and the last day not before the first.")
+        for other_state, other_tax, _rate, other_first, other_last in out:
+            if (other_state, other_tax) == (state, tax) and first <= other_last and other_first <= last:
+                raise ValueError(f"{state} has two {tax} rates covering the same days; end one of them first.")
+        out.append((state, tax, number, first, last))
+    return out
+
+
+def rate_on(workspace, state, tax, day):
+    """The saved employer rate in force on a day, or None."""
+    rows = (load_state(CompanyStore(workspace.path)).get("employer_rates") or {}).get("rates", [])
+    return next((rate for s, t, rate, first, last in employer_rates(rows)
+                 if (s, t) == (state, tax) and first <= day <= last), None)
+
+
+class EmployerRatesSheet(Sheet):
+    group, title = "employer_rates", "Employer unemployment rates"
+    hint = ("Your assigned rates, with the dates each applies. A new pay run uses the rate in force on its pay "
+            "date when the rate is left blank. Tax is unemployment or training. Leave the last day empty while "
+            "the rate is current.")
+    tables = (("rates", "Rate", ("State", "Tax", "Rate %", "First day", "Last day")),)
+    result_headers = ("State", "Tax", "Rate %")
+
+    def before_save(self, data):
+        employer_rates(data["rates"])
+
+    def compute(self, data):
+        return [(state, tax, str(rate)) for state, tax, rate, _first, _last in employer_rates(data["rates"])]
+
+
 class EmployeesSheet(Sheet):
     group, title = "employees_pay", "Employees"
     hint = ("Saved here once, then added to a new pay run with 'Add saved employees'. Filing status is single, "

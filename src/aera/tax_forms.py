@@ -172,9 +172,18 @@ def form_940(runs, *, deposits=ZERO, credit_reduction_wages=None):
     reduction = sum((_cents(Decimal(amount) * CREDIT_REDUCTION[state])
                      for state, amount in credit_reduction_wages.items()), ZERO)
     tax = _cents(taxable * FUTA_RATE)
-    deposits, due, over = _settle(tax + reduction, deposits)
+    # Line 9: every FUTA-taxable wage was left out of state unemployment, so no state credit is allowed.
+    outside = {(r["r"].suta_status or "").lower().startswith("exempt") for r in rows if r["futa"]}
+    if outside == {True, False}:
+        raise TaxFormError("Some wages were exempt from state unemployment and some were not. Form 940 line 10 "
+                           "needs its worksheet, which Aera does not work out.")
+    no_credit = _cents(taxable * Decimal("0.054")) if outside == {True} else ZERO
+    if no_credit:
+        reduction = ZERO
+    total = tax + no_credit + reduction
+    deposits, due, over = _settle(total, deposits)
     return {"3": payments, "4": exempt, "5": excess, "6": exempt + excess, "7": taxable, "8": tax,
-            "11": reduction, "12": tax + reduction, "13": deposits, "14": due, "15a": over,
+            "9": no_credit, "11": reduction, "12": total, "13": deposits, "14": due, "15a": over,
             "states": tuple(sorted({r["r"].state for r in rows}))}
 
 
@@ -321,7 +330,7 @@ def pdf_940(form, employer):
     if len(form["states"]) == 1:
         text["f1_12"], text["f1_13"] = form["states"][0][0], form["states"][0][1]
     text.update(_split("f1_", {14: form["3"], 16: form["4"], 18: form["5"], 20: form["6"],
-                               22: form["7"], 24: form["8"], 30: form["11"], 32: form["12"],
+                               22: form["7"], 24: form["8"], 26: form["9"], 30: form["11"], 32: form["12"],
                                34: form["13"], 36: form["14"], 38: form["15a"]}))
     checks = (("c1_8", "/1"),) if form["4"] else ()
     return _fill("f940", (0, 1), text, checks=checks)
