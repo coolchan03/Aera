@@ -173,12 +173,15 @@ class EmployeeResult:
 
     @property
     def state_wages(self):
-        return state_wages(self.state, self.gross, self.pretax, self.retirement, self.hsa, self.retirement_plan)
+        return state_wages(self.state, self.gross, self.pretax, self.retirement, self.hsa, self.retirement_plan,
+                           self.employer_hsa)
 
 
 RETIREMENT_PLANS = {"401k": ("401(k)", "D"), "403b": ("403(b)", "E"), "simple": ("SIMPLE IRA", "S")}
 ROTH_CODES = {"401k": "AA", "403b": "BB", "simple": "S"}  # 2026 General Instructions for Forms W-2 and W-3
-OWN_HSA_RULES = ("CA", "NJ", "PA")
+# Pennsylvania excludes employer HSA contributions from compensation (letter ruling PIT-06-005) and from
+# unemployment wages (UC Law section 4(x)(2)). New Jersey's treatment has not been confirmed.
+OWN_HSA_RULES = ("NJ",)
 HSA_LIMITS = {2026: {"self": Decimal("4400"), "family": Decimal("8750")}}  # Rev. Proc. 2025-19, section 2.02
 HSA_CATCH_UP = Decimal("1000")  # IRC 223(b)(3)(B)
 
@@ -227,13 +230,14 @@ def check_deferral_limit(e, year):
                              f"{_q(e.prior_deferrals + this_pay)}, over the limit of {_q(limit)}; run refused")
 
 
-def state_wages(state, gross, pretax, retirement, hsa=Decimal("0"), plan="401k"):
+def state_wages(state, gross, pretax, retirement, hsa=Decimal("0"), plan="401k", employer_hsa=Decimal("0")):
     if state == "PA":
         return gross - pretax - hsa
     if state == "NJ":
         return gross - (retirement if plan == "401k" else 0)
     if state == "CA":
-        return gross - pretax - retirement
+        # DE 231TP (Rev. 2, 11-26): HSA contributions, the employer's too, are California wages.
+        return gross - pretax - retirement + employer_hsa
     return gross - pretax - hsa - retirement
 
 
@@ -302,7 +306,7 @@ def employee_result(e, year, rules, pay_date=None):
         raise PayrollV1Error(f"{e.employee_id}: HSA contributions cannot be negative")
     if e.employer_hsa and e.state in OWN_HSA_RULES:
         raise PayrollV1Error(f"{e.employee_id}: {e.state} treats employer HSA contributions its own way, which Aera "
-                             "has not read yet; run refused")
+                             "has not confirmed yet; run refused")
     check_hsa_limit(e, year)
     check_deferral_limit(e, year)
     if fica_wages - e.retirement < 0:
@@ -313,12 +317,14 @@ def employee_result(e, year, rules, pay_date=None):
                                  Decimal("0"))
     except PayrollError as error:
         raise PayrollV1Error(str(error)) from error
-    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan), year,
+    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan,
+                                             e.employer_hsa), year,
                        pay_date, income, view["ss_employee"] + view["medicare_employee"])
     employee_taxes = income + view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
+    ca_hsa = e.hsa + e.employer_hsa if e.state == "CA" else Decimal("0")  # California taxes both
     programs = ()
     if year == state_programs.YEAR:
-        covered = gross if e.state == "PA" else fica_wages + (e.hsa if e.state == "CA" else 0)
+        covered = gross if e.state == "PA" else fica_wages + ca_hsa
         try:
             programs = state_programs.contributions(e.state, covered, e.prior_medicare, size=e.employer_size,
                                                     exempt=e.program_exempt, reduced_small_rate=e.mn_small_rate,
@@ -341,7 +347,7 @@ def employee_result(e, year, rules, pay_date=None):
                                  "reimbursing employee")
         figured = True
     training = Decimal("0.00")
-    suta_wages = fica_wages + (e.hsa if e.state == "CA" else 0)
+    suta_wages = fica_wages + ca_hsa
     if e.training_rate is not None and e.state not in ("MS", "CA"):
         raise PayrollV1Error(f"{e.employee_id}: a training rate is only figured for Mississippi and California")
     try:

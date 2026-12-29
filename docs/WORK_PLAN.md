@@ -48,7 +48,7 @@ with at the end). Work proceeds top to bottom.
 - [B] E3 District of Columbia: OTR has published no current formula (newest FR-230 is 2018)
 - [x] E4 Georgia before May 11, 2026
 - [x] E5 Utah before June 1, 2026
-- [ ] E6 Employer HSA rules in CA, NJ, PA
+- [x] E6 Employer HSA: California (DE 231TP) and Pennsylvania (PIT-06-005, UC Law 4(x)(2)); New Jersey still refused, its treatment unconfirmed
 - [ ] E7 Supplemental wage (bonus) methods
 - [ ] E8 Delaware remittance frequency: state page gives 2026 limits (up to $6,020 quarterly, to $33,460 monthly, above that eighth-monthly); not built
 - [ ] E9 Local income taxes beyond Indiana and Maryland county rates

@@ -157,11 +157,25 @@ class RothAndEmployerHsaTests(unittest.TestCase):
         self.assertEqual(tax_forms.form_w2([roth_only], "E1")["12"], {"BB": D("200")})
 
     def test_states_with_their_own_hsa_rules_refuse_employer_hsa(self):
-        for state in ("CA", "NJ", "PA"):
+        for state in ("NJ",):
             with self.subTest(state=state), self.assertRaisesRegex(PayrollV1Error, "employer HSA"):
                 employee_result(person(state=state, employer_hsa=D("10")), 2026, StateRules(), date(2026, 6, 5))
         with self.assertRaisesRegex(PayrollV1Error, "negative"):
             result(roth=D("-1"))
+
+
+class OwnStateHsaTests(unittest.TestCase):
+    def test_california_taxes_the_employers_contribution_and_pennsylvania_does_not(self):
+        def paid(state, **extra):
+            return employee_result(person(state=state, **extra), 2026, StateRules(), date(2026, 6, 5))
+        plain, with_hsa = paid("CA"), paid("CA", employer_hsa=D("100"))
+        self.assertEqual(with_hsa.state_wages - plain.state_wages, D("100"))
+        self.assertEqual(with_hsa.suta_wages - plain.suta_wages, D("100"))
+        self.assertEqual(with_hsa.fica_wages, plain.fica_wages)
+        self.assertLess(with_hsa.net_pay, plain.net_pay)  # California tax and disability insurance on the extra
+        plain, with_hsa = paid("PA"), paid("PA", employer_hsa=D("100"))
+        self.assertEqual((with_hsa.state_wages, with_hsa.suta_wages, with_hsa.net_pay),
+                         (plain.state_wages, plain.suta_wages, plain.net_pay))
 
 
 class HsaLimitTests(unittest.TestCase):
