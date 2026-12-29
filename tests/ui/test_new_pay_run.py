@@ -37,7 +37,7 @@ class NewPayRunTests(unittest.TestCase):
         ws = self.window.workspace
         before = len(services.pay_runs(ws))
         for run_id, day, row in (("TEST-RUN-1", "2026-12-04", ROW), ("R", "not a date", ROW),
-                                 ("R", "2027-01-08", ROW), ("R", "2026-12-04", dict(ROW, salary="abc")),
+                                 ("R", "2028-01-07", ROW), ("R", "2026-12-04", dict(ROW, salary="abc")),
                                  ("R", "2026-12-04", dict(ROW, state="DC")), ("", "2026-12-04", ROW)):
             with self.assertRaises(PayrollV1Error):
                 services.create_pay_run(ws, run_id, day, "preparer", [row])

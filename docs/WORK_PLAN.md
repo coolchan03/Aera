@@ -103,4 +103,9 @@ with at the end). Work proceeds top to bottom.
 
 ## Due before the first 2027 payroll
 
-- [ ] 2027 tax tables: federal (IRS has published Publication 15 and 15-T for 2027), every state, program rates, limits and forms. Until then 2027 pay dates are refused.
+- [x] 2027 federal withholding, Social Security base, HSA and retirement limits, federal holidays.
+- [x] 2027 state withholding from the states' own documents: AZ, CA, CO, IL, IN, MN, NC, NY, SC. FL, NH, NV, SD,
+  TN, TX and WY have no wage income tax.
+- [ ] 2027 pay is still refused in every other state, and for Alaska and Washington (program rates not entered).
+- [ ] 2027 unemployment wage base is entered by the user outside CA, FL, WA and WY.
+- [ ] 2027 tax forms.

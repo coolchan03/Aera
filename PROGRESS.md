@@ -935,3 +935,9 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
   look-alike bank lines and deposit net of merchant fee; loan payoff quote; closing preview and lock; exchange gain
   or loss worksheet. Fixed: the Employer rates screen added earlier could not save. Full Linux run: 2304 passed,
   85 skipped, none failed. Native GnuCash tests did not run. 2027 pay dates are still refused.
+- Eighth pass (2026-12-29): 2027 federal tables and limits; 2027 withholding for AZ, CA, CO, IL, IN, MN, NC, NY,
+  SC; Form 945; social security tips on W-2c and W-3c; Delaware 2026 state holidays and paid leave wage file;
+  optional second approval for loan payments; administrator reopen of a locked period; web deposit net of fee;
+  receiving and billing order lines by quantity. Full Linux run: 2315 passed, 85 skipped, 1 failed (a test that
+  expected 2027 to be refused; corrected and rerun alone, after which IN, NC and MN 2027 were added and covered by
+  the 2027 and state withholding tests only). Native GnuCash tests did not run.
