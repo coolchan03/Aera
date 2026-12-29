@@ -31,8 +31,9 @@ computation table "effective January 1, 2025 (no changes from January 1, 2014)":
 MA: Circular M effective January 1, 2026, pages 12-13, regular pay only (no supplemental wages).
 https://www.mass.gov/doc/massachusetts-circular-m-income-tax-withholding-tables-at-50-effective-january-1-2026/download
 NM: FYI-104 (2026) percentage tables for weekly, biweekly, semimonthly and monthly pay.
-The MA and NM figures, and the Indiana WH-4 line 6 and 7 grouping, were taken from the implementation manual in
-docs/reference; their publications were not re-read here. Check them before live use.
+The MA, NM and Indiana figures came from the implementation manual in docs/reference and were checked on
+2026-12-29 against Circular M, the USDA National Finance Center's New Mexico bulletin (NFC-26-1776874663) and
+Indiana Departmental Notice #1. The manual's semimonthly single New Mexico table had one wrong amount.
 
 Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) and employee-paid
 unemployment contributions are not figured.

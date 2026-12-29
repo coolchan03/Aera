@@ -113,11 +113,17 @@ class WithholdingTests(unittest.TestCase):
         self.assertEqual(withholding("NM", D("1000"), 52, {"additional": "20"}, "married"), D("41.80"))
         frequencies, statuses = {1: 52, 2: 26, 3: 24, 4: 12}, {"a": "single", "b": "mfj", "c": "hoh"}
         for key, rows in reference.TABLES.items():
+            if key == "3a":  # the reference file has 10.18 where the formula gives 18.10; checked below
+                continue
             periods, status = frequencies[int(key[0])], statuses[key[1]]
             for low, _high, _base, _rate in rows:
                 for wage in (D(low) - D("0.01"), D(low), D(low) + D("0.01")):
                     self.assertEqual(withholding("NM", wage, periods, {}, status),
                                      reference.nm_reference(key, str(wage)), (key, wage))
+
+    def test_new_mexico_semimonthly_single_corrects_the_reference_typo(self):
+        # 2026 annual single table: $434.50 at $24,550, so $18.10 semimonthly at $1,023.
+        self.assertEqual(withholding("NM", D("1100"), 24, {}, "single"), D("21.41"))
 
     def test_massachusetts_matches_the_reference(self):
         answers = {"exemptions": 1, "fica_now": "76.50", "fica_used": "1990"}

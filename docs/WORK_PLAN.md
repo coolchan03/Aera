@@ -44,7 +44,7 @@ with at the end). Work proceeds top to bottom.
 
 ## E. State income withholding (§5)
 - [x] E1 Massachusetts, New Mexico, Indiana line 7
-- [ ] E2 Verify New Mexico, Massachusetts and Indiana against the publications
+- [x] E2 New Mexico, Massachusetts and Indiana checked; fixed New Mexico semimonthly single (10.18 to 18.10, also wrong in the reference file)
 - [B] E3 District of Columbia: OTR has published no current formula (newest FR-230 is 2018)
 - [x] E4 Georgia before May 11, 2026
 - [x] E5 Utah before June 1, 2026

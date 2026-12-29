@@ -146,3 +146,12 @@ class BonusTests(unittest.TestCase):
     def test_states_with_unread_bonus_rules_are_refused(self):
         with self.assertRaisesRegex(PayrollV1Error, "bonus withholding"):
             employee_result(person(state="CA", bonus=D("10")), 2026, StateRules(), date(2026, 6, 5))
+
+
+class NewMexicoTableTests(unittest.TestCase):
+    def test_each_row_starts_where_the_one_below_it_ends(self):
+        from aera.state_withholding_tables import _NM
+        for name, rows in _NM.items():
+            for below, row in zip(rows, rows[1:]):
+                carried = D(below[2]) + (D(row[0]) - D(below[0])) * D(below[3]) / 100
+                self.assertLessEqual(abs(carried - D(row[2])), D("0.05"), (name, row))
