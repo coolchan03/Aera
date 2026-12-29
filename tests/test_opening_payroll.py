@@ -146,6 +146,12 @@ class PeriodLockTests(unittest.TestCase):
         self.assertEqual(CompanyStore(Workspace.path).read().closed_through, date(2026, 3, 31))
         with self.assertRaisesRegex(ValueError, "Already locked"):
             sheet.lock(data)
+        with self.assertRaisesRegex(ValueError, "why"):
+            sheet.reopen({"lock": []}, " ")
+        sheet.reopen({"lock": [["2026-01-31"]]}, "correction")
+        self.assertEqual(CompanyStore(Workspace.path).read().closed_through, date(2026, 1, 31))
+        sheet.reopen({"lock": []}, "correction")
+        self.assertIsNone(CompanyStore(Workspace.path).read().closed_through)
 
 
 class ExchangeSheetTests(unittest.TestCase):
@@ -182,3 +188,22 @@ class Form945Tests(unittest.TestCase):
         self.assertTrue(tax_forms.pdf_945(values, employer).startswith(b"%PDF"))
         with self.assertRaisesRegex(tax_forms.TaxFormError, "No backup withholding"):
             tax_forms.form_945({})
+
+
+class SecondPersonTests(unittest.TestCase):
+    def test_the_recorder_cannot_be_the_only_approver(self):
+        from unittest import mock
+        from aera.ui import services
+
+        class Workspace:
+            path = "unused"
+
+        saved = {"loan_approvals": {"setting": [["yes"]], "approvals": [["L1", "1", "ann"]]}}
+        with mock.patch.object(services, "load_state_of", lambda _w: saved):
+            with mock.patch("aera.security.permit", lambda _p, _a: "ann"):
+                with self.assertRaisesRegex(ValueError, "second person"):
+                    services._second_person(Workspace(), "L1", 1)
+            with mock.patch("aera.security.permit", lambda _p, _a: "bob"):
+                services._second_person(Workspace(), "L1", 1)
+                with self.assertRaisesRegex(ValueError, "second person"):
+                    services._second_person(Workspace(), "L1", 2)

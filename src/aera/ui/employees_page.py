@@ -1,8 +1,8 @@
 """Saved employees, reused when a pay run is entered. No taxpayer numbers are kept here."""
-from PySide6.QtWidgets import QMessageBox, QPushButton
+from PySide6.QtWidgets import QInputDialog, QMessageBox, QPushButton
 
 from aera.ui import services
-from aera.ui.worksheet_logic import FIELDS, SAMPLE_ROWS, EmployeesSheet, EmployerRatesSheet, OpeningPayrollSheet, DelawareDepositsSheet, PayoffSheet, PeriodLockSheet, ExchangeSheet, saved_pay_rows  # noqa: F401 (re-exported)
+from aera.ui.worksheet_logic import FIELDS, SAMPLE_ROWS, EmployeesSheet, EmployerRatesSheet, OpeningPayrollSheet, DelawareDepositsSheet, PayoffSheet, PeriodLockSheet, ExchangeSheet, LoanApprovalSheet, saved_pay_rows  # noqa: F401 (re-exported)
 from aera.ui.worksheets import WorksheetPage
 
 
@@ -55,6 +55,12 @@ class PayoffPage(EmployerRatesPage):
     tables, result_headers = logic.tables, logic.result_headers
 
 
+class LoanApprovalPage(EmployerRatesPage):
+    logic = LoanApprovalSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers
+
+
 class ExchangePage(EmployerRatesPage):
     logic = ExchangeSheet
     group, title, hint = logic.group, logic.title, logic.hint
@@ -71,6 +77,27 @@ class PeriodLockPage(EmployerRatesPage):
         self.lock_button = QPushButton("Lock this period...")
         self.lock_button.clicked.connect(self._on_lock)
         self.layout().addWidget(self.lock_button)
+        self.reopen_button = QPushButton("Reopen (administrator)...")
+        self.reopen_button.clicked.connect(self._on_reopen)
+        self.layout().addWidget(self.reopen_button)
+
+    def _on_reopen(self):
+        if self.window.workspace is None:
+            self.notice.setText("No company is open.")
+            return
+        reason, ok = QInputDialog.getText(self, "Reopen", "Why is the period being reopened?")
+        if ok:
+            table = self.grids["lock"]
+            rows = [[table.item(r, 0).text() if table.item(r, 0) else ""] for r in range(table.rowCount())]
+            self.do_reopen({"lock": rows}, reason)
+
+    def do_reopen(self, data, reason):
+        try:
+            through = self.logic(self.window.workspace).reopen(data, reason)
+        except (ValueError, PermissionError, RuntimeError) as error:
+            self.notice.setText(str(error))
+            return
+        self.notice.setText(f"Now locked through {through.isoformat()}." if through else "The lock was removed.")
 
     def _on_lock(self):
         workspace = self.window.workspace

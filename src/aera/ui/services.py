@@ -1853,6 +1853,20 @@ def loan_schedule(workspace, loan_id):
              "posted": book_links.already_posted(workspace, f"loan:{loan_id}:{r.period}")} for r in loan.schedule()]
 
 
+def _second_person(workspace, loan_id, number):
+    """Refuse a loan payment that needs another person's approval and does not have it."""
+    from aera import security
+    saved = load_state_of(workspace).get("loan_approvals") or {}
+    setting = saved.get("setting") or []
+    if not setting or str(setting[0][0]).strip().lower() != "yes":
+        return
+    who = security.permit(workspace.path, "post")
+    approvers = {r[2] for r in saved.get("approvals", []) if str(r[0]) == loan_id and str(r[1]) == str(number)}
+    if not who or not approvers - {who}:
+        raise ValueError(f"Payment {number} of loan {loan_id} needs approval from a second person first "
+                         "(Loan payment approval).")
+
+
 def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_account, paid_from, posted_on,
                       fees="0", fee_account=None, escrow="0", escrow_account=None, _key_suffix=""):
     """Record one scheduled payment, split between the loan and its interest, plus any fees (an expense)
@@ -1863,6 +1877,7 @@ def post_loan_payment(workspace, loan_id, number, *, loan_account, interest_acco
     row = next((r for r in loan.schedule() if r.period == number), None)
     if row is None:
         raise ValueError("That payment is not in the loan's schedule.")
+    _second_person(workspace, loan_id, number)
     fees, escrow = Decimal(fees), Decimal(escrow)
     if not fees.is_finite() or not escrow.is_finite() or fees < 0 or escrow < 0:
         raise ValueError("Fees and escrow must be zero or more.")

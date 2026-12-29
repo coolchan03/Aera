@@ -261,6 +261,51 @@ class ExchangeSheet(Sheet):
         return out
 
 
+class LoanApprovalSheet(Sheet):
+    group, title = "loan_approvals", "Loan payment approval"
+    hint = ("Optional. With yes under Require two people, a loan payment can be recorded only after a signed-in "
+            "user other than the one recording it has listed it here and saved. Only an administrator can change "
+            "the setting.")
+    tables = (("setting", "Setting", ("Require two people (yes or no)",)),
+              ("approvals", "Approval", ("Loan ID", "Payment number", "Approved by")))
+    result_headers = ("Setting or loan", "Payment", "Approved by")
+
+    def before_save(self, data):
+        """The approver is the signed-in user, never what was typed."""
+        from aera import security
+        from aera.company_records import load_state
+        saved = load_state(CompanyStore(self.workspace.path)).get(self.group) or {}
+        required = _required(data)
+        if required != _required(saved):
+            security.permit(self.workspace.path, "users")
+        known = {(str(r[0]), str(r[1])): r[2] for r in saved.get("approvals", []) if len(r) > 2}
+        rows = []
+        for row in data["approvals"]:
+            loan, number = (str(v).strip() for v in (list(row) + ["", ""])[:2])
+            if not loan and not number:
+                continue
+            _whole(number, loan)
+            who = known.get((loan, number))
+            if not who:
+                who = security.permit(self.workspace.path, "post")
+                if not who:
+                    raise ValueError("Sign in as a company user to approve a payment.")
+            rows.append([loan, number, who])
+        data["approvals"] = rows
+
+    def compute(self, data):
+        out = [("Two people required", "", "yes" if _required(data) else "no")]
+        return out + [tuple((list(r) + ["", "", ""])[:3]) for r in data["approvals"]]
+
+
+def _required(data):
+    rows = data.get("setting") or []
+    answer = str(rows[0][0]).strip().lower() if rows else ""
+    if answer not in ("", "yes", "no"):
+        raise ValueError("Require two people is yes or no.")
+    return answer == "yes"
+
+
 class PeriodLockSheet(Sheet):
     group, title = "period_lock", "Close and lock a period"
     hint = ("Enter the last day of the period. The preview lists what to look at first. Locking stops new "
@@ -305,6 +350,19 @@ class PeriodLockSheet(Sheet):
                 ("Net income to date", f"{-totals['INCOME'] - totals['EXPENSE']:.2f}"),
                 ("Bank lines still to categorise, match or post", str(waiting)),
                 ("Checklist tasks without a name", str(sum(1 for t in tasks if not str(t[2]).strip())))]
+
+    def reopen(self, data, reason):
+        """Move the lock back to the entered date, or remove it when the table is empty. Administrators only."""
+        from aera import security
+        who = security.permit(self.workspace.path, "users")
+        rows = [r for r in data["lock"] if str(r[0]).strip()]
+        through = self.through(data) if rows else None
+        if not str(reason).strip():
+            raise ValueError("Say why the period is being reopened.")
+        store = CompanyStore(self.workspace.path)
+        store.reopen_period(through, actor=who or "Aera user", reason=str(reason).strip(),
+                            expected_generation=store.read().generation)
+        return through
 
     def lock(self, data):
         """Lock the books through the entered date. Returns the date."""

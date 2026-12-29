@@ -136,6 +136,11 @@ def _convert(sheet, data, values):
     return Result(message="Converted. See Documents.")
 
 
+def _reopen(sheet, data, values):
+    through = sheet.reopen(data, str(values.get("reason", "")))
+    return Result(message=f"Now locked through {through.isoformat()}." if through else "The lock was removed.")
+
+
 def _lock(sheet, data, values):
     through = sheet.lock(data)
     return Result(message=f"Locked through {through.isoformat()}.")
@@ -1673,9 +1678,11 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     SheetScreen("employerrates", wl.EmployerRatesSheet, view="payroll", save="payroll"),
     SheetScreen("openingpayroll", wl.OpeningPayrollSheet, view="payroll", save="payroll"),
+    SheetScreen("loanapproval", wl.LoanApprovalSheet, save="post"),
     SheetScreen("payoffquote", wl.PayoffSheet), SheetScreen("exchange", wl.ExchangeSheet),
     SheetScreen("periodlock", wl.PeriodLockSheet, extra=[_extra(
-        "lock", "Lock this period", "post", _lock, [], True)]),
+        "lock", "Lock this period", "post", _lock, [], True),
+        _extra("reopen", "Reopen (administrator)", "users", _reopen, [_field("reason", "Why reopen")], True)]),
     SheetScreen("dewithholding", wl.DelawareDepositsSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
     ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(),
