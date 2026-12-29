@@ -13,6 +13,7 @@ FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": 
          "nec": "Form 1099-NEC (one vendor)", "1096": "Form 1096 (worksheet)",
          "w2c": "Form W-2c (correct one employee)", "w3c": "Form W-3c (worksheet for the W-2c forms)",
          "941x": "Form 941-X (correct a filed quarter)",
+         "txwages": "Texas wage report upload file (TxUS CSV)",
          "w4": "Form W-4 (blank, for an employee)",
          "w9": "Form W-9 (blank, for a vendor)"}
 FIELDS = {
@@ -148,6 +149,15 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
                 raise tax_forms.TaxFormError("Choose an employee under Details first.")
             values = tax_forms.form_w2(runs, key)
             make = lambda: tax_forms.pdf_w2(values, employer, info["employees"].get(key, {}))
+    elif form == "txwages":
+        from aera import state_returns, txus
+        try:
+            content = txus.wage_file(_runs(workspace), quarter, employer, info["employees"])
+        except (txus.TxusError, state_returns.StateReturnError) as error:
+            raise tax_forms.TaxFormError(str(error)) from None
+        rows = content.decode().splitlines()
+        values = {"employees": len(rows) - 3, "file": "Upload this CSV in the Texas Unemployment System (TxUS)."}
+        make = lambda: content
     elif form == "w2c":
         if group != "employees":
             raise tax_forms.TaxFormError("Choose an employee under Details first.")

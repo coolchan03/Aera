@@ -40,7 +40,8 @@ with at the end). Work proceeds top to bottom.
 - [x] D2 Quarterly wage detail report for every state (a source list, not the state's form)
 - [x] D3 Delaware UC-8 lines 1-10 and the $14,500 base match the 2026 form (read 2026-12-27)
 - [x] D4 Worker counts on the 12th from the pay period dates on pay runs (Delaware line 1, Form 941 line 1)
-- [ ] D5 Official form layouts and upload files for each jurisdiction
+- [x] D5a Texas wage report upload file (TxUS employer CSV, from the official specification)
+- [ ] D5b Mississippi and Delaware upload files; other states' returns and layouts
 
 ## E. State income withholding (§5)
 - [x] E1 Massachusetts, New Mexico, Indiana line 7

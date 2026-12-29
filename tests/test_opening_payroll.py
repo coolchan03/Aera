@@ -52,3 +52,27 @@ class DelawareScheduleTests(unittest.TestCase):
         self.assertEqual(delaware_withholding(runs, D("100"))[0][2], date(2026, 4, 30))
         end, _amount, due = delaware_withholding(runs, D("50000"))[0]
         self.assertEqual((end, due), (date(2026, 3, 7), date(2026, 3, 11)))
+
+
+class TexasWageFileTests(unittest.TestCase):
+    def test_records_follow_the_txus_layout(self):
+        import csv
+        from datetime import date
+        from aera import txus
+        from aera.payroll_v1 import EmployeeInput, StateRules, W4Inputs, approve_run, run_payroll
+        worker = EmployeeInput("E1", "Test Worker", "TX", "single", 26, None, D(0), None, D("2000"), D(80),
+                               D("1.5"), W4Inputs(False, D(0), D(0), D(0), D(0)), suta_rate=D("2.7"),
+                               period_start="2026-04-01", period_end="2026-04-14")
+        run = approve_run(run_payroll("R1", date(2026, 4, 17), [worker], "P", 2026, StateRules()), "A")
+        employer = {"name": "Synthetic Co", "ein": "12-3456789", "state_id": "99-999999-9", "contact": "A Person",
+                    "email": "a@example.com", "phone": "512-555-0100", "address": "1 Main", "city": "Austin",
+                    "zip": "78701"}
+        people = {"E1": {"ssn": "000-00-0001", "first": "Test", "last": "Worker"}}
+        rows = list(csv.reader(txus.wage_file([run], 2, employer, people).decode().splitlines()))
+        self.assertEqual([r[0] for r in rows], ["0", "1", "2", "3"])
+        self.assertEqual(rows[1][1:], ["999999999", "062026", "200000", "200000", "0", "1", "0", "0", "1"])
+        self.assertEqual((len(rows[2]), rows[2][3], rows[2][7], rows[2][10:14]),
+                         (25, "000000001", "200000", ["1", "0", "0", "0"]))
+        self.assertEqual(rows[3], ["3", "1", "200000"])
+        with self.assertRaisesRegex(txus.TxusError, "Social Security"):
+            txus.wage_file([run], 2, employer, {})

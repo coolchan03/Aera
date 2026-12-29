@@ -504,7 +504,8 @@ class TaxForms(Screen):
         results = _table("results", "Form lines", ("Line", "Value"), lines)
         if action == "preview":
             return Result(results=results)
-        return Result(results=results, file=_file(f"{form}-2026.pdf", make()),
+        name = f"tx-wages-2026-Q{int(values.get('quarter') or 1)}.csv" if form == "txwages" else f"{form}-2026.pdf"
+        return Result(results=results, file=_file(name, make()),
                       message="The file contains taxpayer numbers; store it safely.")
 
 
