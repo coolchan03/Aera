@@ -51,7 +51,7 @@ with at the end). Work proceeds top to bottom.
 - [x] E6 Employer HSA: California (DE 231TP) and Pennsylvania (PIT-06-005, UC Law 4(x)(2)); New Jersey still refused, its treatment unconfirmed
 - [x] E7 Bonus at the flat 22% federal rate (no-wage-tax states and Pennsylvania; other states: enter as regular pay)
 - [x] E8 Delaware withholding filing frequency from the lookback total, with due dates
-- [ ] E9 Local income taxes beyond Indiana and Maryland county rates
+- [x] E9 Other local taxes: the employer gives the locality's name, rate and exempt amount (rates are not looked up; no local returns)
 
 ## F. Federal forms and filing (§7)
 - [x] F1 Federal deposit due dates
@@ -59,7 +59,8 @@ with at the end). Work proceeds top to bottom.
 - [x] F3 Form 941 Schedule B figures (the Schedule B PDF is not filled)
 - [x] F4 Form 940 lines 9 and 10 (excluded or late state wages): line 9 figured; a partial exclusion (line 10) stops the form
 - [x] F5 W-2 box 12 TT (overtime premium) and box 14 (state program deductions)
-- [ ] F5b W-2 tips (TP, 14b) and local boxes 18-20: tips and local tax are not tracked separately
+- [x] F5b W-2 local boxes 18-20 from pay-run local taxes (Indiana and Maryland county tax stays in box 17)
+- [ ] F5d W-2 tips: boxes 7, TP and 14b, tip credit and tip reporting
 - [x] F5c Fixed: hourly overtime started at 40 hours even on biweekly, semimonthly and monthly pay
 - [x] F6 W-3 check against the 941s: differences shown with the W-3
 - [x] F7a 1099-NEC boxes 1b-1d, 3, 4-7 from typed amounts

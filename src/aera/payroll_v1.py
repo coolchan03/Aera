@@ -111,6 +111,9 @@ class EmployeeInput:
     bonus: Decimal = Decimal("0")  # supplemental pay on top of regular pay, federal tax at the flat rate
     period_start: str = ""  # first and last day of the pay period, YYYY-MM-DD; used for worker counts
     period_end: str = ""
+    local_name: str = ""  # city, county or district whose tax this is (Form W-2 box 20)
+    local_rate: Decimal | None = None  # percent, from the locality's own notice
+    local_exemption: Decimal = Decimal("0")  # amount of each pay the locality does not tax
 
 
 @dataclass(frozen=True)
@@ -162,6 +165,9 @@ class EmployeeResult:
     suta_status: str | None = None
     period: str | None = None  # "first..last" day of the pay period
     overtime_premium: Decimal | None = None  # half-time part of overtime pay
+    local_name: str | None = None
+    local_wages: Decimal | None = None
+    local_tax: Decimal | None = None
     opening: bool = False  # totals from before this company file; forms only, never posted or saved as a run
 
     @property
@@ -341,6 +347,24 @@ def workers_on_12th(results, year, month):
                 if r.period and r.period.split("..")[0] <= day <= r.period.split("..")[1]})
 
 
+def _local_tax(e, gross, pretax, retirement):
+    """(name, local wages, tax) from the rate the employer gives, or (None, None, None).
+
+    Local wages are gross pay less cafeteria and HSA deductions; Michigan cities also leave out traditional
+    retirement deferrals. Each locality has its own rules: check them against its notice."""
+    name = e.local_name.strip()
+    if e.local_rate is None and not name:
+        return None, None, None
+    if e.local_rate is None or not name:
+        raise PayrollV1Error(f"{e.employee_id}: give both the local tax name and its rate")
+    rate, exempt = Decimal(e.local_rate), Decimal(e.local_exemption)
+    if not 0 <= rate <= 10 or exempt < 0:
+        raise PayrollV1Error(f"{e.employee_id}: a local rate is 0 to 10 percent and the exemption is not negative")
+    wages = gross - pretax - e.hsa - (retirement if e.state == "MI" else 0)
+    wages = max(Decimal("0.00"), _q(wages - exempt))
+    return name, wages, _q(wages * rate / 100)
+
+
 def employee_result(e, year, rules, pay_date=None):
     if e.bonus:
         if e.bonus < 0 or e.bonus > SUPPLEMENTAL_LIMIT:
@@ -394,6 +418,8 @@ def employee_result(e, year, rules, pay_date=None):
             raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     net = gross - pretax - e.hsa - e.retirement - e.roth - posttax - employee_taxes - state
     net -= sum((row[1] for row in programs), Decimal("0"))
+    local_name, local_wages, local_tax = _local_tax(e, gross, pretax, e.retirement)
+    net -= local_tax or Decimal("0")
     if net < 0:
         raise PayrollV1Error(f"{e.employee_id}: net pay would be negative")
     suta, figured = Decimal("0.00"), e.suta_rate is not None
@@ -428,7 +454,8 @@ def employee_result(e, year, rules, pay_date=None):
                           _q(e.employer_hsa), training, e.prior_ss, e.prior_medicare, e.prior_futa, e.prior_suta,
                           suta_wages, e.suta_wage_base, programs,
                           _q(e.prior_deferrals) if e.retirement or e.roth else None, suta_status or None,
-                          _period_text(e), _overtime_premium(e) or None)
+                          _period_text(e), _overtime_premium(e) or None,
+                          local_name, local_wages, local_tax)
 
 
 @dataclass(frozen=True)
@@ -483,7 +510,7 @@ def journal_for_run(run, accounts):
     gross = sum((x.gross for x in r), Decimal("0"))
     pretax = sum((x.pretax for x in r), Decimal("0"))
     posttax = sum((x.posttax for x in r), Decimal("0"))
-    income = sum((x.income_tax + x.state_income_tax for x in r), Decimal("0"))
+    income = sum((x.income_tax + x.state_income_tax + (x.local_tax or 0) for x in r), Decimal("0"))
     ee_fica = sum((x.ss_employee + x.medicare_employee + x.additional_medicare for x in r), Decimal("0"))
     er_fica = sum((x.ss_employer + x.medicare_employer for x in r), Decimal("0"))
     futa = sum((x.futa_employer for x in r), Decimal("0"))
@@ -514,7 +541,7 @@ _RESULT_MONEY = ("gross", "pretax", "posttax", "fica_wages", "income_tax", "stat
                  "medicare_employee", "additional_medicare", "ss_employer", "medicare_employer",
                  "futa_employer", "net_pay")
 _RECORDED = ("prior_ss", "prior_medicare", "prior_futa", "prior_suta", "suta_wages", "suta_wage_base",
-             "prior_deferrals", "overtime_premium")
+             "prior_deferrals", "overtime_premium", "local_wages", "local_tax")
 
 
 def result_to_dict(result):
@@ -539,6 +566,8 @@ def result_to_dict(result):
         out["suta_status"] = result.suta_status
     if result.period:
         out["period"] = result.period
+    if result.local_name:
+        out["local_name"] = result.local_name
     for key in _RECORDED:
         if getattr(result, key) is not None:
             out[key] = str(getattr(result, key))
@@ -556,7 +585,7 @@ def result_from_dict(data):
                           roth=Decimal(data.get("roth", "0.00")), employer_hsa=Decimal(data.get("employer_hsa", "0.00")),
                           training_employer=Decimal(data.get("training_employer", "0.00")),
                           **{key: Decimal(data[key]) for key in _RECORDED if key in data},
-                          suta_status=data.get("suta_status"), period=data.get("period"),
+                          suta_status=data.get("suta_status"), period=data.get("period"), local_name=data.get("local_name"),
                           programs=tuple((code, Decimal(ee), None if er is None else Decimal(er))
                                          for code, ee, er in data.get("programs", ())))
 

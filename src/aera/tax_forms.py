@@ -197,7 +197,12 @@ def _w2(rows):
         result = row["r"]
         state_wages, tax = states.get(result.state, (ZERO, ZERO))
         states[result.state] = (state_wages + result.state_wages, tax + result.state_income_tax)
-    codes, other = {}, {}
+    codes, other, localities = {}, {}, {}
+    for row in rows:
+        local = getattr(row["r"], "local_name", None)
+        if local:
+            wages, tax = localities.get(local, (ZERO, ZERO))
+            localities[local] = (wages + row["r"].local_wages, tax + row["r"].local_tax)
     for row in rows:
         result = row["r"]
         if result.retirement:
@@ -214,7 +219,8 @@ def _w2(rows):
         for code, employee, _employer in getattr(result, "programs", ()):
             if employee:
                 other[code] = other.get(code, ZERO) + employee
-    return {"1": _total(rows, "income_wages"), "12": dict(sorted(codes.items())), "14": dict(sorted(other.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
+    return {"1": _total(rows, "income_wages"), "12": dict(sorted(codes.items())), "14": dict(sorted(other.items())),
+            "local_rows": tuple((name, *amounts) for name, amounts in sorted(localities.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
             "4": _total(rows, "ss_employee"), "5": wages,
             "6": _total(rows, "medicare_employee") + _total(rows, "additional_medicare"),
             "17": _total(rows, "state_income_tax"),
@@ -374,6 +380,12 @@ def pdf_w2(form, employer, employee):
         raise TaxFormError("More than four box 12 codes need a second Form W-2, which Aera doesn't print yet.")
     for slot, (code, amount) in enumerate(form["12"].items()):  # boxes 12a to 12d
         text.update({f"f2_{20 + 2 * slot}": code, f"f2_{21 + 2 * slot}": _money(amount)})
+    local_rows = form.get("local_rows", ())
+    if len(local_rows) > 2:
+        raise TaxFormError("More than two local taxes need a second Form W-2, which Aera doesn't print yet.")
+    for (name, wages, tax), (box18, box19, box20) in zip(local_rows, (("f2_39", "f2_41", "f2_43"),
+                                                                      ("f2_40", "f2_42", "f2_44"))):
+        text.update({box18: _money(wages), box19: _money(tax), box20: name})
     if form.get("14"):
         text["f2_28"] = "\n".join(f"{code} {_money(amount)}" for code, amount in form["14"].items())
     plan = form["12D"] or any(code in ("D", "E", "S", "AA", "BB") for code in form["12"])  # box 13

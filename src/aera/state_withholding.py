@@ -35,8 +35,8 @@ The MA, NM and Indiana figures came from the implementation manual in docs/refer
 2026-12-29 against Circular M, the USDA National Finance Center's New Mexico bulletin (NFC-26-1776874663) and
 Indiana Departmental Notice #1. The manual's semimonthly single New Mexico table had one wrong amount.
 
-Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) and employee-paid
-unemployment contributions are not figured.
+Local taxes (Kentucky occupational, Pennsylvania earned income, Michigan city) are not looked up here; a pay run
+takes the locality's name and rate from the employer, see aera.payroll_v1.
 """
 from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation

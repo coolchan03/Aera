@@ -198,3 +198,16 @@ class OvertimeTests(unittest.TestCase):
         from aera.ui.services import _straight_time_hours
         self.assertEqual(_straight_time_hours(D(26)), D("80.00"))
         self.assertEqual(_straight_time_hours(D(52)), D("40.00"))
+
+
+class LocalTaxTests(unittest.TestCase):
+    def test_rate_given_by_the_employer_reaches_w2_boxes_18_to_20(self):
+        plain = employee_result(person(state="PA"), 2026, StateRules(), date(2026, 6, 5))
+        paid = employee_result(person(state="PA", local_name="Springfield", local_rate=D("1")), 2026,
+                               StateRules(), date(2026, 6, 5))
+        self.assertEqual((paid.local_tax, plain.net_pay - paid.net_pay), (D("20.00"), D("20.00")))
+        self.assertEqual(result_from_dict(result_to_dict(paid)), paid)
+        run = approve_run(PayRun("R1", date(2026, 6, 5), 2026, "Preparer", "draft", "", (paid,)), "Approver")
+        self.assertEqual(tax_forms.form_w2([run], "E1")["local_rows"], (("Springfield", D("2000.00"), D("20.00")),))
+        with self.assertRaisesRegex(PayrollV1Error, "name and its rate"):
+            employee_result(person(local_name="X"), 2026, StateRules(), date(2026, 6, 5))
