@@ -49,7 +49,7 @@ with at the end). Work proceeds top to bottom.
 - [x] E4 Georgia before May 11, 2026
 - [x] E5 Utah before June 1, 2026
 - [x] E6 Employer HSA: California (DE 231TP) and Pennsylvania (PIT-06-005, UC Law 4(x)(2)); New Jersey still refused, its treatment unconfirmed
-- [ ] E7 Supplemental wage (bonus) methods
+- [x] E7 Bonus at the flat 22% federal rate (no-wage-tax states and Pennsylvania; other states: enter as regular pay)
 - [ ] E8 Delaware remittance frequency: state page gives 2026 limits (up to $6,020 quarterly, to $33,460 monthly, above that eighth-monthly); not built
 - [ ] E9 Local income taxes beyond Indiana and Maryland county rates
 

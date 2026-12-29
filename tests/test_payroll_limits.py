@@ -130,3 +130,19 @@ class EmployerRatesAndForm940(unittest.TestCase):
         exempt = tax_forms.form_940([run("R1", suta_status="exempt: state law")])
         self.assertEqual((exempt["9"], exempt["12"]), (D("108.00"), D("120.00")))
         self.assertEqual(tax_forms.form_940([run("R2")])["9"], D("0"))
+
+
+class BonusTests(unittest.TestCase):
+    """Publication 15 section 7: the flat 22% on supplemental wages identified separately."""
+
+    def test_flat_rate_on_the_bonus_only(self):
+        def paid(**extra):
+            return employee_result(person(state="TX", **extra), 2026, StateRules(), date(2026, 6, 5))
+        plain, with_bonus = paid(), paid(bonus=D("1000"))
+        self.assertEqual(with_bonus.gross - plain.gross, D("1000"))
+        self.assertEqual(with_bonus.income_tax - plain.income_tax, D("220.00"))
+        self.assertEqual(with_bonus.fica_wages - plain.fica_wages, D("1000"))
+
+    def test_states_with_unread_bonus_rules_are_refused(self):
+        with self.assertRaisesRegex(PayrollV1Error, "bonus withholding"):
+            employee_result(person(state="CA", bonus=D("10")), 2026, StateRules(), date(2026, 6, 5))

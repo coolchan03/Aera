@@ -108,6 +108,7 @@ class EmployeeInput:
     prior_deferrals: Decimal = Decimal("0")  # 401(k)/403(b)/SIMPLE and Roth deferrals already made this year
     deferral_catch_up: str = ""  # "50" for age 50 or older, "60" for ages 60 to 63
     suta_status: str = ""  # "exempt: reason" or "reimbursing: reason"; empty means contributory
+    bonus: Decimal = Decimal("0")  # supplemental pay on top of regular pay, federal tax at the flat rate
 
 
 @dataclass(frozen=True)
@@ -291,8 +292,22 @@ def _state_tax(e, rules, wages, year, pay_date, federal, fica):
     return Decimal("0.00")
 
 
+# Publication 15 (2026) section 7: supplemental wages identified separately may be withheld at a flat 22%, when
+# income tax was withheld from the employee's regular wages this year or last. States with their own supplemental
+# rules are not read, so a bonus is taken only where there is no wage income tax, or in Pennsylvania (one flat rate).
+SUPPLEMENTAL_RATE = Decimal("0.22")
+SUPPLEMENTAL_LIMIT = Decimal("1000000")  # above this the excess is withheld at 37%, which is not tracked here
+
+
 def employee_result(e, year, rules, pay_date=None):
-    gross = _gross(e)
+    if e.bonus:
+        if e.bonus < 0 or e.bonus > SUPPLEMENTAL_LIMIT:
+            raise PayrollV1Error(f"{e.employee_id}: a bonus must be between 0 and {SUPPLEMENTAL_LIMIT:,}")
+        if e.state not in NO_WAGE_INCOME_TAX_STATES and e.state != "PA":
+            raise PayrollV1Error(f"{e.employee_id}: {e.state} bonus withholding rules are not in Aera; add the "
+                                 "bonus to regular pay instead")
+    regular_gross = _gross(e)
+    gross = regular_gross + _q(e.bonus)
     pretax = sum((a for _, a in e.pretax), Decimal("0"))
     posttax = sum((a for _, a in e.posttax), Decimal("0"))
     if e.retirement_plan not in RETIREMENT_PLANS:
@@ -311,7 +326,11 @@ def employee_result(e, year, rules, pay_date=None):
     check_deferral_limit(e, year)
     if fica_wages - e.retirement < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
-    income = _income_tax(e, fica_wages - e.retirement, year)
+    taxable = fica_wages - e.retirement
+    extra = min(_q(e.bonus), taxable)  # deductions come out of regular pay first
+    regular = taxable - extra
+    income = _income_tax(e, regular, year) if regular_gross or not e.bonus else Decimal("0.00")
+    income += _q(extra * SUPPLEMENTAL_RATE)
     try:
         view = payroll_cost_view(fica_wages, year, e.prior_ss, e.prior_medicare, e.prior_futa, income,
                                  Decimal("0"))

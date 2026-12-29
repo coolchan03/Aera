@@ -26,7 +26,8 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("program_exempt", "Exempt state program codes"), ("mn_small_rate", "MN small-employer rate (yes)"),
            ("catch_up", "Retirement catch-up: 50, or 60 for ages 60-63"),
            ("prior_deferrals", "Retirement deferred before Aera"),
-           ("suta_status", "Unemployment exempt: reason / reimbursing: reason"))
+           ("suta_status", "Unemployment exempt: reason / reimbursing: reason"),
+           ("bonus", "Bonus taxed at flat 22% federal"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
         "and hours. DC income tax cannot be figured and is refused; states without a "
         "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
