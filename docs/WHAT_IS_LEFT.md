@@ -1,5 +1,28 @@
 # What is left to do
 
+## 2026-12-29 follow-up pass (version 1.0.0-pre8; Android 0.5.0, versionCode 5)
+
+Done and verified on 2026-12-29 on Linux with synthetic fixtures (details and counts in `PROGRESS.md`):
+- **Employer HSA state rules** from primary sources (`evidence/hsa-state-sources-2026.json`): California
+  (EDD DE 231TP) includes employee and employer HSA contributions in PIT wages, PIT withholding and UI/ETT
+  wages; New Jersey (NJ-WT, TB-39(R)) adds employer HSA to state wages and withholding and keeps employee
+  cafeteria-plan HSA in wages; Pennsylvania (PIT-06-005, REV-415) excludes employer HSA and cafeteria-plan
+  employee HSA from state wages. CA and NJ state withholding and W-2 box 16 follow those rules; CA SUTA wages
+  now include employer HSA. California SDI is not computed. NJ and PA unemployment wage treatment was not read
+  and is unchanged.
+- **Report-to-split drill-down**: every general ledger entry popup (desktop and web) and job, project, class or
+  fund drill text now shows the source split IDs (`command_id:index`), and `report_entries` carries `split_ids`.
+  A new acceptance test traces P&L, balance sheet, trial balance, general ledger, cash flow and tag report cells
+  back to saved splits and amounts (`tests/test_report_to_splits.py`, updated UI and route tests).
+- **Cash/tax basis fixtures**: prepayment revenue, inventory purchase bill, merchant fee bill, and report net
+  income feeding tax-basis presentation with caller adjustments and draft payroll estimates
+  (`tests/test_cash_basis.py`, `tests/test_cash_basis_expense.py`, `tests/test_tax_basis_presentation.py`).
+- **Docs**: current status reconciled here and in `docs/feature-registry.json`; today's payroll and report items
+  are checked below. Older architecture notes are marked as historical records.
+
+Still open or unverified: report drill-down on a real display (offscreen and route tests only); offline use in the
+web page and Android beyond journal entries; and the owner, external and Windows/Android items listed below.
+
 ## 2026-12-28 feature-completion pass (version 1.0.0-pre8; Android 0.5.0, versionCode 5)
 
 Done and verified on 2026-12-28 on Linux with synthetic fixtures (details and counts in `PROGRESS.md` and
@@ -156,7 +179,7 @@ Only milestone M01 is formally accepted.
 - Design pass: first round done (toolbar, pictured home workflow, money snapshot).
 - Wanted: a GitHub Pages version that runs in the browser (new, example or uploaded company; download when done).
 
-## Paused on 2026-12-24 at the owner's request (historical snapshot; current status is the 2026-12-28 section above)
+## Paused on 2026-12-24 at the owner's request (historical snapshot; current status is the 2026-12-29 section above)
 - [ ] Merge PR #26 into main: the owner said yes. The Windows run with GnuCash passed on commit 03b210be (run
       51624368917); the later commits (licence, web AI server, Delaware, OCR) passed the Linux tests only.
 - [ ] Publish pre-release v1.0.0-pre5 after the merge, with the Windows and Android builds attached (GPL 3 now
@@ -166,7 +189,9 @@ Only milestone M01 is formally accepted.
       MDES quarterly worksheets, no e-file). State unemployment returns remain an owner item below.
 - [x] Withholding for DC, DE, MA and NM: built and tested on 2026-12-28; all 50 states and DC now have 2026
       coverage (42 wage-tax jurisdictions, 9 no-wage-tax states).
-- [ ] Employer HSA rules for CA, NJ and PA, and a check of California unemployment wages with HSA (EDD DE 231TP).
+- [x] Employer HSA rules for CA, NJ and PA, and a check of California unemployment wages with HSA (EDD DE 231TP):
+      built and tested on 2026-12-29 (CA DE 231TP, NJ-WT/TB-39(R), PA PIT-06-005/REV-415;
+      `evidence/hsa-state-sources-2026.json`).
 - [x] OCR: built and tested on Linux with Tesseract 5.5.6 on 2026-12-28 (receipts, PDF bank statement pages and
       attachment, statement review, correction history and viewer). Building and trying the Windows bundle and a
       full OCR run on Windows remain open (see owner items).
@@ -186,7 +211,8 @@ Only milestone M01 is formally accepted.
 - [x] Upgrade and rollback testing beyond pre4: dropped by owner decision on 2026-12-24 (no older company files).
       A synthetic pre4 company fixture is tested for upgrade, backup and restore.
 - [x] 2026 withholding for DC, DE, MA and NM: built and tested on 2026-12-28.
-- [ ] Employer HSA contributions in CA, NJ and PA. How: say to read EDD DE 231TP, NJ-WT and PA REV-415 for them.
+- [x] Employer HSA contributions in CA, NJ and PA: done on 2026-12-29 (CA DE 231TP, NJ-WT/TB-39(R), PA
+      PIT-06-005/REV-415; `evidence/hsa-state-sources-2026.json`).
 - [ ] Local income taxes in payroll. How: list the cities or school districts you pay people in.
 - [ ] State unemployment returns. How: say which states you file unemployment returns in; each state's own
       return is built from its form and instructions (a quarterly summary by state exists).
@@ -209,11 +235,13 @@ Only milestone M01 is formally accepted.
       web show each imported file with its SHA-256 and reverse a whole import, 2026-12-24.)
 - [ ] Report drill-down on a real screen: summary to ledger to entry, customer or vendor to their invoices or bills,
       and a job, project, class or fund amount to its entries all work on the web and desktop (2026-12-24), tested
-      offscreen only.
+      offscreen and by route tests only. Entry and tag detail now show source split IDs (`command_id:index`),
+      checked by tests on 2026-12-29; a real-display check is still open.
 - [ ] Web and Android: offline use beyond journal entries. (The web page opens without a connection from the
       device's copy and writes journal entries for the last company to send later, 2026-12-24. Browsers keep that
       copy only over https with a trusted certificate or on the same computer; over plain http on a home network,
-      and in the Android app, the page still needs the connection to open.)
+      and in the Android app, the page still needs the connection to open. Other screens are not cached for
+      offline use.)
 
 ## Hardening
 - [ ] Outside security review. (Encryption stays off by default and temporary engine files stay unencrypted, both by

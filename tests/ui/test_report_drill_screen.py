@@ -55,6 +55,9 @@ class ReportDrillScreenTests(unittest.TestCase):
         expense = next(i for i, _n, k in rows if k == "EXPENSE")
         entry_service.post_command(ws, entry_service.new_register_command(ws, bank, expense, "2026-05-01",
                                                                           "Lumber [Job: Kitchen]", D("-300.00"), None))
+        saved = entry_service.saved_postings(ws)[-1]
+        split_id = next(f"{saved['command_id']}:{i}" for i, (account, _value) in enumerate(saved["splits"])
+                        if account == expense)
         page = ReportsPage(window)
         page.start.setDate(page.start.date().fromString("2026-01-01", "yyyy-MM-dd"))
         page.end.setDate(page.end.date().fromString("2026-12-31", "yyyy-MM-dd"))
@@ -64,7 +67,8 @@ class ReportDrillScreenTests(unittest.TestCase):
         row = next(r for r in range(page.table.rowCount()) if page.table.item(r, 0).text() == "Expense")
         with mock.patch.object(QMessageBox, "information") as shown:
             page.table.cellDoubleClicked.emit(row, column)
-        self.assertEqual(shown.call_args.args[2], "2026-05-01  Lumber [Job: Kitchen]: 300.00")
+        self.assertEqual(shown.call_args.args[2],
+                         f"2026-05-01  Lumber [Job: Kitchen]: 300.00  [{split_id}]")
 
 
 if __name__ == "__main__":

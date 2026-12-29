@@ -34,6 +34,23 @@ class CashBasisExpenseTests(unittest.TestCase):
         result = cash_basis_expense(BILLS, payments, "2025-01-01", "2025-12-31")
         self.assertEqual(result, {"rent": Decimal("1000.00")})
 
+    def test_inventory_purchase_and_merchant_fee_bills_follow_payment_year(self):
+        bills = [
+            {"id": "INV-1", "account": "inventory", "amount": Decimal("500.00"), "dated": "2025-12-20"},
+            {"id": "FEE-1", "account": "merchant fees", "amount": Decimal("12.50"), "dated": "2025-12-31"},
+        ]
+        payments = [
+            {"bill_id": "INV-1", "amount": Decimal("200.00"), "paid_on": "2025-12-29"},
+            {"bill_id": "INV-1", "amount": Decimal("300.00"), "paid_on": "2026-01-08"},
+            {"bill_id": "FEE-1", "amount": Decimal("12.50"), "paid_on": "2026-01-02"},
+        ]
+        self.assertEqual(cash_basis_expense(bills, payments, "2025-01-01", "2025-12-31"),
+                         {"inventory": Decimal("200.00")})
+        self.assertEqual(cash_basis_expense(bills, payments, "2026-01-01", "2026-12-31"),
+                         {"inventory": Decimal("300.00"), "merchant fees": Decimal("12.50")})
+        self.assertEqual(sum(cash_basis_expense(bills, payments, f"{y}-01-01", f"{y}-12-31").get("inventory", 0)
+                             for y in (2025, 2026)), Decimal("500.00"))
+
     def test_unpaid_bills_produce_no_cash_expense(self):
         result = cash_basis_expense(BILLS, [], "2025-01-01", "2026-12-31")
         self.assertEqual(result, {})

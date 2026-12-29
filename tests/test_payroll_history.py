@@ -41,3 +41,21 @@ class HistoryTests(unittest.TestCase):
         after = report()
         self.assertGreater(sum(D(r[3]) for r in after[1:]), sum(D(r[3]) for r in before[1:]))
         self.assertEqual({r[1] for r in after[1:]}, {"2026 Q4"})
+
+    def test_california_unemployment_wages_include_employer_hsa(self):
+        from datetime import date
+        from unittest import mock
+        from aera.payroll_v1 import EmployeeResult, PayRun
+
+        def run_for(state):
+            gross, hsa = D("4000"), D("100")
+            row = EmployeeResult("E1", "Synthetic Person", state, gross, D("0"), D("0"), gross - hsa,
+                                 D("0"), D("0"), D("0"), D("0"), D("0"), D("0"), D("0"), D("0"), gross,
+                                 suta_figured=True, hsa=hsa, employer_hsa=D("50"))
+            return PayRun("R", date(2026, 5, 1), 2026, "Preparer", "approved", "Approver", (row,))
+
+        with mock.patch("aera.payroll_run_store.load_pay_runs", return_value=[run_for("CA"), run_for("PA")]):
+            rows = services.run_report(self.ws, "unemployment", "2026-01-01", "2026-12-31").rows
+        wages = {r[0]: r[3] for r in rows[1:]}
+        self.assertEqual(wages["CA"], "4050.00")  # 3900 FICA wages + 100 employee + 50 employer HSA
+        self.assertEqual(wages["PA"], "3900.00")

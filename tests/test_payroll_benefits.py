@@ -156,10 +156,29 @@ class RothAndEmployerHsaTests(unittest.TestCase):
                                             "Preparer", 2026, StateRules()), "Approver")
         self.assertEqual(tax_forms.form_w2([roth_only], "E1")["12"], {"BB": D("200")})
 
-    def test_states_with_their_own_hsa_rules_refuse_employer_hsa(self):
-        for state in ("CA", "NJ", "PA"):
-            with self.subTest(state=state), self.assertRaisesRegex(PayrollV1Error, "employer HSA"):
-                employee_result(person(state=state, employer_hsa=D("10")), 2026, StateRules(), date(2026, 6, 5))
+    def test_employer_hsa_in_state_wages_withholding_and_w2(self):
+        # CA and NJ include employer HSA in state wages; PA excludes it (evidence/hsa-state-sources-2026.json).
+        base = (D("4000"), D("0"), D("0"), D("0"), "401k")
+        self.assertEqual(state_wages("CA", *base, employer_hsa=D("50")), D("4050"))
+        self.assertEqual(state_wages("NJ", *base, employer_hsa=D("50")), D("4050"))
+        self.assertEqual(state_wages("PA", *base, employer_hsa=D("50")), D("4000"))
+        self.assertEqual(state_wages("OH", *base, employer_hsa=D("50")), D("4000"))
+        self.assertGreater(result(state="CA", employer_hsa=D("50")).state_income_tax,
+                           result(state="CA").state_income_tax)
+        self.assertGreater(result(state="NJ", employer_hsa=D("50")).state_income_tax,
+                           result(state="NJ").state_income_tax)
+        self.assertEqual(result(state="PA", employer_hsa=D("50")).state_income_tax,
+                         result(state="PA").state_income_tax)
+        # W-2 box 16 follows state wages; the employee's cafeteria HSA stays out only in PA.
+        for state, expected in (("CA", D("4050")), ("NJ", D("4050")), ("PA", D("3900"))):
+            run = approve_run(run_payroll("R", date(2026, 6, 5), [person(state=state, hsa=D("100"),
+                                                                         employer_hsa=D("50"))],
+                                          "Preparer", 2026, StateRules()), "Approver")
+            self.assertEqual(tax_forms.form_w2([run], "E1")["16"], expected, state)
+        # California unemployment wages include employee and employer HSA amounts (EDD DE 231TP).
+        ca = result(state="CA", employer_hsa=D("50"), suta_rate=D("3.4"))
+        pa = result(state="PA", employer_hsa=D("50"), suta_rate=D("3.4"))
+        self.assertEqual((ca.suta_employer, pa.suta_employer), (D("137.70"), D("136.00")))
         with self.assertRaisesRegex(PayrollV1Error, "negative"):
             result(roth=D("-1"))
 

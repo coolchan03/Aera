@@ -1,5 +1,12 @@
 # Aera roadmap: everything needed for future versions
 
+> Status note (2026-12-29): this file was recorded 2026-12-18 and is kept as the original plan. Many items
+> marked below as open or to build are done by 2026-12-28/29: attachments saved in the company file
+> (`src/aera/attachment_store.py`), loan/asset/lease screens, saved workspaces (`src/aera/ui/shell.py`), the
+> SimpleFIN archive, 2026 withholding for all 50 states and DC, Taxora export/import, and employer HSA state
+> rules for CA, NJ and PA. For current status see [WHAT_IS_LEFT.md](WHAT_IS_LEFT.md) and
+> [feature-registry.json](feature-registry.json).
+
 Recorded 2026-12-18. The detail for each open item (what is missing, why, and what it needs) is in [architecture/future-work.md](architecture/future-work.md). Current v1 status is in [architecture/v1-missing.md](architecture/v1-missing.md) and scope in [architecture/v1-scope.md](architecture/v1-scope.md). Milestone gates are in [../MILESTONES.md](../MILESTONES.md); no version below is done until its gates have evidence.
 
 Each version lists what it needs, and who or what it is waiting on: **owner** (a decision or test by the owner), **source** (a primary source that must be read and recorded), **Windows** (a Windows machine), or **build** (engineering work that can start now).

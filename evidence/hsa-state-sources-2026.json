@@ -1,0 +1,117 @@
+{
+  "workflow": "hsa-state-rules-2026",
+  "result": "passed",
+  "recorded_on": "2026-12-29",
+  "scope": "State income tax wages and withholding for employer HSA contributions in CA, NJ and PA, and California unemployment (SUTA) wages for employee and employer HSA contributions. NJ and PA unemployment wage treatment was not read and is left unchanged.",
+  "sources": [
+    {
+      "key": "ca_edd_de_231tp_rev2_11_26",
+      "title": "California EDD Information Sheet: Types of Payments, DE 231TP Rev. 2 (11-26)",
+      "url": "https://edd.ca.gov/siteassets/files/pdf_pub_ctr/de231tp.pdf",
+      "access": "read via read_url on 2026-12-29, page 10 (Health Savings Accounts)",
+      "checks": [
+        {
+          "claim": "HSA contributions not under an IRC section 125 cafeteria plan are subject to California UI/ETT, SDI, PIT withholding and PIT wages",
+          "quote": "Contributions to an HSA not under IRC Section 125 cafeteria plan. Subject Section 926, CUIC. Subject Section 926, CUIC. Subject Sections 13006 and 13009(q), CUIC, Section 17131.4, RTC, and Section 106(d), IRC. Reportable Section13009.5, CUIC and Section 17131.4, RTC.",
+          "found": true
+        },
+        {
+          "claim": "HSA contributions under an IRC section 125 cafeteria plan are also subject to California UI/ETT, SDI, PIT withholding and PIT wages",
+          "quote": "Contributions to an HSA under IRC Section 125 cafeteria plan. Subject Section 926, CUIC.",
+          "found": true,
+          "note": "The under-125 row continues across the page break in the fetched text; the earlier full read of the same row showed Subject/Reportable in all four columns."
+        }
+      ],
+      "finding": "California includes both employee and employer HSA contributions in PIT wages and UI/ETT wages. Aera adds employer_hsa to CA state income wages and to CA SUTA wages; CA SDI is not computed."
+    },
+    {
+      "key": "nj_njwt_september_2025",
+      "title": "New Jersey Income Tax Withholding Instructions, NJ-WT (September 2025)",
+      "url": "https://www.nj.gov/treasury/taxation/pdf/current/njwt.pdf",
+      "access": "read via read_url on 2026-12-29, pages 6-7 and 16",
+      "checks": [
+        {
+          "claim": "New Jersey withholding starts from compensation for services, including amounts taken out of cafeteria plans",
+          "quote": "Generally, if an item is considered employee compensation for federal Income Tax withholding, it is subject to New Jersey Income Tax withholding.",
+          "found": true
+        },
+        {
+          "claim": "Employee cafeteria plan amounts are included for withholding",
+          "quote": "Amounts an employee takes out of cafeteria plans even if the employee elects to receive benefits rather than cash",
+          "found": true
+        },
+        {
+          "claim": "Archer MSA contributions are listed as not subject to withholding, but HSA contributions are not listed",
+          "quote": "Medical Savings Account (IRC Section 220, Archer MSA) contributions excludable for federal purposes",
+          "found": true
+        },
+        {
+          "claim": "Box 16 includes non-excludable cafeteria plan contributions",
+          "quote": "Non-excludable cafeteria plan contributions",
+          "found": true
+        }
+      ],
+      "finding": "NJ-WT has no HSA exclusion and does not follow federal section 125. Employer HSA contributions stay in New Jersey state wages (W-2 box 16) and withholding; Aera adds employer_hsa to NJ state income wages."
+    },
+    {
+      "key": "nj_tb_39r",
+      "title": "New Jersey Division of Taxation Technical Bulletin TB-39(R), Cafeteria Plans",
+      "url": "https://www.nj.gov/treasury/taxation/pdf/pubs/tb/tb39r.pdf",
+      "access": "read via read_url on 2026-12-29",
+      "checks": [
+        {
+          "claim": "New Jersey does not adopt IRC section 125 cafeteria plan treatment",
+          "quote": "The New Jersey Gross Income Tax law does not adopt the federal income tax treatment of cafeteria plans as provided under I.R.C. Section 125.",
+          "found": true
+        },
+        {
+          "claim": "Cafeteria plan benefits are generally taxable and subject to withholding in New Jersey",
+          "quote": "Since the New Jersey exclusion is limited, the value of cafeteria plan benefits typically is includable in New Jersey taxable wages and subject to Gross Income Tax withholding.",
+          "found": true
+        }
+      ]
+    },
+    {
+      "key": "pa_pit_06_005",
+      "title": "Pennsylvania Personal Income Tax Letter Ruling PIT-06-005, Health Savings Accounts; Withholding (April 12, 2006)",
+      "url": "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/taxlawpoliciesbulletinsnotices/letterrulings/pit/documents/pit-06-005.pdf",
+      "access": "read via read_url on 2026-12-29",
+      "checks": [
+        {
+          "claim": "Employer HSA contributions for a nondiscriminatory health plan are excluded from Pennsylvania compensation and withholding",
+          "quote": "No. Payments made by Employer for a nondiscriminatory health plan are excluded from compensation and therefore not subject to withholding tax.",
+          "found": true
+        },
+        {
+          "claim": "Employee HSA contributions through a qualifying cafeteria plan are excluded from Pennsylvania compensation",
+          "quote": "No. Payments that an employee directs to be made under the cafeteria plan to a health savings account maintained as a qualified benefit of an employer’s cafeteria plan are excluded from compensation and therefore not subject to withholding tax.",
+          "found": true
+        },
+        {
+          "claim": "Employee HSA contributions outside a cafeteria plan are taxable in Pennsylvania",
+          "quote": "Yes. The Health Savings Account Act provides no exemption for employee contributions made to a health savings account.",
+          "found": true
+        }
+      ],
+      "finding": "Aera allows employer_hsa in PA and does not add it to PA state wages. The existing PA subtraction of the cafeteria-plan hsa field stays. Employee HSA contributions outside a cafeteria plan are not modeled."
+    },
+    {
+      "key": "pa_rev_415",
+      "title": "Pennsylvania Employer Withholding Information Guide REV-415",
+      "url": "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/formsandpublications/formsforbusinesses/employerwithholding/documents/rev-415.pdf",
+      "access": "read via read_url on 2026-12-29, pages 4-5",
+      "checks": [
+        {
+          "claim": "Employer contributions to welfare benefit programs are generally excludable and not subject to withholding",
+          "quote": "Contributions by an employer to employee deferred payment programs and welfare benefit programs on behalf of such employees generally are excludable from the employee’s income to the extent the contributions constitute reasonable compensation for services and are not subject to withholding.",
+          "found": true
+        },
+        {
+          "claim": "Employer payments for medical, dental or vision welfare benefit plans are not taxable compensation in Pennsylvania",
+          "quote": "In general, payments made by employers for employee welfare benefit plans that provide medical, dental or vision care for their employees are not considered taxable compensation for Pennsylvania purposes.",
+          "found": true
+        }
+      ]
+    }
+  ]
+}

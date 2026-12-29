@@ -29,6 +29,11 @@ class CashBasisTests(unittest.TestCase):
         self.assertEqual(cash_basis_revenue(cleared_later, "2025-01-01", "2025-12-31").amount, D("100.00"))
         self.assertEqual(cash_basis_revenue(cleared_later, "2026-01-01", "2026-12-31").amount, D("0"))
 
+    def test_prepayment_is_recognized_in_the_year_received_not_the_invoice_year(self):
+        prepayment = [ev("PP1", "payment", "2025-12-28", "250.00", invoice="INV-2026")]
+        self.assertEqual(cash_basis_revenue(prepayment, "2025-01-01", "2025-12-31").amount, D("250.00"))
+        self.assertEqual(cash_basis_revenue(prepayment, "2026-01-01", "2026-12-31").amount, D("0"))
+
     def test_years_sum_to_total_net_received(self):
         total = sum((cash_basis_revenue(EVENTS, f"{y}-01-01", f"{y}-12-31").amount for y in (2025, 2026)), D("0"))
         self.assertEqual(total, D("90.00"))

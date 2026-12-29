@@ -1,5 +1,10 @@
 # Future work: what is missing, why, and what it needs
 
+> Historical record (recorded 2026-12-18). Several items below were finished after that date (2026 federal
+> and state payroll sources, attachments saved in the company file, loan/asset/lease screens, SimpleFIN
+> archive). For current status see [../WHAT_IS_LEFT.md](../WHAT_IS_LEFT.md) and
+> [../feature-registry.json](../feature-registry.json).
+
 Recorded 2026-12-18 on branch claude/adoring-johnson-3328wm. Companion to [v1-missing.md](v1-missing.md) (v1 status) and [v1-scope.md](v1-scope.md). Each item says why it is not done and what is needed to finish it. Nothing here is verified on Windows unless stated.
 
 ## Blocked on a Windows machine or the owner

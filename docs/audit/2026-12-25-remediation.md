@@ -30,8 +30,11 @@ This list replaces the first-pass "Still open from the audit" list. See the seco
 - **AERA-004:** desktop itemized invoice and bill editors added with line grid, tax, discount, terms, drafts,
   approval, void and preview/print. An item reference is printed only; it does not post inventory or COGS.
   Web/Android editors are not built.
-- **AERA-006:** work from the first pass is kept; the full cash-basis/tax-basis fixture set and report-to-split
-  drill-down acceptance remain open. New tests cover asset tax years, leases and state returns only.
+- **AERA-006:** work from the first pass is kept. **Update 2026-12-29:** cash-basis/tax-basis fixture coverage
+  and report-to-split drill-down acceptance were added (`tests/test_report_to_splits.py`,
+  `tests/test_cash_basis.py`, `tests/test_cash_basis_expense.py`, `tests/test_tax_basis_presentation.py`);
+  entry and tag drill detail now show source split IDs. Cash-basis and tax-basis helpers are still separate
+  derivation modules, not a Reports screen selector.
 - **AERA-007:** SimpleFIN claim flow, redirects, retries, error redaction, per-company credential store, desktop
   and web link/status/revoke/sync hooks, and role checks added; local fixture and role tests pass. **Live
   provider acceptance was not run (no token).** The credential file is plaintext with `0600` permissions.

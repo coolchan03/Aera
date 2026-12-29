@@ -2,7 +2,7 @@
   "schema_version": 1,
   "app_version": "1.0.0-pre8",
   "android_version": "0.5.0 (versionCode 5)",
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "status_legend": {
     "implemented_tested": "Built and covered by passing automated tests in the Linux verification environment (test doubles or synthetic fixtures unless stated). Platform limits are listed in gaps.",
     "partial": "Some functions are built and tested, but specific gaps or unverified parts remain; read gaps.",
@@ -180,7 +180,7 @@
     {
       "id": "payroll-core",
       "name": "Payroll runs, taxes and postings",
-      "summary": "Pay runs, approval, ledger posting, payroll accounts, tax forms, W-2/941 worksheet data and direct-deposit generation with NACHA validation. All 50 states and DC have 2026 withholding coverage: 42 wage-tax jurisdictions and 9 no-wage-tax states.",
+      "summary": "Pay runs, approval, ledger posting, payroll accounts, tax forms, W-2/941 worksheet data, employer HSA state treatment for CA, NJ and PA from primary sources, and direct-deposit generation with NACHA validation. All 50 states and DC have 2026 withholding coverage: 42 wage-tax jurisdictions and 9 no-wage-tax states.",
       "platforms": ["desktop", "web", "android"],
       "status": "implemented_tested",
       "evidence": [
@@ -190,6 +190,9 @@
         "tests/test_payroll_v1.py",
         "tests/test_payroll_posting.py",
         "tests/test_payroll_flow.py",
+        "tests/test_payroll_benefits.py",
+        "tests/test_payroll_history.py",
+        "evidence/hsa-state-sources-2026.json",
         "tests/test_state_withholding.py",
         "tests/test_state_withholding_dc_ma_nm.py",
         "tests/test_direct_deposit.py",
@@ -199,6 +202,7 @@
       "gaps": [
         "No e-filing and no bank acceptance of direct-deposit files; generated files are validated locally.",
         "The 50-state and DC coverage is fixture-tested against recorded 2026 source rules; special local taxes and employer-specific rules remain out of scope.",
+        "HSA state rules cover CA, NJ and PA income tax wages and withholding and California unemployment wages from primary sources; California SDI is not computed, NJ and PA unemployment wage treatment is not modeled, and employee HSA contributions outside a cafeteria plan are not modeled.",
         "Native GnuCash payroll posting round trip passed on Linux 5.17; the Windows native engine remains unverified here."
       ]
     },
@@ -249,18 +253,25 @@
     {
       "id": "reports-and-exports",
       "name": "Reports, drill-down and exports",
-      "summary": "Financial reports, cash/accrual/tax bases, budgets and variance, document reports, drill-down and CSV/HTML/XLSX/PDF export.",
+      "summary": "Financial reports over saved splits with source split IDs from summary rows through ledger entry popups and tag-report drill text; separate cash-basis and tax-basis derivation helpers with fixture coverage; budgets and variance, document reports, drill-down and CSV/HTML/XLSX/PDF export.",
       "platforms": ["desktop", "web", "android"],
       "status": "implemented_tested",
       "evidence": [
+        "src/aera/cashbasis.py",
+        "src/aera/tax_basis.py",
         "tests/test_balance_sheet.py",
         "tests/test_report_columns.py",
         "tests/test_report_export.py",
+        "tests/test_report_to_splits.py",
+        "tests/test_cash_basis.py",
+        "tests/test_cash_basis_expense.py",
+        "tests/test_tax_basis_presentation.py",
         "tests/ui/test_reports_page.py",
         "tests/ui/test_report_drill_screen.py"
       ],
       "gaps": [
-        "Full cash-basis/tax-basis fixture coverage and report-to-split acceptance from the 2026-12-24 audit remain open."
+        "Cash-basis revenue and expense helpers are separate derivation functions over settlement events and bills; they are not wired as a selector in the Reports screen. Tax-basis presentation uses caller-supplied adjustments and draft payroll estimates; it is not a tax return.",
+        "Report tables and drill-down are tested offscreen and by route tests; a real-display walkthrough is still open."
       ]
     },
     {

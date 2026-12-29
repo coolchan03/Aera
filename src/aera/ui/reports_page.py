@@ -286,7 +286,8 @@ class ReportsPage(QWidget):
         for posting in entry_service.saved_postings(self.window.workspace):
             if posting["command_id"] == item.text():
                 lines = [f"{posting['posted_on']}  {posting.get('description', '')}"]
-                lines += [f"{names.get(account, account)}: {value}" for account, value in posting["splits"]]
+                lines += [f"{names.get(account, account)}: {value}  [{posting['command_id']}:{index}]"
+                          for index, (account, value) in enumerate(posting["splits"])]
                 return "\n".join(lines)
         return ""
 

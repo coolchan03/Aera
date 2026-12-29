@@ -17,10 +17,14 @@ Pennsylvania taxes 401(k) deferrals (REV-415); New Jersey excludes them but taxe
 amounts (NJ-WT, September 2025). An employer match is an employer cost and changes no tax.
 - roth: designated Roth deferrals to the same plan. After tax: they stay in boxes 1, 3 and 5 and only lower net pay
   (2026 W-2 instructions, Special Reporting Situations: box 12 code AA for 401(k), BB for 403(b), S for a SIMPLE IRA).
-- employer_hsa: the employer's own HSA contribution, treated as excludable (an amount over the employee's annual limit
-  is not, and Aera does not check that limit). An employer cost that changes no federal tax; box 12 code W with the
-  employee's HSA. California, New Jersey and Pennsylvania treat HSAs their own way, so employer HSA amounts there are
-  refused until their guides are read for it.
+- employer_hsa: the employer's own HSA contribution, excluded from federal income tax and FICA (box 12 code W with
+  the employee's HSA; an amount over the annual limit is not, and a run over the HSA limit is refused). An employer
+  cost that changes no federal tax. States differ (evidence/hsa-state-sources-2026.json, read 2026-12-29): California
+  taxes HSA contributions for income tax and unemployment (EDD DE 231TP), so employer HSA amounts are added to
+  California wages and SUTA wages; New Jersey does not follow IRC section 125 or an HSA exclusion (NJ-WT lists
+  Archer MSA only; TB-39(R)), so employer HSA amounts are added to New Jersey wages; Pennsylvania excludes an
+  employer contribution to a nondiscriminatory health plan from compensation (PIT-06-005; REV-415), so employer
+  HSA amounts are excluded from Pennsylvania wages. California SDI is not computed.
 - HSA limits: employee plus employer HSA contributions through payroll may not pass the year's limit for the
   person's coverage (2026: $4,400 self-only, $8,750 family, Rev. Proc. 2025-19), plus $1,000 for someone 55 or older
   by the end of the year (IRC 223(b)(3); Pub. 969). A run with HSA amounts needs the coverage type. Months without
@@ -153,12 +157,12 @@ class EmployeeResult:
 
     @property
     def state_wages(self):
-        return state_wages(self.state, self.gross, self.pretax, self.retirement, self.hsa, self.retirement_plan)
+        return state_wages(self.state, self.gross, self.pretax, self.retirement, self.hsa, self.retirement_plan,
+                           self.employer_hsa)
 
 
 RETIREMENT_PLANS = {"401k": ("401(k)", "D"), "403b": ("403(b)", "E"), "simple": ("SIMPLE IRA", "S")}
 ROTH_CODES = {"401k": "AA", "403b": "BB", "simple": "S"}  # 2026 General Instructions for Forms W-2 and W-3
-OWN_HSA_RULES = ("CA", "NJ", "PA")
 HSA_LIMITS = {2026: {"self": Decimal("4400"), "family": Decimal("8750")}}  # Rev. Proc. 2025-19, section 2.02
 HSA_CATCH_UP = Decimal("1000")  # IRC 223(b)(3)(B)
 
@@ -187,13 +191,16 @@ def check_hsa_limit(e, year):
                              f"({_q(max(limit - already, Decimal('0')))} is left); run refused")
 
 
-def state_wages(state, gross, pretax, retirement, hsa=Decimal("0"), plan="401k"):
+def state_wages(state, gross, pretax, retirement, hsa=Decimal("0"), plan="401k", employer_hsa=Decimal("0")):
+    """State income tax wages. hsa is the employee's cafeteria-plan HSA; employer_hsa is the employer's own
+    contribution. CA and NJ include employer_hsa (EDD DE 231TP; NJ-WT, TB-39(R)); PA excludes it (PIT-06-005;
+    REV-415)."""
     if state == "PA":
         return gross - pretax - hsa
     if state == "NJ":
-        return gross - (retirement if plan == "401k" else 0)
+        return gross - (retirement if plan == "401k" else 0) + employer_hsa
     if state == "CA":
-        return gross - pretax - retirement
+        return gross - pretax - retirement + employer_hsa
     return gross - pretax - hsa - retirement
 
 
@@ -260,9 +267,6 @@ def employee_result(e, year, rules, pay_date=None):
         raise PayrollV1Error(f"{e.employee_id}: retirement amounts cannot be negative")
     if e.employer_hsa < 0:
         raise PayrollV1Error(f"{e.employee_id}: HSA contributions cannot be negative")
-    if e.employer_hsa and e.state in OWN_HSA_RULES:
-        raise PayrollV1Error(f"{e.employee_id}: {e.state} treats employer HSA contributions its own way, which Aera "
-                             "has not read yet; run refused")
     check_hsa_limit(e, year)
     if fica_wages - e.retirement < 0:
         raise PayrollV1Error(f"{e.employee_id}: deductions exceed gross pay")
@@ -279,8 +283,8 @@ def employee_result(e, year, rules, pay_date=None):
     except PayrollError as error:
         raise PayrollV1Error(str(error)) from error
     employee_fica = view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
-    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan),
-                       year, pay_date, income, employee_fica)
+    state = _state_tax(e, rules, state_wages(e.state, gross, pretax, e.retirement, e.hsa, e.retirement_plan,
+                                               e.employer_hsa), year, pay_date, income, employee_fica)
     employee_taxes = income + view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
     net = gross - pretax - e.hsa - e.retirement - e.roth - posttax - employee_taxes - state
     if net < 0:
@@ -288,8 +292,9 @@ def employee_result(e, year, rules, pay_date=None):
     suta, figured = Decimal("0.00"), e.suta_rate is not None
     if figured:
         try:
-            suta = state_unemployment.contribution(e.state, fica_wages + (e.hsa if e.state == "CA" else 0), e.prior_suta, e.suta_rate,
-                                                   wage_base=e.suta_wage_base)[1]
+            suta = state_unemployment.contribution(
+                e.state, fica_wages + ((e.hsa + e.employer_hsa) if e.state == "CA" else 0), e.prior_suta, e.suta_rate,
+                wage_base=e.suta_wage_base)[1]
         except state_unemployment.UnemploymentError as error:
             raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     return EmployeeResult(e.employee_id, e.name, e.state, gross, pretax, posttax, fica_wages, income, state,

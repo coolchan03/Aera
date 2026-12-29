@@ -1,5 +1,10 @@
 # v1 status and remaining items
 
+> Historical record (recorded 2026-12-18, updated 2026-12-22). Many items below were finished after that date
+> (state withholding for all 50 states and DC, attachments and loans/asset screens saved in the company file,
+> saved workspaces, SimpleFIN archive). For current status see [../WHAT_IS_LEFT.md](../WHAT_IS_LEFT.md) and
+> [../feature-registry.json](../feature-registry.json).
+
 Recorded 2026-12-18 on branch v1-closeout. Supersedes the 2026-12-17 list. Scope is in [v1-scope.md](v1-scope.md).
 
 ## Status vocabulary

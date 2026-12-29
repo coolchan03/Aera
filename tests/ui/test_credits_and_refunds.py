@@ -84,3 +84,6 @@ class DrillDownTests(unittest.TestCase):
         text = page.entry_text(entry)
         self.assertIn("Sales", text)
         self.assertIn("Operating bank", text)
+        command_id = page.table.item(entry, 1).text()
+        sales_line = next(line for line in text.splitlines() if line.startswith("Sales:"))
+        self.assertRegex(sales_line, r"\[" + command_id + r":[0-9]+\]$")

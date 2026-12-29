@@ -46,10 +46,14 @@ class EntryTagTests(unittest.TestCase):
         services.set_entry_tags(self.ws, lumber, job="Kitchen")
         report = services.run_report(self.ws, "by_job", "2026-01-01", "2026-12-31")
         label = next(r[1] for r in report.rows[1:] if r[0] == "Expense")
+        saved = {p["command_id"]: p for p in entry_service.saved_postings(self.ws)}
+        expense_index = next(i for i, (account, _v) in enumerate(saved[lumber]["splits"])
+                             if account == self.expense)
+        paint_id = next(p["command_id"] for p in saved.values() if p.get("description") == "Paint")
         self.assertEqual(services.tag_entries_text(self.ws, "2026-01-01", "2026-12-31", "by_job", "kitchen", label),
-                         "2026-05-01  Lumber: 300.00")
+                         f"2026-05-01  Lumber: 300.00  [{lumber}:{expense_index}]")
         self.assertEqual(services.tag_entries_text(self.ws, "2026-01-01", "2026-12-31", "by_job", "(unassigned)",
-                                                   label), "2026-05-01  Paint: 40.00")
+                                                   label), f"2026-05-01  Paint: 40.00  [{paint_id}:{expense_index}]")
         self.assertEqual(services.tag_entries_text(self.ws, "2026-06-01", "2026-12-31", "by_job", "Kitchen", label), "")
 
     def test_refusals(self):

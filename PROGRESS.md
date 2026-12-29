@@ -984,3 +984,45 @@ See [docs/WHAT_IS_LEFT.md](docs/WHAT_IS_LEFT.md).
   real Android device, real printer/check stock and bank positive-pay acceptance; real external Taxora
   application; live AI model server; real hardware power loss; real scanner/printer statement accuracy; and an
   outside human or firm security review.
+
+## 2026-12-29 follow-up pass (Freebuff; app 1.0.0-pre8, Android 0.5.0)
+
+- Employer HSA state rules from primary sources (`evidence/hsa-state-sources-2026.json`, read 2026-12-29):
+  California (EDD DE 231TP) includes employee and employer HSA contributions in PIT wages, PIT withholding and
+  UI/ETT wages; New Jersey (NJ-WT, TB-39(R)) adds employer HSA to state wages and withholding and keeps employee
+  cafeteria-plan HSA in wages; Pennsylvania (PIT-06-005, REV-415) excludes employer HSA and cafeteria-plan
+  employee HSA from state wages. `state_wages` and `EmployeeResult.state_wages` now take `employer_hsa`; CA and NJ
+  state withholding and W-2 box 16 follow the state wages, and CA SUTA wages plus the quarterly unemployment
+  summary include employee and employer HSA. California SDI is not computed; NJ/PA unemployment wage treatment
+  is not modeled. Tests: `tests/test_payroll_benefits.py`, `tests/test_payroll_history.py`.
+- Reports: general-ledger entry text on desktop and the web entry popup, and job/project/class/fund drill text,
+  now show source split IDs (`command_id:index`); `report_entries` adds a parallel `split_ids` list. New
+  `tests/test_report_to_splits.py` traces P&L, balance sheet, trial balance, general ledger, cash flow and tag
+  report cells to saved splits and amounts; web route test checks `split_ids`; UI drill tests check the split IDs.
+- Cash/tax basis fixture coverage: prepayment revenue (`tests/test_cash_basis.py`), inventory purchase and merchant
+  fee bills (`tests/test_cash_basis_expense.py`), and P&L net income into `tax_basis_with_estimates` with caller
+  adjustments and draft payroll estimates (`tests/test_tax_basis_presentation.py`).
+- Docs: `docs/WHAT_IS_LEFT.md`, `docs/feature-registry.json`, `docs/audit/2026-12-25-remediation.md` updated;
+  older architecture notes marked as historical records. Cash-basis/tax-basis helpers remain separate derivation
+  modules, not a Reports screen selector, and that gap is recorded in the registry.
+- Verified on the final tree (Linux VM, synthetic fixtures, pytest 9.1.1, PySide6 6.12.1 offscreen):
+  - Focused batch (payroll benefits/history, entry tags, report-to-splits, cash/tax basis, web, web screens,
+    receivables flow, report signs, P&L, balance sheet, trial balance, UI credits/refunds): **106 passed,
+    3 subtests passed**, exit 0, 106.56 s.
+  - Full non-UI suite (`tests --ignore=tests/ui`): **2080 passed, 86 skipped, 893 subtests passed**, exit 0,
+    819.90 s. The 86 skips are environment-gated tests (such as native GnuCash and live SimpleFIN acceptance).
+  - Qt UI suite in three shards (all 53 non-native files under `tests/ui`): **375 passed** (128 + 107 + 140),
+    exit 0. The first shard-3 run had one outdated assertion in `tests/ui/test_report_drill_screen.py` for the new
+    split-ID suffix; the test was updated and shard 3 reran **140 passed** in 256.25 s.
+  - Native GnuCash 5.17 batch (native tests, payroll/sample-company/ARAP posting, XML engine, banking native UI):
+    **116 passed, 29 subtests passed**, exit 0, 202.22 s.
+  - Focused follow-up batch after the UI test fix (`test_report_drill_screen`, `test_web_page_script`,
+    `test_web_offline_page`, `test_mcp_extended`, `test_report_documents`): **41 passed, 19 subtests passed**,
+    exit 0, 123.13 s.
+  - `scripts/feature_registry.py --check`: 26 features, app 1.0.0-pre8, Android 0.5.0 (versionCode 5), exit 0;
+    `scripts/make_sbom.py --check`: up to date, exit 0; `tests/test_release_metadata.py`: **19 passed**, exit 0;
+    `git diff --check`: exit 0.
+- Still open or not verified in this pass: report drill-down on a real display; web and Android offline use
+  beyond journal entries; Windows desktop build with bundled OCR and Windows GnuCash engine; signed Windows and
+  Android artifacts; real Android device, printer/check stock and bank positive-pay acceptance; real Taxora app;
+  live AI model server; real hardware power loss; and an outside human or firm security review.

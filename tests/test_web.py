@@ -88,6 +88,12 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(data["postings"]), 1)
         self.assertEqual(data["postings"][0]["description"], "Synthetic sale")
+        command_id = data["postings"][0]["command_id"]
+        status, report = self.call("GET", f"/api/reports?path={self.path}&kind=general_ledger&start=2026-01-01"
+                                           f"&end=2026-12-31&account={'a' * 32}", token=token)
+        self.assertEqual(status, 200, report)
+        self.assertEqual(report["entries"][command_id]["split_ids"],
+                         [f"{command_id}:0", f"{command_id}:1"])
 
     def test_assets_loans_and_taxora_round_trip(self):
         token = self.login("admin", "synthetic-admin-pass")

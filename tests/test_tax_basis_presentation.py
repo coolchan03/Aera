@@ -36,3 +36,25 @@ class TaxBasisPresentationTests(unittest.TestCase):
     def test_management_income_must_be_decimal(self):
         with self.assertRaises(TaxBasisError):
             tax_basis_presentation(1000.0, [])
+
+    def test_report_net_income_feeds_the_draft_with_caller_adjustments_and_estimates(self):
+        from aera import reports
+        from aera.reports import Split
+        from aera.tax_basis import tax_basis_with_estimates
+        splits = [
+            Split("t1:0", "t1", "2026-03-01", "bank", Decimal("1200.00")),
+            Split("t1:1", "t1", "2026-03-01", "sales", Decimal("-1200.00")),
+            Split("t2:0", "t2", "2026-03-02", "rent", Decimal("200.00")),
+            Split("t2:1", "t2", "2026-03-02", "bank", Decimal("-200.00")),
+        ]
+        pnl = reports.profit_and_loss(splits, {"bank": "ASSET", "sales": "INCOME", "rent": "EXPENSE"},
+                                      "2026-01-01", "2026-12-31", 0)
+        result = tax_basis_with_estimates(
+            pnl.net_income, 2026, [Decimal("50000")],
+            caller_adjustments=[{"label": "Meals limitation (caller input)",
+                                 "amount": Decimal("12.50"), "source": "worksheet B"}])
+        self.assertEqual(pnl.net_income, Decimal("1000.00"))
+        self.assertEqual(result["management_income"], Decimal("1000.00"))
+        self.assertEqual(result["tax_adjusted_income"], Decimal("1000.00") + Decimal("12.50") - Decimal("4245"))
+        self.assertTrue(result["draft"])
+        self.assertIn("Meals limitation (caller input)", [line["label"] for line in result["lines"]])

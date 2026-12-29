@@ -575,7 +575,8 @@ def tagged_postings(workspace):
 
 def tag_entries_text(workspace, start, end, kind, value, account_label):
     """For a Profit and Loss by job, project, class or fund cell: the entries dated start..end with that tag
-    (or none, for the unassigned column) that touch the row's account, one line each, or ""."""
+    (or none, for the unassigned column) that touch the row's account, one line each with its source split
+    id (command_id:index), or ""."""
     from aera.reports import UNASSIGNED
     from aera.ui.report_view import TAG_REPORTS, posting_tags
     word = TAG_REPORTS.get(kind)
@@ -590,9 +591,10 @@ def tag_entries_text(workspace, start, end, kind, value, account_label):
         tag = posting_tags(posting).get(word)
         if (tag is None and wanted != str(UNASSIGNED).casefold()) or (tag is not None and tag.casefold() != wanted):
             continue
-        for account, amount in posting["splits"]:
+        for index, (account, amount) in enumerate(posting["splits"]):
             if (names.get(account) or account) == account_label:
-                lines.append(f"{posting['posted_on']}  {posting.get('description', '')}: {amount}")
+                lines.append(f"{posting['posted_on']}  {posting.get('description', '')}: {amount}  "
+                             f"[{posting['command_id']}:{index}]")
     return "\n".join(sorted(lines))
 
 
@@ -901,7 +903,7 @@ def unemployment_by_quarter(workspace, start, end):
             key = (r.state, f"{day[:4]} Q{(run.pay_date.month + 2) // 3}")
             row = totals.setdefault(key, [set(), Decimal("0"), Decimal("0"), False])
             row[0].add(r.employee_id)
-            row[1] += r.fica_wages + (r.hsa if r.state == "CA" else 0)
+            row[1] += r.fica_wages + ((r.hsa + r.employer_hsa) if r.state == "CA" else 0)
             row[2] += r.suta_employer
             row[3] |= not r.suta_figured
     rows = [["State", "Quarter", "Employees", "Wages paid", "Contributions", "Note"]]
@@ -912,12 +914,14 @@ def unemployment_by_quarter(workspace, start, end):
 
 
 def report_entries(workspace, rows):
-    """command id -> date, description and named lines, for the entries a general ledger lists."""
+    """command id -> date, description, named lines and their source split ids, for the entries a general
+    ledger lists."""
     from aera.postings import read_postings
     wanted = {row[1] for row in rows[1:]}
     _types, names, _cash = company_types(workspace)
     return {p["command_id"]: {"posted_on": p["posted_on"], "description": p.get("description", ""),
-                              "lines": [[names.get(a, a), v] for a, v in p["splits"]]}
+                              "lines": [[names.get(a, a), v] for a, v in p["splits"]],
+                              "split_ids": [f"{p['command_id']}:{index}" for index in range(len(p["splits"]))]}
             for p in read_postings(CompanyStore(workspace.path)) if p["command_id"] in wanted}
 
 

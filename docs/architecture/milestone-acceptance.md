@@ -1,5 +1,14 @@
 # Milestone acceptance assessment, 2026-12-22
 
+> Historical assessment. No gate acceptance is changed here; current status is in
+> [../WHAT_IS_LEFT.md](../WHAT_IS_LEFT.md) and [../feature-registry.json](../feature-registry.json).
+> Changes after this assessment include: M10 entry and tag drill detail now shows source split IDs and
+> cash-basis/tax-basis fixture coverage was added (2026-12-29); M16 employer HSA rules for CA, NJ and PA and
+> HSA annual limits were built (2026-12-21 and 2026-12-29); M17 2026 withholding coverage now includes all
+> 50 states and DC (2026-12-28); M18 checks designer/positive pay and M13 loan split review screens exist;
+> M20/M21 Taxora export/import and AI setup exist; M22 web/Android screens were expanded. Real-display,
+> real-device, Windows and outside-review checks remain open.
+
 Judged against the "Observable acceptance" column of `MILESTONES.md`. A gate passes only when every part of
 it is shown. **Only M01 passes** (owner decision, 2026-12-21). This assessment accepts nothing new.
 
