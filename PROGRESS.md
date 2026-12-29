@@ -941,3 +941,6 @@ Source: `docs/reference/` (user-supplied manual, 53-row review sheet and standal
   receiving and billing order lines by quantity. Full Linux run: 2315 passed, 85 skipped, 1 failed (a test that
   expected 2027 to be refused; corrected and rerun alone, after which IN, NC and MN 2027 were added and covered by
   the 2027 and state withholding tests only). Native GnuCash tests did not run.
+- Ninth pass (2026-12-29): 2027 withholding for IA, MA (draft Circular M), MO, NE, OR, RI; CT, DE, KS, PA, UT, WI on
+  unchanged rules; other states only through the per-employee "Use 2026 state rules" choice; 2027 program rates.
+  Full Linux run: 2318 passed, 85 skipped, none failed. Native GnuCash tests did not run.
