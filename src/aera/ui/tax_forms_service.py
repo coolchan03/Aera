@@ -14,12 +14,13 @@ FORMS = {"941": "Form 941 (quarterly)", "940": "Form 940 (annual FUTA)", "944": 
          "w2c": "Form W-2c (correct one employee)", "w3c": "Form W-3c (worksheet for the W-2c forms)",
          "941x": "Form 941-X (correct a filed quarter)",
          "txwages": "Texas wage report upload file (TxUS CSV)",
+         "dewages": "Delaware paid leave wage upload file (CSV)",
          "w4": "Form W-4 (blank, for an employee)",
          "w9": "Form W-9 (blank, for a vendor)"}
 FIELDS = {
     "employer": ("name", "ein", "trade_name", "address", "city", "state", "zip", "state_id", "contact",
                  "phone", "email"),
-    "employees": ("ssn", "first", "last", "address", "city", "state", "zip", "reported_wages",
+    "employees": ("ssn", "first", "last", "address", "city", "state", "zip", "middle", "de_hours", "de_weeks", "reported_wages",
                   "reported_federal_tax", "reported_ss_wages", "reported_ss_tax", "reported_medicare_wages",
                   "reported_medicare_tax", "reported_ss_tips"),
     "filed_941": ("line_2", "line_3", "line_5a", "line_5c", "line_5d", "line_7", "date_errors_found",
@@ -157,6 +158,15 @@ def build(workspace, form, *, quarter=1, subject=("employer", ""), deposits="0")
             raise tax_forms.TaxFormError(str(error)) from None
         rows = content.decode().splitlines()
         values = {"employees": len(rows) - 3, "file": "Upload this CSV in the Texas Unemployment System (TxUS)."}
+        make = lambda: content
+    elif form == "dewages":
+        from aera import dewages
+        try:
+            content = dewages.wage_file(_runs(workspace), quarter, employer, info["employees"])
+        except dewages.DeWagesError as error:
+            raise tax_forms.TaxFormError(str(error)) from None
+        values = {"employees": len(content.decode().splitlines()) - 1,
+                  "file": "Upload this CSV in Delaware LaborFirst. It is the paid leave report, not the UC-8."}
         make = lambda: content
     elif form == "945":
         from aera import backup_withholding

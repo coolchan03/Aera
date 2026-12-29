@@ -222,3 +222,19 @@ class OrderLineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "6 left"):
             sheet.take_lines(data, "PO-1")
         self.assertEqual(sheet.take_lines(data, "PO-2"), [])
+
+
+class DelawareWageFileTests(unittest.TestCase):
+    def test_layout_and_missing_details(self):
+        from types import SimpleNamespace as N
+        from aera import dewages
+        result = N(state="DE", employee_id="E1", employee_name="Ann Test", fica_wages=D("1000.00"),
+                   programs=(("DE-PL", D("4.00"), D("4.00")),))
+        runs = [N(status="approved", pay_date=date(2026, 2, 6), results=[result])]
+        employer = {"state_id": "1009876"}
+        person = {"ssn": "900-12-3456", "first": "Ann", "last": "Test", "de_hours": "80", "de_weeks": "2"}
+        lines = dewages.wage_file(runs, 1, employer, {"E1": person}).decode().splitlines()
+        self.assertEqual(lines[0], ",".join(dewages.HEADER))
+        self.assertEqual(lines[1], "1,,,1009876,2026,1,900123456,Ann,,Test,50,1000.00,0.00,80,2,")
+        with self.assertRaisesRegex(dewages.DeWagesError, "hours worked"):
+            dewages.wage_file(runs, 1, employer, {"E1": dict(person, de_hours="")})
