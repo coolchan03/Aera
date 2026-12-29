@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 from aera.feeds import FeedTransaction
 
 GROUP_VERSION = 1
-STATUSES = ("unmatched", "categorised", "matched", "posted")
+STATUSES = ("unmatched", "categorised", "matched", "posted", "excluded")
 EDITABLE_STATUSES = ("unmatched", "categorised")
 MAX_DESCRIPTION = 500
 _CENTS = Decimal("0.01")
@@ -179,6 +179,19 @@ class BankLineBook:
         transaction = FeedTransaction(item.provider_id, new_date, new_amount, new_description)
         return self._replace(provider_id, date=new_date, amount=new_amount, description=new_description,
                              fingerprint=transaction.fingerprint)
+
+    def exclude(self, provider_id):
+        """Set a line aside: it stays on file (so it is not imported again) but is not to be entered."""
+        item = self.line(provider_id)
+        if item.status not in ("unmatched", "categorised"):
+            raise BankLineError(f"line {provider_id} is {item.status}; only lines still to review can be excluded")
+        return self._replace(provider_id, status="excluded", category_account_id=None)
+
+    def restore(self, provider_id):
+        item = self.line(provider_id)
+        if item.status != "excluded":
+            raise BankLineError(f"line {provider_id} is not excluded")
+        return self._replace(provider_id, status="unmatched")
 
     # --- codec --------------------------------------------------------------
     def to_dict(self):

@@ -27,7 +27,6 @@ class ChecksPage(QWidget):
             form.addRow(label, widget)
         buttons = QHBoxLayout()
         for text, action in (("Print check...", self.print_requested), ("Layout...", self.layout_requested),
-                             ("Void selected...", self.void_requested),
                              ("Export positive pay...", self.export_requested)):
             button = QPushButton(text)
             button.clicked.connect(lambda _c=False, a=action: a())

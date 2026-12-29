@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera.ui import entry_service, recovery, services
@@ -289,6 +289,9 @@ class RegisterPage(QWidget):
         self.delete_button = QPushButton("Delete...")
         self.delete_button.setToolTip("Delete the selected posted entry (a reason is required)")
         self.delete_button.clicked.connect(self._on_delete)
+        self.void_button = QPushButton("Void...")
+        self.void_button.setToolTip("Void the selected entry with a reversing entry; the original is kept")
+        self.void_button.clicked.connect(self._on_void)
         self.tags_button = QPushButton("Job and fund...")
         self.tags_button.setToolTip("Set the job, project, class or fund of the selected posted entry")
         self.tags_button.clicked.connect(self._on_tags)
@@ -358,6 +361,7 @@ class RegisterPage(QWidget):
         row_actions = QHBoxLayout()
         row_actions.addWidget(self.edit_button)
         row_actions.addWidget(self.delete_button)
+        row_actions.addWidget(self.void_button)
         row_actions.addWidget(self.tags_button)
         row_actions.addStretch(1)
         layout.addLayout(row_actions)
@@ -608,6 +612,24 @@ class RegisterPage(QWidget):
             self.row_error.setText(str(error))
             return
         self._after_change("Entry deleted. The reason is in the audit history.")
+
+    def _on_void(self):
+        self.row_error.setText("")
+        item = self._selected_entry()
+        if item is None:
+            self.row_error.setText("Select a posted entry first. Nothing was changed.")
+            return
+        reason, ok = QInputDialog.getText(self, "Void entry", f"Void {item.posted_on} {item.description}? Reason:")
+        if ok:
+            self.do_void(item.command_id, reason)
+
+    def do_void(self, command_id, reason):
+        try:
+            services.void_posting(self.window.workspace, command_id, date.today().isoformat(), reason)
+        except (entry_service.PostingRefused, ValueError, PermissionError) as error:
+            self.row_error.setText(str(error))
+            return
+        self._after_change("Voided with a reversing entry dated today. The original is kept.")
 
     def _after_change(self, text):
         self.refresh()
