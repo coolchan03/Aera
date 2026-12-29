@@ -112,6 +112,16 @@ def delaware_frequency(lookback_total=None):
     return "monthly" if lookback_total <= DE_MONTHLY_LIMIT else "eighth-monthly"
 
 
+# Delaware's own 2026 holidays (dhr.delaware.gov/holidays/2026.shtml, read 2026-12-29); federal ones are above.
+DE_HOLIDAYS = frozenset((date(2026, 4, 3), date(2026, 11, 3), date(2026, 11, 27)))
+
+
+def next_de_business_day(day):
+    while not is_business_day(day) or day in DE_HOLIDAYS:
+        day += timedelta(days=1)
+    return day
+
+
 def delaware_withholding(runs, lookback_total=None):
     """((period end, amount withheld, due date), ...) for Delaware income tax in approved pay runs."""
     frequency = delaware_frequency(lookback_total)
@@ -136,12 +146,12 @@ def delaware_withholding(runs, lookback_total=None):
     for end, amount in sorted(totals.items()):
         following = date(end.year + end.month // 12, end.month % 12 + 1, 1)
         if frequency == "quarterly":
-            due = next_business_day(following.replace(day=monthrange(following.year, following.month)[1]))
+            due = next_de_business_day(following.replace(day=monthrange(following.year, following.month)[1]))
         elif frequency == "monthly":
-            due = next_business_day(following.replace(day=15))
+            due = next_de_business_day(following.replace(day=15))
         else:
             due = end
             for _ in range(3):  # three working days after the period ends
-                due = next_business_day(due + timedelta(days=1))
+                due = next_de_business_day(due + timedelta(days=1))
         out.append((end, amount, due))
     return tuple(out)

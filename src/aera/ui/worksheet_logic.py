@@ -559,8 +559,7 @@ class PayoffSheet(Sheet):
 class DelawareDepositsSheet(Sheet):
     group, title = "delaware_withholding", "Delaware withholding schedule"
     hint = ("Enter the Delaware tax withheld from July 1, 2024 to June 30, 2025; leave the table empty if there is "
-            "no record, which means monthly filing. Dates are for 2026 pay runs. State holidays that are not also "
-            "federal holidays are not considered.")
+            "no record, which means monthly filing. Dates are for 2026 pay runs, with 2026 state holidays.")
     tables = (("lookback", "Lookback", ("Tax withheld July 2024 - June 2025",)),)
     result_headers = ("Period ending", "Withheld", "Due")
 
