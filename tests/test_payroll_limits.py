@@ -1,5 +1,6 @@
 """Retirement deferral limits, unemployment status and the optional liability accounts. Synthetic data."""
 import unittest
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
 
@@ -166,3 +167,16 @@ class SecondEmployerRateTests(unittest.TestCase):
         self.assertGreater(paid("NJ", "0.5").training_employer, 0)
         with self.assertRaisesRegex(PayrollV1Error, "second employer rate"):
             paid("TX", "0.5")
+
+
+class WorkersOnTwelfthTests(unittest.TestCase):
+    def test_periods_that_include_the_12th_are_counted(self):
+        from aera.payroll_v1 import workers_on_12th
+        def paid(employee_id, start, end):
+            one = replace(person(state="TX", period_start=start, period_end=end), employee_id=employee_id)
+            return employee_result(one, 2026, StateRules(), date(2026, 3, 20))
+        results = [paid("E1", "2026-03-01", "2026-03-15"), paid("E1", "2026-03-16", "2026-03-31"),
+                   paid("E2", "2026-03-13", "2026-03-31")]
+        self.assertEqual(workers_on_12th(results, 2026, 3), 1)
+        with self.assertRaisesRegex(PayrollV1Error, "both pay period days"):
+            paid("E1", "2026-03-01", "")

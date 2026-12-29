@@ -49,7 +49,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-from aera import state_unemployment
+from aera import state_unemployment, payroll_v1
 
 RETRIEVED = "2026-12-25"
 SUPPORTED_YEAR = state_unemployment.YEAR
@@ -163,6 +163,7 @@ class ReturnResult:
     warnings: tuple
     sources: tuple
     payroll_training: Decimal = Decimal("0.00")
+    workers_on_12th: tuple = ()  # per month of the quarter, only when every run paid in it records its pay period
     credit: Decimal = Decimal("0.00")  # Delaware UC-8 lines 6, 8 and 9
     interest: Decimal = Decimal("0.00")
     penalty: Decimal = Decimal("0.00")
@@ -361,6 +362,11 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
             raise StateReturnError("The credit is larger than the tax due. Settle the unused credit with the agency.")
         total_due = ui_contribution - credit + interest + penalty
     reconciled = difference == 0 and unpriced == 0
+    covered = [(r, run.pay_date) for run in runs or () if run.status == "approved" and run.pay_date.year == year
+               for r in run.results if r.state == code]
+    counts = ()
+    if all(r.period for r, paid_on in covered if start <= paid_on <= end):
+        counts = tuple(payroll_v1.workers_on_12th([r for r, _ in covered], year, start.month + n) for n in range(3))
     warnings = []
     excluded = sum(1 for run in runs if run.status == "approved" and run.pay_date.year == year
                    and (run.pay_date.month - 1) // 3 + 1 == quarter
@@ -388,6 +394,7 @@ def build_return(runs, state, year, quarter, rate_percent, training_rate_percent
         ui_contribution=ui_contribution, training_contribution=training_contribution, total_due=total_due,
         payroll_suta=payroll_suta, payroll_difference=difference, unpriced_results=unpriced,
         reconciled=reconciled, warnings=tuple(warnings), sources=SOURCES[code], payroll_training=payroll_training,
+        workers_on_12th=counts,
         credit=credit, interest=interest, penalty=penalty)
 
 
@@ -413,7 +420,9 @@ def worksheet_lines(result):
         ]
     elif result.state == "DE":
         rows += [
-            ("Line 1 - Workers on the 12th of each month", "Enter from payroll periods (not worked out)"),
+            ("Line 1 - Workers on the 12th of each month",
+             ", ".join(map(str, result.workers_on_12th)) if result.workers_on_12th
+             else "Enter from payroll periods (not every pay run records one)"),
             ("Line 2 - Total covered wages (UC-8A)", money(result.total_wages)),
             (f"Line 3 - Wages over the {base} annual base", money(result.total_excess_wages)),
             ("Line 4 - Taxable wages (line 2 minus line 3)", money(result.total_taxable_wages)),

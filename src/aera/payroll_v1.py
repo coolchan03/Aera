@@ -109,6 +109,8 @@ class EmployeeInput:
     deferral_catch_up: str = ""  # "50" for age 50 or older, "60" for ages 60 to 63
     suta_status: str = ""  # "exempt: reason" or "reimbursing: reason"; empty means contributory
     bonus: Decimal = Decimal("0")  # supplemental pay on top of regular pay, federal tax at the flat rate
+    period_start: str = ""  # first and last day of the pay period, YYYY-MM-DD; used for worker counts
+    period_end: str = ""
 
 
 @dataclass(frozen=True)
@@ -158,6 +160,7 @@ class EmployeeResult:
     programs: tuple = ()  # (code, employee amount, employer amount or None when unresolved)
     prior_deferrals: Decimal | None = None
     suta_status: str | None = None
+    period: str | None = None  # "first..last" day of the pay period
 
     @property
     def programs_employee(self):
@@ -306,6 +309,27 @@ SECOND_RATE_STATES = {"MS": "Training contribution", "CA": "Training contributio
                       "RI": "Job Development Fund", "NJ": "Employer disability contribution"}
 
 
+def _period_text(e):
+    """"first..last" for the pay period, or None when neither day is given."""
+    start, end = e.period_start.strip(), e.period_end.strip()
+    if not start and not end:
+        return None
+    try:
+        first, last = date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError:
+        raise PayrollV1Error(f"{e.employee_id}: give both pay period days as YYYY-MM-DD") from None
+    if last < first:
+        raise PayrollV1Error(f"{e.employee_id}: the pay period ends before it starts")
+    return f"{first.isoformat()}..{last.isoformat()}"
+
+
+def workers_on_12th(results, year, month):
+    """Employees whose recorded pay period includes the 12th of the month."""
+    day = date(year, month, 12).isoformat()
+    return len({r.employee_id for r in results
+                if r.period and r.period.split("..")[0] <= day <= r.period.split("..")[1]})
+
+
 def employee_result(e, year, rules, pay_date=None):
     if e.bonus:
         if e.bonus < 0 or e.bonus > SUPPLEMENTAL_LIMIT:
@@ -392,7 +416,8 @@ def employee_result(e, year, rules, pay_date=None):
                           _q(e.retirement), _q(e.employer_match), e.retirement_plan, _q(e.hsa), _q(e.roth),
                           _q(e.employer_hsa), training, e.prior_ss, e.prior_medicare, e.prior_futa, e.prior_suta,
                           suta_wages, e.suta_wage_base, programs,
-                          _q(e.prior_deferrals) if e.retirement or e.roth else None, suta_status or None)
+                          _q(e.prior_deferrals) if e.retirement or e.roth else None, suta_status or None,
+                          _period_text(e))
 
 
 @dataclass(frozen=True)
@@ -501,6 +526,8 @@ def result_to_dict(result):
         out["programs"] = [[code, str(ee), None if er is None else str(er)] for code, ee, er in result.programs]
     if result.suta_status:
         out["suta_status"] = result.suta_status
+    if result.period:
+        out["period"] = result.period
     for key in _RECORDED:
         if getattr(result, key) is not None:
             out[key] = str(getattr(result, key))
@@ -518,7 +545,7 @@ def result_from_dict(data):
                           roth=Decimal(data.get("roth", "0.00")), employer_hsa=Decimal(data.get("employer_hsa", "0.00")),
                           training_employer=Decimal(data.get("training_employer", "0.00")),
                           **{key: Decimal(data[key]) for key in _RECORDED if key in data},
-                          suta_status=data.get("suta_status"),
+                          suta_status=data.get("suta_status"), period=data.get("period"),
                           programs=tuple((code, Decimal(ee), None if er is None else Decimal(er))
                                          for code, ee, er in data.get("programs", ())))
 

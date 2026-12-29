@@ -17,7 +17,7 @@ import io
 from pathlib import Path
 
 from aera.tax_rules import get_year
-from aera.payroll_v1 import RETIREMENT_PLANS, ROTH_CODES
+from aera.payroll_v1 import RETIREMENT_PLANS, ROTH_CODES, workers_on_12th
 
 YEAR = 2026
 ZERO = Decimal("0")
@@ -114,6 +114,8 @@ def form_941(runs, quarter, *, deposits=ZERO, employees_on_12th=None):
                     f"quarter {quarter} of {YEAR}")
     f = _federal(rows)
     count = employees_on_12th
+    if count is None and all(getattr(r["r"], "period", None) for r in rows):
+        count = workers_on_12th([r["r"] for r in _lines(runs)], YEAR, quarter * 3)
     if count is None:
         count = len({r["r"].employee_id for r in rows if r["date"].month == quarter * 3})
     deposits, due, over = _settle(f["total"], deposits)

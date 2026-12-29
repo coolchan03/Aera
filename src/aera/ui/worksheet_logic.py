@@ -345,7 +345,8 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("mn_small_rate", "MN small-employer rate (yes)"),
           ("catch_up", "Retirement catch-up: 50 or 60"), ("prior_deferrals", "Retirement deferred before Aera"),
           ("suta_status", "Unemployment exempt / reimbursing: reason"),
-          ("bonus", "Bonus taxed at flat 22% federal"))
+          ("bonus", "Bonus taxed at flat 22% federal"),
+          ("period_start", "Pay period first day"), ("period_end", "Pay period last day"))
 
 
 def employer_rates(rows):

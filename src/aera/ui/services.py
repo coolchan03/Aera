@@ -292,7 +292,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             prior_deferrals=max(number(row, "prior_deferrals"),
                                 deferred.get(row["employee_id"].strip(), Decimal("0"))),
             deferral_catch_up=row.get("catch_up", "").strip(), suta_status=row.get("suta_status", "").strip(),
-            bonus=number(row, "bonus")))
+            bonus=number(row, "bonus"), period_start=row.get("period_start", "").strip(),
+            period_end=row.get("period_end", "").strip()))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())

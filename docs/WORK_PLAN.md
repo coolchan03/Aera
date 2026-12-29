@@ -39,7 +39,7 @@ with at the end). Work proceeds top to bottom.
 - [x] D1 Texas, Mississippi, Delaware worksheets; zero reports
 - [x] D2 Quarterly wage detail report for every state (a source list, not the state's form)
 - [x] D3 Delaware UC-8 lines 1-10 and the $14,500 base match the 2026 form (read 2026-12-27)
-- [ ] D4 Delaware and Mississippi worker counts on the 12th of each month
+- [x] D4 Worker counts on the 12th from the pay period dates on pay runs (Delaware line 1, Form 941 line 1)
 - [ ] D5 Official form layouts and upload files for each jurisdiction
 
 ## E. State income withholding (§5)
