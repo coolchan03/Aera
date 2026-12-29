@@ -211,3 +211,21 @@ class LocalTaxTests(unittest.TestCase):
         self.assertEqual(tax_forms.form_w2([run], "E1")["local_rows"], (("Springfield", D("2000.00"), D("20.00")),))
         with self.assertRaisesRegex(PayrollV1Error, "name and its rate"):
             employee_result(person(local_name="X"), 2026, StateRules(), date(2026, 6, 5))
+
+
+class TipTests(unittest.TestCase):
+    def test_tips_are_taxed_and_kept_tips_are_not_paid_again(self):
+        def paid(**extra):
+            return employee_result(person(state="TX", **extra), 2026, StateRules(), date(2026, 6, 5))
+        plain, tipped = paid(), paid(tips_kept=D("100"), tips_paid=D("200"), tip_code="101")
+        self.assertEqual((tipped.gross - plain.gross, tipped.tips), (D("300.00"), D("300.00")))
+        self.assertLess(tipped.net_pay - plain.net_pay, D("200"))
+        run = approve_run(PayRun("R1", date(2026, 6, 5), 2026, "Preparer", "draft", "", (tipped,)), "Approver")
+        w2 = tax_forms.form_w2([run], "E1")
+        self.assertEqual((w2["7"], w2["3"], w2["12"]["TP"], w2["tip_codes"]),
+                         (D("300.00"), D("2000.00"), D("300.00"), ("101",)))
+        f941 = tax_forms.form_941([run], 2)
+        self.assertEqual((f941["5a"], f941["5b"], f941["5b_tax"]), (D("2000.00"), D("300.00"), D("37.20")))
+        self.assertEqual(result_from_dict(result_to_dict(tipped)), tipped)
+        journal = journal_for_run(run, {role.key: role.key for role in PAYROLL_ROLES})
+        self.assertEqual(dict(journal.lines)["wages"], D("2200.00"))

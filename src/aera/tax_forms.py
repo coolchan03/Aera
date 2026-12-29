@@ -65,7 +65,9 @@ def _lines(runs, year=YEAR, *, openings=False):
                         "recorded in this company file. Wages paid before the first pay run here are not "
                         "included, so this form cannot be worked out.")
             paid[r.employee_id] = max(seen, prior_medicare) + wages
-            rows.append({"date": run.pay_date, "r": r, "ss": ss, "futa": futa, "extra": extra})
+            # Tips count against the wage base after other pay.
+            tip = max(ZERO, ss - (wages - (getattr(r, "tips", None) or ZERO)))
+            rows.append({"date": run.pay_date, "r": r, "ss": ss, "tips": tip, "futa": futa, "extra": extra})
     return rows
 
 
@@ -86,12 +88,14 @@ def _column(rows, key):
 def _federal(rows):
     """The wage and tax lines shared by Forms 941 and 944."""
     out = {"wages": _total(rows, "income_wages"), "withheld": _total(rows, "income_tax"),
-           "ss_wages": _column(rows, "ss"), "medicare_wages": _total(rows, "fica_wages"),
+           "ss_wages": _column(rows, "ss") - _column(rows, "tips"), "ss_tips": _column(rows, "tips"),
+           "medicare_wages": _total(rows, "fica_wages"),
            "extra_wages": _column(rows, "extra")}
     out["ss_tax"] = _cents(out["ss_wages"] * 2 * SS_RATE)
+    out["tips_tax"] = _cents(out["ss_tips"] * 2 * SS_RATE)
     out["medicare_tax"] = _cents(out["medicare_wages"] * 2 * MEDICARE_RATE)
     out["extra_tax"] = _cents(out["extra_wages"] * Decimal("0.009"))
-    out["fica_tax"] = out["ss_tax"] + out["medicare_tax"] + out["extra_tax"]
+    out["fica_tax"] = out["ss_tax"] + out["tips_tax"] + out["medicare_tax"] + out["extra_tax"]
     actual = sum((_total(rows, a) for a in ("ss_employee", "ss_employer", "medicare_employee",
                                             "medicare_employer", "additional_medicare")), ZERO)
     out["fractions"] = actual - out["fica_tax"]
@@ -121,6 +125,7 @@ def form_941(runs, quarter, *, deposits=ZERO, employees_on_12th=None):
         count = len({r["r"].employee_id for r in rows if r["date"].month == quarter * 3})
     deposits, due, over = _settle(f["total"], deposits)
     return {"1": count, "2": f["wages"], "3": f["withheld"], "5a": f["ss_wages"], "5a_tax": f["ss_tax"],
+            "5b": f["ss_tips"], "5b_tax": f["tips_tax"],
             "5c": f["medicare_wages"], "5c_tax": f["medicare_tax"], "5d": f["extra_wages"],
             "5d_tax": f["extra_tax"], "5e": f["fica_tax"], "6": f["withheld"] + f["fica_tax"],
             "7": f["fractions"], "10": f["total"], "12": f["total"], "13": deposits, "14": due, "15a": over}
@@ -150,6 +155,7 @@ def w3_941_differences(runs):
                 raise
     w3 = form_w3(runs)
     pairs = {"federal income tax withheld": (w3["2"], "3"), "social security wages": (w3["3"], "5a"),
+             "social security tips": (w3["7"], "5b"),
              "Medicare wages": (w3["5"], "5c")}
     return {name: annual - sum((q[line] for q in quarters), ZERO) for name, (annual, line) in pairs.items()}
 
@@ -158,6 +164,7 @@ def form_944(runs, *, deposits=ZERO):
     f = _federal(_require(_lines(runs), str(YEAR)))
     deposits, due, over = _settle(f["total"], deposits)
     return {"1": f["wages"], "2": f["withheld"], "4a": f["ss_wages"], "4a_tax": f["ss_tax"],
+            "4b": f["ss_tips"], "4b_tax": f["tips_tax"],
             "4c": f["medicare_wages"], "4c_tax": f["medicare_tax"], "4d": f["extra_wages"],
             "4d_tax": f["extra_tax"], "4e": f["fica_tax"], "5": f["withheld"] + f["fica_tax"],
             "6": f["fractions"], "7": f["total"], "9": f["total"], "10": deposits, "11": due, "12a": over}
@@ -213,6 +220,8 @@ def _w2(rows):
             codes[code] = codes.get(code, ZERO) + result.roth
         if result.hsa or result.employer_hsa:
             codes["W"] = codes.get("W", ZERO) + result.hsa + result.employer_hsa
+        if getattr(result, "tips", None):
+            codes["TP"] = codes.get("TP", ZERO) + result.tips
         premium = getattr(result, "overtime_premium", None)
         if premium:
             codes["TT"] = codes.get("TT", ZERO) + premium
@@ -220,7 +229,8 @@ def _w2(rows):
             if employee:
                 other[code] = other.get(code, ZERO) + employee
     return {"1": _total(rows, "income_wages"), "12": dict(sorted(codes.items())), "14": dict(sorted(other.items())),
-            "local_rows": tuple((name, *amounts) for name, amounts in sorted(localities.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
+            "local_rows": tuple((name, *amounts) for name, amounts in sorted(localities.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss") - _column(rows, "tips"), "7": _column(rows, "tips"),
+            "tip_codes": tuple(sorted({row["r"].tip_code for row in rows if getattr(row["r"], "tip_code", None)})),
             "4": _total(rows, "ss_employee"), "5": wages,
             "6": _total(rows, "medicare_employee") + _total(rows, "additional_medicare"),
             "17": _total(rows, "state_income_tax"),
@@ -324,7 +334,7 @@ def _split(prefix, amounts):
 def pdf_941(form, employer, quarter):
     text = _header("f1_", employer)
     text["f1_12"] = form["1"]
-    text.update(_split("f1_", {13: form["2"], 15: form["3"], 17: form["5a"], 19: form["5a_tax"],
+    text.update(_split("f1_", {13: form["2"], 15: form["3"], 17: form["5a"], 19: form["5a_tax"], 21: form["5b"], 23: form["5b_tax"],
                                25: form["5c"], 27: form["5c_tax"], 29: form["5d"], 31: form["5d_tax"],
                                33: form["5e"], 37: form["6"], 39: form["7"], 45: form["10"],
                                49: form["12"], 51: form["13"], 53: form["14"], 55: form["15a"]}))
@@ -333,7 +343,7 @@ def pdf_941(form, employer, quarter):
 
 def pdf_944(form, employer):
     text = _header("f1_", employer)
-    text.update(_split("f1_", {12: form["1"], 14: form["2"], 16: form["4a"], 18: form["4a_tax"],
+    text.update(_split("f1_", {12: form["1"], 14: form["2"], 16: form["4a"], 18: form["4a_tax"], 20: form["4b"], 22: form["4b_tax"],
                                24: form["4c"], 26: form["4c_tax"], 28: form["4d"], 30: form["4d_tax"],
                                32: form["4e"], 34: form["5"], 36: form["6"], 38: form["7"],
                                42: form["9"], 44: form["10"], 46: form["11"], 48: form["12a"]}))
@@ -380,6 +390,10 @@ def pdf_w2(form, employer, employee):
         raise TaxFormError("More than four box 12 codes need a second Form W-2, which Aera doesn't print yet.")
     for slot, (code, amount) in enumerate(form["12"].items()):  # boxes 12a to 12d
         text.update({f"f2_{20 + 2 * slot}": code, f"f2_{21 + 2 * slot}": _money(amount)})
+    if form.get("7"):
+        text["f2_15"] = _money(form["7"])
+    for code, field in zip(form.get("tip_codes", ()), ("f2_29", "f2_30")):
+        text[field] = code
     local_rows = form.get("local_rows", ())
     if len(local_rows) > 2:
         raise TaxFormError("More than two local taxes need a second Form W-2, which Aera doesn't print yet.")
@@ -461,6 +475,8 @@ def pdf_w3(form, employer):
             "f1_11": _money(form["4"]), "f1_12": _money(form["5"]), "f1_13": _money(form["6"]),
             "f1_19": _money(form["12D"]), "f1_29": employer.get("contact", ""), "f1_30": employer.get("phone", ""),
             "f1_32": employer.get("email", "")}
+    if form.get("7"):
+        text["f1_14"] = _money(form["7"])
     if form["17"] and len(form["states"]) == 1:
         text.update({"f1_23": form["states"][0], "f1_24": employer.get("state_id", ""),
                      "f1_25": _money(form["16"]), "f1_26": _money(form["17"])})

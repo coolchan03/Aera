@@ -60,7 +60,7 @@ with at the end). Work proceeds top to bottom.
 - [x] F4 Form 940 lines 9 and 10 (excluded or late state wages): line 9 figured; a partial exclusion (line 10) stops the form
 - [x] F5 W-2 box 12 TT (overtime premium) and box 14 (state program deductions)
 - [x] F5b W-2 local boxes 18-20 from pay-run local taxes (Indiana and Maryland county tax stays in box 17)
-- [ ] F5d W-2 tips: boxes 7, TP and 14b, tip credit and tip reporting
+- [x] F5d W-2 boxes 7, 14b and 12 TP, W-3 box 7, Forms 941 and 944 tip lines, from tips entered on pay runs (tip credit against minimum wage is not figured; W-2c does not cover box 7)
 - [x] F5c Fixed: hourly overtime started at 40 hours even on biweekly, semimonthly and monthly pay
 - [x] F6 W-3 check against the 941s: differences shown with the W-3
 - [x] F7a 1099-NEC boxes 1b-1d, 3, 4-7 from typed amounts

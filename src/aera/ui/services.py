@@ -305,7 +305,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             bonus=number(row, "bonus"), period_start=row.get("period_start", "").strip(),
             period_end=row.get("period_end", "").strip(), local_name=row.get("local_name", "").strip(),
             local_rate=number(row, "local_rate") if row.get("local_rate", "").strip() else None,
-            local_exemption=number(row, "local_exemption")))
+            local_exemption=number(row, "local_exemption"), tips_paid=number(row, "tips_paid"),
+            tips_kept=number(row, "tips_kept"), tip_code=row.get("tip_code", "").strip()))
     if any(e.pay_periods <= 0 for e in employees):
         raise p.PayrollV1Error("pay periods a year must be more than zero")
     run = p.run_payroll(run_id, paid_on, employees, preparer, 2026, p.StateRules())

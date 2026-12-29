@@ -111,6 +111,9 @@ class EmployeeInput:
     bonus: Decimal = Decimal("0")  # supplemental pay on top of regular pay, federal tax at the flat rate
     period_start: str = ""  # first and last day of the pay period, YYYY-MM-DD; used for worker counts
     period_end: str = ""
+    tips_paid: Decimal = Decimal("0")  # tips the employer pays out with this check (charged tips)
+    tips_kept: Decimal = Decimal("0")  # cash tips the employee already has and reported: taxed, not paid again
+    tip_code: str = ""  # Treasury Tipped Occupation Code, three digits (Form W-2 box 14b)
     local_name: str = ""  # city, county or district whose tax this is (Form W-2 box 20)
     local_rate: Decimal | None = None  # percent, from the locality's own notice
     local_exemption: Decimal = Decimal("0")  # amount of each pay the locality does not tax
@@ -168,6 +171,9 @@ class EmployeeResult:
     local_name: str | None = None
     local_wages: Decimal | None = None
     local_tax: Decimal | None = None
+    tips: Decimal | None = None  # all tips, part of gross
+    tips_kept: Decimal | None = None
+    tip_code: str | None = None
     opening: bool = False  # totals from before this company file; forms only, never posted or saved as a run
 
     @property
@@ -373,7 +379,13 @@ def employee_result(e, year, rules, pay_date=None):
             raise PayrollV1Error(f"{e.employee_id}: {e.state} bonus withholding rules are not in Aera; add the "
                                  "bonus to regular pay instead")
     regular_gross = _gross(e)
-    gross = regular_gross + _q(e.bonus)
+    if e.tips_paid < 0 or e.tips_kept < 0:
+        raise PayrollV1Error(f"{e.employee_id}: tips cannot be negative")
+    tips = _q(e.tips_paid + e.tips_kept)
+    tip_code = e.tip_code.strip()
+    if tip_code and not (len(tip_code) == 3 and tip_code.isdigit()):
+        raise PayrollV1Error(f"{e.employee_id}: the tipped occupation code is three digits")
+    gross = regular_gross + _q(e.bonus) + tips
     pretax = sum((a for _, a in e.pretax), Decimal("0"))
     posttax = sum((a for _, a in e.posttax), Decimal("0"))
     if e.retirement_plan not in RETIREMENT_PLANS:
@@ -420,6 +432,7 @@ def employee_result(e, year, rules, pay_date=None):
     net -= sum((row[1] for row in programs), Decimal("0"))
     local_name, local_wages, local_tax = _local_tax(e, gross, pretax, e.retirement)
     net -= local_tax or Decimal("0")
+    net -= _q(e.tips_kept)
     if net < 0:
         raise PayrollV1Error(f"{e.employee_id}: net pay would be negative")
     suta, figured = Decimal("0.00"), e.suta_rate is not None
@@ -455,7 +468,7 @@ def employee_result(e, year, rules, pay_date=None):
                           suta_wages, e.suta_wage_base, programs,
                           _q(e.prior_deferrals) if e.retirement or e.roth else None, suta_status or None,
                           _period_text(e), _overtime_premium(e) or None,
-                          local_name, local_wages, local_tax)
+                          local_name, local_wages, local_tax, tips or None, _q(e.tips_kept) or None, tip_code or None)
 
 
 @dataclass(frozen=True)
@@ -508,6 +521,8 @@ def journal_for_run(run, accounts):
         raise PayrollV1Error(f"missing journal accounts: {', '.join(missing)}")
     r = run.results
     gross = sum((x.gross for x in r), Decimal("0"))
+    # Cash tips the employee already held are taxed but are not the employer's expense or payment.
+    gross -= sum((x.tips_kept or 0 for x in r), Decimal("0"))
     pretax = sum((x.pretax for x in r), Decimal("0"))
     posttax = sum((x.posttax for x in r), Decimal("0"))
     income = sum((x.income_tax + x.state_income_tax + (x.local_tax or 0) for x in r), Decimal("0"))
@@ -541,7 +556,7 @@ _RESULT_MONEY = ("gross", "pretax", "posttax", "fica_wages", "income_tax", "stat
                  "medicare_employee", "additional_medicare", "ss_employer", "medicare_employer",
                  "futa_employer", "net_pay")
 _RECORDED = ("prior_ss", "prior_medicare", "prior_futa", "prior_suta", "suta_wages", "suta_wage_base",
-             "prior_deferrals", "overtime_premium", "local_wages", "local_tax")
+             "prior_deferrals", "overtime_premium", "local_wages", "local_tax", "tips", "tips_kept")
 
 
 def result_to_dict(result):
@@ -566,6 +581,8 @@ def result_to_dict(result):
         out["suta_status"] = result.suta_status
     if result.period:
         out["period"] = result.period
+    if result.tip_code:
+        out["tip_code"] = result.tip_code
     if result.local_name:
         out["local_name"] = result.local_name
     for key in _RECORDED:
@@ -585,7 +602,7 @@ def result_from_dict(data):
                           roth=Decimal(data.get("roth", "0.00")), employer_hsa=Decimal(data.get("employer_hsa", "0.00")),
                           training_employer=Decimal(data.get("training_employer", "0.00")),
                           **{key: Decimal(data[key]) for key in _RECORDED if key in data},
-                          suta_status=data.get("suta_status"), period=data.get("period"), local_name=data.get("local_name"),
+                          suta_status=data.get("suta_status"), period=data.get("period"), local_name=data.get("local_name"), tip_code=data.get("tip_code"),
                           programs=tuple((code, Decimal(ee), None if er is None else Decimal(er))
                                          for code, ee, er in data.get("programs", ())))
 

@@ -349,7 +349,9 @@ FIELDS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"), 
           ("bonus", "Bonus taxed at flat 22% federal"),
           ("period_start", "Pay period first day"), ("period_end", "Pay period last day"),
           ("local_name", "Local tax: city or district"), ("local_rate", "Local tax rate %"),
-          ("local_exemption", "Local exempt amount each pay"))
+          ("local_exemption", "Local exempt amount each pay"),
+          ("tips_paid", "Tips paid with this check"), ("tips_kept", "Cash tips the employee kept"),
+          ("tip_code", "Tipped occupation code"))
 
 
 def employer_rates(rows):
