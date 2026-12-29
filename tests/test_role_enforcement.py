@@ -435,7 +435,7 @@ class WebRouteRoleTests(WebRoleBase):
                    "/api/documents/deposit-correction/preview", "/api/documents/deposit-correction",
                    "/api/banking/sync", "/api/banking/reverse", "/api/banking/add", "/api/banking/import",
                    "/api/banking/advice", "/api/banking/categorise", "/api/banking/match", "/api/banking/edit",
-                   "/api/banking/post",
+                   "/api/banking/post", "/api/banking/net-of-fee",
                    "/api/banking/reconcile-preview", "/api/banking/reconcile", "/api/backup/create",
                    "/api/backup/restore", "/api/backup/schedule", "/api/backup/run", "/api/budgets",
                    "/api/attachments", "/api/attachments/delete", "/api/benchmarks", "/api/benchmarks/delete",

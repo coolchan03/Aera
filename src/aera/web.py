@@ -520,7 +520,7 @@ async function show(panel){
    const bankId=book&&book.bank_account_id||'';const cats=chosen=>'<option value="">Choose a category</option>'+accts.choices.filter(c=>c.id!==bankId).map(c=>'<option value="'+esc(c.id)+'"'+(c.id===chosen?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    let lines='';
    for(const l of shownLines){const waiting=open.includes(l);const out=String(l.amount).startsWith('-');
-    lines+='<tr><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(out?String(l.amount).slice(1):'')+'</td><td>'+esc(out?'':l.amount)+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button>':'')+'</td></tr>';}
+    lines+='<tr><td>'+esc(l.date)+'</td><td>'+esc(l.description)+'</td><td>'+esc(out?String(l.amount).slice(1):'')+'</td><td>'+esc(out?'':l.amount)+'</td><td>'+(waiting?'<select aria-label="Category for '+esc(l.description)+' '+esc(l.date)+'" data-line="'+esc(l.provider_id)+'" data-last="'+esc(l.category_account_id||'')+'" onchange="maybeNew(this,v=>keepCategory(this,v))">'+cats(l.category_account_id)+'</select>':l.status==='matched'?'Matched':esc(accts.names[l.category_account_id]||'In the books'))+'</td><td class="actions-cell">'+(waiting?'<button class="primary" onclick="addLine(this)">Add</button> <button onclick="matchLine('+hq(l.provider_id)+')">Match</button>'+(out?'':' <button onclick="netLine('+hq(l.provider_id)+')">Net of fee</button>')+'':'')+'</td></tr>';}
    const ready=open.filter(l=>l.status==='categorised').length;const banks=accts.choices.filter(c=>['BANK','CASH','CREDIT','ASSET'].includes(c.type));
    const bankOpts=banks.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===bankId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+NEW_ACCOUNT;
    const watch=st.watch&&(st.watch.problem||st.watch.reconciled_changes)?'<p class="warning">'+esc(st.watch.problem||st.watch.reconciled_changes+' reconciled transaction(s) changed since the last reconciliation.')+'</p>':'';
@@ -717,6 +717,13 @@ async function addAll(){
 async function flipSigns(){
  if(!await ask('Reverse the signs?','Money in becomes money out, and the other way round, for every line still to review. Later imports into this account are reversed the same way.',[],'Reverse signs'))return;
  try{const d=await api('POST','/api/banking/reverse',{path:state.path});await show('banking');toast('Reversed '+d.reversed+' transaction(s).');}catch(e){$('bk-lmsg').textContent=e.message;}
+}
+async function netLine(id){
+ try{
+  const list=((state.accounts||{}).choices||[]).map(c=>[c.id,c.name]);
+  const got=await ask('Deposit net of fee','The bank gets this line, the fee goes to the expense account and the clearing account is credited the full amount.',[{name:'gross',label:'Gross receipts in this deposit'},{name:'clearing',label:'Clearing account (undeposited funds)',options:list},{name:'fee',label:'Merchant fee expense',options:list}],'Post');if(!got)return;
+  await api('POST','/api/banking/net-of-fee',{path:state.path,provider_id:id,gross:got.gross,clearing:got.clearing,fee:got.fee});show('banking');
+ }catch(e){$('bk-lmsg').textContent=e.message;}
 }
 async function matchLine(id){
  try{
@@ -1913,6 +1920,14 @@ class AeraWebHandler(BaseHTTPRequestHandler):
         if route == "/api/banking/categorise":
             self._require(session, "records")
             services.bank_categorise(ws, body.get("provider_id", ""), body.get("account_id", ""))
+            return _json(self, 200, {"ok": True})
+        if route == "/api/banking/net-of-fee":
+            self._require(session, "post")
+            self._write_guard(ws)
+            from aera import bank_review
+            bank_review.post_net_of_fee(CompanyStore(ws.path), ws.service, body.get("provider_id", ""),
+                                        gross=body.get("gross", ""), clearing_account=body.get("clearing", ""),
+                                        fee_account=body.get("fee", ""), actor=session["username"])
             return _json(self, 200, {"ok": True})
         if route == "/api/banking/match":
             self._require(session, "records")
