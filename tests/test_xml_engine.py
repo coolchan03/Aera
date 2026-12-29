@@ -74,6 +74,16 @@ class XmlEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(NativeEngineError, "does not support"):
             self.engine.inspect(gzip.compress(xml, mtime=0), snapshot.metadata)
 
+    def test_the_template_commodity_gnucash_writes_on_save_is_accepted(self):
+        self.post()
+        snapshot = CompanyStore(self.path).read()
+        xml = gzip.decompress(snapshot.native_payload).replace(
+            b"</gnc:commodity>",
+            b'</gnc:commodity><gnc:commodity version="2.0.0"><cmdty:space>template</cmdty:space>'
+            b"<cmdty:id>template</cmdty:id></gnc:commodity>", 1)
+        (transaction,) = self.engine.inspect(gzip.compress(xml, mtime=0), snapshot.metadata).details["transactions"]
+        self.assertEqual(len(transaction["splits"]), 2)
+
     def test_another_currency_declaration_is_refused(self):
         self.post()
         snapshot = CompanyStore(self.path).read()
