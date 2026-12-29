@@ -2,7 +2,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from aera import opening_payroll
+from aera import opening_payroll, payroll_deposits
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, loans, schedules,
@@ -419,6 +419,39 @@ class OpeningPayrollSheet(Sheet):
     def compute(self, data):
         return [(run.pay_date.isoformat(), str(len(run.results)), f"{sum(r.gross for r in run.results):.2f}")
                 for run in opening_payroll.opening_runs(data["balances"])]
+
+
+class DelawareDepositsSheet(Sheet):
+    group, title = "delaware_withholding", "Delaware withholding schedule"
+    hint = ("Enter the Delaware tax withheld from July 1, 2024 to June 30, 2025; leave the table empty if there is "
+            "no record, which means monthly filing. Dates are for 2026 pay runs. State holidays that are not also "
+            "federal holidays are not considered.")
+    tables = (("lookback", "Lookback", ("Tax withheld July 2024 - June 2025",)),)
+    result_headers = ("Period ending", "Withheld", "Due")
+
+    def _total(self, data):
+        rows = [r for r in data["lookback"] if str(r[0]).strip()]
+        if len(rows) > 1:
+            raise ValueError("Give one lookback total.")
+        if not rows:
+            return None
+        try:
+            total = Decimal(str(rows[0][0]).replace(",", "").replace("$", "").strip())
+        except ArithmeticError:
+            raise ValueError("The lookback total is not an amount.") from None
+        if not total.is_finite() or total < 0:
+            raise ValueError("The lookback total cannot be negative.")
+        return total
+
+    def before_save(self, data):
+        self._total(data)
+
+    def compute(self, data):
+        from aera.payroll_run_store import load_pay_runs
+        total = self._total(data)
+        rows = payroll_deposits.delaware_withholding(load_pay_runs(CompanyStore(self.workspace.path)), total)
+        return [("Filing frequency", payroll_deposits.delaware_frequency(total), "")] + [
+            (end.isoformat(), f"{amount:.2f}", due.isoformat()) for end, amount, due in rows]
 
 
 class EmployeesSheet(Sheet):

@@ -37,7 +37,7 @@ from aera.ui.accessibility import name_controls
 from aera.ui.inventory_page import InventoryPage
 from aera.ui.rules_page import RulesPage
 from aera.ui import worksheets
-from aera.ui.employees_page import EmployeesPage, EmployerRatesPage, OpeningPayrollPage
+from aera.ui.employees_page import EmployeesPage, EmployerRatesPage, OpeningPayrollPage, DelawareDepositsPage
 from aera.ui.checks_page import ChecksPage
 from aera.ui.ai_page import AIPage
 from aera.ui.tax_forms_page import TaxFormsPage
@@ -70,6 +70,7 @@ NAV = (
     ("Employees", "employees", "saved employees for pay runs"),
     ("Employer rates", "employerrates", "dated unemployment rates"),
     ("Payroll before Aera", "openingpayroll", "this year's wages and tax paid before this file"),
+    ("Delaware withholding", "dewithholding", "Delaware filing frequency and due dates"),
     ("Checks", "checks", "write and print checks"),
     ("Variable-rate loans", "loanrates", "rate-change schedules"),
     ("Accruals", "accruals", "prepaid and accrual schedules"),
@@ -91,7 +92,7 @@ NAV_GROUPS = (
     ("Transactions", ("transactions", "accounts", "checks", "attachments", "mileage")),
     ("Import inbox", ("banking", "rules")),
     ("Customers and vendors", ("parties", "documents", "orders")),
-    ("Payroll", ("employees", "employerrates", "openingpayroll", "payroll", "taxforms", "taxes")),
+    ("Payroll", ("employees", "employerrates", "openingpayroll", "dewithholding", "payroll", "taxforms", "taxes")),
     ("Reports", ("reports", "budgets", "forecasts")),
     ("Accountant tools", ("assets", "loanrates", "inventory", "accruals", "jobs", "funds", "group", "close",
                           "workpapers")),
@@ -826,6 +827,9 @@ class MainWindow(QMainWindow):
         elif key == "openingpayroll":
             page = OpeningPayrollPage(self)
             self.pages[key] = page
+        elif key == "dewithholding":
+            page = DelawareDepositsPage(self)
+            self.pages[key] = page
         elif key == "checks":
             page = ChecksPage(self)
             self.pages[key] = page
@@ -851,7 +855,7 @@ class MainWindow(QMainWindow):
     def refresh_receivables(self):
         """Refresh the customer, vendor and invoice screens after any change or company switch."""
         for key in ("home", "accounts", "parties", "documents", "budgets", "backup", "attachments", "taxforms",
-                    "inventory", "rules", "employees", "employerrates", "openingpayroll", "checks", "ai",
+                    "inventory", "rules", "employees", "employerrates", "openingpayroll", "dewithholding", "checks", "ai",
                     *worksheets.PAGES):
             if key in self.pages:
                 self.pages[key].refresh()

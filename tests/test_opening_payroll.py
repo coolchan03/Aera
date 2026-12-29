@@ -38,3 +38,17 @@ class SavedScreenTests(unittest.TestCase):
                   if isinstance(cls, type) and issubclass(cls, worksheet_logic.Sheet) and getattr(cls, "group", None)}
         self.assertIn("employer_rates", groups)
         self.assertEqual(groups - set(records_store.GROUP_CODECS), set())
+
+
+class DelawareScheduleTests(unittest.TestCase):
+    def test_frequency_and_due_dates(self):
+        from types import SimpleNamespace as N
+        from aera.payroll_deposits import delaware_frequency, delaware_withholding
+        self.assertEqual([delaware_frequency(v) for v in (None, D("6020"), D("33460"), D("33460.01"))],
+                         ["monthly", "quarterly", "monthly", "eighth-monthly"])
+        runs = [N(status="approved", pay_date=date(2026, 3, 6),
+                  results=(N(state="DE", state_income_tax=D("100")),))]
+        self.assertEqual(delaware_withholding(runs)[0][2], date(2026, 4, 15))
+        self.assertEqual(delaware_withholding(runs, D("100"))[0][2], date(2026, 4, 30))
+        end, _amount, due = delaware_withholding(runs, D("50000"))[0]
+        self.assertEqual((end, due), (date(2026, 3, 7), date(2026, 3, 11)))

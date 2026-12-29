@@ -5,6 +5,7 @@ semiweekly date are given. $100,000 or more accumulated inside one deposit perio
 day and makes the employer a semiweekly depositor for the rest of the year and the next. The $2,500 small
 balance and Form 944 exceptions are not applied. Liability dates are pay dates.
 """
+from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
@@ -93,3 +94,53 @@ def futa_deposits(runs, year=2026):
         elif totals.get(quarter):
             rows.append((quarter, D("0"), None, carried))
     return tuple(rows)
+
+
+# Delaware 2026 lookback limits (revenue.delaware.gov/business-tax-forms/lookback-period, read 2026-12-30) and due
+# dates from 30 Del. C. 1154. The lookback is Delaware tax withheld July 1, 2024 to June 30, 2025.
+DE_QUARTERLY_LIMIT, DE_MONTHLY_LIMIT = Decimal("6020"), Decimal("33460")
+_DE_ENDS = (3, 7, 11, 15, 19, 22, 25)
+
+
+def delaware_frequency(lookback_total=None):
+    """"quarterly", "monthly" or "eighth-monthly". An employer with no record files monthly."""
+    if lookback_total is None:
+        return "monthly"
+    if lookback_total <= DE_QUARTERLY_LIMIT:
+        return "quarterly"
+    return "monthly" if lookback_total <= DE_MONTHLY_LIMIT else "eighth-monthly"
+
+
+def delaware_withholding(runs, lookback_total=None):
+    """((period end, amount withheld, due date), ...) for Delaware income tax in approved pay runs."""
+    frequency = delaware_frequency(lookback_total)
+    totals = {}
+    for run in runs:
+        if run.status != "approved":
+            continue
+        amount = sum((r.state_income_tax for r in run.results if r.state == "DE"), Decimal("0"))
+        if not amount:
+            continue
+        day = run.pay_date
+        month_end = date(day.year, day.month, monthrange(day.year, day.month)[1])
+        if frequency == "quarterly":
+            month = (day.month - 1) // 3 * 3 + 3
+            end = date(day.year, month, monthrange(day.year, month)[1])
+        elif frequency == "monthly":
+            end = month_end
+        else:
+            end = next((date(day.year, day.month, d) for d in _DE_ENDS if day.day <= d), month_end)
+        totals[end] = totals.get(end, Decimal("0")) + amount
+    out = []
+    for end, amount in sorted(totals.items()):
+        following = date(end.year + end.month // 12, end.month % 12 + 1, 1)
+        if frequency == "quarterly":
+            due = next_business_day(following.replace(day=monthrange(following.year, following.month)[1]))
+        elif frequency == "monthly":
+            due = next_business_day(following.replace(day=15))
+        else:
+            due = end
+            for _ in range(3):  # three working days after the period ends
+                due = next_business_day(due + timedelta(days=1))
+        out.append((end, amount, due))
+    return tuple(out)
