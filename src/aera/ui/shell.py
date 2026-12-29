@@ -37,7 +37,7 @@ from aera.ui.accessibility import name_controls
 from aera.ui.inventory_page import InventoryPage
 from aera.ui.rules_page import RulesPage
 from aera.ui import worksheets
-from aera.ui.employees_page import EmployeesPage, EmployerRatesPage, OpeningPayrollPage, DelawareDepositsPage, PayoffPage
+from aera.ui.employees_page import EmployeesPage, EmployerRatesPage, OpeningPayrollPage, DelawareDepositsPage, PayoffPage, PeriodLockPage
 from aera.ui.checks_page import ChecksPage
 from aera.ui.ai_page import AIPage
 from aera.ui.tax_forms_page import TaxFormsPage
@@ -70,6 +70,7 @@ NAV = (
     ("Employees", "employees", "saved employees for pay runs"),
     ("Employer rates", "employerrates", "dated unemployment rates"),
     ("Payroll before Aera", "openingpayroll", "this year's wages and tax paid before this file"),
+    ("Lock a period", "periodlock", "Preview a period and lock it"),
     ("Loan payoff", "payoffquote", "What it would take to pay a loan off on a date"),
     ("Delaware withholding", "dewithholding", "Delaware filing frequency and due dates"),
     ("Checks", "checks", "write and print checks"),
@@ -96,7 +97,7 @@ NAV_GROUPS = (
     ("Payroll", ("employees", "employerrates", "openingpayroll", "dewithholding", "payroll", "taxforms", "taxes")),
     ("Reports", ("reports", "budgets", "forecasts")),
     ("Accountant tools", ("assets", "loanrates", "inventory", "accruals", "jobs", "funds", "group", "close",
-                          "payoffquote",
+                          "payoffquote", "periodlock",
                           "workpapers")),
     ("Settings", ("company", "backup", "ai")),
 )
@@ -829,6 +830,8 @@ class MainWindow(QMainWindow):
         elif key == "openingpayroll":
             page = OpeningPayrollPage(self)
             self.pages[key] = page
+        elif key == "periodlock":
+            page = PeriodLockPage(self)
         elif key == "payoffquote":
             page = PayoffPage(self)
         elif key == "dewithholding":
@@ -859,7 +862,7 @@ class MainWindow(QMainWindow):
     def refresh_receivables(self):
         """Refresh the customer, vendor and invoice screens after any change or company switch."""
         for key in ("home", "accounts", "parties", "documents", "budgets", "backup", "attachments", "taxforms",
-                    "inventory", "rules", "employees", "employerrates", "openingpayroll", "dewithholding", "payoffquote", "checks", "ai",
+                    "inventory", "rules", "employees", "employerrates", "openingpayroll", "dewithholding", "payoffquote", "periodlock", "checks", "ai",
                     *worksheets.PAGES):
             if key in self.pages:
                 self.pages[key].refresh()

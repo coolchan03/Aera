@@ -104,3 +104,45 @@ class PayoffTests(unittest.TestCase):
         self.assertLess(later[0], D("1200"))
         with self.assertRaisesRegex(loans.LoanError, "day basis"):
             loans.payoff_quote(loan, 0, "2026-01-31")
+
+
+class PayoffScreenTests(unittest.TestCase):
+    def test_the_screen_reads_a_saved_loan(self):
+        from unittest import mock
+        from aera import loans
+        from aera.ui.worksheet_logic import PayoffSheet
+        loan = loans.LoanRecord("L1", "Synthetic", D("1200"), D("0.12"), 12, 12, "2026-02-01", start_date="2026-01-01")
+
+        class Workspace:
+            path = "unused"
+
+        with mock.patch("aera.loans.list_loans", lambda _s: [loan]), \
+                mock.patch("aera.ui.worksheet_logic.CompanyStore", lambda p: p):
+            rows = PayoffSheet(Workspace()).compute({"quotes": [["L1", "0", "2026-01-31", "360", ""]]})
+        self.assertEqual(rows, [("L1", "1200.00", "12.00", "1212.00", "0.40", "2026-01-01")])
+
+
+class PeriodLockTests(unittest.TestCase):
+    def test_preview_then_lock_once(self):
+        import tempfile
+        from pathlib import Path
+        from aera.company import CompanyService
+        from aera.storage import CompanyStore
+        from aera.ui.demo import DemoEngine
+        from aera.ui.worksheet_logic import PeriodLockSheet
+
+        class Workspace:
+            demo = True
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        Workspace.path = Path(folder.name) / "synthetic.aera"
+        CompanyService(DemoEngine()).create(Workspace.path, name="Synthetic Lock")
+        sheet = PeriodLockSheet(Workspace())
+        data = {"lock": [["2026-03-31"]]}
+        rows = dict(sheet.compute(data))
+        self.assertEqual(rows["Locked now through"], "not locked")
+        sheet.lock(data)
+        self.assertEqual(CompanyStore(Workspace.path).read().closed_through, date(2026, 3, 31))
+        with self.assertRaisesRegex(ValueError, "Already locked"):
+            sheet.lock(data)

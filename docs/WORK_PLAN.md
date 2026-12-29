@@ -85,7 +85,7 @@ with at the end). Work proceeds top to bottom.
 ## H. Accounting depth (§9)
 - [x] H1a Loan payoff quote (order of application already existed: interest, fees, escrow, principal)
 - [ ] H1b Optional two-person approval
-- [ ] H2 Closing preview and lock
+- [x] H2 Closing preview and period lock (desktop and web)
 - [x] H3 Taxora re-export makes no second adjustment: existing import is idempotent by command id
 - [ ] H4 Foreign currency
 

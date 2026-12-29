@@ -232,6 +232,66 @@ class GroupCompaniesSheet(Sheet):
             raise ValueError("Those companies have no entries yet.")
         return {"balances": [[company, account, f"{total:.2f}"] for company, account, total in rows]}
 
+class PeriodLockSheet(Sheet):
+    group, title = "period_lock", "Close and lock a period"
+    hint = ("Enter the last day of the period. The preview lists what to look at first. Locking stops new "
+            "entries and edits dated on or before that day, and reopening is not offered.")
+    tables = (("lock", "Lock", ("Lock through (YYYY-MM-DD)",)),)
+    result_headers = ("Check", "Figure")
+
+    def through(self, data):
+        rows = [r for r in data["lock"] if str(r[0]).strip()]
+        if len(rows) != 1:
+            raise ValueError("Give one date to lock through.")
+        return date.fromisoformat(_day(str(rows[0][0]).strip()))
+
+    def compute(self, data):
+        from aera.company_records import load_state
+        from aera.ui import services
+        through = self.through(data).isoformat()
+        store = CompanyStore(self.workspace.path)
+        ledger = services.read_accounts(self.workspace)
+        totals = {"INCOME": Decimal("0"), "EXPENSE": Decimal("0")}
+        balance, count = Decimal("0"), 0
+        for posting in ledger["postings"]:
+            if posting["posted_on"] > through:
+                continue
+            count += 1
+            for account, value in posting["splits"]:
+                balance += Decimal(value)
+                kind = ledger["types"].get(account)
+                if kind in totals:
+                    totals[kind] += Decimal(value)
+        state = load_state(store)
+        book = state.get("bank_lines")
+        waiting = sum(1 for x in book.lines if x.date <= through and x.status in ("unmatched", "categorised")) \
+            if book else 0
+        closed = store.read().closed_through
+        tasks = (state.get("close_checklist") or {}).get("tasks", [])
+        return [("Locked now through", closed.isoformat() if closed else "not locked"),
+                ("Entries dated on or before " + through, str(count)),
+                ("Do those entries balance", "yes" if balance == 0 else f"no, off by {balance:.2f}"),
+                ("Income to date", f"{-totals['INCOME']:.2f}"),
+                ("Expenses to date", f"{totals['EXPENSE']:.2f}"),
+                ("Net income to date", f"{-totals['INCOME'] - totals['EXPENSE']:.2f}"),
+                ("Bank lines still to categorise, match or post", str(waiting)),
+                ("Checklist tasks without a name", str(sum(1 for t in tasks if not str(t[2]).strip())))]
+
+    def lock(self, data):
+        """Lock the books through the entered date. Returns the date."""
+        from aera import security
+        security.permit(self.workspace.path, "post")
+        through = self.through(data)
+        if through >= date.today():
+            raise ValueError("Lock a period that has already ended.")
+        store = CompanyStore(self.workspace.path)
+        snapshot = store.read()
+        if snapshot.closed_through and through <= snapshot.closed_through:
+            raise ValueError(f"Already locked through {snapshot.closed_through.isoformat()}.")
+        store.close_period(through, actor="Aera user", expected_generation=snapshot.generation)
+        return through
+
+
 class CloseChecklistSheet(Sheet):
     group, title = "close_checklist", "Close checklist"
     hint = "Enter each period's tasks. Fill in who completed a task when it is done."
@@ -460,7 +520,7 @@ class PayoffSheet(Sheet):
             if identity not in saved:
                 raise ValueError(f"There is no loan with the ID {identity!r}.")
             principal, interest, total, per_diem, since = loans.payoff_quote(
-                saved[identity], _whole(made or "0", identity), _day(on).isoformat(),
+                saved[identity], _whole(made or "0", identity), _day(on),
                 day_basis=_whole(basis, identity) if basis else 0,
                 fees=_money(fees, identity) if fees else Decimal("0"))
             out.append((identity, f"{principal:.2f}", f"{interest:.2f}", f"{total:.2f}", f"{per_diem:.2f}", since))
