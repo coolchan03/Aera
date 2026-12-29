@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:052081b6-a003-57c5-b3ac-338bd11f6e81",
+  "serialNumber": "urn:uuid:6cbbf4a4-cd92-5640-a39a-b2407e1c7abf",
   "version": 1,
   "metadata": {
     "tools": {
@@ -618,7 +618,7 @@
       "licenses": [
         {
           "license": {
-            "id": "NOASSERTION"
+            "name": "GPL-2.0-or-later WITH Bootloader-exception"
           }
         }
       ],

@@ -57,6 +57,8 @@ LICENSE_OVERRIDES = {
     "reportlab": "BSD-3-Clause",  # metadata classifier says BSD; the long Licence field is a notice
     "pypdfium2": "BSD-3-Clause, Apache-2.0, dependency licenses (see package metadata)",
     "pillow": "MIT-CMU",
+    # Build tool, installed only where the Windows bundle is made; fixed here so the file is the same everywhere.
+    "pyinstaller": "GPL-2.0-or-later WITH Bootloader-exception",
 }
 
 ANDROID_LICENSES = {
