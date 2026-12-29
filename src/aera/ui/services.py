@@ -172,8 +172,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
         paid_on = date.fromisoformat(pay_date.strip())
     except ValueError:
         raise p.PayrollV1Error("the pay date must be YYYY-MM-DD") from None
-    if paid_on.year != 2026:
-        raise p.PayrollV1Error("only 2026 pay dates can be figured; the 2027 tax tables are not included")
+    if paid_on.year not in (2026, 2027):
+        raise p.PayrollV1Error("only 2026 and 2027 pay dates can be figured")
 
     def number(row, key, default="0"):
         try:
@@ -1028,9 +1028,10 @@ def federal_deposits_report(workspace, start, end):
         if start <= day.isoformat() <= end:
             rows.append(["Form 941", day.isoformat(), f"{amount:.2f}", monthly.isoformat(), semiweekly.isoformat(),
                          f"$100,000 rule: due {urgent.isoformat()}" if urgent else ""])
-    for quarter, amount, due, carried in payroll_deposits.futa_deposits(runs):
+    year = int(start[:4]) if start[:4] in ("2026", "2027") else 2026
+    for quarter, amount, due, carried in payroll_deposits.futa_deposits(runs, year):
         text = due.isoformat() if due else ""
-        rows.append(["FUTA", f"2026 Q{quarter}", f"{amount:.2f}", text, text,
+        rows.append(["FUTA", f"{year} Q{quarter}", f"{amount:.2f}", text, text,
                      "" if due else f"{carried:.2f} carried forward ($500 or less)"])
     return report_view.ReportResult("federal_deposits", "Federal Payroll Deposits", tuple(rows))
 
@@ -1077,6 +1078,8 @@ def state_wage_detail_report(workspace, start, end):
         for r in run.results:
             wages = r.fica_wages if r.suta_wages is None else r.suta_wages
             try:
+                if r.suta_wage_base is None and run.pay_date.year != state_unemployment.YEAR:
+                    raise state_unemployment.UnemploymentError("the wage base was not recorded")
                 taxable = state_unemployment.contribution(r.state, wages, r.prior_suta or Decimal("0"),
                                                           Decimal("0"), wage_base=r.suta_wage_base)[0]
             except state_unemployment.UnemploymentError:

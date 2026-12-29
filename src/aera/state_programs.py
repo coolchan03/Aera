@@ -60,7 +60,13 @@ def _room(wages, prior, limit):
     return wages if limit is None else max(D("0"), min(wages, D(limit) - prior))
 
 
-def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_rate=False, periods=None):
+# 2027 rates read 2026-12-29: California SDI 1.4% (edd.ca.gov rates page), New York PFL 0.452% up to $451.81
+# (DFS decision), Colorado FAMLI 0.86% (CDLE announcement). Other states with programs are not entered for 2027.
+_2027_MISSING = ("AK", "WA")  # no wage income tax, so 2027 pay is otherwise allowed there
+
+
+def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_rate=False, periods=None,
+                  year=2026):
     """((code, employee amount, employer amount or None), ...) for one payment. prior is the wages already
     paid this year, size the employer's headcount as the program counts it, exempt the program codes that
     do not apply. reduced_small_rate applies Minnesota's approved small-employer rate."""
@@ -81,10 +87,15 @@ def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_ra
         employer = None if size is None else _part(base, employer_rate) if size >= threshold else zero
         out.append((code, _part(base, worker_rate), employer))
 
-    for code, rate, limit in _WORKER_ONLY.get(state, ()):
+    if year == 2027 and state in _2027_MISSING:
+        raise StateProgramError(f"the 2027 program rates for {state} are not entered yet")
+    ss_base = SS_BASE if year == 2026 else D("192300")
+    worker_only = _WORKER_ONLY if year == 2026 else {"CA": (("CA-SDI", "1.4", None),)}
+    pfl_rate, pfl_max = ("0.432", NY_PFL_MAX) if year == 2026 else ("0.452", D("451.81"))
+    for code, rate, limit in worker_only.get(state, ()):
         out.append((code, _part(_room(wages, prior, limit), rate), zero))
     if state == "CO":
-        shared("CO-FAMLI", SS_BASE, "0.44", "0.44", 10)
+        shared("CO-FAMLI", ss_base, *(("0.44", "0.44") if year == 2026 else ("0.43", "0.43")), 10)
     elif state == "DC":
         out.append(("DC-PFL", zero, _part(wages, "0.75")))
     elif state == "DE" and not (size is not None and size < 10):  # under 10 the program is voluntary
@@ -102,8 +113,8 @@ def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_ra
         base = _room(wages, prior, SS_BASE)
         out.append(("MN-PL", _part(base, "0.44"), _part(base, "0.22" if reduced_small_rate else "0.44")))
     elif state == "NY":
-        already = min(NY_PFL_MAX, _part(prior, "0.432"))
-        out.append(("NY-PFL", min(_part(wages, "0.432"), NY_PFL_MAX - already), zero))
+        already = min(pfl_max, _part(prior, pfl_rate))
+        out.append(("NY-PFL", min(_part(wages, pfl_rate), pfl_max - already), zero))
     elif state == "OR":
         shared("OR-PFML", SS_BASE, "0.6", "0.4", 25)
     elif state == "WA":

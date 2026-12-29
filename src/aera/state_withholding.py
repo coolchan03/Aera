@@ -142,6 +142,71 @@ class StateWithholdingError(ValueError):
     pass
 
 
+# 2027 pay dates: only states whose 2027 document was read on 2026-12-29. Every other state with a wage income
+# tax is refused for 2027.
+# NY: NYS-50-T-NYS (1/27). CA: 2027 Method B. CO: DR 1098 (11/17/26), now graduated. SC: WH-1603F (Rev. 10/28/26).
+# IL: IL-700-T effective January 1, 2027. AZ: Form A-4 2027 (same percentages).
+SUPPORTED_2027 = ("AZ", "CA", "CO", "IL", "NY", "SC")
+_NY_2027 = (_rows("0 0 .0380, 8500 323 .0430, 11700 461 .0505, 13900 572 .0530, 80650 4109 .0580, 96800 5046 .0694, 107650 5799 .0744, 157650 9517 .0630, 215400 13155 .1187, 265400 19091 .0735"),
+            _rows("0 0 .0380, 8500 323 .0430, 11700 461 .0505, 13900 572 .0530, 80650 4109 .0580, 96800 5046 .0647, 107650 5748 .0697, 157650 9231 .0792, 211550 13497 .0630, 323200 20531 .1414, 373200 27599 .0735, 1077550 79369 .0765"))
+_CA_2027 = {
+    "single": _rows("0 0 .011, 11456 126.02 .022, 27157 471.44 .044, 42861 1162.42 .066, 59498 2260.46 .088, "
+                    "75197 3641.97 .1023, 384109 35243.67 .1133, 460927 43947.15 .1243, 768213 82142.80 .1353, "
+                    "1000000 113503.58 .1463"),
+    "married": _rows("0 0 .011, 22912 252.03 .022, 54314 942.87 .044, 85722 2324.82 .066, 118996 4520.90 .088, "
+                     "150394 7283.92 .1023, 768218 70487.32 .1133, 921854 87894.28 .1243, "
+                     "1000000 97607.83 .1353, 1536426 170186.27 .1463"),
+    "head": _rows("0 0 .011, 22927 252.20 .022, 54316 942.76 .044, 70018 1633.65 .066, 86654 2731.63 .088, "
+                  "102356 4113.41 .1023, 522385 47082.38 .1133, 626864 58919.85 .1243, "
+                  "1000000 105300.65 .1353, 1034000 109900.85 .1463"),
+}
+_CO_2027 = _rows("0 0 .037, 25000 925 .042, 100000 4075 .044, 500000 21675 .074, 750000 40175 .079, "
+                 "1000000 59925 .084")
+
+
+def _bracket(rows, amount):
+    for over, base, rate in reversed(rows):
+        if amount > over:
+            return base + (amount - over) * rate
+    return Decimal("0")
+
+
+def _tax_2027(state, wages, periods, answers, filing_status):
+    """Tax before the employee's extra amount, for one 2027 payment."""
+    married, annual, cent = filing_status == "mfj", wages * periods, Decimal("0.01")
+    if state == "AZ":
+        percent = _number(answers, "percent", "2.0")
+        if percent not in _AZ_PERCENTS:
+            raise StateWithholdingError("the Arizona percentage must be 0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0 or 3.5")
+        return wages * percent / 100
+    if state == "IL":
+        exempt = _whole(answers, "line1") * 3025 + _whole(answers, "line2") * _IL_LINE2
+        return max(Decimal("0"), wages - (exempt / periods).quantize(cent, ROUND_HALF_UP)) * _IL_RATE
+    if state == "NY":
+        net = max(Decimal("0"), annual - (7950 if married else 7400) - _whole(answers, "exemptions") * 1000)
+        if net >= _NY_TOP[married]:
+            raise StateWithholdingError("New York's top income method is not included")
+        return _bracket(_NY_2027[married], net) / periods
+    if state == "CO":
+        allowance = _number(answers, "allowance", {"mfj": "11000", "hoh": "8500"}.get(filing_status, "5500"))
+        return _bracket(_CO_2027, max(Decimal("0"), annual - allowance)) / periods
+    if state == "SC":
+        count = _whole(answers, "allowances")
+        deduction = min(annual / 10, Decimal("3750")) if count else Decimal("0")
+        net = max(Decimal("0"), annual - count * 2250 - deduction)
+        year_tax = net * Decimal(".0521") - Decimal("611.80") if net >= 19000 else net * Decimal(".0199")
+        return year_tax / periods
+    count = _whole(answers, "allowances")  # California
+    head = filing_status == "hoh"
+    larger = head or (married and count >= 2)
+    if annual <= (39056 if larger else 19528):
+        return Decimal("0")
+    taxable = max(Decimal("0"), annual - _whole(answers, "estimated") * 1000 - (11800 if larger else 5900))
+    table = _CA_2027["head" if head else "married" if married else "single"]
+    year_tax = _bracket(table, taxable).quantize(cent, ROUND_HALF_UP) - count * Decimal("173.80")
+    return max(Decimal("0"), year_tax) / periods
+
+
 def _whole(answers, key):
     value = answers.get(key, 0)
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -174,6 +239,9 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     ID {"child_allowance"} (yearly dollars). OR also needs federal."""
     if state not in SUPPORTED:
         raise StateWithholdingError(f"state income tax withholding for {state} is not implemented")
+    year = int(str(pay_date)[:4]) if pay_date else YEAR
+    if year not in (YEAR, 2027) or (year == 2027 and state not in SUPPORTED_2027):
+        raise StateWithholdingError(f"the {year} withholding rules for {state} are not included")
     if state == "IL" and answers is None:
         raise StateWithholdingError("the IL withholding certificate answers are required")
     if state == "LA" and (answers or {}).get("block_a") is None:
@@ -184,6 +252,10 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
         raise StateWithholdingError("pay periods must be more than zero")
     extra, wages, periods = _number(answers, "additional", "0"), Decimal(wages), Decimal(pay_periods)
     cent = Decimal("0.01")
+
+    if year == 2027:
+        tax = _tax_2027(state, wages, periods, answers, filing_status)
+        return (tax + extra).quantize(cent, ROUND_HALF_UP)
 
     def taxable(exempt):
         return max(Decimal("0"), wages - exempt.quantize(cent, ROUND_HALF_UP))

@@ -207,5 +207,5 @@ class HsaLimitTests(unittest.TestCase):
         self.assertEqual(result(hsa_coverage="").hsa, D("0.00"))
         with self.assertRaisesRegex(PayrollV1Error, "self-only or family"):
             result(hsa=D("10"), hsa_coverage="")
-        with self.assertRaisesRegex(PayrollV1Error, "limits for 2027 are not entered"):
-            employee_result(person(hsa=D("10")), 2027, StateRules(), date(2027, 6, 4))
+        with self.assertRaisesRegex(PayrollV1Error, "limits for 2028 are not entered"):
+            employee_result(person(hsa=D("10")), 2028, StateRules(), date(2028, 6, 2))

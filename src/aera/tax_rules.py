@@ -14,7 +14,7 @@ percentage-method bracket row), Instructions for Form 940 (2026) and Schedule A
 The five parked no-wage-tax states (AK, NH, TN, WA, WY) were confirmed from state
 primary sources on 2026-12-21; see evidence/no-wage-state-sources-2026.json.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 DRAFT_STATUS = "draft, not verified for filing"
@@ -284,14 +284,84 @@ CHECKBOX_ANNUAL_2026 = {
 }
 
 
-def annual_percentage_tax(adjusted_annual_wage, filing_status, schedule="standard"):
-    """Tentative annual income-tax withholding from the 2026 percentage-method bracket rows.
+# 2027: Publication 15-T (2027), annual percentage method, read 2026-12-29. Worksheet 1A line 1g is unchanged.
+STANDARD_WITHHOLDING = {2026: STANDARD_WITHHOLDING_2026, 2027: STANDARD_WITHHOLDING_2026}
+PERCENTAGE_ANNUAL_2027 = {
+    "married": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("20300"), Decimal("0.00"), Decimal("0.10"), Decimal("20300")),
+        (Decimal("45900"), Decimal("2560.00"), Decimal("0.12"), Decimal("45900")),
+        (Decimal("124350"), Decimal("11974.00"), Decimal("0.22"), Decimal("124350")),
+        (Decimal("238550"), Decimal("37098.00"), Decimal("0.24"), Decimal("238550")),
+        (Decimal("436950"), Decimal("84714.00"), Decimal("0.32"), Decimal("436950")),
+        (Decimal("549400"), Decimal("120698.00"), Decimal("0.35"), Decimal("549400")),
+        (Decimal("813950"), Decimal("213290.50"), Decimal("0.37"), Decimal("813950")),
+    ),
+    "single": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("8000"), Decimal("0.00"), Decimal("0.10"), Decimal("8000")),
+        (Decimal("20800"), Decimal("1280.00"), Decimal("0.12"), Decimal("20800")),
+        (Decimal("60025"), Decimal("5987.00"), Decimal("0.22"), Decimal("60025")),
+        (Decimal("117125"), Decimal("18549.00"), Decimal("0.24"), Decimal("117125")),
+        (Decimal("216325"), Decimal("42357.00"), Decimal("0.32"), Decimal("216325")),
+        (Decimal("272550"), Decimal("60349.00"), Decimal("0.35"), Decimal("272550")),
+        (Decimal("669375"), Decimal("199237.75"), Decimal("0.37"), Decimal("669375")),
+    ),
+    "head_of_household": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("16325"), Decimal("0.00"), Decimal("0.10"), Decimal("16325")),
+        (Decimal("34575"), Decimal("1825.00"), Decimal("0.12"), Decimal("34575")),
+        (Decimal("85975"), Decimal("7993.00"), Decimal("0.22"), Decimal("85975")),
+        (Decimal("125425"), Decimal("16672.00"), Decimal("0.24"), Decimal("125425")),
+        (Decimal("224625"), Decimal("40480.00"), Decimal("0.32"), Decimal("224625")),
+        (Decimal("280875"), Decimal("58480.00"), Decimal("0.35"), Decimal("280875")),
+        (Decimal("677675"), Decimal("197360.00"), Decimal("0.37"), Decimal("677675")),
+    ),
+}
+CHECKBOX_ANNUAL_2027 = {
+    "married": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("16600"), Decimal("0.00"), Decimal("0.10"), Decimal("16600")),
+        (Decimal("29400"), Decimal("1280.00"), Decimal("0.12"), Decimal("29400")),
+        (Decimal("68625"), Decimal("5987.00"), Decimal("0.22"), Decimal("68625")),
+        (Decimal("125725"), Decimal("18549.00"), Decimal("0.24"), Decimal("125725")),
+        (Decimal("224925"), Decimal("42357.00"), Decimal("0.32"), Decimal("224925")),
+        (Decimal("281150"), Decimal("60349.00"), Decimal("0.35"), Decimal("281150")),
+        (Decimal("413425"), Decimal("106645.25"), Decimal("0.37"), Decimal("413425")),
+    ),
+    "single": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("8300"), Decimal("0.00"), Decimal("0.10"), Decimal("8300")),
+        (Decimal("14700"), Decimal("640.00"), Decimal("0.12"), Decimal("14700")),
+        (Decimal("34313"), Decimal("2993.50"), Decimal("0.22"), Decimal("34313")),
+        (Decimal("62863"), Decimal("9274.50"), Decimal("0.24"), Decimal("62863")),
+        (Decimal("112463"), Decimal("21178.50"), Decimal("0.32"), Decimal("112463")),
+        (Decimal("140575"), Decimal("30174.50"), Decimal("0.35"), Decimal("140575")),
+        (Decimal("338988"), Decimal("99618.88"), Decimal("0.37"), Decimal("338988")),
+    ),
+    "head_of_household": (
+        (Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0")),
+        (Decimal("12463"), Decimal("0.00"), Decimal("0.10"), Decimal("12463")),
+        (Decimal("21588"), Decimal("912.50"), Decimal("0.12"), Decimal("21588")),
+        (Decimal("47288"), Decimal("3996.50"), Decimal("0.22"), Decimal("47288")),
+        (Decimal("67013"), Decimal("8336.00"), Decimal("0.24"), Decimal("67013")),
+        (Decimal("116613"), Decimal("20240.00"), Decimal("0.32"), Decimal("116613")),
+        (Decimal("144738"), Decimal("29240.00"), Decimal("0.35"), Decimal("144738")),
+        (Decimal("343138"), Decimal("98680.00"), Decimal("0.37"), Decimal("343138")),
+    ),
+}
+
+
+def annual_percentage_tax(adjusted_annual_wage, filing_status, schedule="standard", year=2026):
+    """Tentative annual income-tax withholding from the year's percentage-method bracket rows.
     schedule "standard" is used when the Form W-4 Step 2 box is not checked; "checkbox" when it is.
     The caller supplies the adjusted annual wage; the Form W-4 adjustments are not built here."""
+    if year not in (2026, 2027):
+        raise TaxRulesError(f"no percentage-method table for {year}")
     if schedule == "standard":
-        table = PERCENTAGE_ANNUAL_2026
+        table = PERCENTAGE_ANNUAL_2026 if year == 2026 else PERCENTAGE_ANNUAL_2027
     elif schedule == "checkbox":
-        table = CHECKBOX_ANNUAL_2026
+        table = CHECKBOX_ANNUAL_2026 if year == 2026 else CHECKBOX_ANNUAL_2027
     else:
         raise TaxRulesError("schedule must be 'standard' or 'checkbox'")
     if filing_status not in table:
@@ -372,6 +442,18 @@ _TABLE = {
         },
     ),
 }
+
+
+# 2027: Publication 15 (2027), dated 2026-12-08 (wage base 192,300, Medicare unchanged). FUTA is the statutory
+# 6.0 percent with the 5.4 percent credit; 2027 credit reduction states are not decided until November 2027.
+_TABLE[2027] = replace(
+    _TABLE[2026], year=2027, ss_wage_base=Decimal("192300"), income_tax_percentage_method=PERCENTAGE_ANNUAL_2027,
+    futa_credit_reduction_states=(), futa_credit_reduction_rates={},
+    sources={"ss_wage_base": ("irs_pub15_2027",), "income_tax_percentage_method": ("irs_p15t_2027",)})
+SOURCES["irs_pub15_2027"] = {"url": "https://www.irs.gov/pub/irs-pdf/p15.pdf", "read_on": "2026-12-29",
+                             "note": "Publication 15 (2027): social security wage base 192,300"}
+SOURCES["irs_p15t_2027"] = {"url": "https://www.irs.gov/pub/irs-pdf/p15t.pdf", "read_on": "2026-12-29",
+                            "note": "Publication 15-T (2027): annual percentage method tables"}
 
 
 def get_year(year):

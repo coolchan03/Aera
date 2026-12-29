@@ -36,7 +36,7 @@ from aera.payroll import PayrollError, payroll_cost_view
 from aera.payroll_roles import PAYROLL_ROLES
 from aera.payroll_flow import FlowJournal
 from aera.payroll_records import validate_payroll_journal
-from aera.tax_rules import (STANDARD_WITHHOLDING_2026, annual_percentage_tax, get_year,
+from aera.tax_rules import (STANDARD_WITHHOLDING, annual_percentage_tax, get_year,
                             no_wage_tax_confirmations)
 
 CENT = Decimal("0.01")
@@ -200,7 +200,8 @@ ROTH_CODES = {"401k": "AA", "403b": "BB", "simple": "S"}  # 2026 General Instruc
 # Pennsylvania excludes employer HSA contributions from compensation (letter ruling PIT-06-005) and from
 # unemployment wages (UC Law section 4(x)(2)). New Jersey's treatment has not been confirmed.
 OWN_HSA_RULES = ("NJ",)
-HSA_LIMITS = {2026: {"self": Decimal("4400"), "family": Decimal("8750")}}  # Rev. Proc. 2025-19, section 2.02
+HSA_LIMITS = {2026: {"self": Decimal("4400"), "family": Decimal("8750")},  # Rev. Proc. 2025-19, section 2.02
+              2027: {"self": Decimal("4500"), "family": Decimal("9000")}}  # Rev. Proc. 2026-24
 HSA_CATCH_UP = Decimal("1000")  # IRC 223(b)(3)(B)
 
 
@@ -235,13 +236,20 @@ DEFERRAL_LIMITS_2026 = {"401k": (Decimal("24500"), Decimal("8000"), Decimal("112
                         "simple": (Decimal("17000"), Decimal("4000"), Decimal("5250"))}
 
 
+# 2027: IRS Notice 2026-66.
+DEFERRAL_LIMITS = {2026: DEFERRAL_LIMITS_2026,
+                   2027: {"401k": (Decimal("25500"), Decimal("8500"), Decimal("11750")),
+                          "403b": (Decimal("25500"), Decimal("8500"), Decimal("11750")),
+                          "simple": (Decimal("17500"), Decimal("4000"), Decimal("5250"))}}
+
+
 def check_deferral_limit(e, year):
     this_pay = e.retirement + e.roth
-    if year != 2026 or not this_pay:
+    if year not in DEFERRAL_LIMITS or not this_pay:
         return
     if e.deferral_catch_up not in ("", "50", "60"):
         raise PayrollV1Error(f"{e.employee_id}: the catch-up entry must be 50, 60 (ages 60 to 63) or blank")
-    base, at_50, at_60 = DEFERRAL_LIMITS_2026[e.retirement_plan]
+    base, at_50, at_60 = DEFERRAL_LIMITS[year][e.retirement_plan]
     limit = base + {"": 0, "50": at_50, "60": at_60}[e.deferral_catch_up]
     if e.prior_deferrals + this_pay > limit:
         raise PayrollV1Error(f"{e.employee_id}: this pay would bring {year} retirement deferrals to "
@@ -286,19 +294,19 @@ def _income_tax(e, wages, year):
     if status not in FILING_STATUSES:
         raise PayrollV1Error(f"{e.employee_id}: filing status {e.filing_status!r} is not supported in v1")
     get_year(year)
-    standard = Decimal("0") if e.w4.step2_box else STANDARD_WITHHOLDING_2026[status]
+    standard = Decimal("0") if e.w4.step2_box else STANDARD_WITHHOLDING[year][status]
     periods = Decimal(e.pay_periods)
     annual = wages * periods
     adjusted = max(Decimal("0"), annual + e.w4.step4a - (e.w4.step4b + standard))
     schedule = "checkbox" if e.w4.step2_box else "standard"
-    tentative_per_period = annual_percentage_tax(adjusted, status, schedule) / periods
+    tentative_per_period = annual_percentage_tax(adjusted, status, schedule, year) / periods
     credit = e.w4.step3 / periods
     per_period = max(Decimal("0"), tentative_per_period - credit)
     return _q(per_period + e.w4.step4c)
 
 
 def _state_tax(e, rules, wages, year, pay_date, federal, fica):
-    if e.state in state_withholding.SUPPORTED and year == state_withholding.YEAR:
+    if e.state in state_withholding.SUPPORTED:
         try:
             answers = e.state_allowances
             if e.state == "MA":
@@ -420,12 +428,12 @@ def employee_result(e, year, rules, pay_date=None):
     employee_taxes = income + view["ss_employee"] + view["medicare_employee"] + view["additional_medicare_employee"]
     ca_hsa = e.hsa + e.employer_hsa if e.state == "CA" else Decimal("0")  # California taxes both
     programs = ()
-    if year == state_programs.YEAR:
+    if year in (2026, 2027):
         covered = gross if e.state == "PA" else fica_wages + ca_hsa
         try:
             programs = state_programs.contributions(e.state, covered, e.prior_medicare, size=e.employer_size,
                                                     exempt=e.program_exempt, reduced_small_rate=e.mn_small_rate,
-                                                  periods=e.pay_periods)
+                                                  periods=e.pay_periods, year=year)
         except state_programs.StateProgramError as error:
             raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     net = gross - pretax - e.hsa - e.retirement - e.roth - posttax - employee_taxes - state
@@ -448,16 +456,22 @@ def employee_result(e, year, rules, pay_date=None):
         figured = True
     training = Decimal("0.00")
     suta_wages = fica_wages + ca_hsa
+    wage_base = e.suta_wage_base
+    if wage_base is None and year == 2027:
+        wage_base = state_unemployment.BASES_2027.get(e.state)
+        if wage_base is None and (e.suta_rate is not None or e.training_rate is not None):
+            raise PayrollV1Error(f"{e.employee_id}: enter the 2027 {e.state} unemployment wage base from the "
+                                 "state's rate notice; run refused")
     if e.training_rate is not None and e.state not in SECOND_RATE_STATES:
         raise PayrollV1Error(f"{e.employee_id}: a second employer rate is only figured for "
                              f"{', '.join(sorted(SECOND_RATE_STATES))}")
     try:
         if e.suta_rate is not None:
             suta = state_unemployment.contribution(e.state, suta_wages, e.prior_suta, e.suta_rate,
-                                                   wage_base=e.suta_wage_base)[1]
+                                                   wage_base=wage_base)[1]
         if e.training_rate is not None:
             training = state_unemployment.contribution(e.state, suta_wages, e.prior_suta, e.training_rate,
-                                                       wage_base=e.suta_wage_base)[1]
+                                                       wage_base=wage_base)[1]
     except state_unemployment.UnemploymentError as error:
         raise PayrollV1Error(f"{e.employee_id}: {error}") from None
     return EmployeeResult(e.employee_id, e.name, e.state, gross, pretax, posttax, fica_wages, income, state,
@@ -465,7 +479,7 @@ def employee_result(e, year, rules, pay_date=None):
                           view["ss_employer"], view["medicare_employer"], view["futa_employer"], net, suta, figured,
                           _q(e.retirement), _q(e.employer_match), e.retirement_plan, _q(e.hsa), _q(e.roth),
                           _q(e.employer_hsa), training, e.prior_ss, e.prior_medicare, e.prior_futa, e.prior_suta,
-                          suta_wages, e.suta_wage_base, programs,
+                          suta_wages, wage_base, programs,
                           _q(e.prior_deferrals) if e.retirement or e.roth else None, suta_status or None,
                           _period_text(e), _overtime_premium(e) or None,
                           local_name, local_wages, local_tax, tips or None, _q(e.tips_kept) or None, tip_code or None)

@@ -10,7 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from aera.payroll_v1 import EmployeeResult, PayRun
 from aera.tax_rules import get_year
 
-YEAR = 2026
+YEARS = (2026, 2027)
 COLUMNS = ("Paid through", "Employee ID", "Name", "State", "Gross pay", "Cafeteria pre-tax", "HSA pre-tax",
            "Retirement deferred", "Federal income tax", "State income tax", "Social security withheld",
            "Medicare withheld", "Employer unemployment paid")
@@ -23,7 +23,6 @@ def _cents(value):
 def opening_runs(rows):
     """Approved, forms-only pay runs for the saved rows, oldest first. Raises ValueError for a row that
     cannot be right."""
-    table = get_year(YEAR)
     entries = []
     for row in rows:
         cells = [str(c).strip() for c in row] + [""] * len(COLUMNS)
@@ -34,8 +33,8 @@ def opening_runs(rows):
             paid_on = date.fromisoformat(day)
         except ValueError:
             raise ValueError(f"{employee_id or 'A row'}: give the paid-through date as YYYY-MM-DD.") from None
-        if paid_on.year != YEAR or not employee_id or not name or len(state) != 2:
-            raise ValueError(f"{employee_id or 'A row'}: give a {YEAR} date, employee ID, name and two-letter state.")
+        if paid_on.year not in YEARS or not employee_id or not name or len(state) != 2:
+            raise ValueError(f"{employee_id or 'A row'}: give a 2026 or 2027 date, employee ID, name and two-letter state.")
         try:
             money = [Decimal(c.replace(",", "") or "0") for c in cells[4:len(COLUMNS)]]
         except ArithmeticError:
@@ -49,7 +48,8 @@ def opening_runs(rows):
         wages = gross - cafeteria - hsa
         if wages < 0 or retirement > wages:
             raise ValueError(f"{employee_id}: the pre-tax amounts are more than gross pay.")
-        prior = seen.get(employee_id, Decimal("0"))
+        table = get_year(paid_on.year)
+        prior = seen.get((paid_on.year, employee_id), Decimal("0"))
         ss_wages = max(Decimal("0"), min(wages, table.ss_wage_base - prior))
         over = max(Decimal("0"), prior + wages - table.additional_medicare_threshold) - max(
             Decimal("0"), prior - table.additional_medicare_threshold)
@@ -70,6 +70,6 @@ def opening_runs(rows):
             suta_employer=suta, suta_figured=suta > 0, retirement=retirement, hsa=hsa, prior_ss=prior,
             prior_medicare=prior, prior_futa=prior, prior_suta=prior + state_hsa, suta_wages=wages + state_hsa,
             opening=True))
-        seen[employee_id] = prior + wages
-    return tuple(PayRun(f"opening-{day}", day, YEAR, "opening balances", "approved", "opening balances",
+        seen[paid_on.year, employee_id] = prior + wages
+    return tuple(PayRun(f"opening-{day}", day, day.year, "opening balances", "approved", "opening balances",
                         tuple(results)) for day, results in sorted(by_day.items()))
