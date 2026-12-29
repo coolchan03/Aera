@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from aera.state_programs import LABELS
 from aera.check_flow import CheckDraft
-from aera.payroll_v1 import RETIREMENT_PLANS, PayRun
+from aera.payroll_v1 import RETIREMENT_PLANS, PayRun, SECOND_RATE_STATES
 
 
 class PayStubError(ValueError):
@@ -69,7 +69,7 @@ def stub_lines(result, run, period, check_number):
         f"Employer Medicare {_money(result.medicare_employer)}",
         f"FUTA {_money(result.futa_employer)}",
         *((f"State unemployment {_money(result.suta_employer)}",) if result.suta_figured else ()),
-        *((f"Training contribution {_money(result.training_employer)}",) if result.training_employer else ()),
+        *((f"{SECOND_RATE_STATES.get(result.state, 'Training contribution')} {_money(result.training_employer)}",) if result.training_employer else ()),
         *((f"Employer {RETIREMENT_PLANS[result.retirement_plan][0]} match {_money(result.employer_match)}",) if result.employer_match else ()),
         f"Net pay {_money(result.net_pay)}",
     )

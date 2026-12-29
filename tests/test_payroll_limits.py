@@ -155,3 +155,14 @@ class NewMexicoTableTests(unittest.TestCase):
             for below, row in zip(rows, rows[1:]):
                 carried = D(below[2]) + (D(row[0]) - D(below[0])) * D(below[3]) / 100
                 self.assertLessEqual(abs(carried - D(row[2])), D("0.05"), (name, row))
+
+
+class SecondEmployerRateTests(unittest.TestCase):
+    def test_rhode_island_and_new_jersey_employer_charges(self):
+        def paid(state, rate):
+            return employee_result(person(state=state, training_rate=D(rate)), 2026, StateRules(), date(2026, 6, 5))
+        ri = paid("RI", "0.21")
+        self.assertEqual(ri.training_employer, (ri.suta_wages * D("0.0021")).quantize(D("0.01")))
+        self.assertGreater(paid("NJ", "0.5").training_employer, 0)
+        with self.assertRaisesRegex(PayrollV1Error, "second employer rate"):
+            paid("TX", "0.5")

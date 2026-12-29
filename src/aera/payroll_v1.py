@@ -101,7 +101,7 @@ class EmployeeInput:
     prior_hsa: Decimal = Decimal("0")  # employee and employer HSA amounts already paid through payroll this year
     hsa_months: int = 12  # months this year with HSA-eligible coverage on the first day of the month
     hsa_outside: Decimal = Decimal("0")  # HSA contributions made this year outside this payroll
-    training_rate: Decimal | None = None  # MS workforce training or CA Employment Training Tax rate, percent
+    training_rate: Decimal | None = None  # second employer rate, see SECOND_RATE_STATES, percent
     employer_size: int | None = None  # headcount as the state's paid leave program counts it
     program_exempt: tuple = ()  # state program codes that do not apply, see aera.state_programs
     mn_small_rate: bool = False  # Minnesota approved small-employer premium rate
@@ -299,6 +299,13 @@ SUPPLEMENTAL_RATE = Decimal("0.22")
 SUPPLEMENTAL_LIMIT = Decimal("1000000")  # above this the excess is withheld at 37%, which is not tracked here
 
 
+# A second employer contribution on the unemployment wage base, at the rate the employer gives: Mississippi workforce
+# training, California Employment Training Tax, Rhode Island Job Development Fund (0.21% for 2026, dlt.ri.gov) and
+# New Jersey employer temporary disability (the rate on the employer's own notice).
+SECOND_RATE_STATES = {"MS": "Training contribution", "CA": "Training contribution",
+                      "RI": "Job Development Fund", "NJ": "Employer disability contribution"}
+
+
 def employee_result(e, year, rules, pay_date=None):
     if e.bonus:
         if e.bonus < 0 or e.bonus > SUPPLEMENTAL_LIMIT:
@@ -367,8 +374,9 @@ def employee_result(e, year, rules, pay_date=None):
         figured = True
     training = Decimal("0.00")
     suta_wages = fica_wages + ca_hsa
-    if e.training_rate is not None and e.state not in ("MS", "CA"):
-        raise PayrollV1Error(f"{e.employee_id}: a training rate is only figured for Mississippi and California")
+    if e.training_rate is not None and e.state not in SECOND_RATE_STATES:
+        raise PayrollV1Error(f"{e.employee_id}: a second employer rate is only figured for "
+                             f"{', '.join(sorted(SECOND_RATE_STATES))}")
     try:
         if e.suta_rate is not None:
             suta = state_unemployment.contribution(e.state, suta_wages, e.prior_suta, e.suta_rate,

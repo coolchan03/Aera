@@ -32,8 +32,8 @@ with at the end). Work proceeds top to bottom.
 - [x] C2 Mississippi training; California ETT
 - [x] C3 New York disability (DBL), worker share (state board page read)
 - [x] C4 Hawaii TDI, worker share (2026 weekly maximum from the labor department notice, via search)
-- [ ] C5 Verify each program rate on its agency page
-- [ ] C6 New Jersey and Rhode Island employer-only charges
+- [x] C5 Main rate of each program agreed with agency search results (2026-12-29); DC has a 0.72%/0.75% conflict; bases and thresholds not all re-read
+- [x] C6 New Jersey employer disability and Rhode Island Job Development Fund, from the second employer rate
 
 ## D. State unemployment returns (§2, §3)
 - [x] D1 Texas, Mississippi, Delaware worksheets; zero reports

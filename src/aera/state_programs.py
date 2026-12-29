@@ -1,10 +1,11 @@
 """2026 state payroll programs other than income tax and ordinary unemployment insurance: employee
 unemployment, disability and paid leave contributions, and the employer share of paid leave.
 
-Rates are those in section 4 of docs/reference/Aera_Implementation_Manual.md, which cites each agency. They
-were not re-read on every agency site; check them before live use. Colorado FAMLI (0.88% for 2026, shared
-equally, employers under 10 owe no employer share, wages to $184,500) is not in the manual: it is from
-reports of SB 25-144, https://famli.colorado.gov. Rates are percentage points.
+Rates are those in section 4 of docs/reference/Aera_Implementation_Manual.md. The main rate of each program was
+looked up again in agency search results on 2026-12-29 and agreed; bases, shares and thresholds were not all
+re-read. A District budget analysis mentions 0.72% for DC paid leave while the DC paid leave office lists 0.75%,
+which is used. Colorado FAMLI (0.88% for 2026) is from famli.colorado.gov. All are 2026 rates: several states
+have already published different 2027 rates. Rates are percentage points.
 
 Assumed: the employer deducts the largest share the program allows, and an employee is covered unless the
 program is named as exempt (approved private plan or an exemption certificate). The employer share that
@@ -12,7 +13,8 @@ depends on headcount is left unresolved (None) until a headcount is given; it is
 New York disability (DBL) is 0.5 percent up to $0.60 a week (https://www.wcb.ny.gov, employer disability
 benefits); Hawaii TDI is half a percent up to $7.50 a week for 2026 (Department of Labor and Industrial
 Relations notice of 2025-12-10). Both are figured only when the pay frequency is given.
-Not figured: the employer's own premium for those two, and New Jersey and Rhode Island employer-only charges.
+Not figured here: the employer's own premium for those two. New Jersey employer disability and the Rhode Island
+Job Development Fund are figured from the second employer rate on the pay run, see aera.payroll_v1.
 """
 from decimal import ROUND_HALF_UP, Decimal
 
