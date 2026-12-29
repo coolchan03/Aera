@@ -51,6 +51,11 @@ def find(want, seconds=60):
                 return node
         time.sleep(1)
     shot("failed")
+    # What the phone itself logged, so a crash can be told from a slow or unfocused emulator.
+    log = adb("logcat", "-d", "-t", "4000")
+    (OUT / "logcat.txt").write_text(log)
+    keep = ("FATAL", "AndroidRuntime", "com.aera.app", "chromium", "lowmemorykiller", "Force removing")
+    print("\n".join([line for line in log.splitlines() if any(word in line for word in keep)][-80:]))
     seen = [n.get("text") or n.get("content-desc") for n in nodes()]
     raise SystemExit(f"FAILED: element not found. On screen: {[s for s in seen if s]}")
 
