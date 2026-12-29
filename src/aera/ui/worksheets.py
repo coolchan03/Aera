@@ -148,6 +148,23 @@ class OrdersPage(WorksheetPage):
     def extra_buttons(self, layout):
         self._button(layout, "Convert selected", self.convert_selected)
 
+    def _show_converted(self, lines):
+        """Write the converted quantities back to the lines table, matching rows by their first six columns."""
+        grid = self.grids["lines"]
+        waiting = [list(x) + [""] * 8 for x in lines]
+        for r in range(grid.rowCount()):
+            key = [grid.item(r, c).text().strip() if grid.item(r, c) else "" for c in range(6)]
+            for line in waiting:
+                if [str(v).strip() for v in line[:6]] == key:
+                    for column in (6, 7):
+                        item = grid.item(r, column)
+                        if item is None:
+                            item = QTableWidgetItem()
+                            grid.setItem(r, column, item)
+                        item.setText(str(line[column]))
+                    waiting.remove(line)
+                    break
+
     def convert_selected(self):
         table = self.grids["orders"]
         selected = table.selectionModel().selectedRows()
@@ -164,7 +181,21 @@ class OrdersPage(WorksheetPage):
                           if p["kind"] == wanted and p["name"].lower() == row[2].lower()), None)
             if party is None:
                 raise ValueError(f"There is no {wanted} called {row[2]!r}. Add them first.")
-            amount, done, status = self.logic(workspace).next_part(row)
+            sheet = self.logic(workspace)
+            data = {name: self.rows(name) for name in self.grids}
+            take = sheet.take_lines(data, order.document_id)
+            if take:
+                if not self.save():
+                    return
+                done_row = list(row)
+                sheet.convert_lines(data, order.document_id, done_row, party["id"],
+                                    "AR" if wanted == "customer" else "AP", take)
+                table.item(index, 4).setText(done_row[4])
+                self._show_converted(data["lines"])
+                self.save()
+                self.notice.setText("Converted. See Invoices and bills.")
+                return
+            amount, done, status = sheet.next_part(row)
             if not self.save():
                 return
             if wanted == "customer":

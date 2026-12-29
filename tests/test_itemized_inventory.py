@@ -328,3 +328,16 @@ class InventoryVoidTests(ItemizedInventoryBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OrderReceiptTests(ItemizedInventoryBase):
+    def test_receiving_part_of_a_purchase_order_makes_an_itemized_bill(self):
+        from aera.ui.worksheet_logic import OrdersSheet
+        data = {"orders": [["PO-1", "purchase order", "Vendor", "100", "", "", ""]],
+                "lines": [["PO-1", "WIDGET", "Widgets", self.materials, "5", "20", "", "2"]]}
+        sheet = OrdersSheet(self.ws)
+        take = sheet.take_lines(data, "PO-1")
+        doc_id = sheet.convert_lines(data, "PO-1", data["orders"][0], self.vendor, "AP", take)
+        self.assertEqual(load_state(self.store)["receivables"].balance(doc_id), Decimal("40.00"))
+        self.assertEqual(data["lines"][0][6:8], ["2", ""])
+        self.assertEqual(data["orders"][0][4], "part converted")

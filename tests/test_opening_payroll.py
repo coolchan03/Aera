@@ -207,3 +207,18 @@ class SecondPersonTests(unittest.TestCase):
                 services._second_person(Workspace(), "L1", 1)
                 with self.assertRaisesRegex(ValueError, "second person"):
                     services._second_person(Workspace(), "L1", 2)
+
+
+class OrderLineTests(unittest.TestCase):
+    def test_quantities_left_on_an_order(self):
+        from aera.ui.worksheet_logic import OrdersSheet
+        sheet = OrdersSheet(None)
+        data = {"orders": [["PO-1", "purchase order", "Vendor", "100", "", "", ""]],
+                "lines": [["PO-1", "W", "Widgets", "Stock", "10", "10", "4", ""]]}
+        self.assertEqual(sheet.compute(data)[0][2], "60.00")
+        ((row, quantity, price),) = sheet.take_lines(data, "PO-1")
+        self.assertEqual((quantity, price), (D("6"), D("10")))
+        data["lines"][0][7] = "7"
+        with self.assertRaisesRegex(ValueError, "6 left"):
+            sheet.take_lines(data, "PO-1")
+        self.assertEqual(sheet.take_lines(data, "PO-2"), [])

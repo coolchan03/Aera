@@ -53,10 +53,63 @@ class OrdersSheet(Sheet):
     group, title = "orders", "Estimates and purchase orders"
     hint = ("Kind is estimate or purchase order. Neither posts anything. Select one row and Convert to make "
             "it an invoice (estimate) or a bill (purchase order) dated today. To invoice or bill only part, type "
-            "the amount under Convert now; the rest stays open.")
+            "the amount under Convert now; the rest stays open. To receive or bill by quantity instead, list the "
+            "order's lines in the second table: type a quantity under Convert quantity, or leave them all empty "
+            "to take everything left.")
     tables = (("orders", "Order", ("Number", "Kind", "Customer or vendor", "Total", "Status", "Converted so far",
-                                   "Convert now")),)
+                                   "Convert now")),
+              ("lines", "Order line", ("Order number", "Item ID", "Description", "Account", "Quantity", "Unit price",
+                                       "Converted quantity", "Convert quantity")))
     result_headers = ("Kind", "Open", "Open total")
+
+    def take_lines(self, data, number):
+        """The order's lines to convert now: [(row, quantity, unit price)]. Empty when it has no lines."""
+        mine = [r for r in data.get("lines", []) if str(r[0]).strip() == number]
+        if not mine:
+            return []
+        asked_any = any(str((list(r) + [""] * 8)[7]).strip() for r in mine)
+        out = []
+        for row in mine:
+            row[:] = (list(row) + [""] * 8)[:8]
+            quantity, price = _money(row[4], number), _money(row[5], number)
+            done = _money(row[6], number) if str(row[6]).strip() else Decimal("0")
+            left = quantity - done
+            asked = str(row[7]).strip()
+            take = _money(asked, number) if asked else Decimal("0") if asked_any else left
+            if quantity <= 0 or price < 0 or not 0 <= take <= left:
+                raise ValueError(f"{number}: {row[2] or row[1]} has {left} left to convert.")
+            if take:
+                out.append((row, take, price))
+        if not out:
+            raise ValueError(f"{number} has nothing left to convert.")
+        return out
+
+    def convert_lines(self, data, number, row, party_id, kind, take):
+        """Create the itemized invoice or bill for the quantities taken and mark them on the order."""
+        from aera import itemized_documents
+        from aera.ui import entry_service
+        accounts = {}
+        for identity, name, _type in entry_service.accounts(self.workspace):
+            accounts[identity] = accounts[name.lower()] = identity
+        lines = []
+        for line, quantity, price in take:
+            account = accounts.get(str(line[3]).strip()) or accounts.get(str(line[3]).strip().lower())
+            if not account:
+                raise ValueError(f"{number}: there is no account called {line[3]!r}.")
+            lines.append({"description": str(line[2]) or str(line[1]), "quantity": str(quantity),
+                          "unit_price": str(price), "account_id": account, "item_id": str(line[1]).strip()})
+        doc_id = itemized_documents.approve_document(
+            CompanyStore(self.workspace.path),
+            {"kind": kind, "party_id": party_id, "document_number": "", "posted_on": date.today().isoformat(),
+             "lines": lines, "tax_rate": "0"})
+        for line, quantity, _price in take:
+            line[6], line[7] = str((_money(line[6], number) if str(line[6]).strip() else 0) + quantity), ""
+        left = sum((_money(r[4], number) - (_money(r[6], number) if str(r[6]).strip() else 0)
+                    for r in (list(x) + [""] * 8 for x in data["lines"]) if str(r[0]).strip() == number),
+                   Decimal("0"))
+        row[:] = (list(row) + ["", ""])[:7]
+        row[4], row[6] = "converted" if left == 0 else "part converted", ""
+        return doc_id
 
     def next_part(self, row):
         """(amount to convert now, converted total afterwards, status afterwards) for one order row."""
@@ -81,6 +134,12 @@ class OrdersSheet(Sheet):
     def compute(self, data):
         orders = []
         for row in data["orders"]:
+            mine = [(list(x) + [""] * 8)[:8] for x in data.get("lines", []) if str(x[0]).strip() == row[0]]
+            if mine:  # an order with lines is open by the quantities not yet converted
+                left = sum(((_money(x[4], row[0]) - (_money(x[6], row[0]) if str(x[6]).strip() else 0))
+                            * _money(x[5], row[0]) for x in mine), Decimal("0"))
+                orders.append((row[1], self._order(row), left))
+                continue
             order, done = self._order(row), str((list(row) + [""])[5]).strip()
             done = _money(done, order.document_id) if done else Decimal("0")
             orders.append((row[1], order, order.total - done))

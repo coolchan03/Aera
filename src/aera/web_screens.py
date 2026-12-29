@@ -126,12 +126,17 @@ def _convert(sheet, data, values):
                   if p["kind"] == wanted and p["name"].lower() == row[2].lower()), None)
     if party is None:
         raise ValueError(f"There is no {wanted} called {row[2]!r}. Add them first.")
-    amount, done, status = sheet.next_part(row)
-    sheet.compute(data)
-    services.create_document(sheet.workspace, "AR" if wanted == "customer" else "AP", party["id"],
-                             str(amount), _today())
-    row[:] = (list(row) + ["", ""])[:7]
-    row[4], row[5], row[6] = status, f"{done:.2f}", ""
+    kind = "AR" if wanted == "customer" else "AP"
+    take = sheet.take_lines(data, number)
+    if take:
+        sheet.compute(data)
+        sheet.convert_lines(data, number, row, party["id"], kind, take)
+    else:
+        amount, done, status = sheet.next_part(row)
+        sheet.compute(data)
+        services.create_document(sheet.workspace, kind, party["id"], str(amount), _today())
+        row[:] = (list(row) + ["", ""])[:7]
+        row[4], row[5], row[6] = status, f"{done:.2f}", ""
     update_group(CompanyStore(sheet.workspace.path), "orders", dict, lambda _c: (data, data))
     return Result(message="Converted. See Documents.")
 
