@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "app_version": "1.0.0-pre8",
-  "android_version": "0.5.0 (versionCode 5)",
+  "app_version": "1.0.0-pre9",
+  "android_version": "0.6.0 (versionCode 6)",
   "updated": "2026-12-25",
   "status_legend": {
     "implemented_tested": "Built and covered by passing automated tests in the Linux verification environment (test doubles or synthetic fixtures unless stated). Platform limits are listed in gaps.",
@@ -311,7 +311,7 @@
     {
       "id": "android-app",
       "name": "Android app",
-      "summary": "Kotlin WebView client that signs in to the Aera web server and shows the web screens; Gradle debug APK workflow and emulator smoke script. A debug APK (0.4.0, versionCode 4) was built from the final tree and smoke-run on an API 34 emulator on 2026-12-25, after the server path-redaction fix. Version 0.5.0 (versionCode 5) is the next build version for this release.",
+      "summary": "Standalone app: the browser edition and its Python runtime are bundled in the APK and run on the phone, with the company kept in app storage; connecting to an Aera web server is optional. Gradle debug APK workflow and emulator smoke script. The APK is debug-signed.",
       "platforms": ["android"],
       "status": "partial",
       "evidence": [

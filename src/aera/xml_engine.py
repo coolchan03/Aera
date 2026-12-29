@@ -208,6 +208,8 @@ class _Book:
                                 f"({child.tagName}).")
         for commodity in _kids(self.book, "gnc:commodity"):
             space, identity = _text(commodity, "cmdty:space"), _text(commodity, "cmdty:id")
+            if (space, identity) == ("template", "template"):
+                continue  # GnuCash's own placeholder for scheduled-transaction templates, written on every save
             _require(space == "CURRENCY" and identity == self.metadata["currency"],
                      "This book declares a currency that Aera's browser edition does not support "
                      f"({space or '?'} {identity or '?'}).")

@@ -251,6 +251,19 @@ def edit_line(store, provider_id, *, date=None, amount=None, description=None):
             "category_account_id": line.category_account_id, "command_id": line.command_id}
 
 
+def set_excluded(store, provider_ids, excluded):
+    """Exclude several lines, or bring them back, in one write."""
+    security.permit(store.path, "records")
+    book = _book(store)
+    for provider_id in provider_ids:
+        try:
+            book = book.exclude(provider_id) if excluded else book.restore(provider_id)
+        except BankLineError as error:
+            raise BankReviewError(f"{error}. Nothing was changed.") from None
+    _save(store, book)
+    return len(provider_ids)
+
+
 def match(store, provider_id, command_id):
     """Link a line to an existing saved entry with the same bank-account split, date and amount."""
     security.permit(store.path, "records")

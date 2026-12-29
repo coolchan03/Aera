@@ -6,6 +6,7 @@ only when AERA_SIMPLEFIN_ACCESS_URL or AERA_SIMPLEFIN_SETUP_TOKEN is set; otherw
 import base64
 import json
 import os
+import sys
 import stat
 import tempfile
 import threading
@@ -413,8 +414,15 @@ class CredentialStoreTests(LocalServerCase):
     def test_store_path_override_and_platform_default(self):
         self.assertEqual(default_store_path({"AERA_SIMPLEFIN_STORE": "/tmp/synthetic-sf.json"}),
                          Path("/tmp/synthetic-sf.json"))
-        self.assertEqual(default_store_path({"XDG_DATA_HOME": "/tmp/synthetic-xdg"}),
-                         Path("/tmp/synthetic-xdg/aera/simplefin.json"))
+        # The platform default: APPDATA on Windows, Application Support on macOS, XDG elsewhere.
+        env = {"XDG_DATA_HOME": "/tmp/synthetic-xdg", "APPDATA": "/tmp/synthetic-appdata"}
+        if os.name == "nt":
+            expected = Path("/tmp/synthetic-appdata/Aera/simplefin.json")
+        elif sys.platform == "darwin":
+            expected = Path.home() / "Library" / "Application Support" / "Aera" / "simplefin.json"
+        else:
+            expected = Path("/tmp/synthetic-xdg/aera/simplefin.json")
+        self.assertEqual(default_store_path(env), expected)
         self.assertEqual(SimpleFinCredentialStore(path=None, environ={"AERA_SIMPLEFIN_STORE": "/tmp/x"}).path,
                          Path("/tmp/x"))
 

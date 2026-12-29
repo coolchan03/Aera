@@ -144,6 +144,30 @@ def schedule_b(runs, quarter):
     return dict(sorted(days.items()))
 
 
+def tip_credit(runs, year):
+    """Worksheet for Form 8846, food and beverage tips: one row per tipped payment, (date, name, tips,
+    creditable tips, employer social security and Medicare tax on them). Tips needed to bring other pay up to
+    $5.15 an hour are not creditable. The last two are None when hours were not recorded."""
+    table = get_year(year)
+    rows = []
+    for run in sorted(runs, key=lambda r: (r.pay_date, r.run_id)):
+        if run.status != "approved" or run.pay_date.year != year:
+            continue
+        for r in run.results:
+            if not getattr(r, "tips", None):
+                continue
+            if r.hours is None or r.prior_ss is None or r.prior_medicare is None:
+                rows.append((run.pay_date, r.name, r.tips, None, None))
+                continue
+            needed = max(ZERO, _cents(r.hours * Decimal("5.15")) - (r.gross - r.tips))
+            credit = max(ZERO, r.tips - needed)
+            # Tips are taxed last against the social security wage base.
+            room = max(ZERO, min(r.fica_wages, table.ss_wage_base - r.prior_ss) - (r.fica_wages - r.tips))
+            tax = _cents(min(credit, room) * SS_RATE + credit * MEDICARE_RATE)
+            rows.append((run.pay_date, r.name, r.tips, credit, tax))
+    return rows
+
+
 def w3_941_differences(runs):
     """W-3 totals against the four quarterly Forms 941 worked from the same pay runs: {name: difference}."""
     quarters = []

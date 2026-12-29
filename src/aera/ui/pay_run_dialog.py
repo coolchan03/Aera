@@ -13,7 +13,7 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("state_exemptions", "Exemptions (AL AR GA IN KS MD MI NJ NY OH RI VA WI WV)"),
            ("la_block", "LA L-4 block A"), ("az_percent", "AZ A-4 percent"),
            ("al_exemption", "AL A-4 exemption"), ("co_allowance", "CO DR 0004 line 2"), ("mo_status", "MO W-4 status"),
-           ("ks_personal", "KS K-4 personal (0-2)"), ("state_allow", "Allowances (CA HI ME MN NC NE OK OR SC VT)"),
+           ("ks_personal", "KS K-4 personal (0-2)"), ("state_allow", "Allowances (CA DC HI ME MN NC NE OK OR SC VT)"),
            ("ca_estimated", "CA estimated deductions"), ("id_child", "ID child credit allowance ($/year)"),
            ("state_code", "CT code or NJ rate letter"), ("use_2026_state_rules", "Use 2026 state rules (yes)"), ("state_amount", "IA allowances or MS exemption ($/year)"),
            ("second_income", "IA, MS, MT: spouse also earns (1 yes, 0 no)"), ("one_earner", "WV one job only (1 yes)"), ("county_rate", "IN or MD county rate %"), ("in_dependents", "IN WH-4 line 6"), ("in_first_time", "IN WH-4 line 7"), ("in_adopted", "IN WH-4 line 8"), ("va_age_blind", "VA age/blind, MA blind"),
@@ -56,6 +56,7 @@ class PayRunDialog(QDialog):
         form.addRow("Run ID", self.run_id)
         form.addRow("Pay date (YYYY-MM-DD)", self.pay_date)
         form.addRow("Prepared by", self.preparer)
+        self._saved = {}
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setAccessibleName("Employees in this pay run")
         self.table.setHorizontalHeaderLabels([title for _key, title in COLUMNS])
@@ -92,6 +93,7 @@ class PayRunDialog(QDialog):
     def fill(self, rows):
         """Put rows in the table, replacing blank ones."""
         keep = self.rows()
+        self._saved.update({r["employee_id"]: r for r in rows if r.get("employee_id")})
         self.table.setRowCount(0)
         have = {r["employee_id"] for r in keep}
         for values in keep + [r for r in rows if r.get("employee_id") not in have]:
@@ -107,3 +109,17 @@ class PayRunDialog(QDialog):
             if any(values.values()):
                 out.append(values)
         return out
+
+    def apply_states(self):
+        """When a saved employee's state was changed for this pay, use that state's answers. Raises ValueError."""
+        from aera.ui.worksheet_logic import for_state
+        for row in range(self.table.rowCount()):
+            values = {key: self.table.item(row, i).text().strip() for i, (key, _t) in enumerate(COLUMNS)}
+            saved = self._saved.get(values["employee_id"])
+            if not saved or values["state"].upper() == saved.get("state", "").strip().upper():
+                continue
+            person = for_state(saved, values["state"], self.pay_date.text().strip())
+            from aera.ui.worksheet_logic import STATE_KEYS
+            for key, _title in COLUMNS:
+                if key in STATE_KEYS and values[key] == saved.get(key, ""):
+                    self.set_cell(row, key, person.get(key, ""))
