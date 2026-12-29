@@ -104,8 +104,12 @@ with at the end). Work proceeds top to bottom.
 ## Due before the first 2027 payroll
 
 - [x] 2027 federal withholding, Social Security base, HSA and retirement limits, federal holidays.
-- [x] 2027 state withholding from the states' own documents: AZ, CA, CO, IL, IN, MN, NC, NY, SC. FL, NH, NV, SD,
-  TN, TX and WY have no wage income tax.
-- [ ] 2027 pay is still refused in every other state, and for Alaska and Washington (program rates not entered).
-- [ ] 2027 unemployment wage base is entered by the user outside CA, FL, WA and WY.
+- [x] 2027 withholding from 2027 documents: AZ, CA, CO, CT, IA, IL, IN, MN, MO, NC, NE, NY, OR, RI, SC, and MA
+  (from a draft). Same rules as 2026 with no 2027 edition and no end date: DE, KS, PA, UT, WI.
+- [ ] No 2027 rules for AL, AR, GA, HI, ID, KY, LA, MD, ME, MI, MS, MT, ND, NJ, NM, OH, OK, VA, VT, WV: refused
+  unless "Use 2026 state rules" is yes on the employee. Replace with 2027 figures as each state publishes.
+- [ ] MA: compare with the final Circular M when published.
+- [ ] DC withholding is still refused.
+- [x] 2027 disability and paid leave program rates (sources in aera/state_programs.py).
+- [ ] 2027 unemployment wage base is entered by the user outside AK, CA, FL, NJ, WA and WY.
 - [ ] 2027 tax forms.

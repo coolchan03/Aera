@@ -216,11 +216,11 @@ MA_PERIODS = {52: ("154", "85", "19", "66", "2.31", "2.12"), 26: ("308", "169", 
               12: ("667", "367", "83", "284", "10.00", "9.17")}
 
 
-def massachusetts(wages, periods, exemptions, fica_deduction, head, blind):
+def massachusetts(wages, periods, exemptions, fica_deduction, head, blind, surtax_over=1107750):
     cutoff, one, each, plus, head_credit, blind_credit = (D(v) for v in MA_PERIODS[periods])
     if exemptions and wages < cutoff:
         return D("0")
     factor = D("0") if not exemptions else one if exemptions == 1 else each * exemptions + plus
     annual = max(D("0"), wages - fica_deduction - factor) * periods
-    tax = annual * D(".05") + max(D("0"), annual - 1107750) * D(".04")
+    tax = annual * D(".05") + max(D("0"), annual - surtax_over) * D(".04")
     return max(D("0"), tax / periods - (head_credit if head else 0) - (blind_credit if blind else 0))

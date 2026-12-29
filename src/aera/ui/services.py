@@ -270,6 +270,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             allowances = counts(allowances="state_allow", estimated="ca_estimated") or None
         elif state == "ID" and row.get("id_child", "").strip():
             allowances = {"child_allowance": str(number(row, "id_child"))}
+        if row.get("use_2026_state_rules", "").strip().lower() == "yes":
+            allowances = dict(allowances or {}, use_2026_rules=1)
         if row.get("state_extra", "").strip():
             allowances = dict(allowances or {}, additional=str(number(row, "state_extra")))
         salaried = bool(row.get("salary", "").strip())

@@ -60,9 +60,20 @@ def _room(wages, prior, limit):
     return wages if limit is None else max(D("0"), min(wages, D(limit) - prior))
 
 
-# 2027 rates read 2026-12-29: California SDI 1.4% (edd.ca.gov rates page), New York PFL 0.452% up to $451.81
-# (DFS decision), Colorado FAMLI 0.86% (CDLE announcement). Other states with programs are not entered for 2027.
-_2027_MISSING = ("AK", "WA")  # no wage income tax, so 2027 pay is otherwise allowed there
+# 2027, read 2026-12-29. Agency pages: California SDI 1.4% (edd.ca.gov), New York PFL 0.452% up to $451.81 (DFS),
+# Washington 1.2% with 70.7% from the worker (ESD), New Jersey wage bases $46,400 and $177,100 (NJDOL), Alaska base
+# $56,900 (DOL), Massachusetts split unchanged for workers (mass.gov), Pennsylvania 0.07% (DLI). From search results
+# only: Colorado 0.86% (CDLE), New Jersey disability and family leave 0.24% each, Rhode Island TDI 1.2% (DLT release),
+# Oregon 1% and Hawaii's $7.82 weekly cap (insurer summary). Connecticut, DC, Delaware and Maine are unchanged.
+_WORKER_ONLY_2027 = {
+    "AK": (("AK-UI", "0.50", "56900"),),
+    "CA": (("CA-SDI", "1.4", None),),
+    "CT": (("CT-PL", "0.5", "192300"),),
+    "NJ": (("NJ-UI", "0.3825", "46400"), ("NJ-WF", "0.0425", "46400"), ("NJ-DI", "0.24", "177100"),
+           ("NJ-FLI", "0.24", "177100")),
+    "PA": (("PA-UC", "0.07", None),),
+    "RI": (("RI-TDI", "1.2", "100000"),),
+}
 
 
 def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_rate=False, periods=None,
@@ -87,10 +98,8 @@ def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_ra
         employer = None if size is None else _part(base, employer_rate) if size >= threshold else zero
         out.append((code, _part(base, worker_rate), employer))
 
-    if year == 2027 and state in _2027_MISSING:
-        raise StateProgramError(f"the 2027 program rates for {state} are not entered yet")
     ss_base = SS_BASE if year == 2026 else D("192300")
-    worker_only = _WORKER_ONLY if year == 2026 else {"CA": (("CA-SDI", "1.4", None),)}
+    worker_only = _WORKER_ONLY if year == 2026 else _WORKER_ONLY_2027
     pfl_rate, pfl_max = ("0.432", NY_PFL_MAX) if year == 2026 else ("0.452", D("451.81"))
     for code, rate, limit in worker_only.get(state, ()):
         out.append((code, _part(_room(wages, prior, limit), rate), zero))
@@ -102,30 +111,31 @@ def contributions(state, wages, prior, *, size=None, exempt=(), reduced_small_ra
         if size is None:
             out.append(("DE-PL", zero, None))
         else:
-            total = _part(_room(wages, prior, SS_BASE), "0.32" if size < 25 else "0.80")
+            total = _part(_room(wages, prior, ss_base), "0.32" if size < 25 else "0.80")
             worker = (total / 2).quantize(D("0.01"), "ROUND_DOWN")
             out.append(("DE-PL", worker, total - worker))
     elif state == "MA":
-        shared("MA-PFML", SS_BASE, "0.46", "0.42", 25)
+        shared("MA-PFML", ss_base, "0.46", "0.42", 25)
     elif state == "ME":
-        shared("ME-PFML", SS_BASE, "0.5", "0.5", 15)
+        shared("ME-PFML", ss_base, "0.5", "0.5", 15)
     elif state == "MN":
-        base = _room(wages, prior, SS_BASE)
+        base = _room(wages, prior, ss_base)
         out.append(("MN-PL", _part(base, "0.44"), _part(base, "0.22" if reduced_small_rate else "0.44")))
     elif state == "NY":
         already = min(pfl_max, _part(prior, pfl_rate))
         out.append(("NY-PFL", min(_part(wages, pfl_rate), pfl_max - already), zero))
     elif state == "OR":
-        shared("OR-PFML", SS_BASE, "0.6", "0.4", 25)
+        shared("OR-PFML", ss_base, "0.6", "0.4", 25)
     elif state == "WA":
-        base = _room(wages, prior, SS_BASE)
-        total = _part(base, "1.13")
-        worker = _part(total, "71.43")
+        base = _room(wages, prior, ss_base)
+        total = _part(base, "1.13" if year == 2026 else "1.2")
+        worker = _part(total, "71.43" if year == 2026 else "70.7")
         employer = None if size is None else total - worker if size >= 50 else zero
         out.append(("WA-PFML", worker, employer))
         out.append(("WA-CARES", _part(wages, "0.58"), zero))
     if state in _WEEKLY and periods:
         code, rate, weekly = _WEEKLY[state]
+        weekly = "7.82" if year == 2027 and state == "HI" else weekly
         most = (D(weekly) * 52 / periods).quantize(D("0.01"), ROUND_HALF_UP)
         out.append((code, min(_part(wages, rate), most), zero))
     return tuple(row for row in out if row[0] not in exempt)

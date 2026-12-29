@@ -104,7 +104,7 @@ def info(state):
 
 # 2027 wage bases confirmed on 2026-12-29: California and Florida fixed by statute ($7,000; EDD 2027 rates page),
 # Washington (ESD release), Wyoming (DWS page). For any other state the base comes from the employer's notice.
-BASES_2027 = {"CA": Decimal("7000"), "FL": Decimal("7000"), "WA": Decimal("82000"), "WY": Decimal("34900")}
+BASES_2027 = {"AK": Decimal("56900"), "NJ": Decimal("46400"), "CA": Decimal("7000"), "FL": Decimal("7000"), "WA": Decimal("82000"), "WY": Decimal("34900")}
 
 
 def contribution(state, wages, prior_wages, rate_percent, *, wage_base=None):
