@@ -146,7 +146,10 @@ class StateWithholdingError(ValueError):
 # tax is refused for 2027.
 # NY: NYS-50-T-NYS (1/27). CA: 2027 Method B. CO: DR 1098 (11/17/26), now graduated. SC: WH-1603F (Rev. 10/28/26).
 # IL: IL-700-T effective January 1, 2027. AZ: Form A-4 2027 (same percentages).
-SUPPORTED_2027 = ("AZ", "CA", "CO", "IL", "NY", "SC")
+# IN: Departmental Notice #1 (R48 / 01-27), 2.90%. NC: NC-30 for 2027, 3.59%. MN: 2027 booklet, computer formula.
+SUPPORTED_2027 = ("AZ", "CA", "CO", "IL", "IN", "MN", "NC", "NY", "SC")
+_MN_2027 = (_rows("4800 0 .0535, 39190 1839.87 .068, 117780 7183.99 .0785, 214540 14779.65 .0985"),
+            _rows("15100 0 .0535, 65380 2689.98 .068, 214850 12853.94 .0785, 363990 24561.43 .0985"))
 _NY_2027 = (_rows("0 0 .0380, 8500 323 .0430, 11700 461 .0505, 13900 572 .0530, 80650 4109 .0580, 96800 5046 .0694, 107650 5799 .0744, 157650 9517 .0630, 215400 13155 .1187, 265400 19091 .0735"),
             _rows("0 0 .0380, 8500 323 .0430, 11700 461 .0505, 13900 572 .0530, 80650 4109 .0580, 96800 5046 .0647, 107650 5748 .0697, 157650 9231 .0792, 211550 13497 .0630, 323200 20531 .1414, 373200 27599 .0735, 1077550 79369 .0765"))
 _CA_2027 = {
@@ -182,6 +185,14 @@ def _tax_2027(state, wages, periods, answers, filing_status):
     if state == "IL":
         exempt = _whole(answers, "line1") * 3025 + _whole(answers, "line2") * _IL_LINE2
         return max(Decimal("0"), wages - (exempt / periods).quantize(cent, ROUND_HALF_UP)) * _IL_RATE
+    if state == "IN":
+        return _indiana(wages, periods, answers, Decimal("0.029"))
+    if state == "NC":
+        exempt = Decimal("19125") if filing_status == "hoh" else Decimal("12750")
+        net = wages - ((exempt + _whole(answers, "allowances") * 2500) / periods).quantize(cent, ROUND_HALF_UP)
+        return (max(Decimal("0"), net) * Decimal(".0359")).quantize(Decimal("1"), ROUND_HALF_UP)
+    if state == "MN":
+        return _bracket(_MN_2027[married], annual - _whole(answers, "allowances") * 5500) / periods
     if state == "NY":
         net = max(Decimal("0"), annual - (7950 if married else 7400) - _whole(answers, "exemptions") * 1000)
         if net >= _NY_TOP[married]:
@@ -205,6 +216,21 @@ def _tax_2027(state, wages, periods, answers, filing_status):
     table = _CA_2027["head" if head else "married" if married else "single"]
     year_tax = _bracket(table, taxable).quantize(cent, ROUND_HALF_UP) - count * Decimal("173.80")
     return max(Decimal("0"), year_tax) / periods
+
+
+def _indiana(wages, periods, answers, state_rate):
+    """State and county tax on pay after the exemptions, Departmental Notice #1."""
+    cent = Decimal("0.01")
+    if not str(answers.get("local_rate", "")).strip():
+        raise StateWithholdingError("Indiana needs the employee's county income tax rate, for example 2.02")
+    rate = _number(answers, "local_rate", "0")
+    if rate > Decimal("3.75"):
+        raise StateWithholdingError("Indiana county rates are at most 3.75 percent")
+    exempt = sum(((_whole(answers, key) * amount / periods).quantize(cent, ROUND_HALF_UP)
+                  for key, amount in (("exemptions", 1000), ("dependents", 1500), ("first_time_dependents", 1500),
+                                      ("adopted", 3000))), Decimal("0"))
+    base = max(Decimal("0"), wages - exempt)
+    return (base * state_rate).quantize(cent, ROUND_HALF_UP) + (base * rate / 100).quantize(cent, ROUND_HALF_UP)
 
 
 def _whole(answers, key):
@@ -282,16 +308,7 @@ def withholding(state, wages, pay_periods, answers, filing_status="single", pay_
     elif state == "HI":
         tax = tables.hawaii(wages * periods, _whole(answers, "allowances"), married) / periods
     elif state == "IN":
-        if not str(answers.get("local_rate", "")).strip():
-            raise StateWithholdingError("Indiana needs the employee's county income tax rate, for example 2.02")
-        rate = _number(answers, "local_rate", "0")
-        if rate > Decimal("3.75"):
-            raise StateWithholdingError("Indiana county rates are at most 3.75 percent")
-        base = taxable(sum(((_whole(answers, key) * amount / periods).quantize(cent, ROUND_HALF_UP)
-                            for key, amount in (("exemptions", 1000), ("dependents", 1500),
-                                               ("first_time_dependents", 1500), ("adopted", 3000))),
-                           Decimal("0")))
-        tax = (base * _IN_RATE).quantize(cent, ROUND_HALF_UP) + (base * rate / 100).quantize(cent, ROUND_HALF_UP)
+        tax = _indiana(wages, periods, answers, _IN_RATE)
     elif state == "NC":
         exempt = Decimal("19125") if filing_status == "hoh" else Decimal("12750")
         tax = whole(taxable((exempt + _whole(answers, "allowances") * 2500) / periods) * _NC_RATE)

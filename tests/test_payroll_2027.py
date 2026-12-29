@@ -67,3 +67,11 @@ class PayRunTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaterStateTests(unittest.TestCase):
+    def test_indiana_nc_and_minnesota(self):
+        answers = {"exemptions": 5, "dependents": 3, "first_time_dependents": 1, "adopted": 2, "local_rate": "1"}
+        self.assertEqual(tax("IN", "800", 52, answers), D("18.45"))  # Departmental Notice #1 example
+        self.assertEqual(tax("NC", "450", 52, {"allowances": 2}), D("4.00"))  # NC-30 annualized method
+        self.assertEqual(tax("MN", "1000", 52, {"allowances": 0}), D("52.13"))
