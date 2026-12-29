@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
 
+from aera import tax_forms
 from aera.payroll_roles import PAYROLL_ROLES
 from aera.payroll_v1 import (EmployeeInput, PayRun, PayrollV1Error, StateRules, W4Inputs, approve_run,
                              employee_result, journal_for_run, result_from_dict, result_to_dict)
@@ -180,3 +181,20 @@ class WorkersOnTwelfthTests(unittest.TestCase):
         self.assertEqual(workers_on_12th(results, 2026, 3), 1)
         with self.assertRaisesRegex(PayrollV1Error, "both pay period days"):
             paid("E1", "2026-03-01", "")
+
+
+class OvertimeTests(unittest.TestCase):
+    def test_premium_goes_to_box_12_tt_and_programs_to_box_14(self):
+        hourly = replace(person(state="CA"), salary=None, hourly_rate=D("20"), regular_hours=D("80"),
+                         overtime_hours=D("5"), overtime_threshold=D("80"))
+        paid = employee_result(hourly, 2026, StateRules(), date(2026, 6, 5))
+        self.assertEqual((paid.gross, paid.overtime_premium), (D("1750.00"), D("50.00")))
+        run = approve_run(PayRun("R1", date(2026, 6, 5), 2026, "Preparer", "draft", "", (paid,)), "Approver")
+        form = tax_forms.form_w2([run], "E1")
+        self.assertEqual(form["12"]["TT"], D("50.00"))
+        self.assertEqual(list(form["14"]), ["CA-SDI"])
+
+    def test_a_biweekly_80_hours_is_not_overtime(self):
+        from aera.ui.services import _straight_time_hours
+        self.assertEqual(_straight_time_hours(D(26)), D("80.00"))
+        self.assertEqual(_straight_time_hours(D(52)), D("40.00"))

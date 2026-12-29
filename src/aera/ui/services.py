@@ -145,6 +145,15 @@ def _hsa_months(row):
     return int(text)
 
 
+def _straight_time_hours(pay_periods):
+    """Hours in one pay period at 40 a week. Overtime is by the workweek, so for longer periods the hours over 40
+    in a week go in "Extra overtime hours"; only hours beyond the whole period's standard are split off here."""
+    from decimal import Decimal
+    if pay_periods <= 0:
+        return Decimal("40")
+    return (Decimal(40 * 52) / pay_periods).quantize(Decimal("0.01"))
+
+
 def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
     """Figure and save a draft pay run from text rows; save=False only figures it. Refusals raise PayrollV1Error
     and nothing is saved."""
@@ -269,7 +278,7 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
             row.get("filing_status", "").strip().lower(), int(number(row, "pay_periods")),
             None if salaried else number(row, "regular_hours"), number(row, "overtime_hours"),
             None if salaried else number(row, "hourly_rate"),
-            number(row, "salary") if salaried else None, Decimal("40"), Decimal("1.5"),
+            number(row, "salary") if salaried else None, _straight_time_hours(number(row, "pay_periods")), Decimal("1.5"),
             p.W4Inputs(row.get("step2", "").strip().lower() == "yes", number(row, "step3"),
                        number(row, "step4a"), number(row, "step4b"), number(row, "step4c")),
             prior_ss=prior, prior_medicare=prior, prior_futa=prior, state_allowances=allowances,

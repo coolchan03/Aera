@@ -196,7 +196,7 @@ def _w2(rows):
         result = row["r"]
         state_wages, tax = states.get(result.state, (ZERO, ZERO))
         states[result.state] = (state_wages + result.state_wages, tax + result.state_income_tax)
-    codes = {}
+    codes, other = {}, {}
     for row in rows:
         result = row["r"]
         if result.retirement:
@@ -207,7 +207,13 @@ def _w2(rows):
             codes[code] = codes.get(code, ZERO) + result.roth
         if result.hsa or result.employer_hsa:
             codes["W"] = codes.get("W", ZERO) + result.hsa + result.employer_hsa
-    return {"1": _total(rows, "income_wages"), "12": dict(sorted(codes.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
+        premium = getattr(result, "overtime_premium", None)
+        if premium:
+            codes["TT"] = codes.get("TT", ZERO) + premium
+        for code, employee, _employer in getattr(result, "programs", ()):
+            if employee:
+                other[code] = other.get(code, ZERO) + employee
+    return {"1": _total(rows, "income_wages"), "12": dict(sorted(codes.items())), "14": dict(sorted(other.items())), "12D": _total(rows, "retirement"), "16": _total(rows, "state_wages"), "2": _total(rows, "income_tax"), "3": _column(rows, "ss"),
             "4": _total(rows, "ss_employee"), "5": wages,
             "6": _total(rows, "medicare_employee") + _total(rows, "additional_medicare"),
             "17": _total(rows, "state_income_tax"),
@@ -367,6 +373,8 @@ def pdf_w2(form, employer, employee):
         raise TaxFormError("More than four box 12 codes need a second Form W-2, which Aera doesn't print yet.")
     for slot, (code, amount) in enumerate(form["12"].items()):  # boxes 12a to 12d
         text.update({f"f2_{20 + 2 * slot}": code, f"f2_{21 + 2 * slot}": _money(amount)})
+    if form.get("14"):
+        text["f2_28"] = "\n".join(f"{code} {_money(amount)}" for code, amount in form["14"].items())
     plan = form["12D"] or any(code in ("D", "E", "S", "AA", "BB") for code in form["12"])  # box 13
     return _fill("fw2", (3, 5, 7), text, checks=(("c2_3", "/1"),) if plan else ())
 

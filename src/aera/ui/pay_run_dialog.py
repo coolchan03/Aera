@@ -30,7 +30,7 @@ COLUMNS = (("employee_id", "Employee ID"), ("name", "Name"), ("state", "State"),
            ("bonus", "Bonus taxed at flat 22% federal"),
            ("period_start", "Pay period first day"), ("period_end", "Pay period last day"))
 HELP = ("One row per employee. Filing status is single, mfj, mfs or hoh. Give a salary, or an hourly rate "
-        "and hours. DC income tax cannot be figured and is refused; states without a "
+        "and hours. Put hours over 40 in any week in the extra overtime column. DC income tax cannot be figured and is refused; states without a "
         "wage income tax need nothing. Local income taxes are not figured, except the Indiana and Maryland county rate you enter. Wages already paid this year matter for the wage bases. "
         "Enter your assigned state unemployment rate to have that tax figured. State disability, paid leave and "
         "employee unemployment contributions are deducted; give your headcount so the employer share can be "

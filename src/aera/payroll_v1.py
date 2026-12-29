@@ -161,6 +161,7 @@ class EmployeeResult:
     prior_deferrals: Decimal | None = None
     suta_status: str | None = None
     period: str | None = None  # "first..last" day of the pay period
+    overtime_premium: Decimal | None = None  # half-time part of overtime pay
 
     @property
     def programs_employee(self):
@@ -254,6 +255,15 @@ def _gross(e):
     regular = min(Decimal(e.regular_hours), e.overtime_threshold)
     overtime = max(Decimal(e.regular_hours) - e.overtime_threshold, Decimal("0")) + Decimal(e.overtime_hours)
     return _q(regular * rate + overtime * rate * e.overtime_multiplier)
+
+
+def _overtime_premium(e):
+    """The half-time part of overtime pay: the qualified overtime compensation of Form W-2 box 12 code TT."""
+    if e.salary is not None or not e.hourly_rate:
+        return Decimal("0.00")
+    hours = max(Decimal(e.regular_hours) - e.overtime_threshold, Decimal("0")) + Decimal(e.overtime_hours)
+    extra = max(Decimal("0"), min(Decimal(e.overtime_multiplier) - 1, Decimal("0.5")))
+    return _q(hours * Decimal(e.hourly_rate) * extra)
 
 
 def _income_tax(e, wages, year):
@@ -417,7 +427,7 @@ def employee_result(e, year, rules, pay_date=None):
                           _q(e.employer_hsa), training, e.prior_ss, e.prior_medicare, e.prior_futa, e.prior_suta,
                           suta_wages, e.suta_wage_base, programs,
                           _q(e.prior_deferrals) if e.retirement or e.roth else None, suta_status or None,
-                          _period_text(e))
+                          _period_text(e), _overtime_premium(e) or None)
 
 
 @dataclass(frozen=True)
@@ -503,7 +513,7 @@ _RESULT_MONEY = ("gross", "pretax", "posttax", "fica_wages", "income_tax", "stat
                  "medicare_employee", "additional_medicare", "ss_employer", "medicare_employer",
                  "futa_employer", "net_pay")
 _RECORDED = ("prior_ss", "prior_medicare", "prior_futa", "prior_suta", "suta_wages", "suta_wage_base",
-             "prior_deferrals")
+             "prior_deferrals", "overtime_premium")
 
 
 def result_to_dict(result):

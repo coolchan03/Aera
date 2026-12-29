@@ -58,7 +58,9 @@ with at the end). Work proceeds top to bottom.
 - [x] F2 Form 941 line 1: enter the count on the 12th under filed-941 details (pay periods are not recorded)
 - [x] F3 Form 941 Schedule B figures (the Schedule B PDF is not filled)
 - [x] F4 Form 940 lines 9 and 10 (excluded or late state wages): line 9 figured; a partial exclusion (line 10) stops the form
-- [ ] F5 W-2 boxes 12 (TP, TT), 14 (state programs), 14b, 18-20
+- [x] F5 W-2 box 12 TT (overtime premium) and box 14 (state program deductions)
+- [ ] F5b W-2 tips (TP, 14b) and local boxes 18-20: tips and local tax are not tracked separately
+- [x] F5c Fixed: hourly overtime started at 40 hours even on biweekly, semimonthly and monthly pay
 - [x] F6 W-3 check against the 941s: differences shown with the W-3
 - [x] F7a 1099-NEC boxes 1b-1d, 3, 4-7 from typed amounts
 - [x] F7b 1099-NEC box 2 checkbox
