@@ -23,7 +23,7 @@ with at the end). Work proceeds top to bottom.
 - [x] B5 Unemployment status per employee: taxable, explicit zero, exempt, reimbursing, missing; approval needs evidence
 - [x] B6 Separately addressable state withholding and Medicare liability accounts (optional roles)
 - [x] B7 Dated employer rate records; overlapping records stop approval: rates screen; overlapping records are refused
-- [ ] B8 Opening balances by tax (wages and tax already withheld), so annual forms can include them
+- [x] B8 Payroll before Aera: per-employee totals paid through a date, used by forms, state returns, wage bases and limits
 - [x] B9 Void a pay run (desktop): latest first, reversing entry, filed returns left to the user
 - [x] B10 401(k)/403(b)/SIMPLE deferral and catch-up limits (2026, IRS release read)
 

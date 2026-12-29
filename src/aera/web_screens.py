@@ -1185,7 +1185,7 @@ class StateReturns(Screen):
         except ValueError:
             raise ValueError("Tax year and quarter must be whole numbers.") from None
         training = str(values.get("training", "") or "").strip() if state == "MS" else None
-        result = state_returns.build_return(load_pay_runs(CompanyStore(ws.path)), state, year, quarter,
+        result = state_returns.build_return(wl.runs_with_openings(ws), state, year, quarter,
                                             str(values.get("rate", "") or ""), training,
                                             zero_wages=values.get("zero") == "Yes",
                                             **{k: values.get(k) if state == "DE" else None
@@ -1666,6 +1666,7 @@ SCREENS = {screen.key: screen for screen in (
     SheetScreen("loanrates", wl.LoanRatesSheet),
     SheetScreen("employees", wl.EmployeesSheet, view="payroll", save="payroll"),
     SheetScreen("employerrates", wl.EmployerRatesSheet, view="payroll", save="payroll"),
+    SheetScreen("openingpayroll", wl.OpeningPayrollSheet, view="payroll", save="payroll"),
     Inventory(), Rules(), Checks(), TaxForms(), NewPayRun(), DirectDeposit(), PostingAccounts(), PayrollActions(), Credits(),
     ItemizedDocs(), StateReturns(), LoanTools(), Leases(), TaxDepreciation(), AssetTools(), BankImports(), EntryTags(),
     CheckLayout())}

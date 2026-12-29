@@ -1,6 +1,6 @@
 """Saved employees, reused when a pay run is entered. No taxpayer numbers are kept here."""
 from aera.ui import services
-from aera.ui.worksheet_logic import FIELDS, SAMPLE_ROWS, EmployeesSheet, EmployerRatesSheet, saved_pay_rows  # noqa: F401 (re-exported)
+from aera.ui.worksheet_logic import FIELDS, SAMPLE_ROWS, EmployeesSheet, EmployerRatesSheet, OpeningPayrollSheet, saved_pay_rows  # noqa: F401 (re-exported)
 from aera.ui.worksheets import WorksheetPage
 
 
@@ -39,3 +39,9 @@ class EmployerRatesPage(EmployeesPage):
 
     def add(self, name, values):
         WorksheetPage.add(self, name, values)
+
+
+class OpeningPayrollPage(EmployerRatesPage):
+    logic = OpeningPayrollSheet
+    group, title, hint = logic.group, logic.title, logic.hint
+    tables, result_headers = logic.tables, logic.result_headers

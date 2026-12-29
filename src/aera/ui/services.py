@@ -185,7 +185,8 @@ def create_pay_run(workspace, run_id, pay_date, preparer, rows, save=True):
         return value
 
     deferred = {}
-    for old in load_pay_runs(store):
+    from aera.ui.worksheet_logic import runs_with_openings
+    for old in runs_with_openings(workspace):
         if old.status == "approved" and old.year == paid_on.year and old.pay_date < paid_on:
             for result in old.results:
                 before = max(deferred.get(result.employee_id, Decimal("0")), result.prior_deferrals or Decimal("0"))

@@ -2,6 +2,7 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from aera import opening_payroll
 from aera.company_records import load_state, update_group
 from aera.storage import CompanyStore
 from aera import (controls, documents, forecasts, funds, hoa, intercompany, job_costing, loans, schedules,
@@ -395,6 +396,31 @@ class EmployerRatesSheet(Sheet):
         return [(state, tax, str(rate)) for state, tax, rate, _first, _last in employer_rates(data["rates"])]
 
 
+def runs_with_openings(workspace):
+    """Saved pay runs plus the opening balances, for forms and reports. Posting uses saved runs only."""
+    from aera.opening_payroll import opening_runs
+    from aera.payroll_run_store import load_pay_runs
+    store = CompanyStore(workspace.path)
+    rows = (load_state(store).get("opening_payroll") or {}).get("balances", [])
+    return tuple(opening_runs(rows)) + tuple(load_pay_runs(store))
+
+
+class OpeningPayrollSheet(Sheet):
+    group, title = "opening_payroll", "Payroll before Aera"
+    hint = ("Wages paid and taxes withheld this year before your first pay run here, as totals for each employee "
+            "paid through a date, usually each quarter's end. Year-end forms and returns include them. They are "
+            "not posted to the books and their deposits are not scheduled again.")
+    tables = (("balances", "Total", opening_payroll.COLUMNS),)
+    result_headers = ("Paid through", "Employees", "Gross pay")
+
+    def before_save(self, data):
+        opening_payroll.opening_runs(data["balances"])
+
+    def compute(self, data):
+        return [(run.pay_date.isoformat(), str(len(run.results)), f"{sum(r.gross for r in run.results):.2f}")
+                for run in opening_payroll.opening_runs(data["balances"])]
+
+
 class EmployeesSheet(Sheet):
     group, title = "employees_pay", "Employees"
     hint = ("Saved here once, then added to a new pay run with 'Add saved employees'. Filing status is single, "
@@ -438,13 +464,12 @@ class EmployeesSheet(Sheet):
 
 def saved_pay_rows(workspace, pay_date):
     """Pay-run rows for the saved employees, with this year's wages from approved earlier runs filled in."""
-    from aera.payroll_run_store import load_pay_runs
     services.require(workspace, "payroll")
     store = CompanyStore(workspace.path)
     saved = (load_state(store).get("employees_pay") or {}).get("employees", [])
     year = str(pay_date)[:4]
     paid = {}
-    for run in load_pay_runs(store):
+    for run in runs_with_openings(workspace):
         day = run.pay_date.isoformat()
         if run.status == "approved" and day.startswith(year) and day < str(pay_date):
             for result in run.results:

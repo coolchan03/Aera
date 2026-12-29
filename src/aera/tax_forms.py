@@ -58,7 +58,8 @@ def _lines(runs, year=YEAR, *, openings=False):
                      - max(ZERO, prior_medicare - table.additional_medicare_threshold))
             for label, taxable, rate, withheld in (("social security", ss, SS_RATE, r.ss_employee),
                                                    ("FUTA", futa, FUTA_RATE, r.futa_employer)):
-                if abs(_cents(taxable * rate) - withheld) > Decimal("0.01"):
+                # Opening totals were checked, with room for per-paycheck rounding, when they were entered.
+                if not getattr(r, "opening", False) and abs(_cents(taxable * rate) - withheld) > Decimal("0.01"):
                     raise TaxFormError(
                         f"{r.name}, pay date {run.pay_date}: the {label} tax does not match the wages "
                         "recorded in this company file. Wages paid before the first pay run here are not "

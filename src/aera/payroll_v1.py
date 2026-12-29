@@ -162,6 +162,7 @@ class EmployeeResult:
     suta_status: str | None = None
     period: str | None = None  # "first..last" day of the pay period
     overtime_premium: Decimal | None = None  # half-time part of overtime pay
+    opening: bool = False  # totals from before this company file; forms only, never posted or saved as a run
 
     @property
     def programs_employee(self):

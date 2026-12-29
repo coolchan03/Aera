@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (QCheckBox, QAbstractItemView, QComboBox, QFileDia
                                QPushButton, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from aera import state_returns
-from aera.payroll_run_store import load_pay_runs
 from aera.storage import CompanyStore
 from aera.tax_estimate import ESTIMATE_LABEL, TaxEstimateError
 from aera.ui import services
@@ -227,7 +226,8 @@ class TaxesPage(QWidget):
             return None
         state = self.returns_state.currentData()
         try:
-            runs = load_pay_runs(CompanyStore(workspace.path))
+            from aera.ui.worksheet_logic import runs_with_openings
+            runs = runs_with_openings(workspace)
             result = state_returns.build_return(
                 runs, state, year, self.returns_quarter.currentData(), self.returns_rate.text(),
                 self.returns_training.text() if state == "MS" else None, zero_wages=self.returns_zero.isChecked(),

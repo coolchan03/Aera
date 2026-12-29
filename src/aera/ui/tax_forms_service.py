@@ -61,8 +61,8 @@ def save_details(workspace, group, key, values):
 
 def _runs(workspace):
     _store(workspace)
-    from aera.payroll_run_store import load_pay_runs
-    return load_pay_runs(CompanyStore(workspace.path))
+    from aera.ui.worksheet_logic import runs_with_openings
+    return runs_with_openings(workspace)
 
 
 def vendor_payments(workspace):
