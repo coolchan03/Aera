@@ -73,7 +73,7 @@ with at the end). Work proceeds top to bottom.
 
 ## G. Business workflows (§8)
 - [x] G1a Customer returns restore stock at original cost (desktop)
-- [ ] G1b Returns to vendors (needs removal of a specific purchase's cost)
+- [x] G1b Returns to vendors: stock leaves at current cost, price difference to cost of goods sold
 - [ ] G1c Returns on web and Android screens
 - [ ] G2 Partial receipt and partial bill keep open quantities
 - [x] G3 Crash-safe posting: retries leave one posting: existing retry tests pass with a controlled engine

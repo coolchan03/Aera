@@ -913,7 +913,7 @@ def _adjust(workspace, kind, doc_id, amount, posted_on, payment_id):
 
 
 def return_items(workspace, doc_id, lines, posted_on):
-    """Customer return against a posted invoice. lines: "line=quantity, ..." such as "2=1"."""
+    """Stock returned on a posted invoice or bill. lines: "line=quantity, ..." such as "2=1"."""
     from aera import arap_posting, party_book, stock_returns
     _post_refusal_guard(workspace)
     _permit(workspace, "records")

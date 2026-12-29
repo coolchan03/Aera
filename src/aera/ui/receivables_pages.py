@@ -453,7 +453,7 @@ class DocumentsPage(QWidget):
             pay_form.addRow(button)
         self.return_lines = QLineEdit()
         self.return_lines.setPlaceholderText("line=quantity, such as 2=1")
-        return_button = QPushButton("Return items on this invoice")
+        return_button = QPushButton("Return items on this invoice or bill")
         return_button.clicked.connect(self.record_return)
         pay_form.addRow("Returned", self.return_lines)
         pay_form.addRow(return_button)
@@ -657,7 +657,7 @@ class DocumentsPage(QWidget):
                 self.backup_account.currentData()))
 
     def record_return(self):
-        """Customer return on the selected invoice, dated by the payment date box."""
+        """Stock returned on the selected invoice or bill, dated by the payment date box."""
         doc_id = self._selected_doc()
         if doc_id is not None:
             self._adjust(lambda: services.return_items(self._workspace(), doc_id, self.return_lines.text(),

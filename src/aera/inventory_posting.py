@@ -953,7 +953,7 @@ def void_movement(service, path, movement_id, *, void_on, reason, actor=ACTOR):
     path = Path(path)
     security.permit(path, "post")
     store = CompanyStore(path)
-    if movement_id.startswith("RET:"):
+    if movement_id.startswith(("RET:", "VRET:")):
         raise InventoryPostingError(
             f"Movement {movement_id} is a customer return posted with its credit. Voiding the stock alone would "
             "leave the credit in place. Nothing was posted.")
@@ -1153,6 +1153,9 @@ def reconcile(store):
         expected_inventory += Decimal(_cents_text(after))
         for index in posted_indexes:
             movement = item_moves[index]
+            if movement.movement_id.startswith("VRET:"):  # only the price difference reaches cost of goods sold
+                expected_cogs += Decimal((links.get(movement.movement_id) or {}).get("cogs") or "0")
+                continue
             returned = movement.movement_id.startswith("RET:")  # a customer return gives cost back
             if movement.kind != "sale" and not returned:
                 continue

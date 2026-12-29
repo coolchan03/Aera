@@ -1,6 +1,7 @@
 """Customer returns of stock: one entry, original cost, partial then final, refusals. Controlled ledger double."""
 from decimal import Decimal
 
+from aera import inventory_posting
 from aera import itemized_documents as docs
 from aera.company_records import load_state
 from aera.party_book import RecordError
@@ -69,3 +70,24 @@ class SalesTaxReportTests(base.ItemizedInventoryBase):
         self.assertTrue(doc_id)
         rows = services.sales_tax_report(self.ws, "2026-01-01", "2026-12-31").rows
         self.assertEqual(rows[1][2:], ["8.25", "250.00", "200.00", "50.00", "16.50", "0.00"])
+
+
+class VendorReturnTests(base.ItemizedInventoryBase):
+    def test_returned_goods_leave_stock_and_reduce_what_is_owed(self):
+        bill = docs.approve_document(self.store, {
+            "kind": "AP", "party_id": self.vendor, "document_number": "B-77", "posted_on": "2026-03-01",
+            "lines": [{"description": "Widgets", "quantity": "5", "unit_price": "20.00", "item_id": "WIDGET",
+                       "account_id": self.materials}], "tax_rate": "0"})
+        services.post_document(self.ws, bill, actor="Test")
+        return_id = services.return_items(self.ws, bill, "1=2", "2026-03-05")
+        book = load_state(self.store)["receivables"]
+        self.assertEqual(book.balance(bill), D("60.00"))
+        splits = dict((a, v) for a, v in self.postings()[-1]["splits"])
+        self.assertEqual(splits[self.mapping["payable"]], "40.00")
+        # Weighted or first-in cost differs from the billed price; the difference is cost of goods sold.
+        self.assertEqual(sum(D(v) for v in splits.values()), 0)
+        result = inventory_posting.reconcile(self.store)
+        self.assertTrue(result["reconciled"], result)
+        with self.assertRaisesRegex(Exception, "left to return"):
+            services.return_items(self.ws, bill, "1=4", "2026-03-06")
+        self.assertTrue(return_id)
