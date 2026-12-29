@@ -26,6 +26,7 @@ REPORTS = (
     ("federal_deposits", "Federal Payroll Deposits"),
     ("state_programs", "State Payroll Programs by Quarter"),
     ("state_wage_detail", "State Wage Detail by Quarter"),
+    ("bank_duplicates", "Possible Duplicate Bank Lines"),
     ("sales_tax_figures", "Sales Tax Source Figures"),
     ("backup_withholding", "Backup Withholding (Form 945 figures)"),
     ("by_job", "Profit and Loss by Job"),

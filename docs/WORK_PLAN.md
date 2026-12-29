@@ -77,7 +77,7 @@ with at the end). Work proceeds top to bottom.
 - [x] G1c Returns on the web screens, which the Android app shows
 - [x] G2 Partial invoicing and billing of estimates and purchase orders by amount; the rest stays open (not by item quantity)
 - [x] G3 Crash-safe posting: retries leave one posting: existing retry tests pass with a controlled engine
-- [ ] G4 Bank feed duplicates, pending to final, merchant fee match
+- [x] G4 Bank matching: look-alike lines report; deposit net of merchant fee (desktop); pending items are not imported until final
 - [x] G5 Statement import checks opening and closing balances when given (desktop, web)
 - [x] G6 Direct deposit file validation: existing tests pass; bank acceptance is I9
 - [x] G7 Sales tax source figures by quarter, account and rate (not a jurisdiction form)

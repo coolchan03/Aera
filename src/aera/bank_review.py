@@ -314,6 +314,57 @@ def post_line(store, service, provider_id, *, actor):
     return receipt
 
 
+def possible_duplicates(book):
+    """Groups of saved lines with the same date, amount and description but different bank IDs. They are only
+    candidates: two identical purchases on one day are real, so nothing is removed."""
+    groups = {}
+    for line in book.lines:
+        key = (line.date, line.amount, " ".join(line.description.lower().split()))
+        groups.setdefault(key, []).append(line)
+    return [tuple(lines) for lines in groups.values() if len(lines) > 1]
+
+
+def post_net_of_fee(store, service, provider_id, *, gross, clearing_account, fee_account, actor):
+    """Match a deposit that arrived less a merchant fee: debit the bank the line amount and the fee account the
+    fee, and credit the clearing account (undeposited funds) the gross. Sales are not touched."""
+    from aera.models import PostingCommand, SplitInput
+    from aera.postings import post_and_record
+    security.permit(store.path, "post")
+    book = _book(store)
+    try:
+        item = book.line(provider_id)
+    except BankLineError as error:
+        raise BankReviewError(str(error)) from None
+    refuse = lambda text: BankReviewError(f"{text} Nothing was posted.")
+    if book.bank_account_id is None:
+        raise refuse("No bank account is chosen for this feed.")
+    if item.status not in ("unmatched", "categorised"):
+        raise refuse(f"Line is {item.status}.")
+    try:
+        total = Decimal(str(gross).replace(",", "").strip())
+        fee = total - item.amount
+        if not total.is_finite() or item.amount <= 0 or fee <= 0 or total != total.quantize(Decimal("0.01")):
+            raise refuse("Give the gross receipts, more than the deposit on this line, in cents.")
+    except ArithmeticError:
+        raise refuse(f"{gross!r} is not an amount.") from None
+    if len({book.bank_account_id, clearing_account, fee_account}) != 3:
+        raise refuse("The bank, clearing and fee accounts must be three different accounts.")
+    if service is None:
+        raise refuse("Posting needs the native GnuCash engine, which is not configured (AERA_GNUCASH_PYTHON).")
+    metadata = CompanyStore(store.path).read().metadata
+    command = PostingCommand(
+        str(uuid5(NAMESPACE_URL, f"aera-bank-net:{metadata['company_id']}:{provider_id}")), metadata["company_id"],
+        item.date, metadata.get("currency", "USD"), item.description or "Deposit net of fee",
+        (SplitInput(book.bank_account_id, format(item.amount, ".2f")), SplitInput(fee_account, format(fee, ".2f")),
+         SplitInput(clearing_account, format(-total, ".2f"))), kind="document")
+    try:
+        receipt = post_and_record(service, store.path, command, actor=actor)
+    except (ValueError, PermissionError) as error:
+        raise refuse(f"Posting refused: {error}.") from None
+    _save(store, _book(store).match(provider_id, command.command_id))
+    return receipt
+
+
 def reverse_import(store, service, import_id, *, reversal_date, reason, actor):
     """Reverse every posting made from the lines of one imported file, each with a reversing entry dated
     reversal_date. Lines matched to entries made elsewhere are left alone and listed. Reversal IDs come from

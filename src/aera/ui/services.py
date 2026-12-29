@@ -684,6 +684,8 @@ def run_report(workspace, kind, start, end, account=None, columns="total"):
         return federal_deposits_report(workspace, start, end)
     if kind == "state_programs":
         return state_programs_report(workspace, start, end)
+    if kind == "bank_duplicates":
+        return bank_duplicates_report(workspace, start, end)
     if kind == "backup_withholding":
         return backup_withholding_report(workspace, start, end)
     if kind == "sales_tax_figures":
@@ -845,6 +847,19 @@ def backup_withholding_report(workspace, start, end):
     out += [[names.get(v, v), f"{g:.2f}", f"{w:.2f}"] for v, (g, w) in sorted(by_vendor.items())]
     out.append(["Form 945 line 2 (backup withholding)", "", f"{sum((w for _g, w in by_vendor.values()), Decimal('0')):.2f}"])
     return report_view.ReportResult("backup_withholding", "Backup Withholding (Form 945 figures)", tuple(out))
+
+
+def bank_duplicates_report(workspace, start, end):
+    """Imported bank lines that look alike, for the user to check."""
+    from aera import bank_review
+    from aera.company_records import load_state
+    from aera.ui import report_view
+    book = load_state(CompanyStore(workspace.path)).get("bank_lines")
+    rows = [["Date", "Amount", "Description", "Bank ID", "Status"]]
+    for group in (bank_review.possible_duplicates(book) if book else []):
+        if start <= group[0].date <= end:
+            rows += [[x.date, f"{x.amount:.2f}", x.description, x.provider_id, x.status] for x in group]
+    return report_view.ReportResult("bank_duplicates", "Possible Duplicate Bank Lines", tuple(rows))
 
 
 def record_deposit(workspace, party_id, gross, merchant_fee, posted_on):

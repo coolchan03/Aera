@@ -2,6 +2,7 @@
 Synthetic data only. The demo engine stands in for the native engine (see aera.ui.demo)."""
 import tempfile
 import unittest
+from unittest import mock
 from decimal import Decimal as D
 from pathlib import Path
 from unittest.mock import patch
@@ -20,6 +21,7 @@ from aera.ui.demo import DemoEngine
 
 BANK = DemoEngine.BANK
 INCOME = DemoEngine.INCOME
+EXPENSE = "c" * 32
 CONSENT = Consent(provider="synthetic-provider", granted_by="owner", scope="read-transactions")
 CRED = Credential("synthetic-provider", "SYNTHETIC-SECRET")
 
@@ -340,6 +342,32 @@ class ReviewActionTests(unittest.TestCase):
         second = load_state(self.store)["reconciliation"].latest(BANK)
         self.assertEqual(second.cleared_ids, ())
 
+
+
+class MatchingCaseTests(unittest.TestCase):
+    setUp = ReviewActionTests.setUp
+
+    def test_look_alike_lines_are_listed_and_kept(self):
+        bank_review.sync_into_company(
+            self.store, adapter=FakeAdapter([tx("p9", "-10.00", "synthetic  vendor", "2026-03-02")]),
+            credential=CRED, consent=CONSENT, since="2026-01-01")
+        (group,) = bank_review.possible_duplicates(load_state(self.store)["bank_lines"])
+        self.assertEqual(sorted(line.provider_id for line in group), ["p1", "p9"])
+
+    def test_deposit_net_of_fee_posts_and_matches_the_line(self):
+        posted = []  # the demo ledger has only two accounts, so the command is captured here
+        with mock.patch("aera.postings.post_and_record", lambda _s, _p, command, **_k: posted.append(command)):
+            bank_review.post_net_of_fee(self.store, self.service, "p2", gross="26.00", clearing_account=INCOME,
+                                        fee_account=EXPENSE, actor="Test")
+        self.assertEqual([(x.account_id, x.value) for x in posted[0].splits],
+                         [(BANK, "25.00"), (EXPENSE, "1.00"), (INCOME, "-26.00")])
+        self.assertEqual(load_state(self.store)["bank_lines"].line("p2").status, "matched")
+
+    def test_deposit_net_of_fee_needs_a_larger_gross(self):
+        for gross in ("25.00", "20", "x"):
+            with self.assertRaisesRegex(BankReviewError, "Nothing was posted"):
+                bank_review.post_net_of_fee(self.store, self.service, "p2", gross=gross, clearing_account="c",
+                                            fee_account="f", actor="Test")
 
 
 class SameDayChangeWindowTests(unittest.TestCase):
