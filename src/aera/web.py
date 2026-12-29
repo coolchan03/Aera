@@ -558,7 +558,7 @@ async function show(panel){
    const parties=await api('GET','/api/parties?active=1&path='+p);
    let popts='';for(const x of parties){popts+='<option value="'+esc(x.id)+'">'+esc(x.name)+' ('+esc(x.kind)+')</option>';}
    main.innerHTML='<div class="panel"><h2>Invoices and bills</h2><table><tr><th>Id</th><th>Kind</th><th>Party</th><th>Total</th><th>Balance</th><th>Date</th><th>Status</th><th>Ledger</th><th></th></tr>'+rows+'</table><p id="doc-msg" class="error"></p></div>'+
-    '<div class="panel"><h2>New document</h2><div class="row"><div><label>Kind</label><select id="doc-kind"><option value="AR">AR invoice</option><option value="AP">AP bill</option></select></div><div><label>Party</label><select id="doc-party">'+popts+'</select></div><div><label>Amount</label><input id="doc-amt" inputmode="decimal"></div><div><label>Date</label><input id="doc-date" type="date"></div></div><p><button class="primary" onclick="createDoc()">Save document</button></p></div>'+'<div class="panel"><h2>Payment, deposit and deposit correction</h2><div class="row"><div><label>Document id</label><input id="pm-doc"></div><div><label>Payment amount</label><input id="pm-amt" inputmode="decimal"></div><div><label>Payment id (to post)</label><input id="pm-id"></div><div><label>Date</label><input id="pm-date" type="date"></div></div><p><button onclick="recordPayment()">Record payment</button> <button onclick="postPayment()">Post payment</button></p><div class="row"><div><label>Party id (deposit)</label><input id="dp-party"></div><div><label>Gross</label><input id="dp-gross" inputmode="decimal"></div><div><label>Merchant fee</label><input id="dp-fee" inputmode="decimal" value="0"></div><div><label>Date</label><input id="dp-date" type="date"></div><div><label>Deposit id</label><input id="dp-id"></div></div><p><button onclick="recordDeposit()">Record deposit</button> <button onclick="postDeposit()">Post deposit</button> <button onclick="previewCorrection()">Preview deposit correction</button> <button onclick="correctDeposit()">Correct deposit to gross</button></p><p class="note">Deposit correction needs a reason and the native engine; it reverses a needs-review net deposit and records it again on the gross basis.</p><p id="pm-msg" class="error"></p><div id="dp-plan" class="data"></div></div>';
+    '<div class="panel"><h2>New document</h2><div class="row"><div><label>Kind</label><select id="doc-kind"><option value="AR">AR invoice</option><option value="AP">AP bill</option></select></div><div><label>Party</label><select id="doc-party">'+popts+'</select></div><div><label>Amount</label><input id="doc-amt" inputmode="decimal"></div><div><label>Date</label><input id="doc-date" type="date"></div></div><p><button class="primary" onclick="createDoc()">Save document</button></p></div>'+'<div class="panel"><h2>Payment, deposit and deposit correction</h2><div class="row"><div><label>Document id</label><input id="pm-doc"></div><div><label>Payment amount</label><input id="pm-amt" inputmode="decimal"></div><div><label>Payment id (to post)</label><input id="pm-id"></div><div><label>Date</label><input id="pm-date" type="date"></div></div><p><button onclick="recordPayment()">Record payment</button> <button onclick="postPayment()">Post payment</button></p><div class="row"><div><label>Returned line=quantity</label><input id="pm-ret" placeholder="1=2"></div><div><label>Liability account for tax withheld</label><input id="pm-bw"></div></div><p><button onclick="returnItems()">Return items (uses document id and date)</button> <button onclick="payBackup()">Pay bill with 24% backup withholding</button></p><div class="row"><div><label>Party id (deposit)</label><input id="dp-party"></div><div><label>Gross</label><input id="dp-gross" inputmode="decimal"></div><div><label>Merchant fee</label><input id="dp-fee" inputmode="decimal" value="0"></div><div><label>Date</label><input id="dp-date" type="date"></div><div><label>Deposit id</label><input id="dp-id"></div></div><p><button onclick="recordDeposit()">Record deposit</button> <button onclick="postDeposit()">Post deposit</button> <button onclick="previewCorrection()">Preview deposit correction</button> <button onclick="correctDeposit()">Correct deposit to gross</button></p><p class="note">Deposit correction needs a reason and the native engine; it reverses a needs-review net deposit and records it again on the gross basis.</p><p id="pm-msg" class="error"></p><div id="dp-plan" class="data"></div></div>';
   }else if(panel==='budgets'){
    const d=await api('GET','/api/budgets?path='+p);
    let rows='';for(const b of d){rows+='<tr><td>'+esc(b.name)+'</td><td>'+esc(b.version)+'</td><td>'+esc(b.created_by)+'</td><td>'+esc(b.reason)+'</td><td>'+esc(b.lines)+'</td><td><button onclick="showVariance('+hq(b.name)+','+hq(b.version)+')">Variance</button></td></tr>';}
@@ -912,6 +912,12 @@ async function editPosting(commandId,description,postedOn){
  const got=await ask('Edit transaction','',[{name:'desc',label:'Description',value:description},{name:'day',label:'Date',type:'date',value:postedOn},{name:'reason',label:'Reason for this change'}],'Save change'); if(!got){return;}
  const desc=got.desc,day=got.day,reason=got.reason;
  try{await api('POST','/api/postings/edit',{path:state.path,command_id:commandId,description:desc,posted_on:day,reason:reason,was:{description,posted_on:postedOn}}); show('journal');}catch(e){toast(e.message);}
+}
+async function returnItems(){
+ try{await api('POST','/api/documents/return',{path:state.path,doc_id:$('pm-doc').value,lines:$('pm-ret').value,posted_on:$('pm-date').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
+}
+async function payBackup(){
+ try{await api('POST','/api/documents/backup-payment',{path:state.path,doc_id:$('pm-doc').value,amount:$('pm-amt').value,posted_on:$('pm-date').value,account:$('pm-bw').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
 }
 async function recordPayment(){
  try{await api('POST','/api/documents/payment',{path:state.path,doc_id:$('pm-doc').value,amount:$('pm-amt').value,posted_on:$('pm-date').value}); show('documents');}catch(e){$('pm-msg').textContent=e.message;}
@@ -1684,6 +1690,18 @@ class AeraWebHandler(BaseHTTPRequestHandler):
             payment = services.record_payment(ws, body.get("doc_id", ""), body.get("amount", ""),
                                               body.get("posted_on", ""))
             return _json(self, 201, {"payment_id": payment})
+        if route == "/api/documents/return":
+            self._require(session, "post")
+            self._write_guard(ws)
+            return _json(self, 201, {"return_id": services.return_items(
+                ws, body.get("doc_id", ""), body.get("lines", ""), body.get("posted_on", ""))})
+        if route == "/api/documents/backup-payment":
+            self._require(session, "records")
+            wanted = str(body.get("account", "")).strip()
+            account = next((i for i, n in services.liability_accounts(ws) if wanted in (i, n)), "")
+            net_id, held_id = services.pay_bill_with_backup_withholding(
+                ws, body.get("doc_id", ""), body.get("amount", ""), body.get("posted_on", ""), account)
+            return _json(self, 201, {"payment_id": net_id, "withheld_id": held_id})
         if route == "/api/documents/deposit":
             self._require(session, "records")
             deposit = services.record_deposit(ws, body.get("party_id", ""), body.get("gross", ""),

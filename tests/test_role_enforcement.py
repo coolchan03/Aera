@@ -431,6 +431,7 @@ class WebRouteRoleTests(WebRoleBase):
                    "/api/loans", "/api/loans/payment", "/api/loans/delete", "/api/tax-mapping",
                    "/api/parties", "/api/parties/merge", "/api/parties/active", "/api/documents",
                    "/api/documents/payment", "/api/documents/deposit", "/api/documents/post",
+                   "/api/documents/return", "/api/documents/backup-payment",
                    "/api/documents/deposit-correction/preview", "/api/documents/deposit-correction",
                    "/api/banking/sync", "/api/banking/reverse", "/api/banking/add", "/api/banking/import",
                    "/api/banking/advice", "/api/banking/categorise", "/api/banking/match", "/api/banking/edit",
